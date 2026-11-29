@@ -33,16 +33,16 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P7-01 | Host integration | Connector interfaces separated from language runtime | Planned |
 | P8-01 | Performance and release hardening | Benchmarks, fuzzing, docs, API stability and release checklist | Planned |
 
-## Current task: P1-01
+## Current task: P1-01 / P1-02
 
-Implement the first source scanner and token representation.
+Complete and validate the M lexical grammar before starting parser implementation. The scanner is implemented as an initial vertical slice; the remaining task is conformance, not a claim of full language support.
 
 ### Scope
 
 - Token kinds for core keywords, identifiers, numeric/text literals, punctuation and operators.
 - Unicode-aware identifier scanning.
-- Quoted identifiers and doubled-quote escaping in text literals.
-- Line comments and whitespace.
+- Quoted identifiers, text escapes, doubled-quote escaping and verbatim literals.
+- Intrinsic keywords, line comments, delimited comments and specification-defined whitespace.
 - Byte offsets plus 1-based line/column positions.
 - Deterministic illegal tokens for malformed input.
 
@@ -50,12 +50,13 @@ Implement the first source scanner and token representation.
 
 - Unit tests cover representative keywords/operators and literal escaping.
 - Position tests cover Unicode and newlines.
-- Malformed literal/exponent tests return an illegal token.
+- Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return an illegal token.
+- Source document normalization handles a trailing Control-Z and the final carriage return.
 - `gofmt`, `go test ./...`, and `go vet ./...` pass.
 - Known grammar gaps remain explicitly documented.
 
 ## Next tasks
 
-1. Complete a grammar-by-grammar lexer review against the published specification.
-2. Add parser AST node definitions and parser diagnostics.
-3. Build parser tests from small, independently verified M expressions.
+1. Complete grammar-derived lexer fixtures and fuzz tests; resolve all CI failures.
+2. Accept P1 only after lexical conformance evidence is recorded.
+3. Then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
