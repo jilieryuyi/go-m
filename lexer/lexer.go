@@ -123,7 +123,7 @@ func (l *Lexer) NextToken() token.Token {
 			if l.peek() == '.' { l.advance(); return l.make(token.Ellipsis, "...", start) }
 			return l.make(token.DotDot, "..", start)
 		}
-		return l.make(token.Illegal, "dot is only valid in a dotted identifier, decimal literal, or range operator", start)
+		return l.make(token.Dot, ".", start)
 	default:
 		return l.illegalOne(start, fmt.Sprintf("unexpected character %q", r))
 	}
