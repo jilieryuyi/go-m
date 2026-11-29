@@ -405,4 +405,4 @@ func TestIdentifierStartAndContinueCategoryBoundaries(t *testing.T) {
 			t.Errorf("disallowed identifier continuation %q: got %#v then %#v", spelling, first, second)
 		}
 	}
-}}
+}
