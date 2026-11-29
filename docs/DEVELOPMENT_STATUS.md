@@ -4,13 +4,13 @@ Last updated: 2026-11-30
 
 ## Overall
 
-The repository has only just entered implementation. No claim of full M language or Power Query compatibility is made.
+The repository has entered implementation. The initial lexer is operational and the first GitHub Actions validation run passed. No claim of full M language or Power Query compatibility is made.
 
 | Area | Status | Evidence |
 |---|---|---|
 | Project/module baseline | Complete | `go.mod`, README and design documents |
 | Token model | Initial implementation | `token/token.go` |
-| Lexer | Initial implementation; conformance incomplete | `lexer/` unit tests |
+| Lexer | Initial implementation; conformance incomplete | `lexer/` unit tests; CI run #2 passed |
 | Parser / AST | Not started | — |
 | Semantic analysis | Not started | — |
 | M value/type system | Not started | — |
@@ -41,13 +41,18 @@ The repository has only just entered implementation. No claim of full M language
 - Added token kinds, source positions, scanner, and focused tests.
 - Covered representative keywords, identifiers, numbers, text, quoted identifiers, operators, punctuation, whitespace and line comments.
 - Added malformed exponent and unterminated-literal checks.
+- Corrected equality tokenization to use the M `=` operator rather than introducing a non-M `==` operator.
+- Validation: GitHub Actions run #2 completed successfully; `gofmt -w .`, `go test ./...`, and `go vet ./...` all passed in the runner.
 - Important limitation: this is an initial scanner, not yet a proven complete implementation of the lexical grammar. Escape rules, numeric grammar, keyword classification, and all specification edge cases still require systematic conformance review.
 
 ## Validation
 
-Validation is performed locally where the Go toolchain is available. Repository writes through GitHub do not execute CI and must not be described as having passed local commands unless their output is actually observed.
+- CI workflow: `.github/workflows/go.yml`.
+- Latest observed run: [Go workflow run #2](https://github.com/jilieryuyi/go-m/actions/runs/46318626163) — success.
+- Repository writes and CI status are tracked separately; a successful CI run validates only the committed snapshot and commands in that workflow.
 
 ## Next
 
-- Finish P1-01 lexical grammar audit and edge cases.
-- Begin P2 AST and parser design only after token boundaries are stable.
+1. Finish P1-01 lexical grammar audit and edge cases.
+2. Begin P2 AST and parser design only after token boundaries are stable.
+3. Add parser tests from small, independently verified M expressions.
