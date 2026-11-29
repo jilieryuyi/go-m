@@ -221,6 +221,8 @@ func TestUnicodeIdentifierCategories(t *testing.T) {
 
 
 func TestDottedRegularIdentifiers(t *testing.T) {
+	// Available identifier segments form one regular-identifier token. Dots
+	// not absorbed into that production remain visible for contextual grammar.
 	got := New("Contoso.Data.Table a..b a. .").Scan()
 	want := []token.Kind{
 		token.Identifier, token.Identifier, token.DotDot, token.Identifier,
@@ -234,7 +236,7 @@ func TestDottedRegularIdentifiers(t *testing.T) {
 	if got[0].Literal != "Contoso.Data.Table" { t.Fatalf("dotted identifier literal = %q", got[0].Literal) }
 }
 
-func TestReservedWordsCannotBeDottedIdentifierSegments(t *testing.T) {
+func TestReservedWordsRemainAvailableForGeneralizedIdentifierParsing(t *testing.T) {
 	got := New("let.foo foo.let").Scan()
 	want := []token.Kind{token.Let, token.Dot, token.Identifier, token.Identifier, token.Dot, token.Let, token.EOF}
 	kinds := make([]token.Kind, len(got))
