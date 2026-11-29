@@ -32,6 +32,7 @@ type Lexer struct {
 	line int
 	column int
 	pending *token.Token
+	lastIntrinsic token.Token
 }
 
 // New creates a lexer. Positions begin at line 1, column 1.
@@ -117,15 +118,13 @@ func (l *Lexer) NextToken() token.Token {
 	}
 }
 
-var lastIntrinsic token.Token
-
 func (l *Lexer) scanIntrinsic(start token.Position) bool {
 	for spelling := range intrinsicKeywords {
 		if strings.HasPrefix(l.source[l.offset:], spelling) {
 			end := l.offset + len(spelling)
 			if end == len(l.source) || !isIdentifierContinue(runeAt(l.source, end)) {
 				for l.offset < end { l.advance() }
-				lastIntrinsic = l.make(token.IntrinsicKeyword, spelling, start)
+				l.lastIntrinsic = l.make(token.IntrinsicKeyword, spelling, start)
 				return true
 			}
 		}
@@ -314,7 +313,7 @@ func (l *Lexer) peekNext() rune {
 func (l *Lexer) invalidUTF8() bool {
 	if l.offset >= len(l.source) { return false }
 	_, size := utf8.DecodeRuneInString(l.source[l.offset:])
-	return size == 1 && !utf8.RuneStart(l.source[l.offset])
+	return size == 1 && r == utf8.RuneError
 }
 
 func (l *Lexer) advance() rune {
