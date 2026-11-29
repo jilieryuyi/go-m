@@ -123,7 +123,7 @@ func (l *Lexer) NextToken() token.Token {
 			if l.peek() == '.' { l.advance(); return l.make(token.Ellipsis, "...", start) }
 			return l.make(token.DotDot, "..", start)
 		}
-		return l.make(token.Dot, ".", start)
+		return l.make(token.Illegal, "dot is only valid in a dotted identifier, decimal literal, or range operator", start)
 	default:
 		return l.illegalOne(start, fmt.Sprintf("unexpected character %q", r))
 	}
@@ -165,8 +165,14 @@ func (l *Lexer) single(start token.Position, kind token.Kind) token.Token {
 
 func (l *Lexer) scanIdentifier(start token.Position) token.Token {
 	begin := l.offset
-	l.advance()
-	for isIdentifierContinue(l.peek()) { l.advance() }
+	for {
+		l.advance() // first character of this identifier segment
+		for isIdentifierContinue(l.peek()) { l.advance() }
+		// A dotted regular identifier is one lexical identifier in M, not
+		// an identifier followed by a standalone dot punctuator.
+		if l.peek() != '.' || !isIdentifierStart(l.peekNext()) { break }
+		l.advance() // dot between identifier segments
+	}
 	literal := l.source[begin:l.offset]
 	kind := token.Identifier
 	if k, ok := keywords[literal]; ok { kind = k }
