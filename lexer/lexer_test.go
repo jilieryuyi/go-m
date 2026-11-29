@@ -82,7 +82,7 @@ func TestDelimitedCommentsAndUnicodeWhitespace(t *testing.T) {
 }
 
 func TestEmbeddedNULIsNotEOF(t *testing.T) {
-	got := New("a\r\nb\u2028c").Scan()
+	got := New("a\x00b").Scan()
 	if got[0].Kind != token.Identifier || got[1].Kind != token.Illegal || got[2].Kind != token.Identifier || got[3].Kind != token.EOF {
 		t.Fatalf("unexpected tokens for embedded NUL: %#v", got)
 	}
