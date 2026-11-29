@@ -338,7 +338,7 @@ func TestCharacterEscapeCompositions(t *testing.T) {
 		source string
 		want   string
 	}{
-		{source: "\"#(#)\"", want: "#("},
+		{source: "\"#(#)(\"", want: "#("},
 		{source: "\"#(cr)#(lf)\"", want: "\r\n"},
 		{source: "\"#(cr,lf)\"", want: "\r\n"},
 		{source: "\"#(0000,001B)\"", want: "\x00\x1b"},
