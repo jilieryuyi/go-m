@@ -261,6 +261,29 @@ func TestMalformedEscapeListBoundaries(t *testing.T) {
 	}
 }
 
+
+func TestMalformedLiteralRecoveryConsumesLiteralTail(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "bad escape", input: "\"#(unknown)tail\" next"},
+		{name: "missing escape close", input: "\"#(000D\" next"},
+		{name: "non graphic", input: "\"line\nbreak\" next"},
+		{name: "invalid UTF-8", input: string([]byte{'"', 'a', 0xff, 'b', '"', ' ', 'n', 'e', 'x', 't'})},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := New(tt.input).Scan()
+			if len(got) != 3 || got[0].Kind != token.Illegal ||
+				got[1].Kind != token.Identifier || got[1].Literal != "next" ||
+				got[2].Kind != token.EOF {
+				t.Fatalf("malformed literal leaked tokens from its body: %#v", got)
+			}
+		})
+	}
+}
+
 func TestMalformedTextEscapesAndNonGraphicCharacters(t *testing.T) {
 	for _, source := range []string{"\"#(unknown)\"", "\"#(D800)\"", "\"#(110000)\"", "\"line\nbreak\""} {
 		if got := New(source).NextToken(); got.Kind != token.Illegal { t.Errorf("%q: got %#v, want ILLEGAL", source, got) }
