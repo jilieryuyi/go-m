@@ -52,7 +52,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 - Position tests cover Unicode and newlines.
 - Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return an illegal token.
 - The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests; dot separators are covered separately because they participate in identifier grammar rather than the operator inventory.
-- Unicode identifier categories, malformed text escapes, comment behavior and EOF normalization have regression tests.
+- Unicode identifier categories, malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, comment behavior and EOF normalization have regression tests.
 - A fuzz target asserts progress and termination over arbitrary source bytes; CI runs a bounded 10-second fuzz campaign, and longer campaigns are required before P1 acceptance.
 - Source document normalization handles a trailing Control-Z and the final carriage return.
 - `gofmt`, `go test ./...`, the bounded CI fuzz campaign, and `go vet ./...` pass.
