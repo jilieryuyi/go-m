@@ -271,25 +271,57 @@ func (l *Lexer) scanEscape() (string, string) {
 
 func (l *Lexer) skipTrivia() {
 	for l.offset < len(l.source) {
+		if l.invalidUTF8() {
+			l.queueIllegalAtCurrent("invalid UTF-8 encoding")
+			return
+		}
 		if isWhitespace(l.peek()) { l.advance(); continue }
 		if strings.HasPrefix(l.source[l.offset:], "//") {
 			l.advance(); l.advance()
-			for l.offset < len(l.source) && !isNewline(l.peek()) { l.advance() }
+			for l.offset < len(l.source) && !isNewline(l.peek()) {
+				if l.invalidUTF8() {
+					l.queueIllegalAtCurrent("invalid UTF-8 encoding in comment")
+					continue
+				}
+				l.advance()
+			}
+			if l.pending != nil { return }
 			continue
 		}
 		if strings.HasPrefix(l.source[l.offset:], "/*") {
 			start := l.position()
 			l.advance(); l.advance()
-			for l.offset < len(l.source) && !(l.peek() == '*' && l.peekNext() == '/') { l.advance() }
+			for l.offset < len(l.source) && !(l.peek() == '*' && l.peekNext() == '/') {
+				if l.invalidUTF8() {
+					l.queueIllegalAtCurrent("invalid UTF-8 encoding in comment")
+					continue
+				}
+				l.advance()
+			}
 			if l.offset >= len(l.source) {
-				t := l.make(token.Illegal, "unterminated delimited comment", start)
-				l.pending = &t
+				if l.pending == nil {
+					t := l.make(token.Illegal, "unterminated delimited comment", start)
+					l.pending = &t
+				}
 				return
 			}
 			l.advance(); l.advance()
+			if l.pending != nil { return }
 			continue
 		}
 		return
+	}
+}
+
+// queueIllegalAtCurrent records the first malformed byte and consumes it. It
+// lets comment scanning finish in its lexical context before reporting the
+// error, so text following a malformed comment is not re-tokenized as code.
+func (l *Lexer) queueIllegalAtCurrent(message string) {
+	start := l.position()
+	l.advance()
+	if l.pending == nil {
+		t := l.make(token.Illegal, message, start)
+		l.pending = &t
 	}
 }
 
