@@ -82,8 +82,7 @@ func (l *Lexer) NextToken() token.Token {
 			return l.scanTextLike(start, token.QuotedIdentifier)
 		}
 		if l.scanIntrinsic(start) { return l.lastIntrinsic }
-		l.advance()
-		return l.make(token.Hash, "#", start)
+		return l.illegalOne(start, "unexpected character #")
 	case '+': return l.single(start, token.Plus)
 	case '-': return l.single(start, token.Minus)
 	case '*': return l.single(start, token.Star)

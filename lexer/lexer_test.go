@@ -126,3 +126,48 @@ func TestDocumentEOFNormalization(t *testing.T) {
 		t.Fatalf("non-terminated document should receive a final CR: %#v", got[len(got)-1])
 	}
 }
+
+func TestAllOperatorAndPunctuatorTokens(t *testing.T) {
+	got := New(", ; = < <= > >= <> + - * / & ( ) [ ] { } @ ! ? ?? => .. ...").Scan()
+	want := []token.Kind{
+		token.Comma, token.Semicolon, token.Assign, token.Less, token.LessEq,
+		token.Greater, token.GreaterEq, token.NotEqual, token.Plus, token.Minus,
+		token.Star, token.Slash, token.Ampersand, token.LeftParen, token.RightParen,
+		token.LeftBracket, token.RightBracket, token.LeftBrace, token.RightBrace,
+		token.At, token.Bang, token.Question, token.Coalesce, token.FatArrow,
+		token.DotDot, token.Ellipsis, token.EOF,
+	}
+	kinds := make([]token.Kind, len(got))
+	for i := range got { kinds[i] = got[i].Kind }
+	if !reflect.DeepEqual(kinds, want) { t.Fatalf("got %#v, want %#v", kinds, want) }
+}
+
+func TestIntrinsicKeywordInventory(t *testing.T) {
+	for _, spelling := range []string{"#binary", "#date", "#datetime", "#datetimezone", "#duration", "#infinity", "#nan", "#sections", "#shared", "#table", "#time"} {
+		got := New(spelling).NextToken()
+		if got.Kind != token.IntrinsicKeyword || got.Literal != spelling { t.Errorf("%q: got %#v", spelling, got) }
+	}
+}
+
+func TestNullableIsNotReservedKeyword(t *testing.T) {
+	if got := New("nullable").NextToken(); got.Kind != token.Identifier { t.Fatalf("got %#v, want identifier", got) }
+	if got := New("#").NextToken(); got.Kind != token.Illegal { t.Fatalf("got %#v, want illegal", got) }
+}
+
+func FuzzLexerTerminatesAndAdvances(f *testing.F) {
+	for _, seed := range []string{"let x = 1 in x", "#\"Sales\" = \"A#(cr,lf)\"", "/* comment */ 0xff", "#!\"verbatim\"", string([]byte{0xff, 0x00})} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, source string) {
+		l := New(source)
+		lastEnd := -1
+		for i := 0; i <= len(source)+2; i++ {
+			tok := l.NextToken()
+			if tok.Kind == token.EOF { return }
+			if tok.End.Offset <= tok.Start.Offset { t.Fatalf("token did not consume input: %#v", tok) }
+			if tok.Start.Offset < lastEnd { t.Fatalf("token positions moved backwards: %#v after %d", tok, lastEnd) }
+			lastEnd = tok.End.Offset
+		}
+		t.Fatalf("lexer failed to terminate for input of %d bytes", len(source))
+	})
+}
