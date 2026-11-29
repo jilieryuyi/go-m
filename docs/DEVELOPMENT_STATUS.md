@@ -42,28 +42,28 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 - Implemented text escape decoding for control escapes, escaped `#`, and four/eight-digit Unicode code points.
 - Implemented verbatim literals and intrinsic keywords.
 - Implemented line and delimited comments, including an explicit error for an unterminated delimited comment.
-- Implemented invalid UTF-8 rejection, CRLF/Unicode newline position accounting, and M document EOF normalization.
+- Implemented invalid UTF-8 rejection across tokens, whitespace and comments, CRLF/Unicode newline position accounting, and M document EOF normalization.
 - Removed the non-specification `nullable` keyword classification; a bare `#` is rejected, while all eleven intrinsic keywords are recognized.
-- Added regression tests for numeric boundaries, the complete operator/punctuator inventory, reserved keywords, Unicode identifier categories, comments, Unicode whitespace, embedded NUL, text escapes, malformed escapes, verbatim/intrinsic literals, invalid UTF-8 and EOF normalization. Added a Go fuzz target with representative seed cases.
+- Added regression tests for numeric boundaries, the complete operator/punctuator inventory, reserved keywords, Unicode identifier categories, comments, Unicode whitespace, embedded NUL, text escapes, malformed escapes, verbatim/intrinsic literals, invalid UTF-8 in all lexical contexts and EOF normalization. Added a Go fuzz target with representative seed cases.
 - CI run #12 exposed an accidentally overwritten embedded-NUL test fixture. The fixture was restored, and the corrected snapshot passed in CI run #15.
 
 ### P1-02 — Lexical conformance
 
 - Status: In progress.
-- Remaining work: grammar-derived exhaustive fixtures, fuzzing, and a final review of every lexical production against the specification.
+- Remaining work: grammar-derived exhaustive fixtures, broader lexical edge-case review, and a final review of every lexical production against the specification. A bounded 10-second fuzz campaign now runs in CI; longer campaigns remain part of release validation.
 - Generalized identifiers are a parser-context feature and will be handled with the parser rather than folded into ordinary identifier tokenization.
 
 ## Validation
 
 - CI workflow: `.github/workflows/go.yml`.
-- Latest completed validation: [Go workflow run #12](https://github.com/jilieryuyi/go-m/actions/runs/46319570220) — failed on the incorrect embedded-NUL fixture described above.
-- A new workflow run is expected for the current commit.
-- Workflow commands: `gofmt -w .`, `go test ./...`, and `go vet ./...`.
+- Latest confirmed baseline validation: [Go workflow run #20](https://github.com/jilieryuyi/go-m/actions/runs/46319852430) — success on the prior documentation snapshot.
+- Runs #21 and #22 validate the invalid-UTF-8 fix and its regression tests; the CI workflow now also runs a bounded fuzz campaign on subsequent commits.
+- Workflow commands: `gofmt -w .`, `go test ./...`, `go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s`, and `go vet ./....
 - CI results validate only the exact commit checked out by the run.
 
 ## Next
 
-1. Confirm the current CI run and fix any remaining failures.
-2. Add table-driven lexical fixtures covering every token and literal production.
-3. Add lexer fuzz tests for malformed UTF-8, escape sequences and comment boundaries.
+1. Confirm CI runs #21–#23, including the bounded fuzz campaign.
+2. Add table-driven, grammar-derived fixtures covering every token and literal production.
+3. Expand fuzz seeds around escape sequences, comment delimiters, Unicode and malformed UTF-8.
 4. Accept P1 only after the documented criteria are met; then begin P2 AST and parser design.
