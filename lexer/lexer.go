@@ -166,11 +166,23 @@ func (l *Lexer) single(start token.Position, kind token.Kind) token.Token {
 func (l *Lexer) scanIdentifier(start token.Position) token.Token {
 	begin := l.offset
 	for {
+		segmentStart := l.offset
 		l.advance() // first character of this identifier segment
 		for isIdentifierContinue(l.peek()) { l.advance() }
+		segment := l.source[segmentStart:l.offset]
+		if _, reserved := keywords[segment]; reserved { break }
 		// A dotted regular identifier is one lexical identifier in M, not
-		// an identifier followed by a standalone dot punctuator.
+		// an identifier followed by a standalone dot punctuator. Each
+		// segment must independently be an available (non-keyword) identifier.
 		if l.peek() != '.' || !isIdentifierStart(l.peekNext()) { break }
+		nextStart := l.offset + 1
+		nextEnd := nextStart
+		for nextEnd < len(l.source) {
+			r, size := utf8.DecodeRuneInString(l.source[nextEnd:])
+			if !isIdentifierContinue(r) { break }
+			nextEnd += size
+		}
+		if _, reserved := keywords[l.source[nextStart:nextEnd]]; reserved { break }
 		l.advance() // dot between identifier segments
 	}
 	literal := l.source[begin:l.offset]
