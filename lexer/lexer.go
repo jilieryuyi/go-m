@@ -312,7 +312,7 @@ func (l *Lexer) peekNext() rune {
 
 func (l *Lexer) invalidUTF8() bool {
 	if l.offset >= len(l.source) { return false }
-	_, size := utf8.DecodeRuneInString(l.source[l.offset:])
+	r, size := utf8.DecodeRuneInString(l.source[l.offset:])
 	return size == 1 && r == utf8.RuneError
 }
 

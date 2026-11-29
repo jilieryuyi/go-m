@@ -90,7 +90,7 @@ func TestEmbeddedNULIsNotEOF(t *testing.T) {
 
 func TestMTextEscapes(t *testing.T) {
 	got := New("\"a#(cr,lf,tab,#,0041,0001F600)\"").NextToken()
-	want := "a\\r\\n\\t#A😀"
+	want := "a\r\n\t#A😀"
 	if got.Kind != token.Text || got.Literal != want { t.Fatalf("got %#v, want text %q", got, want) }
 }
 
