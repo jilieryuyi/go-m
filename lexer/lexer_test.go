@@ -116,3 +116,13 @@ func TestInvalidUTF8IsIllegal(t *testing.T) {
 	got := New(string([]byte{0xff})).NextToken()
 	if got.Kind != token.Illegal { t.Fatalf("got %#v, want ILLEGAL", got) }
 }
+
+func TestDocumentEOFNormalization(t *testing.T) {
+	if got := New("x\\x1a").Scan(); len(got) != 2 || got[0].Kind != token.Identifier {
+		t.Fatalf("trailing Control-Z should be removed: %#v", got)
+	}
+	got := New("x").Scan()
+	if got[len(got)-1].Start.Line != 2 || got[len(got)-1].Start.Column != 1 {
+		t.Fatalf("non-terminated document should receive a final CR: %#v", got[len(got)-1])
+	}
+}

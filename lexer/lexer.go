@@ -36,7 +36,19 @@ type Lexer struct {
 }
 
 // New creates a lexer. Positions begin at line 1, column 1.
-func New(source string) *Lexer { return &Lexer{source: source, line: 1, column: 1} }
+func New(source string) *Lexer {
+	// Apply the two source-document normalization rules from the M lexical spec.
+	if len(source) > 0 && source[len(source)-1] == 0x1a {
+		source = source[:len(source)-1]
+	}
+	if len(source) > 0 {
+		last := []rune(source)[len([]rune(source))-1]
+		if last != '\\r' && last != '\\n' && last != '\\u2028' && last != '\\u2029' {
+			source += "\\r"
+		}
+	}
+	return &Lexer{source: source, line: 1, column: 1}
+}
 
 // NextToken returns the next token. Malformed source is represented by Illegal.
 func (l *Lexer) NextToken() token.Token {

@@ -42,6 +42,6 @@ These references are the starting point for implementation. The project is an in
 
 ## Current lexical implementation boundary
 
-The initial lexer is deliberately a first vertical slice. A subsequent conformance pass has added stricter decimal forms, hexadecimal numbers, leading-dot decimals, Unicode whitespace/newline classes, Unicode identifier continuation categories, and delimited-comment skipping. The scanner is still not certified against every lexical production. Text escapes, verbatim literals, intrinsic keywords, malformed UTF-8 rejection and unterminated-comment diagnostics are now implemented in the scanner. Generalized identifiers remain a parser-level concern; exhaustive lexical conformance fixtures and end-of-file normalization remain open.
+The initial lexer is deliberately a first vertical slice. A subsequent conformance pass has added stricter decimal forms, hexadecimal numbers, leading-dot decimals, Unicode whitespace/newline classes, Unicode identifier continuation categories, and delimited-comment skipping. The scanner is still not certified against every lexical production. Text escapes, verbatim literals, intrinsic keywords, malformed UTF-8 rejection and unterminated-comment diagnostics are now implemented in the scanner. Generalized identifiers remain a parser-level concern; exhaustive lexical conformance fixtures remain open. The scanner also applies the specification's trailing Control-Z removal and final carriage-return normalization.
 
 No parser or runtime conformance is claimed at this stage.
