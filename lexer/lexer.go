@@ -237,7 +237,7 @@ func (l *Lexer) scanTextBody(start token.Position, kind token.Kind) token.Token 
 	var b strings.Builder
 	for l.offset < len(l.source) {
 		r := l.peek()
-		if r == utf8.RuneError && l.invalidUTF8() { return l.illegalOne(start, "invalid UTF-8 in literal") }
+		if r == utf8.RuneError && l.invalidUTF8() { return l.failTextLiteral(start, "invalid UTF-8 in literal") }
 		if r == '"' {
 			l.advance()
 			if l.peek() == '"' { b.WriteRune('"'); l.advance(); continue }
@@ -245,15 +245,33 @@ func (l *Lexer) scanTextBody(start token.Position, kind token.Kind) token.Token 
 		}
 		if r == '#' && l.peekNext() == '(' {
 			decoded, err := l.scanEscape()
-			if err != "" { return l.make(token.Illegal, err, start) }
+			if err != "" { return l.failTextLiteral(start, err) }
 			b.WriteString(decoded)
 			continue
 		}
-		if !unicode.IsGraphic(r) { return l.illegalOne(start, "non-graphic character in literal must use an escape sequence") }
+		if !unicode.IsGraphic(r) { return l.failTextLiteral(start, "non-graphic character in literal must use an escape sequence") }
 		b.WriteRune(r)
 		l.advance()
 	}
 	return l.make(token.Illegal, "unterminated literal", start)
+}
+
+// failTextLiteral consumes the remainder of a malformed quoted literal so
+// its contents cannot leak back into the token stream as unrelated code.
+func (l *Lexer) failTextLiteral(start token.Position, message string) token.Token {
+	for l.offset < len(l.source) {
+		if l.peek() != '"' {
+			l.advance()
+			continue
+		}
+		l.advance()
+		if l.peek() == '"' {
+			l.advance() // doubled quote is content, not the terminator
+			continue
+		}
+		break
+	}
+	return l.make(token.Illegal, message, start)
 }
 
 func (l *Lexer) scanEscape() (string, string) {
@@ -261,7 +279,7 @@ func (l *Lexer) scanEscape() (string, string) {
 	var out strings.Builder
 	for {
 		begin := l.offset
-		for l.offset < len(l.source) && l.peek() != ',' && l.peek() != ')' { l.advance() }
+		for l.offset < len(l.source) && l.peek() != ',' && l.peek() != ')' && l.peek() != '"' { l.advance() }
 		part := l.source[begin:l.offset]
 		switch part {
 		case "cr": out.WriteRune('\r')
