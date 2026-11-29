@@ -1,0 +1,53 @@
+# Development Status
+
+Last updated: 2026-11-30
+
+## Overall
+
+The repository has only just entered implementation. No claim of full M language or Power Query compatibility is made.
+
+| Area | Status | Evidence |
+|---|---|---|
+| Project/module baseline | Complete | `go.mod`, README and design documents |
+| Token model | Initial implementation | `token/token.go` |
+| Lexer | Initial implementation; conformance incomplete | `lexer/` unit tests |
+| Parser / AST | Not started | — |
+| Semantic analysis | Not started | — |
+| M value/type system | Not started | — |
+| Evaluator / Runtime | Not started | — |
+| Lazy evaluation | Not started | — |
+| Standard library | Not started | — |
+| Table execution | Not started | — |
+| Connectors | Not started | — |
+
+## Task log
+
+### P0-01 — Repository baseline and architecture
+
+- Status: Complete.
+- Added the Go module and project-level documentation.
+- Established pure-Go / standard-library-only constraints.
+- Defined separation between language runtime and data connectors.
+
+### P0-02 — Specification inventory
+
+- Status: Complete as an initial inventory; detailed production-by-production mapping remains future work.
+- Recorded the official language specification and type-system references.
+- Identified laziness, error semantics, functions, records, lists, tables and sections as core areas.
+
+### P1-01 — Token model and initial lexer
+
+- Status: In progress.
+- Added token kinds, source positions, scanner, and focused tests.
+- Covered representative keywords, identifiers, numbers, text, quoted identifiers, operators, punctuation, whitespace and line comments.
+- Added malformed exponent and unterminated-literal checks.
+- Important limitation: this is an initial scanner, not yet a proven complete implementation of the lexical grammar. Escape rules, numeric grammar, keyword classification, and all specification edge cases still require systematic conformance review.
+
+## Validation
+
+Validation is performed locally where the Go toolchain is available. Repository writes through GitHub do not execute CI and must not be described as having passed local commands unless their output is actually observed.
+
+## Next
+
+- Finish P1-01 lexical grammar audit and edge cases.
+- Begin P2 AST and parser design only after token boundaries are stable.

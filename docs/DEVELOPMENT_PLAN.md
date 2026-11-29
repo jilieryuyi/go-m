@@ -1,0 +1,61 @@
+# Development Plan
+
+## Project objective
+
+Implement the Power Query M language independently in Go, from lexical analysis through a usable language runtime. The implementation uses only the Go standard library and does not embed another language runtime, parser generator, or Microsoft's execution engine.
+
+## Work principles
+
+- Follow the published M language specification; document any deliberate implementation boundary.
+- Separate syntax, semantic analysis, evaluation, standard library, and host/data connectors.
+- Design explicit M values and types rather than mapping everything directly to Go primitives.
+- Treat lazy evaluation, error propagation, and table streaming as core runtime semantics.
+- Every task has an identifier, scope, acceptance criteria, tests, status, and follow-up notes.
+- Do not label a subsystem complete based only on compilation or a small smoke test.
+
+## Milestones
+
+| ID | Scope | Acceptance criteria | Status |
+|---|---|---|---|
+| P0-01 | Repository baseline and architecture | Module, architecture and development records committed | Complete |
+| P0-02 | Specification inventory | Core syntax/runtime domains and reference links documented | Complete |
+| P1-01 | Token model and lexer | Source positions, keywords, literals, operators, comments and malformed-token tests | In progress |
+| P1-02 | Lexer conformance | Expand token coverage against grammar; add edge-case fixtures | Planned |
+| P2-01 | AST model | Explicit nodes for every supported grammar production | Planned |
+| P2-02 | Parser | Precedence-aware parser, recovery, diagnostics, grammar fixtures | Planned |
+| P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Planned |
+| P4-01 | Value and type model | M primitive/compound values and type values | Planned |
+| P4-02 | Evaluation engine | Expression evaluation, lexical environments, functions and errors | Planned |
+| P4-03 | Lazy evaluation | Thunks, memoization, recursion detection, lazy lists/records | Planned |
+| P5-01 | Standard library foundation | Number, logical, text, list and record functions | Planned |
+| P5-02 | Table runtime | Typed columns, row iteration, transformations and streaming | Planned |
+| P6-01 | Compatibility suite | Specification-derived and differential regression fixtures | Planned |
+| P7-01 | Host integration | Connector interfaces separated from language runtime | Planned |
+| P8-01 | Performance and release hardening | Benchmarks, fuzzing, docs, API stability and release checklist | Planned |
+
+## Current task: P1-01
+
+Implement the first source scanner and token representation.
+
+### Scope
+
+- Token kinds for core keywords, identifiers, numeric/text literals, punctuation and operators.
+- Unicode-aware identifier scanning.
+- Quoted identifiers and doubled-quote escaping in text literals.
+- Line comments and whitespace.
+- Byte offsets plus 1-based line/column positions.
+- Deterministic illegal tokens for malformed input.
+
+### Acceptance criteria
+
+- Unit tests cover representative keywords/operators and literal escaping.
+- Position tests cover Unicode and newlines.
+- Malformed literal/exponent tests return an illegal token.
+- `gofmt`, `go test ./...`, and `go vet ./...` pass.
+- Known grammar gaps remain explicitly documented.
+
+## Next tasks
+
+1. Complete a grammar-by-grammar lexer review against the published specification.
+2. Add parser AST node definitions and parser diagnostics.
+3. Build parser tests from small, independently verified M expressions.
