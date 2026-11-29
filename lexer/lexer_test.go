@@ -244,6 +244,22 @@ func TestReservedWordsRemainAvailableForGeneralizedIdentifierParsing(t *testing.
 	if !reflect.DeepEqual(kinds, want) { t.Fatalf("got %#v, want %#v", kinds, want) }
 }
 
+
+func TestGeneralizedIdentifierLexicalPartsRemainSeparate(t *testing.T) {
+	got := New("Base Line 1Rate Base.let").Scan()
+	want := []token.Kind{
+		token.Identifier, token.Identifier, token.Number, token.Identifier,
+		token.Identifier, token.Dot, token.Let, token.EOF,
+	}
+	kinds := make([]token.Kind, len(got))
+	for i := range got {
+		kinds[i] = got[i].Kind
+	}
+	if !reflect.DeepEqual(kinds, want) {
+		t.Fatalf("got %#v, want %#v", kinds, want)
+	}
+}
+
 func TestQuotedIdentifierEscapeAndEmptyIdentifier(t *testing.T) {
 	got := New("#\"a#(0020)b\" #\"\"").Scan()
 	if len(got) != 3 || got[0].Kind != token.QuotedIdentifier || got[0].Literal != "a b" ||
