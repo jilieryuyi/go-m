@@ -178,7 +178,12 @@ func TestNullableIsNotReservedKeyword(t *testing.T) {
 }
 
 func FuzzLexerTerminatesAndAdvances(f *testing.F) {
-	for _, seed := range []string{"let x = 1 in x", "#\"Sales\" = \"A#(cr,lf)\"", "/* comment */ 0xff", "#!\"verbatim\"", string([]byte{0xff, 0x00})} {
+	for _, seed := range []string{
+		"let x = 1 in x", "#\"Sales\" = \"A#(cr,lf)\"", "/* comment */ 0xff",
+		"#!\"verbatim\"", string([]byte{0xff, 0x00}), " ÿx",
+		"// malformed ÿ comment\nx", "/* malformed ÿ comment */x",
+		"\"#(110000)\"", "\"#(cr,lf)\"", "1..10", ".5e-2", "0x", "#datetimezone",
+	} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, source string) {
@@ -209,6 +214,26 @@ func TestUnicodeIdentifierCategories(t *testing.T) {
 	}
 	if got := New("\u0301name").NextToken(); got.Kind != token.Illegal {
 		t.Fatalf("combining mark cannot start an identifier: %#v", got)
+	}
+}
+
+
+func TestQuotedIdentifierEscapeAndEmptyIdentifier(t *testing.T) {
+	got := New("#\"a#(0020)b\" #\"\"").Scan()
+	if len(got) != 3 || got[0].Kind != token.QuotedIdentifier || got[0].Literal != "a b" ||
+		got[1].Kind != token.QuotedIdentifier || got[1].Literal != "" || got[2].Kind != token.EOF {
+		t.Fatalf("unexpected quoted identifiers: %#v", got)
+	}
+}
+
+func TestMalformedEscapeListBoundaries(t *testing.T) {
+	for _, source := range []string{
+		"\"#(cr,)\"", "\"#(,cr)\"", "\"#(cr,,lf)\"",
+		"\"#(12345)\"", "\"#(123456789)\"", "\"#(12G4)\"",
+	} {
+		if got := New(source).NextToken(); got.Kind != token.Illegal {
+			t.Errorf("%q: got %#v, want ILLEGAL", source, got)
+		}
 	}
 }
 
