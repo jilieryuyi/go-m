@@ -60,3 +60,30 @@ func TestEmptySourceReturnsEOF(t *testing.T) {
 		t.Fatalf("unexpected EOF: %#v", got)
 	}
 }
+
+func TestNumberGrammarBoundaries(t *testing.T) {
+	for _, input := range []string{"0xff", "0XCAFE", ".5", ".5e+2", "12.5", "12e-2"} {
+		got := New(input).NextToken()
+		if got.Kind != token.Number { t.Errorf("New(%q): got %s (%q), want NUMBER", input, got.Kind, got.Literal) }
+	}
+	for _, input := range []string{"0x", "1.", "1.e3", "1e+"} {
+		got := New(input).NextToken()
+		if got.Kind != token.Illegal { t.Errorf("New(%q): got %s, want ILLEGAL", input, got.Kind) }
+	}
+}
+
+func TestDelimitedCommentsAndUnicodeWhitespace(t *testing.T) {
+	got := New("/* first\n second */\u00a0value// tail\u2028next").Scan()
+	want := []token.Kind{token.Identifier, token.Identifier, token.EOF}
+	kinds := make([]token.Kind, len(got))
+	for i := range got { kinds[i] = got[i].Kind }
+	if !reflect.DeepEqual(kinds, want) { t.Fatalf("got %#v, want %#v", kinds, want) }
+	if got[1].Start.Line != 3 { t.Fatalf("second token line = %d, want 3", got[1].Start.Line) }
+}
+
+func TestEmbeddedNULIsNotEOF(t *testing.T) {
+	got := New("a\x00b").Scan()
+	if got[0].Kind != token.Identifier || got[1].Kind != token.Illegal || got[2].Kind != token.Identifier || got[3].Kind != token.EOF {
+		t.Fatalf("unexpected tokens for embedded NUL: %#v", got)
+	}
+}
