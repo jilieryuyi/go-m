@@ -308,6 +308,8 @@ func TestMalformedLiteralRecoveryConsumesLiteralTail(t *testing.T) {
 		input string
 	}{
 		{name: "bad escape", input: "\"#(unknown)tail\" next"},
+		{name: "quoted identifier", input: "#\"bad#(unknown)\" next"},
+		{name: "verbatim literal", input: "#!\"bad#(unknown)\" next"},
 		{name: "missing escape close", input: "\"#(000D\" next"},
 		{name: "non graphic", input: "\"line\nbreak\" next"},
 		{name: "invalid UTF-8", input: string([]byte{'"', 'a', 0xff, 'b', '"', ' ', 'n', 'e', 'x', 't'})},
