@@ -57,7 +57,7 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 
 - CI workflow: `.github/workflows/go.yml`.
 - Latest confirmed baseline validation: [Go workflow run #20](https://github.com/jilieryuyi/go-m/actions/runs/46319852430) — success on the prior documentation snapshot.
-- Runs #21 and #22 validate the invalid-UTF-8 fix and its regression tests; the CI workflow now also runs a bounded fuzz campaign on subsequent commits.
+- Runs #21 and #22 passed the invalid-UTF-8 fix and regression tests; run #23 passed with the bounded fuzz job enabled; run #31 passed the dotted-identifier implementation and grammar fixtures. Documentation-only commits #32–#34 are awaiting their CI results.
 - Workflow commands: `gofmt -w .`, `go test ./...`, `go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s`, and `go vet ./...`.
 - CI results validate only the exact commit checked out by the run.
 
