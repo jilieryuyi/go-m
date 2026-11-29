@@ -1,6 +1,7 @@
 package lexer
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -35,6 +36,23 @@ func TestPositionsAcrossUnicodeAndNewlines(t *testing.T) {
 	got := New("变量\n  value").Scan()
 	if got[0].Start.Line != 1 || got[0].Start.Column != 1 { t.Fatalf("first position: %#v", got[0].Start) }
 	if got[1].Start.Line != 2 || got[1].Start.Column != 3 { t.Fatalf("second position: %#v", got[1].Start) }
+}
+
+
+func TestAllNewlineSequencesAdvanceOneLine(t *testing.T) {
+	for _, newline := range []string{"\r", "\n", "\r\n", "\u0085", "\u2028", "\u2029"} {
+		t.Run(fmt.Sprintf("%U", []rune(newline)[0]), func(t *testing.T) {
+			got := New("a" + newline + "b").Scan()
+			if len(got) != 3 || got[0].Kind != token.Identifier ||
+				got[1].Kind != token.Identifier || got[1].Start.Line != 2 ||
+				got[1].Start.Column != 1 || got[2].Kind != token.EOF {
+				t.Fatalf("newline %U produced positions/tokens %#v", []rune(newline)[0], got)
+			}
+			if got[1].Start.Offset != 1+len(newline) {
+				t.Fatalf("newline %U byte offset = %d, want %d", []rune(newline)[0], got[1].Start.Offset, 1+len(newline))
+			}
+		})
+	}
 }
 
 func TestCommentsAndNumberRangeOperator(t *testing.T) {
