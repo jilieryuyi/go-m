@@ -43,7 +43,7 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 - Implemented verbatim literals and intrinsic keywords.
 - Implemented line and delimited comments, including an explicit error for an unterminated delimited comment.
 - Implemented invalid UTF-8 rejection across tokens, whitespace and comments, CRLF/Unicode newline position accounting, and M document EOF normalization.
-- Removed the non-specification `nullable` keyword classification; a bare `#` and a standalone `.` are rejected, while dotted regular identifiers and all eleven intrinsic keywords are recognized.
+- Removed the non-specification `nullable` keyword classification; a bare `#` is rejected. Valid dotted regular identifiers are emitted as one identifier, while standalone dot tokens are retained as separators for parser-context generalized identifiers.
 - Added regression tests for numeric boundaries, the complete operator/punctuator inventory, reserved keywords, dotted identifiers and keyword segment boundaries, Unicode identifier categories, comments, Unicode whitespace, embedded NUL, text escapes, malformed escape lists, verbatim/intrinsic literals, invalid UTF-8 in all lexical contexts and EOF normalization. Expanded the Go fuzz seed corpus and added a bounded CI campaign.
 - CI run #12 exposed an accidentally overwritten embedded-NUL test fixture. The fixture was restored, and the corrected snapshot passed in CI run #15.
 
