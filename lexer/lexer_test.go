@@ -111,7 +111,7 @@ func TestMTextEscapes(t *testing.T) {
 	want := "a\r\n\t#A😀"
 	if got.Kind != token.Text || got.Literal != want { t.Fatalf("got %#v, want text %q", got, want) }
 	control := New("\"#(0000,001B)\"").NextToken()
-	if control.Kind != token.Text || control.Literal != "\\x00\\x1b" {
+	if control.Kind != token.Text || control.Literal != "\x00\x1b" {
 		t.Fatalf("escaped non-graphic code points should be preserved: %#v", control)
 	}
 }
