@@ -52,7 +52,8 @@ Complete and validate the M lexical grammar before starting parser implementatio
 - Position tests cover Unicode and newlines.
 - Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return an illegal token.
 - The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests; dot separators are covered separately because they participate in identifier grammar rather than the operator inventory.
-- Unicode identifier categories, malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, comment behavior and EOF normalization have regression tests.
+- Unicode identifier start/continuation category boundaries (including explicitly rejected categories), malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, comment behavior and EOF normalization have regression tests.
+- Unicode 3.0 category data must be pinned or otherwise made toolchain-independent before lexical conformance can be accepted.
 - A fuzz target asserts progress and termination over arbitrary source bytes; CI runs a bounded 10-second fuzz campaign, and longer campaigns are required before P1 acceptance.
 - Source document normalization handles a trailing Control-Z and the final carriage return.
 - `gofmt`, `go test ./...`, the bounded CI fuzz campaign, and `go vet ./...` pass.
@@ -61,5 +62,6 @@ Complete and validate the M lexical grammar before starting parser implementatio
 ## Next tasks
 
 1. Complete grammar-derived lexer fixtures and fuzz tests; resolve all CI failures.
+2. Resolve the Unicode 3.0 category-table compatibility gap and prove toolchain-independent identifier classification.
 2. Accept P1 only after lexical conformance evidence is recorded.
 3. Then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
