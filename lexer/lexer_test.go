@@ -391,11 +391,18 @@ func TestIdentifierStartAndContinueCategoryBoundaries(t *testing.T) {
 	}
 
 	// Enclosing marks and other-number characters are not identifier parts;
-	// combining marks and decimal digits are not valid first characters.
-	for _, spelling := range []string{"\u20DDname", "²name", "a\u20DD", "a²"} {
+	// combining marks and other numbers are not valid first characters.
+	for _, spelling := range []string{"\u20DDname", "²name"} {
 		got := New(spelling).NextToken()
 		if got.Kind != token.Illegal {
-			t.Errorf("disallowed identifier category %q: got %#v", spelling, got)
+			t.Errorf("disallowed identifier start %q: got %#v", spelling, got)
 		}
 	}
-}
+	for _, spelling := range []string{"a\u20DD", "a²"} {
+		l := New(spelling)
+		first, second := l.NextToken(), l.NextToken()
+		if first.Kind != token.Identifier || first.Literal != "a" || second.Kind != token.Illegal {
+			t.Errorf("disallowed identifier continuation %q: got %#v then %#v", spelling, first, second)
+		}
+	}
+}}
