@@ -49,7 +49,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 ### Acceptance criteria
 
 - Unit tests cover representative keywords/operators and literal escaping.
-- Position tests cover Unicode and newlines.
+- Position tests cover Unicode and newlines; byte offsets are explicitly distinguished from rune-based line/column positions across multibyte identifiers, CRLF and NEL.
 - Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return an illegal token.
 - The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests; dot separators are covered separately because they participate in identifier grammar rather than the operator inventory.
 - Unicode identifier start/continuation category boundaries (including explicitly rejected categories), malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, comment behavior and EOF normalization have regression tests.
