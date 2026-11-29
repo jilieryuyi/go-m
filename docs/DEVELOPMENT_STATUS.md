@@ -44,7 +44,7 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 - Implemented line and delimited comments, including an explicit error for an unterminated delimited comment.
 - Implemented invalid UTF-8 rejection, CRLF/Unicode newline position accounting, and M document EOF normalization.
 - Added regression tests for numeric boundaries, comments, Unicode whitespace, embedded NUL, text escapes, verbatim/intrinsic literals, invalid UTF-8 and EOF normalization.
-- CI run #12 reached unit tests but failed because the newline-fixture edit accidentally replaced the embedded-NUL test input. The test fixture is corrected in the current commit; this was a test-edit error, not a scanner behavior result.
+- CI run #12 exposed an accidentally overwritten embedded-NUL test fixture. The fixture was restored, and the corrected snapshot passed in CI run #15.
 
 ### P1-02 — Lexical conformance
 
