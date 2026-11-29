@@ -219,6 +219,29 @@ func TestUnicodeIdentifierCategories(t *testing.T) {
 }
 
 
+
+func TestDottedRegularIdentifiers(t *testing.T) {
+	got := New("Contoso.Data.Table a..b a.").Scan()
+	want := []token.Kind{
+		token.Identifier, token.Identifier, token.DotDot, token.Identifier,
+		token.Identifier, token.Illegal, token.EOF,
+	}
+	kinds := make([]token.Kind, len(got))
+	for i := range got { kinds[i] = got[i].Kind }
+	if !reflect.DeepEqual(kinds, want) {
+		t.Fatalf("got %#v, want %#v", kinds, want)
+	}
+	if got[0].Literal != "Contoso.Data.Table" { t.Fatalf("dotted identifier literal = %q", got[0].Literal) }
+}
+
+func TestReservedWordsCannotBeDottedIdentifierSegments(t *testing.T) {
+	got := New("let.foo foo.let").Scan()
+	want := []token.Kind{token.Let, token.Illegal, token.Identifier, token.Identifier, token.Illegal, token.Let, token.EOF}
+	kinds := make([]token.Kind, len(got))
+	for i := range got { kinds[i] = got[i].Kind }
+	if !reflect.DeepEqual(kinds, want) { t.Fatalf("got %#v, want %#v", kinds, want) }
+}
+
 func TestQuotedIdentifierEscapeAndEmptyIdentifier(t *testing.T) {
 	got := New("#\"a#(0020)b\" #\"\"").Scan()
 	if len(got) != 3 || got[0].Kind != token.QuotedIdentifier || got[0].Literal != "a b" ||
