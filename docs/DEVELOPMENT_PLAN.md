@@ -40,7 +40,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 ### Scope
 
 - Token kinds for core keywords, identifiers, numeric/text literals, punctuation and operators.
-- Unicode-aware identifier scanning.
+- Unicode-aware identifier scanning, including dotted regular identifiers and reserved-word segment boundaries.
 - Quoted identifiers, text escapes, doubled-quote escaping and verbatim literals.
 - Intrinsic keywords, line comments, delimited comments and specification-defined whitespace.
 - Byte offsets plus 1-based line/column positions.
