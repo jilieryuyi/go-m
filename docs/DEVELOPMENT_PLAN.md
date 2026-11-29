@@ -51,8 +51,9 @@ Complete and validate the M lexical grammar before starting parser implementatio
 - Unit tests cover representative keywords/operators and literal escaping.
 - Position tests cover Unicode and newlines.
 - Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return an illegal token.
-- The complete operator/punctuator inventory and all intrinsic keywords have dedicated tests.
-- A fuzz target asserts progress and termination over arbitrary source bytes.
+- The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests.
+- Unicode identifier categories, malformed text escapes, comment behavior and EOF normalization have regression tests.
+- A fuzz target asserts progress and termination over arbitrary source bytes; run extended fuzz campaigns before P1 acceptance.
 - Source document normalization handles a trailing Control-Z and the final carriage return.
 - `gofmt`, `go test ./...`, and `go vet ./...` pass.
 - Known grammar gaps remain explicitly documented.
