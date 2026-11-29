@@ -43,8 +43,8 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 - Implemented verbatim literals and intrinsic keywords.
 - Implemented line and delimited comments, including an explicit error for an unterminated delimited comment.
 - Implemented invalid UTF-8 rejection across tokens, whitespace and comments, CRLF/Unicode newline position accounting, and M document EOF normalization. Malformed text/verbatim/quoted-identifier literals now consume their remaining quoted body during error recovery, preventing literal contents from leaking into subsequent tokens.
-- Removed the non-specification `nullable` keyword classification; a bare `#` is rejected. Valid dotted regular identifiers are emitted as one identifier, while standalone dot tokens are retained as separators for parser-context generalized identifiers.
-- Added regression tests for numeric boundaries, the complete operator/punctuator inventory, reserved keywords, dotted identifiers and keyword segment boundaries, Unicode identifier categories, comments, Unicode whitespace, embedded NUL, text escapes, malformed escape lists, verbatim/intrinsic literals, invalid UTF-8 in all lexical contexts and EOF normalization. Expanded the Go fuzz seed corpus and added a bounded CI campaign.
+- Removed the non-specification `nullable` keyword classification and obsolete token kinds for `nullable`, standalone `#`, `:`, and the duplicate intrinsic marker; a bare `#` is rejected. Valid dotted regular identifiers are emitted as one identifier, while standalone dot tokens are retained as separators for parser-context generalized identifiers.
+- Added regression tests for numeric boundaries, the complete operator/punctuator inventory, reserved keywords, dotted identifiers and generalized-identifier token components, Unicode identifier categories, every specification newline sequence, comments, Unicode whitespace, embedded NUL, text escapes, malformed escape lists, verbatim/intrinsic literals, malformed-literal recovery, invalid UTF-8 in all lexical contexts and EOF normalization. Expanded the Go fuzz seed corpus and added a bounded CI campaign.
 - CI run #12 exposed an accidentally overwritten embedded-NUL test fixture. The fixture was restored, and the corrected snapshot passed in CI run #15.
 
 ### P1-02 — Lexical conformance
@@ -57,13 +57,13 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 
 - CI workflow: `.github/workflows/go.yml`.
 - Latest confirmed baseline validation: [Go workflow run #20](https://github.com/jilieryuyi/go-m/actions/runs/46319852430) — success on the prior documentation snapshot.
-- Runs #21 and #22 passed the invalid-UTF-8 fix and regression tests; run #23 passed with the bounded fuzz job enabled; run #31 passed the dotted-identifier implementation and fixtures; runs #36 and #37 passed malformed-literal recovery. Run #38 failed because its tests still expected standalone dots to be illegal after the scanner was changed to retain dot separators; updated expectations passed in run #39. Runs #40 and #41 passed the documentation updates. Runs #42–#44 cover the subsequent documentation and generalized-identifier fixtures and are pending.
+- Runs #21 and #22 passed the invalid-UTF-8 fix and regression tests; run #23 passed with the bounded fuzz job enabled; run #31 passed the dotted-identifier implementation and fixtures; runs #36 and #37 passed malformed-literal recovery. Run #38 failed because its tests still expected standalone dots to be illegal after the scanner was changed to retain dot separators; updated expectations passed in run #39. Runs #40–#45 passed the documentation and generalized-identifier updates. Run #46 passed formatting, unit tests, the bounded 10-second fuzz campaign, and static analysis, including the complete newline-sequence fixtures. Run #47 validates the token-kind cleanup and is pending.
 - Workflow commands: `gofmt -w .`, `go test ./...`, `go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s`, and `go vet ./...`.
 - CI results validate only the exact commit checked out by the run.
 
 ## Next
 
-1. Confirm CI runs #42–#44, including generalized-identifier component fixtures.
+1. Confirm CI run #47 for the token-kind cleanup.
 2. Add table-driven, grammar-derived fixtures for all remaining lexical productions and source-position boundaries.
 3. Expand fuzz seeds around escape sequences, comment delimiters, Unicode and malformed UTF-8; run a longer campaign before P1 acceptance.
 4. Accept P1 only after the documented criteria are met; then begin P2 AST and parser design.
