@@ -33,7 +33,6 @@ const (
 	As        Kind = "as"
 	Is        Kind = "is"
 	Type      Kind = "type"
-	Nullable  Kind = "nullable"
 	True      Kind = "true"
 	False     Kind = "false"
 	Null      Kind = "null"
@@ -59,7 +58,6 @@ const (
 	Bang Kind = "!"
 	Question Kind = "?"
 	Coalesce Kind = "??"
-	Intrinsic Kind = "INTRINSIC"
 
 	LeftParen    Kind = "("
 	RightParen   Kind = ")"
@@ -69,8 +67,6 @@ const (
 	RightBracket Kind = "]"
 	Comma        Kind = ","
 	Semicolon    Kind = ";"
-	Colon        Kind = ":"
-	Hash         Kind = "#"
 )
 
 // Position is a 1-based source location. Offset is a 0-based byte offset.
