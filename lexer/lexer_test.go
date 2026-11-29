@@ -409,7 +409,7 @@ func TestIdentifierStartAndContinueCategoryBoundaries(t *testing.T) {
 
 
 func TestTokenOffsetsAndColumnsUseBytesAndRunes(t *testing.T) {
-	got := New("变量\\r\\nx\\u0085y").Scan()
+	got := New("变量\r\nx\u0085y").Scan()
 	if len(got) != 4 {
 		t.Fatalf("unexpected token stream: %#v", got)
 	}
