@@ -43,8 +43,8 @@ func New(source string) *Lexer {
 	}
 	if len(source) > 0 {
 		last := []rune(source)[len([]rune(source))-1]
-		if last != '\\r' && last != '\\n' && last != '\\u2028' && last != '\\u2029' {
-			source += "\\r"
+		if last != '\r' && last != '\n' && last != '\u2028' && last != '\u2029' {
+			source += "\r"
 		}
 	}
 	return &Lexer{source: source, line: 1, column: 1}
