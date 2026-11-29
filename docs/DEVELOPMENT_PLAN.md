@@ -40,7 +40,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 ### Scope
 
 - Token kinds for core keywords, identifiers, numeric/text literals, punctuation and operators.
-- Unicode-aware identifier scanning, including dotted regular identifiers and reserved-word segment boundaries.
+- Unicode-aware identifier scanning, including dotted regular identifiers and reserved-word segment boundaries; preserve separator dots for parser-context generalized identifiers.
 - Quoted identifiers, text escapes, doubled-quote escaping and verbatim literals.
 - Intrinsic keywords, line comments, delimited comments and specification-defined whitespace.
 - Byte offsets plus 1-based line/column positions.
@@ -51,7 +51,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 - Unit tests cover representative keywords/operators and literal escaping.
 - Position tests cover Unicode and newlines.
 - Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return an illegal token.
-- The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests.
+- The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests; dot separators are covered separately because they participate in identifier grammar rather than the operator inventory.
 - Unicode identifier categories, malformed text escapes, comment behavior and EOF normalization have regression tests.
 - A fuzz target asserts progress and termination over arbitrary source bytes; CI runs a bounded 10-second fuzz campaign, and longer campaigns are required before P1 acceptance.
 - Source document normalization handles a trailing Control-Z and the final carriage return.
