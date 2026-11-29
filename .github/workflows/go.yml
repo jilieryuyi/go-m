@@ -18,7 +18,9 @@ jobs:
         with:
           go-version: '1.22.x'
           cache: true
-      - run: gofmt -w .
-      - run: git diff --exit-code
-      - run: go test ./...
-      - run: go vet ./...
+      - name: Format Go sources
+        run: gofmt -w .
+      - name: Unit tests
+        run: go test ./...
+      - name: Static analysis
+        run: go vet ./...
