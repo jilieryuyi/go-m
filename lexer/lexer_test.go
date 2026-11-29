@@ -406,3 +406,34 @@ func TestIdentifierStartAndContinueCategoryBoundaries(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTokenOffsetsAndColumnsUseBytesAndRunes(t *testing.T) {
+	got := New("变量\\r\\nx\\u0085y").Scan()
+	if len(got) != 4 {
+		t.Fatalf("unexpected token stream: %#v", got)
+	}
+	want := []struct {
+		literal string
+		startOffset, endOffset int
+		startLine, startColumn int
+		endLine, endColumn int
+	}{
+		{"变量", 0, 6, 1, 1, 1, 3},
+		{"x", 8, 9, 2, 1, 2, 2},
+		{"y", 11, 12, 3, 1, 3, 2},
+	}
+	for i, expected := range want {
+		tok := got[i]
+		if tok.Kind != token.Identifier || tok.Literal != expected.literal ||
+			tok.Start.Offset != expected.startOffset || tok.End.Offset != expected.endOffset ||
+			tok.Start.Line != expected.startLine || tok.Start.Column != expected.startColumn ||
+			tok.End.Line != expected.endLine || tok.End.Column != expected.endColumn {
+			t.Errorf("token %d = %#v, want %#v", i, tok, expected)
+		}
+	}
+	if eof := got[3]; eof.Kind != token.EOF || eof.Start.Offset != 13 ||
+		eof.Start.Line != 4 || eof.Start.Column != 1 {
+		t.Errorf("EOF position = %#v, want byte 13 at 4:1", eof)
+	}
+}
