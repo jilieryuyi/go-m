@@ -338,12 +338,12 @@ func TestCharacterEscapeCompositions(t *testing.T) {
 		source string
 		want   string
 	}{
-		{source: ""\\"#(#)\\""", want: "#("},
-		{source: ""\\"#(cr)#(lf)\\""", want: "\r\n"},
-		{source: ""\\"#(cr,lf)\\""", want: "\r\n"},
-		{source: ""\\"#(0000,001B)\\""", want: "\x00\x1b"},
-		{source: ""\\"#(10FFFF)\\""", want: "\U0010ffff"},
-		{source: ""\\"#(FDD0)\\""", want: "\uFDD0"},
+		{source: "\"#(#)\"", want: "#("},
+		{source: "\"#(cr)#(lf)\"", want: "\r\n"},
+		{source: "\"#(cr,lf)\"", want: "\r\n"},
+		{source: "\"#(0000,001B)\"", want: "\x00\x1b"},
+		{source: "\"#(10FFFF)\"", want: "\U0010ffff"},
+		{source: "\"#(FDD0)\"", want: "\uFDD0"},
 	}
 	for _, tt := range tests {
 		got := New(tt.source).NextToken()
