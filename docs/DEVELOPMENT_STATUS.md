@@ -57,13 +57,13 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 
 - CI workflow: `.github/workflows/go.yml`.
 - Latest confirmed baseline validation: [Go workflow run #20](https://github.com/jilieryuyi/go-m/actions/runs/46319852430) — success on the prior documentation snapshot.
-- Runs #21 and #22 passed the invalid-UTF-8 fix and regression tests; run #23 passed with the bounded fuzz job enabled; run #31 passed the dotted-identifier implementation and fixtures; runs #36 and #37 passed malformed-literal recovery. Run #38 failed because its tests still expected standalone dots to be illegal after the scanner was changed to retain dot separators; updated expectations passed in run #39. Runs #40–#45 passed the documentation and generalized-identifier updates. Run #46 passed formatting, unit tests, the bounded 10-second fuzz campaign, and static analysis, including the complete newline-sequence fixtures. Run #47 validates the token-kind cleanup and is pending.
+- Runs #21 and #22 passed the invalid-UTF-8 fix and regression tests; run #23 passed with the bounded fuzz job enabled; run #31 passed the dotted-identifier implementation and fixtures; runs #36 and #37 passed malformed-literal recovery. Run #38 failed because its tests still expected standalone dots to be illegal after the scanner was changed to retain dot separators; updated expectations passed in run #39. Runs #40–#45 passed the documentation and generalized-identifier updates. Run #46 passed formatting, unit tests, the bounded 10-second fuzz campaign, and static analysis, including the complete newline-sequence fixtures. Run #47 passed the token-kind cleanup. Run #48 passed the updated status documentation. Run #49 exposed an incorrect test expectation for escaped NUL/ESC characters (the implementation correctly returned the decoded control characters); the assertion was corrected, and run #50 passed formatting, unit tests, the bounded fuzz campaign, and static analysis. Run #51's unit tests have passed, including malformed-literal recovery in quoted identifiers and verbatim literals; its fuzz and static-analysis steps are still running.
 - Workflow commands: `gofmt -w .`, `go test ./...`, `go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s`, and `go vet ./...`.
 - CI results validate only the exact commit checked out by the run.
 
 ## Next
 
-1. Confirm CI run #47 for the token-kind cleanup.
+1. Confirm CI run #51 and the latest token-kind cleanup/documentation validation.
 2. Add table-driven, grammar-derived fixtures for all remaining lexical productions and source-position boundaries.
 3. Expand fuzz seeds around escape sequences, comment delimiters, Unicode and malformed UTF-8; run a longer campaign before P1 acceptance.
 4. Accept P1 only after the documented criteria are met; then begin P2 AST and parser design.
