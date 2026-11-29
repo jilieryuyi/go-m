@@ -371,3 +371,31 @@ func TestCommentsDoNotNestOrStartInsideText(t *testing.T) {
 		t.Fatalf("unexpected tokens: %#v", got)
 	}
 }
+
+
+func TestIdentifierStartAndContinueCategoryBoundaries(t *testing.T) {
+	// M identifier-start categories: Lu, Ll, Lt, Lm, Lo, Nl.
+	for _, spelling := range []string{"A", "a", "ǅ", "ʰ", "字", "Ⅳ"} {
+		got := New(spelling).NextToken()
+		if got.Kind != token.Identifier || got.Literal != spelling {
+			t.Errorf("start category %U (%q): got %#v", []rune(spelling)[0], spelling, got)
+		}
+	}
+
+	// M identifier-part adds Nd, Pc, Mn, Mc and Cf.
+	for _, spelling := range []string{"a١", "a‿", "á", "aः", "a‌"} {
+		got := New(spelling).NextToken()
+		if got.Kind != token.Identifier || got.Literal != spelling {
+			t.Errorf("continuation category in %q: got %#v", spelling, got)
+		}
+	}
+
+	// Enclosing marks and other-number characters are not identifier parts;
+	// combining marks and decimal digits are not valid first characters.
+	for _, spelling := range []string{"\u20DDname", "²name", "a\u20DD", "a²"} {
+		got := New(spelling).NextToken()
+		if got.Kind != token.Illegal {
+			t.Errorf("disallowed identifier category %q: got %#v", spelling, got)
+		}
+	}
+}
