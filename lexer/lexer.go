@@ -39,7 +39,7 @@ func (l *Lexer) NextToken() token.Token {
 	l.skipTrivia()
 	start := l.position()
 	r := l.peek()
-	if r == 0 {
+	if l.offset >= len(l.source) {
 		return token.Token{Kind: token.EOF, Start: start, End: start}
 	}
 
@@ -103,6 +103,7 @@ func (l *Lexer) NextToken() token.Token {
 		if l.peek() == '=' { l.advance(); return l.make(token.GreaterEq, ">=", start) }
 		return l.make(token.Greater, ">", start)
 	case '.':
+		if isASCIIDigit(l.peekNext()) { return l.scanLeadingDotNumber(start) }
 		l.advance()
 		if l.peek() == '.' {
 			l.advance()
@@ -138,18 +139,39 @@ func (l *Lexer) scanIdentifier(start token.Position) token.Token {
 
 func (l *Lexer) scanNumber(start token.Position) token.Token {
 	begin := l.offset
-	for unicode.IsDigit(l.peek()) { l.advance() }
+	if l.peek() == '0' && (l.peekNext() == 'x' || l.peekNext() == 'X') {
+		l.advance(); l.advance()
+		digits := 0
+		for isHexDigit(l.peek()) { l.advance(); digits++ }
+		if digits == 0 { return l.make(token.Illegal, "hexadecimal literal requires at least one digit", start) }
+		return l.make(token.Number, l.source[begin:l.offset], start)
+	}
+	for isASCIIDigit(l.peek()) { l.advance() }
 	if l.peek() == '.' && l.peekNext() != '.' {
 		l.advance()
-		for unicode.IsDigit(l.peek()) { l.advance() }
+		if !isASCIIDigit(l.peek()) { return l.make(token.Illegal, "fractional part requires at least one digit", start) }
+		for isASCIIDigit(l.peek()) { l.advance() }
 	}
 	if r := l.peek(); r == 'e' || r == 'E' {
 		l.advance()
 		if l.peek() == '+' || l.peek() == '-' { l.advance() }
-		if !unicode.IsDigit(l.peek()) {
+		if !isASCIIDigit(l.peek()) {
 			return l.make(token.Illegal, "malformed exponent in number "+l.source[begin:l.offset], start)
 		}
-		for unicode.IsDigit(l.peek()) { l.advance() }
+		for isASCIIDigit(l.peek()) { l.advance() }
+	}
+	return l.make(token.Number, l.source[begin:l.offset], start)
+}
+
+func (l *Lexer) scanLeadingDotNumber(start token.Position) token.Token {
+	begin := l.offset
+	l.advance()
+	for isASCIIDigit(l.peek()) { l.advance() }
+	if l.peek() == 'e' || l.peek() == 'E' {
+		l.advance()
+		if l.peek() == '+' || l.peek() == '-' { l.advance() }
+		if !isASCIIDigit(l.peek()) { return l.make(token.Illegal, "exponent requires at least one digit", start) }
+		for isASCIIDigit(l.peek()) { l.advance() }
 	}
 	return l.make(token.Number, l.source[begin:l.offset], start)
 }
@@ -159,9 +181,9 @@ func (l *Lexer) scanText(start token.Position) token.Token {
 	var b strings.Builder
 	for {
 		r := l.peek()
-		if r == 0 {
+		if l.offset >= len(l.source) {
 			return l.make(token.Illegal, "unterminated text literal", start)
-		}
+	}
 		if r == '"' {
 			l.advance()
 			if l.peek() == '"' { b.WriteRune('"'); l.advance(); continue }
@@ -177,7 +199,7 @@ func (l *Lexer) scanQuotedIdentifier(start token.Position) token.Token {
 	var b strings.Builder
 	for {
 		r := l.peek()
-		if r == 0 { return l.make(token.Illegal, "unterminated quoted identifier", start) }
+		if l.offset >= len(l.source) { return l.make(token.Illegal, "unterminated quoted identifier", start) }
 		if r == '"' {
 			l.advance()
 			if l.peek() == '"' { b.WriteRune('"'); l.advance(); continue }
@@ -190,9 +212,18 @@ func (l *Lexer) scanQuotedIdentifier(start token.Position) token.Token {
 
 func (l *Lexer) skipTrivia() {
 	for {
-		for isWhitespace(l.peek()) { l.advance() }
-		if l.peek() != '/' || l.peekNext() != '/' { return }
-		for l.peek() != 0 && l.peek() != '\n' { l.advance() }
+		for l.offset < len(l.source) && isWhitespace(l.peek()) { l.advance() }
+		if l.offset+1 < len(l.source) && l.source[l.offset:l.offset+2] == "//" {
+			for l.offset < len(l.source) && !isNewline(l.peek()) { l.advance() }
+			continue
+		}
+		if l.offset+1 < len(l.source) && l.source[l.offset:l.offset+2] == "/*" {
+			l.advance(); l.advance()
+			for l.offset < len(l.source) && !(l.peek() == '*' && l.peekNext() == '/') { l.advance() }
+			if l.offset+1 < len(l.source) { l.advance(); l.advance() }
+			continue
+		}
+		return
 	}
 }
 
@@ -227,6 +258,9 @@ func (l *Lexer) advance() rune {
 	return r
 }
 
-func isWhitespace(r rune) bool { return r == ' ' || r == '\t' || r == '\r' || r == '\n' }
+func isWhitespace(r rune) bool { return unicode.Is(unicode.Zs, r) || r == '\t' || r == '\v' || r == '\f' || isNewline(r) }
+func isNewline(r rune) bool { return r == '\r' || r == '\n' || r == '\u0085' || r == '\u2028' || r == '\u2029' }
+func isASCIIDigit(r rune) bool { return r >= '0' && r <= '9' }
+func isHexDigit(r rune) bool { return isASCIIDigit(r) || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F' }
 func isIdentifierStart(r rune) bool { return r == '_' || unicode.IsLetter(r) }
-func isIdentifierContinue(r rune) bool { return isIdentifierStart(r) || unicode.IsDigit(r) }
+func isIdentifierContinue(r rune) bool { return isIdentifierStart(r) || unicode.IsDigit(r) || unicode.In(r, unicode.Pc, unicode.Mn, unicode.Mc, unicode.Cf) }

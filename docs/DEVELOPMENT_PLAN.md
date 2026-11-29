@@ -20,7 +20,7 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P0-01 | Repository baseline and architecture | Module, architecture and development records committed | Complete |
 | P0-02 | Specification inventory | Core syntax/runtime domains and reference links documented | Complete |
 | P1-01 | Token model and lexer | Source positions, keywords, literals, operators, comments and malformed-token tests | In progress |
-| P1-02 | Lexer conformance | Expand token coverage against grammar; add edge-case fixtures | Planned |
+| P1-02 | Lexer conformance | Full lexical production coverage and grammar-derived fixtures | In progress |
 | P2-01 | AST model | Explicit nodes for every supported grammar production | Planned |
 | P2-02 | Parser | Precedence-aware parser, recovery, diagnostics, grammar fixtures | Planned |
 | P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Planned |

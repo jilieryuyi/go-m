@@ -42,6 +42,6 @@ These references are the starting point for implementation. The project is an in
 
 ## Current lexical implementation boundary
 
-The initial lexer is deliberately a first vertical slice. It recognizes common keywords, identifiers, number/text literals, quoted identifiers, punctuation, common operators, whitespace and line comments. It is not yet certified against every lexical production in the specification. In particular, keyword/contextual-name rules, exact numeric forms, Unicode identifier classes, escape behavior, and any grammar-specific lexical edge cases require further conformance work.
+The initial lexer is deliberately a first vertical slice. A subsequent conformance pass has added stricter decimal forms, hexadecimal numbers, leading-dot decimals, Unicode whitespace/newline classes, Unicode identifier continuation categories, and delimited-comment skipping. The scanner is still not certified against every lexical production. Text escape decoding, verbatim literals, intrinsic keywords, malformed UTF-8 handling, unterminated-comment diagnostics, and contextual/generalized identifiers remain open.
 
 No parser or runtime conformance is claimed at this stage.

@@ -54,6 +54,10 @@ const (
 	Dot       Kind = "."
 	DotDot    Kind = ".."
 	Ellipsis  Kind = "..."
+	Bang Kind = "!"
+	Question Kind = "?"
+	Coalesce Kind = "??"
+	Intrinsic Kind = "INTRINSIC"
 
 	LeftParen    Kind = "("
 	RightParen   Kind = ")"
