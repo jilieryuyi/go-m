@@ -332,6 +332,39 @@ func TestMalformedTextEscapesAndNonGraphicCharacters(t *testing.T) {
 	}
 }
 
+
+func TestCharacterEscapeCompositions(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{source: "`"#(#)"`", want: "#("},
+		{source: "`"#(cr)#(lf)"`", want: "\r\n"},
+		{source: "`"#(cr,lf)"`", want: "\r\n"},
+		{source: "`"#(0000,001B)"`", want: "\x00\x1b"},
+		{source: "`"#(10FFFF)"`", want: "\U0010ffff"},
+		{source: "`"#(FDD0)"`", want: "\uFDD0"},
+	}
+	for _, tt := range tests {
+		got := New(tt.source).NextToken()
+		if got.Kind != token.Text || got.Literal != tt.want {
+			t.Errorf("%s: got %#v, want text %q", tt.source, got, tt.want)
+		}
+	}
+}
+
+func TestSingleLineCommentsStopAtEveryNewlineClass(t *testing.T) {
+	for _, newline := range []string{"\r", "\n", "\r\n", "\u0085", "\u2028", "\u2029"} {
+		got := New("// comment" + newline + "value").Scan()
+		if len(got) != 2 || got[0].Kind != token.Identifier || got[0].Literal != "value" || got[1].Kind != token.EOF {
+			t.Errorf("newline %U did not terminate line comment: %#v", []rune(newline)[0], got)
+		}
+		if got[0].Start.Line != 2 || got[0].Start.Column != 1 {
+			t.Errorf("newline %U produced wrong position: %#v", []rune(newline)[0], got[0].Start)
+		}
+	}
+}
+
 func TestCommentsDoNotNestOrStartInsideText(t *testing.T) {
 	got := New("/* outer /* inner */ value \"/* text */\"").Scan()
 	if len(got) != 3 || got[0].Kind != token.Identifier || got[1].Kind != token.Text || got[1].Literal != "/* text */" {
