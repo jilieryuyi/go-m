@@ -221,10 +221,10 @@ func TestUnicodeIdentifierCategories(t *testing.T) {
 
 
 func TestDottedRegularIdentifiers(t *testing.T) {
-	got := New("Contoso.Data.Table a..b a.").Scan()
+	got := New("Contoso.Data.Table a..b a. .").Scan()
 	want := []token.Kind{
 		token.Identifier, token.Identifier, token.DotDot, token.Identifier,
-		token.Identifier, token.Illegal, token.EOF,
+		token.Identifier, token.Dot, token.Dot, token.EOF,
 	}
 	kinds := make([]token.Kind, len(got))
 	for i := range got { kinds[i] = got[i].Kind }
@@ -236,7 +236,7 @@ func TestDottedRegularIdentifiers(t *testing.T) {
 
 func TestReservedWordsCannotBeDottedIdentifierSegments(t *testing.T) {
 	got := New("let.foo foo.let").Scan()
-	want := []token.Kind{token.Let, token.Illegal, token.Identifier, token.Identifier, token.Illegal, token.Let, token.EOF}
+	want := []token.Kind{token.Let, token.Dot, token.Identifier, token.Identifier, token.Dot, token.Let, token.EOF}
 	kinds := make([]token.Kind, len(got))
 	for i := range got { kinds[i] = got[i].Kind }
 	if !reflect.DeepEqual(kinds, want) { t.Fatalf("got %#v, want %#v", kinds, want) }
