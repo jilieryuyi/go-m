@@ -171,3 +171,33 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 		t.Fatalf("lexer failed to terminate for input of %d bytes", len(source))
 	})
 }
+
+func TestReservedKeywordInventory(t *testing.T) {
+	for _, spelling := range []string{"and", "as", "each", "else", "error", "false", "if", "in", "is", "let", "meta", "not", "null", "or", "otherwise", "section", "shared", "then", "true", "try", "type"} {
+		got := New(spelling).NextToken()
+		if got.Kind == token.Identifier || got.Literal != spelling { t.Errorf("%q: got %#v", spelling, got) }
+	}
+}
+
+func TestUnicodeIdentifierCategories(t *testing.T) {
+	for _, spelling := range []string{"_name", "变量", "Ⅳ", "a١", "a\u203f", "a\u0301", "a\u200c"} {
+		got := New(spelling).NextToken()
+		if got.Kind != token.Identifier || got.Literal != spelling { t.Errorf("%q: got %#v", spelling, got) }
+	}
+	if got := New("\u0301name").NextToken(); got.Kind != token.Illegal {
+		t.Fatalf("combining mark cannot start an identifier: %#v", got)
+	}
+}
+
+func TestMalformedTextEscapesAndNonGraphicCharacters(t *testing.T) {
+	for _, source := range []string{"\"#(unknown)\"", "\"#(D800)\"", "\"#(110000)\"", "\"line\nbreak\""} {
+		if got := New(source).NextToken(); got.Kind != token.Illegal { t.Errorf("%q: got %#v, want ILLEGAL", source, got) }
+	}
+}
+
+func TestCommentsDoNotNestOrStartInsideText(t *testing.T) {
+	got := New("/* outer /* inner */ value \"/* text */\"").Scan()
+	if len(got) != 3 || got[0].Kind != token.Identifier || got[1].Kind != token.Text || got[1].Literal != "/* text */" {
+		t.Fatalf("unexpected tokens: %#v", got)
+	}
+}
