@@ -42,7 +42,7 @@ func New(source string) *Lexer {
 		source = source[:len(source)-1]
 	}
 	if len(source) > 0 {
-		last := []rune(source)[len([]rune(source))-1]
+		last, _ := utf8.DecodeLastRuneInString(source)
 		if last != '\r' && last != '\n' && last != '\u2028' && last != '\u2029' {
 			source += "\r"
 		}
