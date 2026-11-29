@@ -117,6 +117,29 @@ func TestInvalidUTF8IsIllegal(t *testing.T) {
 	if got.Kind != token.Illegal { t.Fatalf("got %#v, want ILLEGAL", got) }
 }
 
+
+func TestInvalidUTF8InTriviaIsReported(t *testing.T) {
+	tests := []struct {
+		name  string
+		input string
+	}{
+		{name: "whitespace", input: " \xffx"},
+		{name: "line comment", input: "// hidden \xff still comment\nx"},
+		{name: "delimited comment", input: "/* hidden \xff still comment */x"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := New(tt.input).Scan()
+			if len(got) != 3 || got[0].Kind != token.Illegal || got[1].Kind != token.Identifier || got[1].Literal != "x" || got[2].Kind != token.EOF {
+				t.Fatalf("unexpected token stream: %#v", got)
+			}
+			if got[0].Start.Offset < 0 || got[0].End.Offset != got[0].Start.Offset+1 {
+				t.Fatalf("invalid-byte span should cover exactly one byte: %#v", got[0])
+			}
+		})
+	}
+}
+
 func TestDocumentEOFNormalization(t *testing.T) {
 	if got := New("x\x1a").Scan(); len(got) != 2 || got[0].Kind != token.Identifier {
 		t.Fatalf("trailing Control-Z should be removed: %#v", got)
