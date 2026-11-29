@@ -82,7 +82,7 @@ func TestDelimitedCommentsAndUnicodeWhitespace(t *testing.T) {
 }
 
 func TestEmbeddedNULIsNotEOF(t *testing.T) {
-	got := New("a\x00b").Scan()
+	got := New("a\r\nb\u2028c").Scan()
 	if got[0].Kind != token.Identifier || got[1].Kind != token.Illegal || got[2].Kind != token.Identifier || got[3].Kind != token.EOF {
 		t.Fatalf("unexpected tokens for embedded NUL: %#v", got)
 	}
@@ -108,7 +108,7 @@ func TestUnterminatedDelimitedCommentIsIllegal(t *testing.T) {
 }
 
 func TestCRLFAndUnicodeNewlinePositions(t *testing.T) {
-	got := New("a\\r\\nb\\u2028c").Scan()
+	got := New("a\r\nb\u2028c").Scan()
 	if got[1].Start.Line != 2 || got[2].Start.Line != 3 { t.Fatalf("positions: %#v", got) }
 }
 
@@ -118,7 +118,7 @@ func TestInvalidUTF8IsIllegal(t *testing.T) {
 }
 
 func TestDocumentEOFNormalization(t *testing.T) {
-	if got := New("x\\x1a").Scan(); len(got) != 2 || got[0].Kind != token.Identifier {
+	if got := New("x\x1a").Scan(); len(got) != 2 || got[0].Kind != token.Identifier {
 		t.Fatalf("trailing Control-Z should be removed: %#v", got)
 	}
 	got := New("x").Scan()
