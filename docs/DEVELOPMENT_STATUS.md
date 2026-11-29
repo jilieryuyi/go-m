@@ -38,19 +38,19 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 ### P1-01 — Token model and initial lexer
 
 - Status: In progress.
-- Implemented source positions, token kinds, keyword classification, identifiers, quoted identifiers, numeric literals, text literals, operators and punctuators.
+- Implemented source positions, token kinds, keyword classification, regular and dotted identifiers, quoted identifiers, numeric literals, text literals, operators and punctuators.
 - Implemented text escape decoding for control escapes, escaped `#`, and four/eight-digit Unicode code points.
 - Implemented verbatim literals and intrinsic keywords.
 - Implemented line and delimited comments, including an explicit error for an unterminated delimited comment.
 - Implemented invalid UTF-8 rejection across tokens, whitespace and comments, CRLF/Unicode newline position accounting, and M document EOF normalization.
-- Removed the non-specification `nullable` keyword classification; a bare `#` is rejected, while all eleven intrinsic keywords are recognized.
-- Added regression tests for numeric boundaries, the complete operator/punctuator inventory, reserved keywords, Unicode identifier categories, comments, Unicode whitespace, embedded NUL, text escapes, malformed escapes, verbatim/intrinsic literals, invalid UTF-8 in all lexical contexts and EOF normalization. Added a Go fuzz target with representative seed cases.
+- Removed the non-specification `nullable` keyword classification; a bare `#` and a standalone `.` are rejected, while dotted regular identifiers and all eleven intrinsic keywords are recognized.
+- Added regression tests for numeric boundaries, the complete operator/punctuator inventory, reserved keywords, dotted identifiers and keyword segment boundaries, Unicode identifier categories, comments, Unicode whitespace, embedded NUL, text escapes, malformed escape lists, verbatim/intrinsic literals, invalid UTF-8 in all lexical contexts and EOF normalization. Expanded the Go fuzz seed corpus and added a bounded CI campaign.
 - CI run #12 exposed an accidentally overwritten embedded-NUL test fixture. The fixture was restored, and the corrected snapshot passed in CI run #15.
 
 ### P1-02 — Lexical conformance
 
 - Status: In progress.
-- Remaining work: grammar-derived exhaustive fixtures, broader lexical edge-case review, and a final review of every lexical production against the specification. A bounded 10-second fuzz campaign now runs in CI; longer campaigns remain part of release validation.
+- Remaining work: grammar-derived exhaustive fixtures, broader lexical edge-case review (including Unicode-version boundaries), and a final review of every lexical production against the specification. A bounded 10-second fuzz campaign now runs in CI; longer campaigns remain part of release validation.
 - Generalized identifiers are a parser-context feature and will be handled with the parser rather than folded into ordinary identifier tokenization.
 
 ## Validation
