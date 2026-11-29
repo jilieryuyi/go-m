@@ -180,8 +180,9 @@ func TestNullableIsNotReservedKeyword(t *testing.T) {
 func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 	for _, seed := range []string{
 		"let x = 1 in x", "#\"Sales\" = \"A#(cr,lf)\"", "/* comment */ 0xff",
-		"#!\"verbatim\"", string([]byte{0xff, 0x00}), " ÿx",
-		"// malformed ÿ comment\nx", "/* malformed ÿ comment */x",
+		"#!\"verbatim\"", string([]byte{0xff, 0x00}), string([]byte{0x20, 0xff, 'x'}),
+		string([]byte{'/', '/', ' ', 0xff, '\n', 'x'}),
+		string([]byte{'/', '*', ' ', 0xff, ' ', '*', '/', 'x'}),
 		"\"#(110000)\"", "\"#(cr,lf)\"", "1..10", ".5e-2", "0x", "#datetimezone",
 	} {
 		f.Add(seed)
