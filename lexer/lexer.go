@@ -92,7 +92,6 @@ func (l *Lexer) NextToken() token.Token {
 	case '=':
 		l.advance()
 		if l.peek() == '>' { l.advance(); return l.make(token.FatArrow, "=>", start) }
-		if l.peek() == '=' { l.advance(); return l.make(token.Equal, "==", start) }
 		return l.make(token.Assign, "=", start)
 	case '<':
 		l.advance()
@@ -145,14 +144,12 @@ func (l *Lexer) scanNumber(start token.Position) token.Token {
 		for unicode.IsDigit(l.peek()) { l.advance() }
 	}
 	if r := l.peek(); r == 'e' || r == 'E' {
-		mark := l.offset
 		l.advance()
 		if l.peek() == '+' || l.peek() == '-' { l.advance() }
 		if !unicode.IsDigit(l.peek()) {
 			return l.make(token.Illegal, "malformed exponent in number "+l.source[begin:l.offset], start)
 		}
 		for unicode.IsDigit(l.peek()) { l.advance() }
-		_ = mark
 	}
 	return l.make(token.Number, l.source[begin:l.offset], start)
 }
