@@ -87,3 +87,32 @@ func TestEmbeddedNULIsNotEOF(t *testing.T) {
 		t.Fatalf("unexpected tokens for embedded NUL: %#v", got)
 	}
 }
+
+func TestMTextEscapes(t *testing.T) {
+	got := New("\"a#(cr,lf,tab,#,0041,0001F600)\"").NextToken()
+	want := "a\\r\\n\\t#A😀"
+	if got.Kind != token.Text || got.Literal != want { t.Fatalf("got %#v, want text %q", got, want) }
+}
+
+func TestVerbatimAndIntrinsicKeywords(t *testing.T) {
+	got := New("#!\"not valid M\" #table #datetimezone").Scan()
+	if got[0].Kind != token.Verbatim || got[0].Literal != "not valid M" { t.Fatalf("verbatim: %#v", got[0]) }
+	for i, want := range []string{"#table", "#datetimezone"} {
+		if got[i+1].Kind != token.IntrinsicKeyword || got[i+1].Literal != want { t.Fatalf("intrinsic %d: %#v", i, got[i+1]) }
+	}
+}
+
+func TestUnterminatedDelimitedCommentIsIllegal(t *testing.T) {
+	got := New("1 /* never closed").Scan()
+	if got[0].Kind != token.Number || got[1].Kind != token.Illegal || got[2].Kind != token.EOF { t.Fatalf("got %#v", got) }
+}
+
+func TestCRLFAndUnicodeNewlinePositions(t *testing.T) {
+	got := New("a\\r\\nb\\u2028c").Scan()
+	if got[1].Start.Line != 2 || got[2].Start.Line != 3 { t.Fatalf("positions: %#v", got) }
+}
+
+func TestInvalidUTF8IsIllegal(t *testing.T) {
+	got := New(string([]byte{0xff})).NextToken()
+	if got.Kind != token.Illegal { t.Fatalf("got %#v, want ILLEGAL", got) }
+}

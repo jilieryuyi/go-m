@@ -48,7 +48,7 @@ The repository has entered implementation. The initial lexer is operational and 
 ## Validation
 
 - CI workflow: `.github/workflows/go.yml`.
-- Latest observed run: [Go workflow run #2](https://github.com/jilieryuyi/go-m/actions/runs/46318626163) — success.
+- Latest run #5 failed on a line-number assertion; the cause was newline accounting for U+2028. A corrective change is in progress. Earlier run #4 passed before the new regression tests.
 - Repository writes and CI status are tracked separately; a successful CI run validates only the committed snapshot and commands in that workflow.
 
 ### P1-01/P1-02 — Lexical conformance review (2026-11-30)
@@ -57,7 +57,7 @@ The repository has entered implementation. The initial lexer is operational and 
 - Corrected EOF detection so an embedded NUL is not mistaken for end-of-input.
 - Added stricter decimal forms, hexadecimal integer scanning, leading-dot decimals, Unicode whitespace/newline handling, Unicode identifier continuation classes, and delimited-comment skipping.
 - Added token kinds for the M operators !, ? and ??.
-- Remaining gaps: text escape decoding, verbatim/intrinsic tokenization, unterminated-comment diagnostics, malformed UTF-8 policy, and conformance fixtures. These are not claimed complete.
+- Implemented text escape decoding, verbatim literals, intrinsic keywords, unterminated-comment diagnostics, malformed UTF-8 rejection, and CRLF/Unicode newline accounting. Remaining work includes exhaustive grammar fixtures, EOF normalization, and generalized-identifier handling in the parser.
 - Reference: https://learn.microsoft.com/en-us/powerquery-m/m-spec-lexical-structure
 
 ## Next

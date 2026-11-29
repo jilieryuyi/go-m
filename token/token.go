@@ -14,6 +14,8 @@ const (
 	QuotedIdentifier Kind = "QUOTED_IDENTIFIER"
 	Number           Kind = "NUMBER"
 	Text             Kind = "TEXT"
+	Verbatim         Kind = "VERBATIM"
+	IntrinsicKeyword Kind = "INTRINSIC_KEYWORD"
 
 	Let       Kind = "let"
 	In        Kind = "in"
