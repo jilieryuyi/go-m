@@ -624,3 +624,45 @@ Provide a first process-friendly transport without coupling the M runtime to Pyt
 - Add end-to-end subprocess fixtures and document the host-side framing contract. (The initial contract is now documented in `docs/HOST_PROTOCOL.md`; subprocess fixtures remain open.)
 - Consider a client-side request multiplexer separately if concurrent bidirectional host calls are required; this server intentionally dispatches input frames sequentially.
 
+
+
+## P4-20 — Concurrent Go Host Protocol Client
+
+### Scope
+Provide a Go-side full-duplex client for the versioned NDJSON protocol without coupling the runtime to a particular process manager or RPC framework.
+
+### Acceptance criteria
+- Serialize writes to a shared connection and correlate concurrent calls using unique request IDs.
+- Route responses to the matching pending invocation; discard late responses for callers that already canceled.
+- Support Invoke, capability declarations and Release; decode HostValue responses with the bounded codec.
+- Enforce a configurable immutable frame limit, strict response decoding and response-envelope validation.
+- On connection failure or Close, wake every pending call and close the owned connection.
+- Test concurrent calls, remote release/error, cancellation and shutdown.
+
+### Implemented
+- Added `runtime/host_client.go` and `runtime/host_client_test.go`; the tests exercise 48 concurrent calls and cancellation/release paths.
+
+### Remaining
+- Add subprocess interoperability fixtures with a non-Go reference peer.
+- Add explicit host session ownership, peer authentication and callback protocol only when a concrete host use case requires them.
+
+## P5-01 — Initial M standard library modules
+
+### Scope
+Expose a small but useful set of standard functions through qualified module records, reusing NativeFunction and the normal evaluator.
+
+### Implemented
+- Added version 1 module inventory: Number, Logical, Text, List and Record.
+- Initial functions: Number.Abs/Sign/Min/Max/FromText; Logical.Not/From/ToText; Text.Length/Upper/Lower/Trim/Contains/StartsWith/EndsWith/Combine; List.Count/IsEmpty/First/Last/Reverse/Transform/Select/Accumulate; Record.Field/HasFields/FieldNames.
+- Added parser/runtime integration tests and `docs/STANDARD_LIBRARY.md`.
+- Exact rational numbers are preserved. Text.Length currently counts Unicode code points. Higher-order list functions materialize inputs and produce eager lists.
+
+### Remaining
+- Verify function signatures, edge cases and culture-sensitive behavior against normative M specification fixtures.
+- Add lazy list transformations, error propagation fixtures, list slicing/generation and record construction/update functions.
+- Expand Number, Text, Date/Time, Binary, Type and Table modules only with specification-derived tests.
+
+## P5-02 — Continuous integration baseline
+
+- Added Go CI workflow for Go 1.22 and 1.23, unit tests, vet and race tests.
+- Verify the first workflow run and fix any compile, formatting or race failures before marking this milestone validated.
