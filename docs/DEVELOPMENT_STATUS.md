@@ -4,7 +4,7 @@ Last updated: 2026-11-30
 
 ## Overall
 
-The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
+The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, lazy section/member evaluation, first-class eager tables, an initial standard-library set, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -16,7 +16,9 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | M value/type system | Initial runtime values and semantic types; conformance in progress | runtime/, semantic/ |
 | Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, Error/Try, typed native functions, and host executor adapters | runtime/ |
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
-| Standard library | Not started | — |
+| Standard library | Initial pure-Go modules: Number, Logical, Text, List, Record and Table; conformance in progress | runtime/stdlib.go |
+| Section execution | Initial lazy section/member evaluation with shared exports and cross-section access | runtime/section.go |
+| Table execution | Initial eager schema/row model and basic transformations; streaming and type conformance not implemented | runtime/table.go |
 | Table execution | Not started | — |
 | Connectors | Not started | — |
 
@@ -637,3 +639,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Validation: workflow has been added, but its run result for the latest commit has not yet been confirmed. Do not treat the tests as passing until GitHub Actions reports success.
 
 - Host client follow-up: added a default 1,024 in-flight request cap to bound pending-call metadata; frame size is fixed at client construction.
+
+
+## Expanded runtime slice — Sections and tables (2026-11-30)
+
+- Added `runtime/section.go`: `EvaluateProgram` evaluates expression documents or section documents; `EvaluateSection` creates mutually visible lazy member bindings and exports only `shared` members.
+- Section member expressions remain unevaluated until referenced. Forward references work; cyclic dependencies surface the existing `ErrCyclicThunk` error. Multiple sections are represented by a record keyed by section name, and `SectionName!Member` resolves through the program scope.
+- Added `runtime/table.go`: immutable-by-convention table snapshots with ordered schema, materialized record rows, required/optional columns, and validation for duplicate schema names, missing required fields and unknown row fields.
+- Added first-class `KindTable` values and bounded HostValue codec support for table schemas and rows.
+- Added initial Table standard-library functions: `FromRecords`, `RowCount`, `ColumnNames`, `ToRecords`, `SelectRows`, `AddColumn`, and `Sort`.
+- Added section, table, standard-library integration, and table codec tests.
+- Boundaries: table execution is currently eager and finite; column TypeName is descriptive metadata rather than full M type enforcement. Table joins/grouping/column transformations, lazy streaming sources, and `#table` syntax remain unimplemented. Cross-section references currently use the parsed section-access form; no connector loading or import system is implied.
+- Validation: source and tests are committed; formatting, full tests, race tests and vet must pass on the exact HEAD before this slice can be called validated.
