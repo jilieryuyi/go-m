@@ -152,6 +152,11 @@ func (t *Table) Sort(columnName string, descending bool) (*Table, error) {
 func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
+	if t.iteratorFactory != nil {
+		materialized, err := t.Materialize(context, 0)
+		if err != nil { return nil, err }
+		return materialized.SortBy(context, criteria, comparer)
+	}
 	for _, criterion := range criteria {
 		if criterion.Column == "" { return nil, fmt.Errorf("sort column name must not be empty") }
 		found := false
@@ -196,6 +201,11 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 // RenameColumns changes column labels without changing row values or order.
 func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t.iteratorFactory != nil {
+		materialized, err := t.Materialize(NewEvaluationContext(), 0)
+		if err != nil { return nil, err }
+		return materialized.RenameColumns(renames)
+	}
 	columns := t.Columns()
 	seenSources := make(map[string]struct{}, len(renames))
 	targets := make(map[string]struct{}, len(columns))
@@ -228,6 +238,11 @@ func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 // RemoveColumns drops named columns and their values from every row.
 func (t *Table) RemoveColumns(names []string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t.iteratorFactory != nil {
+		materialized, err := t.Materialize(NewEvaluationContext(), 0)
+		if err != nil { return nil, err }
+		return materialized.RemoveColumns(names)
+	}
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
 		if name == "" { return nil, fmt.Errorf("column name must not be empty") }
@@ -261,6 +276,11 @@ func containsColumnName(names []string, candidate string) bool {
 // SelectColumns projects columns in the caller-specified order.
 func (t *Table) SelectColumns(names []string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if t.iteratorFactory != nil {
+		materialized, err := t.Materialize(NewEvaluationContext(), 0)
+		if err != nil { return nil, err }
+		return materialized.SelectColumns(names)
+	}
 	columnsByName := make(map[string]TableColumn, len(t.columns))
 	for _, column := range t.columns { columnsByName[column.Name] = column }
 	columns := make([]TableColumn, len(names))
@@ -291,6 +311,12 @@ func (t *Table) SelectColumns(names []string) (*Table, error) {
 // Distinct preserves the first occurrence of each structurally equal row.
 func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if t.iteratorFactory != nil {
+		materialized, err := t.Materialize(context, 0)
+		if err != nil { return nil, err }
+		return materialized.Distinct(context)
+	}
 	unique := make([]Value, 0, len(t.rows))
 	for _, candidate := range t.rows {
 		duplicate := false
