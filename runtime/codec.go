@@ -27,26 +27,6 @@ type HostValue struct {
 }
 
  
-// UnmarshalJSON rejects unknown fields and trailing values at every nesting
-// level, and normalizes malformed wire data to ErrInvalidHostValue.
-func (value *HostValue) UnmarshalJSON(data []byte) error {
-	if value == nil { return ErrInvalidHostValue }
-	type wireHostValue HostValue
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	var decoded wireHostValue
-	if err := decoder.Decode(&decoded); err != nil {
-		return fmt.Errorf("%w: %v", ErrInvalidHostValue, err)
-	}
-	var trailing any
-	if err := decoder.Decode(&trailing); err != io.EOF {
-		if err == nil { return fmt.Errorf("%w: trailing JSON value", ErrInvalidHostValue) }
-		return fmt.Errorf("%w: %v", ErrInvalidHostValue, err)
-	}
-	*value = HostValue(decoded)
-	return nil
-}
-
 // HostValueNode is a tagged wire value. Only fields relevant to Kind are used.
 type HostValueNode struct {
 	Kind   string           `json:"kind"`
@@ -347,8 +327,8 @@ func (v *HostValue) UnmarshalJSON(data []byte) error {
 		Version int `json:"version"`
 		Value *HostValueNode `json:"value"`
 	}
-	if err := decoder.Decode(&decoded); err != nil { return err }
-	if err := ensureJSONEOF(decoder); err != nil { return err }
+	if err := decoder.Decode(&decoded); err != nil { return fmt.Errorf("%w: %v", ErrInvalidHostValue, err) }
+	if err := ensureJSONEOF(decoder); err != nil { return fmt.Errorf("%w: %v", ErrInvalidHostValue, err) }
 	v.Version, v.Value = decoded.Version, decoded.Value
 	return nil
 }
