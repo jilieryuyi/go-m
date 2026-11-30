@@ -137,6 +137,122 @@ func (t *Table) AddColumn(context *EvaluationContext, name string, generator Val
 	return NewTable(columns, rows)
 }
 
+// JoinKind selects which key matches are retained by a nested join.
+type JoinKind int
+
+const (
+	JoinKindInner JoinKind = iota
+	JoinKindLeftOuter
+	JoinKindRightOuter
+	JoinKindFullOuter
+	JoinKindLeftAnti
+	JoinKindRightAnti
+)
+
+// NestedJoin matches rows using one or more key columns. The result contains
+// all left columns plus a nested-table column holding matching right rows.
+// Key columns are paired by position and may have different names.
+func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, newColumn string, kind JoinKind) (*Table, error) {
+	if t == nil || right == nil { return nil, fmt.Errorf("Table.NestedJoin requires two tables") }
+	if context == nil { context = NewEvaluationContext() }
+	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) {
+		return nil, fmt.Errorf("Table.NestedJoin requires equally sized, non-empty key lists")
+	}
+	if newColumn == "" { return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty") }
+	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
+	left, err := t.Materialize(context, 0)
+	if err != nil { return nil, err }
+	rightMaterialized, err := right.Materialize(context, 0)
+	if err != nil { return nil, err }
+	leftIndexes := make([]int, len(leftKeys))
+	rightIndexes := make([]int, len(rightKeys))
+	for i := range leftKeys {
+		leftIndexes[i] = tableColumnIndex(left.columns, leftKeys[i])
+		rightIndexes[i] = tableColumnIndex(rightMaterialized.columns, rightKeys[i])
+		if leftIndexes[i] < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
+		if rightIndexes[i] < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
+	}
+	for _, column := range left.columns {
+		if column.Name == newColumn { return nil, fmt.Errorf("join output column %q already exists", newColumn) }
+	}
+	rightMatched := make([]bool, len(rightMaterialized.rows))
+	outputRows := make([]Value, 0)
+	for li, leftRow := range left.rows {
+		matches := make([]Value, 0)
+		for ri, rightRow := range rightMaterialized.rows {
+			equal, compareErr := tableRowsMatch(leftRow, rightRow, leftKeys, rightKeys, context)
+			if compareErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr) }
+			if equal { matches = append(matches, rightRow); rightMatched[ri] = true }
+		}
+		include := len(matches) > 0
+		switch kind {
+		case JoinKindInner, JoinKindLeftOuter, JoinKindFullOuter:
+			include = len(matches) > 0 || kind != JoinKindInner
+		case JoinKindLeftAnti:
+			include = len(matches) == 0
+		case JoinKindRightOuter, JoinKindRightAnti:
+			include = len(matches) > 0
+		}
+		if !include { continue }
+		nestedRows := matches
+		if kind == JoinKindLeftAnti { nestedRows = nil }
+		nested, nestedErr := NewTable(rightMaterialized.columns, nestedRows)
+		if nestedErr != nil { return nil, nestedErr }
+		fields, _ := leftRow.Fields()
+		fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
+		row, rowErr := RecordValue(fields...)
+		if rowErr != nil { return nil, rowErr }
+		outputRows = append(outputRows, row)
+	}
+	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
+		for ri, rightRow := range rightMaterialized.rows {
+			if rightMatched[ri] { continue }
+			if kind == JoinKindRightAnti {
+				fields, _ := rightRow.Fields()
+				row, rowErr := RecordValue(fields...)
+				if rowErr != nil { return nil, rowErr }
+				outputRows = append(outputRows, row)
+				continue
+			}
+			if kind != JoinKindRightOuter && kind != JoinKindFullOuter { continue }
+			fields := make([]RecordField, 0, len(left.columns)+1)
+			for _, column := range left.columns { fields = append(fields, RecordField{Name: column.Name, Value: NullValue()}) }
+			emptyNested, nestedErr := NewTable(rightMaterialized.columns, nil)
+			if nestedErr != nil { return nil, nestedErr }
+			fields = append(fields, RecordField{Name: newColumn, Value: TableValue(emptyNested)})
+			_ = fields
+			// A right-only match is represented by a synthetic left row whose
+			// nested column contains the unmatched right row.
+			nested, nestedErr := NewTable(rightMaterialized.columns, []Value{rightRow})
+			if nestedErr != nil { return nil, nestedErr }
+			fields[len(fields)-1].Value = TableValue(nested)
+			row, rowErr := RecordValue(fields...)
+			if rowErr != nil { return nil, rowErr }
+			outputRows = append(outputRows, row)
+		}
+	}
+	columns := append(left.Columns(), TableColumn{Name: newColumn, TypeName: "table"})
+	return NewTable(columns, outputRows)
+}
+
+func tableColumnIndex(columns []TableColumn, name string) int {
+	for i, column := range columns { if column.Name == name { return i } }
+	return -1
+}
+
+func tableRowsMatch(left, right Value, leftKeys, rightKeys []string, context *EvaluationContext) (bool, error) {
+	for i := range leftKeys {
+		lv, lok, err := left.FieldWithContext(leftKeys[i], context)
+		if err != nil { return false, err }
+		rv, rok, err := right.FieldWithContext(rightKeys[i], context)
+		if err != nil { return false, err }
+		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
+		equal, err := valuesEqualWithContext(lv, rv, context)
+		if err != nil || !equal { return equal, err }
+	}
+	return true, nil
+}
+
 // SortCriterion identifies one stable table sort key.
 type SortCriterion struct {
 	Column     string
