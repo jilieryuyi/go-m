@@ -605,6 +605,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 
 	modules["Number"] = append(modules["Number"], numberIntegerFunctions()...)
 	modules["List"] = append(modules["List"], listAdditionalFunctions()...)
+	modules["List"] = append(modules["List"], listSliceFunctions()...)
 
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range modules {
