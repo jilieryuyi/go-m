@@ -84,3 +84,26 @@ func TestSourceSpansCoverCompositeExpressions(t *testing.T) {
 		t.Fatalf("invalid parenthesized span: %#v", span)
 	}
 }
+
+func TestFunctionExpressionAndNamedArguments(t *testing.T) {
+	expr := parseOK(t, "(optional x as number, y) as number => Number.Add(x, y = 2)")
+	fn, ok := expr.(*ast.FunctionExpr)
+	if !ok || len(fn.Parameters) != 2 {
+		t.Fatalf("root = %#v, want function with two parameters", expr)
+	}
+	if !fn.Parameters[0].Optional || fn.Parameters[0].Type == nil || fn.ReturnType == nil {
+		t.Fatalf("function signature was not preserved: %#v", fn)
+	}
+	call, ok := fn.Body.(*ast.InvokeExpr)
+	if !ok || len(call.Arguments) != 2 || call.Arguments[1].Name == nil || call.Arguments[1].Name.Name != "y" {
+		t.Fatalf("function body = %#v, want named argument invocation", fn.Body)
+	}
+}
+
+func TestOptionalFieldSelection(t *testing.T) {
+	expr := parseOK(t, "record?[field]")
+	field, ok := expr.(*ast.FieldAccessExpr)
+	if !ok || !field.Optional || field.Field.Name != "field" {
+		t.Fatalf("expression = %#v, want optional field selection", expr)
+	}
+}
