@@ -285,3 +285,13 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - The builtin registry is caller-supplied. No incomplete standard-library inventory is presented as authoritative.
 - Explicit Section!Member access binds to the target declaration, including non-shared members.
 - Follow-up: bind ordinary expression names in type expressions and section attributes where applicable; validate section-member self references and recursive dependency graph behavior; define duplicate-declaration recovery policy; add a complete intrinsic registry only from a versioned specification inventory.
+
+
+## P3-05 — Section-member dependency graph (2026-11-30)
+
+- Status: Initial graph construction and strongly connected component analysis implemented.
+- Added `BuildDependencyGraph(program, resolution)` with member nodes and resolved member-reference edges.
+- Edges include unqualified bound member identifiers, explicit Section!Member references, and references nested in let initializers, functions, conditional expressions, collections, records, try/catch and expression-backed types.
+- Added Tarjan strongly connected component analysis and `CyclicComponents()` for multi-member cycles and self-reference.
+- Cycles are reported as graph structure, not static errors. M's lazy evaluation means a syntactic dependency cycle alone does not establish that evaluation will enter the cycle.
+- Follow-up: preserve edge-site provenance, expose deterministic graph iteration as an API, test shared-name and cross-section cases, and connect the graph to a lazy evaluator's demand/cycle detection.
