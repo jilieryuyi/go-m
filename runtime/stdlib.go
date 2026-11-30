@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -608,6 +608,15 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 	result["GroupKind"] = groupKindModule
+	roundingModeModule, err := RecordValue(
+		RecordField{Name:"Up", Value:NumberFromInt64(0)},
+		RecordField{Name:"Down", Value:NumberFromInt64(1)},
+		RecordField{Name:"AwayFromZero", Value:NumberFromInt64(2)},
+		RecordField{Name:"TowardZero", Value:NumberFromInt64(3)},
+		RecordField{Name:"ToEven", Value:NumberFromInt64(4)},
+	)
+	if err != nil { return nil, err }
+	result["RoundingMode"] = roundingModeModule
 	return result, nil
 }
 
