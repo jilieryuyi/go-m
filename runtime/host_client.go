@@ -177,10 +177,16 @@ func (c *HostProtocolClient) removePending(id string) {
 	c.mu.Unlock()
 }
 
+func (c *HostProtocolClient) frameLimit() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.maxFrameBytes
+}
+
 func (c *HostProtocolClient) readResponses() {
 	reader := bufio.NewReader(c.conn)
 	for {
-		frame, err := readHostStdioFrame(reader, c.maxFrameBytes)
+		frame, err := readHostStdioFrame(reader, c.frameLimit())
 		if len(bytes.TrimSpace(frame)) > 0 {
 			var response HostProtocolResponse
 			if decodeErr := decodeHostProtocolResponse(frame, &response); decodeErr != nil {
