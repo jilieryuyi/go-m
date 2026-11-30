@@ -666,3 +666,37 @@ Expose a small but useful set of standard functions through qualified module rec
 
 - Added Go CI workflow for Go 1.22 and 1.23, unit tests, vet and race tests.
 - Verify the first workflow run and fix any compile, formatting or race failures before marking this milestone validated.
+
+
+## P5-03 — Section Runtime foundation
+
+### Implemented
+- `Evaluator.EvaluateProgram` supports expression and section documents.
+- `EvaluateSection` declares all section members before installing lazy thunks, enabling forward references and shared dependency cycles.
+- Only `shared` members are exposed through the section export record; private members remain visible to sibling members in the section scope.
+- Multiple sections are represented in a program scope and `SectionName!Member` uses the AST section-access form to resolve exported values lazily.
+
+### Remaining
+- Verify section attributes and metadata semantics.
+- Align privacy, visibility, section naming and error behavior with specification fixtures.
+- Add robust multi-section dependency graph and import/loading semantics where applicable.
+
+## P5-04 — First-class Table Value and eager operations
+
+### Implemented
+- Added ordered table schema and finite record rows, with required/optional column validation.
+- Added immutable-by-convention table snapshots and a dedicated runtime `KindTable`.
+- Extended HostValue codec with bounded schema and row encoding/decoding.
+- Added Table.FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn and Sort.
+
+### Remaining
+- Add semantic M table type enforcement and `#table` syntax.
+- Add lazy/streaming row sources, cancellation-aware iteration and bounded materialization.
+- Implement TransformColumns, RenameColumns, RemoveColumns, joins, grouping, distinct and stable multi-key sort.
+- Verify comparison, null and error behavior against normative M semantics.
+
+## P5-05 — Runtime conformance and host interoperability
+
+- Run gofmt, `go test ./...`, `go test -race ./...` and `go vet ./...` on the current main HEAD.
+- Add section/table protocol fixtures and cross-language host codec fixtures.
+- Keep unsupported table/function semantics explicit; do not advertise complete Power Query compatibility.
