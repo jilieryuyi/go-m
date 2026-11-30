@@ -91,10 +91,16 @@ type HostTypeParameter struct {
 type ValueCodec struct {
 	MaxDepth int
 	MaxNodes int
+	MaxBytes int64
 }
 
 func NewValueCodec() ValueCodec {
-	return ValueCodec{MaxDepth: 128, MaxNodes: 100000}
+	return ValueCodec{MaxDepth: 128, MaxNodes: 100000, MaxBytes: DefaultEvaluationByteLimit}
+}
+
+func (c ValueCodec) byteLimit() int64 {
+	if c.MaxBytes <= 0 { return DefaultEvaluationByteLimit }
+	return c.MaxBytes
 }
 
 func (c ValueCodec) limits() (int, int) {
@@ -110,7 +116,12 @@ func (c ValueCodec) Encode(value Value, evaluation *EvaluationContext) (HostValu
 	if evaluation == nil { evaluation = NewEvaluationContext() }
 	node, err := c.encodeNode(value, evaluation, 0, new(int))
 	if err != nil { return HostValue{}, err }
-	return HostValue{Version: HostValueVersion, Value: node}, nil
+	envelope := HostValue{Version: HostValueVersion, Value: node}
+	wire, err := json.Marshal(envelope)
+	if err != nil { return HostValue{}, err }
+	if int64(len(wire)) > c.byteLimit() { return HostValue{}, ErrHostValueLimit }
+	if err := evaluation.consumeBytes(int64(len(wire))); err != nil { return HostValue{}, err }
+	return envelope, nil
 }
 
 func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth int, count *int) (*HostValueNode, error) {
@@ -210,6 +221,9 @@ func (c ValueCodec) Decode(envelope HostValue) (Value, error) {
 // payload into many individually-small arguments.
 func (c ValueCodec) DecodeMany(envelopes []HostValue) ([]Value, error) {
 	_, maxNodes := c.limits()
+	wire, err := json.Marshal(envelopes)
+	if err != nil { return nil, err }
+	if int64(len(wire)) > c.byteLimit() { return nil, ErrHostValueLimit }
 	count := new(int)
 	values := make([]Value, len(envelopes))
 	for index, envelope := range envelopes {
