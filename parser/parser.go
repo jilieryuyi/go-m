@@ -276,7 +276,7 @@ func (p *Parser) parsePrefix() ast.Expr {
 			end = otherwise.GetSpan().End
 		} else if p.match(token.Catch) {
 			if p.current().Kind != token.LeftParen {
-				p.errorAt(p.current(), "expected catch function after 'catch'")
+				p.report(p.current(), "expected catch function after 'catch'")
 			} else if fn, ok := p.parseFunction().(*ast.FunctionExpr); ok {
 				catchFn = fn
 				end = fn.GetSpan().End
