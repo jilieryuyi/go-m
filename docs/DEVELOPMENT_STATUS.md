@@ -680,3 +680,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added direct runtime tests for duplicate matches, unmatched outer rows, anti joins, and M-level NestedJoin/ExpandTableColumn integration.
 - Current join algorithm materializes both inputs and uses pairwise row matching; hash joins, streaming joins, grouping, comparer/culture options and full M join conformance remain open.
 - Current validation status is pending; no test pass is claimed until CI results are available.
+
+
+## Table grouping and nested aggregation (2026-11-30)
+
+- Added `Table.Group` with multi-column keys, global grouping and contiguous `GroupKind.Local` grouping.
+- Aggregation callbacks receive a materialized subgroup table; output schema preserves key column metadata and optional aggregate type labels.
+- Added `GroupKind.Global` / `GroupKind.Local` module values and exposed `Table.AggregateTableColumn` to replace nested tables with computed aggregate columns.
+- Added runtime and M-expression tests for global/local grouping, group counts, nested aggregation, and invalid inputs.
+- Grouping and nested aggregation currently materialize input data; aggregate callback behavior and comparer/type semantics still require broader conformance coverage. CI/test execution remains unverified.
