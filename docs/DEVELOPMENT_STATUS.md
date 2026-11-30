@@ -386,3 +386,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Function type inference now validates parameter-name uniqueness while constructing the callable signature.
 - Added a regression test covering duplicate parameter declarations.
 - Validation: GitHub Actions pending; no local Go test result is claimed.
+
+
+## P4-01 — Runtime value model (2026-11-30)
+
+- Added the dependency-free `runtime` package and tagged `Value` representation for null, logical, exact rational number, text, list, record, function, type and error values.
+- Number storage uses `math/big.Rat`; constructors and accessors copy rational values to prevent accidental mutation through shared pointers.
+- Lists and records preserve insertion order and return defensive slice copies. Record construction rejects duplicate field names.
+- Type values retain a deep copy of the semantic type descriptor. Error values preserve both a message and structured reason value.
+- Added unit tests for constructors, accessors, defensive-copy behavior, duplicate record fields and nested type copying.
+- This commit establishes value representation only. Environments, closures, thunks, evaluator semantics, numeric operators and standard library functions remain future runtime work.
+- Validation: latest GitHub Actions run is pending; no local Go test result is claimed.
