@@ -144,11 +144,12 @@ func InstallStandardLibrary(environment *Environment) error {
 	return nil
 }
 
-func stdlibFunction(name string, parameters []string, validators []func(Value) error, implementation ContextualNativeImplementation, optionalLast ...bool) *NativeFunction {
-	_ = optionalLast
-	_ = validators
+func stdlibFunction(name string, parameters []string, validator func(Value) error, implementation ContextualNativeImplementation, optionalLast ...bool) *NativeFunction {
 	descriptor := &NativeFunction{Name: name, Contextual: implementation}
-	for index, parameter := range parameters { descriptor.Parameters = append(descriptor.Parameters, NativeParameter{Name: parameter}) }
+	for index, parameter := range parameters {
+		optional := len(optionalLast) > 0 && optionalLast[0] && index == len(parameters)-1
+		descriptor.Parameters = append(descriptor.Parameters, NativeParameter{Name: parameter, Optional: optional, Validate: validator})
+	}
 	return descriptor
 }
 
