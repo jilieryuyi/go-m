@@ -22,6 +22,15 @@ jobs:
         run: gofmt -w .
       - name: Unit tests
         run: go test ./...
+      - name: Verify pinned Unicode tables
+        run: |
+          curl --fail --location --silent --show-error \
+            https://raw.githubusercontent.com/unicode-org/unicodetools/013a5971c6dd7b2129a4048a58a0db38d289f2dd/unicodetools/data/ucd/3.0.0-Update/UnicodeData.txt \
+            --output /tmp/UnicodeData-3.0.0.txt
+          go run ./tools/genunicode \
+            -input /tmp/UnicodeData-3.0.0.txt \
+            -output /tmp/unicode_3_0.go
+          cmp /tmp/unicode_3_0.go lexer/unicode_3_0.go
       - name: Lexer fuzz campaign
         run: go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s
       - name: Static analysis
