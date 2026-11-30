@@ -701,3 +701,16 @@ Expose a small but useful set of standard functions through qualified module rec
 - Run gofmt, `go test ./...`, `go test -race ./...` and `go vet ./...` on the current main HEAD.
 - Add section/table protocol fixtures and cross-language host codec fixtures.
 - Keep unsupported table/function semantics explicit; do not advertise complete Power Query compatibility.
+
+
+## P5-06 — Lazy Table execution foundation
+
+### Implemented
+- Repeatable iterator factories, schema-validating row iteration, cancellation-aware counting and bounded materialization.
+- Lazy `Table.SelectRows`, `Table.AddColumn`, and `Table.TransformColumns` pipelines.
+- HostValue encoding materializes lazy tables under the codec node budget; eager operators materialize lazy inputs rather than silently dropping rows.
+
+### Remaining
+- Add external source paging/back-pressure and resource lifecycle contracts.
+- Align all optional arguments, missing-field behavior, comparer/null semantics and output type propagation with normative M semantics.
+- Make more operators streaming/lazy instead of materializing.
