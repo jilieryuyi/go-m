@@ -473,3 +473,34 @@ func TestIntrinsicKeywordRequiresIdentifierBoundary(t *testing.T) {
 		t.Fatalf("punctuator after intrinsic keyword: %#v", got)
 	}
 }
+
+
+func TestDocumentFinalNewlineNormalizationMatchesMGrammar(t *testing.T) {
+	tests := []struct {
+		name       string
+		source     string
+		wantLine   int
+		wantColumn int
+	}{
+		{name: "empty document", source: "", wantLine: 1, wantColumn: 1},
+		{name: "CR", source: "\r", wantLine: 2, wantColumn: 1},
+		{name: "LF", source: "\n", wantLine: 2, wantColumn: 1},
+		{name: "CRLF", source: "\r\n", wantLine: 2, wantColumn: 1},
+		{name: "line separator", source: "\u2028", wantLine: 2, wantColumn: 1},
+		{name: "paragraph separator", source: "\u2029", wantLine: 2, wantColumn: 1},
+		// NEL is a newline for lexical scanning, but is not one of the four
+		// terminal characters exempt from the document's appended CR rule.
+		{name: "next line", source: "\u0085", wantLine: 3, wantColumn: 1},
+		{name: "content followed by next line", source: "x\u0085", wantLine: 3, wantColumn: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := New(tt.source).Scan()
+			eof := got[len(got)-1]
+			if eof.Kind != token.EOF || eof.Start.Line != tt.wantLine ||
+				eof.Start.Column != tt.wantColumn || eof.End != eof.Start {
+				t.Fatalf("EOF = %#v, want %d:%d", eof, tt.wantLine, tt.wantColumn)
+			}
+		})
+	}
+}
