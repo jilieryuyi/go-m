@@ -169,3 +169,52 @@ func TestTableBufferMStandardLibraryIntegration(t *testing.T) {
 		t.Fatalf("Table.Buffer result = %v", result)
 	}
 }
+
+
+func TestEvaluationRowBudgetIsSharedAcrossTableOperations(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithRowLimit(context.Background(), 3)
+	first, err := table.Materialize(ctx, 0)
+	if err != nil { t.Fatal(err) }
+	if first.RowCount() != 2 || ctx.RowsConsumed() != 2 { t.Fatalf("first materialization rows=%d consumed=%d", first.RowCount(), ctx.RowsConsumed()) }
+
+	_, err = table.CountRows(ctx)
+	if !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("second operation error = %v", err) }
+	if got := ctx.RowsConsumed(); got != 3 { t.Fatalf("consumed rows = %d, want 3", got) }
+}
+
+func TestEvaluationRowBudgetAppliesToDirectIteratorConsumption(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok { t.Fatalf("first Next: ok=%v err=%v", ok, err) }
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("second Next: ok=%v err=%v", ok, err) }
+	if ctx.RowsConsumed() != 1 { t.Fatalf("consumed rows = %d, want 1", ctx.RowsConsumed()) }
+}
+
+func TestEvaluationRowBudgetDefaultAndCancellation(t *testing.T) {
+	ctx := NewEvaluationContextWithRowLimit(context.Background(), 0)
+	if ctx.RowLimit() != DefaultEvaluationRowLimit { t.Fatalf("default row limit = %d", ctx.RowLimit()) }
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	bound := NewEvaluationContextWithRowLimit(cancelled, 5)
+	if err := bound.consumeRows(1); !errors.Is(err, context.Canceled) { t.Fatalf("cancelled budget error = %v", err) }
+	if bound.RowsConsumed() != 0 { t.Fatalf("cancelled context consumed %d rows", bound.RowsConsumed()) }
+}
