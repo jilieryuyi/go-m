@@ -21,6 +21,7 @@ type interval struct {
 
 type pendingRange struct {
 	lo rune
+	category string
 }
 
 func main() {
@@ -81,7 +82,7 @@ func readUnicodeData(path string) (categoryTables, error) {
 			if pending != nil {
 				return categoryTables{}, fmt.Errorf("%s:%d: nested First range", path, lineNo)
 			}
-			pending = &pendingRange{lo: rune(codePoint)}
+			pending = &pendingRange{lo: rune(codePoint), category: category}
 			continue
 		}
 
@@ -89,6 +90,9 @@ func readUnicodeData(path string) (categoryTables, error) {
 		if strings.HasSuffix(name, ", Last>") {
 			if pending == nil {
 				return categoryTables{}, fmt.Errorf("%s:%d: Last without First", path, lineNo)
+			}
+			if pending.category != category || pending.lo > rune(codePoint) {
+				return categoryTables{}, fmt.Errorf("%s:%d: mismatched First/Last range", path, lineNo)
 			}
 			lo, pending = pending.lo, nil
 		} else if pending != nil {
@@ -177,7 +181,7 @@ func render(tables categoryTables) ([]byte, error) {
 	b.WriteString("// Source: unicode-org/unicodetools, commit 013a5971c6dd7b2129a4048a58a0db38d289f2dd\n")
 	b.WriteString("// Path: unicodetools/data/ucd/3.0.0-Update/UnicodeData.txt\n")
 	b.WriteString("// Input: UnicodeData-3.0.0.txt\n")
-	b.WriteString("// Identifier categories are pinned to Unicode 3.0.0, independent of Go Unicode tables.\n")
+	b.WriteString("// M lexical Unicode categories are pinned to Unicode 3.0.0.\n")
 	b.WriteString("package lexer\n\n")
 	b.WriteString("type runeRange struct { lo, hi rune }\n\n")
 	writeTable(&b, "unicode30IdentifierStart", tables.start)
