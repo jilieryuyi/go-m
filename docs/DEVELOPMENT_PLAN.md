@@ -546,3 +546,12 @@ Initial implementation committed to main. The each body is evaluated through the
 - Add transport-neutral dispatcher tests, then optional stdio/RPC adapters and cross-process tests.
 - Add authentication/peer identity requirements before treating a network transport as safe.
 - Keep streaming and large-value transfer separate from the bounded eager HostValue envelope.
+
+
+## P4-16 — Host Dispatcher
+
+1. Implement a transport-neutral dispatcher over HostProtocolRequest/Response, HostFunctionRegistry and ValueCodec.
+2. Invoke NativeFunction and Closure through their context-aware runtime entry points; preserve exact value semantics and cancellation.
+3. Bind capabilities to opaque handles and enforce the grant on every invocation.
+4. Cover invocation, malformed payloads, capability denial, cancellation, release and error mapping.
+5. Keep transport adapters and cross-process security as later, independently testable milestones.
