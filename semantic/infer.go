@@ -107,10 +107,23 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = Type{Kind:TypeRecord, Fields:fields}
 	case *ast.FunctionExpr:
 		parameters := make([]FunctionTypeParameter, 0, len(n.Parameters))
+		seenParameters := make(map[string]struct{}, len(n.Parameters))
 		for _, p := range n.Parameters {
 			if p == nil { continue }
 			name := ""
-			if p.Name != nil { name = p.Name.Name }
+			if p.Name != nil {
+				name = p.Name.Name
+				if _, exists := seenParameters[name]; exists {
+					in.result.Diagnostics = append(in.result.Diagnostics, Diagnostic{
+						Code: DiagnosticInvalidFunctionSignature,
+						Severity: SeverityError,
+						Message: "duplicate function parameter name: " + name,
+						Span: p.Name.GetSpan(),
+					})
+				} else {
+					seenParameters[name] = struct{}{}
+				}
+			}
 			parameters = append(parameters, FunctionTypeParameter{Name:name, Type:TypeFromAST(p.Type), Optional:p.Optional})
 		}
 		body := in.infer(n.Body)
