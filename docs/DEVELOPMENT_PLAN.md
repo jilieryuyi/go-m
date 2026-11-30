@@ -185,3 +185,39 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Generalized identifiers in function parameter and named argument positions.
 - Complete section-document parser and section member declaration grammar.
 - Production-by-production expression grammar audit, negative fixtures and robust recovery.
+
+
+## Current task: P2-07 — Section document parser
+
+### Implemented initial slice
+
+- `ParseProgram` now dispatches between expression documents and section documents.
+- Added parsing for multiple `section Name;` declarations in one document.
+- Added section members with optional `shared`, identifier names, expression values and required semicolon terminators.
+- Added optional literal attributes on sections and members; attribute values are validated as literals or nested list/record literals.
+- Added recovery at the next section declaration after malformed member termination.
+- Added AST fields to retain section/member attributes and tests for multiple sections, section access, attributes and recovery.
+
+### Remaining acceptance criteria
+
+- Complete literal-attribute grammar coverage, including nested and malformed attribute records.
+- Improve synchronization for malformed section headers and member declarations.
+- Add semantic validation for duplicate section and member names in the semantic-analysis phase.
+- Add grammar fixtures for empty sections, quoted names and all section boundary cases.
+
+## Current task: P2-08 — M operator precedence and associativity audit
+
+### Implemented initial slice
+
+- Moved metadata parsing into the Pratt operator loop at the metadata precedence tier.
+- Corrected `not`, unary plus and unary minus to bind above metadata and binary operators.
+- Aligned the operator tiers with the M specification: multiplicative, additive (including `&`), relational, equality, `as`, `is`, `and`, `or` and `??`.
+- Applied grammar-directed associativity for the audited recursive productions.
+- Parsed `@identifier` as an inclusive identifier reference rather than a general unary expression.
+- Added regression tests for cross-tier binding, metadata, type operators, additive combination and coalesce.
+
+### Remaining acceptance criteria
+
+- Restrict `as` and `is` operands to primitive or nullable primitive types.
+- Expand positive/negative precedence fixtures across every operator and associativity production.
+- Audit control-expression boundaries and all primary-expression productions against the consolidated grammar.
