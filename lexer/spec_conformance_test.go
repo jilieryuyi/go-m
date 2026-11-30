@@ -80,12 +80,12 @@ func TestLineCommentsTerminateAtEverySpecifiedNewline(t *testing.T) {
 		name string
 		seq  string
 	}{
-		{"CR", "\\r"},
-		{"LF", "\\n"},
-		{"CRLF", "\\r\\n"},
-		{"NEL", "\\u0085"},
-		{"LineSeparator", "\\u2028"},
-		{"ParagraphSeparator", "\\u2029"},
+		{"CR", "\r"},
+		{"LF", "\n"},
+		{"CRLF", "\r\n"},
+		{"NEL", "\u0085"},
+		{"LineSeparator", "\u2028"},
+		{"ParagraphSeparator", "\u2029"},
 	}
 	for _, tt := range newlines {
 		t.Run(tt.name, func(t *testing.T) {
