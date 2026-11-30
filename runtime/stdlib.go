@@ -89,6 +89,95 @@ func NewStandardLibrary() (map[string]Value, error) {
 				for i, item := range items { part, ok := item.Text(); if !ok { return Value{}, fmt.Errorf("%w: Text.Combine item %d is not text", ErrTypeMismatch, i) }; parts[i] = part }
 				return TextValue(strings.Join(parts, separator)), nil
 			}, true),
+
+			stdlibFunction("Text.Start", []string{"text", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				count, err := textIndexArgument(a[1], "Text.Start count")
+				if err != nil { return Value{}, err }
+				runes := []rune(s)
+				if count > len(runes) { count = len(runes) }
+				return TextValue(string(runes[:count])), nil
+			}),
+			stdlibFunction("Text.End", []string{"text", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				count, err := textIndexArgument(a[1], "Text.End count")
+				if err != nil { return Value{}, err }
+				runes := []rune(s)
+				if count > len(runes) { count = len(runes) }
+				return TextValue(string(runes[len(runes)-count:])), nil
+			}),
+			stdlibFunction("Text.Insert", []string{"text", "index", "newText"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				index, err := textIndexArgument(a[1], "Text.Insert index")
+				if err != nil { return Value{}, err }
+				insert, _ := a[2].Text()
+				runes := []rune(s)
+				if index > len(runes) { return Value{}, fmt.Errorf("Text.Insert: index %d exceeds text length %d", index, len(runes)) }
+				out := make([]rune, 0, len(runes)+utf8.RuneCountInString(insert))
+				out = append(out, runes[:index]...)
+				out = append(out, []rune(insert)...)
+				out = append(out, runes[index:]...)
+				return TextValue(string(out)), nil
+			}),
+			stdlibFunction("Text.Remove", []string{"text", "start", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				start, err := textIndexArgument(a[1], "Text.Remove start")
+				if err != nil { return Value{}, err }
+				runes := []rune(s)
+				if start > len(runes) { return Value{}, fmt.Errorf("Text.Remove: start %d exceeds text length %d", start, len(runes)) }
+				count := len(runes)-start
+				if len(a) > 2 && a[2].Kind() != KindNull {
+					count, err = textIndexArgument(a[2], "Text.Remove count")
+					if err != nil { return Value{}, err }
+				}
+				if count > len(runes)-start { count = len(runes)-start }
+				return TextValue(string(append(append([]rune(nil), runes[:start]...), runes[start+count:]...))), nil
+			}, true),
+			stdlibFunction("Text.Replace", []string{"text", "start", "count", "newText"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				start, err := textIndexArgument(a[1], "Text.Replace start")
+				if err != nil { return Value{}, err }
+				count, err := textIndexArgument(a[2], "Text.Replace count")
+				if err != nil { return Value{}, err }
+				replacement, _ := a[3].Text()
+				runes := []rune(s)
+				if start > len(runes) { return Value{}, fmt.Errorf("Text.Replace: start %d exceeds text length %d", start, len(runes)) }
+				if count > len(runes)-start { count = len(runes)-start }
+				out := make([]rune, 0, len(runes)-count+utf8.RuneCountInString(replacement))
+				out = append(out, runes[:start]...)
+				out = append(out, []rune(replacement)...)
+				out = append(out, runes[start+count:]...)
+				return TextValue(string(out)), nil
+			}),
+			stdlibFunction("Text.PadStart", []string{"text", "count", "pad"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				count, err := textIndexArgument(a[1], "Text.PadStart count")
+				if err != nil { return Value{}, err }
+				pad := " "
+				if len(a) > 2 && a[2].Kind() != KindNull { pad, _ = a[2].Text() }
+				return textPad(s, count, pad, true)
+			}, true),
+			stdlibFunction("Text.PadEnd", []string{"text", "count", "pad"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				count, err := textIndexArgument(a[1], "Text.PadEnd count")
+				if err != nil { return Value{}, err }
+				pad := " "
+				if len(a) > 2 && a[2].Kind() != KindNull { pad, _ = a[2].Text() }
+				return textPad(s, count, pad, false)
+			}, true),
+			stdlibFunction("Text.ToList", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				runes := []rune(s)
+				values := make([]Value, len(runes))
+				for i, r := range runes { values[i] = TextValue(string(r)) }
+				return ListValue(values...), nil
+			}),
+			stdlibFunction("Text.Reverse", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				runes := []rune(s)
+				for i, j := 0, len(runes)-1; i < j; i, j = i+1, j-1 { runes[i], runes[j] = runes[j], runes[i] }
+				return TextValue(string(runes)), nil
+			}),
 		},
 		"List": {
 			stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
@@ -471,4 +560,23 @@ func tableSortCriteria(value Value, context *EvaluationContext) ([]SortCriterion
 func textListOrSingle(value Value, context *EvaluationContext) ([]string, error) {
 	if name, ok := value.Text(); ok { return []string{name}, nil }
 	return textList(value, context)
+}
+
+func textIndexArgument(value Value, label string) (int, error) {
+	number, ok := value.Number()
+	if !ok || !number.IsInt() || number.Sign() < 0 { return 0, fmt.Errorf("%w: %s must be a non-negative integer", ErrTypeMismatch, label) }
+	if !number.Num().IsInt64() || number.Num().Int64() > int64(int(^uint(0)>>1)) { return 0, fmt.Errorf("%s is too large", label) }
+	return int(number.Num().Int64()), nil
+}
+
+func textPad(source string, target int, pad string, atStart bool) (Value, error) {
+	runes := []rune(source)
+	if target <= len(runes) { return TextValue(source), nil }
+	padRunes := []rune(pad)
+	if len(padRunes) == 0 { return Value{}, fmt.Errorf("text padding string must not be empty") }
+	missing := target-len(runes)
+	padding := make([]rune, missing)
+	for i := range padding { padding[i] = padRunes[i%len(padRunes)] }
+	if atStart { return TextValue(string(append(padding, runes...))), nil }
+	return TextValue(string(append(runes, padding...))), nil
 }
