@@ -648,7 +648,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added first-class `KindTable` values and bounded HostValue codec support for table schemas and rows.
 - Added initial Table standard-library functions: `FromRecords`, `RowCount`, `ColumnNames`, `ToRecords`, `SelectRows`, `AddColumn`, `Sort`, `SelectColumns`, `RemoveColumns`, `RenameColumns`, and `Distinct`; exposed `Order.Ascending` and `Order.Descending`, and aligned `Table.Sort` with list-based multi-key comparison criteria and an optional comparer.
 - Added section, table, standard-library integration, and table codec tests.
-- Boundaries at the initial table milestone: rows were materialized and execution was eager. The follow-up now adds synchronous repeatable iterators and lazy filtering/column transformation. Column TypeName remains descriptive metadata rather than full M type enforcement; joins, grouping, full transform option semantics, connector paging/back-pressure, and `#table` syntax remain unimplemented. Cross-section references currently use the parsed section-access form; no connector loading or import system is implied.
+- Boundaries at the initial table milestone: rows were materialized and execution was eager. The follow-up now adds synchronous repeatable iterators and lazy filtering/column transformation. Column TypeName remains descriptive metadata rather than full M type enforcement; joins, full transform option semantics, connector paging/back-pressure, and `#table` syntax remain unimplemented. Cross-section references currently use the parsed section-access form; no connector loading or import system is implied.
 - Validation: source and tests are committed; formatting, full tests, race tests and vet must pass on the exact HEAD before this slice can be called validated.
 - Table follow-up: added ordered projection, simultaneous/swap-safe column renaming, column removal, and stable first-occurrence row de-duplication. Added parser/runtime tests for the corresponding M calls.
 
@@ -678,7 +678,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `Table.NestedJoin` for multi-key matching with Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti join kinds.
 - Added `JoinKind` enumeration module and `Table.ExpandTableColumn` for flattening nested join results.
 - Added direct runtime tests for duplicate matches, unmatched outer rows, anti joins, and M-level NestedJoin/ExpandTableColumn integration.
-- Current join algorithm materializes both inputs and uses pairwise row matching; hash joins, streaming joins, grouping, comparer/culture options and full M join conformance remain open.
+- Current join algorithm materializes both inputs and uses pairwise row matching; hash joins, streaming joins, comparer/culture options and full M join conformance remain open.
 - Current validation status is pending; no test pass is claimed until CI results are available.
 
 
