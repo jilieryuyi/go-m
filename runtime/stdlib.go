@@ -607,7 +607,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 	modules["List"] = append(modules["List"], listAdditionalFunctions()...)
 	modules["List"] = append(modules["List"], listSliceFunctions()...)
 	modules["List"] = append(modules["List"], listHigherOrderFunctions()...)
-	modules["Text"] = append(modules["Text"], listHigherOrderFunctions()[2])
+	modules["Text"] = append(modules["Text"], textRepeatFunction())
 
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range modules {
