@@ -88,3 +88,6 @@ The implementation follows the type productions documented in the [Microsoft M t
 ## Operator precedence audit — initial pass
 
 The Pratt parser now uses the M precedence tiers: unary, metadata, multiplicative, additive (including `&`), relational, equality, `as`, `is`, logical `and`, logical `or`, and coalesce. Representative tests cover cross-tier binding and grammar-directed associativity. This is not yet a complete grammar acceptance claim.
+
+- `as` and `is` now require a primitive or nullable primitive type operand; record, list, table, function and unknown named types are rejected in these operator positions.
+- Arithmetic operator associativity follows the grammar's left-recursive additive and multiplicative productions; equality, relational, logical and coalesce productions use right recursion.
