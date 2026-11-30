@@ -738,7 +738,7 @@ Expose a small but useful set of standard functions through qualified module rec
 
 ### Remaining
 - Replace pairwise matching with a memory-budgeted hash join where key semantics permit.
-- Add `Table.Group`, aggregate operation descriptors and nested group tables.
+- Add hash-based grouping, streaming local grouping, and broader aggregation coverage.
 - Align comparer, null, missing-field, ordering and optional argument semantics with normative M behavior.
 - Add streaming join strategy and spill/budget policies for large inputs.
 
