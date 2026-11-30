@@ -692,7 +692,7 @@ Expose a small but useful set of standard functions through qualified module rec
 
 ### Remaining
 - Add semantic M table type enforcement and `#table` syntax.
-- Add lazy/streaming row sources, cancellation-aware iteration and bounded materialization.
+- Extend lazy iteration with connector paging/back-pressure and resource lifecycle contracts; current synchronous repeatable iterators and bounded materialization are implemented.
 - Implement TransformColumns, joins, grouping, null-aware/default comparison semantics, and specification-aligned missing-field/error behavior.
 - Verify comparison, null and error behavior against normative M semantics.
 
@@ -713,4 +713,17 @@ Expose a small but useful set of standard functions through qualified module rec
 ### Remaining
 - Add external source paging/back-pressure and resource lifecycle contracts.
 - Align all optional arguments, missing-field behavior, comparer/null semantics and output type propagation with normative M semantics.
+- Make more operators streaming/lazy instead of materializing.
+
+
+## P5-06 — Lazy Table execution foundation
+
+### Implemented
+- Repeatable iterator factories, schema-validating row iteration, cancellation-aware counting and bounded materialization.
+- Lazy `Table.SelectRows`, `Table.AddColumn`, and `Table.TransformColumns` pipelines.
+- HostValue encoding materializes lazy tables under the codec node budget; eager sort, projection, rename, remove and distinct operators consume lazy inputs explicitly.
+
+### Remaining
+- Add external source paging/back-pressure and resource lifecycle contracts.
+- Align optional arguments, missing-field behavior, comparer/null semantics and output type propagation with normative M semantics.
 - Make more operators streaming/lazy instead of materializing.
