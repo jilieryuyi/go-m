@@ -135,3 +135,51 @@ func TestValueCodecDecodeManyUsesAggregateNodeBudget(t *testing.T) {
 		t.Fatalf("DecodeMany over aggregate limit error = %v", err)
 	}
 }
+
+
+func TestValueCodecRejectsMalformedHostTypeShapes(t *testing.T) {
+	codec := NewValueCodec()
+	primitiveNumber := &HostType{Kind: uint8(semantic.TypePrimitive), Name: "number"}
+	cases := []struct {
+		name string
+		typeInfo *HostType
+	}{
+		{name: "primitive without name", typeInfo: &HostType{Kind: uint8(semantic.TypePrimitive)}},
+		{name: "list without item", typeInfo: &HostType{Kind: uint8(semantic.TypeList)}},
+		{name: "nullable with extraneous name", typeInfo: &HostType{Kind: uint8(semantic.TypeNullable), Name: "bad", Item: primitiveNumber}},
+		{name: "record empty field name", typeInfo: &HostType{Kind: uint8(semantic.TypeRecord), Fields: []HostTypeField{{Type: primitiveNumber}}}},
+		{name: "record duplicate field", typeInfo: &HostType{Kind: uint8(semantic.TypeRecord), Fields: []HostTypeField{{Name: "x", Type: primitiveNumber}, {Name: "x", Type: primitiveNumber}}}},
+		{name: "function missing return", typeInfo: &HostType{Kind: uint8(semantic.TypeFunction)}},
+		{name: "function duplicate parameter", typeInfo: &HostType{Kind: uint8(semantic.TypeFunction), Return: primitiveNumber, Parameters: []HostTypeParameter{{Name: "x", Type: primitiveNumber}, {Name: "x", Type: primitiveNumber}}}},
+		{name: "table row is not record", typeInfo: &HostType{Kind: uint8(semantic.TypeTable), Row: primitiveNumber}},
+		{name: "unknown kind", typeInfo: &HostType{Kind: 255}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			_, err := codec.Decode(HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "type", Type: test.typeInfo}})
+			if !errors.Is(err, ErrInvalidHostValue) { t.Fatalf("decode error = %v, want ErrInvalidHostValue", err) }
+		})
+	}
+}
+
+func TestValueCodecTypeNodesShareAggregateBudget(t *testing.T) {
+	codec := ValueCodec{MaxDepth: 8, MaxNodes: 2}
+	typeValue := TypeValue(semantic.Type{Kind: semantic.TypeList, Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}})
+	if _, err := codec.Encode(typeValue, nil); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("encode type over aggregate budget error = %v", err)
+	}
+	envelope := HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "type", Type: &HostType{
+		Kind: uint8(semantic.TypeList), Item: &HostType{Kind: uint8(semantic.TypePrimitive), Name: "number"},
+	}}}
+	if _, err := codec.Decode(envelope); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("decode type over aggregate budget error = %v", err)
+	}
+}
+
+func TestValueCodecTypeDepthLimit(t *testing.T) {
+	codec := ValueCodec{MaxDepth: 2, MaxNodes: 20}
+	typeInfo := semantic.Type{Kind: semantic.TypeList, Item: &semantic.Type{Kind: semantic.TypeList, Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}}
+	if _, err := codec.Encode(TypeValue(typeInfo), nil); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("encode nested type depth error = %v", err)
+	}
+}
