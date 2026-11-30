@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -297,6 +297,16 @@ func NewStandardLibrary() (map[string]Value, error) {
 		result[moduleName] = module
 	}
 	result["Order"] = orderModule
+	joinKindModule, err := RecordValue(
+		RecordField{Name:"Inner", Value:NumberFromInt64(int64(JoinKindInner))},
+		RecordField{Name:"LeftOuter", Value:NumberFromInt64(int64(JoinKindLeftOuter))},
+		RecordField{Name:"RightOuter", Value:NumberFromInt64(int64(JoinKindRightOuter))},
+		RecordField{Name:"FullOuter", Value:NumberFromInt64(int64(JoinKindFullOuter))},
+		RecordField{Name:"LeftAnti", Value:NumberFromInt64(int64(JoinKindLeftAnti))},
+		RecordField{Name:"RightAnti", Value:NumberFromInt64(int64(JoinKindRightAnti))},
+	)
+	if err != nil { return nil, err }
+	result["JoinKind"] = joinKindModule
 	return result, nil
 }
 
