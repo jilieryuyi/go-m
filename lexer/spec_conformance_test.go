@@ -169,3 +169,30 @@ func TestTextLiteralHashAndEscapeIntroducerBoundaries(t *testing.T) {
 		}
 	}
 }
+
+
+func TestNumberLiteralProductionAlternatives(t *testing.T) {
+	for _, source := range []string{
+		"0", "1234567890", "1.25", ".25",
+		"4e5", "6E+7", "8e-9", "1.25E-3",
+		"0xA", "0XfF", "0x0123456789abcdef",
+	} {
+		got := New(source).NextToken()
+		if got.Kind != token.Number || got.Literal != source {
+			t.Errorf("%q: got %#v, want NUMBER %q", source, got, source)
+		}
+	}
+}
+
+func TestDelimitedCommentEmptyAndAsteriskProductions(t *testing.T) {
+	for _, source := range []string{"/**/value", "/***/value", "/* ***/value"} {
+		got := New(source).Scan()
+		if len(got) != 2 || got[0].Kind != token.Identifier ||
+			got[0].Literal != "value" || got[1].Kind != token.EOF {
+			t.Errorf("%q: comment production did not close at the expected delimiter: %#v", source, got)
+		}
+	}
+	if got := New("/*/").NextToken(); got.Kind != token.Illegal {
+		t.Errorf("unterminated /*/ comment: got %#v, want ILLEGAL", got)
+	}
+}
