@@ -131,3 +131,22 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Add complete type grammar negative fixtures and verify malformed nested types recover without non-termination.
 - Add section-document parsing and grammar-defined synchronization.
 - Confirm full CI on the latest commit; the previous long Lexer Fuzz campaign must also be checked independently.
+
+
+## Current task: P2-04 — Contextual generalized identifiers
+
+### Implemented initial slice
+
+- Added generalized identifier parsing for record literal fields, record type fields and field selectors.
+- Joins lexical segments only across source gaps containing U+0020 blanks; tabs, line breaks and comments are not treated as blanks.
+- Accepts keyword tokens in generalized identifier positions, preserves digit-prefixed forms and keeps quoted identifiers distinct.
+- Corrected optional field/item selection to use the M postfix `?` marker after the closing selector delimiter.
+- Removed the non-M dotted field-access interpretation; dotted regular identifiers remain lexer-produced identifiers.
+- Added fixtures for multiword, keyword and digit-prefixed field names, invalid gaps, and optional field/item selectors.
+
+### Remaining acceptance criteria
+
+- Audit all generalized-identifier-part edge cases against the consolidated grammar.
+- Add implicit-target field selectors and projection forms.
+- Complete item-range syntax and optional item selectors in all primary-expression positions.
+- Add section documents and error recovery.
