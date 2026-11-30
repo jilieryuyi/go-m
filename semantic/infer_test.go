@@ -78,10 +78,6 @@ func TestInferTypesPositionalArgumentSkipsNamedParameter(t *testing.T) {
 
 func TestInferTypesRequiredParameterCannotBeSatisfiedByOptionalNamedArgument(t *testing.T) {
 	program, inferred := inferSource(t, `((required as number, optional maybe as text) => required)(maybe = "text")`)
-	if inferred.Types[program.Expression].Kind != TypeUnknown {
-		// The function's declared body type is unknown in this case; do not use
-		// the result type as a proxy for successful argument validation.
-	}
 	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "required parameter required was not supplied" {
 		t.Fatalf("diagnostics = %#v, want missing required parameter", inferred.Diagnostics)
 	}
