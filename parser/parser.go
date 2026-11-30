@@ -269,12 +269,20 @@ func (p *Parser) parsePrefix() ast.Expr {
 		p.advance()
 		body := p.parseExpression(0)
 		var otherwise ast.Expr
+		var catchFn *ast.FunctionExpr
 		end := body.GetSpan().End
 		if p.match(token.Otherwise) {
 			otherwise = p.parseExpression(0)
 			end = otherwise.GetSpan().End
+		} else if p.match(token.Catch) {
+			if p.current().Kind != token.LeftParen {
+				p.errorAt(p.current(), "expected catch function after 'catch'")
+			} else if fn, ok := p.parseFunction().(*ast.FunctionExpr); ok {
+				catchFn = fn
+				end = fn.GetSpan().End
+			}
 		}
-		return &ast.TryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end}}, Expression: body, Otherwise: otherwise}
+		return &ast.TryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end}}, Expression: body, Otherwise: otherwise, Catch: catchFn}
 	case token.Error:
 		p.advance()
 		var reason ast.Expr
@@ -622,7 +630,7 @@ func isGeneralizedWord(t token.Token) bool {
 	switch t.Kind {
 	case token.Identifier, token.IntrinsicKeyword,
 		token.Let, token.In, token.If, token.Then, token.Else, token.Each,
-		token.Error, token.Try, token.Otherwise, token.Meta, token.Not,
+		token.Error, token.Try, token.Otherwise, token.Catch, token.Meta, token.Not,
 		token.And, token.Or, token.As, token.Is, token.Type, token.True,
 		token.False, token.Null, token.Section, token.Shared:
 		return true
