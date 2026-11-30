@@ -462,6 +462,9 @@ func (p *Parser) parseType() ast.TypeExpr {
 		p.advance()
 		return p.parsePrimaryType()
 	}
+	if p.current().Kind == token.LeftParen || p.isIdentifierWord(p.current(), "nullable") {
+		return p.parsePrimaryType()
+	}
 	return p.parsePrimitiveType()
 }
 
