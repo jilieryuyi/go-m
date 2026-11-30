@@ -164,13 +164,9 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	if err != nil { return nil, err }
 	rightMaterialized, err := right.Materialize(context, 0)
 	if err != nil { return nil, err }
-	leftIndexes := make([]int, len(leftKeys))
-	rightIndexes := make([]int, len(rightKeys))
 	for i := range leftKeys {
-		leftIndexes[i] = tableColumnIndex(left.columns, leftKeys[i])
-		rightIndexes[i] = tableColumnIndex(rightMaterialized.columns, rightKeys[i])
-		if leftIndexes[i] < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
-		if rightIndexes[i] < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
+		if tableColumnIndex(left.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
+		if tableColumnIndex(rightMaterialized.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
 	}
 	for _, column := range left.columns {
 		if column.Name == newColumn { return nil, fmt.Errorf("join output column %q already exists", newColumn) }
@@ -217,7 +213,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			
 			nested, nestedErr := NewTable(rightMaterialized.columns, []Value{rightRow})
 			if nestedErr != nil { return nil, nestedErr }
-			fields[len(fields)-1].Value = TableValue(nested)
+			fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
 			row, rowErr := RecordValue(fields...)
 			if rowErr != nil { return nil, rowErr }
 			outputRows = append(outputRows, row)
