@@ -17,6 +17,7 @@ func TestTableGroupGlobalAndLocal(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	countFunction := FunctionValue(&NativeFunction{
 		Name:"countRows",
+		Parameters: []NativeParameter{{Name:"table"}},
 		Contextual:func(args []Value, ctx *EvaluationContext) (Value, error) {
 			table, ok := args[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 			count, err := table.CountRows(ctx); if err != nil { return Value{}, err }
