@@ -986,5 +986,5 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 ### Remaining acceptance work
 1. Confirm null/empty semantics against the target Power Query M compatibility reference suite.
 2. Add M standard-library aggregate adapters with explicit function identity/metadata rather than attempting to infer semantics from arbitrary lambdas.
-3. Add accumulator state byte-accounting hooks for custom implementations that retain variable-sized state.
+3. Benchmark accumulator state retention and refine deterministic byte estimates against representative workloads.
 4. Run full CI, race, fuzz, and benchmark comparisons.
