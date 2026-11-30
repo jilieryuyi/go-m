@@ -192,8 +192,9 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		for _, binding := range node.Bindings {
 			if binding != nil && binding.Name != nil {
 				symbol := &Symbol{Name: binding.Name.Name, Kind: SymbolLetBinding, Declaration: binding}
-				child.Define(symbol)
-				result.NodeBindings[binding] = &Binding{Node: binding, Symbol: symbol, Kind: BindingLetDeclaration, Scope: child}
+				if child.Define(symbol) {
+					result.NodeBindings[binding] = &Binding{Node: binding, Symbol: symbol, Kind: BindingLetDeclaration, Scope: child}
+				}
 			}
 		}
 		for _, binding := range node.Bindings {
@@ -233,8 +234,9 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		for _, parameter := range node.Parameters {
 			if parameter != nil && parameter.Name != nil {
 				symbol := &Symbol{Name: parameter.Name.Name, Kind: SymbolParameter, Declaration: parameter}
-				child.Define(symbol)
-				result.NodeBindings[parameter] = &Binding{Node: parameter, Symbol: symbol, Kind: BindingParameterDeclaration, Scope: child}
+				if child.Define(symbol) {
+					result.NodeBindings[parameter] = &Binding{Node: parameter, Symbol: symbol, Kind: BindingParameterDeclaration, Scope: child}
+				}
 			}
 		}
 		resolveType(node.ReturnType, child, result, shared, sections)
