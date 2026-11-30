@@ -129,6 +129,14 @@ type IsExpr struct {
 
 func (*IsExpr) expr() {}
 
+// TypeValueExpr constructs a first-class M type value.
+type TypeValueExpr struct {
+	Base
+	Type TypeExpr
+}
+
+func (*TypeValueExpr) expr() {}
+
 type MetadataExpr struct {
 	Base
 	Expression Expr
@@ -259,21 +267,29 @@ type RecordTypeField struct {
 type RecordType struct {
 	Base
 	Fields []*RecordTypeField
+	Open   bool
 }
 
 func (*RecordType) typeExpr() {}
 
 type FunctionType struct {
 	Base
-	Parameters []TypeExpr
+	Parameters []*FunctionTypeParameter
 	Return     TypeExpr
+}
+
+type FunctionTypeParameter struct {
+	Base
+	Name     *Identifier
+	Type     TypeExpr
+	Optional bool
 }
 
 func (*FunctionType) typeExpr() {}
 
 type TableType struct {
 	Base
-	Row TypeExpr
+	Row *RecordType
 }
 
 func (*TableType) typeExpr() {}
