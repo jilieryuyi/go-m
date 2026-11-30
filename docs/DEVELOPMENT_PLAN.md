@@ -227,3 +227,12 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Restrict `as` and `is` right operands to the M primitive-or-nullable-primitive production.
 - Correct arithmetic associativity to match the left-recursive grammar productions; retain right associativity for equality, relational, logical and coalesce expressions.
 - Add positive and negative fixtures for primitive, nullable primitive, custom record/list/table/function and unknown type operands.
+
+
+### P2-08 follow-up — consolidated grammar associativity audit
+
+- Re-audited recursion direction against Microsoft's published Consolidated Grammar rather than inferring associativity from the operator-precedence summary.
+- Updated the Pratt parser to use right recursion for additive (`+`, `-`, `&`) and multiplicative (`*`, `/`) operators, equality, relational, logical-or and coalesce; logical-and remains left-recursive. The `as` and `is` productions are also left-recursive and are parsed by their dedicated type-operator path.
+- Added AST-shape regression tests for equality, relational, logical-and/or, structure combination, additive/multiplicative, and repeated `as`/`is` expressions.
+- Microsoft Learn's M Operators page publishes different recursive forms for arithmetic and logical-and than its Consolidated Grammar page. The implementation currently follows the explicit consolidated syntactic productions; the conflict remains documented for later verification against the specification revision and reference implementation.
+- `??` is included in the operator precedence summary but is absent from the consolidated grammar page's expression productions; its right-associative handling remains provisional.
