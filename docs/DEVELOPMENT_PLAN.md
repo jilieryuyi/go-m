@@ -453,3 +453,13 @@ Initial implementation committed to main. The each body is evaluated through the
 - Define which host failures are catchable and ensure cancellation or fatal host conditions are not accidentally converted into ordinary M errors when context support is introduced.
 - Add specification-derived fixtures and document any intentionally unsupported behavior.
 
+
+
+## P4-11 follow-up — Native error propagation
+
+- Keep the existing `Callable.Call([]Value) Value` interface source-compatible.
+- When a native callable returns a first-class `KindError`, promote it to the evaluator's typed `MError` channel instead of allowing it to escape as an ordinary value.
+- Preserve the error reason as a value and expose the optional message as a structured field.
+- Verify that `try` captures the native error and that the same error propagates when no try boundary exists.
+- Remaining: define an explicit native-call result API that can return both a normal value and a Go host error without encoding either as a sentinel Value; consider a versioned interface rather than breaking existing Callable implementations.
+
