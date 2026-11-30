@@ -770,3 +770,16 @@ Expose a small but useful set of standard functions through qualified module rec
 3. Add Table.Join only after duplicate-column and output-schema behavior is pinned to specification fixtures; keep unsupported join algorithms explicit.
 4. Add benchmarks comparing hashable and fallback keys, including skewed distributions and many-to-many joins.
 5. Verify exact main-branch formatting, unit, race, and vet workflows before marking this milestone validated.
+
+
+## P5-10 — Cancellation and explicit buffering
+
+### Implemented
+- Added cancellation checks inside long-running join, grouping and nested aggregation loops.
+- Added `Table.Buffer` to eagerly materialize a repeatable source into an independent table snapshot, including standard-library exposure and M integration coverage.
+
+### Next
+1. Introduce shared per-evaluation limits for consumed rows, materialized rows, group count and join output cardinality.
+2. Ensure nested operators consume the same budget instead of resetting local limits.
+3. Define deterministic budget-exceeded errors and add tests for cancellation during candidate scans and aggregation callbacks.
+4. Add Table.Join only after duplicate-column behavior and JoinKind output semantics are pinned by fixtures.
