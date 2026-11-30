@@ -100,7 +100,6 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 		if _, exists := sectionSymbols[section.Name.Name]; !exists {
 			symbol := &Symbol{Name: section.Name.Name, Kind: SymbolSection, Declaration: section, Section: section}
 			sectionSymbols[symbol.Name] = symbol
-			result.Global.Define(symbol)
 		}
 		for _, member := range section.Members {
 			if member == nil || member.Name == nil {
