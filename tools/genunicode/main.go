@@ -20,7 +20,8 @@ type interval struct {
 }
 
 type pendingRange struct {
-	lo rune
+	lo       rune
+	name     string
 	category string
 }
 
@@ -77,21 +78,30 @@ func readUnicodeData(path string) (categoryTables, error) {
 		if err != nil {
 			return categoryTables{}, fmt.Errorf("%s:%d: invalid code point: %w", path, lineNo, err)
 		}
+		if codePoint < 0 || codePoint > 0x10FFFF || codePoint >= 0xD800 && codePoint <= 0xDFFF {
+			return categoryTables{}, fmt.Errorf("%s:%d: code point U+%X is not a Unicode scalar value", path, lineNo, codePoint)
+		}
 		name, category := fields[1], fields[2]
-		if strings.HasSuffix(name, ", First>") {
+		firstSuffix, lastSuffix := ", First>", ", Last>"
+		if strings.HasSuffix(name, firstSuffix) {
 			if pending != nil {
 				return categoryTables{}, fmt.Errorf("%s:%d: nested First range", path, lineNo)
 			}
-			pending = &pendingRange{lo: rune(codePoint), category: category}
+			baseName := strings.TrimSuffix(name, firstSuffix)
+			if baseName == "" {
+				return categoryTables{}, fmt.Errorf("%s:%d: empty First range name", path, lineNo)
+			}
+			pending = &pendingRange{lo: rune(codePoint), name: baseName, category: category}
 			continue
 		}
 
 		lo, hi := rune(codePoint), rune(codePoint)
-		if strings.HasSuffix(name, ", Last>") {
+		if strings.HasSuffix(name, lastSuffix) {
 			if pending == nil {
 				return categoryTables{}, fmt.Errorf("%s:%d: Last without First", path, lineNo)
 			}
-			if pending.category != category || pending.lo > rune(codePoint) {
+			baseName := strings.TrimSuffix(name, lastSuffix)
+			if pending.name != baseName || pending.category != category || pending.lo >= rune(codePoint) {
 				return categoryTables{}, fmt.Errorf("%s:%d: mismatched First/Last range", path, lineNo)
 			}
 			lo, pending = pending.lo, nil
