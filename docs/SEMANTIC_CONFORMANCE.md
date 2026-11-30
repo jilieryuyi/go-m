@@ -131,3 +131,11 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Optional parameters may be omitted without an arity diagnostic.
 - Excess positional arguments are reported independently of missing required parameters.
 - Current scope remains conservative: unknown and duplicate named arguments are not yet fully diagnosed by this inference pass.
+
+
+## P3-15 — Invocation argument binding diagnostics
+
+- Function invocation inference reports MSEM007 for unknown named arguments and duplicate parameter assignment.
+- Duplicate assignment detection includes a positional argument followed by a named argument targeting the same parameter.
+- Invalid named arguments are excluded from parameter type checks and do not satisfy required parameter slots.
+- This remains a conservative static check over known function signatures; calls to unknown or builtin signatures cannot be validated without a registered function type.
