@@ -17,7 +17,7 @@ func TestAggregateNestedTableColumn(t *testing.T) {
 	})
 	joined, err := left.NestedJoin(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
 	if err != nil { t.Fatal(err) }
-	count := NativeFunctionValue(&NativeFunction{
+	count := FunctionValue(&NativeFunction{
 		Name:"count",
 		Contextual:func(args []Value, ctx *EvaluationContext) (Value, error) {
 			table, ok := args[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
