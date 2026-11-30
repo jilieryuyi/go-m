@@ -4,7 +4,7 @@ Last updated: 2026-11-30
 
 ## Overall
 
-The repository contains the pure-Go project baseline and an advanced initial M lexer. P1 remains in progress: the implementation has broad lexical coverage and pinned Unicode 3.0.0 category data. The Unicode generator is now reproducibly verified in CI; remaining work is the complete production-to-fixture audit, longer fuzzing, and validation of the current main-branch snapshot. No full M language or Power Query compatibility claim is made.
+The repository now contains an implemented lexer, a substantial initial AST/parser, semantic scope and dependency analysis, and an early executable runtime with lazy values, functions, Error/Try handling, a bounded host-value codec, and a transport-neutral host dispatcher. The frontend and runtime are still in conformance development: grammar audits, semantic edge cases, standard-library coverage, section execution, and table execution remain incomplete. Host integration is a protocol foundation, not a production transport or a claim of complete cross-process compatibility. No full M language or Power Query compatibility claim is made.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -598,3 +598,12 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Remaining: aggregate decoded-value budgets across all arguments, codec strictness for nested semantic types, protocol compatibility fixtures, and race-focused registry/dispatcher tests.
 
 - Follow-up hardening: added `ValueCodec.DecodeMany`, sharing one node budget across the entire argument batch; the dispatcher now uses it instead of resetting the codec budget for each argument. Added exact-limit and over-limit regression coverage.
+
+
+## Latest continuation — Runtime Codec hardening (2026-11-30)
+
+- Added recursive structural validation for decoded semantic type descriptors. The wire decoder now rejects invalid type kinds, missing required children, incompatible/extraneous members, empty or duplicate record field names, empty or duplicate function parameter names, missing function returns, and table types whose row descriptor is not a record.
+- Type descriptors now consume the same MaxDepth and aggregate MaxNodes budget as surrounding HostValue trees on both encode and decode. This closes the prior accounting gap where a small `type` value could contain an arbitrarily large nested descriptor tree without consuming the value-node budget.
+- Added regression cases for malformed type shapes, aggregate type-node limits, and nested type depth limits.
+- Implementation commits: `f7ee8a15c2bff1a442e844ae3b582ead6e339401` (codec hardening), `b1bdda3fb9e9aa78376da8a69652d77ec24559c8` (codec tests).
+- Validation caveat: the GitHub contents API was used to commit source and tests; it does not execute Go tooling. A current-HEAD CI result has not yet been confirmed. Do not treat this task as test-passing until the workflow for the resulting main-branch commit succeeds.
