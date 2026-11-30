@@ -3,6 +3,8 @@ package runtime
 import (
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // TableColumn describes one column in a table's stable schema. TypeName is
@@ -171,11 +173,33 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for _, column := range left.columns {
 		if column.Name == newColumn { return nil, fmt.Errorf("join output column %q already exists", newColumn) }
 	}
+	// Build a hash index for the common scalar key domain. Complex values
+	// deliberately use the equality-scan fallback: their equality may force
+	// lazy evaluation and must not be approximated by string formatting.
 	rightMatched := make([]bool, len(rightMaterialized.rows))
+	buckets := make(map[string][]int, len(rightMaterialized.rows))
+	hashable := true
+	for ri, row := range rightMaterialized.rows {
+		key, ok, keyErr := tableRowKey(row, rightKeys, context)
+		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
+		if !ok { hashable = false; break }
+		buckets[key] = append(buckets[key], ri)
+	}
 	outputRows := make([]Value, 0)
 	for li, leftRow := range left.rows {
 		matches := make([]Value, 0)
-		for ri, rightRow := range rightMaterialized.rows {
+		candidates := make([]int, 0)
+		if hashable {
+			key, ok, keyErr := tableRowKey(leftRow, leftKeys, context)
+			if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr) }
+			if ok { candidates = buckets[key] } else { hashable = false }
+		}
+		if !hashable {
+			candidates = make([]int, len(rightMaterialized.rows))
+			for ri := range rightMaterialized.rows { candidates[ri] = ri }
+		}
+		for _, ri := range candidates {
+			rightRow := rightMaterialized.rows[ri]
 			equal, compareErr := tableRowsMatch(leftRow, rightRow, leftKeys, rightKeys, context)
 			if compareErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr) }
 			if equal { matches = append(matches, rightRow); rightMatched[ri] = true }
@@ -226,6 +250,50 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 func tableColumnIndex(columns []TableColumn, name string) int {
 	for i, column := range columns { if column.Name == name { return i } }
 	return -1
+}
+
+// tableValuesKey creates an unambiguous canonical key for scalar M values.
+// Unsupported composite kinds return ok=false and are handled by equality scans.
+func tableValuesKey(values []Value) (string, bool, error) {
+	var builder strings.Builder
+	for _, value := range values {
+		var kind byte
+		var payload string
+		switch value.Kind() {
+		case KindNull: kind = 'n'
+		case KindLogical:
+			kind = 'b'
+			v, _ := value.Logical()
+			if v { payload = "1" } else { payload = "0" }
+		case KindNumber:
+			kind = 'd'
+			v, ok := value.Number()
+			if !ok { return "", false, fmt.Errorf("invalid numeric key") }
+			payload = v.RatString()
+		case KindText:
+			kind = 't'
+			v, _ := value.Text()
+			payload = v
+		default:
+			return "", false, nil
+		}
+		builder.WriteByte(kind)
+		builder.WriteString(strconv.Itoa(len(payload)))
+		builder.WriteByte(':')
+		builder.WriteString(payload)
+	}
+	return builder.String(), true, nil
+}
+
+func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
+	values := make([]Value, len(keys))
+	for i, name := range keys {
+		value, found, err := row.FieldWithContext(name, context)
+		if err != nil { return "", false, err }
+		if !found { return "", false, fmt.Errorf("join key %q missing from row", name) }
+		values[i] = value
+	}
+	return tableValuesKey(values)
 }
 
 func tableRowsMatch(left, right Value, leftKeys, rightKeys []string, context *EvaluationContext) (bool, error) {
@@ -348,6 +416,8 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 	}
 	type groupBucket struct { keyValues []Value; rows []Value }
 	groups := make([]groupBucket, 0)
+	groupBuckets := make(map[string][]int, len(materialized.rows))
+	hashableGroups := kind == GroupKindGlobal
 	for rowIndex, row := range materialized.rows {
 		values := make([]Value, len(keys))
 		for i, key := range keys {
@@ -357,19 +427,51 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 			values[i] = value
 		}
 		matchIndex := -1
-		start := 0
-		if kind == GroupKindLocal && len(groups) > 0 { start = len(groups)-1 }
-		for i := start; i < len(groups); i++ {
+		if kind == GroupKindGlobal && hashableGroups {
+			key, ok, keyErr := tableValuesKey(values)
+			if keyErr != nil { return nil, keyErr }
+			if ok {
+				for _, candidate := range groupBuckets[key] {
+					equal := true
+					for k := range values {
+						same, compareErr := valuesEqualWithContext(values[k], groups[candidate].keyValues[k], context)
+						if compareErr != nil { return nil, compareErr }
+						if !same { equal = false; break }
+					}
+					if equal { matchIndex = candidate; break }
+				}
+			} else { hashableGroups = false }
+		}
+		if kind == GroupKindLocal && len(groups) > 0 {
+			candidate := len(groups)-1
 			equal := true
 			for k := range values {
-				same, compareErr := valuesEqualWithContext(values[k], groups[i].keyValues[k], context)
+				same, compareErr := valuesEqualWithContext(values[k], groups[candidate].keyValues[k], context)
 				if compareErr != nil { return nil, compareErr }
 				if !same { equal = false; break }
 			}
-			if equal { matchIndex = i; break }
-			if kind == GroupKindLocal { break }
+			if equal { matchIndex = candidate }
 		}
-		if matchIndex < 0 { groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}}) } else { groups[matchIndex].rows = append(groups[matchIndex].rows, row) }
+		if kind == GroupKindGlobal && !hashableGroups {
+			for i := range groups {
+				equal := true
+				for k := range values {
+					same, compareErr := valuesEqualWithContext(values[k], groups[i].keyValues[k], context)
+					if compareErr != nil { return nil, compareErr }
+					if !same { equal = false; break }
+				}
+				if equal { matchIndex = i; break }
+			}
+		}
+		if matchIndex < 0 {
+			index := len(groups)
+			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
+			if kind == GroupKindGlobal && hashableGroups {
+				key, ok, keyErr := tableValuesKey(values)
+				if keyErr != nil { return nil, keyErr }
+				if ok { groupBuckets[key] = append(groupBuckets[key], index) } else { hashableGroups = false }
+			}
+		} else { groups[matchIndex].rows = append(groups[matchIndex].rows, row) }
 	}
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
 	for i := range keys { columns = append(columns, materialized.columns[keyIndexes[i]]) }
