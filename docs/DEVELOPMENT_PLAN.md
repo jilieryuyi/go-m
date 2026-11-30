@@ -65,7 +65,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 
 ## Next tasks
 
-1. **P1-02A — Unicode table reproducibility:** verify that tools/genunicode reproduces lexer/unicode_3_0.go from the archived Unicode 3.0.0 input; add a CI check.
+1. **P1-02A — Unicode table reproducibility:** confirm that the new CI check regenerates lexer/unicode_3_0.go byte-for-byte from the pinned Unicode 3.0.0 input; resolve any mismatch.
 2. **P1-02B — Lexical production audit:** map every production in the official lexical-structure specification to positive and negative fixtures, with special attention to escape lists, comment termination, reserved-word boundaries and document normalization.
 3. **P1-02C — Fuzz and acceptance:** expand the seed corpus, run a longer fuzz campaign, and obtain passing validation for the exact acceptance commit.
 4. Accept P1 only when all criteria above are met; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
