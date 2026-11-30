@@ -67,6 +67,14 @@ func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
 			break
 		}
 		p.advance()
+		if op.Kind == token.Meta {
+			metadata := p.parseExpression(precedence + 1)
+			left = &ast.MetadataExpr{
+				Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: metadata.GetSpan().End}},
+				Expression: left, Metadata: metadata,
+			}
+			continue
+		}
 		if op.Kind == token.As || op.Kind == token.Is {
 			typ := p.parseType()
 			span := ast.Span{Start: left.GetSpan().Start, End: typ.GetSpan().End}
@@ -85,13 +93,6 @@ func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
 		left = &ast.BinaryExpr{
 			Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: right.GetSpan().End}},
 			Left: left, Operator: op.Kind, Right: right,
-		}
-	}
-	if minPrecedence == 0 && p.match(token.Meta) {
-		metadata := p.parseExpression(0)
-		left = &ast.MetadataExpr{
-			Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: metadata.GetSpan().End}},
-			Expression: left, Metadata: metadata,
 		}
 	}
 	return left
@@ -150,14 +151,14 @@ func (p *Parser) parsePrefix() ast.Expr {
 		end := t.End
 		if reason != nil { end = reason.GetSpan().End }
 		return &ast.ErrorExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end}}, Reason: reason}
-	case token.Not:
+	case token.Not, token.Plus, token.Minus:
 		p.advance()
-		operand := p.parseExpression(4)
+		operand := p.parseExpression(11)
 		return &ast.UnaryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: operand.GetSpan().End}}, Operator: t.Kind, Operand: operand}
-	case token.Plus, token.Minus, token.At:
+	case token.At:
 		p.advance()
-		operand := p.parseExpression(9)
-		return &ast.UnaryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: operand.GetSpan().End}}, Operator: t.Kind, Operand: operand}
+		identifier := p.parseIdentifier("expected identifier after '@'")
+		return &ast.UnaryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: identifier.GetSpan().End}}, Operator: t.Kind, Operand: identifier}
 	case token.LeftBrace:
 		return p.parseList()
 	case token.LeftBracket:
@@ -694,16 +695,40 @@ func spanOf(t token.Token) ast.Span { return ast.Span{Start: t.Start, End: t.End
 
 func binaryPrecedence(kind token.Kind) (int, bool) {
 	switch kind {
-	case token.Coalesce: return 1, true
-	case token.Or: return 2, true
-	case token.And: return 3, true
-	case token.Assign, token.NotEqual: return 4, true
-	case token.Less, token.LessEq, token.Greater, token.GreaterEq, token.Is, token.As: return 5, true
-	case token.Ampersand: return 6, true
-	case token.Plus, token.Minus: return 7, true
-	case token.Star, token.Slash: return 8, true
-	default: return 0, false
+	case token.Coalesce:
+		return 1, true
+	case token.Or:
+		return 2, true
+	case token.And:
+		return 3, true
+	case token.Is:
+		return 4, true
+	case token.As:
+		return 5, true
+	case token.Assign, token.NotEqual:
+		return 6, true
+	case token.Less, token.LessEq, token.Greater, token.GreaterEq:
+		return 7, true
+	case token.Ampersand, token.Plus, token.Minus:
+		return 8, true
+	case token.Star, token.Slash:
+		return 9, true
+	case token.Meta:
+		return 10, true
+	default:
+		return 0, false
 	}
 }
 
-func isRightAssociative(kind token.Kind) bool { return kind == token.Coalesce }
+// isRightAssociative follows the recursive direction of the corresponding
+// productions in the consolidated M grammar.
+func isRightAssociative(kind token.Kind) bool {
+	switch kind {
+	case token.Coalesce, token.Or, token.Assign, token.NotEqual,
+		token.Less, token.LessEq, token.Greater, token.GreaterEq,
+		token.Ampersand, token.Plus, token.Minus, token.Star, token.Slash:
+		return true
+	default:
+		return false
+	}
+}
