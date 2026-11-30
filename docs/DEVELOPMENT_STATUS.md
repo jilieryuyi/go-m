@@ -4,13 +4,13 @@ Last updated: 2026-11-30
 
 ## Overall
 
-The project baseline and an initial M lexer are in place. The scanner covers most major lexical forms, but P1 remains in progress until grammar-derived fixtures, Unicode-version compatibility, and validation pass. No claim of full M language or Power Query compatibility is made.
+The project baseline and an initial M lexer are in place. The scanner covers the major lexical forms. Identifier category classification is now pinned to generated Unicode 3.0.0 tables; P1 remains in progress pending broader grammar-derived fixtures, full lexical audit, fuzzing, and CI validation. No claim of full M language or Power Query compatibility is made.
 
 | Area | Status | Evidence |
 |---|---|---|
 | Project/module baseline | Complete | `go.mod`, README and design documents |
 | Token model | Initial implementation | `token/token.go` |
-| Lexer | Advanced initial implementation; conformance incomplete | `lexer/` tests; latest CI run #76 |
+| Lexer | Advanced implementation; conformance in progress | `lexer/`; Unicode 3.0.0 identifier tables; CI run #76 predates the latest changes |
 | Parser / AST | Not started | — |
 | Semantic analysis | Not started | — |
 | M value/type system | Not started | — |
@@ -52,7 +52,9 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 - Status: In progress.
 - Remaining work: grammar-derived exhaustive fixtures, broader lexical edge-case review (including Unicode-version boundaries), and a final review of every lexical production against the specification. A bounded 10-second fuzz campaign now runs in CI; longer campaigns remain part of release validation.
 - Generalized identifiers are a parser-context feature and will be handled with the parser rather than folded into ordinary identifier tokenization.
-- Added `lexer/identifier_conformance_test.go` to make dotted-identifier segmentation, reserved-word segment boundaries, and the accepted/excluded Unicode identifier category families explicit regression fixtures (commit `e3b2e475`). The fixtures are committed and validated by CI run #75. The follow-up documentation commit is validated by run #76. These tests do not close the Unicode 3.0 version-pinning gap.
+- Added `lexer/identifier_conformance_test.go` to make dotted-identifier segmentation, reserved-word segment boundaries, and accepted/excluded Unicode identifier category families explicit regression fixtures (commit `e3b2e475`). These fixtures passed CI run #75; the follow-up documentation commit passed run #76.
+- Added `lexer/unicode_3_0.go`, generated from UnicodeData 3.0.0 in the Unicode Consortium's archived UCD mirror (`unicode-org/unicodetools`, commit `013a5971c6dd7b2129a4048a58a0db38d289f2dd`). It contains merged ranges for identifier-start categories Lu/Ll/Lt/Lm/Lo/Nl (258 ranges) and continuation categories plus Nd/Pc/Mn/Mc/Cf (352 ranges). `isIdentifierStart` and `isIdentifierContinue` now use these fixed tables instead of Go's evolving Unicode category tables. The generated table is committed in `1c1b4fa`; scanner integration is in `136af34`.
+- Added post-Unicode-3.0 rejection fixtures for Nag Mundari letters/marks in `lexer/identifier_conformance_test.go` (commits `502e2a0` and `38cf800`).
 
 ## Validation
 
