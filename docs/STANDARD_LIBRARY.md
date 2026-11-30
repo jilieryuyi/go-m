@@ -110,3 +110,11 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `List.Repeat(item, count)` returns a list containing the same M value `count` times. A zero count returns an empty list; null is a valid repeated item. The count must be a non-negative integer.
 - `List.Zip(lists)` accepts a list of lists and combines values at matching zero-based positions into rows. The result length is the length of the shortest input list; an empty input collection or any empty member list produces an empty result.
 - Both functions preserve input order and use the runtime's existing value/list semantics. To bound accidental allocations, `List.Repeat` currently rejects counts above 10,000,000; this is an implementation resource limit, not an M language limit. `List.Zip` currently materializes its finite inputs and result.
+
+
+### List slicing operations
+
+- `List.Take(list, count)` returns up to the first `count` elements. Counts greater than the list length are clamped to the list length.
+- `List.Skip(list, count)` removes up to the first `count` elements; counts greater than the list length produce an empty list.
+- `List.Range(list, offset, optional count)` returns a zero-based slice beginning at `offset`. When count is omitted or null, the remainder of the list is returned. An offset beyond the list length is rejected.
+- This implementation batch covers the count-based overloads. Predicate-based overloads are not yet implemented and are not claimed as supported.
