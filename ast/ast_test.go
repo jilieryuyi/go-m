@@ -35,6 +35,8 @@ func TestExpressionAndTypeNodesSatisfyInterfaces(t *testing.T) {
 	var _ Expr = (*TryExpr)(nil)
 	var _ TypeExpr = (*PrimitiveType)(nil)
 	var _ TypeExpr = (*NullableType)(nil)
+	var _ TypeExpr = (*TypeFromExpression)(nil)
+	var _ Expr = (*TypeValueExpr)(nil)
 	var _ TypeExpr = (*FunctionType)(nil)
 	var _ Node = (*Program)(nil)
 	var _ Node = (*Section)(nil)
