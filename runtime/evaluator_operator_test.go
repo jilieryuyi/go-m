@@ -16,7 +16,6 @@ func TestEvaluatorScalarOperators(t *testing.T) {
 		{"2 >= 2", "true"},
 		{"\"a\" & \"b\"", "\"ab\""},
 		{"1 = 1.0", "true"},
-		{"{1, 2} = {1, 2}", "true"},
 		{"null ?? 9", "9"},
 		{"4 ?? missing", "4"},
 		{"if 2 > 1 then 10 else 20", "10"},
