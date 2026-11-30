@@ -108,35 +108,23 @@ func (t *Table) ToRecords() Value {
 }
 
 // SelectRows applies a predicate to rows in source order.
+// SelectRows evaluates a predicate through the shared lazy iterator pipeline,
+// then materializes the result for compatibility with the eager API.
 func (t *Table) SelectRows(context *EvaluationContext, predicate Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
-	selected := make([]Value, 0, len(t.rows))
-	for index, row := range t.rows {
-		result, err := invokeHostFunction(predicate, []Value{row}, context)
-		if err != nil { return nil, fmt.Errorf("Table.SelectRows row %d: %w", index, err) }
-		keep, ok := result.Logical()
-		if !ok { return nil, fmt.Errorf("%w: Table.SelectRows predicate must return logical", ErrTypeMismatch) }
-		if keep { selected = append(selected, row) }
-	}
-	return NewTable(t.columns, selected)
+	lazy, err := t.SelectRowsLazy(predicate)
+	if err != nil { return nil, err }
+	return lazy.Materialize(context, 0)
 }
 
 // AddColumn computes a new value for each row and appends the column to schema.
+// AddColumn evaluates a generator through the shared lazy iterator pipeline,
+// then materializes the result for compatibility with the eager API.
 func (t *Table) AddColumn(context *EvaluationContext, name string, generator Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
-	if name == "" { return nil, fmt.Errorf("column name must not be empty") }
-	for _, column := range t.columns { if column.Name == name { return nil, fmt.Errorf("duplicate table column %q", name) } }
-	columns := append(t.Columns(), TableColumn{Name: name, TypeName: "any"})
-	rows := make([]Value, len(t.rows))
-	for index, row := range t.rows {
-		value, err := invokeHostFunction(generator, []Value{row}, context)
-		if err != nil { return nil, fmt.Errorf("Table.AddColumn row %d: %w", index, err) }
-		fields, _ := row.Fields()
-		fields = append(fields, RecordField{Name: name, Value: value})
-		rows[index], err = RecordValue(fields...)
-		if err != nil { return nil, err }
-	}
-	return NewTable(columns, rows)
+	lazy, err := t.AddColumnLazy(name, generator)
+	if err != nil { return nil, err }
+	return lazy.Materialize(context, 0)
 }
 
 // JoinKind selects which key matches are retained by a nested join.
