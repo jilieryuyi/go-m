@@ -93,4 +93,4 @@ _ = result
 
 Use `NewHostProtocolClientWithLimit` to choose a fixed frame bound. The client serializes writes, assigns unique request IDs, and routes responses to concurrent callers. A canceled caller stops waiting and its late response is discarded; cancellation does not retract a request already delivered to the peer. Closing the client closes its connection and wakes all pending calls. The connection is exclusively owned by the client.
 
-The Go client can concurrently issue correlated requests, while the stdio server currently executes received frames sequentially. The protocol does not yet support peer-initiated callbacks or streaming responses.
+The Go client can concurrently issue correlated requests (up to 1,024 in flight by default), while the stdio server currently executes received frames sequentially. A canceled caller stops waiting after the request write completes; generic blocking stream reads/writes cannot be interrupted by context alone. The protocol does not yet support peer-initiated callbacks or streaming responses.
