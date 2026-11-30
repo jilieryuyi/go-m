@@ -225,7 +225,8 @@ func (e *Evaluator) evaluateBinary(expression *ast.BinaryExpr, environment *Envi
 		}
 		return TextValue(l + r), nil
 	case token.Assign, token.NotEqual:
-		equal := valuesEqual(left, right)
+		equal, err := valuesEqualWithContext(left, right, context)
+		if err != nil { return Value{}, err }
 		if expression.Operator == token.NotEqual {
 			equal = !equal
 		}
@@ -298,41 +299,37 @@ func compareValues(left, right Value) (int, error) {
 	return 0, fmt.Errorf("%w: relational comparison is not defined for kind %d", ErrTypeMismatch, left.Kind())
 }
 
-func valuesEqual(left, right Value) bool {
-	if left.Kind() != right.Kind() {
-		return false
-	}
+func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool, error) {
+	if left.Kind() != right.Kind() { return false, nil }
 	switch left.Kind() {
 	case KindInvalid, KindNull:
-		return true
+		return true, nil
 	case KindLogical:
-		l, _ := left.Logical()
-		r, _ := right.Logical()
-		return l == r
+		l, _ := left.Logical(); r, _ := right.Logical(); return l == r, nil
 	case KindNumber:
-		l, _ := left.Number()
-		r, _ := right.Number()
-		return l.Cmp(r) == 0
+		l, _ := left.Number(); r, _ := right.Number(); return l.Cmp(r) == 0, nil
 	case KindText:
-		l, _ := left.Text()
-		r, _ := right.Text()
-		return l == r
+		l, _ := left.Text(); r, _ := right.Text(); return l == r, nil
 	case KindList:
-		l, _ := left.List()
-		r, _ := right.List()
-		if len(l) != len(r) { return false }
-		for i := range l { if !valuesEqual(l[i], r[i]) { return false } }
-		return true
-	case KindRecord:
-		l, _ := left.Fields()
-		r, _ := right.Fields()
-		if len(l) != len(r) { return false }
+		l, err := left.ListWithContext(context); if err != nil { return false, err }
+		r, err := right.ListWithContext(context); if err != nil { return false, err }
+		if len(l) != len(r) { return false, nil }
 		for i := range l {
-			if l[i].Name != r[i].Name || !valuesEqual(l[i].Value, r[i].Value) { return false }
+			equal, err := valuesEqualWithContext(l[i], r[i], context)
+			if err != nil || !equal { return equal, err }
 		}
-		return true
+		return true, nil
+	case KindRecord:
+		l, _ := left.Fields(); r, _ := right.Fields()
+		if len(l) != len(r) { return false, nil }
+		for i := range l {
+			if l[i].Name != r[i].Name { return false, nil }
+			equal, err := valuesEqualWithContext(l[i].Value, r[i].Value, context)
+			if err != nil || !equal { return equal, err }
+		}
+		return true, nil
 	default:
-		return false
+		return false, nil
 	}
 }
 
