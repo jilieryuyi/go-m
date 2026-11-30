@@ -321,6 +321,23 @@ func tableRowsMatch(left, right Value, leftKeys, rightKeys []string, context *Ev
 	return true, nil
 }
 
+// Join performs a flat relational join. Unlike NestedJoin, the result contains
+// the left and right schemas directly. Right-side key columns are retained;
+// callers must provide disjoint output column names.
+func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, kind JoinKind) (*Table, error) {
+	if t == nil || right == nil { return nil, fmt.Errorf("Table.Join requires two tables") }
+	if context == nil { context = NewEvaluationContext() }
+	for _, column := range t.columns {
+		if tableColumnIndex(right.columns, column.Name) >= 0 {
+			return nil, fmt.Errorf("Table.Join duplicate output column %q; rename columns before joining", column.Name)
+		}
+	}
+	nested, err := t.NestedJoin(context, right, leftKeys, rightKeys, "__go_m_join_matches__", kind)
+	if err != nil { return nil, err }
+	rightNames := right.ColumnNames()
+	return nested.ExpandTableColumn(context, "__go_m_join_matches__", rightNames, rightNames)
+}
+
 // ExpandTableColumn replaces a nested table column with its selected columns.
 func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string, selected, outputNames []string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
