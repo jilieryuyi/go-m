@@ -19,7 +19,6 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Standard library | Initial pure-Go modules: Number, Logical, Text, List, Record and Table; conformance in progress | runtime/stdlib.go |
 | Section execution | Initial lazy section/member evaluation with shared exports and cross-section access | runtime/section.go |
 | Table execution | Initial eager schema/row model and basic transformations; streaming and type conformance not implemented | runtime/table.go |
-| Table execution | Not started | — |
 | Connectors | Not started | — |
 
 ## Completed foundation
