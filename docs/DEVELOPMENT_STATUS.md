@@ -296,3 +296,13 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added occurrence-level DependencyEdge records containing source AST node, target SectionMember and explicit-access marker. Repeated references remain distinct in Edges while Dependencies stays deduplicated.
 - Added tests for stable diagnostic metadata, repeated reference provenance and explicit Section!Member edge provenance.
 - Validation: GitHub Actions for current HEAD is pending; no local Go test result is claimed.
+
+
+## P3-07 — Unified semantic declaration model (2026-11-30)
+
+- Added `semantic/model.go` with `SemanticModel` and `BuildSemanticModel`.
+- Model indexes section declarations, each section's first declaration for each member name, and shared-member declarations.
+- `Analyze` now obtains diagnostics through the semantic model; `Resolve` exposes the same model through `Resolution.Model` and uses its indexes to construct lexical scopes and section symbols.
+- Added tests for forward declaration indexing, shared-member declaration identity, model sharing between Analyze/Resolve and nil input.
+- Fixed a recursive return in diagnostic classification discovered while reviewing the P3-06 changes.
+- Validation: current-HEAD GitHub Actions result pending; no local Go test result is claimed.
