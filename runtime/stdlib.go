@@ -839,7 +839,10 @@ func textBetweenDelimiters(args []Value, context *EvaluationContext) (Value, err
 	}
 	_, contentStart, err := locateTextDelimiter(text, startDelimiter, startOccurrence, startFromEnd)
 	if err != nil { return Value{}, err }
-	endStart, _, err := locateTextDelimiter(text[contentStart:], endDelimiter, endOccurrence, endFromEnd)
+	endStart, _, err := locateTextDelimiter(text, endDelimiter, endOccurrence, endFromEnd)
 	if err != nil { return Value{}, err }
-	return TextValue(text[contentStart:contentStart+endStart]), nil
+	if endStart < contentStart {
+		return Value{}, fmt.Errorf("end delimiter occurs before the selected start delimiter")
+	}
+	return TextValue(text[contentStart:endStart]), nil
 }
