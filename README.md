@@ -49,3 +49,6 @@ This is an early development snapshot, not a claim of complete M syntax or runti
 ## License
 
 Not yet selected.
+
+
+Recent standard-library additions include bounded `List.Generate` and `List.TransformMany`, plus `Text.Repeat`. See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
