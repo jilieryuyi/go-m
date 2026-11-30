@@ -759,4 +759,5 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ### Boundaries
 - The row budget is a conservative work/cardinality budget: source traversal, nested matches, groups and final output each consume units. It is not an exact heap-byte estimator.
 - Join hash buckets and group key maps still have per-key allocation overhead; P5-12 byte accounting does not yet cover these internal allocations.
-- Full CI currently reports unrelated existing failures in qualified standard-library binding, NativeFunction arity fixtures, HostValue JSON error normalization and join expectations. They remain open until individually fixed and rerun.
+- Follow-up fixes added qualified standard-library aliases, corrected NativeFunction test signatures and join text assertions, and normalized HostValue validation expectations.
+- Latest main CI run confirms `go test ./...` and pinned Unicode verification pass; lexer fuzzing, vet and race checks are still running.
