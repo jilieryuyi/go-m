@@ -10,6 +10,13 @@ type TableAccumulator interface {
 	Result(context *EvaluationContext) (Value, error)
 }
 
+// TableAccumulatorMemory is an optional accounting contract for accumulators
+// whose retained state grows while rows are added. The reported value is a
+// deterministic estimate in bytes; it must never be negative.
+type TableAccumulatorMemory interface {
+	RetainedBytes() int64
+}
+
 // IncrementalTableAggregation describes an aggregation that can be updated
 // row-by-row. It is an opt-in alternative to TableAggregation, whose function
 // receives the complete subgroup table.
@@ -47,6 +54,7 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 	type groupState struct {
 		keys []Value
 		accumulators []TableAccumulator
+		accountedAccumulatorBytes []int64
 	}
 	groups := make([]groupState, 0)
 	buckets := make(map[string][]int)
@@ -105,7 +113,7 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 
 		if match < 0 {
 			if err := context.consumeBytes(64 + int64(len(values))*24 + int64(len(aggregations))*64); err != nil { return nil, err }
-			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations))}
+			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
@@ -123,8 +131,18 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 
 		for i, aggregation := range aggregations {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
-			if addErr := groups[match].accumulators[i].Add(row, context); addErr != nil {
+			accumulator := groups[match].accumulators[i]
+			if addErr := accumulator.Add(row, context); addErr != nil {
 				return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
+			}
+			if memory, ok := accumulator.(TableAccumulatorMemory); ok {
+				retained := memory.RetainedBytes()
+				if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
+				previous := groups[match].accountedAccumulatorBytes[i]
+				if retained > previous {
+					if err := context.consumeBytes(retained-previous); err != nil { return nil, err }
+					groups[match].accountedAccumulatorBytes[i] = retained
+				}
 			}
 		}
 	}
