@@ -188,6 +188,7 @@ type FieldAccessExpr struct {
 	Target   Expr
 	Field    *Identifier
 	Optional bool
+	Implicit bool
 }
 
 type ProjectionExpr struct {
@@ -195,6 +196,7 @@ type ProjectionExpr struct {
 	Target   Expr
 	Fields   []*Identifier
 	Optional bool
+	Implicit bool
 }
 
 func (*ProjectionExpr) expr() {}
