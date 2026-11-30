@@ -272,3 +272,16 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Do not reject duplicate shared definitions at declaration time: the M specification permits them and raises an error when an ambiguous shared name is accessed.
 - Keep explicit Section!Member resolution independent; explicit section access may address non-shared members.
 - Remaining: resolve unique shared references and ordinary section-local identifiers into binding records; add intrinsic/predefined identifier classification and full lexical-scope diagnostics.
+
+
+## P3-04 — Lexical scopes and identifier bindings (2026-11-30)
+
+- Status: Initial resolver API and focused binding tests committed; complete specification coverage remains open.
+- Added public `Scope`, `Symbol`, `SymbolKind`, `ScopeKind`, and `Resolution` models.
+- Added `Resolve(program, builtins...)`, returning a scope graph and bindings keyed by exact AST identifier nodes.
+- Section-local members shadow shared members; a unique shared member resolves across sections; ambiguous shared names diagnose at the use site.
+- let declarations are installed before their values are traversed, matching mutually visible/recursive let binding semantics.
+- Function parameters and the implicit each identifier receive dedicated lexical scopes.
+- The builtin registry is caller-supplied. No incomplete standard-library inventory is presented as authoritative.
+- Explicit Section!Member access binds to the target declaration, including non-shared members.
+- Follow-up: bind ordinary expression names in type expressions and section attributes where applicable; validate section-member self references and recursive dependency graph behavior; define duplicate-declaration recovery policy; add a complete intrinsic registry only from a versioned specification inventory.
