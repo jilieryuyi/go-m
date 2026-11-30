@@ -43,9 +43,9 @@ type hostEntry struct {
 
 // HostRegistry owns named host executors and closes registered resources once.
 type HostRegistry struct {
-	mu      sync.RWMutex
-	entries map[string]hostEntry
-	closed  bool
+	mu       sync.RWMutex
+	entries  map[string]hostEntry
+	closed   bool
 	inflight sync.WaitGroup
 }
 
@@ -126,10 +126,10 @@ func (r *HostRegistry) Function(functionName, executorName string, parameters []
 				return Value{}, err
 			}
 			call := HostCall{
-				Function: functionName,
-				Arguments: append([]Value(nil), arguments...),
+						Function:     functionName,
+				Arguments:    append([]Value(nil), arguments...),
 				Capabilities: append([]string(nil), requested...),
-				Evaluation: evaluation,
+				Evaluation:   evaluation,
 			}
 			value, err := executeHostSafely(entry.executor, hostContext, call)
 			if err != nil {
