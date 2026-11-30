@@ -837,3 +837,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for deferred source opening, first-consumption execution, aggregation output and repeat traversal.
 - Incremental aggregate states, byte accounting for retained group row slices/key values, and broader cancellation/error-path tests remain open.
 
+
+
+## P5-21 — Allocation-free semantic Join fallback (2026-11-30)
+
+- Removed the per-left-row candidate-index slice used when Join keys cannot be represented by the scalar hash-key encoder.
+- Composite/list/record key fallback now scans the already-buffered right side by integer position and invokes the existing semantic row matcher.
+- Hashed joins continue to traverse their bucket index; output ordering and all JoinKind behavior are unchanged.
+- Added regression coverage for duplicate semantic matches, a non-match, and the absence of fallback candidate storage.
+- This removes one avoidable O(right rows) allocation per fallback probe row. It does not change the build-side buffering requirement or claim fully bounded-memory joins.
+- Exact-HEAD CI validation is pending.
