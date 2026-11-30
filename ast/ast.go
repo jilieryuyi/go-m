@@ -266,6 +266,7 @@ type TryExpr struct {
 	Base
 	Expression Expr
 	Otherwise  Expr
+	Catch      *FunctionExpr
 }
 
 func (*TryExpr) expr() {}
