@@ -170,7 +170,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}, true),
 			stdlibFunction("Table.SelectColumns", []string{"table", "columns"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
-				names, err := textList(a[1], ctx)
+				names, err := textListOrSingle(a[1], ctx)
 				if err != nil { return Value{}, err }
 				result, err := table.SelectColumns(names)
 				if err != nil { return Value{}, err }
@@ -304,4 +304,9 @@ func tableSortCriteria(value Value, context *EvaluationContext) ([]SortCriterion
 		}
 	}
 	return criteria, nil
+}
+
+func textListOrSingle(value Value, context *EvaluationContext) ([]string, error) {
+	if name, ok := value.Text(); ok { return []string{name}, nil }
+	return textList(value, context)
 }
