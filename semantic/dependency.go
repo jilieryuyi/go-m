@@ -18,6 +18,15 @@ type DependencyGraph struct {
 type DependencyNode struct {
 	Member       *ast.SectionMember
 	Dependencies []*ast.SectionMember
+	Edges        []DependencyEdge
+}
+
+// DependencyEdge preserves the source expression that introduced a dependency.
+// Explicit is true for a Section!Member reference.
+type DependencyEdge struct {
+	From     ast.Node
+	To       *ast.SectionMember
+	Explicit bool
 }
 
 // CyclicComponents returns strongly connected components that contain a cycle.
@@ -68,6 +77,7 @@ func BuildDependencyGraph(program *ast.Program, resolution *Resolution) *Depende
 	for source := range graph.Nodes {
 		seen := make(map[*ast.SectionMember]struct{})
 		collectBoundDependencies(source.Value, source, resolution, seen)
+		graph.Nodes[source].Edges = collectDependencyEdges(source.Value, resolution)
 		dependencies := make([]*ast.SectionMember, 0, len(seen))
 		for dependency := range seen {
 			dependencies = append(dependencies, dependency)
@@ -221,4 +231,74 @@ func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember 
 		return components[i][0].GetSpan().Start.Offset < components[j][0].GetSpan().Start.Offset
 	})
 	return components
+}
+
+
+// collectDependencyEdges retains each reference occurrence, including repeated
+// references to the same declaration. The compact Dependencies slice remains
+// deduplicated for graph algorithms.
+func collectDependencyEdges(expr ast.Expr, resolution *Resolution) []DependencyEdge {
+	var edges []DependencyEdge
+	var visit func(ast.Expr)
+	visit = func(current ast.Expr) {
+		if current == nil { return }
+		if id, ok := current.(*ast.Identifier); ok {
+			if symbol := resolution.Bindings[id]; symbol != nil {
+				if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
+					edges = append(edges, DependencyEdge{From: id, To: target})
+				}
+			}
+			return
+		}
+		switch node := current.(type) {
+		case *ast.ParenthesizedExpr: visit(node.Expression)
+		case *ast.LetExpr:
+			for _, binding := range node.Bindings { if binding != nil { visit(binding.Value) } }
+			visit(node.In)
+		case *ast.IfExpr: visit(node.Condition); visit(node.Then); visit(node.Else)
+		case *ast.UnaryExpr: visit(node.Operand)
+		case *ast.BinaryExpr: visit(node.Left); visit(node.Right)
+		case *ast.AsExpr: visit(node.Expression); visitTypeEdges(node.Type, visit)
+		case *ast.IsExpr: visit(node.Expression); visitTypeEdges(node.Type, visit)
+		case *ast.TypeValueExpr: visitTypeEdges(node.Type, visit)
+		case *ast.MetadataExpr: visit(node.Expression); visit(node.Metadata)
+		case *ast.EachExpr: visit(node.Expression)
+		case *ast.FunctionExpr:
+			visitTypeEdges(node.ReturnType, visit)
+			for _, parameter := range node.Parameters { if parameter != nil { visitTypeEdges(parameter.Type, visit) } }
+			visit(node.Body)
+		case *ast.InvokeExpr:
+			visit(node.Function); for _, argument := range node.Arguments { if argument != nil { visit(argument.Value) } }
+		case *ast.FieldAccessExpr: visit(node.Target)
+		case *ast.ProjectionExpr: visit(node.Target)
+		case *ast.ItemAccessExpr: visit(node.Target); visit(node.Item)
+		case *ast.ListExpr: for _, item := range node.Items { visit(item) }
+		case *ast.ListRangeExpr: visit(node.Start); visit(node.End)
+		case *ast.SectionAccessExpr:
+			if symbol := resolution.Bindings[node.Member]; symbol != nil {
+				if target, ok := symbol.Declaration.(*ast.SectionMember); ok {
+					edges = append(edges, DependencyEdge{From: node, To: target, Explicit: true})
+				}
+			}
+		case *ast.RecordExpr: for _, field := range node.Fields { if field != nil { visit(field.Value) } }
+		case *ast.ErrorExpr: visit(node.Reason)
+		case *ast.TryExpr: visit(node.Expression); visit(node.Otherwise); if node.Catch != nil { visit(node.Catch) }
+		}
+	}
+	visit(expr)
+	return edges
+}
+
+func visitTypeEdges(typ ast.TypeExpr, visit func(ast.Expr)) {
+	switch node := typ.(type) {
+	case *ast.TypeFromExpression: visit(node.Expression)
+	case *ast.NullableType: visitTypeEdges(node.Inner, visit)
+	case *ast.ListType: visitTypeEdges(node.Item, visit)
+	case *ast.RecordType:
+		for _, field := range node.Fields { if field != nil { visitTypeEdges(field.Type, visit) } }
+	case *ast.FunctionType:
+		for _, parameter := range node.Parameters { if parameter != nil { visitTypeEdges(parameter.Type, visit) } }
+		visitTypeEdges(node.Return, visit)
+	case *ast.TableType: visitTypeEdges(node.Row, visit)
+	}
 }
