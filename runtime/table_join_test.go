@@ -170,6 +170,59 @@ func TestTableJoinFlatOutputAndKinds(t *testing.T) {
 	if rightOnly.Kind() != KindNull { t.Fatalf("right-only row left key = %v", rightOnly) }
 }
 
+func TestTableJoinDoesNotChargeNestedIntermediateRows(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	// Three source rows plus two final output rows: no nested-match or
+	// expand-intermediate rows should be charged by the flat operator.
+	joined, err := left.Join(NewEvaluationContextWithRowLimit(nil, 5), right,
+		[]string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatalf("flat join at exact output budget: %v", err) }
+	if joined.RowCount() != 2 { t.Fatalf("joined rows = %d, want 2", joined.RowCount()) }
+
+	if _, err := left.Join(NewEvaluationContextWithRowLimit(nil, 4), right,
+		[]string{"id"}, []string{"key"}, JoinKindInner); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("expected shared row budget exhaustion, got %v", err)
+	}
+}
+
+func TestTableJoinPreservesManyToManyOrder(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("x")}),
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("y")}),
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "seq", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "seq", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("y")}, RecordField{Name: "seq", Value: NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if joined.RowCount() != 5 { t.Fatalf("many-to-many rows = %d, want 5", joined.RowCount()) }
+	var got []int64
+	for _, row := range joined.rows {
+		value, _ := row.Field("seq")
+		number, _ := value.Number()
+		integer, _ := number.Float64()
+		got = append(got, int64(integer))
+	}
+	want := []int64{1, 2, 3, 1, 2}
+	for i := range want {
+		if got[i] != want[i] { t.Fatalf("row order = %v, want %v", got, want) }
+	}
+}
+
 func TestTableJoinRejectsDuplicateOutputNames(t *testing.T) {
 	left, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
 	right, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
