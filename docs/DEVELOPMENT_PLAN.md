@@ -1145,3 +1145,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Add the remaining core Number operations (Power, Sqrt, Exp, Ln, Log, Log10) with a deliberate policy for irrational results and M's Double/Decimal behavior.
 3. Continue Text delimiter operations and Record transformations.
 4. Add a reusable conformance-fixture format with source, expected value/error, and compatibility notes.
+
+
+## P5-36 — Text split and delimiter extraction
+
+### Implemented
+- Exact-sequence `Text.Split`, including multi-character separators and empty output segments.
+- `Text.BeforeDelimiter`, `Text.AfterDelimiter`, and `Text.BetweenDelimiters`.
+- Numeric zero-based occurrence selectors and `RelativePosition.FromStart/FromEnd` selectors.
+- Unicode-aware parser/runtime coverage and invalid-argument tests.
+
+### Next
+1. Implement Text.SplitAny and the full delimiter quoting/indexing compatibility surface.
+2. Add Record.TransformFields, ReorderFields, ToTable, and FromTable.
+3. Add Number.Power, Sqrt, Exp, Ln, Log, and Log10 with explicit finite/NaN/infinity and Double-vs-Decimal behavior.
+4. Add a reusable conformance fixture runner and populate it with Microsoft Learn examples and edge cases.
