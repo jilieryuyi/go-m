@@ -37,7 +37,7 @@ func TestStandardLibraryTextEditingAndUnicodeFunctions(t *testing.T) {
 		{`Text.Range("abcdef", 3)`, `"def"`},
 		{`Text.Remove("#(0061,00E9,0001F642,007A)", "#(00E9,0001F642)")`, `"az"`},
 		{`Text.Remove("banana", {"a", "n"})`, `"b"`},
-		{`Text.Replace("#(0061,00E9,0001F642,007A)", "é🙂", "XY")`, `"aXYz"`},
+		{`Text.Replace("#(0061,00E9,0001F642,007A)", "#(00E9,0001F642)", "XY")`, `"aXYz"`},
 		{`Text.PadStart("é", 4, "x")`, `"xxxé"`},
 		{`Text.PadEnd("é", 4, "#(0001F642)")`, `"é🙂🙂🙂"`},
 		{`Text.ToList("#(0061,00E9,0001F642)")`, `{"a", "é", "🙂"}`},
