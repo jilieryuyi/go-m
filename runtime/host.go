@@ -47,10 +47,12 @@ type HostRegistry struct {
 	entries  map[string]hostEntry
 	closed   bool
 	inflight sync.WaitGroup
+	closeDone chan struct{}
+	closeErr error
 }
 
 func NewHostRegistry() *HostRegistry {
-	return &HostRegistry{entries: make(map[string]hostEntry)}
+	return &HostRegistry{entries: make(map[string]hostEntry), closeDone: make(chan struct{})}
 }
 
 // Register adds an executor under a stable name and declares the capabilities
@@ -158,15 +160,27 @@ func (r *HostRegistry) Close() error {
 	}
 	r.mu.Lock()
 	if r.closed {
+		done := r.closeDone
 		r.mu.Unlock()
-		return nil
+		if done != nil {
+			<-done
+		}
+		r.mu.RLock()
+		err := r.closeErr
+		r.mu.RUnlock()
+		return err
 	}
 	r.closed = true
+	if r.closeDone == nil {
+		r.closeDone = make(chan struct{})
+	}
+	done := r.closeDone
 	entries := make([]hostEntry, 0, len(r.entries))
 	for _, entry := range r.entries {
 		entries = append(entries, entry)
 	}
 	r.mu.Unlock()
+
 	// Registration is now closed, so no new calls can increment inflight.
 	r.inflight.Wait()
 
@@ -178,5 +192,10 @@ func (r *HostRegistry) Close() error {
 			}
 		}
 	}
-	return errors.Join(closeErrors...)
+	closeErr := errors.Join(closeErrors...)
+	r.mu.Lock()
+	r.closeErr = closeErr
+	close(done)
+	r.mu.Unlock()
+	return closeErr
 }
