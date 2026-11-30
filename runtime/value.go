@@ -35,6 +35,8 @@ type Value struct {
 	number   *big.Rat
 	text     string
 	list     []Value
+	lazyList []*Thunk
+	listRange *numericListRange
 	record   []RecordField
 	function Callable
 	typeInfo semantic.Type
@@ -142,10 +144,68 @@ func (v Value) Text() (string, bool) {
 }
 
 func (v Value) List() ([]Value, bool) {
-	if v.kind != KindList {
+	if v.kind != KindList || v.lazyList != nil || v.listRange != nil {
 		return nil, false
 	}
 	return append([]Value(nil), v.list...), true
+}
+
+// ListWithContext materializes a list in index order. Lazy elements are forced
+// only when requested, and the supplied context preserves cycle detection.
+func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
+	if v.kind != KindList { return nil, ErrTypeMismatch }
+	if context == nil { context = NewEvaluationContext() }
+	if v.listRange != nil {
+		if v.listRange.length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+		result := make([]Value, int(v.listRange.length))
+		for i := range result {
+			item, err := v.ListItem(context, int64(i)); if err != nil { return nil, err }; result[i] = item
+		}
+		return result, nil
+	}
+	if v.lazyList != nil {
+		result := make([]Value, len(v.lazyList))
+		for i, thunk := range v.lazyList {
+			item, err := thunk.Force(context); if err != nil { return nil, err }; result[i] = item
+		}
+		return result, nil
+	}
+	return append([]Value(nil), v.list...), nil
+}
+
+// ListLength returns the finite list length when representable by int64.
+func (v Value) ListLength() (int64, bool) {
+	if v.kind != KindList { return 0, false }
+	if v.listRange != nil { return v.listRange.length, true }
+	if v.lazyList != nil { return int64(len(v.lazyList)), true }
+	return int64(len(v.list)), true
+}
+
+// ListItem retrieves one zero-based list item without forcing other elements.
+func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) {
+	if v.kind != KindList { return Value{}, ErrTypeMismatch }
+	if index < 0 { return Value{}, ErrListIndexOutOfRange }
+	if v.listRange != nil {
+		if index >= v.listRange.length { return Value{}, ErrListIndexOutOfRange }
+		n := new(big.Int).Add(v.listRange.start, big.NewInt(index))
+		return NumberValue(new(big.Rat).SetInt(n)), nil
+	}
+	if v.lazyList != nil {
+		if index >= int64(len(v.lazyList)) { return Value{}, ErrListIndexOutOfRange }
+		return v.lazyList[index].Force(context)
+	}
+	if index >= int64(len(v.list)) { return Value{}, ErrListIndexOutOfRange }
+	return v.list[index], nil
+}
+
+type numericListRange struct { start *big.Int; length int64 }
+
+func lazyListValue(items []*Thunk) Value {
+	return Value{kind: KindList, lazyList: append([]*Thunk(nil), items...)}
+}
+
+func numericRangeValue(start *big.Int, length int64) Value {
+	return Value{kind: KindList, listRange: &numericListRange{start: new(big.Int).Set(start), length: length}}
 }
 
 func (v Value) Fields() ([]RecordField, bool) {
@@ -204,10 +264,10 @@ func (v Value) String() string {
 	case KindText:
 		return strconv.Quote(v.text)
 	case KindList:
+		if v.lazyList != nil { return fmt.Sprintf("<lazy-list:%d>", len(v.lazyList)) }
+		if v.listRange != nil { return fmt.Sprintf("<range-list:%d>", v.listRange.length) }
 		items := make([]string, len(v.list))
-		for index, item := range v.list {
-			items[index] = item.String()
-		}
+		for index, item := range v.list { items[index] = item.String() }
 		return "{" + strings.Join(items, ", ") + "}"
 	case KindRecord:
 		fields := make([]string, len(v.record))
