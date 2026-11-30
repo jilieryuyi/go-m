@@ -32,6 +32,6 @@ jobs:
             -output /tmp/unicode_3_0.go
           cmp /tmp/unicode_3_0.go lexer/unicode_3_0.go
       - name: Lexer fuzz campaign
-        run: go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s
+        run: go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=60s
       - name: Static analysis
         run: go vet ./...
