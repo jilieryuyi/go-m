@@ -36,7 +36,7 @@ func TestStandardLibrarySchemaTransformsRemainLazy(t *testing.T) {
 			value, err := NewEvaluator().Evaluate(program.Expression, environment)
 			if err != nil { t.Fatal(err) }
 			result, ok := value.Table()
-			if !ok { t.Fatalf("result kind = %s", value.Kind()) }
+			if !ok { t.Fatalf("result kind = %v", value.Kind()) }
 			if opened != 0 { t.Fatalf("schema transform opened source during planning: %d", opened) }
 			if got := result.ColumnNames(); len(got) != len(test.wantColumns) {
 				t.Fatalf("columns = %v, want %v", got, test.wantColumns)
