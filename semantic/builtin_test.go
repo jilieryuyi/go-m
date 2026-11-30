@@ -28,10 +28,10 @@ func TestBuiltinRegistryCopiesAndLooksUpDescriptors(t *testing.T) {
 
 func TestResolveWithBuiltinRegistryAttachesMetadata(t *testing.T) {
 	program := parseProgramForResolution(t, "section Main; Result = HostTransform;")
-	registry, err := NewBuiltinRegistry("host-v2", []BuiltinDescriptor{{Name: "Host.Transform", Category: "transform"}})
+	registry, err := NewBuiltinRegistry("host-v2", []BuiltinDescriptor{{Name: "HostTransform", Category: "transform"}})
 	if err != nil { t.Fatal(err) }
 	resolution := ResolveWithRegistry(program, registry)
-	reference := findIdentifier(t, program, "Host.Transform")
+	reference := findIdentifier(t, program, "HostTransform")
 	symbol := resolution.Bindings[reference]
 	if symbol == nil || symbol.Kind != SymbolBuiltin || symbol.Builtin == nil {
 		t.Fatalf("builtin binding = %#v", symbol)
