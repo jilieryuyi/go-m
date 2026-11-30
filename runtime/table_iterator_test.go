@@ -61,7 +61,7 @@ func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	calls := 0
-	predicate := FunctionValue(&NativeFunction{Name: "KeepSecond", Implementation: func(args []Value) (Value, error) {
+	predicate := FunctionValue(&NativeFunction{Name: "KeepSecond", Parameters: []NativeParameter{{Name:"row"}}, Implementation: func(args []Value) (Value, error) {
 		calls++
 		id, _ := args[0].Field("id")
 		return LogicalValue(id.String() == "2"), nil
@@ -77,7 +77,7 @@ func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
 	if calls != 2 { t.Fatalf("predicate calls = %d; expected short-circuit after matching row", calls) }
 	_ = iterator.Close()
 
-	bad := FunctionValue(&NativeFunction{Name: "BadPredicate", Implementation: func([]Value) (Value, error) {
+	bad := FunctionValue(&NativeFunction{Name: "BadPredicate", Parameters: []NativeParameter{{Name:"row"}}, Implementation: func([]Value) (Value, error) {
 		return TextValue("not logical"), nil
 	}})
 	broken, err := source.SelectRowsLazy(bad)
@@ -94,12 +94,12 @@ func TestLazyTableAddAndTransformColumns(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	calls := 0
-	double := FunctionValue(&NativeFunction{Name: "Double", Implementation: func(args []Value) (Value, error) {
+	double := FunctionValue(&NativeFunction{Name: "Double", Parameters: []NativeParameter{{Name:"value"}}, Implementation: func(args []Value) (Value, error) {
 		calls++
 		number, _ := args[0].Number()
 		return NumberValue(new(big.Rat).Mul(number, big.NewRat(2, 1))), nil
 	}})
-	added, err := source.AddColumnLazy("double", FunctionValue(&NativeFunction{Name: "RowValue", Implementation: func(args []Value) (Value, error) {
+	added, err := source.AddColumnLazy("double", FunctionValue(&NativeFunction{Name: "RowValue", Parameters: []NativeParameter{{Name:"row"}}, Implementation: func(args []Value) (Value, error) {
 		id, _ := args[0].Field("id")
 		return id, nil
 	}}))
