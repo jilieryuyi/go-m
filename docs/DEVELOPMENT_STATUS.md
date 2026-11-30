@@ -825,3 +825,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Operators preserve column order/metadata, validate unknown and duplicate names at plan construction, and transform records only when consumed.
 - Operators compose with existing lazy filter, add-column, transform-column, and Join pipelines without opening the source during planning.
 - Added tests for composition, deferred source opening, output values, and schema validation.
+
+
+## P5-20 — Deferred Group operator (2026-11-30)
+
+- Added `Table.GroupLazy`, a repeatable lazy table plan that defers grouping until the first output row is requested.
+- Validates group keys, aggregation names/functions and output schema when constructing the plan.
+- Each traversal owns independent iterator state; the source is reopened and grouped independently on repeat traversal.
+- The first `Next` currently performs the complete existing grouping operation before yielding its first row. This is explicitly a blocking/deferred operator, not incremental or bounded-memory streaming aggregation.
+- Existing shared row/byte budgets and cancellation checks are reused by the grouping implementation.
+- Added tests for deferred source opening, first-consumption execution, aggregation output and repeat traversal.
+- Incremental aggregate states, byte accounting for retained group row slices/key values, and broader cancellation/error-path tests remain open.
+
