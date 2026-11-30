@@ -106,7 +106,7 @@ func TestClosureRequiresEvaluatorOnInvocation(t *testing.T) {
 	if _, err := closure.Invoke(nil); !errors.Is(err, ErrMissingBodyEvaluator) {
 		t.Fatalf("missing evaluator error = %v", err)
 	}
-	if got := FunctionValue(closure).Call(nil); got.Kind() != KindError {
+	if got := closure.Call(nil); got.Kind() != KindError {
 		t.Fatalf("Callable.Call should translate invocation failure to error value: %v", got)
 	}
 }
