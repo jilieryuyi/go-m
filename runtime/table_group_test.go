@@ -60,3 +60,15 @@ func TestTableGroupMStandardLibraryIntegration(t *testing.T) {
 	rows, _ := grouped.rows[0].Field("Rows")
 	if rows.String() != "2" { t.Fatalf("first group count = %s", rows) }
 }
+
+func TestTableGroupCompositeKeysUseSemanticFallback(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(2))}),
+	})
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.Group(NewEvaluationContext(), []string{"key"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if grouped.RowCount() != 2 { t.Fatalf("composite-key groups = %d, want 2", grouped.RowCount()) }
+}
