@@ -1,0 +1,165 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+	"strings"
+	"unicode/utf8"
+)
+
+// NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
+// are exposed as records (for example Number.Abs and List.Transform), matching
+// M's qualified library access pattern. Returned values are safe to install in
+// more than one independent Environment.
+func NewStandardLibrary() (map[string]Value, error) {
+	modules := map[string][]*NativeFunction{
+		"Number": {
+			stdlibFunction("Number.Abs", []string{"number"}, numberUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				n, _ := a[0].Number()
+				return NumberValue(new(big.Rat).Abs(n)), nil
+			}),
+			stdlibFunction("Number.Sign", []string{"number"}, numberUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				n, _ := a[0].Number()
+				return NumberFromInt64(int64(n.Sign())), nil
+			}),
+			stdlibFunction("Number.Min", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				x, _ := a[0].Number(); y, _ := a[1].Number()
+				if x.Cmp(y) <= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
+			}),
+			stdlibFunction("Number.Max", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				x, _ := a[0].Number(); y, _ := a[1].Number()
+				if x.Cmp(y) >= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
+			}),
+			stdlibFunction("Number.FromText", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				value, err := NumberFromString(strings.TrimSpace(s))
+				if err != nil { return Value{}, err }; return value, nil
+			}),
+		},
+		"Logical": {
+			stdlibFunction("Logical.Not", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				v, _ := a[0].Logical(); return LogicalValue(!v), nil
+			}),
+			stdlibFunction("Logical.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				if a[0].Kind() != KindLogical { return Value{}, fmt.Errorf("%w: Logical.From requires a logical value", ErrTypeMismatch) }; return a[0], nil
+			}),
+			stdlibFunction("Logical.ToText", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				v, _ := a[0].Logical(); if v { return TextValue("true"), nil }; return TextValue("false"), nil
+			}),
+		},
+		"Text": {
+			stdlibFunction("Text.Length", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text(); return NumberFromInt64(int64(utf8.RuneCountInString(s))), nil
+			}),
+			stdlibFunction("Text.Upper", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text(); return TextValue(strings.ToUpper(s)), nil
+			}),
+			stdlibFunction("Text.Lower", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text(); return TextValue(strings.ToLower(s)), nil
+			}),
+			stdlibFunction("Text.Trim", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text(); return TextValue(strings.TrimSpace(s)), nil
+			}),
+			stdlibFunction("Text.Contains", []string{"text", "substring"}, textBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text(); part, _ := a[1].Text(); return LogicalValue(strings.Contains(s, part)), nil
+			}),
+			stdlibFunction("Text.StartsWith", []string{"text", "substring"}, textBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text(); part, _ := a[1].Text(); return LogicalValue(strings.HasPrefix(s, part)), nil
+			}),
+			stdlibFunction("Text.EndsWith", []string{"text", "substring"}, textBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text(); part, _ := a[1].Text(); return LogicalValue(strings.HasSuffix(s, part)), nil
+			}),
+			stdlibFunction("Text.Combine", []string{"texts", "separator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }
+				separator := ""; if len(a) > 1 && a[1].Kind() != KindNull { separator, _ = a[1].Text() }
+				parts := make([]string, len(items))
+				for i, item := range items { part, ok := item.Text(); if !ok { return Value{}, fmt.Errorf("%w: Text.Combine item %d is not text", ErrTypeMismatch, i) }; parts[i] = part }
+				return TextValue(strings.Join(parts, separator)), nil
+			}, true),
+		},
+		"List": {
+			stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; return NumberFromInt64(int64(len(items))), nil
+			}),
+			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; return LogicalValue(len(items) == 0), nil
+			}),
+			stdlibFunction("List.First", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; if len(items) == 0 { return Value{}, fmt.Errorf("List.First: empty list") }; return items[0], nil
+			}),
+			stdlibFunction("List.Last", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; if len(items) == 0 { return Value{}, fmt.Errorf("List.Last: empty list") }; return items[len(items)-1], nil
+			}),
+			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, len(items)); for i := range items { out[len(items)-1-i] = items[i] }; return ListValue(out...), nil
+			}),
+			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, len(items))
+				for i, item := range items { out[i], err = invokeHostFunction(a[1], []Value{item}, ctx); if err != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", i, err) } }
+				return ListValue(out...), nil
+			}),
+			stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, 0, len(items))
+				for i, item := range items { keep, callErr := invokeHostFunction(a[1], []Value{item}, ctx); if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", i, callErr) }; flag, ok := keep.Logical(); if !ok { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }; if flag { out = append(out, item) } }
+				return ListValue(out...), nil
+			}),
+			stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; state := a[1]
+				for i, item := range items { state, err = invokeHostFunction(a[2], []Value{state, item}, ctx); if err != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, err) } }
+				return state, nil
+			}),
+		},
+		"Record": {
+			stdlibFunction("Record.Field", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				name, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; value, found, err := a[0].FieldWithContext(name, ctx); if err != nil { return Value{}, err }; if !found { return Value{}, fmt.Errorf("record field %q not found", name) }; return value, nil
+			}),
+			stdlibFunction("Record.HasFields", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				names, err := recordFieldNames(a[0], ctx); if err != nil { return Value{}, err }; wanted := make(map[string]struct{}, len(names)); for _, name := range names { wanted[name] = struct{}{} }
+				if a[1].Kind() == KindText { name, _ := a[1].Text(); _, ok := wanted[name]; return LogicalValue(ok), nil }
+				fields, err := a[1].ListWithContext(ctx); if err != nil { return Value{}, err }; for _, field := range fields { name, ok := field.Text(); if !ok { return Value{}, ErrTypeMismatch }; if _, exists := wanted[name]; !exists { return LogicalValue(false), nil } }; return LogicalValue(true), nil
+			}),
+			stdlibFunction("Record.FieldNames", []string{"record"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				names, err := recordFieldNames(a[0], ctx); if err != nil { return Value{}, err }; out := make([]Value, len(names)); for i, name := range names { out[i] = TextValue(name) }; return ListValue(out...), nil
+			}),
+		},
+	}
+
+	result := make(map[string]Value, len(modules))
+	for moduleName, functions := range modules {
+		fields := make([]RecordField, 0, len(functions))
+		for _, function := range functions { fields = append(fields, RecordField{Name: function.Name[strings.IndexByte(function.Name, '.')+1:], Value: FunctionValue(function)}) }
+		module, err := RecordValue(fields...)
+		if err != nil { return nil, err }
+		result[moduleName] = module
+	}
+	return result, nil
+}
+
+func InstallStandardLibrary(environment *Environment) error {
+	if environment == nil { return ErrNilEnvironment }
+	modules, err := NewStandardLibrary()
+	if err != nil { return err }
+	names := []string{"Number", "Logical", "Text", "List", "Record"}
+	for _, name := range names { if err := environment.Define(name, modules[name]); err != nil { return err } }
+	return nil
+}
+
+func stdlibFunction(name string, parameters []string, validators []func(Value) error, implementation ContextualNativeImplementation, optionalLast ...bool) *NativeFunction {
+	_ = optionalLast
+	_ = validators
+	descriptor := &NativeFunction{Name: name, Contextual: implementation}
+	for index, parameter := range parameters { descriptor.Parameters = append(descriptor.Parameters, NativeParameter{Name: parameter}) }
+	return descriptor
+}
+
+func numberUnary(value Value) error { if value.Kind() != KindNumber { return ErrTypeMismatch }; return nil }
+func numberBinary(value Value) error { if value.Kind() != KindNumber { return ErrTypeMismatch }; return nil }
+func logicalUnary(value Value) error { if value.Kind() != KindLogical { return ErrTypeMismatch }; return nil }
+func textUnary(value Value) error { if value.Kind() != KindText { return ErrTypeMismatch }; return nil }
+func textBinary(value Value) error { if value.Kind() != KindText { return ErrTypeMismatch }; return nil }
+func listUnary(value Value) error { if value.Kind() != KindList { return ErrTypeMismatch }; return nil }
+
+func recordFieldNames(value Value, context *EvaluationContext) ([]string, error) {
+	fields, err := value.FieldsWithContext(context); if err != nil { return nil, err }
+	names := make([]string, len(fields)); for i, field := range fields { names[i] = field.Name }; return names, nil
+}
