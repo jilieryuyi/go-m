@@ -398,3 +398,21 @@ Implement the first collection runtime slice while preserving M's deferred eleme
 
 ### Current status
 Initial implementation committed to main; CI validation is pending. Ranges currently require ascending signed 64-bit integer bounds. List slicing, concatenation, each semantics and the standard library remain future work.
+
+
+## P4-09 — Lazy record values, field access and projection
+
+### Scope
+Implement record literals and field selection without eagerly evaluating unrelated fields. Preserve source declaration order and thunk identity through projections.
+
+### Acceptance criteria
+- Record literals reject duplicate field names before forcing any field expression.
+- Field access forces only the selected field and shares the active evaluation context.
+- Optional access on null or a missing field returns null; required missing-field access returns an explicit error.
+- Record materialization preserves declaration order and propagates field evaluation errors.
+- Record projection retains the selected source field thunks and does not force omitted fields.
+- Optional projection handles absent requested fields as null.
+- Equality must use context-aware record materialization rather than treating lazy records as empty eager records.
+
+### Current status
+Initial implementation committed to main. Implicit each-based access, record update/merge operators, complete record equality semantics and normative conformance remain future work. Current-HEAD CI validation is pending.
