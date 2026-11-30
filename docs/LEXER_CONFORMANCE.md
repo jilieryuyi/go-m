@@ -29,7 +29,7 @@ Primary references:
 | Operators and punctuators | Longest-match handling for multi-character operators and punctuation | `TestAllOperatorAndPunctuatorTokens`, `TestScanKeywordsAndOperators` | Covered |
 | Invalid source encoding | Invalid UTF-8 reported as illegal, including trivia and literal bodies | `TestInvalidUTF8IsIllegal`, `TestInvalidUTF8InTriviaIsReported`, `TestMalformedLiteralRecoveryConsumesLiteralTail` | Covered |
 | Source positions | Byte offsets with 1-based rune columns and normalized newline accounting | `TestPositionsAcrossUnicodeAndNewlines`, `TestAllNewlineSequencesAdvanceOneLine`, `TestCRLFAndUnicodeNewlinePositions` | Representative coverage |
-| Scanner progress | Arbitrary byte input must terminate and every non-EOF token must advance | `FuzzLexerTerminatesAndAdvances` | Bounded CI fuzz passed; longer campaign pending |
+| Scanner progress | Arbitrary byte input must terminate, every non-EOF token must advance, and token offsets/positions must remain within normalized-source bounds | `FuzzLexerTerminatesAndAdvances` | Bounded CI fuzz passed; longer campaign pending |
 
 ## Deliberate boundaries
 
