@@ -1176,3 +1176,17 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 3. Add remaining Record serialization and information functions (`Record.FieldCount`, `Record.FieldValues`, `Record.ToList`, `Record.FromList`).
 4. Continue Text delimiter/index compatibility and introduce reusable standard-library conformance fixtures.
 5. Start the Number transcendental batch only after documenting how the current exact-rational number model represents irrational and non-finite results.
+
+
+## P5-38 — Record inspection and list conversion
+
+### Implemented
+- `Record.FieldCount`, `Record.FieldValues`, `Record.ToList`, and `Record.FromList`.
+- Record.FromList supports ordered text field names and normalized record type declarations.
+- Added validation and parser/runtime integration tests.
+
+### Next acceptance work
+1. Validate exact-HEAD CI for P5-37/P5-38, including fuzz, static analysis, and race detection.
+2. Extend Record conformance for lazy/error fields, Record.RenameFields, Record.SelectFields, and MissingField edge cases.
+3. Introduce a reusable conformance fixture runner so standard-library cases can be data-driven.
+4. Continue Text delimiter compatibility, then Number transcendental functions after the numeric representation contract is specified.
