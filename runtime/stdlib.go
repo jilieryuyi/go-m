@@ -119,35 +119,47 @@ func NewStandardLibrary() (map[string]Value, error) {
 				out = append(out, runes[index:]...)
 				return TextValue(string(out)), nil
 			}),
-			stdlibFunction("Text.Remove", []string{"text", "start", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+
+			stdlibFunction("Text.Range", []string{"text", "offset", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text()
-				start, err := textIndexArgument(a[1], "Text.Remove start")
+				offset, err := textIndexArgument(a[1], "Text.Range offset")
 				if err != nil { return Value{}, err }
 				runes := []rune(s)
-				if start > len(runes) { return Value{}, fmt.Errorf("Text.Remove: start %d exceeds text length %d", start, len(runes)) }
-				count := len(runes)-start
+				if offset > len(runes) { return Value{}, fmt.Errorf("Text.Range: offset %d exceeds text length %d", offset, len(runes)) }
+				count := len(runes)-offset
 				if len(a) > 2 && a[2].Kind() != KindNull {
-					count, err = textIndexArgument(a[2], "Text.Remove count")
+					count, err = textIndexArgument(a[2], "Text.Range count")
 					if err != nil { return Value{}, err }
 				}
-				if count > len(runes)-start { count = len(runes)-start }
-				return TextValue(string(append(append([]rune(nil), runes[:start]...), runes[start+count:]...))), nil
+				if count > len(runes)-offset { count = len(runes)-offset }
+				return TextValue(string(runes[offset:offset+count])), nil
 			}, true),
-			stdlibFunction("Text.Replace", []string{"text", "start", "count", "newText"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("Text.Remove", []string{"text", "removeChars"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text()
-				start, err := textIndexArgument(a[1], "Text.Replace start")
-				if err != nil { return Value{}, err }
-				count, err := textIndexArgument(a[2], "Text.Replace count")
-				if err != nil { return Value{}, err }
-				replacement, _ := a[3].Text()
-				runes := []rune(s)
-				if start > len(runes) { return Value{}, fmt.Errorf("Text.Replace: start %d exceeds text length %d", start, len(runes)) }
-				if count > len(runes)-start { count = len(runes)-start }
-				out := make([]rune, 0, len(runes)-count+utf8.RuneCountInString(replacement))
-				out = append(out, runes[:start]...)
-				out = append(out, []rune(replacement)...)
-				out = append(out, runes[start+count:]...)
+				remove := map[rune]struct{}{}
+				switch a[1].Kind() {
+				case KindText:
+					chars, _ := a[1].Text()
+					for _, r := range chars { remove[r] = struct{}{} }
+				case KindList:
+					items, err := a[1].ListWithContext(ctx)
+					if err != nil { return Value{}, err }
+					for i, item := range items {
+						char, ok := item.Text()
+						if !ok { return Value{}, fmt.Errorf("%w: Text.Remove item %d must be text", ErrTypeMismatch, i) }
+						for _, r := range char { remove[r] = struct{}{} }
+					}
+				default: return Value{}, fmt.Errorf("%w: Text.Remove removeChars must be text or list", ErrTypeMismatch)
+				}
+				out := make([]rune, 0, utf8.RuneCountInString(s))
+				for _, r := range s { if _, found := remove[r]; !found { out = append(out, r) } }
 				return TextValue(string(out)), nil
+			}),
+			stdlibFunction("Text.Replace", []string{"text", "old", "new"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, _ := a[0].Text()
+				old, _ := a[1].Text()
+				newText, _ := a[2].Text()
+				return TextValue(strings.ReplaceAll(s, old, newText)), nil
 			}),
 			stdlibFunction("Text.PadStart", []string{"text", "count", "pad"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text()
