@@ -193,17 +193,18 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			p.advance()
 			item := p.parseExpression(0)
 			end := p.expect(token.RightBrace, "expected '}' after item selector")
-			left = &ast.ItemAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: end.End}}, Target: left, Item: item}
-		case token.Dot:
-			p.advance()
-			field := p.parseIdentifier("expected field name after '.'")
-			left = &ast.FieldAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: field.GetSpan().End}}, Target: left, Field: field}
-		case token.LeftBracket, token.Question:
 			optional := p.match(token.Question)
-			if !p.match(token.LeftBracket) { return left }
-			field := p.parseIdentifier("expected field name in selector")
+			endSpan := end.End
+			if optional { endSpan = p.peekToken(-1).End }
+			left = &ast.ItemAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: endSpan}}, Target: left, Item: item, Optional: optional}
+		case token.LeftBracket:
+			p.advance()
+			field := p.parseGeneralizedIdentifier("expected field name in selector")
 			end := p.expect(token.RightBracket, "expected ']' after field selector")
-			left = &ast.FieldAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: end.End}}, Target: left, Field: field, Optional: optional}
+			optional := p.match(token.Question)
+			endSpan := end.End
+			if optional { endSpan = p.peekToken(-1).End }
+			left = &ast.FieldAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: endSpan}}, Target: left, Field: field, Optional: optional}
 		default:
 			return left
 		}
@@ -321,7 +322,7 @@ func (p *Parser) parseRecord() ast.Expr {
 	var fields []*ast.RecordField
 	if p.current().Kind != token.RightBracket {
 		for {
-			name := p.parseIdentifier("expected record field name")
+			name := p.parseGeneralizedIdentifier("expected record field name")
 			p.expect(token.Assign, "expected '=' after record field name")
 			value := p.parseExpression(0)
 			fields = append(fields, &ast.RecordField{Base: ast.Base{Range: ast.Span{Start: name.GetSpan().Start, End: value.GetSpan().End}}, Name: name, Value: value})
@@ -330,6 +331,95 @@ func (p *Parser) parseRecord() ast.Expr {
 	}
 	end := p.expect(token.RightBracket, "expected ']' after record")
 	return &ast.RecordExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Fields: fields}
+}
+
+
+func (p *Parser) parseGeneralizedIdentifier(message string) *ast.Identifier {
+	first := p.current()
+	if first.Kind == token.QuotedIdentifier {
+		p.advance()
+		return &ast.Identifier{Base: ast.Base{Range: spanOf(first)}, Name: first.Literal, Quoted: true}
+	}
+	if !isGeneralizedWord(first) && !isDecimalInteger(first) {
+		return p.parseIdentifier(message)
+	}
+	start := first.Start
+	last := p.advance()
+	if isDecimalInteger(first) {
+		if !isGeneralizedWord(p.current()) {
+			p.report(p.current(), "a digit-prefixed generalized identifier must contain an identifier segment")
+			return &ast.Identifier{Base: ast.Base{Range: spanOf(first)}, Name: first.Literal, Generalized: true}
+		}
+		gap := p.source[last.End.Offset:p.current().Start.Offset]
+		if !onlyBlanks(gap) {
+			p.report(p.current(), "generalized identifier segments may only be separated by U+0020 blanks")
+		}
+		last = p.advance()
+	}
+	for {
+		if p.current().Kind == token.Dot && last.End.Offset == p.current().Start.Offset {
+			dot := p.current()
+			next := p.peekToken(1)
+			if isGeneralizedWord(next) && dot.End.Offset == next.Start.Offset {
+				p.advance()
+				last = p.advance()
+				continue
+			}
+		}
+		next := p.current()
+		if isGeneralizedWord(next) {
+			gap := p.source[last.End.Offset:next.Start.Offset]
+			if onlyBlanks(gap) && len(gap) > 0 {
+				last = p.advance()
+				continue
+			}
+		}
+		if isDecimalInteger(next) {
+			nextWord := p.peekToken(1)
+			if isGeneralizedWord(nextWord) {
+				gap := p.source[last.End.Offset:next.Start.Offset]
+				wordGap := p.source[next.End.Offset:nextWord.Start.Offset]
+				if onlyBlanks(gap) && len(gap) > 0 && onlyBlanks(wordGap) {
+					p.advance()
+					last = p.advance()
+					continue
+				}
+			}
+		}
+		break
+	}
+	return &ast.Identifier{
+		Base: ast.Base{Range: ast.Span{Start: start, End: last.End}},
+		Name: p.source[start.Offset:last.End.Offset], Generalized: true,
+	}
+}
+
+func isGeneralizedWord(t token.Token) bool {
+	switch t.Kind {
+	case token.Identifier, token.IntrinsicKeyword,
+		token.Let, token.In, token.If, token.Then, token.Else, token.Each,
+		token.Error, token.Try, token.Otherwise, token.Meta, token.Not,
+		token.And, token.Or, token.As, token.Is, token.Type, token.True,
+		token.False, token.Null, token.Section, token.Shared:
+		return true
+	default:
+		return false
+	}
+}
+
+func isDecimalInteger(t token.Token) bool {
+	if t.Kind != token.Number || t.Literal == "" { return false }
+	for _, r := range t.Literal {
+		if r < '0' || r > '9' { return false }
+	}
+	return true
+}
+
+func onlyBlanks(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] != ' ' { return false }
+	}
+	return true
 }
 
 func (p *Parser) parseIdentifier(message string) *ast.Identifier {
@@ -416,7 +506,7 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 			optional = true
 			p.advance()
 		}
-		name := p.parseIdentifier("expected field name in type")
+		name := p.parseGeneralizedIdentifier("expected field name in type")
 		var fieldType ast.TypeExpr
 		if p.match(token.Assign) {
 			fieldType = p.parseType()
@@ -488,7 +578,7 @@ func (p *Parser) match(kind token.Kind) bool {
 
 func (p *Parser) peekToken(distance int) token.Token {
 	index := p.index + distance
-	if index >= len(p.tokens) { return token.Token{Kind: token.EOF} }
+	if index < 0 || index >= len(p.tokens) { return token.Token{Kind: token.EOF} }
 	return p.tokens[index]
 }
 
