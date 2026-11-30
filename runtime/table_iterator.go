@@ -257,13 +257,15 @@ func (t *Table) DistinctLazy() (*Table, error) {
 	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
-		return &distinctTableIterator{inner:source, columns:t.Columns(), hashable:true, seen:make(map[string]struct{})}, nil
+		columns := t.Columns()
+		return &distinctTableIterator{inner:source, columns:columns, keyNames:tableColumnNames(columns), hashable:true, seen:make(map[string]struct{})}, nil
 	})
 }
 
 type distinctTableIterator struct {
 	inner TableRowIterator
 	columns []TableColumn
+	keyNames []string
 	unique []Value
 	seen map[string]struct{}
 	hashable bool
@@ -279,7 +281,7 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 		duplicate := false
 		var key string
 		if it.hashable {
-			key, ok, err = tableRowKey(row, tableColumnNames(it.columns), context)
+			key, ok, err = tableRowKey(row, it.keyNames, context)
 			if err != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index, err) }
 			if !ok {
 				it.hashable = false
