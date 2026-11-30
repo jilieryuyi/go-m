@@ -50,6 +50,8 @@ type FunctionTypeParameter struct {
 	Optional bool
 }
 
+func primitive(name string) Type { return Type{Kind: TypePrimitive, Name: name} }
+
 // UnknownType is used when the source type cannot yet be determined.
 func UnknownType() Type { return Type{Kind: TypeUnknown} }
 
