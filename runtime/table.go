@@ -19,6 +19,7 @@ type TableColumn struct {
 type Table struct {
 	columns []TableColumn
 	rows    []Value
+	iteratorFactory TableIteratorFactory
 }
 
 // NewTable validates a table schema and materialized row records.
@@ -73,7 +74,7 @@ func TableFromRecords(rows []Value) (*Table, error) {
 
 func (t *Table) clone() *Table {
 	if t == nil { return nil }
-	return &Table{columns: append([]TableColumn(nil), t.columns...), rows: append([]Value(nil), t.rows...)}
+	return &Table{columns: append([]TableColumn(nil), t.columns...), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory}
 }
 
 func (t *Table) Columns() []TableColumn {
