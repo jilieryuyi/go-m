@@ -85,3 +85,11 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Latest confirmed full validation: [Go workflow run #46330257827](https://github.com/jilieryuyi/go-m/actions/runs/46330257827) succeeded on commit `086855062c2f32d1411af1789a57f8d0f694a759`. Formatting, all Go tests, pinned Unicode table regeneration, the 60-second lexer fuzz campaign, and `go vet ./...` passed. The run includes the generalized-identifier source-gap fixtures; it does not validate changes made after that commit.
 
 - Latest confirmed full validation: [Go workflow run #46333182185](https://github.com/jilieryuyi/go-m/actions/runs/46333182185) succeeded on commit `38867531d06967bde479abfd18ee20c68e54f2c3`. Formatting, all unit tests, pinned Unicode regeneration, the 60-second lexer fuzz campaign, and static analysis passed. The exact control-escape terminal tests are included in this run.
+
+
+## Latest continuation (2026-11-30)
+
+- The main-branch snapshot at commit `1ed9bd79bff2415d66bbad3dc9abb17d37c83560` passed GitHub Actions run [#215](https://github.com/jilieryuyi/go-m/actions/runs/46333447823), including formatting, all Go tests, pinned Unicode table regeneration, the 60-second lexer fuzz campaign, and `go vet ./...`.
+- Added `docs/LEXER_FUZZING.md` with reproducible local commands, scanner invariants, corpus-retention guidance, and the distinction between bounded fuzzing and grammar conformance.
+- Extended the CI lexer fuzz campaign from 60 seconds to five minutes. This strengthened acceptance gate is pending on the documentation/CI commits; P1 remains in progress until that exact main-branch snapshot passes.
+- The lexical conformance matrix now records adjacent operator and dot longest-match fixtures. The remaining P1 work is a final production-by-production review, the five-minute fuzz run, and review of any newly discovered corpus cases.
