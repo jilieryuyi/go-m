@@ -1,8 +1,11 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 )
+
+var ErrTableMaterializationLimit = errors.New("table materialization limit exceeded")
 
 // TableRowIterator yields one record at a time. Implementations must be safe to
 // close after exhaustion, cancellation, or an earlier error.
@@ -46,6 +49,25 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	return normalized.rows[0], true, nil
 }
 func (it *validatingTableIterator) Close() error { return it.inner.Close() }
+
+type filterTableIterator struct {
+	inner TableRowIterator
+	predicate Value
+	index int
+}
+func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	for {
+		row, ok, err := it.inner.Next(context)
+		if err != nil || !ok { return Value{}, ok, err }
+		result, err := invokeHostFunction(it.predicate, []Value{row}, context)
+		if err != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.index, err) }
+		keep, valid := result.Logical()
+		if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch) }
+		it.index++
+		if keep { return row, true, nil }
+	}
+}
+func (it *filterTableIterator) Close() error { return it.inner.Close() }
 
 type transformTableIterator struct {
 	inner TableRowIterator
@@ -133,22 +155,9 @@ func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
-		return &transformTableIterator{inner: source, label: "Table.SelectRows", transform: func(row Value, context *EvaluationContext) (Value, error) {
-			for {
-				result, err := invokeHostFunction(predicate, []Value{row}, context)
-				if err != nil { return Value{}, err }
-				keep, ok := result.Logical()
-				if !ok { return Value{}, ErrTypeMismatch }
-				if keep { return row, nil }
-				row, _, err = source.Next(context)
-				if err != nil { return Value{}, err }
-				if !row.IsValid() { return Value{}, errTableIteratorExhausted }
-			}
-		}}, nil
+		return &filterTableIterator{inner: source, predicate: predicate}, nil
 	})
 }
-
-var errTableIteratorExhausted = fmt.Errorf("table iterator exhausted")
 
 // AddColumnLazy appends a computed column without evaluating the generator
 // until a consumer requests the corresponding row.
