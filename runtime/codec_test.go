@@ -122,3 +122,16 @@ func TestHostValueUnmarshalRejectsTrailingJSONAndUnknownFields(t *testing.T) {
 		t.Fatal("expected unknown field rejection")
 	}
 }
+
+
+func TestValueCodecDecodeManyUsesAggregateNodeBudget(t *testing.T) {
+	codec := ValueCodec{MaxDepth: 8, MaxNodes: 2}
+	nullValue := HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "null"}}
+	values, err := codec.DecodeMany([]HostValue{nullValue, nullValue})
+	if err != nil || len(values) != 2 {
+		t.Fatalf("DecodeMany at aggregate limit = %#v, %v", values, err)
+	}
+	if _, err := codec.DecodeMany([]HostValue{nullValue, nullValue, nullValue}); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("DecodeMany over aggregate limit error = %v", err)
+	}
+}
