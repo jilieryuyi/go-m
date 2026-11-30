@@ -15,6 +15,9 @@ var (
 	ErrInvalidLiteral        = errors.New("invalid M literal")
 	ErrTypeMismatch          = errors.New("M value type mismatch")
 	ErrDivisionByZero        = errors.New("division by zero")
+	ErrListIndexOutOfRange = errors.New("list index out of range")
+	ErrInvalidListRange = errors.New("invalid list range")
+	ErrListTooLarge = errors.New("list is too large to materialize")
 )
 
 // Evaluator evaluates the expression forms supported by the runtime. Unsupported
@@ -65,6 +68,12 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return FunctionValue(closure), nil
 	case *ast.InvokeExpr:
 		return e.evaluateInvocation(node, environment, context)
+	case *ast.ListExpr:
+		return e.evaluateList(node, environment)
+	case *ast.ListRangeExpr:
+		return e.evaluateListRange(node, environment, context)
+	case *ast.ItemAccessExpr:
+		return e.evaluateItemAccess(node, environment, context)
 	default:
 		return Value{}, fmt.Errorf("%w: %T", ErrUnsupportedExpression, expression)
 	}
@@ -325,6 +334,53 @@ func valuesEqual(left, right Value) bool {
 	default:
 		return false
 	}
+}
+
+func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environment) (Value, error) {
+	items := make([]*Thunk, len(expression.Items))
+	for i, item := range expression.Items {
+		if item == nil { return Value{}, fmt.Errorf("invalid list item") }
+		expr := item
+		items[i] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			return e.EvaluateWithContext(expr, environment, ctx)
+		})
+	}
+	return lazyListValue(items), nil
+}
+
+func (e *Evaluator) evaluateListRange(expression *ast.ListRangeExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	startValue, err := e.EvaluateWithContext(expression.Start, environment, context)
+	if err != nil { return Value{}, err }
+	endValue, err := e.EvaluateWithContext(expression.End, environment, context)
+	if err != nil { return Value{}, err }
+	startRat, okStart := startValue.Number()
+	endRat, okEnd := endValue.Number()
+	if !okStart || !okEnd || !startRat.IsInt() || !endRat.IsInt() {
+		return Value{}, fmt.Errorf("%w: list range bounds must be integers", ErrInvalidListRange)
+	}
+	start, end := startRat.Num(), endRat.Num()
+	if !start.IsInt64() || !end.IsInt64() || end.Cmp(start) < 0 {
+		return Value{}, ErrInvalidListRange
+	}
+	distance := new(big.Int).Sub(end, start)
+	distance.Add(distance, big.NewInt(1))
+	if !distance.IsInt64() { return Value{}, ErrListTooLarge }
+	return numericRangeValue(start, distance.Int64()), nil
+}
+
+func (e *Evaluator) evaluateItemAccess(expression *ast.ItemAccessExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	target, err := e.EvaluateWithContext(expression.Target, environment, context)
+	if err != nil { return Value{}, err }
+	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
+	indexValue, err := e.EvaluateWithContext(expression.Item, environment, context)
+	if err != nil { return Value{}, err }
+	indexRat, ok := indexValue.Number()
+	if !ok || !indexRat.IsInt() || !indexRat.Num().IsInt64() {
+		return Value{}, fmt.Errorf("%w: list index must be an integer", ErrTypeMismatch)
+	}
+	item, err := target.ListItem(context, indexRat.Num().Int64())
+	if err != nil && expression.Optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
+	return item, err
 }
 
 func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *Environment, context *EvaluationContext) (Value, error) {
