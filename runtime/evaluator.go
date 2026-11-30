@@ -472,7 +472,11 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 			return Value{}, fmt.Errorf("named arguments are not supported by this callable")
 		}
 	}
-	return callable.Call(arguments), nil
+	result := callable.Call(arguments)
+	if result.Kind() == KindError {
+		return Value{}, mErrorFromValue(result)
+	}
+	return result, nil
 }
 
 
@@ -658,4 +662,25 @@ func errorRecordFor(err error) Value {
 		RecordField{Name: "Message", Value: message},
 	)
 	return record
+}
+
+
+// mErrorFromValue promotes a first-class runtime error value returned by a
+// native callable into the evaluator's error channel. This keeps the public
+// Callable interface source-compatible while ensuring M callers can catch it.
+func mErrorFromValue(value Value) *MError {
+	if value.Kind() != KindError || value.err == nil {
+		return &MError{Record: errorRecordFor(fmt.Errorf("invalid error value"))}
+	}
+	fields := []RecordField{
+		{Name: "Reason", Value: value.err.Reason},
+	}
+	if value.err.Message != "" {
+		fields = append(fields, RecordField{Name: "Message", Value: TextValue(value.err.Message)})
+	}
+	record, err := RecordValue(fields...)
+	if err != nil {
+		return &MError{Record: errorRecordFor(err)}
+	}
+	return &MError{Record: record}
 }
