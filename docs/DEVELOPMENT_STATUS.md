@@ -678,7 +678,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `Table.NestedJoin` for multi-key matching with Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti join kinds.
 - Added `JoinKind` enumeration module and `Table.ExpandTableColumn` for flattening nested join results.
 - Added direct runtime tests for duplicate matches, unmatched outer rows, anti joins, and M-level NestedJoin/ExpandTableColumn integration.
-- Current join algorithm materializes both inputs and uses pairwise row matching; hash joins, streaming joins, comparer/culture options and full M join conformance remain open.
+- Historical note: the initial pairwise algorithm was superseded by P5-09 hash indexing for supported scalar keys. Inputs remain materialized; streaming joins, comparer/culture options and full M join conformance remain open.
 - Current validation status is pending; no test pass is claimed until CI results are available.
 
 
@@ -705,3 +705,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Unsupported key kinds and any group containing them use equality scans and can remain quadratic.
 - Comparer callbacks, culture-aware equality, and specification-level null/key semantics require conformance fixtures.
 - Run gofmt, go test ./..., go test -race ./..., and go vet ./... on this exact commit; validation is pending.
+
+
+## P5-10 — Cancellation boundaries and Table.Buffer
+
+### Implemented
+- Added cancellation checks throughout NestedJoin input indexing, left-row matching, candidate comparisons and unmatched-right processing.
+- Added cancellation checks during Group row partitioning and subgroup aggregation, and during nested-table aggregation.
+- Added `Table.Buffer` as an eager materialization operation that returns an independent, materialized snapshot.
+- Exposed `Table.Buffer` through the M standard library and added direct snapshot and parser/runtime integration tests.
+
+### Remaining
+- The current `Materialize(context, 0)` call sites still have no shared evaluation-wide row or memory budget; a per-evaluation budget is the next priority.
+- `Table.Buffer` currently has no optional buffering mode or folding semantics. This runtime has no query-folding planner, so it does not claim to reproduce external folding barriers.
+- Run gofmt, unit tests, race tests and vet on the exact current main commit; validation is pending.
