@@ -299,7 +299,7 @@ func TestImplicitTargetFieldSelection(t *testing.T) {
 func TestExplicitAndImplicitProjection(t *testing.T) {
 	explicit := parseOK(t, "row[[Name],[Age]]?")
 	projection, ok := explicit.(*ast.ProjectionExpr)
-	if !ok || projection.Implicit || projection.Optional || projection.Target == nil || len(projection.Fields) != 2 {
+	if !ok || projection.Implicit || !projection.Optional || projection.Target == nil || len(projection.Fields) != 2 {
 		t.Fatalf("explicit projection = %#v", explicit)
 	}
 
@@ -314,7 +314,7 @@ func TestExplicitAndImplicitProjection(t *testing.T) {
 }
 
 func TestRecordLiteralStillDistinguishedFromImplicitSelection(t *testing.T) {
-	expr := parseOK(t, "[Name = "Ada", Age = 37]")
+	expr := parseOK(t, `[Name = "Ada", Age = 37]`)
 	record, ok := expr.(*ast.RecordExpr)
 	if !ok || len(record.Fields) != 2 {
 		t.Fatalf("expression = %#v, want record literal", expr)
