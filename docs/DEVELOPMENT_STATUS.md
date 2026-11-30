@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
 
 ## Overall
 
@@ -33,6 +33,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Recorded the official M language specification references.
 - Identified syntax, values, types, evaluation, laziness, errors, functions, tables and sections as core implementation areas.
+
+## P5-32 — Unicode-aware Text standard-library expansion
+
+- Implemented Text.Start, End, Insert, Remove, Replace, PadStart, PadEnd, ToList and Reverse.
+- Offsets/counts are non-negative integer code-point positions, not UTF-8 byte offsets; insertion and removal/replacement boundaries are validated.
+- Added parser-to-runtime tests for supplementary-plane characters, multibyte text, padding, optional removal count, and invalid ranges.
+- Acceptance remains pending exact-HEAD CI and broader Power Query compatibility fixtures; these operations work on code points, not grapheme clusters.
 
 ## Active work
 
