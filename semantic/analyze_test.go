@@ -136,3 +136,76 @@ Value = if true then [Nested = Provider!Missing] else (each Provider!Known);
 		t.Fatalf("diagnostics = %#v, want nested unknown member diagnostic", diagnostics)
 	}
 }
+
+
+func TestAnalyzeReportsAmbiguousSharedMemberOnlyWhenReferenced(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section First;
+shared Value = 1;
+section Second;
+shared Value = 2;
+section Consumer;
+Result = Value;
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	diagnostics := Analyze(program)
+	if len(diagnostics) != 1 || diagnostics[0].Message != "ambiguous shared member reference: Value" {
+		t.Fatalf("diagnostics = %#v, want one ambiguous shared member diagnostic", diagnostics)
+	}
+	if diagnostics[0].Span.Start.Offset == 0 {
+		t.Fatalf("diagnostic span = %#v, want reference location", diagnostics[0].Span)
+	}
+}
+
+func TestAnalyzeAllowsDuplicateSharedNamesWhenNotReferenced(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section First;
+shared Value = 1;
+section Second;
+shared Value = 2;
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	if diagnostics := Analyze(program); len(diagnostics) != 0 {
+		t.Fatalf("diagnostics = %v, duplicate shared definitions are only ambiguous when accessed", diagnostics)
+	}
+}
+
+func TestAnalyzeLocalSectionMemberShadowsAmbiguousSharedName(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section First;
+shared Value = 1;
+section Second;
+shared Value = 2;
+section Consumer;
+Value = 3;
+Result = Value;
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	if diagnostics := Analyze(program); len(diagnostics) != 0 {
+		t.Fatalf("diagnostics = %v, local member should shadow shared members", diagnostics)
+	}
+}
+
+func TestAnalyzeLexicalBindingsShadowAmbiguousSharedNames(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section First;
+shared Value = 1;
+section Second;
+shared Value = 2;
+section Consumer;
+Local = let Value = 3 in Value;
+Function = (Value) => Value;
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	if diagnostics := Analyze(program); len(diagnostics) != 0 {
+		t.Fatalf("diagnostics = %v, let bindings and parameters should shadow shared members", diagnostics)
+	}
+}
