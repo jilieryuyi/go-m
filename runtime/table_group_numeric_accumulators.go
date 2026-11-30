@@ -48,6 +48,11 @@ func (a *SumColumnAccumulator) Add(row Value, context *EvaluationContext) error 
 	return nil
 }
 
+func (a *SumColumnAccumulator) RetainedBytes() int64 {
+	if !a.hasValue { return 0 }
+	return rationalRetainedBytes(a.sum)
+}
+
 func (a *SumColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
 	if !a.hasValue { return NullValue(), nil }
 	return NumberValue(a.sum), nil
@@ -75,6 +80,8 @@ func (a *MinNumberColumnAccumulator) Add(row Value, context *EvaluationContext) 
 	if a.value == nil || number.Cmp(a.value) < 0 { a.value = number }
 	return nil
 }
+
+func (a *MinNumberColumnAccumulator) RetainedBytes() int64 { return rationalRetainedBytes(a.value) }
 
 func (a *MinNumberColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
 	if a.value == nil { return NullValue(), nil }
@@ -104,7 +111,19 @@ func (a *MaxNumberColumnAccumulator) Add(row Value, context *EvaluationContext) 
 	return nil
 }
 
+func (a *MaxNumberColumnAccumulator) RetainedBytes() int64 { return rationalRetainedBytes(a.value) }
+
 func (a *MaxNumberColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
 	if a.value == nil { return NullValue(), nil }
 	return NumberValue(a.value), nil
+}
+
+
+// rationalRetainedBytes estimates the backing storage for an exact rational's
+// numerator and denominator, plus a fixed header allowance.
+func rationalRetainedBytes(value *big.Rat) int64 {
+	if value == nil { return 0 }
+	numerator := int64((value.Num().BitLen()+7)/8)
+	denominator := int64((value.Denom().BitLen()+7)/8)
+	return 32 + numerator + denominator
 }
