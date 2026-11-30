@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 type countingJoinIterator struct {
 	rows []Value
@@ -70,5 +73,52 @@ func TestTableJoinLazyCanBeTraversedRepeatedly(t *testing.T){
 	for i:=0;i<2;i++{
 		count,err:=joined.CountRows(NewEvaluationContext())
 		if err!=nil||count!=1{t.Fatalf("traversal %d count=%d err=%v",i,count,err)}
+	}
+}
+
+
+type closeTrackingJoinIterator struct {
+	closeCalls int
+	closeErr error
+}
+
+func (it *closeTrackingJoinIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *closeTrackingJoinIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestStreamJoinCloseIsIdempotentAndStopsIteration(t *testing.T) {
+	source := &closeTrackingJoinIterator{}
+	iterator := &streamJoinIterator{left: source}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls = %d; want 1", source.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after Close: ok=%v err=%v; want exhausted", ok, err)
+	}
+}
+
+func TestStreamJoinClosePreservesUnderlyingError(t *testing.T) {
+	want := fmt.Errorf("source close failed")
+	source := &closeTrackingJoinIterator{closeErr: want}
+	iterator := &streamJoinIterator{left: source}
+	if err := iterator.Close(); err != want {
+		t.Fatalf("first Close error = %v; want %v", err, want)
+	}
+	if err := iterator.Close(); err != want {
+		t.Fatalf("second Close error = %v; want cached %v", err, want)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls = %d; want 1", source.closeCalls)
 	}
 }
