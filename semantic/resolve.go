@@ -22,6 +22,7 @@ type Symbol struct {
 	Declaration ast.Node
 	Section     *ast.Section
 	Shared      bool
+	Builtin     *BuiltinDescriptor
 }
 
 // Scope is a lexical environment. Lookup walks from the innermost scope
@@ -104,6 +105,16 @@ type Resolution struct {
 // Builtin names are supplied by the caller so the semantic package does not
 // silently assume a partial or version-dependent standard-library inventory.
 func Resolve(program *ast.Program, builtins ...string) *Resolution {
+	return resolve(program, nil, builtins)
+}
+
+// ResolveWithRegistry resolves a program with a versioned, explicit builtin
+// registry. A nil registry is equivalent to an empty registry.
+func ResolveWithRegistry(program *ast.Program, registry *BuiltinRegistry) *Resolution {
+	return resolve(program, registry, nil)
+}
+
+func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []string) *Resolution {
 	model := BuildSemanticModel(program)
 	result := &Resolution{
 		Model:    model,
@@ -118,18 +129,28 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 
 	shared := model.Shared
 	sectionSymbols := make(map[string]*Symbol, len(model.Sections))
-	for name, section := range model.Sections {
-		sectionSymbols[name] = &Symbol{Name: name, Kind: SymbolSection, Declaration: section, Section: section}
+	for _, section := range model.SectionsInOrder() {
+		if section == nil || section.Name == nil { continue }
+		name := section.Name.Name
+		if _, exists := sectionSymbols[name]; !exists {
+			sectionSymbols[name] = &Symbol{Name: name, Kind: SymbolSection, Declaration: section, Section: section}
+		}
 	}
 
 	// A name is entered into the global environment only when it has one
 	// shared definition. Ambiguous names are diagnosed at their use sites.
-	for _, symbols := range shared {
-		if len(symbols) == 1 {
-			result.Global.Define(symbols[0])
+	for _, symbol := range model.SharedSymbolsInOrder() {
+		if len(shared[symbol.Name]) == 1 { result.Global.Define(symbol) }
+	}
+	if registry != nil {
+		for _, descriptor := range registry.Descriptors() {
+			if _, hasShared := shared[descriptor.Name]; hasShared { continue }
+			copy := descriptor
+			result.Global.Define(&Symbol{Name: descriptor.Name, Kind: SymbolBuiltin, Builtin: &copy})
 		}
 	}
-	for _, name := range builtins {
+	for _, name := range legacyBuiltins {
+		if _, hasShared := shared[name]; hasShared { continue }
 		if _, exists := result.Global.Symbols[name]; !exists {
 			result.Global.Define(&Symbol{Name: name, Kind: SymbolBuiltin})
 		}
@@ -141,9 +162,10 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 		}
 		scope := &Scope{Parent: result.Global, Kind: ScopeSection, Symbols: make(map[string]*Symbol)}
 		result.Sections[section] = scope
-		for name, member := range model.Members[section] {
+		for _, member := range model.MembersInOrder(section) {
+			if member == nil || member.Name == nil { continue }
 			scope.Define(&Symbol{
-				Name: name, Kind: SymbolSectionMember,
+				Name: member.Name.Name, Kind: SymbolSectionMember,
 				Declaration: member, Section: section, Shared: member.Shared,
 			})
 		}
