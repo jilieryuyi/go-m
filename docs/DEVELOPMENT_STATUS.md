@@ -942,3 +942,8 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added byte-budget boundary tests for right-match tracking and hash-index initialization, cancellation coverage during build-side materialization, and benchmark cases for scalar/composite keys with unique and high-duplicate distributions.
 - The estimator is an observational planning API only. It does not change build/probe orientation or join output ordering.
 - Exact-HEAD CI validation is pending.
+
+
+### P5-28 follow-up — estimator/runtime accounting reconciliation (2026-12-01)
+- Added an exact test comparing the estimator's budget-accounted components against the streaming iterator's actual `EvaluationContext.BytesConsumed` after build initialization. The test explicitly excludes the row-reference estimate because the current runtime does not charge those references to the shared byte budget.
+- Expanded join benchmarks with low-selectivity scalar and composite-fallback cases, including a 1,024-row scalar workload. These are measurement workloads, not timing assertions.
