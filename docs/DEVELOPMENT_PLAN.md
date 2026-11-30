@@ -944,3 +944,19 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Validate exact main HEAD with formatting, all tests, race, Unicode/fuzz, and vet.
 3. Benchmark global scalar grouping, local grouping, and composite-key fallback under realistic cardinalities.
 4. Consider incremental built-in aggregate states to avoid retaining full subgroup rows when callbacks do not require them.
+
+
+## P5-23 — Incremental Group accumulator API
+
+### Implemented
+- Add a separate incremental aggregation contract so simple aggregates can update state per row without retaining subgroup rows.
+- Consume the source through its iterator once and retain only group keys plus accumulator state.
+- Preserve global/local grouping semantics, stable first-seen ordering, semantic equality fallback for composite keys, cancellation, and shared evaluation budgets.
+- Keep the existing arbitrary-function `Table.Group` path intact for aggregations that need a materialized subgroup table.
+- Add tests for grouping semantics, lazy source traversal, fallback equality, invalid factories, and budget enforcement.
+
+### Remaining acceptance work
+1. Add standard-library Count/Sum/Min/Max accumulator implementations with M-compatible null/error semantics.
+2. Benchmark retained memory and throughput against the row-retaining Group implementation.
+3. Decide whether M `Table.Group` can safely select incremental states for recognized intrinsic aggregation functions without changing observable evaluation behavior.
+4. Validate exact main HEAD with gofmt, all tests, race, Unicode/fuzz, and vet.
