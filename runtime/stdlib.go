@@ -184,6 +184,23 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunction("Table.AggregateTableColumn", []string{"table", "column", "aggregations"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
+				column, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }
+				pairs, err := a[2].ListWithContext(ctx); if err != nil { return Value{}, err }
+				aggregations := make([]TableAggregation, len(pairs))
+				for i, pair := range pairs {
+					parts, pairErr := pair.ListWithContext(ctx)
+					if pairErr != nil || (len(parts) != 2 && len(parts) != 3) { return Value{}, fmt.Errorf("aggregation %d must contain name, function and optional type", i) }
+					name, nameOK := parts[0].Text()
+					if !nameOK || parts[1].Kind() != KindFunction { return Value{}, fmt.Errorf("aggregation %d requires a text name and function", i) }
+					aggregations[i] = TableAggregation{Name:name, Function:parts[1]}
+					if len(parts) == 3 && parts[2].Kind() != KindNull { aggregations[i].TypeName = parts[2].String() }
+				}
+				result, err := table.AggregateTableColumn(ctx, column, aggregations)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
 			stdlibFunction("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				keys, err := textListOrSingle(a[1], ctx); if err != nil { return Value{}, err }
