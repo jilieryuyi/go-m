@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"math/big"
+	"testing"
+)
 
 func TestDistinctLazyComposesWithLazyTransforms(t *testing.T) {
 	opened:=0
