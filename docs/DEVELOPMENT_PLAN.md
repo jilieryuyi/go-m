@@ -621,6 +621,6 @@ Provide a first process-friendly transport without coupling the M runtime to Pyt
 
 ### Remaining
 - Run gofmt, all package tests, race tests and vet on the exact main HEAD.
-- Add end-to-end subprocess fixtures and document the host-side framing contract.
+- Add end-to-end subprocess fixtures and document the host-side framing contract. (The initial contract is now documented in `docs/HOST_PROTOCOL.md`; subprocess fixtures remain open.)
 - Consider a client-side request multiplexer separately if concurrent bidirectional host calls are required; this server intentionally dispatches input frames sequentially.
 
