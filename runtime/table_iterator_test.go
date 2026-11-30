@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
+
+	"github.com/jilieryuyi/go-m/parser"
 	"math/big"
 	"testing"
 )
@@ -130,4 +132,40 @@ func TestLazyTableHonorsCancellationAndHostCodecMaterializes(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	materialized, ok := decoded.Table()
 	if !ok || materialized.RowCount() != 1 { t.Fatalf("decoded table = %v", decoded) }
+}
+
+func TestTableBufferCreatesIndependentMaterializedSnapshot(t *testing.T) {
+	rows := []Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})}
+	factoryCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &sliceTableIterator{rows:rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	buffered, err := source.Buffer(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if factoryCalls != 1 { t.Fatalf("source factory calls = %d", factoryCalls) }
+	if buffered.iteratorFactory != nil { t.Fatal("buffered snapshot must be materialized") }
+	if buffered.RowCount() != 1 { t.Fatalf("buffered rows = %d", buffered.RowCount()) }
+	rows[0] = mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(99)})
+	value, _ := buffered.rows[0].Field("id")
+	if value.String() != "1" { t.Fatalf("buffer changed with source backing rows: %s", value) }
+}
+
+func TestTableBufferMStandardLibraryIntegration(t *testing.T) {
+	source, _ := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+	})
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.Buffer(Table.SelectRows(source, each [id] > 1))")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	table, ok := result.Table()
+	if !ok || table.iteratorFactory != nil || table.RowCount() != 1 {
+		t.Fatalf("Table.Buffer result = %v", result)
+	}
 }
