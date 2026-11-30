@@ -755,3 +755,18 @@ Expose a small but useful set of standard functions through qualified module rec
 - Implement memory-budgeted hash grouping and streaming local grouping.
 - Align null, comparer, key normalization, output ordering and type propagation with M specification behavior.
 - Expand aggregate standard-library coverage and test error propagation/empty groups.
+
+
+## Current task: P5-09 — Hash-assisted relational execution
+
+### Implemented slice
+- Canonical hash keys for null, logical, exact rational number, and text values.
+- Hash-indexed Table.NestedJoin and hash-bucket global Table.Group, preserving source and first-seen ordering.
+- Unsupported composite values retain semantic equality fallback rather than relying on unstable formatting.
+
+### Next acceptance work
+1. Add shared evaluation budgets for materialized rows, join output rows, groups, and nested aggregation; nested operators must consume one shared budget rather than resetting limits.
+2. Add cancellation checks inside long-running join/group loops and aggregation boundaries.
+3. Add Table.Join only after duplicate-column and output-schema behavior is pinned to specification fixtures; keep unsupported join algorithms explicit.
+4. Add benchmarks comparing hashable and fallback keys, including skewed distributions and many-to-many joins.
+5. Verify exact main-branch formatting, unit, race, and vet workflows before marking this milestone validated.
