@@ -439,6 +439,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 			if keyErr != nil { return nil, keyErr }
 			if ok {
 				for _, candidate := range groupBuckets[key] {
+					if err := context.HostContext().Err(); err != nil { return nil, err }
 					equal := true
 					for k := range values {
 						same, compareErr := valuesEqualWithContext(values[k], groups[candidate].keyValues[k], context)
@@ -453,6 +454,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 			candidate := len(groups)-1
 			equal := true
 			for k := range values {
+				if err := context.HostContext().Err(); err != nil { return nil, err }
 				same, compareErr := valuesEqualWithContext(values[k], groups[candidate].keyValues[k], context)
 				if compareErr != nil { return nil, compareErr }
 				if !same { equal = false; break }
@@ -461,6 +463,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 		}
 		if kind == GroupKindGlobal && !hashableGroups {
 			for i := range groups {
+				if err := context.HostContext().Err(); err != nil { return nil, err }
 				equal := true
 				for k := range values {
 					same, compareErr := valuesEqualWithContext(values[k], groups[i].keyValues[k], context)
