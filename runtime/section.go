@@ -31,6 +31,7 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 	if len(program.Sections) == 0 {
 		return Value{}, fmt.Errorf("M program contains neither an expression nor sections")
 	}
+	programScope := environment.Child()
 	sections := make([]RecordField, 0, len(program.Sections))
 	seen := make(map[string]struct{}, len(program.Sections))
 	for _, declaration := range program.Sections {
@@ -42,10 +43,11 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 			return Value{}, fmt.Errorf("duplicate section %q", name)
 		}
 		seen[name] = struct{}{}
-		section, err := e.EvaluateSection(declaration, environment)
+		section, err := e.EvaluateSection(declaration, programScope)
 		if err != nil {
 			return Value{}, fmt.Errorf("section %q: %w", name, err)
 		}
+		if err := programScope.Define(name, section.Exports); err != nil { return Value{}, err }
 		sections = append(sections, RecordField{Name: name, Value: section.Exports})
 	}
 	if len(sections) == 1 {
