@@ -119,7 +119,6 @@ func TestStreamJoinHonorsCancellationBeforeBuildInitialization(t *testing.T) {
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v; want context.Canceled", err) }
 }
 
-
 func TestEstimateJoinBuildMemoryMatchesRuntimeBudgetCharges(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name:"id"}},
 		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
@@ -136,8 +135,35 @@ func TestEstimateJoinBuildMemoryMatchesRuntimeBudgetCharges(t *testing.T) {
 	defer iterator.Close()
 	ctx := NewEvaluationContext()
 	if _, _, err := iterator.Next(ctx); err != nil { t.Fatal(err) }
-	charged := estimate.TotalBytes() - estimate.MaterializedRowRefs
-	if got := ctx.BytesConsumed(); got != charged {
-		t.Fatalf("runtime charged %d bytes; estimate of budget-accounted state is %d (total estimate %+v)", got, charged, estimate)
+	if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
+		t.Fatalf("runtime charged %d bytes; estimate of budget-accounted state is %d (total estimate %+v)", got, estimate.BudgetBytes(), estimate)
+	}
+}
+
+func TestJoinBuildMemoryEstimateBudgetPreflight(t *testing.T) {
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(2)}))
+	estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindFullOuter)
+	if err != nil { t.Fatal(err) }
+	need := estimate.BudgetBytes()
+	if !estimate.FitsBudget(need) || !estimate.FitsBudget(need+1) {
+		t.Fatalf("estimate should fit exact and larger budgets: need=%d estimate=%+v", need, estimate)
+	}
+	if estimate.FitsBudget(need-1) {
+		t.Fatalf("estimate should not fit a budget one byte too small: need=%d", need)
+	}
+	if err := estimate.CheckBudget(need); err != nil {
+		t.Fatalf("exact budget should pass: %v", err)
+	}
+	if err := estimate.CheckBudget(need-1); !errors.Is(err, ErrJoinBuildMemoryBudget) {
+		t.Fatalf("one-byte-short budget error = %v; want ErrJoinBuildMemoryBudget", err)
+	}
+	if err := estimate.CheckBudget(-1); !errors.Is(err, ErrInvalidJoinBuildMemoryBudget) {
+		t.Fatalf("negative budget error = %v; want ErrInvalidJoinBuildMemoryBudget", err)
+	}
+	if estimate.BudgetBytes()+estimate.MaterializedRowRefs != estimate.TotalBytes() {
+		t.Fatalf("total estimate must include uncharged row references: %+v", estimate)
 	}
 }
