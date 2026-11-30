@@ -22,7 +22,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine |
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate |
 | Record | Field, HasFields, FieldNames |
-| Table | FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Table | FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
 
 ## Semantics and boundaries
