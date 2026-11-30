@@ -305,3 +305,13 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Dependency nodes now retain occurrence-level edges, including the exact source AST node, target member declaration, and whether the reference used explicit Section!Member syntax.
 - The deduplicated Dependencies slice remains available for graph algorithms; Edges preserves repeated references for diagnostics, explainability and future tooling.
 - Follow-up: consolidate Analyze and Resolve around a single declaration index, attach structured related locations, define warning policy, and add stable public graph iteration.
+
+
+## P3-07 — Unified semantic declaration model (2026-11-30)
+
+- Status: Initial shared declaration model committed.
+- Added SemanticModel and BuildSemanticModel with program-wide Section, per-Section Member and Shared Member indexes.
+- Analyze now delegates through the model; Resolve exposes the same model and reuses its declaration indexes for lexical scope construction and explicit section binding.
+- Forward declarations are indexed before reference resolution; duplicate declarations remain in the AST and are reported by diagnostics while indexes retain the first declaration.
+- Fixed diagnostic classification recursion discovered during the continuation review.
+- Follow-up: move all duplicate/explicit-reference checks onto model indexes directly, add structured related locations, and make dependency graph construction consume SemanticModel as its primary input.
