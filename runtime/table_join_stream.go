@@ -76,9 +76,10 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 		if keyErr!=nil{return false,fmt.Errorf("Table.Join left row %d: %w",it.leftIndex-1,keyErr)}
 		if canHash {it.candidates=it.buckets[key]} else {it.hashable=false;it.buckets=nil}
 	}
+	// When a key cannot be encoded for hashing, fall back to an index-based
+	// scan. Do not allocate a second O(right rows) candidate slice.
 	if !it.hashable {
-		it.candidates=make([]int,len(it.rightRows.rows))
-		for i:=range it.candidates {it.candidates[i]=i}
+		it.candidates = nil
 	}
 	return true,nil
 }
@@ -89,9 +90,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
 	if err:=it.initialize(ctx);err!=nil{return Value{},false,err}
 	for {
 		if it.haveLeft {
-			for it.candidateIndex<len(it.candidates) {
+			for it.nextCandidate() {
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
-				ri:=it.candidates[it.candidateIndex];it.candidateIndex++
+				ri:=it.candidateIndex
+				if it.hashable { ri = it.candidates[it.candidateIndex] }
+				it.candidateIndex++
 				right:=it.rightRows.rows[ri]
 				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
 				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
@@ -144,3 +147,14 @@ func joinRecordWithNullLeft(columns []TableColumn,right Value)(Value,error) {
 	return RecordValue(fields...)
 }
 func (it *streamJoinIterator) Close() error {return it.left.Close()}
+
+
+// nextCandidate reports whether the current left row has another right-side
+// candidate. Hashed joins traverse the bucket; semantic fallback scans the
+// already-buffered right rows by index without allocating candidate storage.
+func (it *streamJoinIterator) nextCandidate() bool {
+	if it.hashable {
+		return it.candidateIndex < len(it.candidates)
+	}
+	return it.candidateIndex < len(it.rightRows.rows)
+}
