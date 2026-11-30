@@ -29,7 +29,7 @@ func TestEvaluatorEachPreservesRecordFieldLaziness(t *testing.T) {
 }
 
 func TestEvaluatorNestedEachShadowsImplicitRow(t *testing.T) {
-	got, err := evaluateSource(t, "let outer = each [A] in let inner = each [B] in inner([B = 2]) in outer([A = 1])")
+	got, err := evaluateSource(t, "(each (each [A]))([A = 1])([A = 2])")
 	if err != nil || got.String() != "1" {
 		t.Fatalf("nested each result = %v, %v", got, err)
 	}
