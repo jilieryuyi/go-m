@@ -340,17 +340,19 @@ func (*TableType) typeExpr() {}
 // Section is a top-level M section declaration.
 type Section struct {
 	Base
-	Name    *Identifier
-	Members []*SectionMember
+	Attributes *RecordExpr
+	Name       *Identifier
+	Members    []*SectionMember
 }
 
 func (*Section) node() {}
 
 type SectionMember struct {
 	Base
-	Name   *Identifier
-	Shared bool
-	Value  Expr
+	Attributes *RecordExpr
+	Name       *Identifier
+	Shared     bool
+	Value      Expr
 }
 
 func (*SectionMember) node() {}
