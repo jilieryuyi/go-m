@@ -64,9 +64,9 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - CI workflow: .github/workflows/go.yml.
 - Historical confirmed full validation: [Go workflow run #99](https://github.com/jilieryuyi/go-m/actions/runs/46327555660) succeeded on commit 4b81ce25beda17c897aff6ac29f6105f0fec4a00, including formatting, unit tests, the bounded 10-second lexer fuzz campaign, and static analysis. This result applies only to that commit, not automatically to subsequent main-branch changes.
 - Earlier runs documented in repository history caught and corrected fixture-authoring errors and scanner regressions. Those historical results are not evidence that the current HEAD has passed CI.
-- The current main-branch changes have not yet been independently verified by a successful CI result in this development pass. Do not treat them as validated until the workflow completes.
+- Latest confirmed full validation: [Go workflow run #142](https://github.com/jilieryuyi/go-m/actions/runs/46328419431) succeeded on commit `1fbc839af6fe2c2fc5c18be36512633e05c3b3b3`. Formatting, all Go tests, byte-for-byte Unicode table regeneration, the bounded 10-second lexer fuzz campaign, and `go vet ./...` all passed.
 - Workflow commands: gofmt -w ., go test ./..., go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s, and go vet ./....
-- Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. The first successful run on the updated workflow is still pending. The CI path now uses the Go generator exclusively; the superseded Python generator has been removed.
+- Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. This check passed in run #142. The CI path uses the Go generator exclusively; the superseded Python generator has been removed.
 
 ## Next
 
