@@ -41,6 +41,7 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 		values := make(map[string]Value, len(fields))
 		for _, field := range fields {
 			if _, exists := seen[field.Name]; !exists { return nil, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name) }
+			if !field.Value.IsValid() { return nil, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name) }
 			values[field.Name] = field.Value
 		}
 		ordered := make([]RecordField, 0, len(columnCopy))
@@ -135,7 +136,7 @@ func (t *Table) AddColumn(context *EvaluationContext, name string, generator Val
 }
 
 // Sort orders rows by one column. The comparison rules currently support
-// numbers, text and logical values; other kinds are rejected.
+// numbers and text; other kinds are rejected.
 func (t *Table) Sort(columnName string, descending bool) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	columnExists := false
