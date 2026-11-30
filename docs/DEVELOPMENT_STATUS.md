@@ -4,7 +4,7 @@ Last updated: 2026-11-30
 
 ## Overall
 
-The project baseline and an initial M lexer are in place. The scanner covers the major lexical forms. Identifier category classification is now pinned to generated Unicode 3.0.0 tables; P1 remains in progress pending broader grammar-derived fixtures, full lexical audit, fuzzing, and CI validation. No claim of full M language or Power Query compatibility is made.
+The project baseline and an initial M lexer are in place. The scanner covers the major lexical forms. Identifier, whitespace, and direct-text graphic character classification now use generated Unicode 3.0.0 tables; P1 remains in progress pending broader grammar-derived fixtures, full lexical audit, fuzzing, and CI validation. No claim of full M language or Power Query compatibility is made.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -53,8 +53,8 @@ The project baseline and an initial M lexer are in place. The scanner covers the
 - Remaining work: grammar-derived exhaustive fixtures, broader lexical edge-case review (including Unicode-version boundaries), and a final review of every lexical production against the specification. A bounded 10-second fuzz campaign now runs in CI; longer campaigns remain part of release validation.
 - Generalized identifiers are a parser-context feature and will be handled with the parser rather than folded into ordinary identifier tokenization.
 - Added `lexer/identifier_conformance_test.go` to make dotted-identifier segmentation, reserved-word segment boundaries, and accepted/excluded Unicode identifier category families explicit regression fixtures (commit `e3b2e475`). These fixtures passed CI run #75; the follow-up documentation commit passed run #76.
-- Added `lexer/unicode_3_0.go`, generated from UnicodeData 3.0.0 in the Unicode Consortium's archived UCD mirror (`unicode-org/unicodetools`, commit `013a5971c6dd7b2129a4048a58a0db38d289f2dd`). It contains merged ranges for identifier-start categories Lu/Ll/Lt/Lm/Lo/Nl (258 ranges) and continuation categories plus Nd/Pc/Mn/Mc/Cf (352 ranges). `isIdentifierStart` and `isIdentifierContinue` now use these fixed tables instead of Go's evolving Unicode category tables. The generated table is committed in `1c1b4fa`; scanner integration is in `136af34`.
-- Added post-Unicode-3.0 rejection fixtures for Nag Mundari letters/marks in `lexer/identifier_conformance_test.go` (commits `502e2a0` and `38cf800`).
+- Added `lexer/unicode_3_0.go`, generated from UnicodeData 3.0.0 in the Unicode Consortium's archived UCD mirror (`unicode-org/unicodetools`, commit `013a5971c6dd7b2129a4048a58a0db38d289f2dd`). It contains merged ranges for identifier-start categories Lu/Ll/Lt/Lm/Lo/Nl (258 ranges), continuation categories plus Nd/Pc/Mn/Mc/Cf (352 ranges), Graphic categories L/M/N/P/S/Zs (357 ranges), and space separators Zs (6 ranges). Identifier, whitespace, and direct-text graphic predicates now use these fixed tables rather than Go's evolving Unicode category tables. The additional tables are in `6e3aa6b`; scanner integration is in `6a3dba9`.
+- Added post-Unicode-3.0 rejection fixtures for Nag Mundari letters/marks in `lexer/identifier_conformance_test.go` (commits `502e2a0` and `38cf800`). Added `lexer/unicode_conformance_test.go` to check Unicode 3.0 NBSP and accented text acceptance, while rejecting post-3.0 U+205F as whitespace and Nag Mundari as direct text (commits `1fd76c8` and `9aa8198`).
 
 ## Validation
 
