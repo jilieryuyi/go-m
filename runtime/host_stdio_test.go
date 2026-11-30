@@ -91,3 +91,37 @@ func TestHostStdioContextCancellationAndWriterFailure(t *testing.T) {
 
 type failingHostWriter struct{}
 func (failingHostWriter) Write([]byte) (int, error) { return 0, errors.New("write failed") }
+
+func TestHostStdioRejectsTrailingJSONAndUnknownFields(t *testing.T) {
+	dispatcher := newStdioTestDispatcher(t)
+	input := "{\"version\":1,\"requestId\":\"x\",\"method\":\"invoke\",\"function\":{\"version\":1,\"id\":\"missing\"},\"extra\":true}\n" +
+		"{\"version\":1,\"requestId\":\"y\",\"method\":\"invoke\",\"function\":{\"version\":1,\"id\":\"missing\"}} {}\n"
+	var output bytes.Buffer
+	if err := NewHostStdioServer(dispatcher).Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
+	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+	if len(lines) != 2 { t.Fatalf("got %d responses", len(lines)) }
+	for _, line := range lines {
+		var response HostProtocolResponse
+		if err := json.Unmarshal([]byte(line), &response); err != nil { t.Fatal(err) }
+		if response.Error == nil || response.Error.Code != "invalid_json" {
+			t.Fatalf("response = %#v, want invalid_json", response)
+		}
+	}
+}
+
+func TestHostStdioProcessesFinalFrameWithoutNewline(t *testing.T) {
+	dispatcher := newStdioTestDispatcher(t)
+	handle, err := dispatcher.Registry.Register("Final", FunctionValue(&NativeFunction{
+		Name: "Final", Implementation: func([]Value) (Value, error) { return TextValue("done"), nil },
+	}))
+	if err != nil { t.Fatal(err) }
+	request, _ := json.Marshal(HostProtocolRequest{
+		Version: HostProtocolVersion, RequestID: "final", Method: HostMethodInvoke, Function: &handle,
+	})
+	var output bytes.Buffer
+	if err := NewHostStdioServer(dispatcher).Serve(context.Background(), bytes.NewReader(request), &output); err != nil { t.Fatal(err) }
+	var response HostProtocolResponse
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil { t.Fatal(err) }
+	if err := response.Validate(); err != nil { t.Fatal(err) }
+	if response.RequestID != "final" { t.Fatalf("request id = %q", response.RequestID) }
+}
