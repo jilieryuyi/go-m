@@ -434,3 +434,22 @@ Implement M's each shorthand as a lexical function and resolve implicit field se
 
 ### Current status
 Initial implementation committed to main. The each body is evaluated through the normal closure path; full specification conformance and list/table higher-order integration remain future work. Current-HEAD CI validation is pending.
+
+
+## Current task: P4-11 — Error and Try runtime
+
+### Initial implementation
+
+- Connect the existing AST `ErrorExpr` and `TryExpr` nodes to the evaluator.
+- Represent explicit M errors with a typed Go error carrier that retains the structured M error record.
+- Implement the three try forms: result-record form, `otherwise` fallback, and `catch` function.
+- Adapt ordinary runtime/host errors to an M error record only when crossing the try boundary; do not stringify explicit M error records or silently swallow errors elsewhere.
+- Preserve the existing evaluation context when evaluating the protected expression and invoking a catch closure.
+
+### Acceptance criteria still open
+
+- Verify Reason, Message, Detail, HasError, Value and Error field behavior against the published M specification.
+- Test nested try/catch, errors raised while forcing lazy list/record fields, errors inside function bodies, and errors in fallback/catch expressions.
+- Define which host failures are catchable and ensure cancellation or fatal host conditions are not accidentally converted into ordinary M errors when context support is introduced.
+- Add specification-derived fixtures and document any intentionally unsupported behavior.
+
