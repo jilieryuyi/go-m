@@ -78,3 +78,11 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `Number.Factorial` accepts non-negative integers. `Number.Combinations` and `Number.Permutations` accept a set size and an explicit nullable selection size; a null operand returns null.
 - These functions use `math/big.Int` and return exact integer-valued rational numbers. To bound CPU and memory use, factorial/combinatoric inputs are limited to 10,000. This is an implementation resource limit, not an M language numeric limit.
 - The optional precision selector on `Number.IntegerDivide` is not implemented; the runtime's current numeric model is exact rational arithmetic.
+
+
+### Text splitting and delimiter extraction
+
+- `Text.Split(text, separator)` splits on the exact separator sequence and preserves empty leading, trailing, and adjacent fields.
+- `Text.BeforeDelimiter` and `Text.AfterDelimiter` accept an optional zero-based occurrence selector. The selector may be a number (from the start) or `{index, RelativePosition.FromStart/FromEnd}`.
+- `Text.BetweenDelimiters` supports independent optional occurrence selectors for the start and end delimiters.
+- The current implementation rejects empty delimiters for delimiter extraction and reports missing requested occurrences as errors. The optional index selector currently supports the documented numeric and RelativePosition forms; additional M-specific edge cases remain under conformance review.
