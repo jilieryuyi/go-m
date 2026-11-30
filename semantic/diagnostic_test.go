@@ -47,10 +47,11 @@ func TestDuplicateDeclarationDiagnosticIncludesFirstLocation(t *testing.T) {
 
 func TestUnknownMemberDiagnosticIncludesSectionDeclaration(t *testing.T) {
 	program := parseProgramForResolution(t, "section A; X = 1; section B; Y = A!Missing;")
+	diagnostics := Analyze(program)
 	var found *Diagnostic
-	for i := range Analyze(program) {
-		if Analyze(program)[i].Code == DiagnosticUnknownMember {
-			found = &Analyze(program)[i]
+	for i := range diagnostics {
+		if diagnostics[i].Code == DiagnosticUnknownMember {
+			found = &diagnostics[i]
 			break
 		}
 	}
