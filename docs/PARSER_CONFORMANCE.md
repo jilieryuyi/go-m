@@ -100,3 +100,15 @@ The Pratt parser follows the precedence tiers documented by Microsoft: primary, 
 - The lexer recognizes `catch` as a reserved keyword.
 - Parsing support does not imply runtime error capture semantics. Evaluation of protected expressions, construction of the `[HasErrors]/[Value]/[Error]` result record, handler invocation, and propagation of errors raised by handlers remain runtime work.
 - The parser currently accepts one optional handler (either `otherwise` or `catch`); conformance and malformed-handler recovery need further audit.
+
+
+## Initial semantic analysis
+
+A separate `semantic` package now provides `Analyze(*ast.Program)`. Its initial checks are:
+
+- Duplicate section declarations.
+- Duplicate member declarations within one section.
+- Explicit `Section!Member` reference resolution, including forward references across sections.
+- Nested section references inside supported expression nodes.
+
+This pass intentionally does not resolve ordinary identifiers or validate let/function lexical scopes, intrinsic names, environment names, types, or dependency cycles. Parsing remains independent: semantic diagnostics are produced only after a syntactically parsed program is available.
