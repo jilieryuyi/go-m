@@ -7,6 +7,14 @@ import (
 	"unicode/utf8"
 )
 
+// StandardLibraryVersion identifies the initial intrinsic module inventory.
+const StandardLibraryVersion = 1
+
+// StandardLibraryModuleNames returns the stable module installation order.
+func StandardLibraryModuleNames() []string {
+	return []string{"Number", "Logical", "Text", "List", "Record"}
+}
+
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
 // are exposed as records (for example Number.Abs and List.Transform), matching
 // M's qualified library access pattern. Returned values are safe to install in
@@ -71,7 +79,12 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 			stdlibFunction("Text.Combine", []string{"texts", "separator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }
-				separator := ""; if len(a) > 1 && a[1].Kind() != KindNull { separator, _ = a[1].Text() }
+				separator := ""
+				if len(a) > 1 && a[1].Kind() != KindNull {
+					var ok bool
+					separator, ok = a[1].Text()
+					if !ok { return Value{}, ErrTypeMismatch }
+				}
 				parts := make([]string, len(items))
 				for i, item := range items { part, ok := item.Text(); if !ok { return Value{}, fmt.Errorf("%w: Text.Combine item %d is not text", ErrTypeMismatch, i) }; parts[i] = part }
 				return TextValue(strings.Join(parts, separator)), nil
@@ -139,8 +152,7 @@ func InstallStandardLibrary(environment *Environment) error {
 	if environment == nil { return ErrNilEnvironment }
 	modules, err := NewStandardLibrary()
 	if err != nil { return err }
-	names := []string{"Number", "Logical", "Text", "List", "Record"}
-	for _, name := range names { if err := environment.Define(name, modules[name]); err != nil { return err } }
+	for _, name := range StandardLibraryModuleNames() { if err := environment.Define(name, modules[name]); err != nil { return err } }
 	return nil
 }
 
