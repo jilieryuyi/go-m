@@ -23,7 +23,7 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P1-02 | Lexer conformance | Full lexical production coverage and grammar-derived fixtures | In progress |
 | P2-01 | AST model | Explicit expression, type, declaration and section nodes with source spans and interface tests | In progress |
 | P2-02 | Parser | Pratt expressions, core forms, source diagnostics, recovery and grammar fixtures | In progress |
-| P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Planned |
+| P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Initial implementation; conformance in progress |
 | P4-01 | Value and type model | M primitive/compound values and type values | Planned |
 | P4-02 | Evaluation engine | Expression evaluation, lexical environments, functions and errors | Planned |
 | P4-03 | Lazy evaluation | Thunks, memoization, recursion detection, lazy lists/records | Planned |
@@ -315,3 +315,13 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Forward declarations are indexed before reference resolution; duplicate declarations remain in the AST and are reported by diagnostics while indexes retain the first declaration.
 - Fixed diagnostic classification recursion discovered during the continuation review.
 - Follow-up: move all duplicate/explicit-reference checks onto model indexes directly, add structured related locations, and make dependency graph construction consume SemanticModel as its primary input.
+
+
+## P3-08 — Node-level binding provenance and model-based dependencies
+
+- Added `Binding` and `BindingKind`; `Resolution.NodeBindings` now records the selected symbol and lexical scope for identifier references, explicit section access expressions, let declarations, function parameter declarations and each scopes.
+- Preserved `Resolution.Bindings` as the identifier-to-symbol compatibility view.
+- Added `BuildDependencyGraphFromModel`; the existing `BuildDependencyGraph(program, resolution)` remains as a compatibility wrapper and reuses the resolution's semantic model when available.
+- Added regression tests for declaration/reference binding provenance and model-based dependency construction.
+- Remaining: structured related diagnostic locations, stable ordered model traversal/export, duplicate declaration binding policy, and a versioned caller-supplied builtin registry.
+- Status: implementation committed; current-HEAD CI validation pending.
