@@ -159,7 +159,7 @@ func TestTextLiteralHashAndEscapeIntroducerBoundaries(t *testing.T) {
 		{source: `"#x"`, kind: token.Text, want: "#x"},
 		{source: `"##"`, kind: token.Text, want: "##"},
 		{source: `"#(000A)"`, kind: token.Text, want: "\n"},
-		{source: `"#("`, kind: token.Illegal},
+		{source: `"#("`, kind: token.Illegal, want: "invalid M character escape"},
 		{source: `"##(bad)"`, kind: token.Illegal, want: "invalid M character escape"},
 	}
 	for _, tt := range tests {
