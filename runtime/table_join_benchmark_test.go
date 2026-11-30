@@ -5,19 +5,21 @@ import (
 	"testing"
 )
 
-func benchmarkJoinTables(b *testing.B, rows int, composite bool, duplicateEvery int) (*Table, *Table) {
+func benchmarkJoinTables(b *testing.B, rows int, composite bool, duplicateEvery int, lowSelectivity bool) (*Table, *Table) {
 	b.Helper()
 	leftRows := make([]Value, rows)
 	rightRows := make([]Value, rows)
 	for i := 0; i < rows; i++ {
 		key := int64(i)
 		if duplicateEvery > 0 { key = int64(i % duplicateEvery) }
+		rightValue := key
+		if lowSelectivity { rightValue += int64(rows - 1) }
 		var leftKey, rightKey Value
 		if composite {
 			leftKey = ListValue(NumberFromInt64(key), TextValue("region"))
-			rightKey = ListValue(NumberFromInt64(key), TextValue("region"))
+			rightKey = ListValue(NumberFromInt64(rightValue), TextValue("region"))
 		} else {
-			leftKey, rightKey = NumberFromInt64(key), NumberFromInt64(key)
+			leftKey, rightKey = NumberFromInt64(key), NumberFromInt64(rightValue)
 		}
 		leftRows[i], _ = RecordValue(RecordField{Name:"id", Value:leftKey}, RecordField{Name:"left_payload", Value:TextValue(fmt.Sprintf("L%d", i))})
 		rightRows[i], _ = RecordValue(RecordField{Name:"key", Value:rightKey}, RecordField{Name:"right_payload", Value:TextValue(fmt.Sprintf("R%d", i))})
@@ -30,14 +32,16 @@ func benchmarkJoinTables(b *testing.B, rows int, composite bool, duplicateEvery 
 }
 
 func BenchmarkStreamingJoin(b *testing.B) {
-	for _, scenario := range []struct{name string; composite bool; duplicateEvery int}{
-		{"ScalarUnique", false, 0},
-		{"ScalarHighDuplicate", false, 16},
-		{"CompositeUniqueFallback", true, 0},
-		{"CompositeHighDuplicateFallback", true, 16},
+	for _, scenario := range []struct{name string; composite bool; duplicateEvery int; lowSelectivity bool; rows int}{
+		{"ScalarUnique", false, 0, false, 256},
+		{"ScalarHighDuplicate", false, 16, false, 256},
+		{"CompositeUniqueFallback", true, 0, false, 256},
+		{"CompositeHighDuplicateFallback", true, 16, false, 256},
+		{"ScalarLowSelectivity", false, 0, true, 1024},
+		{"CompositeLowSelectivityFallback", true, 0, true, 256},
 	} {
 		b.Run(scenario.name, func(b *testing.B) {
-			left, right := benchmarkJoinTables(b, 256, scenario.composite, scenario.duplicateEvery)
+			left, right := benchmarkJoinTables(b, scenario.rows, scenario.composite, scenario.duplicateEvery, scenario.lowSelectivity)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
