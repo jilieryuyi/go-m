@@ -187,8 +187,9 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 	case KindType:
 		node.Kind = "type"
 		typeInfo, _ := value.TypeInfo()
-		node.Type, err = c.encodeHostType(typeInfo, depth+1, count)
-		if err != nil { return nil, err }
+		encodedType, typeErr := c.encodeHostType(typeInfo, depth+1, count)
+		if typeErr != nil { return nil, typeErr }
+		node.Type = encodedType
 	case KindError:
 		node.Kind = "error"
 		errorValue, ok := value.Error()
@@ -414,7 +415,6 @@ func (c ValueCodec) decodeHostType(source *HostType, depth int, count *int) (sem
 	}
 
 	result := semantic.Type{Kind: kind, Name: source.Name, Open: source.Open}
-	var err error
 	if hasItem {
 		item, decodeErr := c.decodeHostType(source.Item, depth+1, count)
 		if decodeErr != nil { return semantic.Type{}, decodeErr }
