@@ -68,7 +68,6 @@ def main():
     args = parser.parse_args()
     categories = read_categories(args.unicode_data)
     start = ranges_for(categories, START)
-    continuation = ranges_for(categories, CONTINUE)
     # M's regular-identifier continuation grammar also includes underscore.
     continuation = ranges_for({**categories, 0x5F: "Pc"}, CONTINUE)
     Path(args.output).write_text(render(start, continuation, Path(args.unicode_data).name), encoding="utf-8")
