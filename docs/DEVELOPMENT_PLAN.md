@@ -635,7 +635,7 @@ Provide a Go-side full-duplex client for the versioned NDJSON protocol without c
 - Serialize writes to a shared connection and correlate concurrent calls using unique request IDs.
 - Route responses to the matching pending invocation; discard late responses for callers that already canceled.
 - Support Invoke, capability declarations and Release; decode HostValue responses with the bounded codec.
-- Enforce a configurable immutable frame limit, strict response decoding and response-envelope validation.
+- Enforce a configurable immutable frame limit, a bounded in-flight request count, strict response decoding and response-envelope validation.
 - On connection failure or Close, wake every pending call and close the owned connection.
 - Test concurrent calls, remote release/error, cancellation and shutdown.
 
