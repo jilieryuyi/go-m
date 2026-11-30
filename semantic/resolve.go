@@ -121,7 +121,7 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 
 	// A name is entered into the global environment only when it has one
 	// shared definition. Ambiguous names are diagnosed at their use sites.
-	for name, symbols := range shared {
+	for _, symbols := range shared {
 		if len(symbols) == 1 {
 			result.Global.Define(symbols[0])
 		}
