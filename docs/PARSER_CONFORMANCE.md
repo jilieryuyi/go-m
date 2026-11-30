@@ -10,11 +10,13 @@ This matrix tracks syntax implementation separately from runtime semantics. A pa
 | Parenthesized expressions | Parenthesized expression | Source-span test | Implemented |
 | Unary and binary expressions | Prefix operators and precedence tiers | Arithmetic precedence and unary tests | Partial; precedence audit open |
 | Let and if | Bindings and conditional branches | Let/if tree test | Implemented |
-| Lists and records | Literal forms | Nested list/record test | Partial; generalized field names open |
+| Lists and records | List/record literals and list ranges | Nested list/record and range tests | Partial |
 | Function expressions | Optional parameters and type annotations | Function signature tests | Partial |
 | Invocation and selectors | Positional/named args, item and field selection, post-selector optional marker | Postfix and optional-selector tests | Partial |
-| Each, try and error | Initial expression nodes | Syntax and interface tests | Partial |
+| Each, try and error | Each, try/otherwise and error expressions | Try/otherwise test | Partial |
 | Metadata | Metadata expression | No dedicated fixture yet | Partial |
+| Section access | Section!Member | Section access test | Initial implementation |
+| Not-implemented expression | Ellipsis expression | Ellipsis test | Implemented initial |
 | Section documents | Not implemented | None | Open |
 
 ## Type syntax
@@ -51,3 +53,12 @@ The implementation follows the type productions documented in the [Microsoft M t
 - Keyword tokens are accepted in generalized-identifier positions; quoted identifiers remain a distinct single-token form.
 - Digit-prefixed names are accepted when followed by an identifier segment.
 - Optional field and item selectors use the M postfix `?` marker after the closing `]` or `}` respectively.
+
+
+## Additional expression productions
+
+- List items support the `start..end` range form.
+- Try expressions support an optional `otherwise` fallback.
+- Section member access uses the `section!member` form.
+- The ellipsis token is represented by a not-implemented expression node.
+- Optional field and item selection use the postfix `?` marker after the selector close token.
