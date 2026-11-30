@@ -78,8 +78,12 @@ func readUnicodeData(path string) (categoryTables, error) {
 		if err != nil {
 			return categoryTables{}, fmt.Errorf("%s:%d: invalid code point: %w", path, lineNo, err)
 		}
-		if codePoint < 0 || codePoint > 0x10FFFF || codePoint >= 0xD800 && codePoint <= 0xDFFF {
-			return categoryTables{}, fmt.Errorf("%s:%d: code point U+%X is not a Unicode scalar value", path, lineNo, codePoint)
+		// UnicodeData contains records for surrogate code points (category Cs).
+		// They are valid code-point records but not Unicode scalar values, and
+		// none of the M lexical category sets includes Cs. Preserve those rows
+		// while rejecting values outside the Unicode code-point range.
+		if codePoint < 0 || codePoint > 0x10FFFF {
+			return categoryTables{}, fmt.Errorf("%s:%d: code point U+%X is outside the Unicode range", path, lineNo, codePoint)
 		}
 		name, category := fields[1], fields[2]
 		firstSuffix, lastSuffix := ", First>", ", Last>"
