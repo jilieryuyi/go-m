@@ -1030,3 +1030,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Add cancellation and byte-budget boundary cases for build-side initialization and right-match tracking.
 3. Add benchmarks for scalar hash joins versus composite-key fallback, including high-duplicate and low-selectivity workloads.
 4. Design a deterministic build-side memory estimator and policy API. Do not switch build/probe orientation until output ordering and all six JoinKind semantics can be preserved explicitly.
+
+
+## P5-28 — Streaming Join build-memory estimation and acceptance
+
+### Implemented
+- Expose a deterministic estimate for the current right/build-side retained state, split into row-reference, match-tracking, hash-index, key-storage, and bucket-entry components.
+- Reject lazy build tables rather than consuming them implicitly; callers must provide a materialized snapshot to estimate.
+- Report the first composite-key row and stop hash-index estimation at the semantic-fallback boundary.
+- Add build initialization byte-budget boundary tests, cancellation during build-side materialization, and scalar/composite benchmarks for unique and duplicate-heavy distributions.
+
+### Remaining acceptance work
+1. Validate the exact HEAD with gofmt, unit tests, Unicode generation checks, fuzz, vet, and race detector.
+2. Compare estimator components with runtime byte charges and document any deliberate differences (materialized row references are currently estimated but are not charged by the streaming join's shared byte budget).
+3. Add benchmark baselines for larger cardinalities and low-selectivity probes; keep benchmark output as evidence rather than asserting unstable timing thresholds.
+4. Design any future build-side selection policy as an explicit plan choice. Preserve left-major output order and all six JoinKind semantics before enabling orientation changes.
