@@ -380,3 +380,21 @@ Implement a first useful scalar evaluation slice without weakening explicit unsu
 
 ### Current status
 Implementation committed to `main`; CI validation is pending. This is a deliberately partial evaluator, not a claim of full M operator semantics.
+
+
+## P4-08 — Lazy list values and item access
+
+### Scope
+Implement the first collection runtime slice while preserving M's deferred element evaluation.
+
+### Acceptance criteria
+- List literals construct a list without evaluating element expressions.
+- Selecting an element forces only that element and preserves the caller's evaluation context.
+- List length is available without forcing elements.
+- List materialization forces elements in order and returns evaluation failures.
+- Numeric ranges are represented compactly and expose inclusive indexed access.
+- Item selectors support zero-based integral indexes and the optional out-of-range form.
+- Invalid index and range inputs return stable errors; no silent coercion is performed.
+
+### Current status
+Initial implementation committed to main; CI validation is pending. Ranges currently require ascending signed 64-bit integer bounds. List slicing, concatenation, each semantics and the standard library remain future work.
