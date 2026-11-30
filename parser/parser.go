@@ -218,6 +218,7 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			}
 		case token.LeftBracket:
 			if p.peekToken(1).Kind == token.LeftBracket {
+				p.advance()
 				left = p.parseProjection(left)
 				continue
 			}
