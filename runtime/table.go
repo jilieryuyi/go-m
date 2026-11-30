@@ -178,8 +178,12 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// Build a hash index for the common scalar key domain. Complex values
 	// deliberately use the equality-scan fallback: their equality may force
 	// lazy evaluation and must not be approximated by string formatting.
-	if err := context.consumeBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
-	rightMatched := make([]bool, len(rightMaterialized.rows))
+	needsRightTracking := kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti
+	var rightMatched []bool
+	if needsRightTracking {
+		if err := context.consumeBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
+		rightMatched = make([]bool, len(rightMaterialized.rows))
+	}
 	buckets := make(map[string][]int)
 	hashable := true
 	for ri, row := range rightMaterialized.rows {
@@ -219,7 +223,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			if equal {
 				if err := context.consumeRows(1); err != nil { return nil, err }
 				matches = append(matches, rightRow)
-				rightMatched[ri] = true
+				if rightMatched != nil { rightMatched[ri] = true }
 			}
 		}
 		include := len(matches) > 0
@@ -401,8 +405,12 @@ func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKe
 	columns = append(columns, left.Columns()...)
 	columns = append(columns, rightRows.Columns()...)
 	rows := make([]Value, 0)
-	if err := context.consumeBytes(int64(len(rightRows.rows))); err != nil { return nil, err }
-	rightMatched := make([]bool, len(rightRows.rows))
+	needsRightTracking := kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti
+	var rightMatched []bool
+	if needsRightTracking {
+		if err := context.consumeBytes(int64(len(rightRows.rows))); err != nil { return nil, err }
+		rightMatched = make([]bool, len(rightRows.rows))
+	}
 	for li, leftRow := range left.rows {
 		if err := context.HostContext().Err(); err != nil {
 			return nil, err
@@ -440,7 +448,7 @@ func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKe
 				continue
 			}
 			matched = true
-			rightMatched[ri] = true
+			if rightMatched != nil { rightMatched[ri] = true }
 			if kind == JoinKindLeftAnti || kind == JoinKindRightAnti {
 				continue
 			}
