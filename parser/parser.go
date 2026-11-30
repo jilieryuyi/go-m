@@ -119,6 +119,10 @@ func (p *Parser) parsePrefix() ast.Expr {
 		expr := p.parseExpression(0)
 		end := p.expect(token.RightParen, "expected ')' after expression")
 		return &ast.ParenthesizedExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end.End}}, Expression: expr}
+	case token.Type:
+		start := p.advance()
+		typ := p.parsePrimaryType()
+		return &ast.TypeValueExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: typ.GetSpan().End}}, Type: typ}
 	case token.Let:
 		return p.parseLet()
 	case token.If:
@@ -324,15 +328,129 @@ func (p *Parser) parseIdentifier(message string) *ast.Identifier {
 	return &ast.Identifier{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal, Quoted: t.Kind == token.QuotedIdentifier}
 }
 
+// parseType parses a type-expression in an annotation context. A leading
+// 'type' enters the full custom-type grammar; otherwise the grammar accepts
+// a primitive or nullable primitive type.
 func (p *Parser) parseType() ast.TypeExpr {
+	if p.current().Kind == token.Type {
+		p.advance()
+		return p.parsePrimaryType()
+	}
+	return p.parsePrimitiveType()
+}
+
+func (p *Parser) parsePrimaryType() ast.TypeExpr {
 	t := p.current()
-	if t.Kind == token.Identifier || t.Kind == token.IntrinsicKeyword || t.Kind == token.Type {
+	if p.isIdentifierWord(t, "nullable") {
+		start := p.advance()
+		inner := p.parseType()
+		return &ast.NullableType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: inner.GetSpan().End}}, Inner: inner}
+	}
+	switch t.Kind {
+	case token.LeftBrace:
+		start := p.advance()
+		item := p.parseType()
+		end := p.expect(token.RightBrace, "expected '}' after list item type")
+		return &ast.ListType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Item: item}
+	case token.LeftBracket:
+		return p.parseRecordType(false)
+	case token.LeftParen:
+		start := p.advance()
+		expr := p.parseExpression(0)
+		end := p.expect(token.RightParen, "expected ')' after type expression")
+		return &ast.TypeFromExpression{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Expression: expr}
+	}
+	if p.isIdentifierWord(t, "table") {
+		start := p.advance()
+		row := p.parseRecordType(true)
+		return &ast.TableType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: row.GetSpan().End}}, Row: row}
+	}
+	if p.isIdentifierWord(t, "function") {
+		return p.parseFunctionType()
+	}
+	return p.parsePrimitiveType()
+}
+
+func (p *Parser) parsePrimitiveType() ast.TypeExpr {
+	t := p.current()
+	if t.Kind == token.Identifier || t.Kind == token.IntrinsicKeyword {
 		p.advance()
 		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal}
 	}
 	p.report(t, "expected type expression")
 	if t.Kind != token.EOF { p.advance() }
 	return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
+}
+
+func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
+	start := p.expect(token.LeftBracket, "expected '[' before record type fields")
+	var fields []*ast.RecordTypeField
+	open := false
+	for p.current().Kind != token.RightBracket && p.current().Kind != token.EOF {
+		if p.current().Kind == token.Ellipsis {
+			p.advance()
+			open = true
+			break
+		}
+		fieldStart := p.current().Start
+		optional := false
+		if p.isIdentifierWord(p.current(), "optional") {
+			optional = true
+			p.advance()
+		}
+		name := p.parseIdentifier("expected field name in type")
+		var fieldType ast.TypeExpr
+		if p.match(token.Assign) {
+			fieldType = p.parseType()
+		} else if !optional {
+			p.report(p.current(), "expected '=' and field type after required field name")
+		}
+		end := name.GetSpan().End
+		if fieldType != nil { end = fieldType.GetSpan().End }
+		fields = append(fields, &ast.RecordTypeField{
+			Base: ast.Base{Range: ast.Span{Start: fieldStart, End: end}},
+			Name: name, Type: fieldType, Optional: optional,
+		})
+		if !p.match(token.Comma) { break }
+	}
+	end := p.expect(token.RightBracket, "expected ']' after record type")
+	return &ast.RecordType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Fields: fields, Open: open && !tableRow}
+}
+
+func (p *Parser) parseFunctionType() ast.TypeExpr {
+	start := p.advance() // function
+	p.expect(token.LeftParen, "expected '(' after function type")
+	var params []*ast.FunctionTypeParameter
+	seenOptional := false
+	if p.current().Kind != token.RightParen {
+		for {
+			paramStart := p.current().Start
+			optional := false
+			if p.isIdentifierWord(p.current(), "optional") {
+				optional = true
+				seenOptional = true
+				p.advance()
+			} else if seenOptional {
+				p.report(p.current(), "required function-type parameter cannot follow an optional parameter")
+			}
+			name := p.parseIdentifier("expected function-type parameter name")
+			p.expect(token.As, "expected 'as' before function parameter type")
+			paramType := p.parseType()
+			params = append(params, &ast.FunctionTypeParameter{
+				Base: ast.Base{Range: ast.Span{Start: paramStart, End: paramType.GetSpan().End}},
+				Name: name, Type: paramType, Optional: optional,
+			})
+			if !p.match(token.Comma) { break }
+		}
+	}
+	p.expect(token.RightParen, "expected ')' after function-type parameters")
+	p.expect(token.As, "expected 'as' before function return type")
+	result := p.parseType()
+	return &ast.FunctionType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: result.GetSpan().End}}, Parameters: params, Return: result}
+}
+
+func (p *Parser) isIdentifierWord(t token.Token, word string) bool {
+	return (t.Kind == token.Identifier || t.Kind == token.IntrinsicKeyword) && t.Literal == word
 }
 
 func (p *Parser) badExpr(t token.Token) ast.Expr {
