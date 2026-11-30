@@ -1,0 +1,124 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"math/big"
+	"testing"
+)
+
+func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	factoryCalls := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if factoryCalls != 0 { t.Fatal("lazy table opened its source during construction") }
+
+	first, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := first.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first row: ok=%v err=%v", ok, err) }
+	id, _, _ := row.Field("id")
+	if id.String() != "1" { t.Fatalf("first id = %s", id) }
+	if err := first.Close(); err != nil { t.Fatal(err) }
+
+	count, err := table.CountRows(NewEvaluationContext())
+	if err != nil || count != 3 { t.Fatalf("CountRows = %d, %v", count, err) }
+	if factoryCalls != 2 { t.Fatalf("factory calls = %d", factoryCalls) }
+	materialized, err := table.Materialize(NewEvaluationContext(), 3)
+	if err != nil || materialized.RowCount() != 3 { t.Fatalf("Materialize = %v, %v", materialized, err) }
+	if _, err := table.Materialize(NewEvaluationContext(), 2); !errors.Is(err, ErrTableMaterializationLimit) {
+		t.Fatalf("materialization limit error = %v", err)
+	}
+}
+
+func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{Name: "KeepSecond", Implementation: func(args []Value) (Value, error) {
+		calls++
+		id, _, _ := args[0].Field("id")
+		return LogicalValue(id.String() == "2"), nil
+	}})
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	iterator, err := filtered.Iterate()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("filtered first row: ok=%v err=%v", ok, err) }
+	id, _, _ := row.Field("id")
+	if id.String() != "2" { t.Fatalf("filtered id = %s", id) }
+	if calls != 2 { t.Fatalf("predicate calls = %d; expected short-circuit after matching row", calls) }
+	_ = iterator.Close()
+
+	bad := FunctionValue(&NativeFunction{Name: "BadPredicate", Implementation: func([]Value) (Value, error) {
+		return TextValue("not logical"), nil
+	}})
+	broken, err := source.SelectRowsLazy(bad)
+	if err != nil { t.Fatal(err) }
+	if _, err := broken.CountRows(NewEvaluationContext()); !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("predicate type error = %v", err)
+	}
+}
+
+func TestLazyTableAddAndTransformColumns(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "label", Value: TextValue("a")})
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "label"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	double := FunctionValue(&NativeFunction{Name: "Double", Implementation: func(args []Value) (Value, error) {
+		calls++
+		number, _ := args[0].Number()
+		return NumberValue(new(big.Rat).Mul(number, big.NewRat(2, 1))), nil
+	}})
+	added, err := source.AddColumnLazy("double", FunctionValue(&NativeFunction{Name: "RowValue", Implementation: func(args []Value) (Value, error) {
+		id, _, _ := args[0].Field("id")
+		return id, nil
+	}}))
+	if err != nil { t.Fatal(err) }
+	transformed, err := added.TransformColumnsLazy([]TableColumnTransform{{Column: "double", Function: double, TypeName: "number"}}, NullValue())
+	if err != nil { t.Fatal(err) }
+	if calls != 0 { t.Fatal("transform ran before row consumption") }
+	records, err := transformed.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	items, _ := records.List()
+	value, _, _ := items[0].Field("double")
+	if value.String() != "8" || calls != 1 { t.Fatalf("transformed value=%s calls=%d", value, calls) }
+	if transformed.Columns()[2].TypeName != "number" { t.Fatal("column type metadata was not retained") }
+}
+
+func TestLazyTableHonorsCancellationAndHostCodecMaterializes(t *testing.T) {
+	rows := []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := table.CountRows(NewEvaluationContextWithContext(ctx)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled count error = %v", err)
+	}
+	encoded, err := NewValueCodec().Encode(TableValue(table), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	decoded, err := NewValueCodec().Decode(encoded)
+	if err != nil { t.Fatal(err) }
+	materialized, ok := decoded.Table()
+	if !ok || materialized.RowCount() != 1 { t.Fatalf("decoded table = %v", decoded) }
+}
