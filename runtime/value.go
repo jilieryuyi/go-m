@@ -36,6 +36,7 @@ type Value struct {
 	text     string
 	list     []Value
 	lazyList []*Thunk
+	lazyFields []LazyRecordField
 	listRange *numericListRange
 	record   []RecordField
 	function Callable
@@ -51,6 +52,11 @@ type RecordField struct {
 
 // Error is an M error value. Reason is retained as a value rather than being
 // flattened to text, allowing later error-record and try/catch support.
+type LazyRecordField struct {
+	Name string
+	Thunk *Thunk
+}
+
 type Error struct {
 	Message string
 	Reason  Value
@@ -208,15 +214,46 @@ func numericRangeValue(start *big.Int, length int64) Value {
 	return Value{kind: KindList, listRange: &numericListRange{start: new(big.Int).Set(start), length: length}}
 }
 
+func lazyRecordValue(fields []LazyRecordField) Value {
+	return Value{kind: KindRecord, lazyFields: append([]LazyRecordField(nil), fields...)}
+}
+
+// FieldsWithContext forces record fields in declaration order.
+func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, error) {
+	if v.kind != KindRecord { return nil, ErrTypeMismatch }
+	if context == nil { context = NewEvaluationContext() }
+	if v.lazyFields == nil { return append([]RecordField(nil), v.record...), nil }
+	fields := make([]RecordField, len(v.lazyFields))
+	for i, field := range v.lazyFields {
+		value, err := field.Thunk.Force(context)
+		if err != nil { return nil, err }
+		fields[i] = RecordField{Name: field.Name, Value: value}
+	}
+	return fields, nil
+}
+
+// FieldWithContext evaluates only the requested field of a lazy record.
+func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
+	if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
+	if v.lazyFields != nil {
+		for _, field := range v.lazyFields {
+			if field.Name == name { value, err := field.Thunk.Force(context); return value, true, err }
+		}
+		return Value{}, false, nil
+	}
+	value, ok := v.Field(name)
+	return value, ok, nil
+}
+
 func (v Value) Fields() ([]RecordField, bool) {
-	if v.kind != KindRecord {
+	if v.kind != KindRecord || v.lazyFields != nil {
 		return nil, false
 	}
 	return append([]RecordField(nil), v.record...), true
 }
 
 func (v Value) Field(name string) (Value, bool) {
-	if v.kind != KindRecord {
+	if v.kind != KindRecord || v.lazyFields != nil {
 		return Value{}, false
 	}
 	for _, field := range v.record {
@@ -270,6 +307,7 @@ func (v Value) String() string {
 		for index, item := range v.list { items[index] = item.String() }
 		return "{" + strings.Join(items, ", ") + "}"
 	case KindRecord:
+		if v.lazyFields != nil { return fmt.Sprintf("<lazy-record:%d>", len(v.lazyFields)) }
 		fields := make([]string, len(v.record))
 		for index, field := range v.record {
 			fields[index] = field.Name + " = " + field.Value.String()
