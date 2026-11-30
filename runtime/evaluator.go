@@ -215,7 +215,7 @@ func (e *Evaluator) evaluateBinary(expression *ast.BinaryExpr, environment *Envi
 			return Value{}, fmt.Errorf("%w: '&' requires text operands", ErrTypeMismatch)
 		}
 		return TextValue(l + r), nil
-	case token.Equal, token.NotEqual:
+	case token.Assign, token.NotEqual:
 		equal := valuesEqual(left, right)
 		if expression.Operator == token.NotEqual {
 			equal = !equal
