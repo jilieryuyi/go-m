@@ -166,10 +166,34 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 // Decode validates the envelope and constructs eager, immutable-by-convention
 // runtime values. It never creates executable closures from wire data.
 func (c ValueCodec) Decode(envelope HostValue) (Value, error) {
-	if envelope.Version != HostValueVersion || envelope.Value == nil {
-		return Value{}, fmt.Errorf("%w: unsupported version or missing value", ErrInvalidHostValue)
+	values, err := c.DecodeMany([]HostValue{envelope})
+	if err != nil {
+		return Value{}, err
 	}
-	return c.decodeNode(envelope.Value, 0, new(int))
+	return values[0], nil
+}
+
+// DecodeMany decodes a batch under one shared node budget. This prevents a
+// protocol caller from multiplying the configured limit by splitting a large
+// payload into many individually-small arguments.
+func (c ValueCodec) DecodeMany(envelopes []HostValue) ([]Value, error) {
+	_, maxNodes := c.limits()
+	count := new(int)
+	values := make([]Value, len(envelopes))
+	for index, envelope := range envelopes {
+		if envelope.Version != HostValueVersion || envelope.Value == nil {
+			return nil, fmt.Errorf("%w: argument %d has an unsupported version or missing value", ErrInvalidHostValue, index)
+		}
+		value, err := c.decodeNode(envelope.Value, 0, count)
+		if err != nil {
+			return nil, fmt.Errorf("decode value %d: %w", index, err)
+		}
+		if *count > maxNodes {
+			return nil, ErrHostValueLimit
+		}
+		values[index] = value
+	}
+	return values, nil
 }
 
 func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Value, error) {
