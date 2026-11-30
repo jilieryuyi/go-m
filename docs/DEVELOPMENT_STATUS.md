@@ -220,3 +220,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - This is a documented spec-source discrepancy, not a claim that the two Microsoft pages agree. Coalesce is also absent from the consolidated grammar's expression productions despite appearing in the operator precedence summary; current right-associative handling remains provisional.
 - Commits: `90d3b04` (associativity tests), `52843c6` (parser correction), `2cfb2f2` (conformance ledger), `3820f70` (development plan).
 - CI validation for this batch is pending.
+
+
+### Try/catch parser milestone (2026-11-30)
+
+- Token and lexer now recognize the reserved keyword `catch`.
+- `ast.TryExpr` retains a catch handler as `*FunctionExpr`, keeping its optional parameter list and function body intact.
+- Parser handles parameterized catch functions and zero-parameter catch functions, alongside the existing `otherwise` handler.
+- Added lexer keyword and parser AST-shape regression tests.
+- This is syntax support only. Runtime error capture, lazy error semantics, `HasErrors`/value/error records, and handler invocation are not implemented by this change.
+- Commits: `c163188` (token), `a64393e` (lexer), `a1c10be` (AST), `5ee901b` and `893c6a1` (parser), `7800f6a` (lexer tests), `655d589` (parser tests), `ae324dd` (conformance matrix), `86680da` (plan).
+- CI validation pending.
