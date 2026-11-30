@@ -600,3 +600,27 @@ Bound request metadata and reject malformed protocol responses before they are a
 - Document the HostType schema and compatibility policy for protocol version changes.
 
 Status: implementation committed; local/CI validation pending.
+
+
+## P4-19 — Bounded stdio transport and registry lifecycle tests
+
+### Scope
+Provide a first process-friendly transport without coupling the M runtime to Python, Node.js, an RPC framework, or an Office implementation.
+
+### Acceptance criteria
+- Add a standard-library-only NDJSON server over the transport-neutral HostDispatcher.
+- Process one request per line and emit one response per non-empty frame; preserve request correlation IDs for valid protocol requests.
+- Bound request and response frame sizes; drain and reject oversized input frames without desynchronizing subsequent requests.
+- Reject malformed JSON, unknown fields, and trailing JSON values; return structured transport errors for malformed and oversized frames.
+- Propagate context cancellation, stop on fatal reader/writer errors, and leave stream/registry ownership with the caller.
+- Add lifecycle/concurrency tests for register, resolve, release and close; define release behavior for already-resolved in-flight calls.
+
+### Implemented
+- Added `runtime/host_stdio.go` and focused tests for multiple frames, blank lines, EOF, malformed/oversized frame recovery, cancellation and writer errors.
+- Added concurrent registry lifecycle and resolve/release race tests.
+
+### Remaining
+- Run gofmt, all package tests, race tests and vet on the exact main HEAD.
+- Add end-to-end subprocess fixtures and document the host-side framing contract.
+- Consider a client-side request multiplexer separately if concurrent bidirectional host calls are required; this server intentionally dispatches input frames sequentially.
+
