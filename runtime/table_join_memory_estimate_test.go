@@ -70,6 +70,39 @@ func TestStreamJoinBuildSideByteBudgetBoundaries(t *testing.T) {
 	}
 }
 
+type cancelAfterFirstJoinRowIterator struct {
+	cancel context.CancelFunc
+	row Value
+	sent bool
+}
+func (it *cancelAfterFirstJoinRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.sent { return Value{}, false, nil }
+	it.sent = true
+	row := it.row
+	it.cancel()
+	return row, true, nil
+}
+func (it *cancelAfterFirstJoinRowIterator) Close() error { return nil }
+
+func TestStreamJoinHonorsCancellationDuringBuildMaterialization(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name:"id"}},
+		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
+	host, cancel := context.WithCancel(context.Background())
+	right, err := NewLazyTable([]TableColumn{{Name:"key"}}, func()(TableRowIterator,error) {
+		return &cancelAfterFirstJoinRowIterator{
+			cancel: cancel,
+			row: joinTestNumberRow(t, RecordField{Name:"key", Value:NumberFromInt64(1)}),
+		}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	_, err = joined.Materialize(NewEvaluationContextWithContext(host), 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v; want context.Canceled", err)
+	}
+}
+
 func TestStreamJoinHonorsCancellationBeforeBuildInitialization(t *testing.T) {
 	left := joinTestTable(t, []TableColumn{{Name:"id"}},
 		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
