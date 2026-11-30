@@ -190,6 +190,15 @@ type FieldAccessExpr struct {
 	Optional bool
 }
 
+type ProjectionExpr struct {
+	Base
+	Target   Expr
+	Fields   []*Identifier
+	Optional bool
+}
+
+func (*ProjectionExpr) expr() {}
+
 func (*FieldAccessExpr) expr() {}
 
 type ItemAccessExpr struct {
