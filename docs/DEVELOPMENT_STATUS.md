@@ -809,3 +809,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Routed eager `Table.Join` through the streaming plan, preserving its materialized API while sharing the streaming execution path.
 - Added tests for demand-driven left pulls, right outer unmatched rows, and repeated traversals.
 - This is a build-side-buffered hash join, not a fully bounded-memory symmetric streaming join. The right side and its index still need to fit the evaluation budgets.
+
+
+## P5-18 — Unified eager transforms with lazy iterators (2026-11-30)
+
+- Refactored eager `Table.SelectRows` and `Table.AddColumn` to build on their lazy iterator counterparts and materialize only at the eager API boundary.
+- This fixes the prior behavior where calling the eager row transforms directly on a lazy source would inspect the source's empty materialized row slice and silently return an empty result.
+- Predicate/generator evaluation now shares iterator cancellation, schema validation, and evaluation row-budget behavior.
+- Added regression coverage proving eager APIs consume lazy sources and still return materialized tables.
