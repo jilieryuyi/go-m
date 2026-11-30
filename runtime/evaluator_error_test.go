@@ -1,0 +1,99 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestEvaluatorTrySuccessRecord(t *testing.T) {
+	got, err := evaluateSource(t, "try 42")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, ok := got.Field("HasError")
+	if !ok {
+		t.Fatal("try result has no HasError field")
+	}
+	if value, _ := hasError.Logical(); value {
+		t.Fatal("successful try reports HasError = true")
+	}
+	value, ok := got.Field("Value")
+	if !ok || value.String() != "42" {
+		t.Fatalf("try Value = %v, %v; want 42", value, ok)
+	}
+}
+
+func TestEvaluatorTryPreservesExplicitMErrorRecord(t *testing.T) {
+	got, err := evaluateSource(t, `try error [Reason = "bad input", Message = "cannot continue", Detail = 7]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, _ := got.Field("HasError")
+	if value, _ := hasError.Logical(); !value {
+		t.Fatal("explicit error was not reported")
+	}
+	errorValue, ok := got.Field("Error")
+	if !ok {
+		t.Fatal("try result has no Error field")
+	}
+	reason, ok := errorValue.Field("Reason")
+	if !ok || reason.String() != `"bad input"` {
+		t.Fatalf("error Reason = %v, %v", reason, ok)
+	}
+	detail, ok := errorValue.Field("Detail")
+	if !ok || detail.String() != "7" {
+		t.Fatalf("error Detail = %v, %v", detail, ok)
+	}
+}
+
+func TestEvaluatorTryCatchesRuntimeFailure(t *testing.T) {
+	got, err := evaluateSource(t, "try (1 / 0)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, _ := got.Field("HasError")
+	if value, _ := hasError.Logical(); !value {
+		t.Fatal("division by zero was not caught")
+	}
+	errorValue, _ := got.Field("Error")
+	reason, ok := errorValue.Field("Reason")
+	if !ok || reason.Kind() != KindText {
+		t.Fatalf("runtime error Reason = %v, %v", reason, ok)
+	}
+}
+
+func TestEvaluatorTryOtherwiseReturnsFallbackValue(t *testing.T) {
+	got, err := evaluateSource(t, "try (1 / 0) otherwise 99")
+	if err != nil || got.String() != "99" {
+		t.Fatalf("otherwise result = %v, %v; want 99", got, err)
+	}
+}
+
+func TestEvaluatorTryCatchInvokesFunctionWithErrorRecord(t *testing.T) {
+	got, err := evaluateSource(t, `try error [Reason = "bad"] catch (e) => e[Reason]`)
+	if err != nil || got.String() != `"bad"` {
+		t.Fatalf("catch result = %v, %v", got, err)
+	}
+}
+
+func TestEvaluatorTryCatchesLazyBindingFailure(t *testing.T) {
+	got, err := evaluateSource(t, `let bad = error [Reason = "lazy"] in try bad`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, _ := got.Field("HasError")
+	if value, _ := hasError.Logical(); !value {
+		t.Fatal("lazy binding error was not caught")
+	}
+}
+
+func TestEvaluatorExplicitErrorPropagatesOutsideTry(t *testing.T) {
+	_, err := evaluateSource(t, `error [Reason = "uncaught"]`)
+	var mError *MError
+	if !errors.As(err, &mError) {
+		t.Fatalf("error expression returned %T %v; want *MError", err, err)
+	}
+	if mError.Record.Kind() != KindRecord {
+		t.Fatalf("M error record kind = %v", mError.Record.Kind())
+	}
+}
