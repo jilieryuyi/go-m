@@ -19,7 +19,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 |---|---|
 | Number | Abs, Sign, Min, Max, FromText |
 | Logical | Not, From, ToText |
-| Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine |
+| Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine, Start, End, Insert, Remove, Replace, PadStart, PadEnd, ToList, Reverse |
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split |
 | Record | Field, HasFields, FieldNames |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
@@ -30,7 +30,9 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 ## Semantics and boundaries
 
 - Numeric values remain exact `big.Rat` values. `Number.FromText` parses exact integer, decimal and fraction forms accepted by Go's rational parser; culture-specific number formats are not implemented.
-- `Text.Length` counts Unicode code points (not grapheme clusters). Locale-sensitive casing and culture-aware comparisons are not implemented.
+- `Text.Length` counts Unicode code points (not grapheme clusters). Start/End/Insert/Remove/Replace offsets and counts also use Unicode code points, not UTF-8 bytes. Locale-sensitive casing and culture-aware comparisons are not implemented.
+- `Text.Start` and `Text.End` return at most the requested non-negative number of code points. `Text.Insert` uses a zero-based insertion offset. `Text.Remove` removes from a zero-based offset and accepts an optional count; `Text.Replace` replaces a range. Range starts beyond the text length are errors; removal/replacement counts extending past the end are clamped.
+- `Text.PadStart` and `Text.PadEnd` extend to a target code-point length using a repeating non-empty padding string (defaulting to a space). `Text.ToList` returns one text value per Unicode code point; `Text.Reverse` reverses code points, not grapheme clusters.
 - `Text.Combine` accepts a list of text values and an optional text separator.
 - `List.Transform`, `List.Select` and `List.Accumulate` invoke runtime callables through the active evaluation context. The current list functions materialize finite lists and return eager results.
 - `List.Contains` and `List.PositionOf` use the runtime's structural equality semantics; `List.PositionOf` returns the zero-based first match or `-1`.
