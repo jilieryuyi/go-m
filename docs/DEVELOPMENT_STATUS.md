@@ -622,3 +622,16 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 
 - Follow-up documentation: added `docs/HOST_PROTOCOL.md` with the Go setup example, NDJSON framing contract, opaque-handle lifecycle, security boundary and the limitation that context cannot interrupt a generic blocking `io.Reader`. Added regression tests for unknown JSON fields, multiple JSON values per line, and a final frame without a newline.
+
+
+## Expanded runtime slice — Host client, initial standard library and CI (2026-11-30)
+
+- Added `runtime/host_client.go`: a full-duplex NDJSON Go client with serialized writes, monotonically unique request IDs, pending-call correlation, concurrent callers, bounded frames, strict response decoding, remote error mapping, release support, and connection shutdown that wakes in-flight callers.
+- Added `NewHostProtocolClientWithLimit` for a fixed per-connection frame bound. Cancellation abandons the local wait; it cannot retract a request already written to the peer.
+- Added `runtime/host_client_test.go`: concurrent round trips (48 simultaneous callers), remote handle release/error mapping, and request deadline behavior using only `net.Pipe`.
+- Added `runtime/stdlib.go`: versioned initial module records for Number, Logical, Text, List and Record. Initial functions include exact-rational numeric operations/conversion, logical operations, Unicode-code-point text length and common text operations, list higher-order operations (Transform/Select/Accumulate), and record field helpers.
+- Added `runtime/stdlib_test.go`: parser-to-runtime tests for all five modules, higher-order closures, exact decimal conversion and type rejection.
+- Added `docs/STANDARD_LIBRARY.md` and expanded `docs/HOST_PROTOCOL.md` with client setup, concurrency and cancellation semantics.
+- Added `.github/workflows/ci.yml` to run tests on Go 1.22/1.23, `go vet`, and race tests on pushes and pull requests.
+- Updated README and development plan/status. This remains an initial standard-library slice; higher-order list operations currently materialize inputs and return eager lists, and the complete M library is not claimed.
+- Validation: workflow has been added, but its run result for the latest commit has not yet been confirmed. Do not treat the tests as passing until GitHub Actions reports success.
