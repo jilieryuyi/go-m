@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -274,7 +273,6 @@ func decodeHostType(source *HostType, depth, maxDepth int) (semantic.Type, error
 		return semantic.Type{}, ErrInvalidHostValue
 	}
 	result := semantic.Type{Kind: semantic.TypeKind(source.Kind), Name: source.Name, Open: source.Open}
-	var err error
 	if source.Item != nil { item, e := decodeHostType(source.Item, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Item = &item }
 	if source.Return != nil { item, e := decodeHostType(source.Return, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Return = &item }
 	if source.Row != nil { item, e := decodeHostType(source.Row, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Row = &item }
