@@ -19,7 +19,7 @@ This matrix tracks syntax implementation separately from runtime semantics. A pa
 | Projection | `x[[A],[B]]`, optional and implicit-target forms | Explicit/implicit projection test | Initial implementation |
 | Section access | Section!Member | Section access test | Initial implementation |
 | Not-implemented expression | Ellipsis expression | Ellipsis test | Implemented initial |
-| Section documents | Not implemented | None | Open |
+| Section documents | Multiple `section` declarations, optional literal attributes, `shared` members and semicolon-terminated expressions | Section/member/attribute and recovery tests | Initial implementation |
 
 ## Type syntax
 
@@ -41,9 +41,10 @@ The implementation follows the type productions documented in the [Microsoft M t
 ## Known parser limitations
 
 - Generalized identifiers are currently assembled for record fields, record type fields and field selectors. The complete lexical grammar audit for every generalized-identifier-part form remains open.
-- Section documents (section, shared, member declarations) are not parsed.
+- Section attributes and member attributes support literal records, lists and nested literal values. Attribute expression validation is initial; exact diagnostic/recovery behavior still needs broader fixtures.
 - Error recovery currently reports local errors but does not synchronize at grammar-defined recovery points.
-- The full expression grammar and operator precedence/associativity still require production-by-production audit and positive/negative fixtures.
+- Operator precedence tiers and representative associativity are aligned with the consolidated grammar; the full expression grammar still requires production-by-production positive/negative fixtures.
+- Type assertion and conformance operands (`as`/`is`) still need stricter primitive-or-nullable-primitive validation.
 - This parser is syntax infrastructure only. It does not evaluate expressions or assert runtime semantics.
 
 
@@ -73,3 +74,17 @@ The implementation follows the type productions documented in the [Microsoft M t
 - Required/optional explicit projection: `x[[A],[B]]`, `x[[A],[B]]?`.
 - Implicit-target projection: `[[A],[B]]`, `[[A],[B]]?`.
 - Projection AST preserves the ordered field list, explicit target (when present), optional marker and source span.
+
+
+## Section document forms implemented
+
+- A document may contain multiple section declarations: `section Section1; ... section Section2; ...`.
+- Each section has an identifier name and a semicolon-terminated header.
+- Section members have an identifier name, optional `shared` modifier, an expression value and a terminating semicolon.
+- Optional literal attributes are retained on sections and members as record AST nodes.
+- Attribute values are restricted to literal values and recursively nested list/record literals.
+- Missing member terminators report a diagnostic while preserving synchronization at the next section declaration.
+
+## Operator precedence audit — initial pass
+
+The Pratt parser now uses the M precedence tiers: unary, metadata, multiplicative, additive (including `&`), relational, equality, `as`, `is`, logical `and`, logical `or`, and coalesce. Representative tests cover cross-tier binding and grammar-directed associativity. This is not yet a complete grammar acceptance claim.
