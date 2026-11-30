@@ -14,7 +14,7 @@ func TestHostValueCodecRoundTripsTableSchemaAndRows(t *testing.T) {
 		},
 	)
 	if err != nil { t.Fatal(err) }
-	encoded, err := NewValueCodec().Encode(TableValue(table))
+	encoded, err := NewValueCodec().Encode(TableValue(table), nil)
 	if err != nil { t.Fatal(err) }
 	wire, err := json.Marshal(encoded)
 	if err != nil { t.Fatal(err) }
