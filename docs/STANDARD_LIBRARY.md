@@ -20,7 +20,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Number | Abs, Sign, Min, Max, FromText, Round, RoundDown, RoundUp, Floor, Ceiling, Mod, IntegerDivide, IsEven, IsOdd, Factorial, Combinations, Permutations |
 | Logical | Not, From, ToText |
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine, Start, End, Range, Insert, Remove, Replace, PadStart, PadEnd, ToList, Reverse |
-| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split |
+| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split, Repeat, Zip |
 | Record | Field, HasFields, FieldNames, AddField, RemoveFields, SelectFields, RenameFields, Combine |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
@@ -103,3 +103,10 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `Record.FieldValues(record)` and `Record.ToList(record)` return field values in declaration order.
 - `Record.FromList(list, fields)` constructs a record from a value list and either a list of unique text field names or a closed/open record type. The value and field counts must match.
 - Record-type field names are taken in type declaration order. Duplicate names are rejected by the shared record constructor.
+
+
+### List repetition and positional zipping
+
+- `List.Repeat(item, count)` returns a list containing the same M value `count` times. A zero count returns an empty list; null is a valid repeated item. The count must be a non-negative integer.
+- `List.Zip(lists)` accepts a list of lists and combines values at matching zero-based positions into rows. The result length is the length of the shortest input list; an empty input collection or any empty member list produces an empty result.
+- Both functions preserve input order and use the runtime's existing value/list semantics. To bound accidental allocations, `List.Repeat` currently rejects counts above 10,000,000; this is an implementation resource limit, not an M language limit. `List.Zip` currently materializes its finite inputs and result.
