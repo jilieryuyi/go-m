@@ -225,7 +225,7 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 		"#!\"verbatim\"", string([]byte{0xff, 0x00}), string([]byte{0x20, 0xff, 'x'}),
 		string([]byte{'/', '/', ' ', 0xff, '\n', 'x'}),
 		string([]byte{'/', '*', ' ', 0xff, ' ', '*', '/', 'x'}),
-		"\"#(110000)\"", "\"#(cr,lf)\"", "\"#(#)\"", "\"#(cr)#(lf)\"", "\"#(FDD0)\"", "// comment\u0085next", "1..10", ".5e-2", "0x", "#datetimezone",
+		"\"#(110000)\"", "\"#(cr,lf)\"", "\"#(#)\"", "\"#(cr)#(lf)\"", "\"#(FDD0)\"", "// comment\u0085next", "1..10", ".5e-2", "1.", "1.e3", "1e+", ".5e+", "0x", "0xG", "#datetimezone",
 	} {
 		f.Add(seed)
 	}
