@@ -106,8 +106,23 @@ func TestReadUnicodeDataRejectsEmptyFirstLastRange(t *testing.T) {
 	}
 }
 
-func TestReadUnicodeDataRejectsNonScalarCodePoints(t *testing.T) {
-	for _, codePoint := range []string{"D800", "110000"} {
+func TestReadUnicodeDataAllowsSurrogateCategoryRecords(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+	data := "D800;<Non Private Use High Surrogate>;Cs;0;L;;;;;N;;;;;\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tables, err := readUnicodeData(path)
+	if err != nil {
+		t.Fatalf("surrogate category records are present in UnicodeData: %v", err)
+	}
+	if len(tables.start) != 0 || len(tables.cont) != 0 || len(tables.graphic) != 0 || len(tables.spaceSep) != 0 {
+		t.Fatalf("Cs must not enter M lexical character classes: %#v", tables)
+	}
+}
+
+func TestReadUnicodeDataRejectsOutOfRangeCodePoints(t *testing.T) {
+	for _, codePoint := range []string{"110000", "FFFFFF"} {
 		t.Run(codePoint, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "UnicodeData.txt")
 			data := codePoint + ";INVALID CODE POINT;Lo;0;L;;;;;N;;;;;\n"
@@ -115,7 +130,7 @@ func TestReadUnicodeDataRejectsNonScalarCodePoints(t *testing.T) {
 				t.Fatal(err)
 			}
 			if _, err := readUnicodeData(path); err == nil {
-				t.Fatalf("expected U+%s to be rejected", codePoint)
+				t.Fatalf("expected out-of-range U+%s to be rejected", codePoint)
 			}
 		})
 	}
