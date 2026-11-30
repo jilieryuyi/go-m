@@ -375,8 +375,8 @@ func InstallStandardLibrary(environment *Environment) error {
 	for _, name := range StandardLibraryModuleNames() {
 		module := modules[name]
 		if err := environment.Define(name, module); err != nil { return err }
-		fields, fieldErr := module.Fields()
-		if fieldErr != nil { return fieldErr }
+		fields, ok := module.Fields()
+		if !ok { return fmt.Errorf("standard library module %q is not a record", name) }
 		// The current lexer accepts dotted library names as one identifier in
 		// invocation position. Install qualified aliases as well as module
 		// records so both parsed forms resolve consistently.
