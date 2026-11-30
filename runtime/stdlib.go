@@ -336,7 +336,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 			stdlibFunction("Table.Distinct", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
-				result, err := table.Distinct(ctx)
+				result, err := table.DistinctLazy()
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
