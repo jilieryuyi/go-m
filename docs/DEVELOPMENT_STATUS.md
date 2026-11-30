@@ -231,3 +231,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - This is syntax support only. Runtime error capture, lazy error semantics, `HasErrors`/value/error records, and handler invocation are not implemented by this change.
 - Commits: `c163188` (token), `a64393e` (lexer), `a1c10be` (AST), `5ee901b` and `893c6a1` (parser), `7800f6a` (lexer tests), `655d589` (parser tests), `ae324dd` (conformance matrix), `86680da` (plan).
 - CI validation pending.
+
+
+### Semantic analysis foundation (2026-11-30)
+
+- Added package `semantic` with public entry point `Analyze(*ast.Program) []Diagnostic`.
+- Implemented duplicate section-name detection and duplicate member-name detection scoped to each section.
+- Identifier names are compared case-sensitively. Diagnostics carry the later declaration's source span.
+- Added tests for valid unique declarations, duplicate sections, duplicate members, case sensitivity and nil input.
+- This is a first static-analysis pass, not a complete M name-resolution implementation. Unresolved section/member references, lexical scopes, let/function bindings, type checks and dependency-cycle analysis remain future work.
+- Commits: `8988319` (semantic analyzer), `ffc66c1` (semantic tests).
+- CI validation pending.
