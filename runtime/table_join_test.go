@@ -31,7 +31,8 @@ func TestTableNestedJoinKindsAndExpansion(t *testing.T) {
 	firstLabel, _ := expanded.rows[0].Field("label")
 	if firstLabel.Kind() != KindNull { t.Fatalf("unmatched left label = %v", firstLabel) }
 	secondLabel, _ := expanded.rows[1].Field("label")
-	if secondLabel.String() != "two" { t.Fatalf("matched label = %s", secondLabel) }
+	secondLabelText, _ := secondLabel.Text()
+	if secondLabelText != "two" { t.Fatalf("matched label = %s", secondLabel) }
 
 	inner, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindInner)
 	if err != nil || inner.RowCount() != 2 { t.Fatalf("inner join rows=%v err=%v", inner, err) }
@@ -83,7 +84,8 @@ func TestNestedJoinMStandardLibraryIntegration(t *testing.T) {
 	table, ok := result.Table()
 	if !ok || table.RowCount() != 2 { t.Fatalf("expanded M result = %v", result) }
 	label, _ := table.rows[1].Field("label")
-	if label.String() != "two" { t.Fatalf("M expanded label = %s", label) }
+	labelText, _ := label.Text()
+	if labelText != "two" { t.Fatalf("M expanded label = %s", label) }
 }
 
 func TestTableHashKeyCanonicalAndFallback(t *testing.T) {
