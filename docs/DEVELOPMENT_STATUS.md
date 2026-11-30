@@ -36,7 +36,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## P5-32 — Unicode-aware Text standard-library expansion
 
-- Implemented Text.Start, End, Insert, Remove, Replace, PadStart, PadEnd, ToList and Reverse.
+- Implemented Text.Start, End, Range, Insert, Remove, Replace, PadStart, PadEnd, ToList and Reverse. Text.Remove and Text.Replace follow their M-style character-set and substring-replacement signatures.
 - Offsets/counts are non-negative integer code-point positions, not UTF-8 byte offsets; insertion and removal/replacement boundaries are validated.
 - Added parser-to-runtime tests for supplementary-plane characters, multibyte text, padding, optional removal count, and invalid ranges.
 - Acceptance remains pending exact-HEAD CI and broader Power Query compatibility fixtures; these operations work on code points, not grapheme clusters.
