@@ -587,3 +587,12 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Keep transport, peer authentication, process management, retries, streaming and lease expiry outside this dispatcher milestone.
 - Tests cover exact-rational invocation, capability denial, pre-cancelled requests, release and malformed values.
 - Validation caveat: repository file API commits do not execute Go tests. Run gofmt, go test ./..., go vet ./... and go test -race ./... against the resulting main commit before treating this milestone as CI-verified.
+
+
+## Latest continuation — P4-17 Protocol hardening (2026-11-30)
+
+- Added explicit request metadata limits: at most 1024 arguments and 256 capability declarations per protocol request. These limits are checked by envelope validation before argument decoding or function invocation.
+- Strengthened response validation: successful responses must contain a valid versioned HostValue; error responses must include both a stable code and a non-empty message.
+- Added regression tests for argument/capability limit rejection and malformed response outcomes.
+- Changes are committed to main. The GitHub file-editing interface does not execute Go commands; formatting, unit tests, race tests and vet must be run against the resulting HEAD before this hardening is considered verified.
+- Remaining: aggregate decoded-value budgets across all arguments, codec strictness for nested semantic types, protocol compatibility fixtures, and race-focused registry/dispatcher tests.
