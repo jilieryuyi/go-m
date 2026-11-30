@@ -52,6 +52,7 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 - Status: In progress.
 - Remaining work: grammar-derived exhaustive fixtures, broader lexical edge-case review (including Unicode-version boundaries), and a final review of every lexical production against the specification. A bounded 10-second fuzz campaign now runs in CI; longer campaigns remain part of release validation.
 - Generalized identifiers are a parser-context feature and will be handled with the parser rather than folded into ordinary identifier tokenization.
+- Added `lexer/identifier_conformance_test.go` to make dotted-identifier segmentation, reserved-word segment boundaries, and the accepted/excluded Unicode identifier category families explicit regression fixtures (commit `e3b2e475`). The fixtures are committed; CI validation is pending. These tests do not close the Unicode 3.0 version-pinning gap.
 
 ## Validation
 
@@ -63,7 +64,7 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 
 ## Next
 
-1. Confirm CI for the corrected Unicode identifier category boundary fixtures and documentation update.
+1. Confirm CI for commit `e3b2e475` and the identifier conformance fixtures.
 2. Pin or otherwise make explicit the Unicode 3.0 category data so lexer behavior does not vary with the Go toolchain; verify representative assigned and unassigned code points.
 3. Expand fuzz seeds around escape sequences, comment delimiters, Unicode and malformed UTF-8; run a longer campaign before P1 acceptance.
 4. Accept P1 only after the documented criteria are met; then begin P2 AST and parser design.
