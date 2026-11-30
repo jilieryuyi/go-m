@@ -54,47 +54,36 @@ func hasPrefix(value, prefix string) bool {
 }
 
 // Analyze performs static semantic checks that do not require evaluation.
-func analyzeProgram(program *ast.Program) []Diagnostic {
-	if program == nil {
+func analyzeModel(model *SemanticModel) []Diagnostic {
+	if model == nil || model.Program == nil {
 		return nil
 	}
-
+	program := model.Program
 	var diagnostics []Diagnostic
-	sections := make(map[string]*ast.Section, len(program.Sections))
-	shared := make(map[string]int)
+	sectionNames := make(map[string]struct{}, len(program.Sections))
 	for _, section := range program.Sections {
-		if section == nil || section.Name == nil {
-			continue
-		}
+		if section == nil || section.Name == nil { continue }
 		name := section.Name.Name
-		if _, exists := sections[name]; exists {
+		if _, exists := sectionNames[name]; exists {
 			diagnostics = append(diagnostics, Diagnostic{
 				Message: "duplicate section name: " + name,
-				Span:    section.Name.GetSpan(),
+				Span: section.Name.GetSpan(),
 			})
-		} else {
-			sections[name] = section
-		}
-
-		members := make(map[string]struct{}, len(section.Members))
+		} else { sectionNames[name] = struct{}{} }
+		memberNames := make(map[string]struct{}, len(section.Members))
 		for _, member := range section.Members {
-			if member == nil || member.Name == nil {
-				continue
-			}
-			memberName := member.Name.Name
-			if _, exists := members[memberName]; exists {
+			if member == nil || member.Name == nil { continue }
+			if _, exists := memberNames[member.Name.Name]; exists {
 				diagnostics = append(diagnostics, Diagnostic{
-					Message: "duplicate section member name: " + memberName,
-					Span:    member.Name.GetSpan(),
+					Message: "duplicate section member name: " + member.Name.Name,
+					Span: member.Name.GetSpan(),
 				})
-				continue
-			}
-			members[memberName] = struct{}{}
-			if member.Shared {
-				shared[memberName]++
-			}
+			} else { memberNames[member.Name.Name] = struct{}{} }
 		}
 	}
+	sections := model.Sections
+	shared := make(map[string]int, len(model.Shared))
+	for name, definitions := range model.Shared { shared[name] = len(definitions) }
 
 	// Resolve explicit Section!Member references after indexing every section,
 	// so forward references are valid.
@@ -122,11 +111,8 @@ func analyzeProgram(program *ast.Program) []Diagnostic {
 					})
 					return
 				}
-				for _, targetMember := range target.Members {
-					if targetMember != nil && targetMember.Name != nil &&
-						targetMember.Name.Name == access.Member.Name {
-						return
-					}
+				if model.Members[target][access.Member.Name] != nil {
+					return
 				}
 				diagnostics = append(diagnostics, Diagnostic{
 					Message: "unknown member in section access: " + sectionName.Name + "!" + access.Member.Name,
