@@ -1,0 +1,224 @@
+package semantic
+
+import (
+	"sort"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
+
+// DependencyGraph describes references between section members. An edge A -> B
+// means evaluating A may require B. The graph records possible dependencies;
+// it does not assert that every edge is eagerly evaluated.
+type DependencyGraph struct {
+	Nodes      map[*ast.SectionMember]*DependencyNode
+	Components [][]*ast.SectionMember
+}
+
+// DependencyNode is one member and its outgoing dependency edges.
+type DependencyNode struct {
+	Member       *ast.SectionMember
+	Dependencies []*ast.SectionMember
+}
+
+// CyclicComponents returns strongly connected components that contain a cycle.
+// A one-member component is cyclic only when the member depends on itself.
+func (g *DependencyGraph) CyclicComponents() [][]*ast.SectionMember {
+	if g == nil {
+		return nil
+	}
+	var cycles [][]*ast.SectionMember
+	for _, component := range g.Components {
+		if len(component) > 1 {
+			cycles = append(cycles, component)
+			continue
+		}
+		if len(component) == 1 {
+			member := component[0]
+			node := g.Nodes[member]
+			for _, dependency := range node.Dependencies {
+				if dependency == member {
+					cycles = append(cycles, component)
+					break
+				}
+			}
+		}
+	}
+	return cycles
+}
+
+// BuildDependencyGraph creates a member dependency graph from name-resolution
+// bindings. References that resolve to let bindings or parameters are not
+// mistaken for section members; references inside their initializers/bodies
+// still contribute edges when they resolve to section members.
+func BuildDependencyGraph(program *ast.Program, resolution *Resolution) *DependencyGraph {
+	graph := &DependencyGraph{Nodes: make(map[*ast.SectionMember]*DependencyNode)}
+	if program == nil || resolution == nil {
+		return graph
+	}
+	for _, section := range program.Sections {
+		if section == nil {
+			continue
+		}
+		for _, member := range section.Members {
+			if member != nil {
+				graph.Nodes[member] = &DependencyNode{Member: member}
+			}
+		}
+	}
+	for source := range graph.Nodes {
+		seen := make(map[*ast.SectionMember]struct{})
+		collectBoundDependencies(source.Value, source, resolution, seen)
+		dependencies := make([]*ast.SectionMember, 0, len(seen))
+		for dependency := range seen {
+			dependencies = append(dependencies, dependency)
+		}
+		sort.Slice(dependencies, func(i, j int) bool {
+			a, b := dependencies[i].GetSpan().Start.Offset, dependencies[j].GetSpan().Start.Offset
+			return a < b
+		})
+		graph.Nodes[source].Dependencies = dependencies
+	}
+	graph.Components = stronglyConnectedComponents(graph)
+	return graph
+}
+
+func collectBoundDependencies(expr ast.Expr, source *ast.SectionMember, resolution *Resolution, found map[*ast.SectionMember]struct{}) {
+	if expr == nil {
+		return
+	}
+	if identifier, ok := expr.(*ast.Identifier); ok {
+		if symbol := resolution.Bindings[identifier]; symbol != nil {
+			if target, ok := symbol.Declaration.(*ast.SectionMember); ok && target != source {
+				found[target] = struct{}{}
+			} else if target == source {
+				found[target] = struct{}{}
+			}
+		}
+		return
+	}
+	switch node := expr.(type) {
+	case *ast.ParenthesizedExpr:
+		collectBoundDependencies(node.Expression, source, resolution, found)
+	case *ast.LetExpr:
+		for _, binding := range node.Bindings {
+			if binding != nil { collectBoundDependencies(binding.Value, source, resolution, found) }
+		}
+		collectBoundDependencies(node.In, source, resolution, found)
+	case *ast.IfExpr:
+		collectBoundDependencies(node.Condition, source, resolution, found)
+		collectBoundDependencies(node.Then, source, resolution, found)
+		collectBoundDependencies(node.Else, source, resolution, found)
+	case *ast.UnaryExpr:
+		collectBoundDependencies(node.Operand, source, resolution, found)
+	case *ast.BinaryExpr:
+		collectBoundDependencies(node.Left, source, resolution, found)
+		collectBoundDependencies(node.Right, source, resolution, found)
+	case *ast.AsExpr:
+		collectBoundDependencies(node.Expression, source, resolution, found)
+		collectBoundTypeDependencies(node.Type, source, resolution, found)
+	case *ast.IsExpr:
+		collectBoundDependencies(node.Expression, source, resolution, found)
+		collectBoundTypeDependencies(node.Type, source, resolution, found)
+	case *ast.TypeValueExpr:
+		collectBoundTypeDependencies(node.Type, source, resolution, found)
+	case *ast.MetadataExpr:
+		collectBoundDependencies(node.Expression, source, resolution, found)
+		collectBoundDependencies(node.Metadata, source, resolution, found)
+	case *ast.EachExpr:
+		collectBoundDependencies(node.Expression, source, resolution, found)
+	case *ast.FunctionExpr:
+		collectBoundTypeDependencies(node.ReturnType, source, resolution, found)
+		for _, parameter := range node.Parameters { if parameter != nil { collectBoundTypeDependencies(parameter.Type, source, resolution, found) } }
+		collectBoundDependencies(node.Body, source, resolution, found)
+	case *ast.InvokeExpr:
+		collectBoundDependencies(node.Function, source, resolution, found)
+		for _, argument := range node.Arguments { if argument != nil { collectBoundDependencies(argument.Value, source, resolution, found) } }
+	case *ast.FieldAccessExpr:
+		collectBoundDependencies(node.Target, source, resolution, found)
+	case *ast.ProjectionExpr:
+		collectBoundDependencies(node.Target, source, resolution, found)
+	case *ast.ItemAccessExpr:
+		collectBoundDependencies(node.Target, source, resolution, found)
+		collectBoundDependencies(node.Item, source, resolution, found)
+	case *ast.ListExpr:
+		for _, item := range node.Items { collectBoundDependencies(item, source, resolution, found) }
+	case *ast.ListRangeExpr:
+		collectBoundDependencies(node.Start, source, resolution, found)
+		collectBoundDependencies(node.End, source, resolution, found)
+	case *ast.SectionAccessExpr:
+		if symbol := resolution.Bindings[node.Member]; symbol != nil {
+			if target, ok := symbol.Declaration.(*ast.SectionMember); ok { found[target] = struct{}{} }
+		}
+	case *ast.RecordExpr:
+		for _, field := range node.Fields { if field != nil { collectBoundDependencies(field.Value, source, resolution, found) } }
+	case *ast.ErrorExpr:
+		collectBoundDependencies(node.Reason, source, resolution, found)
+	case *ast.TryExpr:
+		collectBoundDependencies(node.Expression, source, resolution, found)
+		collectBoundDependencies(node.Otherwise, source, resolution, found)
+		if node.Catch != nil { collectBoundDependencies(node.Catch, source, resolution, found) }
+	}
+}
+
+func collectBoundTypeDependencies(typ ast.TypeExpr, source *ast.SectionMember, resolution *Resolution, found map[*ast.SectionMember]struct{}) {
+	switch node := typ.(type) {
+	case *ast.TypeFromExpression:
+		collectBoundDependencies(node.Expression, source, resolution, found)
+	case *ast.NullableType:
+		collectBoundTypeDependencies(node.Inner, source, resolution, found)
+	case *ast.ListType:
+		collectBoundTypeDependencies(node.Item, source, resolution, found)
+	case *ast.RecordType:
+		for _, field := range node.Fields { if field != nil { collectBoundTypeDependencies(field.Type, source, resolution, found) } }
+	case *ast.FunctionType:
+		for _, parameter := range node.Parameters { if parameter != nil { collectBoundTypeDependencies(parameter.Type, source, resolution, found) } }
+		collectBoundTypeDependencies(node.Return, source, resolution, found)
+	case *ast.TableType:
+		collectBoundTypeDependencies(node.Row, source, resolution, found)
+	}
+}
+
+func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember {
+	index := 0
+	indices := make(map[*ast.SectionMember]int)
+	lowlink := make(map[*ast.SectionMember]int)
+	onStack := make(map[*ast.SectionMember]bool)
+	var stack []*ast.SectionMember
+	var components [][]*ast.SectionMember
+	var visit func(*ast.SectionMember)
+	visit = func(member *ast.SectionMember) {
+		index++
+		indices[member], lowlink[member] = index, index
+		stack = append(stack, member)
+		onStack[member] = true
+		for _, dependency := range graph.Nodes[member].Dependencies {
+			if _, visited := indices[dependency]; !visited {
+				visit(dependency)
+				if lowlink[dependency] < lowlink[member] { lowlink[member] = lowlink[dependency] }
+			} else if onStack[dependency] && indices[dependency] < lowlink[member] {
+				lowlink[member] = indices[dependency]
+			}
+		}
+		if lowlink[member] == indices[member] {
+			var component []*ast.SectionMember
+			for {
+				last := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				onStack[last] = false
+				component = append(component, last)
+				if last == member { break }
+			}
+			sort.Slice(component, func(i, j int) bool {
+				return component[i].GetSpan().Start.Offset < component[j].GetSpan().Start.Offset
+			})
+			components = append(components, component)
+		}
+	}
+	for member := range graph.Nodes {
+		if _, visited := indices[member]; !visited { visit(member) }
+	}
+	sort.Slice(components, func(i, j int) bool {
+		return components[i][0].GetSpan().Start.Offset < components[j][0].GetSpan().Start.Offset
+	})
+	return components
+}
