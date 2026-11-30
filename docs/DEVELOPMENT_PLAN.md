@@ -35,34 +35,37 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 
 ## Current task: P1-01 / P1-02
 
-Complete and validate the M lexical grammar before starting parser implementation. The scanner is implemented as an initial vertical slice; the remaining task is conformance, not a claim of full language support.
+Complete and validate the M lexical grammar before starting parser implementation. The scanner is an advanced initial slice; the remaining task is conformance, not a claim of full language support.
 
 ### Scope
 
 - Token kinds for core keywords, identifiers, numeric/text literals, punctuation and operators.
 - Unicode-aware identifier scanning, including dotted regular identifiers and reserved-word segment boundaries; preserve separator dots for parser-context generalized identifiers.
 - Quoted identifiers, text escapes, doubled-quote escaping and verbatim literals.
-- Intrinsic keywords, line comments, delimited comments and specification-defined whitespace.
+- Intrinsic keywords, line comments, non-nesting delimited comments and specification-defined whitespace.
 - Byte offsets plus 1-based line/column positions.
 - Deterministic illegal tokens for malformed input.
+- Unicode 3.0.0-pinned identifier, Zs whitespace and direct-text Graphic category tables, with documented provenance and a reproducible generator.
 
 ### Acceptance criteria
 
-- Unit tests cover representative keywords/operators and literal escaping.
-- Position tests cover Unicode and newlines; byte offsets are explicitly distinguished from rune-based line/column positions across multibyte identifiers, CRLF and NEL.
-- Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return an illegal token.
-- The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests; dot separators are covered separately because they participate in identifier grammar rather than the operator inventory.
-- Unicode identifier start/continuation category boundaries (including explicitly rejected categories), malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, comment behavior and EOF normalization have regression tests.
-- Identifier start/continuation classification must use generated, provenance-documented Unicode 3.0.0 category tables rather than Go's toolchain-dependent Unicode tables. Tests must cover both accepted 3.0 categories and characters assigned after 3.0.
-- Pin whitespace (Zs) and direct-text Graphic (L/M/N/P/S/Zs) predicates to the same Unicode 3.0.0 source data. Include accepted and post-3.0 rejection fixtures.
-- A fuzz target asserts progress and termination over arbitrary source bytes; CI runs a bounded 10-second fuzz campaign, and longer campaigns are required before P1 acceptance.
+- Unit tests cover the complete reserved-keyword and intrinsic-keyword inventories, operator/punctuator inventory, and literal escaping.
+- Position tests cover Unicode and every specified newline; byte offsets are explicitly distinguished from rune-based line/column positions across multibyte identifiers, CRLF and NEL.
+- Positive and negative number-literal fixtures cover decimal, hexadecimal, leading-dot, fractional and exponent forms.
+- Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return deterministic illegal tokens.
+- Dot separators and dotted regular identifiers are covered separately because generalized identifiers are parser-context grammar.
+- Unicode identifier start/continuation category boundaries (including explicitly rejected categories), malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, non-nesting comment behavior and EOF normalization have regression tests.
+- Identifier start/continuation classification uses generated, provenance-documented Unicode 3.0.0 category tables rather than Go's toolchain-dependent Unicode tables. Tests cover accepted 3.0 categories and representative characters assigned after 3.0.
+- Whitespace (Zs) and direct-text Graphic (L/M/N/P/S/Zs) predicates use the same pinned Unicode 3.0.0 source data. Tests cover accepted categories and post-3.0 rejection cases.
+- A fuzz target asserts progress and termination over arbitrary source bytes; CI runs a bounded 10-second fuzz campaign, and a longer campaign is required before P1 acceptance.
 - Source document normalization handles a trailing Control-Z and the final carriage return.
-- `gofmt`, `go test ./...`, the bounded CI fuzz campaign, and `go vet ./...` pass.
+- The standard-library-only generator reproduces the committed Unicode tables from the pinned source data; CI verifies the generated output.
+- gofmt, go test ./..., the bounded CI fuzz campaign, and go vet ./... pass on the exact P1 acceptance commit.
 - Known grammar gaps remain explicitly documented.
 
 ## Next tasks
 
-1. **P1-02A — Unicode category pinning:** Unicode 3.0.0 tables and the standard-library-only generator are committed in `lexer/unicode_3_0.go` and `tools/genunicode`; source provenance and regeneration instructions are in `docs/unicode-data.md`. Validate the generated output and add broader boundary fixtures.
-2. **P1-02B — Final Unicode audit:** identifier, whitespace, and direct-text Graphic classification now use fixed Unicode 3.0.0 tables; validate category boundaries and ensure no remaining lexical predicate unintentionally depends on the host Unicode version.
-3. **P1-02C — Final lexical audit:** map every lexical production to positive and negative fixtures; expand fuzz seeds and run a longer campaign before acceptance.
-4. Accept P1 only when all criteria above and CI validation pass; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
+1. **P1-02A — Unicode table reproducibility:** verify that tools/genunicode reproduces lexer/unicode_3_0.go from the archived Unicode 3.0.0 input; add a CI check.
+2. **P1-02B — Lexical production audit:** map every production in the official lexical-structure specification to positive and negative fixtures, with special attention to escape lists, comment termination, reserved-word boundaries and document normalization.
+3. **P1-02C — Fuzz and acceptance:** expand the seed corpus, run a longer fuzz campaign, and obtain passing validation for the exact acceptance commit.
+4. Accept P1 only when all criteria above are met; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
