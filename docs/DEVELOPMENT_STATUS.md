@@ -342,3 +342,12 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added stable `Type.String()` formatting and tests for AST normalization, structural types, nullability, record compatibility and function variance.
 - This is a type representation and compatibility foundation, not yet expression type inference or a complete M static type checker. Normative compatibility details require further conformance review.
 - P3-10 full CI run `46348069320` passed on commit `d7f73e8bf277a9ec46886b52da0cd8f6bb6ef024`. P3-11 current-HEAD CI is pending.
+
+
+## P3-12 — Expression type inference (initial)
+
+- Added `semantic.InferTypes` and `TypeInference`, which expose inferred types by AST expression identity and a separate inference diagnostic list.
+- Implemented conservative inference for numeric/text/logical/null literals, lists, records, let-bound references, if expressions, typed function parameters/returns, direct function invocation, selected unary/binary operators, `as`/`is`, record field/projection access, list item access, and try/otherwise expressions.
+- Added MSEM006 type-mismatch diagnostics with source spans, plus a combined `TypeInference.AllDiagnostics` reporting helper.
+- Unknown or unsupported names/forms remain unknown; builtin signatures are not guessed. This is an initial inference layer, not a complete M type checker or evaluator.
+- Validation: GitHub Actions for the current HEAD is pending.
