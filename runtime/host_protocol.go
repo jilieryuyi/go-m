@@ -21,6 +21,7 @@ var (
 	ErrInvalidFunctionHandle = errors.New("invalid host function handle")
 	ErrUnknownFunctionHandle = errors.New("unknown host function handle")
 	ErrFunctionRegistryClosed = errors.New("host function registry is closed")
+	ErrCapabilityDenied = errors.New("host capability denied")
 )
 
 // HostFunctionHandle is an opaque reference to a runtime function. It is safe
@@ -73,6 +74,12 @@ func (r HostProtocolRequest) Validate() error {
 	if r.Version != HostProtocolVersion || r.RequestID == "" {
 		return fmt.Errorf("%w: unsupported version or empty request id", ErrInvalidHostRequest)
 	}
+	seenCapabilities := make(map[string]struct{}, len(r.Capabilities))
+	for _, capability := range r.Capabilities {
+		if capability == "" { return fmt.Errorf("%w: empty capability", ErrInvalidHostRequest) }
+		if _, exists := seenCapabilities[capability]; exists { return fmt.Errorf("%w: duplicate capability %q", ErrInvalidHostRequest, capability) }
+		seenCapabilities[capability] = struct{}{}
+	}
 	switch r.Method {
 	case HostMethodInvoke:
 		if r.Function == nil || r.Function.Version != HostProtocolVersion || r.Function.ID == "" {
@@ -92,18 +99,30 @@ func (r HostProtocolRequest) Validate() error {
 // revocable handles. Handles are identifiers, never serialized closures.
 type HostFunctionRegistry struct {
 	mu        sync.RWMutex
-	functions map[string]Value
-	closed    bool
+	functions    map[string]Value
+	capabilities map[string]map[string]struct{}
+	closed       bool
 }
 
 func NewHostFunctionRegistry() *HostFunctionRegistry {
-	return &HostFunctionRegistry{functions: make(map[string]Value)}
+	return &HostFunctionRegistry{functions: make(map[string]Value), capabilities: make(map[string]map[string]struct{})}
 }
 
 // Register creates a cryptographically random handle for a function Value.
 func (r *HostFunctionRegistry) Register(name string, function Value) (HostFunctionHandle, error) {
+	return r.RegisterWithCapabilities(name, function)
+}
+
+// RegisterWithCapabilities binds the granted capability set to the opaque handle.
+func (r *HostFunctionRegistry) RegisterWithCapabilities(name string, function Value, capabilities ...string) (HostFunctionHandle, error) {
 	if r == nil || function.Kind() != KindFunction {
 		return HostFunctionHandle{}, ErrInvalidFunctionHandle
+	}
+	granted := make(map[string]struct{}, len(capabilities))
+	for _, capability := range capabilities {
+		if capability == "" { return HostFunctionHandle{}, fmt.Errorf("%w: empty capability", ErrInvalidFunctionHandle) }
+		if _, exists := granted[capability]; exists { return HostFunctionHandle{}, fmt.Errorf("%w: duplicate capability %q", ErrInvalidFunctionHandle, capability) }
+		granted[capability] = struct{}{}
 	}
 	idBytes := make([]byte, 16)
 	if _, err := rand.Read(idBytes); err != nil {
@@ -119,6 +138,8 @@ func (r *HostFunctionRegistry) Register(name string, function Value) (HostFuncti
 		r.functions = make(map[string]Value)
 	}
 	r.functions[handle.ID] = function
+	if r.capabilities == nil { r.capabilities = make(map[string]map[string]struct{}) }
+	r.capabilities[handle.ID] = granted
 	return handle, nil
 }
 
@@ -141,6 +162,26 @@ func (r *HostFunctionRegistry) Resolve(handle HostFunctionHandle) (Value, error)
 	return function, nil
 }
 
+// ResolveWithCapabilities resolves a function and verifies that the request
+// asks only for capabilities granted when the handle was registered.
+func (r *HostFunctionRegistry) ResolveWithCapabilities(handle HostFunctionHandle, requested []string) (Value, error) {
+	function, err := r.Resolve(handle)
+	if err != nil { return Value{}, err }
+	r.mu.RLock()
+	granted := r.capabilities[handle.ID]
+	allowed := make(map[string]struct{}, len(granted))
+	for capability := range granted { allowed[capability] = struct{}{} }
+	r.mu.RUnlock()
+	seen := make(map[string]struct{}, len(requested))
+	for _, capability := range requested {
+		if capability == "" { return Value{}, fmt.Errorf("%w: empty capability", ErrInvalidHostRequest) }
+		if _, duplicate := seen[capability]; duplicate { return Value{}, fmt.Errorf("%w: duplicate capability %q", ErrInvalidHostRequest, capability) }
+		seen[capability] = struct{}{}
+		if _, ok := allowed[capability]; !ok { return Value{}, fmt.Errorf("%w: capability %q not granted", ErrCapabilityDenied, capability) }
+	}
+	return function, nil
+}
+
 // Release revokes a handle. Existing copies of the handle stop resolving.
 func (r *HostFunctionRegistry) Release(handle HostFunctionHandle) error {
 	if r == nil || handle.Version != HostProtocolVersion || handle.ID == "" {
@@ -155,6 +196,7 @@ func (r *HostFunctionRegistry) Release(handle HostFunctionHandle) error {
 		return ErrUnknownFunctionHandle
 	}
 	delete(r.functions, handle.ID)
+	delete(r.capabilities, handle.ID)
 	return nil
 }
 
@@ -166,6 +208,7 @@ func (r *HostFunctionRegistry) Close() error {
 	r.mu.Lock()
 	r.closed = true
 	r.functions = nil
+	r.capabilities = nil
 	r.mu.Unlock()
 	return nil
 }
