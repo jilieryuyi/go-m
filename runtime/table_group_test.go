@@ -72,3 +72,16 @@ func TestTableGroupCompositeKeysUseSemanticFallback(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if grouped.RowCount() != 2 { t.Fatalf("composite-key groups = %d, want 2", grouped.RowCount()) }
 }
+
+
+func TestGroupChargesGroupAndOutputRows(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("B")}),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithRowLimit(nil, 5)
+	if _, err := source.Group(ctx, []string{"team"}, nil, GroupKindGlobal); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("group output budget error = %v", err)
+	}
+}
