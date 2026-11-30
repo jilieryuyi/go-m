@@ -164,7 +164,7 @@ func TestTableAndFunctionTypeValues(t *testing.T) {
 	}
 }
 
-func TestTypeAnnotationsAcceptNullableAndCustomTypes(t *testing.T) {
+func TestTypeAnnotationsAcceptNullablePrimitiveTypes(t *testing.T) {
 	expr := parseOK(t, "value as nullable number")
 	as, ok := expr.(*ast.AsExpr)
 	if !ok {
@@ -174,10 +174,13 @@ func TestTypeAnnotationsAcceptNullableAndCustomTypes(t *testing.T) {
 		t.Fatalf("type = %#v, want nullable type", as.Type)
 	}
 
-	custom := parseOK(t, "value as type { number }")
-	customAs := custom.(*ast.AsExpr)
-	if _, ok := customAs.Type.(*ast.ListType); !ok {
-		t.Fatalf("custom type = %#v, want list type", customAs.Type)
+	primitive := parseOK(t, "value as type")
+	primitiveAs, ok := primitive.(*ast.AsExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want as expression", primitive)
+	}
+	if typ, ok := primitiveAs.Type.(*ast.PrimitiveType); !ok || typ.Name != "type" {
+		t.Fatalf("type = %#v, want primitive type", primitiveAs.Type)
 	}
 }
 
