@@ -101,3 +101,37 @@ func TestHostProtocolResponseValidation(t *testing.T) {
 		if err := response.Validate(); !errors.Is(err, ErrInvalidHostRequest) { t.Errorf("case %d error = %v", i, err) }
 	}
 }
+
+
+func TestHostProtocolRequestMetadataLimits(t *testing.T) {
+	handle := &HostFunctionHandle{Version: HostProtocolVersion, ID: "opaque-id"}
+	base := HostProtocolRequest{
+		Version: HostProtocolVersion, RequestID: "bounded", Method: HostMethodInvoke, Function: handle,
+	}
+	tooManyArguments := base
+	tooManyArguments.Arguments = make([]HostValue, MaxHostProtocolArguments+1)
+	if err := tooManyArguments.Validate(); !errors.Is(err, ErrInvalidHostRequest) {
+		t.Fatalf("too many arguments error = %v", err)
+	}
+	tooManyCapabilities := base
+	tooManyCapabilities.Capabilities = make([]string, MaxHostProtocolCapabilities+1)
+	for i := range tooManyCapabilities.Capabilities {
+		tooManyCapabilities.Capabilities[i] = fmt.Sprintf("cap-%d", i)
+	}
+	if err := tooManyCapabilities.Validate(); !errors.Is(err, ErrInvalidHostRequest) {
+		t.Fatalf("too many capabilities error = %v", err)
+	}
+}
+
+func TestHostProtocolResponseRejectsMalformedOutcome(t *testing.T) {
+	cases := []HostProtocolResponse{
+		{Version: HostProtocolVersion, RequestID: "bad-result", Result: &HostValue{Version: HostValueVersion}},
+		{Version: HostProtocolVersion, RequestID: "bad-error", Error: &HostProtocolError{Code: "failed"}},
+		{Version: HostProtocolVersion, RequestID: "bad-error-message", Error: &HostProtocolError{Message: "failed"}},
+	}
+	for i, response := range cases {
+		if err := response.Validate(); !errors.Is(err, ErrInvalidHostRequest) {
+			t.Errorf("case %d error = %v", i, err)
+		}
+	}
+}
