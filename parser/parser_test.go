@@ -358,25 +358,99 @@ func TestMOperatorPrecedenceAndAssociativity(t *testing.T) {
 		}
 	})
 
-	t.Run("additive operators are left associative", func(t *testing.T) {
+	t.Run("additive operators are right recursive", func(t *testing.T) {
 		expr := parseOK(t, "a + b - c")
-		subtract, ok := expr.(*ast.BinaryExpr)
-		if !ok || subtract.Operator != token.Minus {
-			t.Fatalf("root = %#v, want subtraction", expr)
+		add, ok := expr.(*ast.BinaryExpr)
+		if !ok || add.Operator != token.Plus {
+			t.Fatalf("root = %#v, want addition", expr)
 		}
-		if left, ok := subtract.Left.(*ast.BinaryExpr); !ok || left.Operator != token.Plus {
-			t.Fatalf("left = %#v, want left-associated addition", subtract.Left)
+		if right, ok := add.Right.(*ast.BinaryExpr); !ok || right.Operator != token.Minus {
+			t.Fatalf("right = %#v, want right-recursive subtraction", add.Right)
 		}
 	})
 
-	t.Run("multiplicative operators are left associative", func(t *testing.T) {
+	t.Run("multiplicative operators are right recursive", func(t *testing.T) {
 		expr := parseOK(t, "a * b / c")
-		divide, ok := expr.(*ast.BinaryExpr)
-		if !ok || divide.Operator != token.Slash {
-			t.Fatalf("root = %#v, want division", expr)
+		multiply, ok := expr.(*ast.BinaryExpr)
+		if !ok || multiply.Operator != token.Star {
+			t.Fatalf("root = %#v, want multiplication", expr)
 		}
-		if left, ok := divide.Left.(*ast.BinaryExpr); !ok || left.Operator != token.Star {
-			t.Fatalf("left = %#v, want left-associated multiplication", divide.Left)
+		if right, ok := multiply.Right.(*ast.BinaryExpr); !ok || right.Operator != token.Slash {
+			t.Fatalf("right = %#v, want right-recursive division", multiply.Right)
+		}
+	})
+
+	t.Run("equality is right recursive", func(t *testing.T) {
+		expr := parseOK(t, "a = b <> c")
+		equal, ok := expr.(*ast.BinaryExpr)
+		if !ok || equal.Operator != token.Assign {
+			t.Fatalf("root = %#v, want equality", expr)
+		}
+		if right, ok := equal.Right.(*ast.BinaryExpr); !ok || right.Operator != token.NotEqual {
+			t.Fatalf("right = %#v, want right-recursive inequality", equal.Right)
+		}
+	})
+
+	t.Run("relational is right recursive", func(t *testing.T) {
+		expr := parseOK(t, "a < b >= c")
+		less, ok := expr.(*ast.BinaryExpr)
+		if !ok || less.Operator != token.Less {
+			t.Fatalf("root = %#v, want less-than", expr)
+		}
+		if right, ok := less.Right.(*ast.BinaryExpr); !ok || right.Operator != token.GreaterEq {
+			t.Fatalf("right = %#v, want right-recursive greater-or-equal", less.Right)
+		}
+	})
+
+	t.Run("logical and is left recursive", func(t *testing.T) {
+		expr := parseOK(t, "a and b and c")
+		and, ok := expr.(*ast.BinaryExpr)
+		if !ok || and.Operator != token.And {
+			t.Fatalf("root = %#v, want and", expr)
+		}
+		if left, ok := and.Left.(*ast.BinaryExpr); !ok || left.Operator != token.And {
+			t.Fatalf("left = %#v, want left-recursive and", and.Left)
+		}
+	})
+
+	t.Run("logical or is right recursive", func(t *testing.T) {
+		expr := parseOK(t, "a or b or c")
+		or, ok := expr.(*ast.BinaryExpr)
+		if !ok || or.Operator != token.Or {
+			t.Fatalf("root = %#v, want or", expr)
+		}
+		if right, ok := or.Right.(*ast.BinaryExpr); !ok || right.Operator != token.Or {
+			t.Fatalf("right = %#v, want right-recursive or", or.Right)
+		}
+	})
+
+	t.Run("combination operator is right recursive", func(t *testing.T) {
+		expr := parseOK(t, "a & b & c")
+		combine, ok := expr.(*ast.BinaryExpr)
+		if !ok || combine.Operator != token.Ampersand {
+			t.Fatalf("root = %#v, want combination", expr)
+		}
+		if right, ok := combine.Right.(*ast.BinaryExpr); !ok || right.Operator != token.Ampersand {
+			t.Fatalf("right = %#v, want right-recursive combination", combine.Right)
+		}
+	})
+
+	t.Run("as and is are left recursive", func(t *testing.T) {
+		asExpr := parseOK(t, "a as number as number")
+		as, ok := asExpr.(*ast.AsExpr)
+		if !ok {
+			t.Fatalf("as root = %#v", asExpr)
+		}
+		if _, ok := as.Expression.(*ast.AsExpr); !ok {
+			t.Fatalf("as operand = %#v, want left-recursive as", as.Expression)
+		}
+		isExpr := parseOK(t, "a is number is number")
+		is, ok := isExpr.(*ast.IsExpr)
+		if !ok {
+			t.Fatalf("is root = %#v", isExpr)
+		}
+		if _, ok := is.Expression.(*ast.IsExpr); !ok {
+			t.Fatalf("is operand = %#v, want left-recursive is", is.Expression)
 		}
 	})
 
