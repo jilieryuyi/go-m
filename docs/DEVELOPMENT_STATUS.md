@@ -974,3 +974,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ### Boundaries
 - FirstN/LastN predicate overloads and lazy-list preservation are not implemented in this slice; finite inputs are materialized through the existing list API.
 - Exact-HEAD CI validation is required.
+
+
+## P5-31 — List set algebra and partitioning (2026-12-01)
+
+### Implemented
+- Added `List.Union`, `List.Intersect` and `List.Difference` over a list of lists, with structural equality, stable output order and duplicate elimination.
+- Added `List.Split` for fixed-size consecutive partitions; page size must be a positive integer and the final page may be shorter.
+- Composite values retained by set operations are converted to eager snapshots to avoid retaining lazy record thunks.
+- Added parser-to-runtime tests for multiple input lists, duplicates, nested records, empty intersections/differences, partition tails and invalid arguments.
+
+### Boundaries
+- Set operations currently use structural linear scans (quadratic worst-case behavior) and do not yet support equation criteria.
+- List.Split and set operations materialize finite inputs; lazy streaming variants remain future work.
+- Exact-HEAD CI validation is required.
