@@ -25,7 +25,9 @@ func TestEagerTableTransformsConsumeLazySources(t *testing.T) {
 	if id.String()!="2"{t.Fatalf("filtered id=%s",id)}
 
 	generator:=FunctionValue(&NativeFunction{Name:"CopyID",Parameters:[]NativeParameter{{Name:"row"}},Implementation:func(args []Value)(Value,error){
-		return args[0].Field("id")
+		value,ok:=args[0].Field("id")
+		if !ok{return Value{},ErrTypeMismatch}
+		return value,nil
 	}})
 	added,err:=source.AddColumn(NewEvaluationContext(),"copy",generator)
 	if err!=nil{t.Fatal(err)}
