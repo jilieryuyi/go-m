@@ -973,3 +973,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 1. Audit the remaining Table standard-library functions for accidental eager materialization or direct access to the materialized row slice.
 2. Verify all schema operations compose with SelectRows, AddColumn, TransformColumns, and Join.
 3. Validate exact main HEAD with formatting, all tests, race, Unicode/fuzz, and vet.
+
+
+## P5-25 — Built-in incremental numeric aggregators
+
+### Implemented
+- Provide incremental row count and numeric Sum/Min/Max accumulator implementations.
+- Preserve exact rational arithmetic; ignore null inputs for numeric aggregates and return null for empty/all-null groups.
+- Reject non-numeric inputs and missing columns explicitly.
+- Cover fractional arithmetic, null groups, counts, and error paths with unit tests.
+
+### Remaining acceptance work
+1. Confirm null/empty semantics against the target Power Query M compatibility reference suite.
+2. Add M standard-library aggregate adapters with explicit function identity/metadata rather than attempting to infer semantics from arbitrary lambdas.
+3. Add accumulator state byte-accounting hooks for custom implementations that retain variable-sized state.
+4. Run full CI, race, fuzz, and benchmark comparisons.
