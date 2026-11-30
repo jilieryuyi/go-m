@@ -1,0 +1,56 @@
+package semantic
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func inferSource(t *testing.T, source string) (*ast.Program, *TypeInference) {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %v", diagnostics) }
+	resolution := Resolve(program)
+	return program, InferTypes(program, resolution)
+}
+
+func TestInferTypesLiteralListAndRecord(t *testing.T) {
+	program, inferred := inferSource(t, "{1, 2, 3}")
+	list := inferred.Types[program.Expression]
+	if list.Kind != TypeList || list.Item == nil || list.Item.String() != "number" {
+		t.Fatalf("list type = %s", list.String())
+	}
+	program, inferred = inferSource(t, "[Name = \"Ada\", Active = true]")
+	record := inferred.Types[program.Expression]
+	if record.Kind != TypeRecord || len(record.Fields) != 2 || record.Fields[0].Type.String() != "text" || record.Fields[1].Type.String() != "logical" {
+		t.Fatalf("record type = %#v", record)
+	}
+}
+
+func TestInferTypesLetBindingAndBinaryExpression(t *testing.T) {
+	program, inferred := inferSource(t, "let x = 40 in x + 2")
+	got := inferred.Types[program.Expression]
+	if got.String() != "number" { t.Fatalf("let expression type = %s", got.String()) }
+}
+
+func TestInferTypesIfExpressionAndMismatchDiagnostic(t *testing.T) {
+	program, inferred := inferSource(t, "if true then 1 else \"no\"")
+	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("incompatible branches should remain unknown, got %s", inferred.Types[program.Expression].String()) }
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Code != DiagnosticTypeMismatch {
+		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesFunctionAndInvocation(t *testing.T) {
+	program, inferred := inferSource(t, "((x as number) as number => x)(1)")
+	got := inferred.Types[program.Expression]
+	if got.String() != "number" { t.Fatalf("invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics) }
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesNilAndUnknownFallback(t *testing.T) {
+	if got := InferTypes(nil, nil); got == nil || len(got.Types) != 0 { t.Fatalf("nil inference = %#v", got) }
+	program, inferred := inferSource(t, "ExternalName")
+	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("unbound identifier should remain unknown") }
+}
