@@ -134,12 +134,39 @@ func TestStandardLibraryTextEditingAndUnicodeFunctions(t *testing.T) {
 		{`Text.Replace("#(0061,00E9,0001F642,007A)", "#(00E9,0001F642)", "XY")`, `"aXYz"`},
 		{`Text.PadStart("é", 4, "x")`, `"xxxé"`},
 		{`Text.PadEnd("é", 4, "#(0001F642)")`, `"é🙂🙂🙂"`},
+		{`Text.Split("a--b--", "--")`, `{"a", "b", ""}`},
+		{`Text.Split("#(0061,00E9,0001F642)", "")`, `{"a", "é", "🙂"}`},
+		{`Text.BeforeDelimiter("111-222-333", "-")`, `"111"`},
+		{`Text.BeforeDelimiter("111-222-333", "-", 1)`, `"111-222"`},
+		{`Text.BeforeDelimiter("111-222-333", "-", {1, RelativePosition.FromEnd})`, `"111"`},
+		{`Text.AfterDelimiter("111-222-333", "-", 1)`, `"333"`},
+		{`Text.AfterDelimiter("111-222-333", "-", {1, RelativePosition.FromEnd})`, `"222-333"`},
+		{`Text.BetweenDelimiters("[a][b][c]", "[", "]")`, `"a"`},
+		{`Text.BetweenDelimiters("<a><b><c>", "<", ">", 1, 1)`, `"b"`},
 		{`Text.ToList("#(0061,00E9,0001F642)")`, `{"a", "é", "🙂"}`},
 		{`Text.Reverse("#(0061,00E9,0001F642)")`, `"🙂éa"`},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTextDelimiterFunctionsRejectInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`Text.BeforeDelimiter("abc", "-")`,
+		`Text.AfterDelimiter("abc", "")`,
+		`Text.BeforeDelimiter("a-b", "-", -1)`,
+		`Text.BeforeDelimiter("a-b", "-", {0, 9})`,
+		`Text.BetweenDelimiters("abc", "[", "]")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected error", source)
 		}
 	}
 }
