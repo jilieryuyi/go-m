@@ -82,6 +82,10 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return e.evaluateProjection(node, environment, context)
 	case *ast.EachExpr:
 		return e.evaluateEach(node, environment)
+	case *ast.ErrorExpr:
+		return e.evaluateError(node, environment, context)
+	case *ast.TryExpr:
+		return e.evaluateTry(node, environment, context)
 	default:
 		return Value{}, fmt.Errorf("%w: %T", ErrUnsupportedExpression, expression)
 	}
@@ -580,4 +584,78 @@ func (e *Evaluator) evaluateEach(expression *ast.EachExpr, environment *Environm
 	closure, err := NewClosure(function, environment, e)
 	if err != nil { return Value{}, err }
 	return FunctionValue(closure), nil
+}
+
+
+// evaluateError creates a typed M error. The reason record is retained intact;
+// it is not flattened into a Go error string.
+func (e *Evaluator) evaluateError(expression *ast.ErrorExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	var reason Value
+	var err error
+	if expression.Reason != nil {
+		reason, err = e.EvaluateWithContext(expression.Reason, environment, context)
+		if err != nil {
+			return Value{}, err
+		}
+	} else {
+		reason = NullValue()
+	}
+	record := reason
+	if record.Kind() != KindRecord {
+		record, err = RecordValue(RecordField{Name: "Reason", Value: reason})
+		if err != nil {
+			return Value{}, err
+		}
+	}
+	return Value{}, &MError{Record: record}
+}
+
+// evaluateTry implements M's try result record and its otherwise/catch forms.
+// A failure is converted to an error record only at this boundary; ordinary
+// evaluation continues to propagate errors unchanged.
+func (e *Evaluator) evaluateTry(expression *ast.TryExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	if expression == nil || expression.Expression == nil {
+		return Value{}, fmt.Errorf("invalid try expression")
+	}
+	value, err := e.EvaluateWithContext(expression.Expression, environment, context)
+	if err == nil {
+		if expression.Otherwise != nil || expression.Catch != nil {
+			return value, nil
+		}
+		return RecordValue(
+			RecordField{Name: "HasError", Value: LogicalValue(false)},
+			RecordField{Name: "Value", Value: value},
+		)
+	}
+
+	errorRecord := errorRecordFor(err)
+	if expression.Otherwise != nil {
+		return e.EvaluateWithContext(expression.Otherwise, environment, context)
+	}
+	if expression.Catch != nil {
+		closure, closureErr := NewClosure(expression.Catch, environment, e)
+		if closureErr != nil {
+			return Value{}, closureErr
+		}
+		return closure.InvokeWithContext([]Value{errorRecord}, context)
+	}
+	return RecordValue(
+		RecordField{Name: "HasError", Value: LogicalValue(true)},
+		RecordField{Name: "Error", Value: errorRecord},
+	)
+}
+
+// errorRecordFor preserves explicit M error records and adapts host/runtime
+// failures to the standard Reason/Message record shape.
+func errorRecordFor(err error) Value {
+	var mError *MError
+	if errors.As(err, &mError) && mError != nil && mError.Record.Kind() == KindRecord {
+		return mError.Record
+	}
+	message := TextValue(err.Error())
+	record, _ := RecordValue(
+		RecordField{Name: "Reason", Value: message},
+		RecordField{Name: "Message", Value: message},
+	)
+	return record
 }
