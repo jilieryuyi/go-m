@@ -484,3 +484,24 @@ Initial implementation committed to main. The each body is evaluated through the
 - Add conformance tests for registration conflicts and environment installation behavior.
 - Define a stable host adapter boundary for external Python/Node engines. Those engines must remain optional adapters, not dependencies of the core M runtime.
 
+
+
+## Current task: P4-13 — Runtime Host API
+
+### Initial implementation
+
+- Carry Go `context.Context` alongside the M lazy-evaluation context without replacing the thunk-cycle tracking state.
+- Define a host invocation request and an executor interface independent of Python, Node.js, RPC, or process implementations.
+- Register named executors and expose them as NativeFunction adapters.
+- Enforce executor capability declarations at adapter construction time.
+- Preserve host error causes, reject already-cancelled calls, and contain adapter panics.
+- Make registry shutdown idempotent, reject new work after shutdown, wait for in-flight invocations, and close executors that implement `io.Closer`.
+
+### Remaining acceptance criteria
+
+- Add race-focused tests for concurrent invocation, registration, and shutdown.
+- Define ownership and copying rules for compound M values crossing process boundaries; current HostCall passes immutable-by-convention runtime Values.
+- Specify serialization, streaming, resource quotas, and host-side timeout policy.
+- Implement optional Python/Node adapters outside the core runtime package.
+- Add end-to-end tests using a separately managed host process; no external runtime is a core dependency.
+
