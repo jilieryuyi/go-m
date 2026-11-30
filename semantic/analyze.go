@@ -23,11 +23,19 @@ const (
 )
 
 // Diagnostic describes a semantic finding with a stable machine-readable code.
+type RelatedInformation struct {
+	Message string
+	Span    ast.Span
+}
+
 type Diagnostic struct {
-	Code     DiagnosticCode
-	Severity DiagnosticSeverity
-	Message  string
-	Span     ast.Span
+	Code        DiagnosticCode
+	Severity   DiagnosticSeverity
+	Message    string
+	Span       ast.Span
+	SectionName string
+	MemberName  string
+	Related     []RelatedInformation
 }
 
 func classifyDiagnostics(diagnostics []Diagnostic) []Diagnostic {
@@ -60,25 +68,30 @@ func analyzeModel(model *SemanticModel) []Diagnostic {
 	}
 	program := model.Program
 	var diagnostics []Diagnostic
-	sectionNames := make(map[string]struct{}, len(program.Sections))
+	sectionNames := make(map[string]*ast.Identifier, len(program.Sections))
 	for _, section := range program.Sections {
 		if section == nil || section.Name == nil { continue }
 		name := section.Name.Name
-		if _, exists := sectionNames[name]; exists {
+		if previous, exists := sectionNames[name]; exists {
 			diagnostics = append(diagnostics, Diagnostic{
 				Message: "duplicate section name: " + name,
 				Span: section.Name.GetSpan(),
+				SectionName: name,
+				Related: []RelatedInformation{{Message: "first declaration of section " + name, Span: previous.GetSpan()}},
 			})
-		} else { sectionNames[name] = struct{}{} }
-		memberNames := make(map[string]struct{}, len(section.Members))
+		} else { sectionNames[name] = section.Name }
+		memberNames := make(map[string]*ast.Identifier, len(section.Members))
 		for _, member := range section.Members {
 			if member == nil || member.Name == nil { continue }
-			if _, exists := memberNames[member.Name.Name]; exists {
+			if previous, exists := memberNames[member.Name.Name]; exists {
 				diagnostics = append(diagnostics, Diagnostic{
 					Message: "duplicate section member name: " + member.Name.Name,
 					Span: member.Name.GetSpan(),
+					SectionName: name,
+					MemberName: member.Name.Name,
+					Related: []RelatedInformation{{Message: "first declaration of member " + member.Name.Name, Span: previous.GetSpan()}},
 				})
-			} else { memberNames[member.Name.Name] = struct{}{} }
+			} else { memberNames[member.Name.Name] = member.Name }
 		}
 	}
 	sections := model.Sections
@@ -108,6 +121,7 @@ func analyzeModel(model *SemanticModel) []Diagnostic {
 					diagnostics = append(diagnostics, Diagnostic{
 						Message: "unknown section in section access: " + sectionName.Name,
 						Span:    sectionName.GetSpan(),
+						SectionName: sectionName.Name,
 					})
 					return
 				}
@@ -117,6 +131,9 @@ func analyzeModel(model *SemanticModel) []Diagnostic {
 				diagnostics = append(diagnostics, Diagnostic{
 					Message: "unknown member in section access: " + sectionName.Name + "!" + access.Member.Name,
 					Span:    access.Member.GetSpan(),
+					SectionName: sectionName.Name,
+					MemberName: access.Member.Name,
+					Related: []RelatedInformation{{Message: "section declared here", Span: target.Name.GetSpan()}},
 				})
 			})
 
@@ -140,6 +157,8 @@ func analyzeModel(model *SemanticModel) []Diagnostic {
 					diagnostics = append(diagnostics, Diagnostic{
 						Message: "ambiguous shared member reference: " + identifier.Name,
 						Span:    identifier.GetSpan(),
+						MemberName: identifier.Name,
+						Related: sharedRelated(model.Shared[identifier.Name]),
 					})
 				}
 			})
@@ -350,4 +369,18 @@ func cloneNames(names map[string]struct{}) map[string]struct{} {
 		clone[name] = struct{}{}
 	}
 	return clone
+}
+
+
+// sharedRelated identifies every declaration contributing to an ambiguous name.
+func sharedRelated(symbols []*Symbol) []RelatedInformation {
+	related := make([]RelatedInformation, 0, len(symbols))
+	for _, symbol := range symbols {
+		if symbol == nil || symbol.Declaration == nil { continue }
+		related = append(related, RelatedInformation{
+			Message: "shared member declared here",
+			Span: symbol.Declaration.GetSpan(),
+		})
+	}
+	return related
 }
