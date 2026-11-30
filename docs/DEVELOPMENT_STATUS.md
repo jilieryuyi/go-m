@@ -889,3 +889,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for exact fractional arithmetic, null-only groups, row counts, missing columns, and type errors.
 - These are host/runtime accumulator building blocks. Automatic lowering of arbitrary M `Table.Group` aggregation lambdas to these implementations is deliberately not enabled yet.
 - CI for the current HEAD is pending.
+
+
+## P5-25 follow-up — Accumulator retained-state budget (2026-11-30)
+
+- Added the optional `TableAccumulatorMemory` contract. Accumulators can report a deterministic retained-byte estimate without expanding the base accumulator interface.
+- `GroupIncremental` charges only positive growth deltas after each `Add`, so custom accumulators remain source-compatible and growing exact-number states are covered by the shared evaluation byte budget.
+- Exact-rational Sum/Min/Max accumulators report numerator/denominator storage estimates plus fixed bookkeeping overhead.
+- Added a regression test proving a large rational accumulator state trips the evaluation byte limit.
+- The estimate is deterministic accounting, not an exact Go heap measurement.
