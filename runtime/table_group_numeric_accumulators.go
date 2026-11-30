@@ -1,0 +1,110 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+)
+
+// CountRowsAccumulator counts every row in a group, including rows whose
+// non-key fields contain null. It implements the common Table.RowCount(_)
+// aggregation without retaining subgroup rows.
+type CountRowsAccumulator struct { count int64 }
+
+func NewCountRowsAccumulator() TableAccumulator { return &CountRowsAccumulator{} }
+
+func (a *CountRowsAccumulator) Add(_ Value, _ *EvaluationContext) error {
+	if a.count == int64(^uint64(0)>>1) { return fmt.Errorf("row count overflow") }
+	a.count++
+	return nil
+}
+
+func (a *CountRowsAccumulator) Result(_ *EvaluationContext) (Value, error) {
+	return NumberFromInt64(a.count), nil
+}
+
+// SumColumnAccumulator incrementally sums a numeric column. Null values are
+// ignored; an empty or all-null input produces null, matching List.Sum's
+// empty-numeric-input behavior. Numbers remain exact rational values.
+type SumColumnAccumulator struct {
+	Column string
+	sum *big.Rat
+	hasValue bool
+}
+
+func NewSumColumnAccumulator(column string) *SumColumnAccumulator {
+	return &SumColumnAccumulator{Column:column, sum:new(big.Rat)}
+}
+
+func (a *SumColumnAccumulator) Add(row Value, context *EvaluationContext) error {
+	if a.Column == "" { return fmt.Errorf("sum column must not be empty") }
+	value, found, err := row.FieldWithContext(a.Column, context)
+	if err != nil { return err }
+	if !found { return fmt.Errorf("sum row is missing column %q", a.Column) }
+	if value.Kind() == KindNull { return nil }
+	number, ok := value.Number()
+	if !ok { return fmt.Errorf("sum column %q: %w: expected number or null, got %v", a.Column, ErrTypeMismatch, value.Kind()) }
+	a.sum.Add(a.sum, number)
+	a.hasValue = true
+	return nil
+}
+
+func (a *SumColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
+	if !a.hasValue { return NullValue(), nil }
+	return NumberValue(a.sum), nil
+}
+
+// MinNumberColumnAccumulator returns the smallest non-null numeric value.
+// Empty and all-null groups produce null.
+type MinNumberColumnAccumulator struct {
+	Column string
+	value *big.Rat
+}
+
+func NewMinNumberColumnAccumulator(column string) *MinNumberColumnAccumulator {
+	return &MinNumberColumnAccumulator{Column:column}
+}
+
+func (a *MinNumberColumnAccumulator) Add(row Value, context *EvaluationContext) error {
+	if a.Column == "" { return fmt.Errorf("min column must not be empty") }
+	value, found, err := row.FieldWithContext(a.Column, context)
+	if err != nil { return err }
+	if !found { return fmt.Errorf("min row is missing column %q", a.Column) }
+	if value.Kind() == KindNull { return nil }
+	number, ok := value.Number()
+	if !ok { return fmt.Errorf("min column %q: %w: expected number or null, got %v", a.Column, ErrTypeMismatch, value.Kind()) }
+	if a.value == nil || number.Cmp(a.value) < 0 { a.value = number }
+	return nil
+}
+
+func (a *MinNumberColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
+	if a.value == nil { return NullValue(), nil }
+	return NumberValue(a.value), nil
+}
+
+// MaxNumberColumnAccumulator returns the largest non-null numeric value.
+// Empty and all-null groups produce null.
+type MaxNumberColumnAccumulator struct {
+	Column string
+	value *big.Rat
+}
+
+func NewMaxNumberColumnAccumulator(column string) *MaxNumberColumnAccumulator {
+	return &MaxNumberColumnAccumulator{Column:column}
+}
+
+func (a *MaxNumberColumnAccumulator) Add(row Value, context *EvaluationContext) error {
+	if a.Column == "" { return fmt.Errorf("max column must not be empty") }
+	value, found, err := row.FieldWithContext(a.Column, context)
+	if err != nil { return err }
+	if !found { return fmt.Errorf("max row is missing column %q", a.Column) }
+	if value.Kind() == KindNull { return nil }
+	number, ok := value.Number()
+	if !ok { return fmt.Errorf("max column %q: %w: expected number or null, got %v", a.Column, ErrTypeMismatch, value.Kind()) }
+	if a.value == nil || number.Cmp(a.value) > 0 { a.value = number }
+	return nil
+}
+
+func (a *MaxNumberColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
+	if a.value == nil { return NullValue(), nil }
+	return NumberValue(a.value), nil
+}
