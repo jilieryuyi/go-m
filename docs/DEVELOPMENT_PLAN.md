@@ -236,3 +236,13 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Added AST-shape regression tests for equality, relational, logical-and/or, structure combination, additive/multiplicative, and repeated `as`/`is` expressions.
 - Microsoft Learn's M Operators page publishes different recursive forms for arithmetic and logical-and than its Consolidated Grammar page. The implementation currently follows the explicit consolidated syntactic productions; the conflict remains documented for later verification against the specification revision and reference implementation.
 - `??` is included in the operator precedence summary but is absent from the consolidated grammar page's expression productions; its right-associative handling remains provisional.
+
+
+### P2-09 — try/catch grammar
+
+- Added the `catch` keyword to the token model and lexer keyword table.
+- Extended `ast.TryExpr` with a catch handler represented by `*FunctionExpr`.
+- Parser accepts both parameterized and zero-parameter catch functions: `try protected catch (e) => body` and `try protected catch () => body`.
+- Added lexer and parser regression tests for the keyword and both catch forms.
+- Runtime semantics are intentionally not included in this parser milestone; error capture records, lazy error propagation, and handler invocation belong to the evaluator.
+- Remaining work: malformed catch recovery, complete error-handling grammar audit, and full regression/CI validation.
