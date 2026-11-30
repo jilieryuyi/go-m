@@ -68,3 +68,18 @@ func TestDependencyGraphFollowsReferencesInsideLetInitializers(t *testing.T) {
 func TestDependencyGraphNilInputs(t *testing.T) {
 	if got := BuildDependencyGraph(nil, nil); got == nil || len(got.Nodes) != 0 { t.Fatalf("nil graph = %#v", got) }
 }
+
+
+func TestDependencyGraphCanBeBuiltFromSemanticModel(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	model := BuildSemanticModel(program)
+	resolution := Resolve(program)
+	graph := BuildDependencyGraphFromModel(model, resolution)
+	a, b := memberByName(t, program, "A"), memberByName(t, program, "B")
+	if got := graph.Nodes[a].Dependencies; len(got) != 1 || got[0] != b {
+		t.Fatalf("A dependencies = %#v; want B", got)
+	}
+	if got := BuildDependencyGraphFromModel(nil, resolution); got == nil || len(got.Nodes) != 0 {
+		t.Fatalf("nil model graph = %#v", got)
+	}
+}
