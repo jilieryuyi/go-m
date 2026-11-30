@@ -57,3 +57,26 @@ func TestReadUnicodeDataExpandsFirstLastRange(t *testing.T) {
 		t.Fatalf("space separator ranges = %#v", tables.spaceSep)
 	}
 }
+
+func TestReadUnicodeDataRejectsMismatchedFirstLastCategories(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+	data := "3400;<CJK Ideograph Extension A, First>;Lo;0;L;;;;;N;;;;;\n" +
+		"3402;<CJK Ideograph Extension A, Last>;So;0;L;;;;;N;;;;;\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readUnicodeData(path); err == nil {
+		t.Fatal("expected mismatched First/Last categories to be rejected")
+	}
+}
+
+func TestReadUnicodeDataRejectsLastWithoutFirst(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+	data := "3402;<CJK Ideograph Extension A, Last>;Lo;0;L;;;;;N;;;;;\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readUnicodeData(path); err == nil {
+		t.Fatal("expected Last without First to be rejected")
+	}
+}
