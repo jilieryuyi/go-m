@@ -40,6 +40,6 @@ The initial module inventory is exposed by `NewStandardLibrary` and `InstallStan
 
 ## Table runtime boundary
 
-Tables are first-class runtime values with an ordered column schema and materialized record rows. `NewTable` validates unique column names, rejects unknown row fields, enforces required columns, and fills missing optional columns with null. `Table.SelectRows`, `Table.AddColumn` and `Table.Sort` return new table snapshots; the input is not mutated.
+Tables are first-class runtime values with an ordered column schema and materialized record rows. `NewTable` validates unique column names, rejects unknown row fields, enforces required columns, and fills missing optional columns with null. `Table.SelectRows`, `Table.AddColumn`, `Table.Sort`, `Table.SelectColumns`, `Table.RemoveColumns`, `Table.RenameColumns` and `Table.Distinct` return new table snapshots; the input is not mutated.
 
 The current table implementation is finite and eager. Column `TypeName` is descriptive metadata only; full M table type checking, lazy/streaming row sources, joins, grouping, column transformations, and the `#table` literal are not yet implemented. Empty `Table.FromRecords({})` currently yields a zero-column empty table.
