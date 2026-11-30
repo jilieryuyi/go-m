@@ -17,7 +17,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 
 | Module | Functions |
 |---|---|
-| Number | Abs, Sign, Min, Max, FromText |
+| Number | Abs, Sign, Min, Max, FromText, Round, RoundDown, RoundUp, Floor, Ceiling, Mod, IntegerDivide, IsEven, IsOdd, Factorial, Combinations, Permutations |
 | Logical | Not, From, ToText |
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine, Start, End, Range, Insert, Remove, Replace, PadStart, PadEnd, ToList, Reverse |
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split |
@@ -69,3 +69,12 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `Number.RoundDown` and `Number.RoundUp` implement mathematical floor and ceiling at the requested decimal precision; `Number.Floor` and `Number.Ceiling` expose integer floor/ceiling.
 - `Number.Mod` computes an exact rational remainder using a quotient truncated toward zero. A zero divisor is an error.
 - To bound resource use, decimal precision is currently limited to +/-10,000 digits. The M `Number.Mod` precision selector and floating-point precision modes are not implemented yet; this runtime currently uses exact rational arithmetic.
+
+
+### Exact integer Number operations
+
+- `Number.IntegerDivide` returns the integer portion of the exact rational quotient (truncation toward zero); either null operand returns null and a zero divisor is an error.
+- `Number.IsEven` and `Number.IsOdd` return false for non-integral numeric values and propagate null.
+- `Number.Factorial` accepts non-negative integers. `Number.Combinations` and `Number.Permutations` accept a set size and an explicit nullable selection size; a null operand returns null.
+- These functions use `math/big.Int` and return exact integer-valued rational numbers. To bound CPU and memory use, factorial/combinatoric inputs are limited to 10,000. This is an implementation resource limit, not an M language numeric limit.
+- The optional precision selector on `Number.IntegerDivide` is not implemented; the runtime's current numeric model is exact rational arithmetic.
