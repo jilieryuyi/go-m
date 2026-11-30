@@ -1002,3 +1002,8 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 1. Audit the remaining Table standard-library surface for eager operations and document intentional materialization boundaries.
 2. Add composition tests for Distinct after SelectRows, AddColumn, and TransformColumns.
 3. Benchmark high-duplicate and all-unique workloads, including composite-key fallback.
+
+
+### P5-26 additional verification
+- Composition coverage now includes filtering, computed columns, cell transformation, and distinct in one lazy pipeline.
+- For the remaining Table API, `Table.Buffer` and `Table.ToRecords` are intentional materialization boundaries; `Table.Sort` requires global ordering; arbitrary-function `Table.Group` and nested aggregation paths retain compatibility semantics and may materialize. These should not be silently converted to lazy row-by-row execution without preserving their evaluation contracts.
