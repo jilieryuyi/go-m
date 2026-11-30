@@ -168,3 +168,20 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Complete optional item/field selector forms and nested selector tests.
 - Parse section documents (`section`, `shared`, member declarations).
 - Audit the full consolidated expression grammar and add recovery fixtures.
+
+
+## Current task: P2-06 — Field selection and projection forms
+
+### Implemented initial slice
+
+- Added AST representation for projection with explicit or implicit target, ordered field names and optional projection marker.
+- Added implicit-target field selection (`[Field]`, `[Field]?`) without synthesizing a fake source identifier.
+- Added explicit and implicit record/table projection forms (`x[[A],[B]]`, `[[A],[B]]`) including optional projection.
+- Added disambiguation between record literals (`[A = value]`) and implicit field selection (`[A]`).
+- Added regression tests for generalized field names, explicit/implicit projections, optional forms and record-literal disambiguation.
+
+### Remaining acceptance criteria
+
+- Generalized identifiers in function parameter and named argument positions.
+- Complete section-document parser and section member declaration grammar.
+- Production-by-production expression grammar audit, negative fixtures and robust recovery.
