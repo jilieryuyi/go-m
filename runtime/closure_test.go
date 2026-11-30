@@ -1,0 +1,133 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
+
+func identifier(name string) *ast.Identifier {
+	return &ast.Identifier{Name: name}
+}
+
+func function(parameters ...*ast.Parameter) *ast.FunctionExpr {
+	return &ast.FunctionExpr{
+		Parameters: parameters,
+		Body:       &ast.Identifier{Name: "body"},
+	}
+}
+
+func TestClosureCapturesLexicalEnvironment(t *testing.T) {
+	captured := NewEnvironment(nil)
+	if err := captured.Define("captured", TextValue("outer")); err != nil {
+		t.Fatal(err)
+	}
+	evaluator := ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("captured")
+	})
+	closure, err := NewClosure(function(), captured, evaluator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := closure.Invoke(nil)
+	if err != nil || got.String() != "\"outer\"" {
+		t.Fatalf("closure result = %v, %v", got, err)
+	}
+	if closure.CapturedEnvironment() != captured {
+		t.Fatal("closure did not retain its lexical environment")
+	}
+}
+
+func TestClosureBindsParametersInFreshChildScope(t *testing.T) {
+	captured := NewEnvironment(nil)
+	_ = captured.Define("x", NumberFromInt64(10))
+	fn := function(&ast.Parameter{Name: identifier("x")})
+	evaluator := ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("x")
+	})
+	closure, err := NewClosure(fn, captured, evaluator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := closure.Invoke([]Value{NumberFromInt64(20)})
+	if err != nil || got.String() != "20" {
+		t.Fatalf("parameter binding = %v, %v", got, err)
+	}
+	parent, err := captured.Get("x")
+	if err != nil || parent.String() != "10" {
+		t.Fatalf("captured scope was modified: %v, %v", parent, err)
+	}
+}
+
+func TestClosureOptionalParameterDefaultsToNull(t *testing.T) {
+	fn := function(&ast.Parameter{Name: identifier("required")}, &ast.Parameter{Name: identifier("optional"), Optional: true})
+	evaluator := ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("optional")
+	})
+	closure, err := NewClosure(fn, NewEnvironment(nil), evaluator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := closure.Invoke([]Value{NumberFromInt64(1)})
+	if err != nil || got.Kind() != KindNull {
+		t.Fatalf("optional parameter = %v, %v", got, err)
+	}
+}
+
+func TestClosureRejectsInvalidArity(t *testing.T) {
+	fn := function(&ast.Parameter{Name: identifier("required")}, &ast.Parameter{Name: identifier("optional"), Optional: true})
+	closure, err := NewClosure(fn, NewEnvironment(nil), ExpressionEvaluatorFunc(func(ast.Expr, *Environment) (Value, error) {
+		return NullValue(), nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := closure.Invoke(nil); !errors.Is(err, ErrInvalidArity) {
+		t.Fatalf("missing required argument error = %v", err)
+	}
+	if _, err := closure.Invoke([]Value{NullValue(), NullValue(), NullValue()}); !errors.Is(err, ErrInvalidArity) {
+		t.Fatalf("excess argument error = %v", err)
+	}
+}
+
+func TestClosureRejectsDuplicateParameters(t *testing.T) {
+	fn := function(&ast.Parameter{Name: identifier("x")}, &ast.Parameter{Name: identifier("x")})
+	if _, err := NewClosure(fn, NewEnvironment(nil), nil); !errors.Is(err, ErrDuplicateParameter) {
+		t.Fatalf("duplicate parameter error = %v", err)
+	}
+}
+
+func TestClosureRequiresEvaluatorOnInvocation(t *testing.T) {
+	closure, err := NewClosure(function(), NewEnvironment(nil), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := closure.Invoke(nil); !errors.Is(err, ErrMissingBodyEvaluator) {
+		t.Fatalf("missing evaluator error = %v", err)
+	}
+	if got := FunctionValue(closure).Call(nil); got.Kind() != KindError {
+		t.Fatalf("Callable.Call should translate invocation failure to error value: %v", got)
+	}
+}
+
+func TestClosureSeesLaterRecursiveSlotInitialization(t *testing.T) {
+	captured := NewEnvironment(nil)
+	if err := captured.Declare("later"); err != nil {
+		t.Fatal(err)
+	}
+	evaluator := ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("later")
+	})
+	closure, err := NewClosure(function(), captured, evaluator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := captured.Initialize("later", TextValue("ready")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := closure.Invoke(nil)
+	if err != nil || got.String() != "\"ready\"" {
+		t.Fatalf("closure did not observe initialized captured slot: %v, %v", got, err)
+	}
+}
