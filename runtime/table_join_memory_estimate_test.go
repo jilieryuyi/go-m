@@ -1,0 +1,87 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestEstimateJoinBuildMemoryMatchesStreamingJoinAccounting(t *testing.T) {
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	)
+	got, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindFullOuter)
+	if err != nil { t.Fatal(err) }
+	if got.BuildRows != 3 || !got.Hashable || got.CompositeFallbackAt != -1 {
+		t.Fatalf("unexpected estimate metadata: %+v", got)
+	}
+	if got.MaterializedRowRefs != 72 { t.Fatalf("row refs = %d; want 72", got.MaterializedRowRefs) }
+	if got.RightMatchTracking != 67 { t.Fatalf("match tracking = %d; want 67", got.RightMatchTracking) }
+	if got.HashBucketEntries != 24 { t.Fatalf("bucket entries = %d; want 24", got.HashBucketEntries) }
+	if got.HashKeyStorage <= 0 || got.TotalBytes() <= got.MaterializedRowRefs {
+		t.Fatalf("missing hash estimate: %+v", got)
+	}
+}
+
+func TestEstimateJoinBuildMemoryStopsAtCompositeFallback(t *testing.T) {
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(3)}),
+	)
+	got, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if got.Hashable || got.CompositeFallbackAt != 1 {
+		t.Fatalf("fallback metadata = %+v", got)
+	}
+	if got.HashBucketEntries == 0 { t.Fatal("expected accounting for hash prefix before fallback") }
+	if got.HashBucketEntries != 8 { t.Fatalf("bucket entries = %d; want prefix-only 8", got.HashBucketEntries) }
+}
+
+func TestEstimateJoinBuildMemoryRejectsLazyBuildSide(t *testing.T) {
+	right, err := NewLazyTable([]TableColumn{{Name:"key"}}, func()(TableRowIterator,error) {
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	if _, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindInner); err == nil {
+		t.Fatal("expected lazy build side to be rejected without consuming it")
+	}
+}
+
+func TestStreamJoinBuildSideByteBudgetBoundaries(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name:"id"}},
+		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
+	right := joinTestTable(t, []TableColumn{{Name:"key"}},
+		joinTestNumberRow(t, RecordField{Name:"key", Value:NumberFromInt64(1)}))
+	for _, test := range []struct{name string; kind JoinKind; limit int64}{
+		{"match bitmap", JoinKindRightOuter, 64},
+		{"hash index", JoinKindInner, 64},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, test.kind)
+			if err != nil { t.Fatal(err) }
+			_, err = joined.Materialize(NewEvaluationContextWithLimits(nil, 100, test.limit), 0)
+			if !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("error = %v; want byte limit", err)
+			}
+		})
+	}
+}
+
+func TestStreamJoinHonorsCancellationBeforeBuildInitialization(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name:"id"}},
+		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
+	right := joinTestTable(t, []TableColumn{{Name:"key"}},
+		joinTestNumberRow(t, RecordField{Name:"key", Value:NumberFromInt64(1)}))
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err = iterator.Next(NewEvaluationContextWithContext(host))
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v; want context.Canceled", err) }
+}
