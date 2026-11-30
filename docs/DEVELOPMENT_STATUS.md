@@ -651,3 +651,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Boundaries: table execution is currently eager and finite; column TypeName is descriptive metadata rather than full M type enforcement. Table joins/grouping/arbitrary transform-column pipelines, lazy streaming sources, and `#table` syntax remain unimplemented. Cross-section references currently use the parsed section-access form; no connector loading or import system is implied.
 - Validation: source and tests are committed; formatting, full tests, race tests and vet must pass on the exact HEAD before this slice can be called validated.
 - Table follow-up: added ordered projection, simultaneous/swap-safe column renaming, column removal, and stable first-occurrence row de-duplication. Added parser/runtime tests for the corresponding M calls.
+
+
+## Lazy table execution (2026-11-30)
+
+- Added repeatable `TableIteratorFactory` and `TableRowIterator` contracts with schema validation on consumption.
+- Added cancellation-aware `CountRows`, explicit `Materialize`, bounded row materialization, and lazy `SelectRows`, `AddColumn`, and `TransformColumns` pipelines.
+- HostValue encoding materializes lazy tables under the codec node budget; row count and ToRecords standard-library operations consume iterators.
+- Eager sort, projection, rename, remove and distinct operations now materialize lazy inputs before operating, avoiding silent empty-result behavior.
+- Tests cover repeatable source factories, short-circuit predicate execution, transform laziness, cancellation, materialization bounds, codec round trips and composed M expression pipelines.
+- Validation remains pending on current main; no test or CI pass is claimed.
