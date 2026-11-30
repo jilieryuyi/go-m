@@ -112,3 +112,30 @@ func TestResolveSectionAccessBindsNonSharedMember(t *testing.T) {
 	}
 	if !found { t.Fatalf("explicit access to non-shared member was not bound: %#v", result.Bindings) }
 }
+
+
+func TestResolveExposesNodeLevelBindingRecords(t *testing.T) {
+	program := parseProgramForResolution(t, "section Provider; Value = 1; section Consumer; Result = let local = Provider!Value in (arg) => local;")
+	result := Resolve(program)
+	var letDeclaration, parameterDeclaration, explicitAccess, localReference bool
+	for node, binding := range result.NodeBindings {
+		if binding == nil || binding.Node != node || binding.Symbol == nil || binding.Scope == nil {
+			t.Fatalf("invalid node binding for %T: %#v", node, binding)
+		}
+		switch n := node.(type) {
+		case *ast.LetBinding:
+			letDeclaration = binding.Kind == BindingLetDeclaration && binding.Symbol.Kind == SymbolLetBinding
+		case *ast.Parameter:
+			parameterDeclaration = binding.Kind == BindingParameterDeclaration && binding.Symbol.Kind == SymbolParameter
+		case *ast.SectionAccessExpr:
+			explicitAccess = binding.Kind == BindingSectionAccess && binding.Symbol.Name == "Value"
+		case *ast.Identifier:
+			if n.Name == "local" && binding.Symbol.Kind == SymbolLetBinding {
+				localReference = binding.Kind == BindingIdentifier
+			}
+		}
+	}
+	if !letDeclaration || !parameterDeclaration || !explicitAccess || !localReference {
+		t.Fatalf("missing node bindings: let=%v parameter=%v access=%v local=%v", letDeclaration, parameterDeclaration, explicitAccess, localReference)
+	}
+}
