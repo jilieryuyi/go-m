@@ -96,3 +96,91 @@ func TestIdentifierRejectsCharactersAddedAfterUnicode30(t *testing.T) {
 		}
 	}
 }
+
+func TestGeneralizedIdentifierSourceSeparatorsRemainRecoverable(t *testing.T) {
+	tests := []struct {
+		name       string
+		source     string
+		wantKinds  []token.Kind
+		wantGap    string
+	}{
+		{
+			name: "single ASCII blank",
+			source: "Base Line",
+			wantKinds: []token.Kind{token.Identifier, token.Identifier, token.EOF},
+			wantGap: " ",
+		},
+		{
+			name: "multiple ASCII blanks",
+			source: "Base  Line",
+			wantKinds: []token.Kind{token.Identifier, token.Identifier, token.EOF},
+			wantGap: "  ",
+		},
+		{
+			name: "tab is not a generalized identifier blank",
+			source: "Base\tLine",
+			wantKinds: []token.Kind{token.Identifier, token.Identifier, token.EOF},
+			wantGap: "\t",
+		},
+		{
+			name: "newline is not a generalized identifier blank",
+			source: "Base\nLine",
+			wantKinds: []token.Kind{token.Identifier, token.Identifier, token.EOF},
+			wantGap: "\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := New(tt.source).Scan()
+			if len(got) != len(tt.wantKinds) {
+				t.Fatalf("got %#v, want %d tokens", got, len(tt.wantKinds))
+			}
+			for i, kind := range tt.wantKinds {
+				if got[i].Kind != kind {
+					t.Fatalf("token %d = %s, want %s", i, got[i].Kind, kind)
+				}
+			}
+			gap := tt.source[got[0].End.Offset:got[1].Start.Offset]
+			if gap != tt.wantGap {
+				t.Fatalf("source gap = %q, want %q (tokens %#v)", gap, tt.wantGap, got)
+			}
+		})
+	}
+}
+
+func TestGeneralizedIdentifierDigitAndDottedSegments(t *testing.T) {
+	tests := []struct {
+		source string
+		want   []token.Kind
+	}{
+		{
+			source: "1Rate",
+			want: []token.Kind{token.Number, token.Identifier, token.EOF},
+		},
+		{
+			source: "1.Rate",
+			want: []token.Kind{token.Number, token.Dot, token.Identifier, token.EOF},
+		},
+		{
+			source: "Base.let",
+			want: []token.Kind{token.Identifier, token.Dot, token.Let, token.EOF},
+		},
+		{
+			source: "Base . Line",
+			want: []token.Kind{token.Identifier, token.Dot, token.Identifier, token.EOF},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.source, func(t *testing.T) {
+			got := New(tt.source).Scan()
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %#v, want token kinds %v", got, tt.want)
+			}
+			for i, kind := range tt.want {
+				if got[i].Kind != kind {
+					t.Errorf("token %d = %s (%q), want %s", i, got[i].Kind, got[i].Literal, kind)
+				}
+			}
+		})
+	}
+}
