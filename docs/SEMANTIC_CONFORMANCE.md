@@ -98,3 +98,12 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - `ResolveWithRegistry` attaches descriptor and registry-version metadata to builtin symbols. The legacy string-based `Resolve` entry point remains available.
 - Builtins are not allowed to mask a name that has any shared declaration; ambiguous shared names continue to produce ambiguity diagnostics.
 - No built-in registry is presented as the complete official M standard library. A normative inventory remains future work.
+
+
+## Normalized types (initial P3-11)
+
+- Semantic types currently represent unknown, any, null, primitive, nullable, list, record, function and table forms.
+- `TypeFromAST` converts primitive and structural AST types. Expression-backed type forms remain unknown; no expression inference is claimed.
+- `IsAssignable(source, target)` is directional. It handles primitive identity, any/unknown, nullability, structural lists/tables/records and function variance.
+- Record compatibility considers required and optional fields and whether the target is open. Function compatibility uses contravariant parameters and covariant return types.
+- These rules are an initial implementation surface and must be checked against normative M type compatibility requirements and expanded with official conformance fixtures before being treated as complete language semantics.
