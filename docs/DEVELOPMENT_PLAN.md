@@ -783,3 +783,17 @@ Expose a small but useful set of standard functions through qualified module rec
 2. Ensure nested operators consume the same budget instead of resetting local limits.
 3. Define deterministic budget-exceeded errors and add tests for cancellation during candidate scans and aggregation callbacks.
 4. Add Table.Join only after duplicate-column behavior and JoinKind output semantics are pinned by fixtures.
+
+
+## P5-11 — Shared evaluation row budget
+
+### Implemented
+- One configurable row-traversal budget is shared by all table iterators created within an EvaluationContext.
+- The default limit is 1,000,000 consumed rows; hosts can select a smaller positive limit with NewEvaluationContextWithRowLimit.
+- Row consumption is charged at the schema-validation boundary so nested/lazy pipelines, repeated materializations, counting and HostValue table serialization cannot reset the budget.
+- Budget exhaustion is deterministic and distinguishable from cancellation through ErrEvaluationRowLimit.
+
+### Remaining
+- Add a separate memory/byte budget for large text and binary values; row limits do not bound the size of one row.
+- Consider per-operator output cardinality diagnostics and spill policies after normative Table semantics are better established.
+- Run formatting, full unit tests, race tests, pinned Unicode regeneration/fuzzing and vet on the exact current main commit.
