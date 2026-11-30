@@ -73,3 +73,29 @@ func TestUnicode30IdentifierBoundariesAroundKnownAssignments(t *testing.T) {
         })
     }
 }
+
+func TestUnicode30GraphicAndWhitespaceTablesAreCanonical(t *testing.T) {
+	tests := []struct {
+		name  string
+		ranges []runeRange
+		count int
+	}{
+		{name: "graphic", ranges: unicode30Graphic[:], count: 357},
+		{name: "space separator", ranges: unicode30SpaceSeparator[:], count: 6},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if len(tt.ranges) != tt.count {
+				t.Fatalf("%s range count = %d, want %d", tt.name, len(tt.ranges), tt.count)
+			}
+			for i, rr := range tt.ranges {
+				if rr.lo < 0 || rr.hi > 0x10FFFF || rr.lo > rr.hi {
+					t.Fatalf("%s[%d] invalid range: %#v", tt.name, i, rr)
+				}
+				if i > 0 && tt.ranges[i-1].hi+1 >= rr.lo {
+					t.Fatalf("%s ranges %d and %d are not canonical: %#v %#v", tt.name, i-1, i, tt.ranges[i-1], rr)
+				}
+			}
+		})
+	}
+}
