@@ -693,7 +693,7 @@ Expose a small but useful set of standard functions through qualified module rec
 ### Remaining
 - Add semantic M table type enforcement and `#table` syntax.
 - Add lazy/streaming row sources, cancellation-aware iteration and bounded materialization.
-- Implement TransformColumns, joins, grouping, stable multi-key sort, and specification-aligned missing-field/error behavior.
+- Implement TransformColumns, joins, grouping, null-aware/default comparison semantics, and specification-aligned missing-field/error behavior.
 - Verify comparison, null and error behavior against normative M semantics.
 
 ## P5-05 — Runtime conformance and host interoperability
