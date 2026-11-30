@@ -173,6 +173,8 @@ func resolveIdentifier(identifier *ast.Identifier, scope *Scope, result *Resolut
 		result.Diagnostics = append(result.Diagnostics, Diagnostic{
 			Message: "ambiguous shared member reference: " + identifier.Name,
 			Span: identifier.GetSpan(),
+			MemberName: identifier.Name,
+			Related: sharedRelated(shared[identifier.Name]),
 		})
 	}
 }
@@ -314,4 +316,29 @@ func resolveType(typ ast.TypeExpr, scope *Scope, result *Resolution, shared map[
 	case *ast.TableType:
 		resolveType(node.Row, scope, result, shared, sections)
 	}
+}
+
+
+// AllDiagnostics returns model and resolver diagnostics in stable first-seen
+// order, removing duplicate findings reported by both semantic passes.
+func (r *Resolution) AllDiagnostics() []Diagnostic {
+	if r == nil { return nil }
+	var all []Diagnostic
+	if r.Model != nil { all = append(all, r.Model.Diagnostics...) }
+	all = append(all, r.Diagnostics...)
+	seen := make(map[diagnosticKey]struct{}, len(all))
+	result := make([]Diagnostic, 0, len(all))
+	for _, diagnostic := range all {
+		key := diagnosticKey{code: diagnostic.Code, start: diagnostic.Span.Start.Offset, end: diagnostic.Span.End.Offset}
+		if _, exists := seen[key]; exists { continue }
+		seen[key] = struct{}{}
+		result = append(result, diagnostic)
+	}
+	return result
+}
+
+type diagnosticKey struct {
+	code DiagnosticCode
+	start int
+	end int
 }
