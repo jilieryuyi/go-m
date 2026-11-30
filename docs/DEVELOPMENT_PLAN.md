@@ -1007,3 +1007,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 ### P5-26 additional verification
 - Composition coverage now includes filtering, computed columns, cell transformation, and distinct in one lazy pipeline.
 - For the remaining Table API, `Table.Buffer` and `Table.ToRecords` are intentional materialization boundaries; `Table.Sort` requires global ordering; arbitrary-function `Table.Group` and nested aggregation paths retain compatibility semantics and may materialize. These should not be silently converted to lazy row-by-row execution without preserving their evaluation contracts.
+
+
+## P5-27 — Streaming Join lifecycle hardening
+
+- Treat iterator closure as a one-way state transition: the probe iterator is closed at most once, and repeated closure returns the original close result.
+- Verify that consumers may safely close after early termination, cancellation, exhaustion, or an earlier error.
+- Keep build-side materialization and left-major output ordering unchanged while lifecycle behavior is hardened.
+- Follow-up: define and test cleanup behavior for future spill files or external connector resources before introducing adaptive build-side execution.
