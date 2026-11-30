@@ -180,3 +180,38 @@ func TestTypeAnnotationsAcceptNullableAndCustomTypes(t *testing.T) {
 		t.Fatalf("custom type = %#v, want list type", customAs.Type)
 	}
 }
+
+func TestFunctionExpressionWithNullableReturnType(t *testing.T) {
+	expr := parseOK(t, "(x) as nullable number => x")
+	fn, ok := expr.(*ast.FunctionExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want function expression", expr)
+	}
+	if _, ok := fn.ReturnType.(*ast.NullableType); !ok {
+		t.Fatalf("return type = %#v, want nullable type", fn.ReturnType)
+	}
+}
+
+func TestRecordTypeAllowsOmittedFieldType(t *testing.T) {
+	expr := parseOK(t, "type [ optional Description, Name ]")
+	value := expr.(*ast.TypeValueExpr)
+	record, ok := value.Type.(*ast.RecordType)
+	if !ok || len(record.Fields) != 2 {
+		t.Fatalf("type = %#v, want record type with two fields", value.Type)
+	}
+	if record.Fields[0].Type != nil || !record.Fields[0].Optional {
+		t.Fatalf("optional field declaration = %#v", record.Fields[0])
+	}
+}
+
+func TestNullableTypeCanWrapParenthesizedTypeExpression(t *testing.T) {
+	expr := parseOK(t, "type nullable (Type.ForList({type number}))")
+	value := expr.(*ast.TypeValueExpr)
+	nullable, ok := value.Type.(*ast.NullableType)
+	if !ok {
+		t.Fatalf("type = %#v, want nullable type", value.Type)
+	}
+	if _, ok := nullable.Inner.(*ast.TypeFromExpression); !ok {
+		t.Fatalf("nullable inner = %#v, want expression-backed type", nullable.Inner)
+	}
+}
