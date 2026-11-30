@@ -355,14 +355,25 @@ func TestMOperatorPrecedenceAndAssociativity(t *testing.T) {
 		}
 	})
 
-	t.Run("ampersand shares additive precedence", func(t *testing.T) {
-		expr := parseOK(t, "a + b & c")
-		add, ok := expr.(*ast.BinaryExpr)
-		if !ok || add.Operator != token.Plus {
-			t.Fatalf("root = %#v, want additive expression", expr)
+	t.Run("additive operators are left associative", func(t *testing.T) {
+		expr := parseOK(t, "a + b - c")
+		subtract, ok := expr.(*ast.BinaryExpr)
+		if !ok || subtract.Operator != token.Minus {
+			t.Fatalf("root = %#v, want subtraction", expr)
 		}
-		if right, ok := add.Right.(*ast.BinaryExpr); !ok || right.Operator != token.Ampersand {
-			t.Fatalf("right = %#v, want right-associated ampersand", add.Right)
+		if left, ok := subtract.Left.(*ast.BinaryExpr); !ok || left.Operator != token.Plus {
+			t.Fatalf("left = %#v, want left-associated addition", subtract.Left)
+		}
+	})
+
+	t.Run("multiplicative operators are left associative", func(t *testing.T) {
+		expr := parseOK(t, "a * b / c")
+		divide, ok := expr.(*ast.BinaryExpr)
+		if !ok || divide.Operator != token.Slash {
+			t.Fatalf("root = %#v, want division", expr)
+		}
+		if left, ok := divide.Left.(*ast.BinaryExpr); !ok || left.Operator != token.Star {
+			t.Fatalf("left = %#v, want left-associated multiplication", divide.Left)
 		}
 	})
 
@@ -467,5 +478,32 @@ func TestSectionParserRecoversAtNextSection(t *testing.T) {
 	}
 	if len(program.Sections) != 2 || program.Sections[1].Name.Name != "Valid" {
 		t.Fatalf("sections = %#v, want recovery at Valid section", program.Sections)
+	}
+}
+
+func TestTypeOperatorsRequirePrimitiveTypes(t *testing.T) {
+	for _, source := range []string{
+		"x as number", "x as nullable text", "x is logical", "x is nullable datetime",
+	} {
+		_, diagnostics := Parse(source)
+		if len(diagnostics) != 0 {
+			t.Errorf("Parse(%q) diagnostics: %v", source, diagnostics)
+		}
+	}
+	for _, source := range []string{
+		"x as {number}", "x as [A = number]", "x is table [A = number]",
+		"x is function (a as number) as number",
+	} {
+		_, diagnostics := Parse(source)
+		if len(diagnostics) == 0 {
+			t.Errorf("Parse(%q) should reject a non-primitive type operand", source)
+		}
+	}
+}
+
+func TestTypeOperatorRejectsUnknownTypeName(t *testing.T) {
+	_, diagnostics := Parse("x as CustomType")
+	if len(diagnostics) == 0 {
+		t.Fatal("expected unknown type name to be rejected")
 	}
 }
