@@ -4,9 +4,53 @@ package semantic
 import "github.com/jilieryuyi/go-m/ast"
 
 // Diagnostic describes a semantic error and the source range that produced it.
+type DiagnosticSeverity uint8
+
+const (
+	SeverityError DiagnosticSeverity = iota + 1
+	SeverityWarning
+	SeverityInfo
+)
+
+type DiagnosticCode string
+
+const (
+	DiagnosticDuplicateSection       DiagnosticCode = "MSEM001"
+	DiagnosticDuplicateMember        DiagnosticCode = "MSEM002"
+	DiagnosticUnknownSection         DiagnosticCode = "MSEM003"
+	DiagnosticUnknownMember          DiagnosticCode = "MSEM004"
+	DiagnosticAmbiguousSharedMember DiagnosticCode = "MSEM005"
+)
+
+// Diagnostic describes a semantic finding with a stable machine-readable code.
 type Diagnostic struct {
-	Message string
-	Span    ast.Span
+	Code     DiagnosticCode
+	Severity DiagnosticSeverity
+	Message  string
+	Span     ast.Span
+}
+
+func classifyDiagnostics(diagnostics []Diagnostic) []Diagnostic {
+	for i := range diagnostics {
+		diagnostics[i].Severity = SeverityError
+		switch {
+		case hasPrefix(diagnostics[i].Message, "duplicate section name:"):
+			diagnostics[i].Code = DiagnosticDuplicateSection
+		case hasPrefix(diagnostics[i].Message, "duplicate section member name:"):
+			diagnostics[i].Code = DiagnosticDuplicateMember
+		case hasPrefix(diagnostics[i].Message, "unknown section in section access:"):
+			diagnostics[i].Code = DiagnosticUnknownSection
+		case hasPrefix(diagnostics[i].Message, "unknown member in section access:"):
+			diagnostics[i].Code = DiagnosticUnknownMember
+		case hasPrefix(diagnostics[i].Message, "ambiguous shared member reference:"):
+			diagnostics[i].Code = DiagnosticAmbiguousSharedMember
+		}
+	}
+	return classifyDiagnostics(diagnostics)
+}
+
+func hasPrefix(value, prefix string) bool {
+	return len(value) >= len(prefix) && value[:len(prefix)] == prefix
 }
 
 // Analyze performs static semantic checks that do not require evaluation.
