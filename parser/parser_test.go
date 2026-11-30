@@ -276,6 +276,31 @@ func TestTryOtherwiseExpression(t *testing.T) {
 	}
 }
 
+func TestTryCatchExpression(t *testing.T) {
+	expr := parseOK(t, `try error "failure" catch (e) => e`)
+	try, ok := expr.(*ast.TryExpr)
+	if !ok || try.Catch == nil || try.Otherwise != nil {
+		t.Fatalf("expression = %#v, want try/catch expression", expr)
+	}
+	if len(try.Catch.Parameters) != 1 || try.Catch.Parameters[0].Name.Name != "e" {
+		t.Fatalf("catch parameters = %#v, want parameter e", try.Catch.Parameters)
+	}
+	if id, ok := try.Catch.Body.(*ast.Identifier); !ok || id.Name != "e" {
+		t.Fatalf("catch body = %#v, want identifier e", try.Catch.Body)
+	}
+}
+
+func TestTryCatchWithoutParameter(t *testing.T) {
+	expr := parseOK(t, `try error "failure" catch () => 42`)
+	try, ok := expr.(*ast.TryExpr)
+	if !ok || try.Catch == nil || len(try.Catch.Parameters) != 0 {
+		t.Fatalf("expression = %#v, want zero-parameter catch", expr)
+	}
+	if _, ok := try.Catch.Body.(*ast.Literal); !ok {
+		t.Fatalf("catch body = %#v, want literal", try.Catch.Body)
+	}
+}
+
 func TestSectionAccessAndNotImplementedExpressions(t *testing.T) {
 	section := parseOK(t, "Section1!Member")
 	access, ok := section.(*ast.SectionAccessExpr)
