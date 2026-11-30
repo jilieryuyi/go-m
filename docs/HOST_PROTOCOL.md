@@ -75,3 +75,22 @@ An invocation response contains exactly one of `result` or `error`, and echoes t
 The stdio adapter is suitable as a local process boundary when the parent process controls the child process and its streams. It does not provide peer authentication, encryption, network authorization, process sandboxing, or an execution timeout policy. Do not expose the protocol directly on an untrusted network without adding an authenticated transport and an explicit authorization model.
 
 The current dispatcher and codec are bounded eager-value interfaces. They do not yet define streaming table transfer, shared-memory transport, lease expiry, or a concurrent bidirectional RPC multiplexer.
+
+
+## Concurrent Go client
+
+A Go process can also connect to a peer that implements the same NDJSON protocol:
+
+```go
+client, err := runtime.NewHostProtocolClient(conn) // conn implements io.ReadWriteCloser
+if err != nil { return err }
+defer client.Close()
+
+result, err := client.Invoke(ctx, handle, runtime.TextValue("input"))
+if err != nil { return err }
+_ = result
+```
+
+Use `NewHostProtocolClientWithLimit` to choose a fixed frame bound. The client serializes writes, assigns unique request IDs, and routes responses to concurrent callers. A canceled caller stops waiting and its late response is discarded; cancellation does not retract a request already delivered to the peer. Closing the client closes its connection and wakes all pending calls. The connection is exclusively owned by the client.
+
+The Go client can concurrently issue correlated requests, while the stdio server currently executes received frames sequentially. The protocol does not yet support peer-initiated callbacks or streaming responses.
