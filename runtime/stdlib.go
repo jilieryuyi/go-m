@@ -218,6 +218,25 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if len(a) > 2 && a[2].Kind() != KindNull { pad, _ = a[2].Text() }
 				return textPad(s, count, pad, false)
 			}, true),
+			stdlibFunction("Text.Split", []string{"text", "separator"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				s, ok := a[0].Text()
+				if !ok { return Value{}, ErrTypeMismatch }
+				separator, ok := a[1].Text()
+				if !ok { return Value{}, ErrTypeMismatch }
+				parts := strings.Split(s, separator)
+				values := make([]Value, len(parts))
+				for i, part := range parts { values[i] = TextValue(part) }
+				return ListValue(values...), nil
+			}),
+			stdlibFunctionWithOptional("Text.BeforeDelimiter", []string{"text", "delimiter", "index"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				return textDelimiterPart(a, ctx, false, false)
+			}),
+			stdlibFunctionWithOptional("Text.AfterDelimiter", []string{"text", "delimiter", "index"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				return textDelimiterPart(a, ctx, true, false)
+			}),
+			stdlibFunctionWithOptional("Text.BetweenDelimiters", []string{"text", "startDelimiter", "endDelimiter", "startIndex", "endIndex"}, []int{3, 4}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				return textBetweenDelimiters(a, ctx)
+			}),
 			stdlibFunction("Text.ToList", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text()
 				runes := []rune(s)
@@ -619,6 +638,12 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 	result["RoundingMode"] = roundingModeModule
+	relativePositionModule, err := RecordValue(
+		RecordField{Name: "FromStart", Value: NumberFromInt64(0)},
+		RecordField{Name: "FromEnd", Value: NumberFromInt64(1)},
+	)
+	if err != nil { return nil, err }
+	result["RelativePosition"] = relativePositionModule
 	return result, nil
 }
 
@@ -729,4 +754,93 @@ func textPad(source string, target int, pad string, atStart bool) (Value, error)
 	for i := range padding { padding[i] = padRunes[0] }
 	if atStart { return TextValue(string(append(padding, runes...))), nil }
 	return TextValue(string(append(runes, padding...))), nil
+}
+
+// textDelimiterOccurrence decodes M's optional delimiter occurrence selector.
+// A number is a zero-based occurrence from the start; {n, RelativePosition.FromEnd}
+// selects the zero-based occurrence from the end.
+func textDelimiterOccurrence(value Value, context *EvaluationContext) (int, bool, error) {
+	if value.Kind() == KindNull { return 0, false, nil }
+	if value.Kind() == KindNumber {
+		index, err := textIndexArgument(value, "delimiter index")
+		return index, false, err
+	}
+	items, err := value.ListWithContext(context)
+	if err != nil { return 0, false, fmt.Errorf("delimiter index must be a number or {index, RelativePosition}") }
+	if len(items) != 2 { return 0, false, fmt.Errorf("delimiter index list must contain index and RelativePosition") }
+	index, err := textIndexArgument(items[0], "delimiter index")
+	if err != nil { return 0, false, err }
+	position, ok := items[1].Number()
+	if !ok || !position.IsInt() || !position.Num().IsInt64() { return 0, false, fmt.Errorf("delimiter RelativePosition must be an integer") }
+	switch position.Num().Int64() {
+	case 0: return index, false, nil
+	case 1: return index, true, nil
+	default: return 0, false, fmt.Errorf("unsupported RelativePosition value %s", position.RatString())
+	}
+}
+
+func locateTextDelimiter(text, delimiter string, occurrence int, fromEnd bool) (int, int, error) {
+	if delimiter == "" { return 0, 0, fmt.Errorf("delimiter must not be empty") }
+	if occurrence < 0 { return 0, 0, fmt.Errorf("delimiter occurrence must not be negative") }
+	if !fromEnd {
+		position := 0
+		for i := 0; i <= occurrence; i++ {
+			offset := strings.Index(text[position:], delimiter)
+			if offset < 0 { return 0, 0, fmt.Errorf("delimiter occurrence %d was not found", occurrence) }
+			position += offset
+			if i != occurrence { position += len(delimiter) }
+		}
+		return position, position + len(delimiter), nil
+	}
+	position := len(text)
+	for i := 0; i <= occurrence; i++ {
+		offset := strings.LastIndex(text[:position], delimiter)
+		if offset < 0 { return 0, 0, fmt.Errorf("delimiter occurrence %d from end was not found", occurrence) }
+		position = offset
+	}
+	return position, position + len(delimiter), nil
+}
+
+func textDelimiterPart(args []Value, context *EvaluationContext, after, _ bool) (Value, error) {
+	text, ok := args[0].Text()
+	if !ok { return Value{}, ErrTypeMismatch }
+	delimiter, ok := args[1].Text()
+	if !ok { return Value{}, ErrTypeMismatch }
+	occurrence, fromEnd := 0, false
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		var err error
+		occurrence, fromEnd, err = textDelimiterOccurrence(args[2], context)
+		if err != nil { return Value{}, err }
+	}
+	start, end, err := locateTextDelimiter(text, delimiter, occurrence, fromEnd)
+	if err != nil { return Value{}, err }
+	if after { return TextValue(text[end:]), nil }
+	return TextValue(text[:start]), nil
+}
+
+func textBetweenDelimiters(args []Value, context *EvaluationContext) (Value, error) {
+	text, ok := args[0].Text()
+	if !ok { return Value{}, ErrTypeMismatch }
+	startDelimiter, ok := args[1].Text()
+	if !ok { return Value{}, ErrTypeMismatch }
+	endDelimiter, ok := args[2].Text()
+	if !ok { return Value{}, ErrTypeMismatch }
+	startOccurrence, startFromEnd := 0, false
+	endOccurrence, endFromEnd := 0, false
+	if len(args) > 3 && args[3].Kind() != KindNull {
+		var err error
+		startOccurrence, startFromEnd, err = textDelimiterOccurrence(args[3], context)
+		if err != nil { return Value{}, err }
+	}
+	if len(args) > 4 && args[4].Kind() != KindNull {
+		var err error
+		endOccurrence, endFromEnd, err = textDelimiterOccurrence(args[4], context)
+		if err != nil { return Value{}, err }
+	}
+	_, start, err := locateTextDelimiter(text, startDelimiter, startOccurrence, startFromEnd)
+	if err != nil { return Value{}, err }
+	relativeEnd, end, err := locateTextDelimiter(text[start:], endDelimiter, endOccurrence, endFromEnd)
+	if err != nil { return Value{}, err }
+	if end < relativeEnd { return Value{}, fmt.Errorf("invalid end delimiter position") }
+	return TextValue(text[start+relativeEnd:start+relativeEnd]), nil
 }
