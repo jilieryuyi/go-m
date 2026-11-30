@@ -139,3 +139,10 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Duplicate assignment detection includes a positional argument followed by a named argument targeting the same parameter.
 - Invalid named arguments are excluded from parameter type checks and do not satisfy required parameter slots.
 - This remains a conservative static check over known function signatures; calls to unknown or builtin signatures cannot be validated without a registered function type.
+
+
+## P3-16 — Function signature validation
+
+- Duplicate formal parameter identifiers are diagnosed with MSEM008 at the repeated declaration.
+- Signature construction continues conservatively to allow downstream analysis and error recovery.
+- Other signature rules, including full normative parameter/type constraints, remain under conformance development.
