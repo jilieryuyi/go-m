@@ -719,3 +719,16 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The current `Materialize(context, 0)` call sites still have no shared evaluation-wide row or memory budget; a per-evaluation budget is the next priority.
 - `Table.Buffer` currently has no optional buffering mode or folding semantics. This runtime has no query-folding planner, so it does not claim to reproduce external folding barriers.
 - Run gofmt, unit tests, race tests and vet on the exact current main commit; validation is pending.
+
+
+## P5-11 — Shared evaluation row budget (2026-11-30)
+
+### Implemented
+- Added a configurable, evaluation-wide row budget to `EvaluationContext`, defaulting to 1,000,000 row-consumption units.
+- Added `NewEvaluationContextWithRowLimit`, `RowLimit`, and `RowsConsumed` for host/runtime configuration and observability.
+- Every row yielded through a schema-validating table iterator consumes the same budget. Materialize, CountRows, Table.Buffer, lazy filters/transforms, joins, grouping, nested aggregation and HostValue table materialization therefore share one bound when they reuse the same evaluation context.
+- Budget exhaustion returns the stable `ErrEvaluationRowLimit` sentinel and preserves cancellation/deadline errors.
+
+### Validation
+- Source and tests are committed through the GitHub file API; this does not execute Go tooling.
+- The exact main-branch snapshot still requires gofmt, `go test ./...`, `go test -race ./...`, the pinned Unicode regeneration/fuzz workflow and `go vet ./...`.
