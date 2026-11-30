@@ -101,10 +101,15 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 			symbol := &Symbol{Name: section.Name.Name, Kind: SymbolSection, Declaration: section, Section: section}
 			sectionSymbols[symbol.Name] = symbol
 		}
+		seenMembers := make(map[string]struct{}, len(section.Members))
 		for _, member := range section.Members {
 			if member == nil || member.Name == nil {
 				continue
 			}
+			if _, duplicate := seenMembers[member.Name.Name]; duplicate {
+				continue
+			}
+			seenMembers[member.Name.Name] = struct{}{}
 			if member.Shared {
 				shared[member.Name.Name] = append(shared[member.Name.Name], &Symbol{
 					Name: member.Name.Name, Kind: SymbolSectionMember,
