@@ -81,3 +81,43 @@ func TestUnicode30WhitespaceCategoryBoundaries(t *testing.T) {
 		}
 	}
 }
+
+func TestUnicode30RangeTablesAreCanonical(t *testing.T) {
+	tables := []struct {
+		name   string
+		ranges []runeRange
+	}{
+		{name: "identifier start", ranges: unicode30IdentifierStart[:]},
+		{name: "identifier continue", ranges: unicode30IdentifierContinue[:]},
+		{name: "graphic", ranges: unicode30Graphic[:]},
+		{name: "space separator", ranges: unicode30SpaceSeparator[:]},
+	}
+	for _, table := range tables {
+		t.Run(table.name, func(t *testing.T) {
+			for i, current := range table.ranges {
+				if current.lo < 0 || current.hi > 0x10FFFF || current.lo > current.hi {
+					t.Fatalf("range %d is not a valid Unicode interval: %#v", i, current)
+				}
+				if current.lo <= 0xDFFF && current.hi >= 0xD800 {
+					t.Fatalf("range %d contains surrogate code points: %#v", i, current)
+				}
+				if i > 0 {
+					previous := table.ranges[i-1]
+					if current.lo <= previous.hi+1 {
+						t.Fatalf("ranges %d and %d overlap or are not merged: %#v, %#v", i-1, i, previous, current)
+					}
+				}
+			}
+		})
+	}
+
+	// Every identifier-start code point must also be accepted as a
+	// continuation character by the M identifier-part production.
+	for _, start := range unicode30IdentifierStart {
+		for r := start.lo; r <= start.hi; r++ {
+			if !inRuneRanges(r, unicode30IdentifierContinue[:]) {
+				t.Fatalf("identifier-start U+%04X missing from continuation table", r)
+			}
+		}
+	}
+}
