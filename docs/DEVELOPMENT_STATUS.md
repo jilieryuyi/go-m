@@ -321,3 +321,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Duplicate section/member findings point back to the first declaration. Unknown-member findings point to the containing section declaration. Ambiguous shared-member findings point to all competing shared declarations.
 - `Resolution.AllDiagnostics()` merges model and resolver findings in stable first-seen order and deduplicates the same code/span pair. Existing `Analyze` and `Resolution.Diagnostics` APIs remain available.
 - New regression tests cover related locations, structured context and duplicate suppression. Current-HEAD CI is pending; no pass is claimed until completion.
+
+
+## P3-10 — Deterministic semantic model and builtin registry
+
+- Added source-ordered section, member and shared-symbol collections to `SemanticModel`, with defensive-copy accessors. Lookup maps remain available and preserve first-declaration-wins behavior; ordered member traversal retains duplicate declarations for tooling.
+- Resolver construction now consumes ordered model accessors instead of ranging over section/member/shared lookup maps.
+- Added immutable `BuiltinRegistry` construction with version, descriptor lookup, registration-order access, and validation for empty versions/names and duplicate names.
+- Added `ResolveWithRegistry` and builtin descriptor/version metadata on resolved symbols. Legacy `Resolve(program, ...string)` remains supported.
+- A registered builtin cannot hide a shared declaration or suppress an ambiguous-shared diagnostic. The project still does not claim a complete official M intrinsic inventory.
+- Added tests for deterministic traversal, defensive copies, first-declaration lookup, registry validation/copying, metadata binding, conflict behavior and legacy compatibility.
+- P3-09 CI run `46346110723` completed successfully. P3-10 current-HEAD CI validation is pending.
