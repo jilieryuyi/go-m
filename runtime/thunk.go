@@ -15,10 +15,16 @@ var ErrCyclicThunk = errors.New("cyclic thunk evaluation")
 var ErrInvalidThunk = errors.New("thunk evaluator is nil")
 
 // ErrEvaluationRowLimit indicates that one logical evaluation consumed more table rows than allowed.
-var ErrEvaluationRowLimit = errors.New("evaluation row budget exceeded")
+var (
+	ErrEvaluationRowLimit = errors.New("evaluation row budget exceeded")
+	ErrEvaluationByteLimit = errors.New("evaluation byte budget exceeded")
+)
 
 // DefaultEvaluationRowLimit bounds row traversal and materialization across one evaluation.
-const DefaultEvaluationRowLimit int64 = 1_000_000
+const (
+	DefaultEvaluationRowLimit int64 = 1_000_000
+	DefaultEvaluationByteLimit int64 = 64 << 20
+)
 
 type thunkState uint8
 
@@ -38,6 +44,8 @@ type EvaluationContext struct {
 	hostContext context.Context
 	maxRows     int64
 	rowsUsed    int64
+	maxBytes    int64
+	bytesUsed   int64
 }
 
 // NewEvaluationContext creates an empty evaluation-chain context.
@@ -59,7 +67,49 @@ func NewEvaluationContextWithContext(hostContext context.Context) *EvaluationCon
 func NewEvaluationContextWithRowLimit(hostContext context.Context, maxRows int64) *EvaluationContext {
 	if hostContext == nil { hostContext = context.Background() }
 	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
-	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext, maxRows: maxRows}
+	return NewEvaluationContextWithLimits(hostContext, maxRows, DefaultEvaluationByteLimit)
+}
+
+// NewEvaluationContextWithLimits creates an evaluation context with shared row and byte budgets.
+// Non-positive limits select their respective safe defaults.
+func NewEvaluationContextWithLimits(hostContext context.Context, maxRows, maxBytes int64) *EvaluationContext {
+	if hostContext == nil { hostContext = context.Background() }
+	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
+	if maxBytes <= 0 { maxBytes = DefaultEvaluationByteLimit }
+	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext, maxRows: maxRows, maxBytes: maxBytes}
+}
+
+// ByteLimit reports the maximum number of bytes this evaluation may account for.
+func (c *EvaluationContext) ByteLimit() int64 {
+	if c == nil { return DefaultEvaluationByteLimit }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.maxBytes <= 0 { return DefaultEvaluationByteLimit }
+	return c.maxBytes
+}
+
+// BytesConsumed reports the cumulative bytes charged to this evaluation.
+func (c *EvaluationContext) BytesConsumed() int64 {
+	if c == nil { return 0 }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.bytesUsed
+}
+
+// consumeBytes charges serialized payload bytes to the shared evaluation budget.
+func (c *EvaluationContext) consumeBytes(count int64) error {
+	if count <= 0 { return nil }
+	if c == nil { return ErrEvaluationByteLimit }
+	if err := c.HostContext().Err(); err != nil { return err }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	limit := c.maxBytes
+	if limit <= 0 { limit = DefaultEvaluationByteLimit }
+	if count > limit-c.bytesUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, limit, c.bytesUsed, count)
+	}
+	c.bytesUsed += count
+	return nil
 }
 
 // RowLimit reports the maximum number of rows this evaluation may consume.
