@@ -253,3 +253,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Ordinary identifier resolution remains intentionally out of scope until lexical scopes and binding rules are implemented.
 - Commits: `732aa6a` (resolver), `82c124c` (nil guard), `10715d4` (resolver tests).
 - CI validation pending.
+
+
+## P3-03 — Shared-member ambiguity analysis (2026-11-30)
+
+- Status: Initial ambiguity detection implemented; complete identifier binding remains open.
+- Builds a global count of shared member definitions.
+- Reports an ambiguous shared-member reference only when an unqualified identifier is used, multiple sections export that name, and the current section has no local member of the same name.
+- Local section members take precedence; let bindings and function parameters are treated as lexical shadowing names during this check.
+- Duplicate shared definitions are not rejected merely because they exist; the specification permits them and raises an error when the ambiguous shared name is accessed.
+- Explicit Section!Member access remains a separate resolution path and can address non-shared members.
+- Added regression tests for ambiguous access, unused duplicates, local shadowing, and let/function parameter shadowing.
+- Validation: CI status not yet confirmed for this commit batch.
