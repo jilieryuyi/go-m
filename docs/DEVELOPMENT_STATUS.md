@@ -552,3 +552,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added tests for adapter invocation, capability denial, cancellation, error identity, panic containment, draining in-flight calls, and concurrent/idempotent shutdown.
 - Python, Node.js, RPC, and process management are not implemented in the core package; they remain optional implementations of `HostExecutor`.
 - Validation state: no CI run has yet been reported for this commit series; local test execution has not been performed through the GitHub editing interface.
+
+
+## P4-14 — Versioned Host Value Codec (initial)
+
+- Added `runtime/codec.go` with a versioned `HostValue` envelope and a tagged wire representation for null, logical, exact rational number, text, list, record, semantic type, and structured error values.
+- Number values cross the boundary as exact rational strings; the codec does not route numbers through JSON floating-point values.
+- Encoding explicitly materializes lazy lists and records using the supplied evaluation context, preserving evaluation order and propagating lazy evaluation errors. Decoding creates eager runtime collections.
+- Function values are rejected with a typed unsupported-value error. Closures, thunks, and executable Go objects are never serialized as data.
+- Added recursive depth/node limits, host-context cancellation checks, duplicate-record-field validation, envelope-version validation, unknown-kind rejection, and strict JSON envelope decoding.
+- Added round-trip tests for exact numbers, nested lists/records/errors, semantic types, explicit lazy materialization, unsupported functions, malformed envelopes, and codec limits.
+- Status: implementation and focused tests committed to main. Local Go execution and current-HEAD CI have not been run in this editing session; do not treat this as a verified passing build.
+- Remaining: run gofmt, go test ./..., go vet ./... and race-focused tests on the exact HEAD; tighten malformed nested-type validation; define stable host function handles and streaming/large-value transport separately; add protocol compatibility fixtures before declaring the bridge stable.
