@@ -1,0 +1,288 @@
+package runtime
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+const HostValueVersion = 1
+
+var (
+	ErrInvalidHostValue = errors.New("invalid host value")
+	ErrUnsupportedHostValue = errors.New("unsupported host value")
+	ErrHostValueLimit = errors.New("host value codec limit exceeded")
+)
+
+// HostValue is a versioned, JSON-compatible envelope for values crossing a
+// process or language boundary. Number is encoded as an exact rational string.
+type HostValue struct {
+	Version int            `json:"version"`
+	Value   *HostValueNode `json:"value"`
+}
+
+// HostValueNode is a tagged wire value. Only fields relevant to Kind are used.
+type HostValueNode struct {
+	Kind   string           `json:"kind"`
+	Bool   bool             `json:"bool,omitempty"`
+	Number string           `json:"number,omitempty"`
+	Text   string           `json:"text,omitempty"`
+	List   []*HostValueNode `json:"list,omitempty"`
+	Record []HostRecordField `json:"record,omitempty"`
+	Type   *HostType        `json:"type,omitempty"`
+	Error  *HostError       `json:"error,omitempty"`
+}
+
+type HostRecordField struct {
+	Name  string         `json:"name"`
+	Value *HostValueNode `json:"value"`
+}
+
+type HostError struct {
+	Message string         `json:"message"`
+	Reason  *HostValueNode `json:"reason"`
+}
+
+// HostType mirrors semantic.Type without exposing Go pointers or interface
+// values in the wire representation.
+type HostType struct {
+	Kind       uint8                 `json:"kind"`
+	Name       string                `json:"name,omitempty"`
+	Item       *HostType             `json:"item,omitempty"`
+	Fields     []HostTypeField       `json:"fields,omitempty"`
+	Open       bool                  `json:"open,omitempty"`
+	Parameters []HostTypeParameter   `json:"parameters,omitempty"`
+	Return     *HostType             `json:"return,omitempty"`
+	Row        *HostType             `json:"row,omitempty"`
+}
+
+type HostTypeField struct {
+	Name     string    `json:"name"`
+	Type     *HostType `json:"type"`
+	Optional bool      `json:"optional,omitempty"`
+}
+
+type HostTypeParameter struct {
+	Name     string    `json:"name"`
+	Type     *HostType `json:"type"`
+	Optional bool      `json:"optional,omitempty"`
+}
+
+// ValueCodec controls bounded conversion between runtime Values and the
+// versioned HostValue envelope. Lists and records are materialized explicitly
+// by Encode using the supplied evaluation context.
+type ValueCodec struct {
+	MaxDepth int
+	MaxNodes int
+}
+
+func NewValueCodec() ValueCodec {
+	return ValueCodec{MaxDepth: 128, MaxNodes: 100000}
+}
+
+func (c ValueCodec) limits() (int, int) {
+	depth, nodes := c.MaxDepth, c.MaxNodes
+	if depth <= 0 { depth = 128 }
+	if nodes <= 0 { nodes = 100000 }
+	return depth, nodes
+}
+
+// Encode materializes lazy lists and records in declaration/index order.
+// Function values and invalid values are intentionally not serializable.
+func (c ValueCodec) Encode(value Value, evaluation *EvaluationContext) (HostValue, error) {
+	if evaluation == nil { evaluation = NewEvaluationContext() }
+	node, err := c.encodeNode(value, evaluation, 0, new(int))
+	if err != nil { return HostValue{}, err }
+	return HostValue{Version: HostValueVersion, Value: node}, nil
+}
+
+func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth int, count *int) (*HostValueNode, error) {
+	maxDepth, maxNodes := c.limits()
+	if depth > maxDepth { return nil, ErrHostValueLimit }
+	*count++
+	if *count > maxNodes { return nil, ErrHostValueLimit }
+	if err := evaluation.HostContext().Err(); err != nil { return nil, err }
+
+	node := &HostValueNode{}
+	switch value.Kind() {
+	case KindNull:
+		node.Kind = "null"
+	case KindLogical:
+		node.Kind = "logical"
+		node.Bool, _ = value.Logical()
+	case KindNumber:
+		node.Kind = "number"
+		number, _ := value.Number()
+		if number == nil { return nil, ErrInvalidHostValue }
+		node.Number = number.RatString()
+	case KindText:
+		node.Kind = "text"
+		node.Text, _ = value.Text()
+	case KindList:
+		node.Kind = "list"
+		items, err := value.ListWithContext(evaluation)
+		if err != nil { return nil, err }
+		node.List = make([]*HostValueNode, len(items))
+		for i, item := range items {
+			node.List[i], err = c.encodeNode(item, evaluation, depth+1, count)
+			if err != nil { return nil, err }
+		}
+	case KindRecord:
+		node.Kind = "record"
+		fields, err := value.FieldsWithContext(evaluation)
+		if err != nil { return nil, err }
+		node.Record = make([]HostRecordField, len(fields))
+		for i, field := range fields {
+			child, childErr := c.encodeNode(field.Value, evaluation, depth+1, count)
+			if childErr != nil { return nil, childErr }
+			node.Record[i] = HostRecordField{Name: field.Name, Value: child}
+		}
+	case KindType:
+		node.Kind = "type"
+		typeInfo, _ := value.TypeInfo()
+		node.Type = encodeHostType(typeInfo)
+	case KindError:
+		node.Kind = "error"
+		errorValue, ok := value.Error()
+		if !ok || errorValue == nil { return nil, ErrInvalidHostValue }
+		reason, err := c.encodeNode(errorValue.Reason, evaluation, depth+1, count)
+		if err != nil { return nil, err }
+		node.Error = &HostError{Message: errorValue.Message, Reason: reason}
+	case KindFunction:
+		return nil, fmt.Errorf("%w: function values require a host function handle", ErrUnsupportedHostValue)
+	case KindInvalid:
+		return nil, ErrInvalidHostValue
+	default:
+		return nil, fmt.Errorf("%w: kind %d", ErrUnsupportedHostValue, value.Kind())
+	}
+	return node, nil
+}
+
+// Decode validates the envelope and constructs eager, immutable-by-convention
+// runtime values. It never creates executable closures from wire data.
+func (c ValueCodec) Decode(envelope HostValue) (Value, error) {
+	if envelope.Version != HostValueVersion || envelope.Value == nil {
+		return Value{}, fmt.Errorf("%w: unsupported version or missing value", ErrInvalidHostValue)
+	}
+	return c.decodeNode(envelope.Value, 0, new(int))
+}
+
+func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Value, error) {
+	maxDepth, maxNodes := c.limits()
+	if node == nil || depth > maxDepth { return Value{}, ErrInvalidHostValue }
+	*count++
+	if *count > maxNodes { return Value{}, ErrHostValueLimit }
+	switch node.Kind {
+	case "null":
+		return NullValue(), nil
+	case "logical":
+		return LogicalValue(node.Bool), nil
+	case "number":
+		number, ok := new(big.Rat).SetString(node.Number)
+		if !ok { return Value{}, fmt.Errorf("%w: malformed number", ErrInvalidHostValue) }
+		return NumberValue(number), nil
+	case "text":
+		return TextValue(node.Text), nil
+	case "list":
+		items := make([]Value, len(node.List))
+		for i, child := range node.List {
+			value, err := c.decodeNode(child, depth+1, count)
+			if err != nil { return Value{}, err }
+			items[i] = value
+		}
+		return ListValue(items...), nil
+	case "record":
+		fields := make([]RecordField, len(node.Record))
+		for i, field := range node.Record {
+			value, err := c.decodeNode(field.Value, depth+1, count)
+			if err != nil { return Value{}, err }
+			fields[i] = RecordField{Name: field.Name, Value: value}
+		}
+		value, err := RecordValue(fields...)
+		if err != nil { return Value{}, fmt.Errorf("%w: %v", ErrInvalidHostValue, err) }
+		return value, nil
+	case "type":
+		if node.Type == nil { return Value{}, ErrInvalidHostValue }
+		typeInfo, err := decodeHostType(node.Type, 0, maxDepth)
+		if err != nil { return Value{}, err }
+		return TypeValue(typeInfo), nil
+	case "error":
+		if node.Error == nil || node.Error.Reason == nil { return Value{}, ErrInvalidHostValue }
+		reason, err := c.decodeNode(node.Error.Reason, depth+1, count)
+		if err != nil { return Value{}, err }
+		return ErrorValue(node.Error.Message, reason), nil
+	default:
+		return Value{}, fmt.Errorf("%w: unknown kind %q", ErrInvalidHostValue, node.Kind)
+	}
+}
+
+// MarshalJSON encodes the envelope using the standard library only.
+func (v HostValue) MarshalJSON() ([]byte, error) {
+	type wire HostValue
+	return json.Marshal(wire(v))
+}
+
+// UnmarshalJSON rejects trailing JSON values while retaining strict envelope
+// validation for Decode.
+func (v *HostValue) UnmarshalJSON(data []byte) error {
+	if v == nil { return ErrInvalidHostValue }
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var decoded struct {
+		Version int `json:"version"`
+		Value *HostValueNode `json:"value"`
+	}
+	if err := decoder.Decode(&decoded); err != nil { return err }
+	if err := ensureJSONEOF(decoder); err != nil { return err }
+	v.Version, v.Value = decoded.Version, decoded.Value
+	return nil
+}
+
+func ensureJSONEOF(decoder *json.Decoder) error {
+	var extra any
+	if err := decoder.Decode(&extra); err != context.Canceled && err == nil {
+		return fmt.Errorf("%w: trailing JSON value", ErrInvalidHostValue)
+	}
+	return nil
+}
+
+func encodeHostType(source semantic.Type) *HostType {
+	result := &HostType{Kind: uint8(source.Kind), Name: source.Name, Open: source.Open}
+	if source.Item != nil { result.Item = encodeHostType(*source.Item) }
+	if source.Return != nil { result.Return = encodeHostType(*source.Return) }
+	if source.Row != nil { result.Row = encodeHostType(*source.Row) }
+	if source.Fields != nil {
+		result.Fields = make([]HostTypeField, len(source.Fields))
+		for i, field := range source.Fields { result.Fields[i] = HostTypeField{Name: field.Name, Type: encodeHostType(field.Type), Optional: field.Optional} }
+	}
+	if source.Parameters != nil {
+		result.Parameters = make([]HostTypeParameter, len(source.Parameters))
+		for i, parameter := range source.Parameters { result.Parameters[i] = HostTypeParameter{Name: parameter.Name, Type: encodeHostType(parameter.Type), Optional: parameter.Optional} }
+	}
+	return result
+}
+
+func decodeHostType(source *HostType, depth, maxDepth int) (semantic.Type, error) {
+	if source == nil || depth > maxDepth || semantic.TypeKind(source.Kind) > semantic.TypeTable {
+		return semantic.Type{}, ErrInvalidHostValue
+	}
+	result := semantic.Type{Kind: semantic.TypeKind(source.Kind), Name: source.Name, Open: source.Open}
+	var err error
+	if source.Item != nil { item, e := decodeHostType(source.Item, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Item = &item }
+	if source.Return != nil { item, e := decodeHostType(source.Return, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Return = &item }
+	if source.Row != nil { item, e := decodeHostType(source.Row, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Row = &item }
+	for _, field := range source.Fields {
+		item, e := decodeHostType(field.Type, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }
+		result.Fields = append(result.Fields, semantic.TypeField{Name: field.Name, Type: item, Optional: field.Optional})
+	}
+	for _, parameter := range source.Parameters {
+		item, e := decodeHostType(parameter.Type, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }
+		result.Parameters = append(result.Parameters, semantic.FunctionTypeParameter{Name: parameter.Name, Type: item, Optional: parameter.Optional})
+	}
+	return result, nil
+}
