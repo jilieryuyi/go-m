@@ -3,8 +3,10 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -175,5 +177,55 @@ func TestHostRegistryClosesExecutorsOnceAndRejectsNewCalls(t *testing.T) {
 	}
 	if _, err := evalHostSource(t, "invoke()", function); !errors.Is(err, ErrHostRegistryClosed) {
 		t.Fatalf("invocation after close = %v", err)
+	}
+}
+
+func TestHostRegistryCloseWaitsForInFlightCalls(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	executor := &testHostExecutor{
+		execute: func(context.Context, HostCall) (Value, error) {
+			close(started)
+			<-release
+			return NumberFromInt64(1), nil
+		},
+	}
+	registry := NewHostRegistry()
+	if err := registry.Register("blocking", executor); err != nil {
+		t.Fatal(err)
+	}
+	function, err := registry.Function("invoke", "blocking", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	callDone := make(chan error, 1)
+	go func() {
+		_, callErr := evalHostSource(t, "invoke()", function)
+		callDone <- callErr
+	}()
+	<-started
+
+	var closeWG sync.WaitGroup
+	closeWG.Add(1)
+	closeDone := make(chan error, 1)
+	go func() {
+		defer closeWG.Done()
+		closeDone <- registry.Close()
+	}()
+	select {
+	case err := <-closeDone:
+		t.Fatalf("Close returned before in-flight call completed: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	if err := <-callDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-closeDone; err != nil {
+		t.Fatal(err)
+	}
+	closeWG.Wait()
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
 	}
 }
