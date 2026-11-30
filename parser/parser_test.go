@@ -320,3 +320,71 @@ func TestRecordLiteralStillDistinguishedFromImplicitSelection(t *testing.T) {
 		t.Fatalf("expression = %#v, want record literal", expr)
 	}
 }
+
+func TestMOperatorPrecedenceAndAssociativity(t *testing.T) {
+	t.Run("not binds tighter than equality", func(t *testing.T) {
+		expr := parseOK(t, "not a = b")
+		equality, ok := expr.(*ast.BinaryExpr)
+		if !ok || equality.Operator != token.Assign {
+			t.Fatalf("root = %#v, want equality", expr)
+		}
+		if unary, ok := equality.Left.(*ast.UnaryExpr); !ok || unary.Operator != token.Not {
+			t.Fatalf("left = %#v, want unary not", equality.Left)
+		}
+	})
+
+	t.Run("metadata binds tighter than multiplication", func(t *testing.T) {
+		expr := parseOK(t, "x meta [A = 1] * y")
+		multiply, ok := expr.(*ast.BinaryExpr)
+		if !ok || multiply.Operator != token.Star {
+			t.Fatalf("root = %#v, want multiplication", expr)
+		}
+		if _, ok := multiply.Left.(*ast.MetadataExpr); !ok {
+			t.Fatalf("left = %#v, want metadata expression", multiply.Left)
+		}
+	})
+
+	t.Run("as binds tighter than is", func(t *testing.T) {
+		expr := parseOK(t, "x as number is number")
+		is, ok := expr.(*ast.IsExpr)
+		if !ok {
+			t.Fatalf("root = %#v, want is expression", expr)
+		}
+		if _, ok := is.Expression.(*ast.AsExpr); !ok {
+			t.Fatalf("is operand = %#v, want as expression", is.Expression)
+		}
+	})
+
+	t.Run("ampersand shares additive precedence", func(t *testing.T) {
+		expr := parseOK(t, "a + b & c")
+		add, ok := expr.(*ast.BinaryExpr)
+		if !ok || add.Operator != token.Plus {
+			t.Fatalf("root = %#v, want additive expression", expr)
+		}
+		if right, ok := add.Right.(*ast.BinaryExpr); !ok || right.Operator != token.Ampersand {
+			t.Fatalf("right = %#v, want right-associated ampersand", add.Right)
+		}
+	})
+
+	t.Run("coalesce is lower than logical or", func(t *testing.T) {
+		expr := parseOK(t, "a ?? b or c")
+		coalesce, ok := expr.(*ast.BinaryExpr)
+		if !ok || coalesce.Operator != token.Coalesce {
+			t.Fatalf("root = %#v, want coalesce", expr)
+		}
+		if right, ok := coalesce.Right.(*ast.BinaryExpr); !ok || right.Operator != token.Or {
+			t.Fatalf("right = %#v, want logical or", coalesce.Right)
+		}
+	})
+
+	t.Run("inclusive identifier reference", func(t *testing.T) {
+		expr := parseOK(t, "@value")
+		ref, ok := expr.(*ast.UnaryExpr)
+		if !ok || ref.Operator != token.At {
+			t.Fatalf("expression = %#v, want inclusive identifier reference", expr)
+		}
+		if id, ok := ref.Operand.(*ast.Identifier); !ok || id.Name != "value" {
+			t.Fatalf("operand = %#v, want identifier", ref.Operand)
+		}
+	})
+}
