@@ -14,10 +14,9 @@ func TestTableGroupGlobalAndLocal(t *testing.T) {
 		mustRecord(t, RecordField{Name:"team", Value:TextValue("A")}, RecordField{Name:"score", Value:NumberFromInt64(11)}),
 	})
 	if err != nil { t.Fatal(err) }
-	countFunction := NativeFunctionValue(&NativeFunction{
+	countFunction := FunctionValue(&NativeFunction{
 		Name:"countRows",
 		Contextual:func(args []Value, ctx *EvaluationContext) (Value, error) {
-			if len(args) != 1 { return Value{}, ErrArityMismatch }
 			table, ok := args[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 			count, err := table.CountRows(ctx); if err != nil { return Value{}, err }
 			return NumberFromInt64(int64(count)), nil
