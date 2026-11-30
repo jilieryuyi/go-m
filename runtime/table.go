@@ -207,7 +207,11 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			rightRow := rightMaterialized.rows[ri]
 			equal, compareErr := tableRowsMatch(leftRow, rightRow, leftKeys, rightKeys, context)
 			if compareErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr) }
-			if equal { matches = append(matches, rightRow); rightMatched[ri] = true }
+			if equal {
+				if err := context.consumeRows(1); err != nil { return nil, err }
+				matches = append(matches, rightRow)
+				rightMatched[ri] = true
+			}
 		}
 		include := len(matches) > 0
 		switch kind {
@@ -229,6 +233,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
 		row, rowErr := RecordValue(fields...)
 		if rowErr != nil { return nil, rowErr }
+		if err := context.consumeRows(1); err != nil { return nil, err }
 		outputRows = append(outputRows, row)
 	}
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
@@ -246,6 +251,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
 			row, rowErr := RecordValue(fields...)
 			if rowErr != nil { return nil, rowErr }
+			if err := context.consumeRows(1); err != nil { return nil, err }
 			outputRows = append(outputRows, row)
 		}
 	}
@@ -363,6 +369,7 @@ func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string,
 			for _, name := range outputNames { fields = append(fields, RecordField{Name:name, Value:NullValue()}) }
 			result, recordErr := RecordValue(fields...)
 			if recordErr != nil { return nil, recordErr }
+			if err := context.consumeRows(1); err != nil { return nil, err }
 			rows = append(rows, result)
 			continue
 		}
@@ -376,6 +383,7 @@ func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string,
 			}
 			result, recordErr := RecordValue(fields...)
 			if recordErr != nil { return nil, recordErr }
+			if err := context.consumeRows(1); err != nil { return nil, err }
 			rows = append(rows, result)
 		}
 	}
@@ -474,6 +482,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 			}
 		}
 		if matchIndex < 0 {
+			if err := context.consumeRows(1); err != nil { return nil, err }
 			index := len(groups)
 			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
 			if kind == GroupKindGlobal && hashableGroups {
@@ -500,6 +509,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 		}
 		record, recordErr := RecordValue(fields...)
 		if recordErr != nil { return nil, recordErr }
+		if err := context.consumeRows(1); err != nil { return nil, err }
 		rows = append(rows, record)
 	}
 	return NewTable(columns, rows)
@@ -546,6 +556,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 		}
 		result, recordErr := RecordValue(resultFields...)
 		if recordErr != nil { return nil, recordErr }
+		if err := context.consumeRows(1); err != nil { return nil, err }
 		rows = append(rows, result)
 	}
 	return NewTable(columns, rows)
