@@ -210,3 +210,13 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Unknown type names and custom record/list/table/function types are rejected in type-operator positions.
 - Corrected additive and multiplicative operators to left associativity; equality, relational, logical and coalesce operators retain right associativity according to their recursive productions.
 - Added positive/negative type-operator tests and arithmetic associativity tests.
+
+
+### Operator associativity correction (2026-11-30)
+
+- Compared the explicit productions in Microsoft's Consolidated Grammar with the M Operators reference. The two pages are not fully consistent: the consolidated grammar specifies right-recursive additive and multiplicative productions and left-recursive logical-and; the operator page's displayed productions specify left-recursive arithmetic and right-recursive logical-and.
+- Parser behavior now follows the explicit productions in Consolidated Grammar: right-associative AST construction for `+`, `-`, `&`, `*`, `/`, equality, relational, logical-or and coalesce; left-associative construction for logical-and, `as` and `is`.
+- Added regression coverage for the AST shape of each of these operator chains.
+- This is a documented spec-source discrepancy, not a claim that the two Microsoft pages agree. Coalesce is also absent from the consolidated grammar's expression productions despite appearing in the operator precedence summary; current right-associative handling remains provisional.
+- Commits: `90d3b04` (associativity tests), `52843c6` (parser correction), `2cfb2f2` (conformance ledger), `3820f70` (development plan).
+- CI validation for this batch is pending.
