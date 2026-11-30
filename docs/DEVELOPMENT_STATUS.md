@@ -180,3 +180,25 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added prefix disambiguation so `[A = value]` remains a record literal while `[A]` is an implicit field selector.
 - Added regression tests for explicit/implicit forms, optional markers and record literal disambiguation.
 - Updated docs/PARSER_CONFORMANCE.md.
+
+
+## P2-07 — Section document parser (2026-11-30)
+
+- Status: Initial section-document parsing implemented; full attribute grammar and recovery audit remain open.
+- `ParseProgram` dispatches to section-document parsing when the document starts with a section declaration or section literal attributes.
+- Supports multiple section declarations, optional section/member literal attributes, optional `shared` member declarations, identifier names, expression bodies and semicolon terminators.
+- AST retains attributes on `Section` and `SectionMember`.
+- Literal attribute values are validated as literals or recursively nested list/record literals.
+- Added tests for single/multiple sections, section access, attributes, invalid attribute values and recovery at a following section.
+
+## P2-08 — M operator precedence and associativity audit (2026-11-30)
+
+- Status: Initial precedence alignment implemented and tested; complete expression grammar audit remains open.
+- Corrected Pratt tiers for unary, metadata, multiplicative, additive (`+`, `-`, `&`), relational, equality, `as`, `is`, `and`, `or` and coalesce (`??`).
+- Moved `meta` into the precedence loop; it now binds above multiplicative expressions.
+- `not`, unary plus and unary minus bind above metadata and binary operators.
+- `@identifier` is represented as an inclusive identifier reference.
+- Added regression tests for cross-tier binding and representative associativity.
+- CI run 46336641266 passed formatting, unit tests, Unicode verification, five-minute lexer fuzzing and static analysis before section parsing was added.
+- CI run 46337321844 passed formatting, unit tests, Unicode verification, five-minute lexer fuzzing and static analysis for section parsing and literal-attribute changes.
+- Remaining: restrict `as`/`is` to primitive-or-nullable-primitive operands and expand grammar-derived fixtures.
