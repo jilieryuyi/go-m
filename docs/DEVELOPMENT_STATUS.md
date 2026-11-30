@@ -14,7 +14,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 | Parser / AST | Initial AST and expression parser implemented; grammar audit in progress | ast/, parser/ |
 | Semantic analysis | Initial model, scope resolution, binding provenance and dependency graph implemented; conformance in progress | semantic/; P3-01–P3-08 |
 | M value/type system | Initial runtime values and semantic types; conformance in progress | runtime/, semantic/ |
-| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection and each | runtime/ |
+| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, and Error/Try | runtime/ |
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Not started | — |
 | Table execution | Not started | — |
@@ -509,3 +509,16 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Implicit selection and projection preserve lazy record-field evaluation; unselected fields are not forced.
 - Added tests for _ arithmetic, field selection, optional field selection, projection, optional missing projected fields, nested each shadowing, and missing implicit bindings.
 - Validation: run #469 passed on the preceding P4-09/list-fix commit 7f532b56; validation for the new P4-10 commits is pending.
+
+
+### P4-11 — Error and Try runtime (initial slice)
+
+- Status: Initial implementation; semantic conformance and edge-case coverage remain in progress.
+- Explicit `error` expressions now raise a typed `*MError` carrying the original structured M error record. A non-record reason is wrapped in a record with a `Reason` field.
+- Bare `try expression` returns `[HasError = false, Value = value]` on success and `[HasError = true, Error = errorRecord]` on failure.
+- `try expression otherwise fallback` evaluates the fallback only after failure and returns the fallback value directly.
+- `try expression catch (e) => ...` invokes the catch closure with the structured error record.
+- Explicit M error records are preserved; host/runtime failures are adapted to a Reason/Message record at the try boundary. Errors otherwise continue to propagate through evaluator and thunk paths.
+- Regression tests cover successful try, explicit error metadata preservation, division-by-zero capture, otherwise, catch, lazy-binding error capture, and uncaught explicit-error propagation.
+- Remaining work: validate exact error-record normalization and field defaults against the language specification; review optional try grammar, lazy error behavior, nested catch behavior, and host-error classification.
+
