@@ -30,3 +30,53 @@ func TestResolveAmbiguityDiagnosticHasStableCode(t *testing.T) {
 		t.Fatalf("diagnostic severity = %v; want error", result.Diagnostics[0].Severity)
 	}
 }
+
+
+func TestDuplicateDeclarationDiagnosticIncludesFirstLocation(t *testing.T) {
+	program := parseProgramForResolution(t, "section A; X = 1; section A;")
+	diagnostics := Analyze(program)
+	if len(diagnostics) != 1 { t.Fatalf("diagnostics = %#v; want one", diagnostics) }
+	diagnostic := diagnostics[0]
+	if diagnostic.SectionName != "A" || len(diagnostic.Related) != 1 {
+		t.Fatalf("diagnostic context = %#v; want section A and first declaration", diagnostic)
+	}
+	if diagnostic.Related[0].Span.Start.Offset >= diagnostic.Span.Start.Offset {
+		t.Fatalf("related declaration should precede duplicate: %#v", diagnostic.Related[0])
+	}
+}
+
+func TestUnknownMemberDiagnosticIncludesSectionDeclaration(t *testing.T) {
+	program := parseProgramForResolution(t, "section A; X = 1; section B; Y = A!Missing;")
+	var found *Diagnostic
+	for i := range Analyze(program) {
+		if Analyze(program)[i].Code == DiagnosticUnknownMember {
+			found = &Analyze(program)[i]
+			break
+		}
+	}
+	if found == nil { t.Fatal("expected unknown-member diagnostic") }
+	if found.SectionName != "A" || found.MemberName != "Missing" || len(found.Related) != 1 {
+		t.Fatalf("diagnostic context = %#v", found)
+	}
+}
+
+func TestResolutionAllDiagnosticsDeduplicatesAnalyzerAndResolver(t *testing.T) {
+	program := parseProgramForResolution(t, "section A; shared Value = 1; section B; shared Value = 2; section C; Result = Value;")
+	result := Resolve(program)
+	all := result.AllDiagnostics()
+	ambiguous := 0
+	for _, diagnostic := range all {
+		if diagnostic.Code == DiagnosticAmbiguousSharedMember {
+			ambiguous++
+			if len(diagnostic.Related) != 2 || diagnostic.MemberName != "Value" {
+				t.Fatalf("ambiguous diagnostic lacks related declarations: %#v", diagnostic)
+			}
+		}
+	}
+	if ambiguous != 1 {
+		t.Fatalf("ambiguous diagnostics = %d; want exactly one after merge", ambiguous)
+	}
+	if got := (*Resolution)(nil).AllDiagnostics(); len(got) != 0 {
+		t.Fatalf("nil resolution diagnostics = %#v", got)
+	}
+}
