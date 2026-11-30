@@ -47,7 +47,7 @@ func TestLetAndIfExpressions(t *testing.T) {
 }
 
 func TestListRecordAndPostfixExpressions(t *testing.T) {
-	expr := parseOK(t, "[answer = {1, 2, 3}{0}, nested = [ok = true]].answer")
+	expr := parseOK(t, "[answer = {1, 2, 3}{0}, nested = [ok = true]][answer]")
 	field, ok := expr.(*ast.FieldAccessExpr)
 	if !ok {
 		t.Fatalf("root = %#v, want field access", expr)
@@ -101,7 +101,7 @@ func TestFunctionExpressionAndNamedArguments(t *testing.T) {
 }
 
 func TestOptionalFieldSelection(t *testing.T) {
-	expr := parseOK(t, "record?[field]")
+	expr := parseOK(t, "record[field]?")
 	field, ok := expr.(*ast.FieldAccessExpr)
 	if !ok || !field.Optional || field.Field.Name != "field" {
 		t.Fatalf("expression = %#v, want optional field selection", expr)
@@ -213,5 +213,40 @@ func TestNullableTypeCanWrapParenthesizedTypeExpression(t *testing.T) {
 	}
 	if _, ok := nullable.Inner.(*ast.TypeFromExpression); !ok {
 		t.Fatalf("nullable inner = %#v, want expression-backed type", nullable.Inner)
+	}
+}
+
+func TestGeneralizedIdentifiersInRecordAndFieldAccess(t *testing.T) {
+	expr := parseOK(t, "[Base Line = 1, each = 2, 1998 Sales = 3][Base Line]?")
+	field, ok := expr.(*ast.FieldAccessExpr)
+	if !ok || !field.Optional || field.Field.Name != "Base Line" || !field.Field.Generalized {
+		t.Fatalf("selector = %#v, want optional generalized field access", expr)
+	}
+	record, ok := field.Target.(*ast.RecordExpr)
+	if !ok || len(record.Fields) != 3 {
+		t.Fatalf("target = %#v, want three-field record", field.Target)
+	}
+	if record.Fields[0].Name.Name != "Base Line" || record.Fields[1].Name.Name != "each" || record.Fields[2].Name.Name != "1998 Sales" {
+		t.Fatalf("generalized field names were not preserved: %#v", record.Fields)
+	}
+}
+
+func TestOptionalItemSelection(t *testing.T) {
+	expr := parseOK(t, "items{0}?")
+	item, ok := expr.(*ast.ItemAccessExpr)
+	if !ok || !item.Optional {
+		t.Fatalf("expression = %#v, want optional item selection", expr)
+	}
+}
+
+func TestGeneralizedIdentifiersDoNotCrossNonBlankGaps(t *testing.T) {
+	for _, source := range []string{
+		"[Base\tLine = 1]",
+		"[Base // comment\n Line = 1]",
+		"record[Base\tLine]",
+	} {
+		if _, diagnostics := Parse(source); len(diagnostics) == 0 {
+			t.Errorf("Parse(%q) unexpectedly accepted a non-U+0020 generalized-identifier gap", source)
+		}
 	}
 }
