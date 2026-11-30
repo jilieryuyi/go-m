@@ -83,3 +83,5 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 
 
 - Latest confirmed full validation: [Go workflow run #46330257827](https://github.com/jilieryuyi/go-m/actions/runs/46330257827) succeeded on commit `086855062c2f32d1411af1789a57f8d0f694a759`. Formatting, all Go tests, pinned Unicode table regeneration, the 60-second lexer fuzz campaign, and `go vet ./...` passed. The run includes the generalized-identifier source-gap fixtures; it does not validate changes made after that commit.
+
+- Latest confirmed full validation: [Go workflow run #46333182185](https://github.com/jilieryuyi/go-m/actions/runs/46333182185) succeeded on commit `38867531d06967bde479abfd18ee20c68e54f2c3`. Formatting, all unit tests, pinned Unicode regeneration, the 60-second lexer fuzz campaign, and static analysis passed. The exact control-escape terminal tests are included in this run.

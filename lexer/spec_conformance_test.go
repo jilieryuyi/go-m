@@ -232,3 +232,31 @@ func TestControlCharacterEscapeSpellingsAreExact(t *testing.T) {
 		}
 	}
 }
+
+
+func TestAdjacentOperatorAndDotLongestMatch(t *testing.T) {
+	source := "??? .... <=> ??= ==> a.b a..b a...b"
+	got := New(source).Scan()
+	want := []struct {
+		kind token.Kind
+		lit  string
+	}{
+		{token.Coalesce, "??"}, {token.Question, "?"},
+		{token.Ellipsis, "..."}, {token.Dot, "."},
+		{token.LessEq, "<="}, {token.Greater, ">"},
+		{token.Coalesce, "??"}, {token.Assign, "="},
+		{token.Assign, "="}, {token.FatArrow, "=>"},
+		{token.Identifier, "a.b"},
+		{token.Identifier, "a"}, {token.DotDot, ".."}, {token.Identifier, "b"},
+		{token.Identifier, "a"}, {token.Ellipsis, "..."}, {token.Identifier, "b"},
+		{token.EOF, ""},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %#v (%d tokens), want %d tokens", got, len(got), len(want))
+	}
+	for i, expected := range want {
+		if got[i].Kind != expected.kind || got[i].Literal != expected.lit {
+			t.Errorf("token %d = %#v, want %s %q", i, got[i], expected.kind, expected.lit)
+		}
+	}
+}
