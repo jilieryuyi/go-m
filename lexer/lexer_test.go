@@ -221,11 +221,21 @@ func TestNullableIsNotReservedKeyword(t *testing.T) {
 
 func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 	for _, seed := range []string{
-		"let x = 1 in x", "#\"Sales\" = \"A#(cr,lf)\"", "/* comment */ 0xff",
-		"#!\"verbatim\"", string([]byte{0xff, 0x00}), string([]byte{0x20, 0xff, 'x'}),
+		"", " ", "\t\v\f", "\u00a0", "\u0085", "\u2028", "\u2029",
+		"// line comment\rnext", "/* block comment */",
+		"let x = 1 in x", "if true then false else null",
+		"and as each else error false if in is let meta not null or otherwise section shared then true try type",
+		"#binary #date #datetime #datetimezone #duration #infinity #nan #sections #shared #table #time",
+		"identifier dotted.name _private", "#\"quoted identifier\"", "Base Line",
+		"0 123 1.25 .5 1e3 1.2E-3 0xff 0XCAFE",
+		"\"text\"", "\"\"", "\"a \"\"quoted\"\" value\"",
+		"\"#(cr,lf,tab,#,000A,0000000A)\"", "#\"quoted #(000A)\"", "#!\"verbatim\"",
+		", ; = < <= > >= <> + - * / & ( ) [ ] { } @ ! ? ?? => .. ...",
+		string([]byte{0xff, 0x00}), string([]byte{0x20, 0xff, 'x'}),
 		string([]byte{'/', '/', ' ', 0xff, '\n', 'x'}),
 		string([]byte{'/', '*', ' ', 0xff, ' ', '*', '/', 'x'}),
-		"\"#(110000)\"", "\"#(cr,lf)\"", "\"#(#)\"", "\"#(cr)#(lf)\"", "\"#(FDD0)\"", "// comment\u0085next", "1..10", ".5e-2", "1.", "1.e3", "1e+", ".5e+", "0x", "0xG", "#datetimezone",
+		"\"#(110000)\"", "\"#(FDD0)\"", "// comment\u0085next",
+		"1..10", ".5e-2", "1.", "1.e3", "1e+", ".5e+", "0x", "0xG", "#datetimezone",
 	} {
 		f.Add(seed)
 	}
@@ -240,9 +250,15 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 			if tok.Start.Line < 1 || tok.Start.Column < 1 || tok.End.Line < 1 || tok.End.Column < 1 {
 				t.Fatalf("token has non-positive source position: %#v", tok)
 			}
-			if tok.Kind == token.EOF { return }
-			if tok.End.Offset <= tok.Start.Offset { t.Fatalf("token did not consume input: %#v", tok) }
-			if tok.Start.Offset < lastEnd { t.Fatalf("token positions moved backwards: %#v after %d", tok, lastEnd) }
+			if tok.Kind == token.EOF {
+				return
+			}
+			if tok.End.Offset <= tok.Start.Offset {
+				t.Fatalf("token did not consume input: %#v", tok)
+			}
+			if tok.Start.Offset < lastEnd {
+				t.Fatalf("token positions moved backwards: %#v after %d", tok, lastEnd)
+			}
 			lastEnd = tok.End.Offset
 		}
 		t.Fatalf("lexer failed to terminate for input of %d bytes", len(source))
