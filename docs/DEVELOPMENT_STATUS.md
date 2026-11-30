@@ -462,3 +462,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added regression tests for literal values, unused lazy bindings, forward references, recursive-cycle detection, closure invocation, named-argument mapping and explicit unsupported-expression errors.
 - Deliberate scope boundary: arithmetic/logical operators, conditionals, lists, records, field/item access, section members, type operations, error/try semantics and standard-library functions are not implemented by this initial evaluator. Unsupported AST nodes return `ErrUnsupportedExpression`; no placeholder result is fabricated.
 - Validation: GitHub Actions for the latest main commit must complete before this milestone is marked validated. The preceding P4-05 run had completed formatting, unit tests and Unicode table verification successfully; its lexer fuzz campaign was still running at the last check.
+
+
+## P4-07 — Scalar expression evaluation and conditional control flow (2026-11-30)
+
+- Extended the evaluator with `if … then … else …`, unary logical/numeric operators, exact-rational arithmetic, numeric/text relational comparisons, text concatenation, equality/inequality, logical operators, and null coalescing.
+- Implemented short-circuit evaluation for `and`, `or`, and `??`; skipped branches and unused operands are not evaluated.
+- Added recursive equality for scalar, list, and ordered record values. Relational comparison is currently limited to numbers and text; unsupported operand kinds return a typed runtime error.
+- Added explicit errors for type mismatches and division by zero. Unsupported AST forms continue to return `ErrUnsupportedExpression`.
+- Fixed a lazy-evaluation context propagation gap: evaluator-driven closure invocation now forwards the active `EvaluationContext` into the function body. The existing positional `Invoke` API remains available and creates an independent context.
+- Added regression cases for operator precedence, exact division, unary operators, comparisons, concatenation, structural equality, conditional branch laziness, logical/coalesce short-circuiting, runtime type errors, division by zero, and recursive thunk dependencies through function calls.
+- Scope boundary: list/record construction and access, each, type operations, metadata, error/try semantics, native standard-library calls, section-member execution, and complete M comparison/equality rules remain unimplemented.
+- Validation: GitHub Actions must pass on the final commit before this task is marked validated. No local Go test result is claimed because edits were applied through the GitHub API.
