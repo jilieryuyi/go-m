@@ -4,7 +4,6 @@ package lexer
 import (
 	"fmt"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/jilieryuyi/go-m/token"
@@ -249,7 +248,7 @@ func (l *Lexer) scanTextBody(start token.Position, kind token.Kind) token.Token 
 			b.WriteString(decoded)
 			continue
 		}
-		if !unicode.IsGraphic(r) { return l.failTextLiteral(start, "non-graphic character in literal must use an escape sequence") }
+		if !inRuneRanges(r, unicode30Graphic[:]) { return l.failTextLiteral(start, "non-graphic character in literal must use an escape sequence") }
 		b.WriteRune(r)
 		l.advance()
 	}
@@ -412,7 +411,7 @@ func (l *Lexer) advance() rune {
 }
 
 func isWhitespace(r rune) bool {
-	return unicode.Is(unicode.Zs, r) || r == '\t' || r == '\v' || r == '\f' || isNewline(r)
+	return inRuneRanges(r, unicode30SpaceSeparator[:]) || r == '\t' || r == '\v' || r == '\f' || isNewline(r)
 }
 func isNewline(r rune) bool { return r == '\r' || r == '\n' || r == '\u0085' || r == '\u2028' || r == '\u2029' }
 func isASCIIDigit(r rune) bool { return r >= '0' && r <= '9' }
@@ -423,8 +422,8 @@ func hexValue(b byte) byte {
 	if b >= 'a' && b <= 'f' { return b - 'a' + 10 }
 	return b - 'A' + 10
 }
-// Identifier categories are fixed to Unicode 3.0.0; do not replace these
-// lookups with unicode.Is* because Go's Unicode tables change between releases.
+// Unicode category predicates are fixed to Unicode 3.0.0; do not replace
+// these lookups with unicode.Is* because Go's tables change between releases.
 func isIdentifierStart(r rune) bool {
 	return r == '_' || inRuneRanges(r, unicode30IdentifierStart[:])
 }
