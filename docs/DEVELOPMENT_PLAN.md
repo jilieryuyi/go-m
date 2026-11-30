@@ -295,3 +295,13 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Added Tarjan strongly connected component analysis and `CyclicComponents()` for multi-member cycles and self-reference.
 - Cycles are reported as graph structure, not static errors. M's lazy evaluation means a syntactic dependency cycle alone does not establish that evaluation will enter the cycle.
 - Follow-up: preserve edge-site provenance, expose deterministic graph iteration as an API, test shared-name and cross-section cases, and connect the graph to a lazy evaluator's demand/cycle detection.
+
+
+## P3-06 — Semantic diagnostics and dependency provenance (2026-11-30)
+
+- Status: Initial diagnostic metadata and dependency-edge provenance committed.
+- Added stable diagnostic codes (MSEM001–MSEM005) and severity values while preserving existing human-readable messages and source spans.
+- Resolver and analyzer diagnostics share the same classification function.
+- Dependency nodes now retain occurrence-level edges, including the exact source AST node, target member declaration, and whether the reference used explicit Section!Member syntax.
+- The deduplicated Dependencies slice remains available for graph algorithms; Edges preserves repeated references for diagnostics, explainability and future tooling.
+- Follow-up: consolidate Analyze and Resolve around a single declaration index, attach structured related locations, define warning policy, and add stable public graph iteration.
