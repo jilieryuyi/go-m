@@ -96,8 +96,8 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = Type{Kind:TypeList, Item:typePointer(item)}
 	case *ast.ListRangeExpr:
 		start, end := in.infer(n.Start), in.infer(n.End)
-		if start.Kind != TypeUnknown && start != primitive("number") { in.addDiagnostic("list range endpoints must be numeric", n.Start.GetSpan()) }
-		if end.Kind != TypeUnknown && end != primitive("number") { in.addDiagnostic("list range endpoints must be numeric", n.End.GetSpan()) }
+		if start.Kind != TypeUnknown && !isPrimitiveType(start, "number") { in.addDiagnostic("list range endpoints must be numeric", n.Start.GetSpan()) }
+		if end.Kind != TypeUnknown && !isPrimitiveType(end, "number") { in.addDiagnostic("list range endpoints must be numeric", n.End.GetSpan()) }
 		typ = Type{Kind:TypeList, Item:typePointer(primitive("number"))}
 	case *ast.RecordExpr:
 		fields := make([]TypeField, 0, len(n.Fields))
