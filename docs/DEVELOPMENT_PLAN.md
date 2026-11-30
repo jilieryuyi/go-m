@@ -361,3 +361,22 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Cover literals, list/record constructors, let references, if expressions, function signatures and calls, common operators, type assertions/tests, and selected record/list access forms.
 - Preserve unknown for unresolved identifiers, unsupported forms, cycles and incomplete builtin signatures; do not infer by executing expressions.
 - Emit source-spanned MSEM006 diagnostics for proven type mismatches. Expand conformance fixtures before treating any inference rule as normative.
+
+
+## P4-07 — Scalar expression evaluation and conditionals
+
+### Scope
+Implement a first useful scalar evaluation slice without weakening explicit unsupported-node errors.
+
+### Acceptance criteria
+- Evaluate conditional expressions without evaluating the unselected branch.
+- Evaluate unary plus/minus/not with strict runtime kind checks.
+- Evaluate exact-rational arithmetic; division by zero has a stable sentinel error.
+- Evaluate numeric and text relational comparisons, text concatenation, equality/inequality, logical operators, and null coalescing.
+- Preserve short-circuit semantics for `and`, `or`, and `??`.
+- Preserve the active lazy dependency context through closure invocation.
+- Cover valid results, type errors, division by zero, skipped branches, and cycles crossing function-call boundaries.
+- Unsupported AST forms must continue returning explicit errors.
+
+### Current status
+Implementation committed to `main`; CI validation is pending. This is a deliberately partial evaluator, not a claim of full M operator semantics.
