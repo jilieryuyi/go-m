@@ -1,7 +1,16 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
+)
+
+var (
+	// ErrJoinBuildMemoryBudget indicates that the estimated retained join state
+	// exceeds the caller-supplied byte budget.
+	ErrJoinBuildMemoryBudget = errors.New("join build memory budget exceeded")
+	// ErrInvalidJoinBuildMemoryBudget indicates a negative caller-supplied budget.
+	ErrInvalidJoinBuildMemoryBudget = errors.New("join build memory budget must not be negative")
 )
 
 // JoinBuildMemoryEstimate is a deterministic, architecture-independent estimate
@@ -10,20 +19,48 @@ import (
 // excludes the payloads already owned by source Values, allocator size classes,
 // map growth slack, and temporary allocations.
 type JoinBuildMemoryEstimate struct {
-	BuildRows             int
-	MaterializedRowRefs   int64
-	RightMatchTracking    int64
-	HashIndexBase         int64
-	HashKeyStorage        int64
-	HashBucketEntries     int64
-	Hashable              bool
-	CompositeFallbackAt   int // -1 when every build key is hashable
+	BuildRows           int
+	MaterializedRowRefs int64
+	RightMatchTracking  int64
+	HashIndexBase       int64
+	HashKeyStorage      int64
+	HashBucketEntries   int64
+	Hashable            bool
+	CompositeFallbackAt int // -1 when every build key is hashable
 }
 
-// TotalBytes returns the sum of the deterministic estimate components.
+// TotalBytes returns the sum of all estimate components, including row
+// references for callers comparing the full retained-state estimate.
 func (e JoinBuildMemoryEstimate) TotalBytes() int64 {
-	return e.MaterializedRowRefs + e.RightMatchTracking + e.HashIndexBase +
-		e.HashKeyStorage + e.HashBucketEntries
+	return e.MaterializedRowRefs + e.BudgetBytes()
+}
+
+// BudgetBytes returns only the components currently charged by the streaming
+// join to EvaluationContext's shared byte budget. MaterializedRowRefs describes
+// retained references in the build snapshot but is not currently charged by
+// JoinLazy; callers must not subtract it from an execution budget.
+func (e JoinBuildMemoryEstimate) BudgetBytes() int64 {
+	return e.RightMatchTracking + e.HashIndexBase + e.HashKeyStorage + e.HashBucketEntries
+}
+
+// FitsBudget reports whether the currently budget-accounted estimate fits
+// within availableBytes. A negative budget is always rejected.
+func (e JoinBuildMemoryEstimate) FitsBudget(availableBytes int64) bool {
+	return availableBytes >= 0 && e.BudgetBytes() <= availableBytes
+}
+
+// CheckBudget performs a preflight check against an explicitly supplied
+// remaining byte budget. It does not reserve or consume bytes in an
+// EvaluationContext, and it does not account for materializing a lazy source.
+func (e JoinBuildMemoryEstimate) CheckBudget(availableBytes int64) error {
+	if availableBytes < 0 {
+		return ErrInvalidJoinBuildMemoryBudget
+	}
+	needed := e.BudgetBytes()
+	if needed > availableBytes {
+		return fmt.Errorf("%w: need %d bytes, have %d", ErrJoinBuildMemoryBudget, needed, availableBytes)
+	}
+	return nil
 }
 
 // EstimateJoinBuildMemory estimates the build-side state for JoinLazy without
@@ -82,4 +119,3 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	}
 	return estimate, nil
 }
-
