@@ -11,7 +11,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 | Project/module baseline | Complete | go.mod, README and design documents |
 | Token model | Initial implementation | token/token.go |
 | Lexer | Advanced implementation; conformance in progress | lexer/; Unicode 3.0.0 tables and conformance fixtures |
-| Parser / AST | AST foundation implemented; grammar audit in progress; parser not started | ast/ |
+| Parser / AST | Initial AST and expression parser implemented; grammar audit in progress | ast/, parser/ |
 | Semantic analysis | Not started | — |
 | M value/type system | Not started | — |
 | Evaluator / Runtime | Not started | — |
@@ -110,3 +110,21 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - AST foundation commit: `cf2b2bb`.
 - AST interface/source-span tests commit: `bb5201b`.
 - The five-minute Lexer Fuzz workflow from the previous continuation was still running when last checked; its outcome must be confirmed separately. Do not treat it as passed based on an in-progress run.
+
+
+## P2-02 — Initial expression parser (2026-11-30)
+
+- Status: Initial parser implementation committed; full grammar coverage and recovery remain open.
+- Added `parser` package with Pratt expression parsing, token lookahead, typed AST construction, and source-ranged diagnostics.
+- Implemented arithmetic/logical/comparison precedence tiers, prefix expressions, let/if, each, try/error, lists, records, invocation, field/item selection, optional field selection, function expressions, parameter/return type annotations, named arguments, and `as`/`is` type assertions.
+- Added tests for operator precedence, let/if trees, collection literals, postfix expressions, function signatures, named arguments, optional field selection, malformed syntax and source spans.
+- Corrected unary arithmetic binding and metadata precedence in a follow-up parser fix.
+- Parser remains an initial subset. Section documents, full generalized identifiers, full M type grammar, optional record type fields, robust synchronization/recovery and complete grammar-derived fixtures are still outstanding.
+
+## Latest continuation
+
+- Parser implementation: `f7274e3`.
+- Parser core tests: `ed03019`.
+- Function signatures and optional field selectors: `4786aa9`.
+- Parser test expansion: `7da40ad`.
+- Unary/metadata precedence correction: `1705cfb`.
