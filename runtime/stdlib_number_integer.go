@@ -89,9 +89,6 @@ func numberIntegerFunctions() []*NativeFunction {
 			return LogicalValue(new(big.Int).And(new(big.Int).Abs(n.Num()), big.NewInt(1)).Sign() == 0), nil
 		}),
 		stdlibFunction("Number.IsOdd", []string{"number"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-			if a[0].Kind() == KindNull {
-				return NullValue(), nil
-			}
 			n, ok := a[0].Number()
 			if !ok {
 				return Value{}, ErrTypeMismatch
