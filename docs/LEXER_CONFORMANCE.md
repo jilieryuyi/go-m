@@ -21,7 +21,7 @@ Primary references:
 | Intrinsic keywords | Exact intrinsic spellings with identifier-continuation boundary | `TestIntrinsicKeywordInventory`, `TestIntrinsicKeywordRequiresIdentifierBoundary` | Covered |
 | Regular identifiers | Unicode 3.0 start/continuation categories; dotted regular identifiers | `TestUnicodeIdentifierCategories`, `TestIdentifierUnicodeCategoryBoundaries`, `TestIdentifierRejectsCharactersAddedAfterUnicode30`, `TestDottedRegularIdentifiers`, `TestRegularIdentifierSegmentBoundaries` | Covered |
 | Quoted identifiers | `#"` form, text escapes, doubled quotes, empty identifier | `TestScanTextAndQuotedIdentifier`, `TestQuotedIdentifierEscapeAndEmptyIdentifier` | Covered |
-| Generalized identifiers | Token components remain separate; contextual composition belongs to parser grammar | `TestGeneralizedIdentifierLexicalPartsRemainSeparate`, `TestReservedWordsRemainAvailableForGeneralizedIdentifierParsing` | Lexer boundary covered; parser pending |
+| Generalized identifiers | Token components remain separate and byte spans preserve the exact source gap; only U+0020 blanks may join parts contextually | `TestGeneralizedIdentifierLexicalPartsRemainSeparate`, `TestReservedWordsRemainAvailableForGeneralizedIdentifierParsing`, `TestGeneralizedIdentifierSourceSeparatorsRemainRecoverable`, `TestGeneralizedIdentifierDigitAndDottedSegments` | Lexer boundary covered; parser pending |
 | Number literals | Decimal, leading-dot decimal, exponent and hexadecimal forms | `TestNumberGrammarBoundaries`, `TestNumberLiteralProductionAlternatives`, `TestCommentsAndNumberRangeOperator`, Fuzz seeds | Covered for representative boundaries |
 | Text literals | Unicode 3.0 Graphic source characters, doubled quotes and escape-list decoding | `TestMTextEscapes`, `TestTextLiteralUnicode30GraphicCategoryMatrix`, `TestUnicode30GraphicCharacterClassification` | Covered |
 | Character escapes | CR/LF/TAB, escaped hash, 4/8-digit hex and comma-composed sequences | `TestMTextEscapes`, `TestMalformedCharacterEscapeSequences`, `TestMalformedEscapeListBoundaries` | Covered for specified forms |
@@ -34,8 +34,10 @@ Primary references:
 ## Deliberate boundaries
 
 - Generalized identifiers are context-sensitive. The lexer preserves their
-  components; the parser must combine them only in record-field and field-access
-  grammar positions.
+  components and byte spans; the parser must inspect the original source gap,
+  combining adjacent components only in record-field and field-access grammar
+  positions, and joining separated components only across U+0020 blanks (not
+  tabs, newlines, or comments).
 - The scanner reports malformed input as `ILLEGAL` tokens. Diagnostic wording
   and recovery policy are implementation APIs, not a claim of Microsoft's
   diagnostic compatibility.
