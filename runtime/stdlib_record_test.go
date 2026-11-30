@@ -11,6 +11,7 @@ func TestStandardLibraryAdvancedRecordFunctions(t *testing.T) {
 		{`Record.ReorderFields([a = 1, b = 2, c = 3], {"c", "a"})`, `[c = 3, b = 2, a = 1]`},
 		{`Record.ReorderFields([a = 1, b = 2], {"missing", "a"}, MissingField.Ignore)`, `[a = 1, b = 2]`},
 		{`Record.ReorderFields([a = 1], {"missing"}, MissingField.UseNull)`, `[a = 1, missing = null]`},
+		{`Record.ReorderFields([customer = 3, first = "Paul", phone = "543", purchase = "Rod"], {"purchase", "last", "first"}, MissingField.UseNull)`, `[customer = 3, purchase = "Rod", phone = "543", last = null, first = "Paul"]`},
 		{`Record.TransformFields([a = 1, b = 2], {"a", each _ + 10})`, `[a = 11, b = 2]`},
 		{`Record.TransformFields([a = 1, b = 2], {{"a", each _ * 2}, {"b", each _ + 1}})`, `[a = 2, b = 3]`},
 	}
