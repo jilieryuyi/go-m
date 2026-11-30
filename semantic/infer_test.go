@@ -54,3 +54,23 @@ func TestInferTypesNilAndUnknownFallback(t *testing.T) {
 	program, inferred := inferSource(t, "ExternalName")
 	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("unbound identifier should remain unknown") }
 }
+
+func TestInferTypesNamedArgumentsUseParameterNames(t *testing.T) {
+	program, inferred := inferSource(t, `((x as number, y as text) => x)(y = "text", x = 1)`)
+	if got := inferred.Types[program.Expression]; got.String() != "number" {
+		t.Fatalf("invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("named arguments were checked against positional parameters: %#v", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesPositionalArgumentSkipsNamedParameter(t *testing.T) {
+	program, inferred := inferSource(t, `((x as number, y as text) => y)(x = 1, "text")`)
+	if got := inferred.Types[program.Expression]; got.String() != "text" {
+		t.Fatalf("invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("positional argument was not assigned to the next unbound parameter: %#v", inferred.Diagnostics)
+	}
+}
