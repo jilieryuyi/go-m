@@ -111,3 +111,23 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - The initial parser currently accepts one expression document; it does not yet parse section declarations.
 - The grammar audit must confirm exact M operator precedence/associativity and remove any non-specification operators before parser acceptance.
 - Parser diagnostics are deterministic initial diagnostics, not yet a stable public diagnostic API.
+
+
+## Current task: P2-03 — Composite type expressions
+
+### Implemented initial slice
+
+- Added first-class type-value expressions to the AST.
+- Added nullable type, list type, record type (optional fields and open marker), function type (named and optional parameters), and table type with a closed row record.
+- Added expression-backed type nodes for parenthesized expressions used inside type context.
+- Replaced the placeholder single-name type parser with a recursive type parser supporting type-prefixed custom types and primitive/nullable annotations.
+- Added parser fixtures for primitive, nullable, list, record, table, function, custom as annotations, omitted record field type, nested nullable type expression and nullable function return annotations.
+- Added PARSER_CONFORMANCE.md to track syntax coverage and known gaps.
+
+### Remaining acceptance criteria
+
+- Audit primitive-type contextual keyword handling against the lexer and specification.
+- Complete generalized identifier parsing for record fields, function parameters and section members.
+- Add complete type grammar negative fixtures and verify malformed nested types recover without non-termination.
+- Add section-document parsing and grammar-defined synchronization.
+- Confirm full CI on the latest commit; the previous long Lexer Fuzz campaign must also be checked independently.
