@@ -45,13 +45,9 @@ func (d *HostDispatcher) Dispatch(ctx context.Context, request HostProtocolReque
 	case HostMethodInvoke:
 		function, err := d.Registry.ResolveWithCapabilities(*request.Function, request.Capabilities)
 		if err != nil { return d.fail(response, err) }
-		arguments := make([]Value, len(request.Arguments))
-		for i, argument := range request.Arguments {
-			if err := ctx.Err(); err != nil { return d.fail(response, err) }
-			value, decodeErr := d.Codec.Decode(argument)
-			if decodeErr != nil { return d.fail(response, fmt.Errorf("argument %d: %w", i, decodeErr)) }
-			arguments[i] = value
-		}
+		if err := ctx.Err(); err != nil { return d.fail(response, err) }
+		arguments, decodeErr := d.Codec.DecodeMany(request.Arguments)
+		if decodeErr != nil { return d.fail(response, decodeErr) }
 		evaluation := NewEvaluationContextWithContext(ctx)
 		result, err := invokeHostFunction(function, arguments, evaluation)
 		if err != nil { return d.fail(response, err) }
