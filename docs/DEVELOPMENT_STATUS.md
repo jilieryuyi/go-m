@@ -796,3 +796,6 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added byte-budget regression tests for flat Join and Group, plus scalar and skewed-key Join benchmarks.
 - The estimate is deliberately conservative and deterministic, not an exact Go heap profiler. Output-record allocation, source materialization, map growth variability and all other evaluator allocations are not comprehensively metered.
 - Exact current-HEAD CI validation is pending; benchmark numbers have not yet been collected.
+
+
+- Follow-up optimization: right-side match flags are allocated and charged only for RightOuter, FullOuter, and RightAnti joins; Inner, LeftOuter, and LeftAnti avoid that unnecessary state.
