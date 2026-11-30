@@ -646,7 +646,10 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 					}
 					if equal { matchIndex = candidate; break }
 				}
-			} else { hashableGroups = false }
+			} else {
+				hashableGroups = false
+				groupBuckets = nil
+			}
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
 			candidate := len(groups)-1
