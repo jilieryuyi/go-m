@@ -141,7 +141,12 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		if fn.Kind == TypeFunction {
 			bindings, supplied, argumentDiagnostics := bindInvocationArguments(n.Arguments, fn.Parameters)
 			in.result.Diagnostics = append(in.result.Diagnostics, argumentDiagnostics...)
+			seenParameterNames := make(map[string]struct{}, len(fn.Parameters))
 			for index, parameter := range fn.Parameters {
+				if _, duplicate := seenParameterNames[parameter.Name]; duplicate {
+					continue // The duplicate declaration is reported on the function signature.
+				}
+				seenParameterNames[parameter.Name] = struct{}{}
 				if !parameter.Optional && !supplied[index] {
 					in.addDiagnostic("required parameter "+parameter.Name+" was not supplied", n.GetSpan())
 				}
