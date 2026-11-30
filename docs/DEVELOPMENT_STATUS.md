@@ -169,3 +169,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added list range expressions (`start..end`), try/otherwise fallback expressions, section member access (`section!member`) and the ellipsis not-implemented expression.
 - Added parser tests and AST interface assertions for the new nodes.
 - Updated docs/PARSER_CONFORMANCE.md with the additional productions.
+
+
+## P2-06 — Field selection and projection forms (2026-11-30)
+
+- Status: Initial explicit/implicit field selection and projection syntax implemented; complete grammar audit remains open.
+- Added ProjectionExpr with explicit/implicit target, ordered field names, optional marker and source range.
+- Added implicit-target field selection (`[Field]`, `[Field]?`) while retaining an explicit AST flag instead of manufacturing an identifier.
+- Added explicit/implicit projection forms (`x[[A],[B]]`, `[[A],[B]]`) and optional projection (`...?`).
+- Added prefix disambiguation so `[A = value]` remains a record literal while `[A]` is an implicit field selector.
+- Added regression tests for explicit/implicit forms, optional markers and record literal disambiguation.
+- Updated docs/PARSER_CONFORMANCE.md.
