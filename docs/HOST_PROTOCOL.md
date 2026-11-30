@@ -38,7 +38,7 @@ The output writer must be reserved for protocol responses. Send diagnostics to s
 - The default maximum request/response frame size is 8 MiB. Set `HostStdioServer.MaxFrameBytes` to a positive value to override it.
 - Oversized frames are drained to their next newline and receive a `frame_too_large` response. The next frame can still be processed.
 - Malformed JSON, unknown JSON fields, and multiple JSON values on one line receive an `invalid_json` response. A transport-level error uses the request ID `transport-error` because a valid correlation ID may not be recoverable from malformed input.
-- Fatal reader/writer errors and context cancellation terminate `Serve`.
+- Fatal reader/writer errors and context cancellation terminate `Serve`. Cancellation is checked between frames and propagated into dispatch; a generic blocking `io.Reader` cannot be interrupted by context alone, so the owner must close/unblock the input stream when prompt shutdown is required.
 
 ## Request example
 
