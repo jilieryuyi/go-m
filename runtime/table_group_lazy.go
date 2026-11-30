@@ -13,15 +13,21 @@ type groupLazyIterator struct {
 	kind         GroupKind
 	inner        TableRowIterator
 	initialized  bool
+	initErr      error
 }
 
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
-	if it.initialized { return nil }
+	if it.initialized { return it.initErr }
 	it.initialized = true
 	grouped, err := it.source.Group(context, it.keys, it.aggregations, it.kind)
-	if err != nil { return err }
-	it.inner, err = grouped.Iterate()
-	return err
+	if err != nil {
+		it.initErr = err
+		return err
+	}
+	// Group already validates and charges its output rows. Iterate would wrap
+	// this materialized result in another budget-charging validator.
+	it.inner = &sliceTableIterator{rows: grouped.rows}
+	return nil
 }
 
 func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
