@@ -73,3 +73,54 @@ func TestTextLiteralUnicode30GraphicCategoryMatrix(t *testing.T) {
 		}
 	}
 }
+
+
+func TestLineCommentsTerminateAtEverySpecifiedNewline(t *testing.T) {
+	newlines := []struct {
+		name string
+		seq  string
+	}{
+		{"CR", "\\r"},
+		{"LF", "\\n"},
+		{"CRLF", "\\r\\n"},
+		{"NEL", "\\u0085"},
+		{"LineSeparator", "\\u2028"},
+		{"ParagraphSeparator", "\\u2029"},
+	}
+	for _, tt := range newlines {
+		t.Run(tt.name, func(t *testing.T) {
+			source := "// comment /* not a block comment */" + tt.seq + "value"
+			got := New(source).Scan()
+			if len(got) != 2 || got[0].Kind != token.Identifier ||
+				got[0].Literal != "value" || got[0].Start.Line != 2 ||
+				got[0].Start.Column != 1 || got[1].Kind != token.EOF {
+				t.Fatalf("line comment did not stop at %s: %#v", tt.name, got)
+			}
+			if got[0].Start.Offset != len("// comment /* not a block comment */")+len(tt.seq) {
+				t.Fatalf("byte offset after %s = %d", tt.name, got[0].Start.Offset)
+			}
+		})
+	}
+}
+
+func TestMalformedCharacterEscapeSequences(t *testing.T) {
+	inputs := []string{
+		"\"#()\"",
+		"\"#(cr,)\"",
+		"\"#(cr,,lf)\"",
+		"\"#(000)\"",
+		"\"#(000000000)\"",
+		"\"#(GGGG)\"",
+		"\"#(D800)\"",
+		"\"#(110000)\"",
+		"\"#(cr\"",
+	}
+	for _, source := range inputs {
+		t.Run(source, func(t *testing.T) {
+			got := New(source).NextToken()
+			if got.Kind != token.Illegal {
+				t.Fatalf("%q: got %#v, want ILLEGAL", source, got)
+			}
+		})
+	}
+}
