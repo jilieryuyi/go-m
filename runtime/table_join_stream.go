@@ -28,6 +28,7 @@ type streamJoinIterator struct {
 	kind JoinKind
 	leftColumns []TableColumn
 	initialized bool
+	initErr error
 	rightRows *Table
 	buckets map[string][]int
 	hashable bool
@@ -44,10 +45,13 @@ type streamJoinIterator struct {
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
-	if it.initialized { return nil }
+	if it.initialized { return it.initErr }
 	it.initialized = true
 	right, err := it.right.Materialize(ctx, 0)
-	if err != nil { return err }
+	if err != nil {
+		it.initErr = err
+		return err
+	}
 	it.rightRows = right
 	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
 	if it.trackRight {
@@ -62,8 +66,8 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		key,ok,err := tableRowKey(row,it.rightKeys,ctx)
 		if err != nil { return fmt.Errorf("Table.Join right row %d: %w",i,err) }
 		if !ok { it.hashable=false; it.buckets=nil; break }
-		if _,exists:=it.buckets[key]; !exists { if err:=ctx.consumeBytes(int64(len(key)+88));err!=nil{return err} }
-		if err:=ctx.consumeBytes(8);err!=nil{return err}
+		if _,exists:=it.buckets[key]; !exists { if err:=ctx.consumeBytes(int64(len(key)+88));err!=nil{it.initErr=err;return err} }
+		if err:=ctx.consumeBytes(8);err!=nil{it.initErr=err;return err}
 		it.buckets[key]=append(it.buckets[key],i)
 	}
 	return nil
