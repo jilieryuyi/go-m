@@ -439,3 +439,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added tests for lazy execution, value/error memoization, recursive cycle detection, concurrent single execution, panic recovery and nil evaluator handling.
 - This milestone provides the lazy cell primitive. Environment binding integration and full M let/member evaluation remain subsequent work; existing `Environment.Get` is still eager at this point.
 - Validation: GitHub Actions for the latest main commit must be checked; no local Go test result is claimed.
+
+
+## P4-04 CI correction and P4-05 — Lazy environment bindings (2026-11-30)
+
+- The first P4-04 CI run stopped at the formatting stage because a quoted-text expectation in `runtime/thunk_test.go` was emitted with invalid Go escaping. Corrected the literal; the failure occurred before unit tests ran.
+- Extended environment bindings to hold either an eager `Value` or a `*Thunk`, without changing the existing eager `Define`, `Declare`, `Initialize`, or `Get` call patterns.
+- Added `DefineThunk` for direct lazy definitions and `InitializeThunk` for filling previously declared recursive slots. Both store the thunk without evaluating it.
+- Added `GetWithContext`; it resolves lexical scopes as before and forces a lazy binding only after releasing environment/binding locks. `Get` remains the simple entry point and creates a fresh evaluation context.
+- Nested lazy evaluators should pass their received `EvaluationContext` to subsequent `GetWithContext` calls. This allows a chain such as a -> b -> a to be identified as cyclic rather than deadlocking.
+- Added tests for first-read evaluation, memoization, lazy initialization, parent shadowing, mutually recursive lazy bindings, and memoized failures.
+- Remaining limitation: the expression evaluator/let evaluator is not yet wired to pass evaluation contexts automatically. This API is now available for that integration.
+- Validation: latest main-branch GitHub Actions run is pending; previous run failed at `gofmt` due to the corrected test literal. Unit tests were skipped in that failed run.
