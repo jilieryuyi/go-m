@@ -50,8 +50,9 @@ func (*Program) node() {}
 // Quoted distinguishes #"name" from a regular identifier.
 type Identifier struct {
 	Base
-	Name   string
-	Quoted bool
+	Name        string
+	Quoted      bool
+	Generalized bool
 }
 
 func (*Identifier) expr() {}
@@ -193,8 +194,9 @@ func (*FieldAccessExpr) expr() {}
 
 type ItemAccessExpr struct {
 	Base
-	Target Expr
-	Item   Expr
+	Target   Expr
+	Item     Expr
+	Optional bool
 }
 
 func (*ItemAccessExpr) expr() {}
