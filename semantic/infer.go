@@ -1,0 +1,270 @@
+package semantic
+
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/token"
+)
+
+// TypeInference contains expression types and diagnostics from the conservative
+// expression inference pass. Missing or unsupported information is TypeUnknown.
+type TypeInference struct {
+	Types       map[ast.Expr]Type
+	Diagnostics []Diagnostic
+}
+
+// InferTypes infers types for expressions whose meaning is established by the
+// current AST and resolver. It does not execute M code or assume builtin
+// signatures that have not been supplied as declarations.
+func InferTypes(program *ast.Program, resolution *Resolution) *TypeInference {
+	result := &TypeInference{Types: make(map[ast.Expr]Type)}
+	inferencer := typeInferencer{result: result, resolution: resolution, active: make(map[ast.Node]bool), declarations: make(map[ast.Node]Type)}
+	if program == nil { return result }
+	for _, section := range program.Sections {
+		if section == nil { continue }
+		for _, member := range section.Members {
+			if member != nil { inferencer.infer(member.Value) }
+		}
+	}
+	inferencer.infer(program.Expression)
+	return result
+}
+
+// AllDiagnostics returns resolver/model findings followed by inference findings,
+// deduplicated by code and primary source range.
+func (i *TypeInference) AllDiagnostics(resolution *Resolution) []Diagnostic {
+	var all []Diagnostic
+	if resolution != nil { all = append(all, resolution.AllDiagnostics()...) }
+	if i != nil { all = append(all, i.Diagnostics...) }
+	seen := make(map[diagnosticKey]struct{}, len(all))
+	out := make([]Diagnostic, 0, len(all))
+	for _, d := range all {
+		key := diagnosticKey{code:d.Code, start:d.Span.Start.Offset, end:d.Span.End.Offset}
+		if _, ok := seen[key]; ok { continue }
+		seen[key] = struct{}{}
+		out = append(out, d)
+	}
+	return out
+}
+
+type typeInferencer struct {
+	result *TypeInference
+	resolution *Resolution
+	active map[ast.Node]bool
+	declarations map[ast.Node]Type
+}
+
+func (in *typeInferencer) infer(expr ast.Expr) Type {
+	if expr == nil { return UnknownType() }
+	if typ, ok := in.result.Types[expr]; ok { return typ }
+	if in.active[expr] { return UnknownType() }
+	in.active[expr] = true
+	defer delete(in.active, expr)
+	var typ Type
+	switch n := expr.(type) {
+	case *ast.Literal:
+		switch n.Kind {
+		case token.Number: typ = primitive("number")
+		case token.Text, token.Verbatim: typ = primitive("text")
+		case token.True, token.False: typ = primitive("logical")
+		case token.Null: typ = Type{Kind:TypeNull}
+		default: typ = UnknownType()
+		}
+	case *ast.Identifier:
+		typ = in.typeOfBinding(n)
+	case *ast.ParenthesizedExpr:
+		typ = in.infer(n.Expression)
+	case *ast.LetExpr:
+		for _, binding := range n.Bindings {
+			if binding != nil { in.infer(binding.Value) }
+		}
+		typ = in.infer(n.In)
+	case *ast.IfExpr:
+		condition := in.infer(n.Condition)
+		if condition.Kind != TypeUnknown && condition != primitive("logical") {
+			in.addDiagnostic("if condition must have type logical, got "+condition.String(), n.Condition.GetSpan())
+		}
+		thenType, elseType := in.infer(n.Then), in.infer(n.Else)
+		typ = in.commonType(thenType, elseType, n.GetSpan())
+	case *ast.ListExpr:
+		item := UnknownType()
+		for index, child := range n.Items {
+			childType := in.infer(child)
+			if index == 0 { item = childType } else { item = in.commonType(item, childType, child.GetSpan()) }
+		}
+		typ = Type{Kind:TypeList, Item:typePointer(item)}
+	case *ast.ListRangeExpr:
+		start, end := in.infer(n.Start), in.infer(n.End)
+		if start.Kind != TypeUnknown && start != primitive("number") { in.addDiagnostic("list range endpoints must be numeric", n.Start.GetSpan()) }
+		if end.Kind != TypeUnknown && end != primitive("number") { in.addDiagnostic("list range endpoints must be numeric", n.End.GetSpan()) }
+		typ = Type{Kind:TypeList, Item:typePointer(primitive("number"))}
+	case *ast.RecordExpr:
+		fields := make([]TypeField, 0, len(n.Fields))
+		for _, field := range n.Fields {
+			if field != nil && field.Name != nil { fields = append(fields, TypeField{Name:field.Name.Name, Type:in.infer(field.Value)}) }
+		}
+		typ = Type{Kind:TypeRecord, Fields:fields}
+	case *ast.FunctionExpr:
+		parameters := make([]FunctionTypeParameter, 0, len(n.Parameters))
+		for _, p := range n.Parameters {
+			if p == nil { continue }
+			name := ""
+			if p.Name != nil { name = p.Name.Name }
+			parameters = append(parameters, FunctionTypeParameter{Name:name, Type:TypeFromAST(p.Type), Optional:p.Optional})
+		}
+		body := in.infer(n.Body)
+		if n.ReturnType != nil {
+			declared := TypeFromAST(n.ReturnType)
+			if body.Kind != TypeUnknown && !IsAssignable(body, declared) {
+				in.addDiagnostic("function body type "+body.String()+" is not assignable to declared return type "+declared.String(), n.Body.GetSpan())
+			}
+			body = declared
+		}
+		typ = Type{Kind:TypeFunction, Parameters:parameters, Return:typePointer(body)}
+	case *ast.InvokeExpr:
+		fn := in.infer(n.Function)
+		for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
+		if fn.Kind == TypeFunction {
+			if len(n.Arguments) < requiredParameters(fn.Parameters) || len(n.Arguments) > len(fn.Parameters) {
+				in.addDiagnostic(fmt.Sprintf("function expects %d..%d arguments, got %d", requiredParameters(fn.Parameters), len(fn.Parameters), len(n.Arguments)), n.GetSpan())
+			}
+			for index, arg := range n.Arguments {
+				if index >= len(fn.Parameters) || arg == nil { continue }
+				actual := in.infer(arg.Value)
+				expected := fn.Parameters[index].Type
+				if actual.Kind != TypeUnknown && expected.Kind != TypeUnknown && !IsAssignable(actual, expected) {
+					in.addDiagnostic("argument type "+actual.String()+" is not assignable to parameter type "+expected.String(), arg.GetSpan())
+				}
+			}
+			if fn.Return != nil { typ = *fn.Return }
+		}
+	case *ast.UnaryExpr:
+		operand := in.infer(n.Operand)
+		switch n.Operator {
+		case token.Not:
+			if operand.Kind != TypeUnknown && operand != primitive("logical") { in.addDiagnostic("operator not requires logical operand", n.Operand.GetSpan()) }
+			typ = primitive("logical")
+		case token.Plus, token.Minus:
+			if operand.Kind != TypeUnknown && operand != primitive("number") { in.addDiagnostic("numeric unary operator requires number operand", n.Operand.GetSpan()) }
+			typ = primitive("number")
+		default: typ = operand
+		}
+	case *ast.BinaryExpr:
+		left, right := in.infer(n.Left), in.infer(n.Right)
+		switch n.Operator {
+		case token.Plus, token.Minus, token.Star, token.Slash:
+			in.requireOperand(left, "number", n.Left.GetSpan())
+			in.requireOperand(right, "number", n.Right.GetSpan())
+			typ = primitive("number")
+		case token.Ampersand:
+			in.requireOperand(left, "text", n.Left.GetSpan())
+			in.requireOperand(right, "text", n.Right.GetSpan())
+			typ = primitive("text")
+		case token.And, token.Or:
+			in.requireOperand(left, "logical", n.Left.GetSpan())
+			in.requireOperand(right, "logical", n.Right.GetSpan())
+			typ = primitive("logical")
+		case token.Equal, token.NotEqual, token.Less, token.LessEq, token.Greater, token.GreaterEq:
+			typ = primitive("logical")
+		case token.Coalesce:
+			if left.Kind == TypeNull { typ = right } else if left.Kind == TypeNullable && left.Item != nil { typ = in.commonType(*left.Item, right, n.GetSpan()) } else { typ = in.commonType(left, right, n.GetSpan()) }
+		default: typ = UnknownType()
+		}
+	case *ast.AsExpr:
+		source := in.infer(n.Expression)
+		target := TypeFromAST(n.Type)
+		if source.Kind != TypeUnknown && target.Kind != TypeUnknown && !IsAssignable(source, target) {
+			in.addDiagnostic("value of type "+source.String()+" is not assignable to asserted type "+target.String(), n.GetSpan())
+		}
+		typ = target
+	case *ast.IsExpr:
+		in.infer(n.Expression)
+		typ = primitive("logical")
+	case *ast.TypeValueExpr:
+		typ = primitive("type")
+	case *ast.MetadataExpr:
+		typ = in.infer(n.Expression); in.infer(n.Metadata)
+	case *ast.EachExpr:
+		typ = in.infer(n.Expression)
+	case *ast.FieldAccessExpr:
+		target := in.infer(n.Target)
+		if target.Kind == TypeRecord && n.Field != nil {
+			for _, field := range target.Fields { if field.Name == n.Field.Name { typ = field.Type; break } }
+		}
+	case *ast.ProjectionExpr:
+		target := in.infer(n.Target)
+		if target.Kind == TypeRecord {
+			fields := make([]TypeField, 0, len(n.Fields))
+			for _, name := range n.Fields { if name != nil { for _, f := range target.Fields { if f.Name == name.Name { fields = append(fields, f); break } } } }
+			typ = Type{Kind:TypeRecord, Fields:fields}
+		}
+	case *ast.ItemAccessExpr:
+		target := in.infer(n.Target); in.infer(n.Item)
+		if target.Kind == TypeList && target.Item != nil { typ = *target.Item }
+	case *ast.SectionAccessExpr:
+		typ = in.typeOfBinding(n)
+	case *ast.TryExpr:
+		body := in.infer(n.Expression)
+		if n.Otherwise != nil { typ = in.commonType(body, in.infer(n.Otherwise), n.GetSpan()) } else if n.Catch != nil { in.infer(n.Catch); typ = body } else { typ = body }
+	case *ast.ErrorExpr:
+		in.infer(n.Reason); typ = UnknownType()
+	case *ast.NotImplementedExpr:
+		typ = UnknownType()
+	default:
+		typ = UnknownType()
+	}
+	in.result.Types[expr] = typ
+	return typ
+}
+
+func requiredParameters(parameters []FunctionTypeParameter) int {
+	count := 0
+	for _, p := range parameters { if !p.Optional { count++ } }
+	return count
+}
+
+func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
+	if in.resolution == nil { return UnknownType() }
+	binding := in.resolution.NodeBindings[node]
+	if binding == nil || binding.Symbol == nil { return UnknownType() }
+	declaration := binding.Symbol.Declaration
+	if typ, ok := in.declarations[declaration]; ok { return typ }
+	if in.active[declaration] { return UnknownType() }
+	in.active[declaration] = true
+	defer delete(in.active, declaration)
+	var typ Type
+	switch d := declaration.(type) {
+	case *ast.LetBinding:
+		typ = in.infer(d.Value)
+	case *ast.Parameter:
+		typ = TypeFromAST(d.Type)
+	case *ast.SectionMember:
+		typ = in.infer(d.Value)
+	default:
+		if binding.Symbol.Builtin != nil { typ = UnknownType() }
+	}
+	in.declarations[declaration] = typ
+	return typ
+}
+
+func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
+	if a.Kind == TypeUnknown { return b }
+	if b.Kind == TypeUnknown { return a }
+	if IsAssignable(a, b) { return b }
+	if IsAssignable(b, a) { return a }
+	in.addDiagnostic("incompatible expression branch types: "+a.String()+" and "+b.String(), span)
+	return UnknownType()
+}
+
+func (in *typeInferencer) requireOperand(actual Type, expected string, span ast.Span) {
+	if actual.Kind != TypeUnknown && actual != primitive(expected) {
+		in.addDiagnostic("operator requires "+expected+" operand, got "+actual.String(), span)
+	}
+}
+
+func (in *typeInferencer) addDiagnostic(message string, span ast.Span) {
+	in.result.Diagnostics = append(in.result.Diagnostics, Diagnostic{
+		Code:DiagnosticTypeMismatch, Severity:SeverityError, Message:message, Span:span,
+	})
+}
