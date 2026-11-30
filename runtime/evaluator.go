@@ -80,6 +80,8 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return e.evaluateFieldAccess(node, environment, context)
 	case *ast.ProjectionExpr:
 		return e.evaluateProjection(node, environment, context)
+	case *ast.EachExpr:
+		return e.evaluateEach(node, environment)
 	default:
 		return Value{}, fmt.Errorf("%w: %T", ErrUnsupportedExpression, expression)
 	}
@@ -495,7 +497,14 @@ func (e *Evaluator) evaluateRecord(expression *ast.RecordExpr, environment *Envi
 // evaluateFieldAccess forces only the selected record field.
 func (e *Evaluator) evaluateFieldAccess(expression *ast.FieldAccessExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	if expression.Field == nil { return Value{}, fmt.Errorf("invalid field selector") }
-	target, err := e.EvaluateWithContext(expression.Target, environment, context)
+	var target Value
+	var err error
+	if expression.Implicit {
+		target, err = environment.GetWithContext("_", context)
+	} else {
+		if expression.Target == nil { return Value{}, fmt.Errorf("field selector has no target") }
+		target, err = e.EvaluateWithContext(expression.Target, environment, context)
+	}
 	if err != nil { return Value{}, err }
 	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
 	value, found, err := target.FieldWithContext(expression.Field.Name, context)
@@ -510,10 +519,14 @@ func (e *Evaluator) evaluateFieldAccess(expression *ast.FieldAccessExpr, environ
 
 // evaluateProjection creates a lazy record containing only the requested fields.
 func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	var target Value
+	var err error
 	if expression.Implicit {
-		return Value{}, fmt.Errorf("%w: implicit projection requires each evaluation", ErrUnsupportedExpression)
+		target, err = environment.GetWithContext("_", context)
+	} else {
+		if expression.Target == nil { return Value{}, fmt.Errorf("projection has no target") }
+		target, err = e.EvaluateWithContext(expression.Target, environment, context)
 	}
-	target, err := e.EvaluateWithContext(expression.Target, environment, context)
 	if err != nil { return Value{}, err }
 	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
 	if target.Kind() != KindRecord { return Value{}, fmt.Errorf("%w: record projection requires a record", ErrTypeMismatch) }
@@ -545,4 +558,26 @@ func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environme
 		fields = append(fields, LazyRecordField{Name: identifier.Name, Thunk: thunk})
 	}
 	return lazyRecordValue(fields), nil
+}
+
+
+// evaluateEach lowers the M each shorthand to a one-argument closure whose
+// parameter is the implicit identifier "_". Implicit field selectors and
+// projections resolve that binding at evaluation time, so nested each scopes
+// naturally shadow the outer row value.
+func (e *Evaluator) evaluateEach(expression *ast.EachExpr, environment *Environment) (Value, error) {
+	if expression == nil || expression.Expression == nil {
+		return Value{}, fmt.Errorf("invalid each expression")
+	}
+	span := expression.GetSpan()
+	identifier := &ast.Identifier{Base: ast.Base{Range: span}, Name: "_"}
+	parameter := &ast.Parameter{Base: ast.Base{Range: span}, Name: identifier}
+	function := &ast.FunctionExpr{
+		Base: ast.Base{Range: span},
+		Parameters: []*ast.Parameter{parameter},
+		Body: expression.Expression,
+	}
+	closure, err := NewClosure(function, environment, e)
+	if err != nil { return Value{}, err }
+	return FunctionValue(closure), nil
 }
