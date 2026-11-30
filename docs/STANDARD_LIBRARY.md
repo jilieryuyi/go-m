@@ -21,7 +21,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Logical | Not, From, ToText |
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine, Start, End, Range, Insert, Remove, Replace, PadStart, PadEnd, ToList, Reverse |
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split |
-| Record | Field, HasFields, FieldNames |
+| Record | Field, HasFields, FieldNames, AddField, RemoveFields, SelectFields, RenameFields, Combine |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
 | JoinKind | Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti |
@@ -44,7 +44,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 - `List.FirstN` and `List.LastN` accept a non-negative integer count and return at most that many leading/trailing values. Predicate overloads are not included yet.
 - `List.InsertRange`, `List.RemoveRange` and `List.ReplaceRange` use zero-based offsets, validate the entire requested range, preserve source order, and return new lists without mutating inputs. Counts and offsets must be non-negative integers.
 - `List.Sum` and `List.Average` use exact rational arithmetic and ignore nulls. Sum of an empty/all-null list is zero; Average of an empty/all-null list is null. Non-null non-numeric elements are rejected.
-- `Record.Field`, `Record.HasFields` and `Record.FieldNames` preserve record declaration order where order is observable.
+- `Record.Field`, `Record.HasFields` and `Record.FieldNames` preserve record declaration order where order is observable. `Record.AddField` appends a new field and rejects an existing name; `Record.RemoveFields` removes one or more named fields; `Record.SelectFields` emits fields in the requested order; `Record.RenameFields` applies old/new-name pairs and rejects missing sources or duplicate output names. `Record.Combine` concatenates fields from a list of records in list order and currently rejects duplicate names rather than silently overwriting values.
 - Functions reject incompatible value kinds rather than applying implicit conversions.
 - This inventory is intentionally small. It does not yet implement the full M standard library, culture/format options, error-record conventions for every function, or the full specification's optional-argument behavior.
 
