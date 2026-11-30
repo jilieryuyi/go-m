@@ -35,3 +35,16 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 
 - [Microsoft M language sections specification](https://learn.microsoft.com/powerquery-m/m-spec-sections)
 - [Microsoft M language consolidated grammar](https://learn.microsoft.com/powerquery-m/m-spec-consolidated-grammar)
+
+
+## Identifier binding implementation (initial)
+
+- Scope model: global, section, let, function, and each scopes are represented explicitly.
+- Binding result: references map to symbol records by AST node identity, preserving declaration provenance.
+- Lookup precedence: lexical child scope, current section members, unique shared members, then caller-registered builtin names.
+- Duplicate shared names remain unresolved globally and produce an ambiguity diagnostic only when referenced without a lexical or section-local shadow.
+- let bindings are all installed before initializer traversal, allowing mutual and self references.
+- Function parameters shadow section/shared names. The implicit each scope defines `_`.
+- Explicit Section!Member references bind directly to the named declaration and can access non-shared members.
+- Builtins are injected by the caller. The package does not claim a complete M intrinsic registry.
+- Remaining: complete name inventory and unresolved-name policy; symbol binding for every context-sensitive type/attribute production; dependency graph and cycle analysis; validation against the full normative scope rules.
