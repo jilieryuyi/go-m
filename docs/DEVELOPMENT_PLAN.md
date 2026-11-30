@@ -862,3 +862,19 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Extend benchmarks to many-to-many, composite-key fallback and each JoinKind.
 3. Audit byte-budget accounting in Group's retained group row slices and final output allocations.
 4. Validate exact main HEAD with gofmt, all tests, race, Unicode/fuzz, and vet. Byte estimates remain conservative accounting units, not exact heap measurements.
+
+
+## P5-17 — Streaming flat Join
+
+### Implemented
+- Add repeatable `Table.JoinLazy` returning a lazy table backed by an iterator.
+- Build and hash-index the right side on first consumption; stream left/probe rows one at a time.
+- Preserve six JoinKind modes, composite-value equality fallback, stable ordering, cancellation, row budget, and hash-state byte accounting.
+- Keep `Table.Join` as an eager compatibility wrapper that materializes the lazy plan.
+
+### Next acceptance work
+1. Add a configurable build-side choice or a size-aware strategy so the smaller input can be buffered without changing observable ordering.
+2. Add memory-bound tests proving lazy planning does not consume either input and first output does not pull the full left source.
+3. Design spill-to-disk or bounded fallback for build-side overflow; current implementation must stop at shared budgets.
+4. Extend lazy execution to Group and common relational operators; then evaluate M Table.Join lazy exposure without breaking current API expectations.
+5. Benchmark streaming first-row latency and peak allocations against eager materialization.
