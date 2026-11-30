@@ -1103,3 +1103,16 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 1. Verify optional-argument binding and edge semantics against M compatibility fixtures.
 2. Add delimiter-based Text.Split and Text.BeforeDelimiter/AfterDelimiter with occurrence and quoting semantics.
 3. Review text/binary allocation accounting and ensure padding/materialization respect evaluation resource limits.
+
+
+## P5-33 — Record transformations
+
+### Implemented
+- Add AddField, RemoveFields, SelectFields, RenameFields and Combine.
+- Preserve deterministic ordering and reject duplicate output field names.
+- Add parser/runtime tests for empty records, missing fields, duplicate names and rename conflicts.
+
+### Next
+1. Confirm Record.Combine duplicate-field behavior and RenameFields optional missing-field policy against official M semantics.
+2. Add Record.TransformFields, Record.ReorderFields and Record.ToTable/FromTable.
+3. Expand Text delimiter operations and Number exact integer rounding operations.
