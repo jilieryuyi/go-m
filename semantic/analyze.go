@@ -46,7 +46,7 @@ func classifyDiagnostics(diagnostics []Diagnostic) []Diagnostic {
 			diagnostics[i].Code = DiagnosticAmbiguousSharedMember
 		}
 	}
-	return classifyDiagnostics(diagnostics)
+	return diagnostics
 }
 
 func hasPrefix(value, prefix string) bool {
