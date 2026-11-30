@@ -208,7 +208,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Status: Implemented initial restricted operand parsing and grammar-directed arithmetic associativity; full operator fixture coverage remains open.
 - `as` and `is` now accept only primitive or nullable primitive type operands as specified by M.
 - Unknown type names and custom record/list/table/function types are rejected in type-operator positions.
-- Corrected additive and multiplicative operators to left associativity; equality, relational, logical and coalesce operators retain right associativity according to their recursive productions.
+- The initial left-associative arithmetic decision was superseded by the consolidated-grammar audit recorded below; additive and multiplicative operators now follow that page's right-recursive productions.
 - Added positive/negative type-operator tests and arithmetic associativity tests.
 
 
