@@ -54,7 +54,7 @@ func hasPrefix(value, prefix string) bool {
 }
 
 // Analyze performs static semantic checks that do not require evaluation.
-func Analyze(program *ast.Program) []Diagnostic {
+func analyzeProgram(program *ast.Program) []Diagnostic {
 	if program == nil {
 		return nil
 	}
