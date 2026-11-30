@@ -13,9 +13,12 @@ import (
 	"sync/atomic"
 )
 
+const MaxHostClientInFlight = 1024
+
 var (
 	ErrHostClientClosed = errors.New("host protocol client is closed")
 	ErrHostClientResponse = errors.New("invalid host protocol response")
+	ErrHostClientLimit = errors.New("host protocol client in-flight request limit reached")
 )
 
 // HostProtocolClient multiplexes concurrent requests over one ordered
@@ -25,6 +28,7 @@ type HostProtocolClient struct {
 	conn io.ReadWriteCloser
 	codec ValueCodec
 	maxFrameBytes int
+	maxInFlight int
 
 	writeMu sync.Mutex
 	mu sync.Mutex
@@ -49,7 +53,7 @@ func NewHostProtocolClientWithLimit(conn io.ReadWriteCloser, limit int) (*HostPr
 	if conn == nil { return nil, fmt.Errorf("%w: nil connection", ErrInvalidHostRequest) }
 	if limit <= 0 { return nil, fmt.Errorf("%w: frame limit must be positive", ErrInvalidHostRequest) }
 	client := &HostProtocolClient{
-		conn: conn, codec: NewValueCodec(), maxFrameBytes: limit,
+		conn: conn, codec: NewValueCodec(), maxFrameBytes: limit, maxInFlight: MaxHostClientInFlight,
 		pending: make(map[string]chan hostClientResult), closed: make(chan struct{}),
 	}
 	go client.readResponses()
@@ -126,6 +130,10 @@ func (c *HostProtocolClient) roundTrip(ctx context.Context, request HostProtocol
 		c.mu.Unlock()
 		return HostProtocolResponse{}, ErrHostClientClosed
 	default:
+	}
+	if len(c.pending) >= c.maxInFlight {
+		c.mu.Unlock()
+		return HostProtocolResponse{}, ErrHostClientLimit
 	}
 	c.pending[request.RequestID] = waiter
 	limit := c.maxFrameBytes
