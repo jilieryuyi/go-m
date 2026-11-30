@@ -809,3 +809,17 @@ Expose a small but useful set of standard functions through qualified module rec
 - Extend byte accounting to text/binary materialization and host protocol frame processing where ownership boundaries permit.
 - Add output-cardinality limits for grouping and joins, then benchmark hash and fallback execution paths.
 - Validate exact main HEAD with formatting, unit tests, race tests, pinned Unicode regeneration/fuzzing and vet before acceptance.
+
+
+## P5-13 — Relational output-cardinality budget
+
+### Implemented
+- Charge nested join match cardinality and emitted outer rows against the shared evaluation row budget.
+- Charge newly created groups, group output rows, expanded rows and nested-column aggregate output rows.
+- Keep the budget shared across source scans and generated results to prevent operators from bypassing limits by materializing intermediate tables.
+
+### Next
+1. Repair CI failures in qualified standard-library name resolution and native function signature fixtures.
+2. Normalize HostValue JSON parse errors to ErrInvalidHostValue and make codec-limit tests use errors.Is for wrapped errors.
+3. Add explicit byte-accounting hooks for key buffers and nested join/group allocations where possible.
+4. Add hash/fallback benchmarks and specification fixtures for join null/equality semantics.
