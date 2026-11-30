@@ -124,7 +124,11 @@ func (p *Parser) parseSectionMember() *ast.SectionMember {
 }
 
 func (p *Parser) parseLiteralAttributes() *ast.RecordExpr {
-	attributes := p.parseRecord()
+	expression := p.parseRecord()
+	attributes, ok := expression.(*ast.RecordExpr)
+	if !ok {
+		return &ast.RecordExpr{Base: ast.Base{Range: expression.GetSpan()}}
+	}
 	for _, field := range attributes.Fields {
 		if !isLiteralAttributeValue(field.Value) {
 			p.report(token.Token{Kind: token.Illegal, Start: field.Value.GetSpan().Start, End: field.Value.GetSpan().End},
