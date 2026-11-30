@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"math/big"
 	"testing"
 )
 
@@ -69,4 +70,22 @@ func NumberFromStringMust(t *testing.T,value string) Value {
 	result,err:=NumberFromString(value)
 	if err!=nil {t.Fatal(err)}
 	return result
+}
+
+func TestNumericAccumulatorRetainedBytesRespectGroupBudget(t *testing.T) {
+	value := NumberValue(newBigRatWithBits(4096))
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"group",Value:TextValue("A")}, RecordField{Name:"amount",Value:value}),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 10, 256)
+	_, err = source.GroupIncremental(ctx, []string{"group"}, []IncrementalTableAggregation{{
+		Name:"sum", NewAccumulator:func() TableAccumulator { return NewSumColumnAccumulator("amount") },
+	}}, GroupKindGlobal)
+	if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error=%v; want byte limit", err) }
+}
+
+func newBigRatWithBits(bits int) *big.Rat {
+	n := new(big.Int).Lsh(big.NewInt(1), uint(bits))
+	return new(big.Rat).SetInt(n)
 }
