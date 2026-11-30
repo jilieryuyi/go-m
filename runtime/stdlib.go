@@ -356,6 +356,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 	}
 
+	modules["List"] = append(modules["List"], standardListFunctions()...)
+
 	orderModule, err := RecordValue(
 		RecordField{Name: "Ascending", Value: NumberFromInt64(0)},
 		RecordField{Name: "Descending", Value: NumberFromInt64(1)},
