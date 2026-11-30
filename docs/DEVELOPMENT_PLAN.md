@@ -27,8 +27,9 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P4-01 | Value and type model | M primitive/compound values, error values and type values | Initial implementation; conformance in progress |
 | P4-02 | Evaluation engine | Expression evaluation, lexical environments, functions, and Error/Try propagation | Initial evaluator through Error/Try; conformance in progress |
 | P4-03 | Lazy evaluation | Thunks, memoization, recursion detection, lazy lists/records and error propagation | Lazy let/list/record foundation implemented; conformance in progress |
-| P5-01 | Standard library foundation | Number, logical, text, list and record functions | Planned |
-| P5-02 | Table runtime | Typed columns, row iteration, transformations and streaming | Planned |
+| P5-01 | Standard library foundation | Initial Number, Logical, Text, List, Record and Table modules | Initial implementation; conformance in progress |
+| P5-02 | Table runtime | First-class finite table values, schema validation and initial transformations | Initial implementation; eager execution only |
+| P5-03 | Section runtime | Lazy section members, shared exports and section access | Initial implementation; conformance in progress |
 | P6-01 | Compatibility suite | Specification-derived and differential regression fixtures | Planned |
 | P7-01 | Host integration | Connector interfaces separated from language runtime | Planned |
 | P8-01 | Performance and release hardening | Benchmarks, fuzzing, docs, API stability and release checklist | Planned |
