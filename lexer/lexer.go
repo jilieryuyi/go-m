@@ -192,24 +192,42 @@ func (l *Lexer) scanIdentifier(start token.Position) token.Token {
 
 func (l *Lexer) scanNumber(start token.Position) token.Token {
 	begin := l.offset
+	// A hexadecimal prefix is part of a number only when at least one
+	// hexadecimal digit follows it. Otherwise tokenize the valid decimal
+	// prefix and leave the following identifier characters untouched.
 	if l.peek() == '0' && (l.peekNext() == 'x' || l.peekNext() == 'X') {
-		l.advance(); l.advance()
-		digits := 0
-		for isHexDigit(l.peek()) { l.advance(); digits++ }
-		if digits == 0 { return l.make(token.Illegal, "hexadecimal literal requires at least one digit", start) }
-		return l.make(token.Number, l.source[begin:l.offset], start)
+		hexStart := l.offset + 2
+		if hexStart < len(l.source) && isHexDigit(runeAt(l.source, hexStart)) {
+			l.advance()
+			l.advance()
+			for isHexDigit(l.peek()) {
+				l.advance()
+			}
+			return l.make(token.Number, l.source[begin:l.offset], start)
+		}
 	}
-	for isASCIIDigit(l.peek()) { l.advance() }
-	if l.peek() == '.' && l.peekNext() != '.' {
+
+	for isASCIIDigit(l.peek()) {
 		l.advance()
-		if !isASCIIDigit(l.peek()) { return l.make(token.Illegal, "fractional part requires at least one digit", start) }
-		for isASCIIDigit(l.peek()) { l.advance() }
 	}
-	if l.peek() == 'e' || l.peek() == 'E' {
+	// The decimal grammar requires at least one digit after a decimal point.
+	// Do not absorb a trailing dot: it remains a separate punctuator.
+	if l.peek() == '.' && isASCIIDigit(l.peekNext()) {
 		l.advance()
-		if l.peek() == '+' || l.peek() == '-' { l.advance() }
-		if !isASCIIDigit(l.peek()) { return l.make(token.Illegal, "exponent requires at least one digit", start) }
-		for isASCIIDigit(l.peek()) { l.advance() }
+		for isASCIIDigit(l.peek()) {
+			l.advance()
+		}
+	}
+	// An incomplete exponent is not part of the number token. Leave its
+	// characters for ordinary identifier/operator tokenization.
+	if l.hasCompleteExponent() {
+		l.advance()
+		if l.peek() == '+' || l.peek() == '-' {
+			l.advance()
+		}
+		for isASCIIDigit(l.peek()) {
+			l.advance()
+		}
 	}
 	return l.make(token.Number, l.source[begin:l.offset], start)
 }
@@ -217,14 +235,30 @@ func (l *Lexer) scanNumber(start token.Position) token.Token {
 func (l *Lexer) scanLeadingDotNumber(start token.Position) token.Token {
 	begin := l.offset
 	l.advance()
-	for isASCIIDigit(l.peek()) { l.advance() }
-	if l.peek() == 'e' || l.peek() == 'E' {
+	for isASCIIDigit(l.peek()) {
 		l.advance()
-		if l.peek() == '+' || l.peek() == '-' { l.advance() }
-		if !isASCIIDigit(l.peek()) { return l.make(token.Illegal, "exponent requires at least one digit", start) }
-		for isASCIIDigit(l.peek()) { l.advance() }
+	}
+	if l.hasCompleteExponent() {
+		l.advance()
+		if l.peek() == '+' || l.peek() == '-' {
+			l.advance()
+		}
+		for isASCIIDigit(l.peek()) {
+			l.advance()
+		}
 	}
 	return l.make(token.Number, l.source[begin:l.offset], start)
+}
+
+func (l *Lexer) hasCompleteExponent() bool {
+	if l.peek() != 'e' && l.peek() != 'E' {
+		return false
+	}
+	next := l.offset + 1 // e/E are ASCII
+	if next < len(l.source) && (l.source[next] == '+' || l.source[next] == '-') {
+		next++
+	}
+	return next < len(l.source) && isASCIIDigit(runeAt(l.source, next))
 }
 
 func (l *Lexer) scanTextLike(start token.Position, kind token.Kind) token.Token {
