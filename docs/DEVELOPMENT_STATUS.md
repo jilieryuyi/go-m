@@ -671,3 +671,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Eager sort, projection, rename, remove and distinct operations materialize lazy inputs rather than silently dropping rows.
 - Tests cover repeatable traversal, predicate short-circuiting, transform laziness, cancellation, materialization limits, codec round trips and composed M expression pipelines.
 - Validation remains pending on current main; no test or CI pass is claimed.
+
+
+## Relational Table operations (2026-11-30)
+
+- Added `Table.NestedJoin` for multi-key matching with Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti join kinds.
+- Added `JoinKind` enumeration module and `Table.ExpandTableColumn` for flattening nested join results.
+- Added direct runtime tests for duplicate matches, unmatched outer rows, anti joins, and M-level NestedJoin/ExpandTableColumn integration.
+- Current join algorithm materializes both inputs and uses pairwise row matching; hash joins, streaming joins, grouping, comparer/culture options and full M join conformance remain open.
+- Current validation status is pending; no test pass is claimed until CI results are available.
