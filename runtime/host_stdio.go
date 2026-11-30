@@ -33,7 +33,9 @@ func NewHostStdioServer(dispatcher *HostDispatcher) *HostStdioServer {
 // Serve processes requests sequentially until EOF or a fatal I/O/context error.
 // A malformed or oversized frame receives a transport error response and does
 // not prevent processing the next frame. Each non-empty input line yields one
-// response line. The method does not close either stream or the registry.
+// response line. Cancellation is checked between frames and passed to dispatch;
+// it cannot interrupt an arbitrary Reader blocked inside Read. The method does
+// not close either stream or the registry.
 func (s *HostStdioServer) Serve(ctx context.Context, input io.Reader, output io.Writer) error {
 	if s == nil || s.Dispatcher == nil || s.Dispatcher.Registry == nil {
 		return ErrFunctionRegistryClosed
