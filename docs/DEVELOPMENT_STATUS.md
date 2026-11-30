@@ -150,3 +150,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - AST interface tests: cc8f083.
 - Nested return-type and field-type corrections: 44dfe6f.
 - Additional contextual type fixtures: 8383f0f.
+
+
+## P2-04 — Contextual generalized identifiers (2026-11-30)
+
+- Status: Initial generalized identifier support committed; full grammar edge-case audit remains open.
+- Record literal fields, record type fields and field selectors now assemble generalized identifiers from token spans and source gaps.
+- Only U+0020 blanks may separate generalized identifier segments. Tabs, line breaks and comments are rejected as separators.
+- Keyword tokens and digit-prefixed field names are supported; quoted identifiers remain a distinct form.
+- Corrected optional field and item selectors to consume the postfix `?` after `]` or `}`; removed the unsupported dotted field-access interpretation.
+- Added regression tests for multiword/keyword/digit-prefixed names, nonblank gap rejection and optional selector syntax.
+- Updated docs/PARSER_CONFORMANCE.md with the current coverage.
