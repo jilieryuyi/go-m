@@ -242,3 +242,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - This is a first static-analysis pass, not a complete M name-resolution implementation. Unresolved section/member references, lexical scopes, let/function bindings, type checks and dependency-cycle analysis remain future work.
 - Commits: `8988319` (semantic analyzer), `ffc66c1` (semantic tests).
 - CI validation pending.
+
+
+### Section reference resolution (2026-11-30)
+
+- Extended `semantic.Analyze` to build a section symbol index and resolve explicit `Section!Member` expressions.
+- Forward references are supported because all section declarations are indexed before member expressions are checked.
+- Unknown section and unknown member diagnostics point to the relevant identifier span.
+- Added recursive traversal for nested expressions (including function bodies, let/if, records, lists, invocation arguments, metadata, error and try/catch expressions) and type expressions containing expressions.
+- Ordinary identifier resolution remains intentionally out of scope until lexical scopes and binding rules are implemented.
+- Commits: `732aa6a` (resolver), `82c124c` (nil guard), `10715d4` (resolver tests).
+- CI validation pending.
