@@ -84,7 +84,7 @@ func TestHostStdioContextCancellationAndWriterFailure(t *testing.T) {
 	writer := failingHostWriter{}
 	request := HostProtocolRequest{Version: HostProtocolVersion, RequestID: "bad", Method: HostMethodInvoke, Function: &HostFunctionHandle{Version: HostProtocolVersion, ID: "missing"}}
 	data, _ := json.Marshal(request)
-	if err := NewHostStdioServer(dispatcher).Serve(context.Background(), bytes.NewReader(string(data)+"\n"), writer); err == nil {
+	if err := NewHostStdioServer(dispatcher).Serve(context.Background(), bytes.NewReader(append(data, byte(10))), writer); err == nil {
 		t.Fatal("expected writer error")
 	}
 }
