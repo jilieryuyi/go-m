@@ -37,6 +37,15 @@ func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
 	if _, err := table.Materialize(NewEvaluationContext(), 2); !errors.Is(err, ErrTableMaterializationLimit) {
 		t.Fatalf("materialization limit error = %v", err)
 	}
+	sorted, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "id", Descending: true}}, NullValue())
+	if err != nil { t.Fatal(err) }
+	sortedRows, err := sorted.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	sortedItems, _ := sortedRows.List()
+	sortedID, _, _ := sortedItems[0].Field("id")
+	if sortedID.String() != "3" { t.Fatalf("sort over lazy source first id = %s", sortedID) }
+	projected, err := table.SelectColumns([]string{"id"})
+	if err != nil || projected.RowCount() != 3 { t.Fatalf("projection over lazy source = %v, %v", projected, err) }
 }
 
 func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
