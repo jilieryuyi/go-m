@@ -138,3 +138,65 @@ func TestNestedJoinChargesNestedAndOuterOutputRows(t *testing.T) {
 		t.Fatalf("join output budget error = %v", err)
 	}
 }
+
+func TestTableJoinFlatOutputAndKinds(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"left", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}, RecordField{Name:"left", Value:TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(2)}, RecordField{Name:"right", Value:TextValue("two")}),
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(3)}, RecordField{Name:"right", Value:TextValue("three")}),
+	})
+	if err != nil { t.Fatal(err) }
+	for _, tc := range []struct{ kind JoinKind; want int }{
+		{JoinKindInner, 1}, {JoinKindLeftOuter, 2}, {JoinKindRightOuter, 2},
+		{JoinKindFullOuter, 3}, {JoinKindLeftAnti, 1}, {JoinKindRightAnti, 1},
+	} {
+		joined, joinErr := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, tc.kind)
+		if joinErr != nil { t.Fatalf("kind %d: %v", tc.kind, joinErr) }
+		if joined.RowCount() != tc.want { t.Fatalf("kind %d rows=%d want=%d", tc.kind, joined.RowCount(), tc.want) }
+		if got := joined.ColumnNames(); len(got) != 4 || got[0] != "id" || got[1] != "left" || got[2] != "key" || got[3] != "right" {
+			t.Fatalf("kind %d schema = %v", tc.kind, got)
+		}
+	}
+	full, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, JoinKindFullOuter)
+	if err != nil { t.Fatal(err) }
+	leftOnly, _ := full.rows[0].Field("right")
+	leftOnlyText, _ := leftOnly.Text()
+	if leftOnly.Kind() != KindNull && leftOnlyText != "two" { t.Fatalf("unexpected first full join row right value %v", leftOnly) }
+	rightOnly, _ := full.rows[2].Field("id")
+	if rightOnly.Kind() != KindNull { t.Fatalf("right-only row left key = %v", rightOnly) }
+}
+
+func TestTableJoinRejectsDuplicateOutputNames(t *testing.T) {
+	left, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
+	right, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
+	if _, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"id"}, JoinKindInner); err == nil {
+		t.Fatal("expected duplicate output column error")
+	}
+}
+
+func TestTableJoinMStandardLibraryIntegration(t *testing.T) {
+	left, _ := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"name", Value:TextValue("one")}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}, RecordField{Name:"name", Value:TextValue("two")}),
+	})
+	right, _ := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(2)}, RecordField{Name:"label", Value:TextValue("matched")}),
+	})
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("leftTable", TableValue(left)); err != nil { t.Fatal(err) }
+	if err := env.Define("rightTable", TableValue(right)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.Join(leftTable, \"id\", rightTable, \"key\", JoinKind.LeftOuter)")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	joined, ok := result.Table()
+	if !ok || joined.RowCount() != 2 { t.Fatalf("M Table.Join result = %v", result) }
+	label, _ := joined.rows[1].Field("label")
+	labelText, _ := label.Text()
+	if labelText != "matched" { t.Fatalf("joined label = %v", label) }
+}
