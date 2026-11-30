@@ -36,12 +36,12 @@ func TestEvaluatorTryPreservesExplicitMErrorRecord(t *testing.T) {
 	if !ok {
 		t.Fatal("try result has no Error field")
 	}
-	reason, ok := errorValue.Field("Reason")
-	if !ok || reason.String() != `"bad input"` {
+	reason, ok, fieldErr := errorValue.FieldWithContext("Reason", NewEvaluationContext())
+	if fieldErr != nil || !ok || reason.String() != `"bad input"` {
 		t.Fatalf("error Reason = %v, %v", reason, ok)
 	}
-	detail, ok := errorValue.Field("Detail")
-	if !ok || detail.String() != "7" {
+	detail, ok, fieldErr := errorValue.FieldWithContext("Detail", NewEvaluationContext())
+	if fieldErr != nil || !ok || detail.String() != "7" {
 		t.Fatalf("error Detail = %v, %v", detail, ok)
 	}
 }
@@ -56,8 +56,8 @@ func TestEvaluatorTryCatchesRuntimeFailure(t *testing.T) {
 		t.Fatal("division by zero was not caught")
 	}
 	errorValue, _ := got.Field("Error")
-	reason, ok := errorValue.Field("Reason")
-	if !ok || reason.Kind() != KindText {
+	reason, ok, fieldErr := errorValue.FieldWithContext("Reason", NewEvaluationContext())
+	if fieldErr != nil || !ok || reason.Kind() != KindText {
 		t.Fatalf("runtime error Reason = %v, %v", reason, ok)
 	}
 }
