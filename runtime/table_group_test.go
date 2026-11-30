@@ -100,3 +100,43 @@ func TestTableGroupHashIndexRespectsByteBudget(t *testing.T) {
 	}
 	if ctx.BytesConsumed() <= 0 { t.Fatal("group hash-index allocations were not charged") }
 }
+
+func TestTableGroupLazyDefersBlockingWorkAndCanRepeat(t *testing.T) {
+	opened := 0
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("B")}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "team", TypeName: "text"}}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	countFunction := FunctionValue(&NativeFunction{
+		Name: "countRows",
+		Parameters: []NativeParameter{{Name: "table"}},
+		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+			table, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			count, err := table.CountRows(ctx)
+			if err != nil { return Value{}, err }
+			return NumberFromInt64(count), nil
+		},
+	})
+	grouped, err := source.GroupLazy([]string{"team"}, []TableAggregation{{Name: "count", Function: countFunction}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if opened != 0 { t.Fatalf("source opened during planning: %d", opened) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next = (%v, %v, %v)", first, ok, err) }
+	count, _ := first.Field("count")
+	if count.String() != "2" { t.Fatalf("first group count = %s", count) }
+	if opened != 1 { t.Fatalf("first consumption should open source once, got %d", opened) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	secondPass, err := grouped.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if secondPass.RowCount() != 2 { t.Fatalf("second traversal groups = %d", secondPass.RowCount()) }
+	if opened != 2 { t.Fatalf("repeat traversal should reopen source, got %d opens", opened) }
+}
