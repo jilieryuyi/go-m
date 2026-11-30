@@ -886,3 +886,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Continue auditing older table operators for direct `t.rows` access that bypasses lazy sources.
 - Add regression tests for eager APIs receiving lazy tables.
 - Next: streaming Group design, allocation accounting for grouped rows/output, and build-side memory policy for joins.
+
+
+## P5-19 — Lazy schema/projection operators
+
+- Implement lazy SelectColumns, RemoveColumns, and RenameColumns iterator plans.
+- Preserve schema metadata and stable ordering; validate names before source consumption.
+- Verify composition with lazy filters and computed columns.
+- Follow-up: expose these operators consistently in the M standard library where the eager counterparts are currently registered; then implement streaming Group and explicit build-side memory policies.
