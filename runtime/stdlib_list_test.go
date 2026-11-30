@@ -90,3 +90,38 @@ func TestStandardLibraryListRangeOperationsRejectInvalidArguments(t *testing.T) 
 		}
 	}
 }
+
+func TestStandardLibraryListSetOperations(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.Union({{1, 2, 1}, {2, 3}, {3, 4}})`, "{1, 2, 3, 4}"},
+		{`List.Intersect({{1, 2, 2, 3}, {2, 3, 4}, {0, 3, 2}})`, "{2, 3}"},
+		{`List.Difference({{1, 2, 2, 3, 4}, {2, 4}, {4}})`, "{1, 3}"},
+		{`List.Union({{[a = 1]}, {[a = 1], [a = 2]}})`, "{[a = 1], [a = 2]}"},
+		{`List.Intersect({{1, 2}, {3, 4}})`, "{}"},
+		{`List.Difference({{1, 2}, {1, 2}})`, "{}"},
+		{`List.Split({1, 2, 3, 4, 5}, 2)`, "{{1, 2}, {3, 4}, {5}}"},
+		{`List.Split({}, 3)`, "{}"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListSetAndSplitRejectInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`List.Union({1, 2})`,
+		`List.Intersect({{1}, 2})`,
+		`List.Split({1, 2}, 0)`,
+		`List.Split({1, 2}, 1/2)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected argument error", source)
+		}
+	}
+}
