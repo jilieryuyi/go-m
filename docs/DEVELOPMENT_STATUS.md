@@ -878,3 +878,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added parser-to-runtime tests proving all three functions leave a lazy source unopened during planning and consume it once on materialization.
 - The direct Go eager convenience methods remain available for callers that explicitly need an immediate snapshot.
 - Exact-HEAD CI validation is pending.
+
+
+## P5-25 — Built-in incremental numeric aggregators (2026-11-30)
+
+- Added `CountRowsAccumulator` for row-count aggregation without subgroup retention.
+- Added exact-rational `SumColumnAccumulator`, `MinNumberColumnAccumulator`, and `MaxNumberColumnAccumulator`.
+- Numeric aggregators skip nulls; empty/all-null numeric groups return null. CountRows counts every row, including rows with null values.
+- Non-null non-numeric values and missing columns return contextual errors instead of coercing values.
+- Added tests for exact fractional arithmetic, null-only groups, row counts, missing columns, and type errors.
+- These are host/runtime accumulator building blocks. Automatic lowering of arbitrary M `Table.Group` aggregation lambdas to these implementations is deliberately not enabled yet.
+- CI for the current HEAD is pending.
