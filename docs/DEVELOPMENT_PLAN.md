@@ -894,3 +894,20 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Preserve schema metadata and stable ordering; validate names before source consumption.
 - Verify composition with lazy filters and computed columns.
 - Follow-up: expose these operators consistently in the M standard library where the eager counterparts are currently registered; then implement streaming Group and explicit build-side memory policies.
+
+
+## Current task: P5-20 — Deferred Group operator
+
+### Implemented initial slice
+
+- Add a repeatable `GroupLazy` API that delays the existing Group execution until the first requested output row.
+- Validate keys and aggregation declarations during plan construction; preserve key/aggregate schema metadata.
+- Ensure each traversal has independent state and reopens its source.
+- Reuse the existing Group cancellation and evaluation-budget behavior.
+
+### Explicit execution boundary
+
+- This operator is deferred but blocking: first consumption reads and groups the complete source before returning the first group.
+- It is not a streaming aggregation and does not promise constant memory. Global grouping must retain group state; local grouping can be optimized separately in a later phase.
+- Follow-up work: incremental built-in aggregate states, more complete group-state byte accounting, and integration with the M standard library.
+
