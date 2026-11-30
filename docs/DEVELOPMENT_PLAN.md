@@ -911,3 +911,20 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - It is not a streaming aggregation and does not promise constant memory. Global grouping must retain group state; local grouping can be optimized separately in a later phase.
 - Follow-up work: incremental built-in aggregate states, more complete group-state byte accounting, and integration with the M standard library.
 
+
+
+## P5-21 — Allocation-free semantic Join fallback
+
+### Implemented
+
+- Replace the O(right rows) candidate-index allocation in the non-hashable-key path with an index-based scan over the buffered build table.
+- Keep hash-bucket traversal unchanged for supported scalar keys.
+- Preserve semantic equality checks, duplicate matches, stable output order, and JoinKind behavior.
+- Add regression coverage proving list-valued keys use semantic fallback without candidate-slice allocation.
+
+### Remaining acceptance work
+
+1. Validate exact main HEAD with gofmt, unit tests, race detector, fuzz/Unicode checks, and vet.
+2. Extend allocation benchmarks to compare scalar hash joins and composite/list-key fallback.
+3. Continue auditing lazy relational operators for temporary allocations that bypass the shared byte budget.
+4. Evaluate build-side selection and explicit memory policy without changing observable row ordering.
