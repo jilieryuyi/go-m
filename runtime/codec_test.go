@@ -1,0 +1,124 @@
+package runtime
+
+import (
+	"encoding/json"
+	"errors"
+	"math/big"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func TestValueCodecRoundTripPreservesExactNumbers(t *testing.T) {
+	codec := NewValueCodec()
+	original, err := NumberFromString("123456789012345678901234567890.1234567890123456789")
+	if err != nil { t.Fatal(err) }
+	envelope, err := codec.Encode(original, nil)
+	if err != nil { t.Fatal(err) }
+	data, err := json.Marshal(envelope)
+	if err != nil { t.Fatal(err) }
+	var decodedEnvelope HostValue
+	if err := json.Unmarshal(data, &decodedEnvelope); err != nil { t.Fatal(err) }
+	decoded, err := codec.Decode(decodedEnvelope)
+	if err != nil { t.Fatal(err) }
+	want, _ := original.Number()
+	got, ok := decoded.Number()
+	if !ok || got.Cmp(want) != 0 { t.Fatalf("decoded number = %v, want %v", got, want) }
+	if decodedEnvelope.Version != HostValueVersion { t.Fatalf("version = %d", decodedEnvelope.Version) }
+}
+
+func TestValueCodecNestedListRecordAndError(t *testing.T) {
+	codec := NewValueCodec()
+	record, err := RecordValue(
+		RecordField{Name: "name", Value: TextValue("M")},
+		RecordField{Name: "values", Value: ListValue(NullValue(), LogicalValue(true), NumberFromBigRat(big.NewRat(7, 3)))},
+		RecordField{Name: "failure", Value: ErrorValue("failed", TextValue("reason"))},
+	)
+	if err != nil { t.Fatal(err) }
+	envelope, err := codec.Encode(record, nil)
+	if err != nil { t.Fatal(err) }
+	decoded, err := codec.Decode(envelope)
+	if err != nil { t.Fatal(err) }
+	fields, ok := decoded.Fields()
+	if !ok || len(fields) != 3 { t.Fatalf("decoded fields = %#v", fields) }
+	values, ok := fields[1].Value.List()
+	if !ok || len(values) != 3 { t.Fatalf("decoded list = %#v", values) }
+	number, _ := values[2].Number()
+	if number.Cmp(big.NewRat(7, 3)) != 0 { t.Fatalf("nested number = %s", number) }
+	errorValue, ok := fields[2].Value.Error()
+	if !ok || errorValue.Message != "failed" || errorValue.Reason.String() != "\"reason\"" {
+		t.Fatalf("decoded error = %#v", errorValue)
+	}
+}
+
+func TestValueCodecMaterializesLazyValuesOnExplicitEncode(t *testing.T) {
+	codec := NewValueCodec()
+	calls := 0
+	lazy := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { calls++; return NumberFromInt64(1), nil }),
+		NewThunk(func(*EvaluationContext) (Value, error) { calls++; return NumberFromInt64(2), nil }),
+	})
+	if calls != 0 { t.Fatal("lazy list evaluated before encoding") }
+	envelope, err := codec.Encode(lazy, nil)
+	if err != nil { t.Fatal(err) }
+	if calls != 2 { t.Fatalf("evaluations = %d, want 2", calls) }
+	decoded, err := codec.Decode(envelope)
+	if err != nil { t.Fatal(err) }
+	items, ok := decoded.List()
+	if !ok || len(items) != 2 || items[1].String() != "2" { t.Fatalf("decoded lazy list = %#v", items) }
+}
+
+func TestValueCodecTypeRoundTrip(t *testing.T) {
+	codec := NewValueCodec()
+	typeInfo := semantic.Type{
+		Kind: semantic.TypeRecord,
+		Open: true,
+		Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}},
+	}
+	decoded, err := codec.Encode(TypeValue(typeInfo), nil)
+	if err != nil { t.Fatal(err) }
+	value, err := codec.Decode(decoded)
+	if err != nil { t.Fatal(err) }
+	got, ok := value.TypeInfo()
+	if !ok || got.Kind != semantic.TypeRecord || !got.Open || len(got.Fields) != 1 || got.Fields[0].Type.Name != "number" {
+		t.Fatalf("decoded type = %#v", got)
+	}
+}
+
+func TestValueCodecRejectsUnsupportedAndMalformedValues(t *testing.T) {
+	codec := NewValueCodec()
+	if _, err := codec.Encode(FunctionValue(testCallable{}), nil); !errors.Is(err, ErrUnsupportedHostValue) {
+		t.Fatalf("function encode error = %v", err)
+	}
+	if _, err := codec.Decode(HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "number", Number: "not-number"}}); !errors.Is(err, ErrInvalidHostValue) {
+		t.Fatalf("malformed number error = %v", err)
+	}
+	if _, err := codec.Decode(HostValue{Version: 99, Value: &HostValueNode{Kind: "null"}}); !errors.Is(err, ErrInvalidHostValue) {
+		t.Fatalf("version error = %v", err)
+	}
+	if _, err := codec.Decode(HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "unknown"}}); !errors.Is(err, ErrInvalidHostValue) {
+		t.Fatalf("unknown kind error = %v", err)
+	}
+}
+
+func TestValueCodecEnforcesDepthAndNodeLimits(t *testing.T) {
+	codec := ValueCodec{MaxDepth: 1, MaxNodes: 10}
+	nested := ListValue(ListValue(NumberFromInt64(1)))
+	if _, err := codec.Encode(nested, nil); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("depth limit error = %v", err)
+	}
+	codec = ValueCodec{MaxDepth: 10, MaxNodes: 2}
+	if _, err := codec.Encode(ListValue(NumberFromInt64(1), NumberFromInt64(2)), nil); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("node limit error = %v", err)
+	}
+}
+
+func TestHostValueUnmarshalRejectsTrailingJSONAndUnknownFields(t *testing.T) {
+	var value HostValue
+	if err := json.Unmarshal([]byte(`{"version":1,"value":{"kind":"null"}} {}`), &value); !errors.Is(err, ErrInvalidHostValue) {
+		t.Fatalf("trailing JSON error = %v", err)
+	}
+	if err := json.Unmarshal([]byte(`{"version":1,"unexpected":true,"value":{"kind":"null"}}`), &value); err == nil {
+		t.Fatal("expected unknown field rejection")
+	}
+}
