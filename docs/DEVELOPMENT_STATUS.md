@@ -360,3 +360,12 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Unknown and duplicate argument names are left to parser/semantic argument validation; this inference pass does not invent a binding or emit misleading parameter-type errors for them.
 - Added regression coverage for reordered named arguments and mixed named/positional arguments.
 - Validation is pending for the resulting main-branch commit; no local test result is claimed.
+
+
+## P3-14 — Required-parameter-aware invocation validation (2026-11-30)
+
+- Corrected invocation validation to check whether each required parameter was actually supplied, rather than comparing only the total argument count with the number of required parameters.
+- This closes a false-negative case where a call supplied only an optional parameter by name while omitting a required parameter.
+- Optional parameters may still be omitted. Excess positional arguments are diagnosed separately.
+- Added regression tests for omitted required parameters masked by named optional arguments and valid optional-parameter omission.
+- Validation: GitHub Actions pending; no local Go test result is claimed.
