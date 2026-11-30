@@ -915,3 +915,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a composition regression covering `SelectRowsLazy → AddColumnLazy → TransformColumnsLazy → DistinctLazy`.
 - The test asserts that pipeline construction does not open the source and materialization opens it exactly once while preserving distinct output.
 - The preceding CI run for commit `1925b9e` passed formatting, all unit tests, and pinned Unicode-table verification; fuzz/static/race stages were still running when the next commit superseded it.
+
+
+## P5-27 — Streaming Join iterator lifecycle (2026-12-01)
+
+- Made the streaming flat-join iterator's `Close` operation idempotent and cached the underlying source's close error.
+- A closed join iterator now reports exhaustion on subsequent `Next` calls instead of continuing to consume the probe side.
+- Added regression tests for exactly-once source closure, post-close iteration, and close-error preservation.
+- This hardens early termination and cancellation cleanup; it does not change join buffering strategy, row ordering, or JoinKind semantics.
