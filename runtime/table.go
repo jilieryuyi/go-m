@@ -363,7 +363,10 @@ func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKe
 
 	// Index scalar keys. Composite values keep the semantic equality fallback;
 	// they are never approximated by their display representation.
-	buckets := make(map[string][]int, len(rightRows.rows))
+	// Account conservatively for retained hash-index state. This is a
+	// deterministic logical-allocation estimate, not an exact Go heap meter.
+	buckets := make(map[string][]int)
+	if err := context.consumeBytes(64); err != nil { return nil, err }
 	hashable := true
 	for ri, row := range rightRows.rows {
 		if err := context.HostContext().Err(); err != nil {
@@ -375,8 +378,13 @@ func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKe
 		}
 		if !ok {
 			hashable = false
+			buckets = nil // release a partial index before the equality-scan fallback
 			break
 		}
+		if _, exists := buckets[key]; !exists {
+			if err := context.consumeBytes(int64(len(key) + 88)); err != nil { return nil, err }
+		}
+		if err := context.consumeBytes(8); err != nil { return nil, err } // retained row index
 		buckets[key] = append(buckets[key], ri)
 	}
 
@@ -384,6 +392,7 @@ func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKe
 	columns = append(columns, left.Columns()...)
 	columns = append(columns, rightRows.Columns()...)
 	rows := make([]Value, 0)
+	if err := context.consumeBytes(int64(len(rightRows.rows))); err != nil { return nil, err }
 	rightMatched := make([]bool, len(rightRows.rows))
 	for li, leftRow := range left.rows {
 		if err := context.HostContext().Err(); err != nil {
@@ -599,8 +608,11 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 	}
 	type groupBucket struct { keyValues []Value; rows []Value }
 	groups := make([]groupBucket, 0)
-	groupBuckets := make(map[string][]int, len(materialized.rows))
+	groupBuckets := make(map[string][]int)
 	hashableGroups := kind == GroupKindGlobal
+	if hashableGroups {
+		if err := context.consumeBytes(64); err != nil { return nil, err }
+	}
 	for rowIndex, row := range materialized.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		values := make([]Value, len(keys))
@@ -657,7 +669,13 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 			if kind == GroupKindGlobal && hashableGroups {
 				key, ok, keyErr := tableValuesKey(values)
 				if keyErr != nil { return nil, keyErr }
-				if ok { groupBuckets[key] = append(groupBuckets[key], index) } else { hashableGroups = false }
+				if ok {
+					if _, exists := groupBuckets[key]; !exists {
+						if err := context.consumeBytes(int64(len(key) + 88)); err != nil { return nil, err }
+					}
+					if err := context.consumeBytes(8); err != nil { return nil, err }
+					groupBuckets[key] = append(groupBuckets[key], index)
+				} else { hashableGroups = false }
 			}
 		} else { groups[matchIndex].rows = append(groups[matchIndex].rows, row) }
 	}
