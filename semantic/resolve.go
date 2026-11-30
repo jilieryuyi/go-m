@@ -69,13 +69,34 @@ func (s *Scope) Lookup(name string) (*Symbol, bool) {
 	return nil, false
 }
 
-// Resolution contains the scope graph, identifier bindings and diagnostics.
-// Bindings are keyed by the exact AST identifier node, not by source spelling.
+// BindingKind identifies the syntactic role of a resolved AST node.
+type BindingKind uint8
+
+const (
+	BindingIdentifier BindingKind = iota + 1
+	BindingSectionAccess
+	BindingLetDeclaration
+	BindingParameterDeclaration
+	BindingEach
+)
+
+// Binding records the declaration selected for one AST node and the scope
+// from which that selection was made.
+type Binding struct {
+	Node ast.Node
+	Symbol *Symbol
+	Kind BindingKind
+	Scope *Scope
+}
+
+// Resolution contains the scope graph, compatibility identifier bindings,
+// node-level binding records and resolver diagnostics.
 type Resolution struct {
 	Model      *SemanticModel
 	Global     *Scope
 	Sections   map[*ast.Section]*Scope
-	Bindings   map[*ast.Identifier]*Symbol
+	Bindings map[*ast.Identifier]*Symbol
+	NodeBindings map[ast.Node]*Binding
 	Diagnostics []Diagnostic
 }
 
@@ -89,6 +110,7 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 		Global:   &Scope{Kind: ScopeGlobal, Symbols: make(map[string]*Symbol)},
 		Sections: make(map[*ast.Section]*Scope),
 		Bindings: make(map[*ast.Identifier]*Symbol),
+		NodeBindings: make(map[ast.Node]*Binding),
 	}
 	if program == nil {
 		return result
@@ -144,6 +166,7 @@ func resolveIdentifier(identifier *ast.Identifier, scope *Scope, result *Resolut
 	}
 	if symbol, ok := scope.Lookup(identifier.Name); ok {
 		result.Bindings[identifier] = symbol
+		result.NodeBindings[identifier] = &Binding{Node: identifier, Symbol: symbol, Kind: BindingIdentifier, Scope: scope}
 		return
 	}
 	if definitions := shared[identifier.Name]; len(definitions) > 1 {
@@ -168,7 +191,9 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		child := &Scope{Parent: scope, Kind: ScopeLet, Symbols: make(map[string]*Symbol)}
 		for _, binding := range node.Bindings {
 			if binding != nil && binding.Name != nil {
-				child.Define(&Symbol{Name: binding.Name.Name, Kind: SymbolLetBinding, Declaration: binding})
+				symbol := &Symbol{Name: binding.Name.Name, Kind: SymbolLetBinding, Declaration: binding}
+				child.Define(symbol)
+				result.NodeBindings[binding] = &Binding{Node: binding, Symbol: symbol, Kind: BindingLetDeclaration, Scope: child}
 			}
 		}
 		for _, binding := range node.Bindings {
@@ -199,14 +224,17 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		resolveExpr(node.Metadata, scope, result, shared, sections)
 	case *ast.EachExpr:
 		child := &Scope{Parent: scope, Kind: ScopeEach, Symbols: map[string]*Symbol{
-			"_": {Name: "_", Kind: SymbolEach},
+			"_": {Name: "_", Kind: SymbolEach, Declaration: node},
 		}}
+		result.NodeBindings[node] = &Binding{Node: node, Symbol: child.Symbols["_"], Kind: BindingEach, Scope: child}
 		resolveExpr(node.Expression, child, result, shared, sections)
 	case *ast.FunctionExpr:
 		child := &Scope{Parent: scope, Kind: ScopeFunction, Symbols: make(map[string]*Symbol)}
 		for _, parameter := range node.Parameters {
 			if parameter != nil && parameter.Name != nil {
-				child.Define(&Symbol{Name: parameter.Name.Name, Kind: SymbolParameter, Declaration: parameter})
+				symbol := &Symbol{Name: parameter.Name.Name, Kind: SymbolParameter, Declaration: parameter}
+				child.Define(symbol)
+				result.NodeBindings[parameter] = &Binding{Node: parameter, Symbol: symbol, Kind: BindingParameterDeclaration, Scope: child}
 			}
 		}
 		resolveType(node.ReturnType, child, result, shared, sections)
@@ -240,13 +268,17 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		if !ok || sectionName == nil || node.Member == nil { return }
 		if sectionSymbol, exists := sections[sectionName.Name]; exists {
 			result.Bindings[sectionName] = sectionSymbol
+			result.NodeBindings[sectionName] = &Binding{Node: sectionName, Symbol: sectionSymbol, Kind: BindingIdentifier, Scope: scope}
 			target := sectionSymbol.Section
 			for _, member := range target.Members {
 				if member != nil && member.Name != nil && member.Name.Name == node.Member.Name {
-					result.Bindings[node.Member] = &Symbol{
+					symbol := &Symbol{
 						Name: member.Name.Name, Kind: SymbolSectionMember,
 						Declaration: member, Section: target, Shared: member.Shared,
 					}
+					result.Bindings[node.Member] = symbol
+					result.NodeBindings[node.Member] = &Binding{Node: node.Member, Symbol: symbol, Kind: BindingIdentifier, Scope: scope}
+					result.NodeBindings[node] = &Binding{Node: node, Symbol: symbol, Kind: BindingSectionAccess, Scope: scope}
 					return
 				}
 			}
