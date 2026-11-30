@@ -178,14 +178,23 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// Build a hash index for the common scalar key domain. Complex values
 	// deliberately use the equality-scan fallback: their equality may force
 	// lazy evaluation and must not be approximated by string formatting.
+	if err := context.consumeBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
 	rightMatched := make([]bool, len(rightMaterialized.rows))
-	buckets := make(map[string][]int, len(rightMaterialized.rows))
+	buckets := make(map[string][]int)
 	hashable := true
 	for ri, row := range rightMaterialized.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		key, ok, keyErr := tableRowKey(row, rightKeys, context)
 		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
-		if !ok { hashable = false; break }
+		if !ok {
+			hashable = false
+			buckets = nil
+			break
+		}
+		if _, exists := buckets[key]; !exists {
+			if err := context.consumeBytes(int64(len(key) + 88)); err != nil { return nil, err }
+		}
+		if err := context.consumeBytes(8); err != nil { return nil, err }
 		buckets[key] = append(buckets[key], ri)
 	}
 	outputRows := make([]Value, 0)
