@@ -372,7 +372,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 		if matchIndex < 0 { groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}}) } else { groups[matchIndex].rows = append(groups[matchIndex].rows, row) }
 	}
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
-	for _, key := range keys { columns = append(columns, materialized.columns[keyIndexes[i]]) }
+	for i := range keys { columns = append(columns, materialized.columns[keyIndexes[i]]) }
 	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName}) }
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
