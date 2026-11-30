@@ -93,6 +93,13 @@ func TestTableStandardLibraryIntegration(t *testing.T) {
 	if got := evaluate("Table.ColumnNames(source)").String(); got != "{\"id\", \"name\"}" { t.Fatalf("ColumnNames = %s", got) }
 	if got := evaluate("Table.RowCount(Table.SelectRows(source, each [id] > 1))").String(); got != "2" { t.Fatalf("SelectRows count = %s", got) }
 	if got := evaluate("Table.RowCount(Table.AddColumn(source, \"double\", each [id] * 2))").String(); got != "3" { t.Fatalf("AddColumn count = %s", got) }
+	transformedValue := evaluate("Table.TransformColumns(source, {{\"id\", each _ * 10}})")
+	transformedTable, ok := transformedValue.Table()
+	if !ok { t.Fatal("Table.TransformColumns did not return a table") }
+	transformedMaterialized, err := transformedTable.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	transformedID, _, _ := transformedMaterialized.rows[0].Field("id")
+	if transformedID.String() != "10" { t.Fatalf("TransformColumns first id = %s", transformedID) }
 	sortedValue := evaluate("Table.Sort(source, {{\"id\", Order.Descending}})")
 	sortedTable, ok := sortedValue.Table()
 	if !ok { t.Fatal("Table.Sort did not return a table") }
