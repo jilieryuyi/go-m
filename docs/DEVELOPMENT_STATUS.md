@@ -1060,3 +1060,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ### Compatibility boundary
 - Record.FromList uses the currently normalized semantic record type; expression-backed/dynamic type forms remain outside the supported type grammar.
 - Exact-HEAD CI must complete before this batch is marked fully verified.
+
+
+## Latest continuation — 2026-12-01 (P5 List expansion)
+
+- Added `List.Repeat(item, count)`: preserves the supplied M value (including null), supports zero count, validates non-negative integral counts, and enforces a documented 10,000,000-element runtime allocation ceiling.
+- Added `List.Zip(lists)`: validates a list-of-lists input, zips values by position, and truncates to the shortest input list as required by the operation's positional semantics. Empty outer input and empty inner lists return an empty result.
+- Added parser-to-runtime tests for ordinary values, null values, zero counts, unequal list lengths, empty lists, invalid member types, fractional/negative counts, and the allocation boundary.
+- Updated the standard-library inventory and README capability summary. The implementation remains pure Go and introduces no external dependencies.
+- Validation for this exact snapshot: pending GitHub Actions; do not infer success from prior commits.
