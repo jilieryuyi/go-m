@@ -868,3 +868,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for global/local semantics, composite-key fallback, lazy-source single traversal, row-budget enforcement, and invalid accumulator factories.
 - This is an explicit host/runtime API extension; M standard-library aggregate registration and optimized built-in Count/Sum/Min/Max accumulator implementations remain follow-up work.
 - Exact-HEAD CI validation is pending.
+
+
+## P5-24 — Lazy schema transforms in the M standard library (2026-11-30)
+
+- Routed `Table.SelectColumns`, `Table.RemoveColumns`, and `Table.RenameColumns` through their lazy iterator implementations.
+- These schema transforms now preserve deferred source consumption and compose with lazy filters/computed columns instead of eagerly walking rows at the standard-library boundary.
+- Schema validation and output column ordering remain plan-time behavior; row projection/renaming occurs during iteration.
+- Added parser-to-runtime tests proving all three functions leave a lazy source unopened during planning and consume it once on materialization.
+- The direct Go eager convenience methods remain available for callers that explicitly need an immediate snapshot.
+- Exact-HEAD CI validation is pending.
