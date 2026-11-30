@@ -59,8 +59,10 @@ func TestThunkDetectsRecursiveEvaluation(t *testing.T) {
 func TestThunkConcurrentForceEvaluatesOnce(t *testing.T) {
 	var calls int32
 	start := make(chan struct{})
+	entered := make(chan struct{})
 	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
 		atomic.AddInt32(&calls, 1)
+		close(entered)
 		<-start
 		return NumberFromInt64(42), nil
 	})
@@ -78,9 +80,7 @@ func TestThunkConcurrentForceEvaluatesOnce(t *testing.T) {
 			errs <- err
 		}()
 	}
-	for atomic.LoadInt32(&calls) == 0 {
-		// Wait until the first worker enters the evaluator before releasing it.
-	}
+	<-entered
 	close(start)
 	wg.Wait()
 	close(errs)
