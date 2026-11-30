@@ -101,6 +101,7 @@ func TestStandardLibraryListSetOperations(t *testing.T) {
 		{`List.Difference({{1, 2}, {1, 2}})`, "{}"},
 		{`List.Split({1, 2, 3, 4, 5}, 2)`, "{{1, 2}, {3, 4}, {5}}"},
 		{`List.Split({}, 3)`, "{}"},
+		{`List.Split({1}, 9223372036854775807)`, "{{1}}"},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
