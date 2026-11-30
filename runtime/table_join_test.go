@@ -117,3 +117,20 @@ func TestNestedJoinHashPathPreservesFirstSeenAndManyToMany(t *testing.T) {
 		if !ok || nested.RowCount() != want { t.Fatalf("row %d nested matches = %v, want %d", i, value, want) }
 	}
 }
+
+
+func TestNestedJoinChargesNestedAndOuterOutputRows(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithRowLimit(nil, 5)
+	if _, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("join output budget error = %v", err)
+	}
+}
