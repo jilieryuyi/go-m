@@ -607,3 +607,16 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression cases for malformed type shapes, aggregate type-node limits, nested type depth limits on both encode and decode, and rejection of unknown nested JSON fields.
 - Implementation commits: `f7ee8a15c2bff1a442e844ae3b582ead6e339401` (codec hardening), `b1bdda3fb9e9aa78376da8a69652d77ec24559c8` (codec tests), `5ff5e68295dffc28dd8e5f709ae6f7b49ce6e459` (nested decode-depth and strict-JSON tests).
 - Validation caveat: the GitHub contents API was used to commit source and tests; it does not execute Go tooling. A current-HEAD CI result has not yet been confirmed. Do not treat this task as test-passing until the workflow for the resulting main-branch commit succeeds.
+
+
+## Latest continuation — Host stdio transport and registry concurrency (2026-11-30)
+
+- Added `runtime/host_stdio.go`: a standard-library-only NDJSON adapter over the existing transport-neutral `HostDispatcher`.
+- The stdio server processes one JSON request per line and emits one response line per non-empty frame. It does not own or close the input/output streams or the function registry.
+- Added an 8 MiB default frame bound, configurable per server. Oversized frames are drained to the next newline and rejected so a following request can still be processed.
+- Malformed JSON and oversized frames receive stable transport error responses; unknown JSON fields and multiple JSON values in one frame are rejected.
+- Added tests for multiple requests, blank lines, EOF, malformed JSON recovery, oversized-frame recovery, context cancellation, writer failures, and concurrent registry register/resolve/release/close lifecycle.
+- New commits: `151d1f06c75b066f2ba2d8977787d2490d6f8a05` (stdio adapter), `d99d1e664bc65f9ee487eb05cbf5e74d5241f860` (stdio tests), `00636270936163585e4bc8be8ec915c73619de72` (registry concurrency tests).
+- Important semantics: release prevents subsequent handle resolution; a function value already resolved by an in-flight dispatch is not forcibly interrupted. Registry close revokes all handles and prevents future registration/resolution.
+- Validation remains pending: the GitHub contents API commits source and tests but does not run `gofmt`, `go test ./...`, `go test -race ./...`, or `go vet ./...`. No passing CI result is claimed.
+
