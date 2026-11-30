@@ -62,7 +62,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 
 ## Next tasks
 
-1. **P1-02A — Unicode identifier pinning:** generated Unicode 3.0.0 start/continuation tables are committed in `lexer/unicode_3_0.go`; validate the tables and add broader boundary fixtures.
+1. **P1-02A — Unicode category pinning:** Unicode 3.0.0 tables and the standard-library-only generator are committed in `lexer/unicode_3_0.go` and `tools/genunicode`; source provenance and regeneration instructions are in `docs/unicode-data.md`. Validate the generated output and add broader boundary fixtures.
 2. **P1-02B — Final Unicode audit:** identifier, whitespace, and direct-text Graphic classification now use fixed Unicode 3.0.0 tables; validate category boundaries and ensure no remaining lexical predicate unintentionally depends on the host Unicode version.
 3. **P1-02C — Final lexical audit:** map every lexical production to positive and negative fixtures; expand fuzz seeds and run a longer campaign before acceptance.
 4. Accept P1 only when all criteria above and CI validation pass; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
