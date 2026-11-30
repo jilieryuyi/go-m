@@ -741,3 +741,17 @@ Expose a small but useful set of standard functions through qualified module rec
 - Add `Table.Group`, aggregate operation descriptors and nested group tables.
 - Align comparer, null, missing-field, ordering and optional argument semantics with normative M behavior.
 - Add streaming join strategy and spill/budget policies for large inputs.
+
+
+## P5-08 — Grouping and nested aggregation
+
+### Implemented
+- `Table.Group` with multi-column keys, global and contiguous local grouping.
+- `GroupKind` enumeration and subgroup-table aggregation callbacks.
+- `Table.AggregateTableColumn` for reducing nested table columns into scalar or structured values.
+- Runtime and parser-to-runtime tests for grouping and nested aggregation.
+
+### Remaining
+- Implement memory-budgeted hash grouping and streaming local grouping.
+- Align null, comparer, key normalization, output ordering and type propagation with M specification behavior.
+- Expand aggregate standard-library coverage and test error propagation/empty groups.
