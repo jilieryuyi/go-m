@@ -23,6 +23,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate |
 | Record | Field, HasFields, FieldNames |
 | Table | FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Order | Ascending, Descending |
 
 ## Semantics and boundaries
 
@@ -41,5 +42,7 @@ The initial module inventory is exposed by `NewStandardLibrary` and `InstallStan
 ## Table runtime boundary
 
 Tables are first-class runtime values with an ordered column schema and materialized record rows. `NewTable` validates unique column names, rejects unknown row fields, enforces required columns, and fills missing optional columns with null. `Table.SelectRows`, `Table.AddColumn`, `Table.Sort`, `Table.SelectColumns`, `Table.RemoveColumns`, `Table.RenameColumns` and `Table.Distinct` return new table snapshots; the input is not mutated.
+
+`Table.Sort` accepts a list of column names or `{columnName, Order.Ascending|Order.Descending}` pairs, with an optional comparison function. The initial implementation supports multi-key stable ordering and number/text default comparisons.
 
 The current table implementation is finite and eager. Column `TypeName` is descriptive metadata only; full M table type checking, lazy/streaming row sources, joins, grouping, column transformations, and the `#table` literal are not yet implemented. Empty `Table.FromRecords({})` currently yields a zero-column empty table.
