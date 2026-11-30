@@ -65,7 +65,7 @@ func TestCommentsAndNumberRangeOperator(t *testing.T) {
 }
 
 func TestIllegalAndUnterminatedLiterals(t *testing.T) {
-	for _, input := range []string{"$", `"unfinished`, `#"unfinished`, "1e+"} {
+	for _, input := range []string{"$", `"unfinished`, `#"unfinished` } {
 		if got := New(input).NextToken(); got.Kind != token.Illegal {
 			t.Errorf("New(%q): got %s, want ILLEGAL", input, got.Kind)
 		}
@@ -84,9 +84,29 @@ func TestNumberGrammarBoundaries(t *testing.T) {
 		got := New(input).NextToken()
 		if got.Kind != token.Number { t.Errorf("New(%q): got %s (%q), want NUMBER", input, got.Kind, got.Literal) }
 	}
-	for _, input := range []string{"0x", "1.", "1.e3", "1e+"} {
-		got := New(input).NextToken()
-		if got.Kind != token.Illegal { t.Errorf("New(%q): got %s, want ILLEGAL", input, got.Kind) }
+	tests := []struct {
+		source string
+		kinds  []token.Kind
+		lits   []string
+	}{
+		{"1.", []token.Kind{token.Number, token.Dot, token.EOF}, []string{"1", ".", ""}},
+		{"1.e3", []token.Kind{token.Number, token.Dot, token.Identifier, token.EOF}, []string{"1", ".", "e3", ""}},
+		{"1e+", []token.Kind{token.Number, token.Identifier, token.Plus, token.EOF}, []string{"1", "e", "+", ""}},
+		{"0x", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{"0", "x", ""}},
+		{"0xG", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{"0", "xG", ""}},
+		{".5e+", []token.Kind{token.Number, token.Identifier, token.Plus, token.EOF}, []string{".5", "e", "+", ""}},
+	}
+	for _, tt := range tests {
+		got := New(tt.source).Scan()
+		if len(got) != len(tt.kinds) {
+			t.Errorf("%q: got %#v, want %v", tt.source, got, tt.kinds)
+			continue
+		}
+		for i := range tt.kinds {
+			if got[i].Kind != tt.kinds[i] || got[i].Literal != tt.lits[i] {
+				t.Errorf("%q token %d = %#v, want %s %q", tt.source, i, got[i], tt.kinds[i], tt.lits[i])
+			}
+		}
 	}
 }
 
