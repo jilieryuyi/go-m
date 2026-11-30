@@ -817,3 +817,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This fixes the prior behavior where calling the eager row transforms directly on a lazy source would inspect the source's empty materialized row slice and silently return an empty result.
 - Predicate/generator evaluation now shares iterator cancellation, schema validation, and evaluation row-budget behavior.
 - Added regression coverage proving eager APIs consume lazy sources and still return materialized tables.
+
+
+## P5-19 — Lazy schema/projection operators (2026-11-30)
+
+- Added `SelectColumnsLazy`, `RemoveColumnsLazy`, and `RenameColumnsLazy`.
+- Operators preserve column order/metadata, validate unknown and duplicate names at plan construction, and transform records only when consumed.
+- Operators compose with existing lazy filter, add-column, transform-column, and Join pipelines without opening the source during planning.
+- Added tests for composition, deferred source opening, output values, and schema validation.
