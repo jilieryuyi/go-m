@@ -761,3 +761,19 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Join hash buckets and group key maps still have per-key allocation overhead; P5-12 byte accounting does not yet cover these internal allocations.
 - Follow-up fixes added qualified standard-library aliases, corrected NativeFunction test signatures and join text assertions, and normalized HostValue validation expectations.
 - Latest main CI run confirms `go test ./...` and pinned Unicode verification pass; lexer fuzzing, vet and race checks are still running.
+
+
+## P5-14 — Flat Table.Join (2026-11-30)
+
+### Implemented
+- Added the flat Table.Join runtime API and exposed it as Table.Join in the M standard library.
+- Reuses the existing multi-key hash-assisted NestedJoin implementation and expands the nested result into a flat left-schema-then-right-schema layout.
+- Supports Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti join kinds, preserving source order and many-to-many matches.
+- Retains both left and right key columns. Duplicate output column names are rejected with an actionable error; rename columns before joining.
+- Added direct tests for all six join kinds, output schema/order, duplicate-name rejection and parser-to-runtime M invocation.
+
+### Semantics and boundaries
+- This first flat join deliberately requires disjoint left/right output column names; it does not silently invent prefixes or overwrite columns.
+- Right-side key columns are retained, matching the explicit two-input schema model used by this runtime.
+- The implementation currently materializes through NestedJoin; streaming joins, comparer callbacks, key-equality comparer lists, and full normative M conformance remain future work.
+- CI must validate the exact latest main commit; earlier workflow runs were cancelled after subsequent commits and do not count as complete validation.
