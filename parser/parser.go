@@ -46,15 +46,144 @@ func (p *Parser) Errors() []Diagnostic {
 	return result
 }
 
-// ParseProgram parses a single expression and reports trailing tokens.
+// ParseProgram parses either an expression document or a section document.
 func (p *Parser) ParseProgram() *ast.Program {
 	start := p.current().Start
+	if p.current().Kind == token.Section || p.literalAttributesFollowedBy(token.Section) {
+		return p.parseSectionDocument(start)
+	}
 	expr := p.parseExpression(0)
 	program := &ast.Program{Base: ast.Base{Range: ast.Span{Start: start, End: expr.GetSpan().End}}, Expression: expr}
 	if p.current().Kind != token.EOF {
 		p.report(p.current(), "unexpected token after expression: "+p.current().String())
 	}
 	return program
+}
+
+func (p *Parser) parseSectionDocument(start token.Position) *ast.Program {
+	program := &ast.Program{}
+	end := start
+	for p.current().Kind != token.EOF {
+		if p.current().Kind != token.Section && !p.literalAttributesFollowedBy(token.Section) {
+			p.report(p.current(), "expected section declaration")
+			p.synchronizeSection()
+			continue
+		}
+		section := p.parseSection()
+		program.Sections = append(program.Sections, section)
+		end = section.GetSpan().End
+	}
+	program.Base = ast.Base{Range: ast.Span{Start: start, End: end}}
+	return program
+}
+
+func (p *Parser) parseSection() *ast.Section {
+	start := p.current().Start
+	var attributes *ast.RecordExpr
+	if p.literalAttributesFollowedBy(token.Section) {
+		attributes = p.parseLiteralAttributes()
+	}
+	p.expect(token.Section, "expected 'section'")
+	name := p.parseIdentifier("expected section name")
+	semicolon := p.expect(token.Semicolon, "expected ';' after section name")
+	end := semicolon.End
+	section := &ast.Section{Attributes: attributes, Name: name}
+
+	for p.current().Kind != token.EOF && p.current().Kind != token.Section &&
+		!p.literalAttributesFollowedBy(token.Section) {
+		before := p.index
+		member := p.parseSectionMember()
+		if member != nil {
+			section.Members = append(section.Members, member)
+			end = member.GetSpan().End
+		}
+		if p.index == before {
+			p.synchronizeSection()
+		}
+	}
+	section.Base = ast.Base{Range: ast.Span{Start: start, End: end}}
+	return section
+}
+
+func (p *Parser) parseSectionMember() *ast.SectionMember {
+	start := p.current().Start
+	var attributes *ast.RecordExpr
+	if p.literalAttributesFollowedBy(token.Shared, token.Identifier, token.QuotedIdentifier) {
+		attributes = p.parseLiteralAttributes()
+		start = attributes.GetSpan().Start
+	}
+	shared := p.match(token.Shared)
+	name := p.parseIdentifier("expected section member name")
+	p.expect(token.Assign, "expected '=' after section member name")
+	value := p.parseExpression(0)
+	end := p.expect(token.Semicolon, "expected ';' after section member expression")
+	return &ast.SectionMember{
+		Base: ast.Base{Range: ast.Span{Start: start, End: end.End}},
+		Attributes: attributes, Name: name, Shared: shared, Value: value,
+	}
+}
+
+func (p *Parser) parseLiteralAttributes() *ast.RecordExpr {
+	attributes := p.parseRecord()
+	for _, field := range attributes.Fields {
+		if !isLiteralAttributeValue(field.Value) {
+			p.report(token.Token{Kind: token.Illegal, Start: field.Value.GetSpan().Start, End: field.Value.GetSpan().End},
+				"literal attribute values must be literals, lists or records of literals")
+		}
+	}
+	return attributes
+}
+
+func isLiteralAttributeValue(expr ast.Expr) bool {
+	switch value := expr.(type) {
+	case *ast.Literal:
+		return true
+	case *ast.RecordExpr:
+		for _, field := range value.Fields {
+			if !isLiteralAttributeValue(field.Value) { return false }
+		}
+		return true
+	case *ast.ListExpr:
+		for _, item := range value.Items {
+			if !isLiteralAttributeValue(item) { return false }
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *Parser) literalAttributesFollowedBy(kinds ...token.Kind) bool {
+	if p.current().Kind != token.LeftBracket { return false }
+	depth := 0
+	closeIndex := -1
+	for i := p.index; i < len(p.tokens); i++ {
+		switch p.tokens[i].Kind {
+		case token.LeftBracket:
+			depth++
+		case token.RightBracket:
+			depth--
+			if depth == 0 {
+				closeIndex = i
+				i = len(p.tokens)
+			}
+		case token.EOF:
+			return false
+		}
+	}
+	if closeIndex < 0 || closeIndex+1 >= len(p.tokens) { return false }
+	next := p.tokens[closeIndex+1].Kind
+	for _, kind := range kinds {
+		if next == kind { return true }
+	}
+	return false
+}
+
+func (p *Parser) synchronizeSection() {
+	for p.current().Kind != token.EOF && p.current().Kind != token.Section {
+		if p.match(token.Semicolon) { return }
+		p.advance()
+	}
 }
 
 func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
