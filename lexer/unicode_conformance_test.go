@@ -28,7 +28,7 @@ func TestUnicode30GraphicCharacterClassification(t *testing.T) {
 
 	// NAG MUNDARI LETTER O was assigned long after Unicode 3.0. It must not
 	// silently enter the direct-text graphic repertoire through Go's tables.
-	if got := New("\"U0001E4D0\"").NextToken(); got.Kind != token.Illegal {
+	if got := New("\"" + string(rune(0x1E4D0)) + "\"").NextToken(); got.Kind != token.Illegal {
 		t.Fatalf("post-Unicode-3.0 graphic character: got %#v, want ILLEGAL", got)
 	}
 }
