@@ -1,0 +1,161 @@
+package runtime
+
+import "fmt"
+
+// TableAccumulator is an incremental Table.Group aggregation state.
+// Implementations must not retain the input row unless that is required by
+// their own semantics. Add is called once per source row in source order.
+type TableAccumulator interface {
+	Add(row Value, context *EvaluationContext) error
+	Result(context *EvaluationContext) (Value, error)
+}
+
+// IncrementalTableAggregation describes an aggregation that can be updated
+// row-by-row. It is an opt-in alternative to TableAggregation, whose function
+// receives the complete subgroup table.
+type IncrementalTableAggregation struct {
+	Name string
+	TypeName string
+	NewAccumulator func() TableAccumulator
+}
+
+// GroupIncremental groups a table while retaining only group keys and
+// accumulator states. Unlike Group, it never materializes subgroup row tables.
+// The source is consumed once; global groups preserve first-seen key order and
+// local groups preserve contiguous-run semantics.
+func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggregations []IncrementalTableAggregation, kind GroupKind) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if len(keys) == 0 { return nil, fmt.Errorf("Table.GroupIncremental requires at least one key column") }
+	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
+
+	keyIndexes := make([]int, len(keys))
+	seen := make(map[string]struct{}, len(keys)+len(aggregations))
+	for i, key := range keys {
+		keyIndexes[i] = tableColumnIndex(t.columns, key)
+		if keyIndexes[i] < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
+		if _, exists := seen[key]; exists { return nil, fmt.Errorf("duplicate group key column %q", key) }
+		seen[key] = struct{}{}
+	}
+	for _, aggregation := range aggregations {
+		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
+		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
+		if aggregation.NewAccumulator == nil { return nil, fmt.Errorf("group aggregation %q has no accumulator factory", aggregation.Name) }
+		seen[aggregation.Name] = struct{}{}
+	}
+
+	type groupState struct {
+		keys []Value
+		accumulators []TableAccumulator
+	}
+	groups := make([]groupState, 0)
+	buckets := make(map[string][]int)
+	hashable := kind == GroupKindGlobal
+	if hashable {
+		if err := context.consumeBytes(64); err != nil { return nil, err }
+	}
+
+	iterator, err := t.Iterate()
+	if err != nil { return nil, err }
+	defer iterator.Close()
+	for rowIndex := 0; ; rowIndex++ {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
+		row, ok, nextErr := iterator.Next(context)
+		if nextErr != nil { return nil, nextErr }
+		if !ok { break }
+
+		values := make([]Value, len(keys))
+		for i, key := range keys {
+			value, found, fieldErr := row.FieldWithContext(key, context)
+			if fieldErr != nil { return nil, fieldErr }
+			if !found { return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key) }
+			values[i] = value
+		}
+
+		match := -1
+		var encoded string
+		if kind == GroupKindGlobal && hashable {
+			var canHash bool
+			encoded, canHash, err = tableValuesKey(values)
+			if err != nil { return nil, err }
+			if !canHash {
+				hashable = false
+				buckets = nil
+			} else {
+				for _, candidate := range buckets[encoded] {
+					equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, context)
+					if compareErr != nil { return nil, compareErr }
+					if equal { match = candidate; break }
+				}
+			}
+		}
+		if kind == GroupKindLocal && len(groups) > 0 {
+			last := len(groups)-1
+			equal, compareErr := tableGroupKeysEqual(values, groups[last].keys, context)
+			if compareErr != nil { return nil, compareErr }
+			if equal { match = last }
+		}
+		if kind == GroupKindGlobal && !hashable {
+			for i := range groups {
+				equal, compareErr := tableGroupKeysEqual(values, groups[i].keys, context)
+				if compareErr != nil { return nil, compareErr }
+				if equal { match = i; break }
+			}
+		}
+
+		if match < 0 {
+			if err := context.consumeBytes(64 + int64(len(values))*24 + int64(len(aggregations))*64); err != nil { return nil, err }
+			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations))}
+			for i, aggregation := range aggregations {
+				state.accumulators[i] = aggregation.NewAccumulator()
+				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
+			}
+			match = len(groups)
+			groups = append(groups, state)
+			if kind == GroupKindGlobal && hashable {
+				if _, exists := buckets[encoded]; !exists {
+					if err := context.consumeBytes(int64(len(encoded))+88); err != nil { return nil, err }
+				}
+				if err := context.consumeBytes(8); err != nil { return nil, err }
+				buckets[encoded] = append(buckets[encoded], match)
+			}
+		}
+
+		for i, aggregation := range aggregations {
+			if err := context.HostContext().Err(); err != nil { return nil, err }
+			if addErr := groups[match].accumulators[i].Add(row, context); addErr != nil {
+				return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
+			}
+		}
+	}
+
+	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
+	for i := range keys { columns = append(columns, t.columns[keyIndexes[i]]) }
+	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name: aggregation.Name, TypeName: aggregation.TypeName}) }
+	rows := make([]Value, 0, len(groups))
+	for groupIndex, group := range groups {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
+		fields := make([]RecordField, 0, len(columns))
+		for i, key := range keys { fields = append(fields, RecordField{Name: key, Value: group.keys[i]}) }
+		for i, aggregation := range aggregations {
+			value, resultErr := group.accumulators[i].Result(context)
+			if resultErr != nil { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, resultErr) }
+			if !value.IsValid() { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q returned an invalid value", groupIndex, aggregation.Name) }
+			fields = append(fields, RecordField{Name: aggregation.Name, Value: value})
+		}
+		record, recordErr := RecordValue(fields...)
+		if recordErr != nil { return nil, recordErr }
+		if err := context.consumeRows(1); err != nil { return nil, err }
+		rows = append(rows, record)
+	}
+	return NewTable(columns, rows)
+}
+
+func tableGroupKeysEqual(left, right []Value, context *EvaluationContext) (bool, error) {
+	if len(left) != len(right) { return false, nil }
+	for i := range left {
+		equal, err := valuesEqualWithContext(left[i], right[i], context)
+		if err != nil || !equal { return equal, err }
+	}
+	return true, nil
+}
