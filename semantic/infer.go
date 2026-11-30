@@ -82,7 +82,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = in.infer(n.In)
 	case *ast.IfExpr:
 		condition := in.infer(n.Condition)
-		if condition.Kind != TypeUnknown && condition != primitive("logical") {
+		if condition.Kind != TypeUnknown && !isPrimitiveType(condition, "logical") {
 			in.addDiagnostic("if condition must have type logical, got "+condition.String(), n.Condition.GetSpan())
 		}
 		thenType, elseType := in.infer(n.Then), in.infer(n.Else)
@@ -143,10 +143,10 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		operand := in.infer(n.Operand)
 		switch n.Operator {
 		case token.Not:
-			if operand.Kind != TypeUnknown && operand != primitive("logical") { in.addDiagnostic("operator not requires logical operand", n.Operand.GetSpan()) }
+			if operand.Kind != TypeUnknown && !isPrimitiveType(operand, "logical") { in.addDiagnostic("operator not requires logical operand", n.Operand.GetSpan()) }
 			typ = primitive("logical")
 		case token.Plus, token.Minus:
-			if operand.Kind != TypeUnknown && operand != primitive("number") { in.addDiagnostic("numeric unary operator requires number operand", n.Operand.GetSpan()) }
+			if operand.Kind != TypeUnknown && !isPrimitiveType(operand, "number") { in.addDiagnostic("numeric unary operator requires number operand", n.Operand.GetSpan()) }
 			typ = primitive("number")
 		default: typ = operand
 		}
@@ -165,7 +165,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			in.requireOperand(left, "logical", n.Left.GetSpan())
 			in.requireOperand(right, "logical", n.Right.GetSpan())
 			typ = primitive("logical")
-		case token.Equal, token.NotEqual, token.Less, token.LessEq, token.Greater, token.GreaterEq:
+		case token.Assign, token.NotEqual, token.Less, token.LessEq, token.Greater, token.GreaterEq:
 			typ = primitive("logical")
 		case token.Coalesce:
 			if left.Kind == TypeNull { typ = right } else if left.Kind == TypeNullable && left.Item != nil { typ = in.commonType(*left.Item, right, n.GetSpan()) } else { typ = in.commonType(left, right, n.GetSpan()) }
@@ -258,10 +258,12 @@ func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 }
 
 func (in *typeInferencer) requireOperand(actual Type, expected string, span ast.Span) {
-	if actual.Kind != TypeUnknown && actual != primitive(expected) {
+	if actual.Kind != TypeUnknown && !isPrimitiveType(actual, expected) {
 		in.addDiagnostic("operator requires "+expected+" operand, got "+actual.String(), span)
 	}
 }
+
+func isPrimitiveType(typ Type, name string) bool { return typ.Kind == TypePrimitive && typ.Name == name }
 
 func (in *typeInferencer) addDiagnostic(message string, span ast.Span) {
 	in.result.Diagnostics = append(in.result.Diagnostics, Diagnostic{
