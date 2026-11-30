@@ -1,0 +1,26 @@
+package runtime
+
+import "testing"
+
+func TestHostValueCodecRoundTripsTableSchemaAndRows(t *testing.T) {
+	table, err := NewTable(
+		[]TableColumn{{Name: "id", TypeName: "number"}, {Name: "label", TypeName: "text", Optional: true}},
+		[]Value{
+			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}, RecordField{Name: "label", Value: TextValue("seven")}),
+			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(8)}),
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	encoded, err := NewValueCodec().Encode(TableValue(table))
+	if err != nil { t.Fatal(err) }
+	decoded, err := NewValueCodec().Decode(encoded)
+	if err != nil { t.Fatal(err) }
+	got, ok := decoded.Table()
+	if !ok || got.RowCount() != 2 { t.Fatalf("decoded table = %v", decoded) }
+	columns := got.Columns()
+	if len(columns) != 2 || columns[0].Name != "id" || columns[1].TypeName != "text" || !columns[1].Optional {
+		t.Fatalf("decoded schema = %+v", columns)
+	}
+	row, _, err := got.rows[1].FieldWithContext("label", NewEvaluationContext())
+	if err != nil || row.Kind() != KindNull { t.Fatalf("optional field = %v, %v", row, err) }
+}
