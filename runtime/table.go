@@ -308,6 +308,90 @@ func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string,
 	return NewTable(columns, rows)
 }
 
+// GroupKind controls whether equal keys are grouped globally or only in
+// contiguous runs of rows.
+type GroupKind int
+
+const (
+	GroupKindGlobal GroupKind = iota
+	GroupKindLocal
+)
+
+// TableAggregation describes one computed column in Table.Group.
+type TableAggregation struct {
+	Name string
+	Function Value
+	TypeName string
+}
+
+// Group partitions rows by one or more key columns and invokes each aggregation
+// function with a materialized table containing that group's rows.
+func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
+	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
+	materialized, err := t.Materialize(context, 0)
+	if err != nil { return nil, err }
+	keyIndexes := make([]int, len(keys))
+	for i, key := range keys {
+		keyIndexes[i] = tableColumnIndex(materialized.columns, key)
+		if keyIndexes[i] < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
+	}
+	seen := make(map[string]struct{}, len(keys)+len(aggregations))
+	for _, key := range keys { seen[key] = struct{}{} }
+	for _, aggregation := range aggregations {
+		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
+		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
+		seen[aggregation.Name] = struct{}{}
+		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+	}
+	type groupBucket struct { keyValues []Value; rows []Value }
+	groups := make([]groupBucket, 0)
+	for rowIndex, row := range materialized.rows {
+		values := make([]Value, len(keys))
+		for i, key := range keys {
+			value, found, fieldErr := row.FieldWithContext(key, context)
+			if fieldErr != nil { return nil, fieldErr }
+			if !found { return nil, fmt.Errorf("group row %d missing key %q", rowIndex, key) }
+			values[i] = value
+		}
+		matchIndex := -1
+		start := 0
+		if kind == GroupKindLocal && len(groups) > 0 { start = len(groups)-1 }
+		for i := start; i < len(groups); i++ {
+			equal := true
+			for k := range values {
+				same, compareErr := valuesEqualWithContext(values[k], groups[i].keyValues[k], context)
+				if compareErr != nil { return nil, compareErr }
+				if !same { equal = false; break }
+			}
+			if equal { matchIndex = i; break }
+			if kind == GroupKindLocal { break }
+		}
+		if matchIndex < 0 { groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}}) } else { groups[matchIndex].rows = append(groups[matchIndex].rows, row) }
+	}
+	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
+	for _, key := range keys { columns = append(columns, materialized.columns[keyIndexes[tableColumnIndex(keys,key)]]) }
+	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName}) }
+	rows := make([]Value, 0, len(groups))
+	for groupIndex, group := range groups {
+		subtable, tableErr := NewTable(materialized.columns, group.rows)
+		if tableErr != nil { return nil, tableErr }
+		fields := make([]RecordField, 0, len(columns))
+		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
+		for _, aggregation := range aggregations {
+			result, invokeErr := invokeHostFunction(aggregation.Function, []Value{TableValue(subtable)}, context)
+			if invokeErr != nil { return nil, fmt.Errorf("Table.Group group %d aggregation %q: %w", groupIndex, aggregation.Name, invokeErr) }
+			fields = append(fields, RecordField{Name:aggregation.Name, Value:result})
+		}
+		record, recordErr := RecordValue(fields...)
+		if recordErr != nil { return nil, recordErr }
+		rows = append(rows, record)
+	}
+	return NewTable(columns, rows)
+}
+
 // SortCriterion identifies one stable table sort key.
 type SortCriterion struct {
 	Column     string
