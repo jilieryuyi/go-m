@@ -1,0 +1,146 @@
+package runtime
+
+import "fmt"
+
+// JoinLazy buffers the right/build side and streams the left/probe side.
+// The build side is initialized on first Next, not when this plan is created.
+func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKind) (*Table, error) {
+	if t == nil || right == nil { return nil, fmt.Errorf("Table.JoinLazy requires two tables") }
+	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) { return nil, fmt.Errorf("Table.JoinLazy requires equally sized, non-empty key lists") }
+	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
+	for _, col := range t.columns { if tableColumnIndex(right.columns, col.Name) >= 0 { return nil, fmt.Errorf("Table.Join duplicate output column %q; rename columns before joining", col.Name) } }
+	for i := range leftKeys {
+		if tableColumnIndex(t.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
+		if tableColumnIndex(right.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
+	}
+	columns := append(t.Columns(), right.Columns()...)
+	return NewLazyTable(columns, func() (TableRowIterator, error) {
+		left, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &streamJoinIterator{left:left, right:right, leftKeys:append([]string(nil),leftKeys...), rightKeys:append([]string(nil),rightKeys...), kind:kind, leftColumns:t.Columns()}, nil
+	})
+}
+
+type streamJoinIterator struct {
+	left TableRowIterator
+	right *Table
+	leftKeys, rightKeys []string
+	kind JoinKind
+	leftColumns []TableColumn
+	initialized bool
+	rightRows *Table
+	buckets map[string][]int
+	hashable bool
+	rightMatched []bool
+	trackRight bool
+	leftIndex int
+	rightTailIndex int
+	currentLeft Value
+	candidates []int
+	candidateIndex int
+	matched, haveLeft bool
+}
+
+func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
+	if it.initialized { return nil }
+	it.initialized = true
+	right, err := it.right.Materialize(ctx, 0)
+	if err != nil { return err }
+	it.rightRows = right
+	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
+	if it.trackRight {
+		if err := ctx.consumeBytes(int64(len(right.rows)+64)); err != nil { return err }
+		it.rightMatched = make([]bool,len(right.rows))
+	}
+	if err := ctx.consumeBytes(64); err != nil { return err }
+	it.buckets = make(map[string][]int)
+	it.hashable = true
+	for i,row := range right.rows {
+		if err := ctx.HostContext().Err(); err != nil { return err }
+		key,ok,err := tableRowKey(row,it.rightKeys,ctx)
+		if err != nil { return fmt.Errorf("Table.Join right row %d: %w",i,err) }
+		if !ok { it.hashable=false; it.buckets=nil; break }
+		if _,exists:=it.buckets[key]; !exists { if err:=ctx.consumeBytes(int64(len(key)+88));err!=nil{return err} }
+		if err:=ctx.consumeBytes(8);err!=nil{return err}
+		it.buckets[key]=append(it.buckets[key],i)
+	}
+	return nil
+}
+
+func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
+	row,ok,err:=it.left.Next(ctx)
+	if err!=nil||!ok{return ok,err}
+	it.currentLeft=row;it.leftIndex++;it.candidateIndex=0;it.matched=false;it.haveLeft=true
+	if it.hashable {
+		key,canHash,keyErr:=tableRowKey(row,it.leftKeys,ctx)
+		if keyErr!=nil{return false,fmt.Errorf("Table.Join left row %d: %w",it.leftIndex-1,keyErr)}
+		if canHash {it.candidates=it.buckets[key]} else {it.hashable=false;it.buckets=nil}
+	}
+	if !it.hashable {
+		it.candidates=make([]int,len(it.rightRows.rows))
+		for i:=range it.candidates {it.candidates[i]=i}
+	}
+	return true,nil
+}
+
+func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
+	if ctx==nil {ctx=NewEvaluationContext()}
+	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+	if err:=it.initialize(ctx);err!=nil{return Value{},false,err}
+	for {
+		if it.haveLeft {
+			for it.candidateIndex<len(it.candidates) {
+				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+				ri:=it.candidates[it.candidateIndex];it.candidateIndex++
+				right:=it.rightRows.rows[ri]
+				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
+				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
+				if !equal {continue}
+				it.matched=true
+				if it.trackRight {it.rightMatched[ri]=true}
+				if it.kind==JoinKindLeftAnti||it.kind==JoinKindRightAnti {continue}
+				row,err:=joinRecord(it.currentLeft,right)
+				return row,err==nil,err
+			}
+			left,matched:=it.currentLeft,it.matched
+			it.haveLeft=false
+			if !matched&&(it.kind==JoinKindLeftOuter||it.kind==JoinKindFullOuter||it.kind==JoinKindLeftAnti) {
+				row,err:=joinRecordWithNullRight(left,it.rightRows.columns)
+				return row,err==nil,err
+			}
+		}
+		ok,err:=it.loadLeft(ctx)
+		if err!=nil{return Value{},false,err}
+		if ok {continue}
+		if !it.trackRight{return Value{},false,nil}
+		for it.rightTailIndex<len(it.rightRows.rows) {
+			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+			i:=it.rightTailIndex;it.rightTailIndex++
+			if it.rightMatched[i] {continue}
+			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i])
+			return row,err==nil,err
+		}
+		return Value{},false,nil
+	}
+}
+
+func joinRecord(left,right Value)(Value,error) {
+	lf,err:=left.Fields();if err!=nil{return Value{},err}
+	rf,err:=right.Fields();if err!=nil{return Value{},err}
+	fields:=append(append(make([]RecordField,0,len(lf)+len(rf)),lf...),rf...)
+	return RecordValue(fields...)
+}
+func joinRecordWithNullRight(left Value,columns []TableColumn)(Value,error) {
+	fields,err:=left.Fields();if err!=nil{return Value{},err}
+	fields=append([]RecordField(nil),fields...)
+	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
+	return RecordValue(fields...)
+}
+func joinRecordWithNullLeft(columns []TableColumn,right Value)(Value,error) {
+	fields:=make([]RecordField,0,len(columns))
+	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
+	rf,err:=right.Fields();if err!=nil{return Value{},err}
+	fields=append(fields,rf...)
+	return RecordValue(fields...)
+}
+func (it *streamJoinIterator) Close() error {return it.left.Close()}
