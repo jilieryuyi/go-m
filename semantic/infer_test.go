@@ -74,3 +74,25 @@ func TestInferTypesPositionalArgumentSkipsNamedParameter(t *testing.T) {
 		t.Fatalf("positional argument was not assigned to the next unbound parameter: %#v", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesRequiredParameterCannotBeSatisfiedByOptionalNamedArgument(t *testing.T) {
+	program, inferred := inferSource(t, `((required as number, optional maybe as text) => required)(maybe = "text")`)
+	if inferred.Types[program.Expression].Kind != TypeUnknown {
+		// The function's declared body type is unknown in this case; do not use
+		// the result type as a proxy for successful argument validation.
+	}
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Message != "required parameter required was not supplied" {
+		t.Fatalf("diagnostics = %#v, want missing required parameter", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesOptionalParameterMayBeOmitted(t *testing.T) {
+	program, inferred := inferSource(t, `((required as number, optional maybe as text) as number => required)(1)`)
+	if got := inferred.Types[program.Expression]; got.String() != "number" {
+		t.Fatalf("invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("optional parameter omission should be valid: %#v", inferred.Diagnostics)
+	}
+}
