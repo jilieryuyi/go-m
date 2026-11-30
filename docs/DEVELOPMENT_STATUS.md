@@ -128,3 +128,25 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Function signatures and optional field selectors: `4786aa9`.
 - Parser test expansion: `7da40ad`.
 - Unary/metadata precedence correction: `1705cfb`.
+
+
+## P2-03 — Composite type expressions (2026-11-30)
+
+- Status: Initial type-expression grammar committed; grammar completeness and generalized identifiers remain open.
+- AST additions: TypeValueExpr, TypeFromExpression, record-type openness, function-type parameter declarations and typed table rows.
+- Parser additions: type-prefixed primitive/custom types, nullable types, list types, record types, function types, table types, parenthesized expression-backed types, and use of primitive/nullable types in as/is annotations.
+- Record type fields support optional declarations, omitted field type specifications and open-record marker. Table row types are constrained to closed record types.
+- Added fixtures for primitive/nullable/list/record/function/table type values, custom as annotations, nullable function return annotations, optional record fields and parenthesized type expressions.
+- Added docs/PARSER_CONFORMANCE.md as the parser syntax coverage ledger.
+- Official grammar reference used for this slice: Microsoft Learn, M language types: https://learn.microsoft.com/powerquery-m/m-spec-types .
+- No claim is made that the full expression/type grammar is complete. Generalized identifiers, section documents and robust error recovery remain outstanding.
+
+## Latest continuation commits
+
+- Composite type AST: 0d1ac9b.
+- Type parser: f6b0379.
+- Expression-backed type AST: b80a059.
+- Type parser tests: 89d789a.
+- AST interface tests: cc8f083.
+- Nested return-type and field-type corrections: 44dfe6f.
+- Additional contextual type fixtures: 8383f0f.
