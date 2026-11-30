@@ -134,6 +134,12 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Ta
 	return NewTable(t.Columns(), rows)
 }
 
+// Buffer eagerly materializes a table into an independent snapshot.
+// The returned table no longer depends on the source iterator or its producer.
+func (t *Table) Buffer(context *EvaluationContext) (*Table, error) {
+	return t.Materialize(context, 0)
+}
+
 // CountRows counts a finite table by consuming its iterator.
 func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr error) {
 	if t == nil { return 0, fmt.Errorf("nil table") }
