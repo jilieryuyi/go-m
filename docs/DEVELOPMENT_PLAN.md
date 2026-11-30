@@ -66,6 +66,6 @@ Complete and validate the M lexical grammar before starting parser implementatio
 ## Next tasks
 
 1. **Completed — P1-02A Unicode table reproducibility:** CI regenerates lexer/unicode_3_0.go from the pinned Unicode 3.0.0 input and verifies byte-for-byte equality. Run #153 passed after the generator was corrected to accept UnicodeData surrogate records while excluding category Cs from M lexical sets.
-2. **Active — P1-02B Lexical production audit:** finish mapping every production in the official lexical-structure specification to positive and negative fixtures, with special attention to generalized identifiers, escape lists, reserved-word boundaries and document normalization. Comment termination across all specified newline classes and malformed escape forms now have explicit fixtures.
+2. **Active — P1-02B Lexical production audit:** complete the review of [LEXER_CONFORMANCE.md](LEXER_CONFORMANCE.md), which maps specification areas to implementation and regression fixtures. Finish verifying every production and alternative, then add missing positive/negative fixtures, especially around generalized identifiers and reserved-word boundaries.
 3. **P1-02C — Fuzz and acceptance:** expand the seed corpus, run a longer fuzz campaign, and obtain passing validation for the exact acceptance commit.
 4. Accept P1 only when all criteria above are met; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
