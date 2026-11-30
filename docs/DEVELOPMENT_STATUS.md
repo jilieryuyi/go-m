@@ -947,3 +947,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ### P5-28 follow-up — estimator/runtime accounting reconciliation (2026-12-01)
 - Added an exact test comparing the estimator's budget-accounted components against the streaming iterator's actual `EvaluationContext.BytesConsumed` after build initialization. The test explicitly excludes the row-reference estimate because the current runtime does not charge those references to the shared byte budget.
 - Expanded join benchmarks with low-selectivity scalar and composite-fallback cases, including a 1,024-row scalar workload. These are measurement workloads, not timing assertions.
+
+
+## P5-29 — Core List standard-library expansion (2026-12-01)
+
+### Implemented
+- Added `List.Contains` and `List.PositionOf` using the runtime's recursive structural equality, including nested list/record values. PositionOf returns the first zero-based match or -1.
+- Added order-preserving `List.Distinct` with structural equality fallback and `List.RemoveNulls`.
+- Added `List.Sum` and `List.Average` using exact `big.Rat` arithmetic. Both ignore nulls; Sum returns zero for empty/all-null input and Average returns null.
+- Added parser-to-runtime integration tests for nested structural values, duplicate preservation, null handling, exact fractions, empty inputs and type errors.
+
+### Boundaries
+- These list functions currently materialize finite lists. `List.Distinct` uses a straightforward equality scan (worst-case O(n²)); a hash path can be introduced only for values with a proven canonical representation.
+- Optional comparer/equation criteria and non-default occurrence modes are not implemented by this slice.
+- Exact-HEAD CI validation is required before this slice is marked validated.
