@@ -353,3 +353,11 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Define directional assignability, including nullable/null handling, structural record fields and function parameter/return variance.
 - Keep unknown types permissive at this foundation stage to avoid cascading diagnostics before inference is available.
 - Follow-up: validate exact M type compatibility rules against normative specification examples; add expression inference, typed symbol declarations, and source-ranged type diagnostics before claiming static type checking.
+
+
+### P3-12 — Expression type inference (initial)
+
+- Add a conservative expression inference pass over the normalized semantic type model.
+- Cover literals, list/record constructors, let references, if expressions, function signatures and calls, common operators, type assertions/tests, and selected record/list access forms.
+- Preserve unknown for unresolved identifiers, unsupported forms, cycles and incomplete builtin signatures; do not infer by executing expressions.
+- Emit source-spanned MSEM006 diagnostics for proven type mismatches. Expand conformance fixtures before treating any inference rule as normative.
