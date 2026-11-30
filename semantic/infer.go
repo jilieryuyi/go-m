@@ -133,8 +133,14 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 					in.addDiagnostic("required parameter "+parameter.Name+" was not supplied", n.GetSpan())
 				}
 			}
-			if len(n.Arguments) > len(fn.Parameters) {
-				in.addDiagnostic(fmt.Sprintf("function accepts at most %d arguments, got %d", len(fn.Parameters), len(n.Arguments)), n.GetSpan())
+			positionalCount := 0
+			for _, argument := range n.Arguments {
+				if argument != nil && argument.Name == nil {
+					positionalCount++
+				}
+			}
+			if positionalCount > len(fn.Parameters) {
+				in.addDiagnostic(fmt.Sprintf("function accepts at most %d positional arguments, got %d", len(fn.Parameters), positionalCount), n.GetSpan())
 			}
 			for _, binding := range bindings {
 				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) {
