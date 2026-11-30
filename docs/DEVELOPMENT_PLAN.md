@@ -344,3 +344,12 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Add `ResolveWithRegistry`; retain `Resolve(program, builtins...)` as a compatibility API.
 - Builtins do not mask names with any shared declaration, including ambiguous shared names. No built-in standard-library inventory is asserted by this package.
 - Follow-up: define a normative, versioned intrinsic inventory from authoritative M documentation; expand scope/type conformance and static type analysis.
+
+
+## P3-11 — Normalized type model and compatibility rules
+
+- Introduce a runtime-independent normalized semantic `Type` model for primitive, any, null, nullable, list, record, function and table types.
+- Convert represented AST type expressions into normalized types; expression-backed type expressions remain unknown until expression evaluation/type inference exists.
+- Define directional assignability, including nullable/null handling, structural record fields and function parameter/return variance.
+- Keep unknown types permissive at this foundation stage to avoid cascading diagnostics before inference is available.
+- Follow-up: validate exact M type compatibility rules against normative specification examples; add expression inference, typed symbol declarations, and source-ranged type diagnostics before claiming static type checking.
