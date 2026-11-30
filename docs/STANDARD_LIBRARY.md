@@ -95,3 +95,11 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `Record.ToTable(record)` returns a two-column table with `Name` and `Value`, preserving record field order.
 - `Record.FromTable(table)` requires `Name` and `Value` columns, requires text field names, preserves row order, and rejects duplicate field names.
 - The `MissingField` module exposes the M numeric constants `Error = 0`, `Ignore = 1`, and `UseNull = 2`.
+
+
+### Record field inspection and list conversion
+
+- `Record.FieldCount(record)` returns the number of declared fields without forcing lazy field values.
+- `Record.FieldValues(record)` and `Record.ToList(record)` return field values in declaration order.
+- `Record.FromList(list, fields)` constructs a record from a value list and either a list of unique text field names or a closed/open record type. The value and field counts must match.
+- Record-type field names are taken in type declaration order. Duplicate names are rejected by the shared record constructor.
