@@ -1,0 +1,79 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func TestTableNestedJoinKindsAndExpansion(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"left", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}, RecordField{Name:"left", Value:TextValue("b")}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}, RecordField{Name:"left", Value:TextValue("c")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(2)}, RecordField{Name:"label", Value:TextValue("two")}),
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(3)}, RecordField{Name:"label", Value:TextValue("three")}),
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(4)}, RecordField{Name:"label", Value:TextValue("four")}),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContext()
+
+	leftJoin, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
+	if err != nil { t.Fatal(err) }
+	if leftJoin.RowCount() != 3 { t.Fatalf("left join rows = %d", leftJoin.RowCount()) }
+	expanded, err := leftJoin.ExpandTableColumn(ctx, "matches", []string{"label"}, nil)
+	if err != nil { t.Fatal(err) }
+	if expanded.RowCount() != 3 { t.Fatalf("expanded left join rows = %d", expanded.RowCount()) }
+	firstLabel, _ := expanded.rows[0].Field("label")
+	if firstLabel.Kind() != KindNull { t.Fatalf("unmatched left label = %v", firstLabel) }
+	secondLabel, _ := expanded.rows[1].Field("label")
+	if secondLabel.String() != "two" { t.Fatalf("matched label = %s", secondLabel) }
+
+	inner, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err != nil || inner.RowCount() != 2 { t.Fatalf("inner join rows=%v err=%v", inner, err) }
+	full, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindFullOuter)
+	if err != nil || full.RowCount() != 4 { t.Fatalf("full join rows=%v err=%v", full, err) }
+	leftAnti, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftAnti)
+	if err != nil || leftAnti.RowCount() != 1 { t.Fatalf("left anti rows=%v err=%v", leftAnti, err) }
+	rightAnti, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindRightAnti)
+	if err != nil || rightAnti.RowCount() != 1 { t.Fatalf("right anti rows=%v err=%v", rightAnti, err) }
+	rightOnly, _ := rightAnti.rows[0].Field("matches")
+	rightNested, ok := rightOnly.Table()
+	if !ok || rightNested.RowCount() != 1 { t.Fatalf("right anti nested result = %v", rightOnly) }
+
+	duplicateRight, _ := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(2)}, RecordField{Name:"label", Value:TextValue("x")}),
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(2)}, RecordField{Name:"label", Value:TextValue("y")}),
+	})
+	many, err := left.NestedJoin(ctx, duplicateRight, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
+	if err != nil { t.Fatal(err) }
+	manyValue, _ := many.rows[1].Field("matches")
+	manyTable, _ := manyValue.Table()
+	if manyTable.RowCount() != 2 { t.Fatalf("duplicate key matches = %d", manyTable.RowCount()) }
+}
+
+func TestNestedJoinMStandardLibraryIntegration(t *testing.T) {
+	left, _ := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+	})
+	right, _ := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(2)}, RecordField{Name:"label", Value:TextValue("two")}),
+	})
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("leftTable", TableValue(left)); err != nil { t.Fatal(err) }
+	if err := env.Define("rightTable", TableValue(right)); err != nil { t.Fatal(err) }
+	source := "Table.ExpandTableColumn(Table.NestedJoin(leftTable, \"id\", rightTable, \"key\", \"matches\"), \"matches\", \"label\")"
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	table, ok := result.Table()
+	if !ok || table.RowCount() != 2 { t.Fatalf("expanded M result = %v", result) }
+	label, _ := table.rows[1].Field("label")
+	if label.String() != "two" { t.Fatalf("M expanded label = %s", label) }
+}
