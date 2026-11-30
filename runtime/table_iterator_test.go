@@ -25,7 +25,7 @@ func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	row, ok, err := first.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("first row: ok=%v err=%v", ok, err) }
-	id, _, _ := row.Field("id")
+	id, _ := row.Field("id")
 	if id.String() != "1" { t.Fatalf("first id = %s", id) }
 	if err := first.Close(); err != nil { t.Fatal(err) }
 
@@ -42,7 +42,7 @@ func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
 	sortedRows, err := sorted.ToRecordsWithContext(NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	sortedItems, _ := sortedRows.List()
-	sortedID, _, _ := sortedItems[0].Field("id")
+	sortedID, _ := sortedItems[0].Field("id")
 	if sortedID.String() != "3" { t.Fatalf("sort over lazy source first id = %s", sortedID) }
 	projected, err := table.SelectColumns([]string{"id"})
 	if err != nil || projected.RowCount() != 3 { t.Fatalf("projection over lazy source = %v, %v", projected, err) }
@@ -61,7 +61,7 @@ func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
 	calls := 0
 	predicate := FunctionValue(&NativeFunction{Name: "KeepSecond", Implementation: func(args []Value) (Value, error) {
 		calls++
-		id, _, _ := args[0].Field("id")
+		id, _ := args[0].Field("id")
 		return LogicalValue(id.String() == "2"), nil
 	}})
 	filtered, err := source.SelectRowsLazy(predicate)
@@ -70,7 +70,7 @@ func TestLazyTableSelectRowsShortCircuitsAndPropagatesErrors(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	row, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("filtered first row: ok=%v err=%v", ok, err) }
-	id, _, _ := row.Field("id")
+	id, _ := row.Field("id")
 	if id.String() != "2" { t.Fatalf("filtered id = %s", id) }
 	if calls != 2 { t.Fatalf("predicate calls = %d; expected short-circuit after matching row", calls) }
 	_ = iterator.Close()
@@ -98,7 +98,7 @@ func TestLazyTableAddAndTransformColumns(t *testing.T) {
 		return NumberValue(new(big.Rat).Mul(number, big.NewRat(2, 1))), nil
 	}})
 	added, err := source.AddColumnLazy("double", FunctionValue(&NativeFunction{Name: "RowValue", Implementation: func(args []Value) (Value, error) {
-		id, _, _ := args[0].Field("id")
+		id, _ := args[0].Field("id")
 		return id, nil
 	}}))
 	if err != nil { t.Fatal(err) }
@@ -108,7 +108,7 @@ func TestLazyTableAddAndTransformColumns(t *testing.T) {
 	records, err := transformed.ToRecordsWithContext(NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	items, _ := records.List()
-	value, _, _ := items[0].Field("double")
+	value, _ := items[0].Field("double")
 	if value.String() != "8" || calls != 1 { t.Fatalf("transformed value=%s calls=%d", value, calls) }
 	if transformed.Columns()[2].TypeName != "number" { t.Fatal("column type metadata was not retained") }
 }
