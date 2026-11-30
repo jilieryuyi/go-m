@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
 
 func TestStandardLibraryListSearchAndSetOperations(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -44,6 +48,45 @@ func TestStandardLibraryListNumericAggregatesRejectNonNumbers(t *testing.T) {
 		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s: expected type error", source)
+		}
+	}
+}
+
+
+func TestStandardLibraryListRangeOperations(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.FirstN({1, 2, 3, 4}, 2)`, "{1, 2}"},
+		{`List.FirstN({1, 2}, 8)`, "{1, 2}"},
+		{`List.LastN({1, 2, 3, 4}, 2)`, "{3, 4}"},
+		{`List.LastN({1, 2}, 0)`, "{}"},
+		{`List.InsertRange({1, 2, 4}, 2, {3, 3})`, "{1, 2, 3, 3, 4}"},
+		{`List.InsertRange({1, 2}, 2, {})`, "{1, 2}"},
+		{`List.RemoveRange({1, 2, 3, 4}, 1, 2)`, "{1, 4}"},
+		{`List.RemoveRange({1, 2}, 2, 0)`, "{1, 2}"},
+		{`List.ReplaceRange({1, 2, 3, 4}, 1, 2, {8, 9, 10})`, "{1, 8, 9, 10, 4}"},
+		{`List.ReplaceRange({1, 2}, 2, 0, {3})`, "{1, 2, 3}"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListRangeOperationsRejectInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`List.FirstN({1}, -1)`,
+		`List.LastN({1}, 1/2)`,
+		`List.InsertRange({1}, 2, {3})`,
+		`List.RemoveRange({1, 2}, 1, 2)`,
+		`List.ReplaceRange({1, 2}, 0, 3, {})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected range/argument error", source)
 		}
 	}
 }
