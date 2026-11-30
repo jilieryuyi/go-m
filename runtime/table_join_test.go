@@ -36,6 +36,13 @@ func TestTableNestedJoinKindsAndExpansion(t *testing.T) {
 	if err != nil || inner.RowCount() != 2 { t.Fatalf("inner join rows=%v err=%v", inner, err) }
 	full, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindFullOuter)
 	if err != nil || full.RowCount() != 4 { t.Fatalf("full join rows=%v err=%v", full, err) }
+	fullExpanded, err := full.ExpandTableColumn(ctx, "matches", []string{"label"}, nil)
+	if err != nil { t.Fatal(err) }
+	rightOnlyID, _ := fullExpanded.rows[3].Field("id")
+	rightOnlyLabel, _ := fullExpanded.rows[3].Field("label")
+	if rightOnlyID.Kind() != KindNull || rightOnlyLabel.String() != "four" {
+		t.Fatalf("full outer unmatched right row id=%v label=%v", rightOnlyID, rightOnlyLabel)
+	}
 	leftAnti, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftAnti)
 	if err != nil || leftAnti.RowCount() != 1 { t.Fatalf("left anti rows=%v err=%v", leftAnti, err) }
 	rightAnti, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindRightAnti)
