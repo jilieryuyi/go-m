@@ -88,10 +88,10 @@ func TestStandardLibraryExactIntegerNumberFunctions(t *testing.T) {
 		{`Number.Factorial(0)`, `1`},
 		{`Number.Factorial(10)`, `3628800`},
 		{`Number.Combinations(5, 3)`, `10`},
-		{`Number.Combinations(5)`, `1`},
-		{`Number.Permutations(5, 3)`, `60`},
-		{`Number.Permutations(5)`, `120`},
-		{`Number.Permutations(5, 0)`, `1`},
+				{`Number.Permutations(5, 3)`, `60`},
+				{`Number.Permutations(5, 0)`, `1`},
+		{`Number.Combinations(5, null)`, `null`},
+		{`Number.Permutations(5, null)`, `null`},
 		{`Number.Factorial(null)`, `null`},
 	}
 	for _, test := range tests {
@@ -104,6 +104,8 @@ func TestStandardLibraryExactIntegerNumberFunctions(t *testing.T) {
 func TestStandardLibraryIntegerNumberFunctionsRejectInvalidArguments(t *testing.T) {
 	for _, source := range []string{
 		`Number.IntegerDivide(1, 0)`,
+		`Number.Combinations(5)`,
+		`Number.Permutations(5)`,
 		`Number.Factorial(-1)`,
 		`Number.Factorial(1.5)`,
 		`Number.Combinations(4, 5)`,
