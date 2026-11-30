@@ -286,3 +286,13 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - The graph is descriptive: cycles are not automatically semantic errors because M member evaluation is lazy and a dependency edge means “may require”, not “always evaluates”.
 - Added tests for direct/transitive shape, mutual cycles, self-cycles, explicit cross-section access, let initializer references and nil input.
 - Validation: pending GitHub Actions for the latest main commit. No local Go test result is claimed.
+
+
+## P3-06 — Semantic diagnostics and dependency provenance (2026-11-30)
+
+- Added diagnostic codes MSEM001–MSEM005 for duplicate section, duplicate member, unknown section, unknown member and ambiguous shared-member reference.
+- Added SeverityError / SeverityWarning / SeverityInfo. Current implemented semantic findings are classified as errors.
+- Preserved existing diagnostic messages and spans for compatibility.
+- Added occurrence-level DependencyEdge records containing source AST node, target SectionMember and explicit-access marker. Repeated references remain distinct in Edges while Dependencies stays deduplicated.
+- Added tests for stable diagnostic metadata, repeated reference provenance and explicit Section!Member edge provenance.
+- Validation: GitHub Actions for current HEAD is pending; no local Go test result is claimed.
