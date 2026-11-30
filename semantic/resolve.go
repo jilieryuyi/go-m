@@ -156,6 +156,7 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 	if program.Expression != nil {
 		resolveExpr(program.Expression, result.Global, result, shared, sectionSymbols)
 	}
+	result.Diagnostics = classifyDiagnostics(result.Diagnostics)
 	return result
 }
 
