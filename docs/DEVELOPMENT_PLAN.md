@@ -262,3 +262,13 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Resolve explicit `Section!Member` expressions and diagnose unknown section names or missing members.
 - Traverse nested expression forms, including let/if, functions, invocation arguments, records, lists, item access, metadata, error and try/catch expressions.
 - Keep ordinary identifier binding separate: local names, parameters, let bindings, intrinsic names and environment-provided names require lexical-scope analysis and are not reported as unresolved by this pass.
+
+
+### P3-03 — Shared-member ambiguity analysis
+
+- Index shared section members across the complete section document.
+- Diagnose an ambiguous unqualified reference only when the name has multiple shared definitions and the containing section does not define a local member with that name.
+- Preserve M shadowing behavior for local section members, let bindings and function parameters.
+- Do not reject duplicate shared definitions at declaration time: the M specification permits them and raises an error when an ambiguous shared name is accessed.
+- Keep explicit Section!Member resolution independent; explicit section access may address non-shared members.
+- Remaining: resolve unique shared references and ordinary section-local identifiers into binding records; add intrinsic/predefined identifier classification and full lexical-scope diagnostics.
