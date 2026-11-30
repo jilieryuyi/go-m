@@ -6,7 +6,7 @@ A pure-Go implementation of the Power Query M language.
 
 ## Status
 
-The repository is in active frontend development. A source-position-aware lexer, initial AST model, and initial recursive-descent/Pratt parser are implemented. The parser currently covers core expressions, generalized identifiers in field contexts, and initial composite type expressions. Section-document parsing, full grammar conformance, semantic analysis, evaluation, lazy values, standard library, and data connectors remain planned or in progress; no runtime-completeness claim is made.
+The repository is in active frontend development. A source-position-aware lexer, initial AST model, and initial recursive-descent/Pratt parser are implemented. The parser currently covers core expressions, generalized identifiers in field contexts, and initial composite type expressions. Section-document parsing and initial operator-precedence alignment are now implemented. Full grammar conformance, semantic analysis, evaluation, lazy values, standard library, and data connectors remain planned or in progress; no runtime-completeness claim is made.
 
 See:
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
