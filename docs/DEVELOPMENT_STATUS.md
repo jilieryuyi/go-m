@@ -474,3 +474,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added regression cases for operator precedence, exact division, unary operators, comparisons, concatenation, structural equality, conditional branch laziness, logical/coalesce short-circuiting, runtime type errors, division by zero, and recursive thunk dependencies through function calls.
 - Scope boundary: list/record construction and access, each, type operations, metadata, error/try semantics, native standard-library calls, section-member execution, and complete M comparison/equality rules remain unimplemented.
 - Validation: GitHub Actions must pass on the final commit before this task is marked validated. No local Go test result is claimed because edits were applied through the GitHub API.
+
+
+## P4-08 — Lazy list values and item access (2026-11-30)
+
+- Added a list representation that preserves deferred element computations alongside the existing eager ListValue constructor. Evaluating a list literal creates element thunks without evaluating their expressions.
+- Added context-aware list materialization, length inspection and zero-based item retrieval. Selecting one element does not force its siblings; materialization forces elements in order and propagates the first evaluation error.
+- Implemented numeric list ranges as compact range descriptors rather than allocating one thunk per element. Range bounds must currently be integral, representable signed 64-bit values, and non-descending; the range is inclusive.
+- Implemented list item selection and the optional out-of-range form. Index expressions must be integral signed 64-bit numbers; negative and out-of-range indexes return a dedicated sentinel unless the selector is optional.
+- Updated structural list equality to force values through the active evaluation context rather than accidentally treating two lazy lists as empty eager lists.
+- Added tests for list literals, laziness of unselected elements, indexing, optional indexing, ranges, materialization, length, and invalid bounds/indexes.
+- Current limits: no list concatenation, slicing, list standard-library functions, implicit each transformations, or specification-complete numeric representation/large range indexing. The list API exposes eager List() only for eager values; use ListWithContext for lazy values.
+- Validation: the latest main-branch CI run must complete on the final commit. The preceding scalar-runtime run had formatting, unit tests and Unicode table verification successful; the 60-second lexer fuzz campaign was still running, and static analysis had not started at the last observation.
