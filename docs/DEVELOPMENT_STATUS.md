@@ -451,3 +451,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added tests for first-read evaluation, memoization, lazy initialization, parent shadowing, mutually recursive lazy bindings, and memoized failures.
 - Remaining limitation: the expression evaluator/let evaluator is not yet wired to pass evaluation contexts automatically. This API is now available for that integration.
 - Validation: latest main-branch GitHub Actions run is pending; previous run failed at `gofmt` due to the corrected test literal. Unit tests were skipped in that failed run.
+
+
+## P4-06 — Initial AST expression evaluator (2026-11-30)
+
+- Added `runtime.Evaluator` with the existing `ExpressionEvaluator` contract used by closures, plus `EvaluateWithContext` for callers that must preserve a lazy dependency chain.
+- Implemented null, logical, numeric and text/verbatim literal values, lexical identifier lookup, parenthesized expressions, function-expression closure creation, and function invocation.
+- Implemented lazy `let` evaluation: all names are declared before any initializer thunk is installed, so forward references and mutually recursive bindings use one lexical scope. Initializers are evaluated only on demand.
+- Invocation supports positional arguments and maps named arguments to closure formal parameters, rejecting unknown names, duplicate supply and missing required parameters. Native callables currently retain the positional-only contract.
+- Added regression tests for literal values, unused lazy bindings, forward references, recursive-cycle detection, closure invocation, named-argument mapping and explicit unsupported-expression errors.
+- Deliberate scope boundary: arithmetic/logical operators, conditionals, lists, records, field/item access, section members, type operations, error/try semantics and standard-library functions are not implemented by this initial evaluator. Unsupported AST nodes return `ErrUnsupportedExpression`; no placeholder result is fabricated.
+- Validation: GitHub Actions for the latest main commit must complete before this milestone is marked validated. The preceding P4-05 run had completed formatting, unit tests and Unicode table verification successfully; its lexer fuzz campaign was still running at the last check.
