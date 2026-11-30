@@ -10,7 +10,7 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 |---|---|---|
 | Project/module baseline | Complete | `go.mod`, README and design documents |
 | Token model | Initial implementation | `token/token.go` |
-| Lexer | Advanced initial implementation; conformance incomplete | `lexer/` tests; CI fixes in progress |
+| Lexer | Advanced initial implementation; conformance incomplete | `lexer/` tests; latest CI run #76 |
 | Parser / AST | Not started | — |
 | Semantic analysis | Not started | — |
 | M value/type system | Not started | — |
@@ -52,19 +52,19 @@ The project baseline and an initial M lexer are in place. The scanner covers mos
 - Status: In progress.
 - Remaining work: grammar-derived exhaustive fixtures, broader lexical edge-case review (including Unicode-version boundaries), and a final review of every lexical production against the specification. A bounded 10-second fuzz campaign now runs in CI; longer campaigns remain part of release validation.
 - Generalized identifiers are a parser-context feature and will be handled with the parser rather than folded into ordinary identifier tokenization.
-- Added `lexer/identifier_conformance_test.go` to make dotted-identifier segmentation, reserved-word segment boundaries, and the accepted/excluded Unicode identifier category families explicit regression fixtures (commit `e3b2e475`). The fixtures are committed; CI validation is pending. These tests do not close the Unicode 3.0 version-pinning gap.
+- Added `lexer/identifier_conformance_test.go` to make dotted-identifier segmentation, reserved-word segment boundaries, and the accepted/excluded Unicode identifier category families explicit regression fixtures (commit `e3b2e475`). The fixtures are committed and validated by CI run #75. The follow-up documentation commit is validated by run #76. These tests do not close the Unicode 3.0 version-pinning gap.
 
 ## Validation
 
 - CI workflow: `.github/workflows/go.yml`.
-- Latest confirmed full validation: [Go workflow run #70](https://github.com/jilieryuyi/go-m/actions/runs/46324973352) — success for formatting, unit tests, bounded 10-second lexer fuzzing, and static analysis on commit `6ebc20108f8284550d747189072438b88a9f88b7`. The Unicode-category boundary fixtures were added in run #64. That run exposed an incorrect test assumption: the lexer correctly returns the valid identifier prefix and then an `ILLEGAL` token for a disallowed continuation, rather than marking the entire prefix illegal. The assertions were corrected in commits `d7c7865` and `6347b24`; runs #68–#69 validate the corrected test.
+- Latest confirmed full validation: [Go workflow run #76](https://github.com/jilieryuyi/go-m/actions/runs/46326946804) — success on commit `871c92430c73150b1909df4b5b71befd3778030d`, including formatting, unit tests, the bounded 10-second lexer fuzz campaign, and static analysis. The identifier grammar boundary fixtures were introduced in run #75 and validated by run #76. Earlier category-boundary work exposed an incorrect test assumption: the lexer correctly returns a valid identifier prefix followed by an `ILLEGAL` token for a disallowed continuation, rather than marking the entire prefix illegal; the assertions were corrected in commits `d7c7865` and `6347b24`.
 - Runs #21 and #22 passed the invalid-UTF-8 fix and regression tests; run #23 passed with the bounded fuzz job enabled; run #31 passed the dotted-identifier implementation and fixtures; runs #36 and #37 passed malformed-literal recovery. Run #38 failed because its tests still expected standalone dots to be illegal after the scanner was changed to retain dot separators; updated expectations passed in run #39. Runs #40–#45 passed the documentation and generalized-identifier updates. Run #46 passed formatting, unit tests, the bounded 10-second fuzz campaign, and static analysis, including the complete newline-sequence fixtures. Run #47 passed the token-kind cleanup. Run #48 passed the updated status documentation. Run #49 exposed an incorrect test expectation for escaped NUL/ESC characters (the implementation correctly returned the decoded control characters); the assertion was corrected, and run #50 passed formatting, unit tests, the bounded fuzz campaign, and static analysis. Run #51 passed malformed-literal recovery tests. Run #52 passed formatting, unit tests, the bounded 10-second fuzz campaign, and static analysis. Follow-up runs #53–#59 exposed test-authoring issues, not scanner regressions: #53 stopped at formatting; #56–#59 reached unit tests and identified two invalid fixtures. The `#(` escape test initially omitted the literal `(` (the valid spelling is `#(#)(`), and the eight-digit Unicode escape initially supplied only six digits (corrected to `#(0010FFFF)`). Run #60 passed formatting, all unit tests, the bounded 10-second lexer fuzz campaign, and static analysis on commit `1adaa441`.
 - Workflow commands: `gofmt -w .`, `go test ./...`, `go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s`, and `go vet ./...`.
 - CI results validate only the exact commit checked out by the run.
 
 ## Next
 
-1. Confirm CI for commit `e3b2e475` and the identifier conformance fixtures.
-2. Pin or otherwise make explicit the Unicode 3.0 category data so lexer behavior does not vary with the Go toolchain; verify representative assigned and unassigned code points.
-3. Expand fuzz seeds around escape sequences, comment delimiters, Unicode and malformed UTF-8; run a longer campaign before P1 acceptance.
+1. Vendor a provenance-documented Unicode 3.0 category table and replace host-version-dependent identifier classification.
+2. Add assigned/unassigned boundary fixtures and cross-toolchain reproducibility checks.
+3. Complete the production-to-fixture lexical audit; expand fuzz seeds and run a longer campaign before P1 acceptance.
 4. Accept P1 only after the documented criteria are met; then begin P2 AST and parser design.
