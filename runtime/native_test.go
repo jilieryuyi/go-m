@@ -175,3 +175,30 @@ func TestNativeFunctionGoErrorIsCatchableByTry(t *testing.T) {
 		t.Fatalf("native failure Message = %v, %v, %v", message, ok, fieldErr)
 	}
 }
+
+func TestNativeRegistryLookupReturnsIsolatedDescriptor(t *testing.T) {
+	registry := NewNativeRegistry()
+	original := &NativeFunction{
+		Name: "stable",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Implementation: func(arguments []Value) (Value, error) {
+			return arguments[0], nil
+		},
+	}
+	if err := registry.Register(original); err != nil {
+		t.Fatal(err)
+	}
+	lookedUp, err := registry.Get("stable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookedUp.Name = "mutated"
+	lookedUp.Parameters[0].Name = "changed"
+	again, err := registry.Get("stable")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.Name != "stable" || again.Parameters[0].Name != "value" {
+		t.Fatalf("registry descriptor mutated through lookup: %#v", again)
+	}
+}
