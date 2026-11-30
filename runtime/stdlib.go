@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -229,10 +229,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return ListValue(values...), nil
 			}),
 			stdlibFunctionWithOptional("Text.BeforeDelimiter", []string{"text", "delimiter", "index"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				return textDelimiterPart(a, ctx, false, false)
+				return textDelimiterPart(a, ctx, false)
 			}),
 			stdlibFunctionWithOptional("Text.AfterDelimiter", []string{"text", "delimiter", "index"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				return textDelimiterPart(a, ctx, true, false)
+				return textDelimiterPart(a, ctx, true)
 			}),
 			stdlibFunctionWithOptional("Text.BetweenDelimiters", []string{"text", "startDelimiter", "endDelimiter", "startIndex", "endIndex"}, []int{3, 4}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				return textBetweenDelimiters(a, ctx)
@@ -801,7 +801,7 @@ func locateTextDelimiter(text, delimiter string, occurrence int, fromEnd bool) (
 	return position, position + len(delimiter), nil
 }
 
-func textDelimiterPart(args []Value, context *EvaluationContext, after, _ bool) (Value, error) {
+func textDelimiterPart(args []Value, context *EvaluationContext, after bool) (Value, error) {
 	text, ok := args[0].Text()
 	if !ok { return Value{}, ErrTypeMismatch }
 	delimiter, ok := args[1].Text()
@@ -837,10 +837,9 @@ func textBetweenDelimiters(args []Value, context *EvaluationContext) (Value, err
 		endOccurrence, endFromEnd, err = textDelimiterOccurrence(args[4], context)
 		if err != nil { return Value{}, err }
 	}
-	_, start, err := locateTextDelimiter(text, startDelimiter, startOccurrence, startFromEnd)
+	_, contentStart, err := locateTextDelimiter(text, startDelimiter, startOccurrence, startFromEnd)
 	if err != nil { return Value{}, err }
-	relativeEnd, end, err := locateTextDelimiter(text[start:], endDelimiter, endOccurrence, endFromEnd)
+	endStart, _, err := locateTextDelimiter(text[contentStart:], endDelimiter, endOccurrence, endFromEnd)
 	if err != nil { return Value{}, err }
-	if end < relativeEnd { return Value{}, fmt.Errorf("invalid end delimiter position") }
-	return TextValue(text[start+relativeEnd:start+relativeEnd]), nil
+	return TextValue(text[contentStart:contentStart+endStart]), nil
 }
