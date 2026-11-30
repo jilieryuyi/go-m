@@ -126,10 +126,22 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		fn := in.infer(n.Function)
 		for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
 		if fn.Kind == TypeFunction {
-			if len(n.Arguments) < requiredParameters(fn.Parameters) || len(n.Arguments) > len(fn.Parameters) {
-				in.addDiagnostic(fmt.Sprintf("function expects %d..%d arguments, got %d", requiredParameters(fn.Parameters), len(fn.Parameters), len(n.Arguments)), n.GetSpan())
+			bindings, supplied := bindInvocationArguments(n.Arguments, fn.Parameters)
+			for index, parameter := range fn.Parameters {
+				if !parameter.Optional && !supplied[index] {
+					in.addDiagnostic("required parameter "+parameter.Name+" was not supplied", n.GetSpan())
+				}
 			}
-			for _, binding := range bindInvocationArguments(n.Arguments, fn.Parameters) {
+			positionalCount := 0
+			for _, argument := range n.Arguments {
+				if argument != nil && argument.Name == nil {
+					positionalCount++
+				}
+			}
+			if positionalCount > len(fn.Parameters) {
+				in.addDiagnostic(fmt.Sprintf("function accepts at most %d positional arguments, got %d", len(fn.Parameters), positionalCount), n.GetSpan())
+			}
+			for _, binding := range bindings {
 				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) {
 					continue
 				}
@@ -229,7 +241,7 @@ type invocationArgumentBinding struct {
 // bindInvocationArguments maps named arguments by parameter name and assigns
 // positional arguments to the next unbound parameter. The parser owns syntax
 // validation; this helper only establishes the parameter used for type checks.
-func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTypeParameter) []invocationArgumentBinding {
+func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTypeParameter) ([]invocationArgumentBinding, []bool) {
 	bindings := make([]invocationArgumentBinding, 0, len(arguments))
 	used := make([]bool, len(parameters))
 	nextPositional := 0
@@ -260,13 +272,7 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 		used[parameterIndex] = true
 		bindings = append(bindings, invocationArgumentBinding{argument: argument, parameter: parameterIndex})
 	}
-	return bindings
-}
-
-func requiredParameters(parameters []FunctionTypeParameter) int {
-	count := 0
-	for _, p := range parameters { if !p.Optional { count++ } }
-	return count
+	return bindings, used
 }
 
 func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
