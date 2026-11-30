@@ -41,6 +41,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added parser-to-runtime tests for supplementary-plane characters, multibyte text, padding, optional removal count, and invalid ranges.
 - Acceptance remains pending exact-HEAD CI and broader Power Query compatibility fixtures; these operations work on code points, not grapheme clusters.
 
+## P5-34 — Exact Number rounding and modulo
+
+- Added Number.Round with optional digits and roundingMode, default ToEven, and the five RoundingMode constants.
+- Added Number.RoundDown, Number.RoundUp, Number.Floor and Number.Ceiling.
+- Added Number.Mod using exact rational arithmetic and truncation-toward-zero quotient semantics.
+- Added tests for positive/negative midpoint cases, negative decimal digits, null rounding, exact decimal remainders, invalid modes and division by zero.
+- Current compatibility boundary: Number.Mod precision selector and floating-point precision behavior remain unimplemented; rounding precision is bounded to +/-10,000 digits.
+
 ## P5-33 — Record transformations
 
 - Added Record.AddField, RemoveFields, SelectFields, RenameFields and Combine.
