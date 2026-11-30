@@ -28,6 +28,52 @@ func TestStandardLibraryNumberLogicalAndText(t *testing.T) {
 }
 
 
+
+func TestStandardLibraryExactNumberRoundingAndModulo(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Number.Round(2.5)`, `2`},
+		{`Number.Round(3.5)`, `4`},
+		{`Number.Round(-2.5)`, `-2`},
+		{`Number.Round(1.2345, 2)`, `617/500`},
+		{`Number.Round(1.235, 2, RoundingMode.AwayFromZero)`, `31/25`},
+		{`Number.Round(1.235, 2, RoundingMode.TowardZero)`, `123/100`},
+		{`Number.Round(-1.235, 2, RoundingMode.Up)`, `-123/100`},
+		{`Number.Round(-1.235, 2, RoundingMode.Down)`, `-31/25`},
+		{`Number.RoundDown(-1.21)`, `-2`},
+		{`Number.RoundUp(-1.21)`, `-1`},
+		{`Number.Floor(-1.21)`, `-2`},
+		{`Number.Ceiling(-1.21)`, `-1`},
+		{`Number.RoundDown(1234.5, -2)`, `12`},
+		{`Number.RoundUp(1234.5, -2)`, `13`},
+		{`Number.Mod(10.5, 0.2)`, `1/10`},
+		{`Number.Mod(-5, 3)`, `-2`},
+		{`Number.Mod(5, -3)`, `2`},
+		{`Number.Round(null)`, `null`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryNumberRoundingRejectsInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`Number.Round(1.2, 1.5)`,
+		`Number.Round(1.2, 0, 9)`,
+		`Number.Round(1.2, 10001)`,
+		`Number.Mod(1, 0)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
+
 func TestStandardLibraryTextEditingAndUnicodeFunctions(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`Text.Start("#(0061,00E9,0001F642,007A)", 2)`, `"aé"`},
