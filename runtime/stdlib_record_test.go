@@ -48,3 +48,39 @@ func TestStandardLibraryRecordFromTableRejectsDuplicateNames(t *testing.T) {
 	modules, err := NewStandardLibrary(); if err != nil { t.Fatal(err) }; record, _ := modules["Record"].Field("FromTable"); callable, ok := record.Function(); if !ok { t.Fatal("Record.FromTable function not found") }
 	if native, ok := callable.(*NativeFunction); ok { if _, err := native.Invoke([]Value{TableValue(table)}, NewEvaluationContext()); err == nil { t.Fatal("expected duplicate field error") } }
 }
+
+
+func TestStandardLibraryRecordFieldInspectionAndListConversion(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Record.FieldCount([a = 1, b = 2, c = 3])`, `3`},
+		{`Record.FieldCount([])`, `0`},
+		{`Record.FieldValues([A = 1, B = 2, C = 3])`, `{1, 2, 3}`},
+		{`Record.ToList([A = 1, B = 2, C = 3])`, `{1, 2, 3}`},
+		{`Record.FromList({1, "Bob", "123-4567"}, {"CustomerID", "Name", "Phone"})`, `[CustomerID = 1, Name = "Bob", Phone = "123-4567"]`},
+		{`Record.FromList({1, "Bob"}, type [CustomerID = number, Name = text])`, `[CustomerID = 1, Name = "Bob"]`},
+		{`Record.FromList({}, {})`, `[]`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryRecordFromListRejectsInvalidFields(t *testing.T) {
+	for _, source := range []string{
+		`Record.FromList({1}, {"a", "b"})`,
+		`Record.FromList({1, 2}, {"a"})`,
+		`Record.FromList({1, 2}, {"a", "a"})`,
+		`Record.FromList({1}, {1})`,
+		`Record.FromList({1}, type number)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
