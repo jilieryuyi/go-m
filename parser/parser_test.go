@@ -263,7 +263,7 @@ func TestListRangeExpression(t *testing.T) {
 }
 
 func TestTryOtherwiseExpression(t *testing.T) {
-	expr := parseOK(t, "try error "failure" otherwise 42")
+	expr := parseOK(t, `try error "failure" otherwise 42`)
 	try, ok := expr.(*ast.TryExpr)
 	if !ok || try.Otherwise == nil {
 		t.Fatalf("expression = %#v, want try/otherwise expression", expr)
