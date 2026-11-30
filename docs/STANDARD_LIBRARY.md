@@ -118,3 +118,12 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `List.Skip(list, count)` removes up to the first `count` elements; counts greater than the list length produce an empty list.
 - `List.Range(list, offset, optional count)` returns a zero-based slice beginning at `offset`. When count is omitted or null, the remainder of the list is returned. An offset beyond the list length is rejected.
 - This implementation batch covers the count-based overloads. Predicate-based overloads are not yet implemented and are not claimed as supported.
+
+
+### Bounded higher-order list and text operations
+
+- `List.TransformMany(list, collectionTransform, resultTransform)` applies a collection transform to each source item, requires each result to be a list, then invokes the result transform with the source item and each nested item. Results are flattened in encounter order.
+- `List.Generate(initial, condition, next, optional selector)` calls the initial function once, tests each state with condition, emits either the state or selector result, and advances with next. The first state failing condition is not emitted.
+- Both functions invoke M closures through the current evaluation context and annotate callback failures with the item position.
+- This implementation materializes finite output and caps List.Generate at 1,000,000 emitted items. The cap prevents accidental infinite generation; it is an implementation resource limit, not an M language limit.
+- `Text.Repeat(text, count)` repeats a text value a non-negative integer number of times. It applies a 1,000,000 repetition cap and checks result-size overflow before allocation.
