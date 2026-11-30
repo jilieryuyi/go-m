@@ -727,3 +727,17 @@ Expose a small but useful set of standard functions through qualified module rec
 - Add external source paging/back-pressure and resource lifecycle contracts.
 - Align optional arguments, missing-field behavior, comparer/null semantics and output type propagation with normative M semantics.
 - Make more operators streaming/lazy instead of materializing.
+
+
+## P5-07 — Relational Table joins
+
+### Implemented
+- Multi-key `Table.NestedJoin` with Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti modes.
+- `JoinKind` enumeration module and `Table.ExpandTableColumn` for flattening nested table results.
+- Tests for duplicate matches, unmatched outer rows, anti joins, and parser-to-runtime M invocation.
+
+### Remaining
+- Replace pairwise matching with a memory-budgeted hash join where key semantics permit.
+- Add `Table.Group`, aggregate operation descriptors and nested group tables.
+- Align comparer, null, missing-field, ordering and optional argument semantics with normative M behavior.
+- Add streaming join strategy and spill/budget policies for large inputs.
