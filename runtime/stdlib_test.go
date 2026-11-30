@@ -27,6 +27,45 @@ func TestStandardLibraryNumberLogicalAndText(t *testing.T) {
 	if got := evalWithStandardLibrary(t, "Text.Combine({\"a\", \"b\"}, \"-\")").String(); got != "\"a-b\"" { t.Fatalf("Text.Combine = %s", got) }
 }
 
+
+func TestStandardLibraryTextEditingAndUnicodeFunctions(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Text.Start("aé🙂z", 2)`, `"aé"`},
+		{`Text.End("aé🙂z", 2)`, `"🙂z"`},
+		{`Text.Insert("aéz", 2, "🙂")`, `"aé🙂z"`},
+		{`Text.Remove("aé🙂z", 1, 2)`, `"az"`},
+		{`Text.Remove("abcdef", 3)`, `"abc"`},
+		{`Text.Replace("aé🙂z", 1, 2, "XY")`, `"aXYz"`},
+		{`Text.PadStart("é", 4, "ab")`, `"abaé"`},
+		{`Text.PadEnd("é", 4, "🙂")`, `"é🙂🙂🙂"`},
+		{`Text.ToList("aé🙂")`, `{"a", "é", "🙂"}`},
+		{`Text.Reverse("aé🙂")`, `"🙂éa"`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTextEditingRejectsInvalidRanges(t *testing.T) {
+	for _, source := range []string{
+		`Text.Start("abc", -1)`,
+		`Text.End("abc", 1.5)`,
+		`Text.Insert("abc", 4, "x")`,
+		`Text.Remove("abc", 4)`,
+		`Text.PadStart("x", 3, "")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
+
 func TestStandardLibraryListHigherOrderFunctions(t *testing.T) {
 	if got := evalWithStandardLibrary(t, "List.Transform({1, 2, 3}, each _ * 10)").String(); got != "{10, 20, 30}" { t.Fatalf("List.Transform = %s", got) }
 	if got := evalWithStandardLibrary(t, "List.Select({1, 2, 3, 4}, each _ > 2)").String(); got != "{3, 4}" { t.Fatalf("List.Select = %s", got) }
