@@ -91,32 +91,11 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 		return result
 	}
 
-	shared := make(map[string][]*Symbol)
-	sectionSymbols := make(map[string]*Symbol)
-	for _, section := range program.Sections {
-		if section == nil || section.Name == nil {
-			continue
-		}
-		if _, exists := sectionSymbols[section.Name.Name]; !exists {
-			symbol := &Symbol{Name: section.Name.Name, Kind: SymbolSection, Declaration: section, Section: section}
-			sectionSymbols[symbol.Name] = symbol
-		}
-		seenMembers := make(map[string]struct{}, len(section.Members))
-		for _, member := range section.Members {
-			if member == nil || member.Name == nil {
-				continue
-			}
-			if _, duplicate := seenMembers[member.Name.Name]; duplicate {
-				continue
-			}
-			seenMembers[member.Name.Name] = struct{}{}
-			if member.Shared {
-				shared[member.Name.Name] = append(shared[member.Name.Name], &Symbol{
-					Name: member.Name.Name, Kind: SymbolSectionMember,
-					Declaration: member, Section: section, Shared: true,
-				})
-			}
-		}
+	model := BuildSemanticModel(program)
+	shared := model.Shared
+	sectionSymbols := make(map[string]*Symbol, len(model.Sections))
+	for name, section := range model.Sections {
+		sectionSymbols[name] = &Symbol{Name: name, Kind: SymbolSection, Declaration: section, Section: section}
 	}
 
 	// A name is entered into the global environment only when it has one
@@ -138,12 +117,9 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 		}
 		scope := &Scope{Parent: result.Global, Kind: ScopeSection, Symbols: make(map[string]*Symbol)}
 		result.Sections[section] = scope
-		for _, member := range section.Members {
-			if member == nil || member.Name == nil {
-				continue
-			}
+		for name, member := range model.Members[section] {
 			scope.Define(&Symbol{
-				Name: member.Name.Name, Kind: SymbolSectionMember,
+				Name: name, Kind: SymbolSectionMember,
 				Declaration: member, Section: section, Shared: member.Shared,
 			})
 		}
