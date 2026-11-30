@@ -635,3 +635,5 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `.github/workflows/ci.yml` to run tests on Go 1.22/1.23, `go vet`, and race tests on pushes and pull requests.
 - Updated README and development plan/status. This remains an initial standard-library slice; higher-order list operations currently materialize inputs and return eager lists, and the complete M library is not claimed.
 - Validation: workflow has been added, but its run result for the latest commit has not yet been confirmed. Do not treat the tests as passing until GitHub Actions reports success.
+
+- Host client follow-up: added a default 1,024 in-flight request cap to bound pending-call metadata; frame size is fixed at client construction.
