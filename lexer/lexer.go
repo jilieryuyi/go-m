@@ -423,9 +423,12 @@ func hexValue(b byte) byte {
 	if b >= 'a' && b <= 'f' { return b - 'a' + 10 }
 	return b - 'A' + 10
 }
+// Identifier categories are fixed to Unicode 3.0.0; do not replace these
+// lookups with unicode.Is* because Go's Unicode tables change between releases.
 func isIdentifierStart(r rune) bool {
-	return r == '_' || unicode.IsLetter(r) || unicode.In(r, unicode.Nl)
+	return r == '_' || inRuneRanges(r, unicode30IdentifierStart[:])
 }
+
 func isIdentifierContinue(r rune) bool {
-	return isIdentifierStart(r) || unicode.Is(unicode.Nd, r) || unicode.In(r, unicode.Pc, unicode.Mn, unicode.Mc, unicode.Cf)
+	return isIdentifierStart(r) || inRuneRanges(r, unicode30IdentifierContinue[:])
 }
