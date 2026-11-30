@@ -125,13 +125,13 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
 }
 
 func joinRecord(left,right Value)(Value,error) {
-	lf,err:=left.Fields();if err!=nil{return Value{},err}
-	rf,err:=right.Fields();if err!=nil{return Value{},err}
+	lf,ok:=left.Fields();if !ok{return Value{},ErrTypeMismatch}
+	rf,ok:=right.Fields();if !ok{return Value{},ErrTypeMismatch}
 	fields:=append(append(make([]RecordField,0,len(lf)+len(rf)),lf...),rf...)
 	return RecordValue(fields...)
 }
 func joinRecordWithNullRight(left Value,columns []TableColumn)(Value,error) {
-	fields,err:=left.Fields();if err!=nil{return Value{},err}
+	fields,ok:=left.Fields();if !ok{return Value{},ErrTypeMismatch}
 	fields=append([]RecordField(nil),fields...)
 	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
 	return RecordValue(fields...)
@@ -139,7 +139,7 @@ func joinRecordWithNullRight(left Value,columns []TableColumn)(Value,error) {
 func joinRecordWithNullLeft(columns []TableColumn,right Value)(Value,error) {
 	fields:=make([]RecordField,0,len(columns))
 	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
-	rf,err:=right.Fields();if err!=nil{return Value{},err}
+	rf,ok:=right.Fields();if !ok{return Value{},ErrTypeMismatch}
 	fields=append(fields,rf...)
 	return RecordValue(fields...)
 }
