@@ -332,3 +332,13 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - A registered builtin cannot hide a shared declaration or suppress an ambiguous-shared diagnostic. The project still does not claim a complete official M intrinsic inventory.
 - Added tests for deterministic traversal, defensive copies, first-declaration lookup, registry validation/copying, metadata binding, conflict behavior and legacy compatibility.
 - P3-09 CI run `46346110723` completed successfully. P3-10 current-HEAD CI validation is pending.
+
+
+## P3-11 — Normalized type model (initial)
+
+- Added `semantic.Type` and `TypeKind` for unknown, any, null, primitive, nullable, list, record, function and table categories.
+- Added `TypeFromAST` conversion for the currently represented AST type nodes. Expression-backed types deliberately normalize to unknown until expression type evaluation is implemented.
+- Added directional `IsAssignable` rules for primitive identity, any/unknown handling, nullability, list/table structure, record field presence/optionality/open records, and function parameter contravariance plus return covariance.
+- Added stable `Type.String()` formatting and tests for AST normalization, structural types, nullability, record compatibility and function variance.
+- This is a type representation and compatibility foundation, not yet expression type inference or a complete M static type checker. Normative compatibility details require further conformance review.
+- P3-10 full CI run `46348069320` passed on commit `d7f73e8bf277a9ec46886b52da0cd8f6bb6ef024`. P3-11 current-HEAD CI is pending.
