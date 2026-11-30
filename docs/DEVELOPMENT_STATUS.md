@@ -661,3 +661,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Eager sort, projection, rename, remove and distinct operations now materialize lazy inputs before operating, avoiding silent empty-result behavior.
 - Tests cover repeatable source factories, short-circuit predicate execution, transform laziness, cancellation, materialization bounds, codec round trips and composed M expression pipelines.
 - Validation remains pending on current main; no test or CI pass is claimed.
+
+
+## Lazy table execution (2026-11-30)
+
+- Added repeatable `TableIteratorFactory` and `TableRowIterator` contracts with schema validation at consumption boundaries.
+- Added cancellation-aware `CountRows`, explicit `Materialize`, bounded row materialization, and lazy `SelectRows`, `AddColumn`, and `TransformColumns` pipelines.
+- HostValue encoding materializes lazy tables under the codec node budget; row-count and ToRecords standard-library operations consume iterators.
+- Eager sort, projection, rename, remove and distinct operations materialize lazy inputs rather than silently dropping rows.
+- Tests cover repeatable traversal, predicate short-circuiting, transform laziness, cancellation, materialization limits, codec round trips and composed M expression pipelines.
+- Validation remains pending on current main; no test or CI pass is claimed.
