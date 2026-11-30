@@ -76,11 +76,10 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	return value, nil
 }
 
-func (f *NativeFunction) validateArguments(arguments []Value) error {
-	if f == nil {
+func (f *NativeFunction) validateSignature() error {
+	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil) {
 		return ErrInvalidNativeFunction
 	}
-	required := 0
 	seen := make(map[string]struct{}, len(f.Parameters))
 	for _, parameter := range f.Parameters {
 		if parameter.Name == "" {
@@ -90,10 +89,18 @@ func (f *NativeFunction) validateArguments(arguments []Value) error {
 			return fmt.Errorf("%w: duplicate parameter %q", ErrInvalidNativeFunction, parameter.Name)
 		}
 		seen[parameter.Name] = struct{}{}
-		if !parameter.Optional {
-			required++
-		}
 	}
+	return nil
+}
+
+func (f *NativeFunction) validateArguments(arguments []Value) error {
+	if f == nil {
+		return ErrInvalidNativeFunction
+	}
+	if err := f.validateSignature(); err != nil {
+		return err
+	}
+	required := requiredNativeArguments(f.Parameters)
 	if len(arguments) < required || len(arguments) > len(f.Parameters) {
 		return fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
 	}
@@ -125,10 +132,8 @@ func (r *NativeRegistry) Register(function *NativeFunction) error {
 		return ErrInvalidNativeFunction
 	}
 	// Validate signature metadata before publishing the function.
-	if err := function.validateArguments(make([]Value, requiredNativeArguments(function.Parameters))); err != nil {
-		if !errors.Is(err, ErrNativeArgumentType) {
-			return err
-		}
+	if err := function.validateSignature(); err != nil {
+		return err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
