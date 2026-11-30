@@ -961,3 +961,16 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - These list functions currently materialize finite lists. `List.Distinct` uses a straightforward equality scan (worst-case O(n²)); a hash path can be introduced only for values with a proven canonical representation.
 - Optional comparer/equation criteria and non-default occurrence modes are not implemented by this slice.
 - Exact-HEAD CI validation is required before this slice is marked validated.
+
+
+## P5-30 — List range and splice operations (2026-12-01)
+
+### Implemented
+- Added count-based `List.FirstN` and `List.LastN` with clamping when the requested count exceeds list length.
+- Added `List.InsertRange`, `List.RemoveRange` and `List.ReplaceRange` with zero-based offsets, non-negative integer validation and strict range bounds.
+- All operations preserve element order and produce new list values; the source list is not mutated.
+- Added parser-to-runtime tests for empty ranges, insertion at the end, replacement with a longer list, oversized take counts, fractional/negative counts and out-of-range spans.
+
+### Boundaries
+- FirstN/LastN predicate overloads and lazy-list preservation are not implemented in this slice; finite inputs are materialized through the existing list API.
+- Exact-HEAD CI validation is required.
