@@ -14,7 +14,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 | Parser / AST | Initial AST and expression parser implemented; grammar audit in progress | ast/, parser/ |
 | Semantic analysis | Initial model, scope resolution, binding provenance and dependency graph implemented; conformance in progress | semantic/; P3-01–P3-08 |
 | M value/type system | Initial runtime values and semantic types; conformance in progress | runtime/, semantic/ |
-| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, Error/Try, and typed native functions | runtime/ |
+| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, Error/Try, typed native functions, and host executor adapters | runtime/ |
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Not started | — |
 | Table execution | Not started | — |
@@ -539,3 +539,16 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Registry lookups return isolated descriptor copies so callers cannot mutate registered signatures through a retrieved pointer. Regression coverage verifies this behavior.
 - Validation state: P4-12 tests are committed, but the GitHub status/workflow APIs have not reported a CI run for the current HEAD. Do not treat the new API as CI-verified yet.
 - Remaining: define a richer declarative M type signature model, decide default-value semantics for optional parameters, add cancellation/deadline policy, and formalize the host adapter contract for Python/Node without coupling those runtimes into the M evaluator.
+
+
+### P4-13 — Runtime Host API (initial implementation)
+
+- Status: Initial host boundary implemented; production adapter and concurrency conformance remain in progress.
+- Added `EvaluationContext` host-context propagation through `NewEvaluationContextWithContext` and `HostContext`, retaining the existing lazy-thunk dependency tracking.
+- Added `HostCall` and `HostExecutor` contracts. Calls carry the function name, evaluated M arguments, granted capabilities, and the originating evaluation context.
+- Added `HostRegistry` to register named executors, enforce declared capabilities when creating NativeFunction adapters, and prevent new calls after shutdown.
+- Host execution receives the Go cancellation/deadline context. Already-cancelled calls are rejected before reaching the executor; executor errors preserve their cause, and executor panics are converted to errors at the adapter boundary.
+- Registry shutdown waits for active calls before closing executors implementing `io.Closer`. Repeated close is idempotent.
+- Added tests for adapter invocation, capability denial, cancellation, error identity, panic containment, and orderly/idempotent shutdown.
+- Python, Node.js, RPC, and process management are not implemented in the core package; they remain optional implementations of `HostExecutor`.
+- Validation state: no CI run has yet been reported for this commit series; local test execution has not been performed through the GitHub editing interface.
