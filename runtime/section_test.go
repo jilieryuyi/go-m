@@ -89,3 +89,18 @@ func TestSectionRuntimeMultipleSectionsAndDuplicateMembers(t *testing.T) {
 		t.Fatal("expected duplicate member error")
 	}
 }
+
+func TestSectionRuntimeCrossSectionAccess(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section First;
+		shared Answer = Second!Value + 2;
+		section Second;
+		shared Value = 40;
+	`)
+	if err != nil { t.Fatal(err) }
+	first, ok := value.Field("First")
+	if !ok { t.Fatal("missing First") }
+	got, found, err := first.FieldWithContext("Answer", NewEvaluationContext())
+	if err != nil || !found || got.String() != "42" {
+		t.Fatalf("cross-section member = %v, %v, %v", got, found, err)
+	}
+}
