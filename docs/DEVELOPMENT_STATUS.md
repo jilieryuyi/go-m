@@ -1078,3 +1078,18 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added runtime tests for primitive, nullable, list, record, and table type values, plus list slicing boundaries and invalid arguments.
 - Predicate-based Take/Skip/Range overloads remain explicitly out of scope for this batch.
 - CI for the preceding commit `1080124` failed in `TestStandardLibraryRecordFieldInspectionAndListConversion` because `TypeValueExpr` was not handled by the evaluator. The fix is committed in this batch; new CI result is pending.
+
+
+## P6-39 — Higher-order list generation and text repetition (2026-12-01)
+
+### Implemented
+- Added `List.TransformMany`: invokes collection and result closures, flattens nested finite lists in stable encounter order, and annotates callback failures with source/nested indices.
+- Added `List.Generate`: supports initial, condition, next, and optional selector functions, emitting the state sequence until condition becomes false.
+- Added a 1,000,000-item generation ceiling to prevent non-terminating conditions from exhausting memory.
+- Added `Text.Repeat` with non-negative integer validation, a repetition ceiling, and result-size overflow protection.
+- Added parser-to-runtime tests for ordinary generation, selector projection, immediate termination, flattening, empty nested collections, callback/type failures, and text repetition boundaries.
+
+### Compatibility boundaries
+- List.Generate and TransformMany currently materialize finite results; streaming/infinite list consumption is not implemented.
+- The generation/repetition ceilings are runtime resource policies, not M language limits.
+- Exact-HEAD CI validation is pending.
