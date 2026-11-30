@@ -409,3 +409,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - This is an eager binding store and recursive-declaration foundation, not lazy evaluation: thunk memoization, cycle detection during evaluation, and M let-expression execution remain future milestones.
 - Added tests for parent lookup, shadowing, case sensitivity, duplicate definitions, recursive declaration setup, uninitialized shadowing, deterministic inspection, and nil receivers.
 - Validation: GitHub Actions for this change is pending; no local Go test result is claimed.
+
+
+## P4-03 — Lexical closures (2026-11-30)
+
+- Added `runtime.Closure`, pairing an M function AST node with the lexical environment captured when the function value is created.
+- Function invocation creates a fresh child environment, binds positional arguments to declared parameters, and evaluates the body through the narrow `ExpressionEvaluator` interface.
+- Omitted optional parameters are bound to M null. Missing required arguments and excess arguments are rejected with a distinct arity error.
+- Duplicate parameter names and malformed function nodes are rejected when constructing a closure.
+- Captured environments are retained by reference, so closures observe later initialization of declared recursive binding slots.
+- Added `ExpressionEvaluatorFunc` for lightweight evaluator adapters and tests for lexical capture, parameter shadowing, optional parameters, arity, duplicate declarations, missing evaluator, and recursive-slot visibility.
+- Named argument association, parameter type checks, return type enforcement, and AST evaluation remain responsibilities of later invocation/evaluator milestones; `Callable.Call` currently exposes positional values only.
+- Validation: GitHub Actions for this change is pending; no local Go test result is claimed.
