@@ -1130,3 +1130,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Expand Number standard library with Number.IntegerDivide and exact integer combinatorics.
 3. Continue Text delimiter functions and Record transformation compatibility.
 4. Build a shared M conformance fixture format to test language and standard-library behavior against documented examples.
+
+
+## P5-35 — Exact integer and combinatoric Number operations
+
+### Implemented
+- `Number.IntegerDivide`, `Number.IsEven`, `Number.IsOdd`, `Number.Factorial`, `Number.Combinations`, and `Number.Permutations`.
+- Exact integer arithmetic through `math/big.Int`; no floating-point conversion.
+- Nullable argument behavior and range/error cases covered by parser/runtime tests.
+- Bounded factorial/combinatoric inputs at 10,000 to prevent unbounded resource use.
+
+### Next
+1. Implement the optional precision selector for IntegerDivide and Mod after introducing explicit Precision.Double / Precision.Decimal semantics.
+2. Add the remaining core Number operations (Power, Sqrt, Exp, Ln, Log, Log10) with a deliberate policy for irrational results and M's Double/Decimal behavior.
+3. Continue Text delimiter operations and Record transformations.
+4. Add a reusable conformance-fixture format with source, expected value/error, and compatibility notes.
