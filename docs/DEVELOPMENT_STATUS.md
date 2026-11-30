@@ -421,3 +421,21 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added `ExpressionEvaluatorFunc` for lightweight evaluator adapters and tests for lexical capture, parameter shadowing, optional parameters, arity, duplicate declarations, missing evaluator, and recursive-slot visibility.
 - Named argument association, parameter type checks, return type enforcement, and AST evaluation remain responsibilities of later invocation/evaluator milestones; `Callable.Call` currently exposes positional values only.
 - Validation: GitHub Actions for this change is pending; no local Go test result is claimed.
+
+
+## P4-03 validation correction (2026-11-30)
+
+- The first full CI run for the closure milestone exposed a compile error in the test: the test attempted to call `Call` on the `Value` wrapper returned by `FunctionValue`, although `Call` is implemented by `Closure`.
+- Corrected the assertion to invoke `closure.Call(nil)` directly. This was a test-call-site error; no runtime API change was required.
+- The corrected main-branch CI result is tracked separately and must pass before the closure milestone is considered validated.
+
+## P4-04 — Memoizing lazy thunks (2026-11-30)
+
+- Added `runtime.Thunk` as a delayed computation cell. Construction does not execute the evaluator; the first `Force` performs evaluation and subsequent forces reuse the cached result.
+- Both successful values and evaluation errors are memoized, ensuring a failing source expression is not repeatedly evaluated.
+- Concurrent callers synchronize on the thunk state and share one in-flight evaluation. The evaluator is invoked at most once.
+- Added `EvaluationContext` to track the active thunk chain. Nested evaluations must forward the same context; forcing a thunk already active in that chain returns `ErrCyclicThunk`. Independent callers use independent contexts and wait for the shared evaluation.
+- Evaluator panics are recovered and converted to cached errors so a panic cannot leave the thunk permanently in the evaluating state. A nil evaluator returns `ErrInvalidThunk`.
+- Added tests for lazy execution, value/error memoization, recursive cycle detection, concurrent single execution, panic recovery and nil evaluator handling.
+- This milestone provides the lazy cell primitive. Environment binding integration and full M let/member evaluation remain subsequent work; existing `Environment.Get` is still eager at this point.
+- Validation: GitHub Actions for the latest main commit must be checked; no local Go test result is claimed.
