@@ -27,7 +27,7 @@ func TestBuiltinRegistryCopiesAndLooksUpDescriptors(t *testing.T) {
 }
 
 func TestResolveWithBuiltinRegistryAttachesMetadata(t *testing.T) {
-	program := parseProgramForResolution(t, "section Main; Result = Host.Transform;")
+	program := parseProgramForResolution(t, "section Main; Result = HostTransform;")
 	registry, err := NewBuiltinRegistry("host-v2", []BuiltinDescriptor{{Name: "Host.Transform", Category: "transform"}})
 	if err != nil { t.Fatal(err) }
 	resolution := ResolveWithRegistry(program, registry)
