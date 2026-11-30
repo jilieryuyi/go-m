@@ -416,3 +416,21 @@ Implement record literals and field selection without eagerly evaluating unrelat
 
 ### Current status
 Initial implementation committed to main. Implicit each-based access, record update/merge operators, complete record equality semantics and normative conformance remain future work. Current-HEAD CI validation is pending.
+
+
+## P4-10 — Each closures and implicit selectors
+
+### Scope
+Implement M's each shorthand as a lexical function and resolve implicit field selectors and projections against its row parameter.
+
+### Acceptance criteria
+- Each expressions evaluate to callable one-argument closures using the implicit identifier _.
+- Explicit _ references resolve to the current row argument.
+- Implicit field selection supports required and optional forms.
+- Implicit record projection supports multiple requested fields and optional missing fields.
+- Nested each closures shadow the outer _ binding through lexical scope rather than global mutable evaluator state.
+- Lazy record fields remain lazy when selected through each.
+- Tests cover scalar row arguments, records, optional selectors, projection and nested each.
+
+### Current status
+Initial implementation committed to main. The each body is evaluated through the normal closure path; full specification conformance and list/table higher-order integration remain future work. Current-HEAD CI validation is pending.
