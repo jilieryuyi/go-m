@@ -11,7 +11,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 | Project/module baseline | Complete | go.mod, README and design documents |
 | Token model | Initial implementation | token/token.go |
 | Lexer | Advanced implementation; conformance in progress | lexer/; Unicode 3.0.0 tables and conformance fixtures |
-| Parser / AST | Not started | — |
+| Parser / AST | AST foundation implemented; grammar audit in progress; parser not started | ast/ |
 | Semantic analysis | Not started | — |
 | M value/type system | Not started | — |
 | Evaluator / Runtime | Not started | — |
@@ -93,3 +93,20 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added `docs/LEXER_FUZZING.md` with reproducible local commands, scanner invariants, corpus-retention guidance, and the distinction between bounded fuzzing and grammar conformance.
 - Extended the CI lexer fuzz campaign from 60 seconds to five minutes. This strengthened acceptance gate is pending on the documentation/CI commits; P1 remains in progress until that exact main-branch snapshot passes.
 - The lexical conformance matrix now records adjacent operator and dot longest-match fixtures. The remaining P1 work is a final production-by-production review, the five-minute fuzz run, and review of any newly discovered corpus cases.
+
+
+## P2-01 — AST foundation (2026-11-30)
+
+- Status: Initial implementation committed; AST grammar audit remains open.
+- Added `ast/ast.go` with common Node, Expr and TypeExpr interfaces and a shared source Span preserving token offsets and coordinates.
+- Added initial expression structures: identifier/literal, parenthesized, let, if, unary/binary, as/is, metadata, each, function, invocation, field/item access, list, record, error and try.
+- Added initial type structures: primitive, nullable, list, record, function and table types.
+- Added Program, Section and SectionMember declarations.
+- Added tests for interface conformance and source-span preservation.
+- This is an initial AST foundation only. No parser or evaluator is claimed complete. The consolidated grammar audit must identify missing productions and context-sensitive identifier forms before AST acceptance.
+
+## Latest continuation
+
+- AST foundation commit: `cf2b2bb`.
+- AST interface/source-span tests commit: `bb5201b`.
+- The five-minute Lexer Fuzz workflow from the previous continuation was still running when last checked; its outcome must be confirmed separately. Do not treat it as passed based on an in-progress run.
