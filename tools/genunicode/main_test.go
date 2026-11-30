@@ -1,0 +1,59 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func TestUnicodeCategorySets(t *testing.T) {
+	for _, category := range []string{"Lu", "Ll", "Lt", "Lm", "Lo", "Nl"} {
+		if !isStartCategory(category) {
+			t.Errorf("%s should be an identifier-start category", category)
+		}
+	}
+	for _, category := range []string{"Nd", "Pc", "Mn", "Mc", "Cf"} {
+		if !isContinueOnlyCategory(category) {
+			t.Errorf("%s should be an identifier-continuation category", category)
+		}
+	}
+	for _, category := range []string{"L", "M", "N", "P", "S"} {
+		if !isGraphicCategory(category + "u") {
+			t.Errorf("%su should be Graphic", category)
+		}
+	}
+	if !isGraphicCategory("Zs") || isGraphicCategory("Cf") || isGraphicCategory("Cc") {
+		t.Fatal("Graphic category membership is incorrect")
+	}
+}
+
+func TestMergeCombinesAdjacentAndOverlappingRanges(t *testing.T) {
+	got := merge([]interval{{lo: 8, hi: 10}, {lo: 1, hi: 3}, {lo: 3, hi: 5}, {lo: 6, hi: 7}, {lo: 12, hi: 12}})
+	want := []interval{{lo: 1, hi: 10}, {lo: 12, hi: 12}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("merge() = %#v, want %#v", got, want)
+	}
+}
+
+func TestReadUnicodeDataExpandsFirstLastRange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+	data := "0041;LATIN CAPITAL LETTER A;Lu;0;L;;;;;N;;;;0061;\n" +
+		"3400;<CJK Ideograph Extension A, First>;Lo;0;L;;;;;N;;;;;\n" +
+		"3402;<CJK Ideograph Extension A, Last>;Lo;0;L;;;;;N;;;;;\n" +
+		"2000;EN QUAD;Zs;0;WS;;;;;N;;;;;\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	tables, err := readUnicodeData(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(tables.start, []interval{{lo: 0x41, hi: 0x41}, {lo: 0x3400, hi: 0x3402}}) {
+		t.Fatalf("start ranges = %#v", tables.start)
+	}
+	if !reflect.DeepEqual(tables.spaceSep, []interval{{lo: 0x2000, hi: 0x2000}}) {
+		t.Fatalf("space separator ranges = %#v", tables.spaceSep)
+	}
+}
