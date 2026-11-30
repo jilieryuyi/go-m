@@ -576,3 +576,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Scope boundary: this is the protocol data model and local handle table, not a transport, remote dispatcher, Python/Node process manager, authentication system, or streaming implementation.
 - Status: implementation and focused tests committed to main. Local Go execution and current-HEAD CI have not been run in this editing session.
 - Remaining: define dispatcher semantics and request correlation/timeouts; add authorization and per-handle capability binding; define handle lifetime/lease policy; implement a transport adapter and cross-process integration tests; design streaming separately from eager HostValue materialization.
+
+
+## P4-16 — Transport-neutral Host Dispatcher
+
+- Add a dispatcher that validates protocol envelopes, resolves opaque function handles, decodes bounded HostValue arguments, invokes runtime callables and encodes results.
+- Preserve request IDs in responses and propagate Go context cancellation/deadlines into context-aware NativeFunction implementations and lazy result materialization.
+- Bind granted capabilities to each function handle and reject requested capabilities outside that grant; reject empty and duplicate capability declarations.
+- Support explicit handle release and stable protocol error codes for invalid requests, denied capabilities, unknown handles, cancellation and runtime failures.
+- Keep transport, peer authentication, process management, retries, streaming and lease expiry outside this dispatcher milestone.
+- Tests cover exact-rational invocation, capability denial, pre-cancelled requests, release and malformed values.
+- Validation caveat: repository file API commits do not execute Go tests. Run gofmt, go test ./..., go vet ./... and go test -race ./... against the resulting main commit before treating this milestone as CI-verified.
