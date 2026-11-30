@@ -22,6 +22,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine |
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate |
 | Record | Field, HasFields, FieldNames |
+| Table | FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn, Sort |
 
 ## Semantics and boundaries
 
@@ -36,3 +37,9 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 ## Versioning
 
 The initial module inventory is exposed by `NewStandardLibrary` and `InstallStandardLibrary`. Additions must be accompanied by focused runtime tests and specification-derived compatibility cases. Functions remain ordinary runtime `NativeFunction` values; no external process is needed.
+
+## Table runtime boundary
+
+Tables are first-class runtime values with an ordered column schema and materialized record rows. `NewTable` validates unique column names, rejects unknown row fields, enforces required columns, and fills missing optional columns with null. `Table.SelectRows`, `Table.AddColumn` and `Table.Sort` return new table snapshots; the input is not mutated.
+
+The current table implementation is finite and eager. Column `TypeName` is descriptive metadata only; full M table type checking, lazy/streaming row sources, joins, grouping, column transformations, and the `#table` literal are not yet implemented. Empty `Table.FromRecords({})` currently yields a zero-column empty table.
