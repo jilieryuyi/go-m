@@ -1021,3 +1021,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added parser-to-runtime integration and invalid-input tests, including negative/fractional inputs, out-of-range selection sizes, and divide-by-zero.
 - A deterministic input cap of 10,000 protects factorial/combinatoric execution from unbounded resource consumption. This is an implementation limit, not an M language semantic limit.
 - The optional precision argument of `Number.IntegerDivide` remains unimplemented. Exact-HEAD CI validation is pending.
+
+
+## P5-36 — Text split and delimiter extraction (2026-12-01)
+
+- Added `Text.Split` with exact multi-character separator matching and preservation of empty fields.
+- Added `Text.BeforeDelimiter` and `Text.AfterDelimiter` with zero-based occurrence selection from the start or end.
+- Added `Text.BetweenDelimiters` with independent start/end occurrence selectors.
+- Added the `RelativePosition` module constants `FromStart` and `FromEnd`.
+- Added parser/runtime tests for repeated delimiters, trailing empty fields, supplementary-plane Unicode, occurrence selection from either end, and invalid/missing delimiters.
+- CI for this exact HEAD must still be checked before declaring the batch verified.
