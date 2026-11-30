@@ -833,3 +833,17 @@ Expose a small but useful set of standard functions through qualified module rec
 5. Add parser/runtime integration coverage and validate formatting, unit tests, race tests, fuzzing and vet on the exact main commit.
 
 Implemented slice: flat left-plus-right schema, retained right key columns, duplicate-name rejection, all six join kinds and M-level integration tests. Remaining: comparer/culture semantics, streaming execution, byte-accounting of hash state, normative conformance fixtures and performance benchmarks.
+
+
+## P5-15 — Direct flat hash join
+
+### Implemented
+- Execute `Table.Join` directly into the final flat schema rather than constructing nested tables and expanding them.
+- Preserve left-major ordering, right-side source ordering within each match set, all six JoinKind values, scalar hash keys, and composite-key equality fallback.
+- Charge shared row budget for source rows and final output cardinality only; avoid charging the removed nested-match and expansion intermediates.
+
+### Remaining acceptance work
+1. Add explicit byte-budget accounting for hash keys, bucket slices, match flags, and output row construction.
+2. Add benchmarks for uniform, skewed, many-to-many, composite-key fallback, and each join kind.
+3. Decide a bounded hash-state strategy when the byte budget is reached (fallback scan versus deterministic error); do not silently exceed the configured limit.
+4. Validate current main HEAD with formatting, all tests, race detector, Unicode verification/fuzzing, and vet.
