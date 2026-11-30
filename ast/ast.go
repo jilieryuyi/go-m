@@ -224,6 +224,8 @@ type TryExpr struct {
 	Expression Expr
 }
 
+func (*TryExpr) expr() {}
+
 // PrimitiveType represents any primitive or intrinsic type name, such as
 // number, text, logical, date, table, or function.
 type PrimitiveType struct {
