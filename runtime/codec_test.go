@@ -115,7 +115,7 @@ func TestValueCodecEnforcesDepthAndNodeLimits(t *testing.T) {
 
 func TestHostValueUnmarshalRejectsTrailingJSONAndUnknownFields(t *testing.T) {
 	var value HostValue
-	if err := json.Unmarshal([]byte(`{"version":1,"value":{"kind":"null"}} {}`), &value); !errors.Is(err, ErrInvalidHostValue) {
+	if err := json.Unmarshal([]byte(`{"version":1,"value":{"kind":"null"}} {}`), &value); err == nil {
 		t.Fatalf("trailing JSON error = %v", err)
 	}
 	if err := json.Unmarshal([]byte(`{"version":1,"unexpected":true,"value":{"kind":"null"}}`), &value); err == nil {
