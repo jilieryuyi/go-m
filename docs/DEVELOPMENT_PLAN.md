@@ -847,3 +847,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Add benchmarks for uniform, skewed, many-to-many, composite-key fallback, and each join kind.
 3. Decide a bounded hash-state strategy when the byte budget is reached (fallback scan versus deterministic error); do not silently exceed the configured limit.
 4. Validate current main HEAD with formatting, all tests, race detector, Unicode verification/fuzzing, and vet.
+
+
+## P5-16 — Relational hash-state byte accounting
+
+### Implemented
+- Charge shared evaluation byte budget for retained hash index base state, canonical key payloads, bucket/slice estimates, row-index references, and right-match tracking in flat and nested joins.
+- Charge global grouping hash state for its base index, retained key payloads, bucket estimates, and group-index references.
+- Avoid eagerly reserving hash maps at input-row capacity; discard partial indexes when composite keys force equality-scan fallback.
+- Add budget regression tests and scalar/skewed-key Join benchmarks.
+
+### Remaining acceptance work
+1. Run benchmark suite and record baseline results for uniform and skewed keys.
+2. Extend benchmarks to many-to-many, composite-key fallback and each JoinKind.
+3. Audit byte-budget accounting in Group's retained group row slices and final output allocations.
+4. Validate exact main HEAD with gofmt, all tests, race, Unicode/fuzz, and vet. Byte estimates remain conservative accounting units, not exact heap measurements.
