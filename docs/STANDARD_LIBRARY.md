@@ -86,3 +86,12 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `Text.BeforeDelimiter` and `Text.AfterDelimiter` accept an optional zero-based occurrence selector. The selector may be a number (from the start) or `{index, RelativePosition.FromStart/FromEnd}`.
 - `Text.BetweenDelimiters` supports independent optional occurrence selectors for the start and end delimiters.
 - The current implementation rejects empty delimiters for delimiter extraction and reports missing requested occurrences as errors. The optional index selector currently supports the documented numeric and RelativePosition forms; additional M-specific edge cases remain under conformance review.
+
+
+### Record transformation and table conversion
+
+- `Record.ReorderFields(record, fieldOrder, optional missingField)` moves the fields named in `fieldOrder` into the corresponding occupied field positions; fields not named in the list retain their original positions. Missing names follow `MissingField.Error` (default), `MissingField.Ignore`, or `MissingField.UseNull`.
+- `Record.TransformFields(record, transformOperations, optional missingField)` accepts either one `{fieldName, transformation}` pair or a list of such pairs. Each transformation is invoked as an M function with the current field value. Missing fields follow the same `MissingField` policy. This implementation does not yet support every M error-record and laziness edge case.
+- `Record.ToTable(record)` returns a two-column table with `Name` and `Value`, preserving record field order.
+- `Record.FromTable(table)` requires `Name` and `Value` columns, requires text field names, preserves row order, and rejects duplicate field names.
+- The `MissingField` module exposes the M numeric constants `Error = 0`, `Ignore = 1`, and `UseNull = 2`.
