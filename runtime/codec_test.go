@@ -31,7 +31,7 @@ func TestValueCodecNestedListRecordAndError(t *testing.T) {
 	codec := NewValueCodec()
 	record, err := RecordValue(
 		RecordField{Name: "name", Value: TextValue("M")},
-		RecordField{Name: "values", Value: ListValue(NullValue(), LogicalValue(true), NumberFromBigRat(big.NewRat(7, 3)))},
+		RecordField{Name: "values", Value: ListValue(NullValue(), LogicalValue(true), NumberValue(big.NewRat(7, 3)))},
 		RecordField{Name: "failure", Value: ErrorValue("failed", TextValue("reason"))},
 	)
 	if err != nil { t.Fatal(err) }
