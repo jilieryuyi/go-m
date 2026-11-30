@@ -39,6 +39,8 @@ type streamJoinIterator struct {
 	candidates []int
 	candidateIndex int
 	matched, haveLeft bool
+	closed bool
+	closeErr error
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
@@ -85,6 +87,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 }
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
+	if it.closed { return Value{}, false, nil }
 	if ctx==nil {ctx=NewEvaluationContext()}
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 	if err:=it.initialize(ctx);err!=nil{return Value{},false,err}
@@ -146,7 +149,15 @@ func joinRecordWithNullLeft(columns []TableColumn,right Value)(Value,error) {
 	fields=append(fields,rf...)
 	return RecordValue(fields...)
 }
-func (it *streamJoinIterator) Close() error {return it.left.Close()}
+// Close releases the probe iterator. It is idempotent so callers may close
+// after exhaustion, cancellation, or an earlier error without double-closing
+// the underlying source.
+func (it *streamJoinIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.closeErr = it.left.Close()
+	return it.closeErr
+}
 
 
 // nextCandidate reports whether the current left row has another right-side
