@@ -45,6 +45,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	row, ok, err := it.inner.Next(context)
 	if err != nil || !ok { return Value{}, ok, err }
+	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
 	normalized, err := NewTable(it.columns, []Value{row})
 	if err != nil { return Value{}, false, fmt.Errorf("table row %d: %w", it.index, err) }
 	it.index++
@@ -113,7 +114,7 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 }
 
 // Materialize consumes the table into a finite snapshot. maxRows <= 0 means
-// unlimited; cancellation is checked between every row.
+// no additional local cap; the shared EvaluationContext row budget always applies.
 func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
@@ -140,7 +141,8 @@ func (t *Table) Buffer(context *EvaluationContext) (*Table, error) {
 	return t.Materialize(context, 0)
 }
 
-// CountRows counts a finite table by consuming its iterator.
+// CountRows counts a finite table by consuming its iterator and charging every row
+// to the same evaluation-wide budget used by materialization and nested operators.
 func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr error) {
 	if t == nil { return 0, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
