@@ -21,6 +21,7 @@ const (
 	DiagnosticUnknownMember          DiagnosticCode = "MSEM004"
 	DiagnosticAmbiguousSharedMember DiagnosticCode = "MSEM005"
 	DiagnosticTypeMismatch DiagnosticCode = "MSEM006"
+	DiagnosticInvalidInvocation DiagnosticCode = "MSEM007"
 )
 
 // Diagnostic describes a semantic finding with a stable machine-readable code.
