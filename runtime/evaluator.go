@@ -421,6 +421,16 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 		}
 	}
 
+	// NativeFunction supports named arguments and returns Go errors directly.
+	if native, ok := callable.(*NativeFunction); ok {
+		parameters := native.Parameters
+		ordered, err := bindNativeArguments(parameters, expression.Arguments, arguments)
+		if err != nil {
+			return Value{}, err
+		}
+		return native.Invoke(ordered, context)
+	}
+
 	// Native callables expose positional invocation only. For closures, map
 	// named arguments to formal parameter positions before invoking.
 	if closure, ok := callable.(*Closure); ok {
@@ -683,4 +693,54 @@ func mErrorFromValue(value Value) *MError {
 		return &MError{Record: errorRecordFor(err)}
 	}
 	return &MError{Record: record}
+}
+
+
+// bindNativeArguments maps positional and named call-site arguments to a
+// native function's declared parameter order. Omitted optional parameters are
+// represented by M null values; required omissions are rejected.
+func bindNativeArguments(parameters []NativeParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
+	if len(callArguments) != len(values) {
+		return nil, fmt.Errorf("native argument/value count mismatch")
+	}
+	ordered := make([]Value, len(parameters))
+	supplied := make([]bool, len(parameters))
+	next := 0
+	for index, argument := range callArguments {
+		position := -1
+		if argument.Name != nil {
+			for candidate, parameter := range parameters {
+				if parameter.Name == argument.Name.Name {
+					position = candidate
+					break
+				}
+			}
+			if position < 0 {
+				return nil, fmt.Errorf("unknown named argument %q", argument.Name.Name)
+			}
+		} else {
+			for next < len(parameters) && supplied[next] {
+				next++
+			}
+			position = next
+			next++
+		}
+		if position < 0 || position >= len(parameters) {
+			return nil, ErrInvalidArity
+		}
+		if supplied[position] {
+			return nil, fmt.Errorf("argument for parameter %q supplied more than once", parameters[position].Name)
+		}
+		ordered[position] = values[index]
+		supplied[position] = true
+	}
+	for index, parameter := range parameters {
+		if !supplied[index] {
+			if !parameter.Optional {
+				return nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.Name)
+			}
+			ordered[index] = NullValue()
+		}
+	}
+	return ordered, nil
 }
