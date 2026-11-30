@@ -68,6 +68,41 @@ func TestStandardLibraryTextEditingRejectsInvalidRanges(t *testing.T) {
 	}
 }
 
+
+func TestStandardLibraryRecordTransformations(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Record.AddField([a = 1], "b", 2)`, `[a = 1, b = 2]`},
+		{`Record.RemoveFields([a = 1, b = 2, c = 3], {"a", "c"})`, `[b = 2]`},
+		{`Record.SelectFields([a = 1, b = 2, c = 3], {"c", "a"})`, `[c = 3, a = 1]`},
+		{`Record.RenameFields([a = 1, b = 2], {{"a", "x"}, {"b", "y"}})`, `[x = 1, y = 2]`},
+		{`Record.Combine({[a = 1], [b = 2, c = 3]})`, `[a = 1, b = 2, c = 3]`},
+		{`Record.Combine({[], []})`, `[]`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryRecordTransformationsRejectConflicts(t *testing.T) {
+	for _, source := range []string{
+		`Record.AddField([a = 1], "a", 2)`,
+		`Record.SelectFields([a = 1], "missing")`,
+		`Record.RenameFields([a = 1], {{"a", "x"}, {"a", "y"}})`,
+		`Record.RenameFields([a = 1, b = 2], {{"a", "b"}})`,
+		`Record.Combine({[a = 1], [a = 2]})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
+
 func TestStandardLibraryListHigherOrderFunctions(t *testing.T) {
 	if got := evalWithStandardLibrary(t, "List.Transform({1, 2, 3}, each _ * 10)").String(); got != "{10, 20, 30}" { t.Fatalf("List.Transform = %s", got) }
 	if got := evalWithStandardLibrary(t, "List.Select({1, 2, 3, 4}, each _ > 2)").String(); got != "{3, 4}" { t.Fatalf("List.Select = %s", got) }
