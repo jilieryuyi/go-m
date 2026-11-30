@@ -1069,3 +1069,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added parser-to-runtime tests for ordinary values, null values, zero counts, unequal list lengths, empty lists, invalid member types, fractional/negative counts, and the allocation boundary.
 - Updated the standard-library inventory and README capability summary. The implementation remains pure Go and introduces no external dependencies.
 - Validation for this exact snapshot: pending GitHub Actions; do not infer success from prior commits.
+
+
+## Latest continuation — 2026-12-01 (P6 type values and list slicing)
+
+- Fixed runtime evaluation of `ast.TypeValueExpr`: first-class M type expressions now become runtime `KindType` values through the semantic type normalizer. This addresses the prior CI failure in `Record.FromList(..., type [...])`.
+- Added `List.Take`, `List.Skip`, and count-based `List.Range`; the latter accepts an omitted/null count to return the remaining suffix.
+- Added runtime tests for primitive, nullable, list, record, and table type values, plus list slicing boundaries and invalid arguments.
+- Predicate-based Take/Skip/Range overloads remain explicitly out of scope for this batch.
+- CI for the preceding commit `1080124` failed in `TestStandardLibraryRecordFieldInspectionAndListConversion` because `TypeValueExpr` was not handled by the evaluator. The fix is committed in this batch; new CI result is pending.
