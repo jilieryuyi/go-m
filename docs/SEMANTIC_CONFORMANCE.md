@@ -89,3 +89,12 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Related locations are optional and ordered: duplicate declarations refer to the first declaration; unknown-member references refer to the target section declaration; ambiguous shared references refer to every indexed shared declaration.
 - `SectionName` and `MemberName` provide machine-readable context without requiring clients to parse message text.
 - `Resolution.AllDiagnostics()` is the combined reporting API. It preserves first-seen order and deduplicates by diagnostic code and primary source range. The separate model and resolver diagnostic collections remain accessible.
+
+
+## Deterministic declarations and builtin registry
+
+- `SemanticModel` exposes sections, members and shared declarations in source order. Ordered member traversal retains duplicate declarations; lookup indexes retain the first declaration for recovery. Ordered accessors return defensive slice copies.
+- `BuiltinRegistry` is an immutable, caller-supplied, versioned inventory. It validates names and duplicate entries and preserves registration order.
+- `ResolveWithRegistry` attaches descriptor and registry-version metadata to builtin symbols. The legacy string-based `Resolve` entry point remains available.
+- Builtins are not allowed to mask a name that has any shared declaration; ambiguous shared names continue to produce ambiguity diagnostics.
+- No built-in registry is presented as the complete official M standard library. A normative inventory remains future work.
