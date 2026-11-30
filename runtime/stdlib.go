@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -184,6 +184,35 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunction("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
+				keys, err := textListOrSingle(a[1], ctx); if err != nil { return Value{}, err }
+				pairs, err := a[2].ListWithContext(ctx); if err != nil { return Value{}, err }
+				aggregations := make([]TableAggregation, len(pairs))
+				for i, pair := range pairs {
+					parts, pairErr := pair.ListWithContext(ctx)
+					if pairErr != nil || (len(parts) != 2 && len(parts) != 3) {
+						return Value{}, fmt.Errorf("Table.Group aggregation %d must contain name, function and optional type", i)
+					}
+					name, nameOK := parts[0].Text()
+					if !nameOK { return Value{}, fmt.Errorf("Table.Group aggregation %d name must be text", i) }
+					if parts[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.Group aggregation %d expression must be a function", i) }
+					aggregations[i] = TableAggregation{Name:name, Function:parts[1]}
+					if len(parts) == 3 && parts[2].Kind() != KindNull { aggregations[i].TypeName = parts[2].String() }
+				}
+				kind := GroupKindGlobal
+				if len(a) > 3 && a[3].Kind() != KindNull {
+					number, ok := a[3].Number(); if !ok { return Value{}, ErrTypeMismatch }
+					switch number.RatString() {
+					case "0": kind = GroupKindGlobal
+					case "1": kind = GroupKindLocal
+					default: return Value{}, fmt.Errorf("unsupported GroupKind value %s", number.RatString())
+					}
+				}
+				result, err := table.Group(ctx, keys, aggregations, kind)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}, true),
 			stdlibFunction("Table.NestedJoin", []string{"table1", "key1", "table2", "key2", "newColumnName", "joinKind"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				left, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				right, ok := a[2].Table(); if !ok { return Value{}, ErrTypeMismatch }
@@ -307,6 +336,12 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 	result["JoinKind"] = joinKindModule
+	groupKindModule, err := RecordValue(
+		RecordField{Name:"Global", Value:NumberFromInt64(int64(GroupKindGlobal))},
+		RecordField{Name:"Local", Value:NumberFromInt64(int64(GroupKindLocal))},
+	)
+	if err != nil { return nil, err }
+	result["GroupKind"] = groupKindModule
 	return result, nil
 }
 
