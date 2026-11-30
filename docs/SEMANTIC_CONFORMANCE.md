@@ -122,3 +122,12 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Function invocation inference now maps named arguments by parameter identifier, independent of call-site order.
 - Positional arguments fill the next parameter not already supplied by a named argument.
 - This is a type-inference correction only. Duplicate/unknown named-argument diagnostics and complete invocation arity validation remain separate parser/semantic conformance work.
+
+
+## P3-14 — Function invocation parameter presence
+
+- Required-parameter validation is based on the resolved parameter slots populated by positional and named arguments, not raw argument count.
+- A named optional argument does not satisfy an omitted required parameter.
+- Optional parameters may be omitted without an arity diagnostic.
+- Excess positional arguments are reported independently of missing required parameters.
+- Current scope remains conservative: unknown and duplicate named arguments are not yet fully diagnosed by this inference pass.
