@@ -78,6 +78,8 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return e.evaluateRecord(node, environment)
 	case *ast.FieldAccessExpr:
 		return e.evaluateFieldAccess(node, environment, context)
+	case *ast.ProjectionExpr:
+		return e.evaluateProjection(node, environment, context)
 	default:
 		return Value{}, fmt.Errorf("%w: %T", ErrUnsupportedExpression, expression)
 	}
@@ -496,4 +498,44 @@ func (e *Evaluator) evaluateFieldAccess(expression *ast.FieldAccessExpr, environ
 		return Value{}, fmt.Errorf("record field %q not found", expression.Field.Name)
 	}
 	return value, nil
+}
+
+
+// evaluateProjection creates a lazy record containing only the requested fields.
+func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	if expression.Implicit {
+		return Value{}, fmt.Errorf("%w: implicit projection requires each evaluation", ErrUnsupportedExpression)
+	}
+	target, err := e.EvaluateWithContext(expression.Target, environment, context)
+	if err != nil { return Value{}, err }
+	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
+	if target.Kind() != KindRecord { return Value{}, fmt.Errorf("%w: record projection requires a record", ErrTypeMismatch) }
+	fields := make([]LazyRecordField, 0, len(expression.Fields))
+	seen := make(map[string]struct{}, len(expression.Fields))
+	for _, identifier := range expression.Fields {
+		if identifier == nil || identifier.Name == "" { return Value{}, fmt.Errorf("invalid projected field") }
+		if _, exists := seen[identifier.Name]; exists { return Value{}, fmt.Errorf("duplicate projected field %q", identifier.Name) }
+		seen[identifier.Name] = struct{}{}
+		var thunk *Thunk
+		if target.lazyFields != nil {
+			for _, field := range target.lazyFields { if field.Name == identifier.Name { thunk = field.Thunk; break } }
+		} else {
+			for _, field := range target.record {
+				if field.Name == identifier.Name {
+					value := field.Value
+					thunk = NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })
+					break
+				}
+			}
+		}
+		if thunk == nil {
+			if expression.Optional {
+				thunk = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+			} else {
+				return Value{}, fmt.Errorf("record field %q not found", identifier.Name)
+			}
+		}
+		fields = append(fields, LazyRecordField{Name: identifier.Name, Thunk: thunk})
+	}
+	return lazyRecordValue(fields), nil
 }
