@@ -746,3 +746,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The codec cap measures the serialized JSON envelope, not Go heap allocation overhead. DecodeMany receives already-materialized HostValue objects, so it cannot prevent allocations performed by an upstream JSON decoder; transport frame limits remain a separate first-line defense.
 - Byte accounting is currently applied to HostValue serialization, not every in-memory string/list/record allocation in the evaluator.
 - Current-main formatting, unit, race, Unicode/fuzz and vet validation remains pending.
+
+
+## P5-13 — Relational output-cardinality budget (2026-11-30)
+
+### Implemented
+- Join match rows and emitted outer join rows now charge the shared EvaluationContext row budget, bounding many-to-many nested join expansion before output materialization.
+- Group creation and emitted aggregate rows charge the same shared budget, bounding high-cardinality grouping.
+- ExpandTableColumn and AggregateTableColumn charge produced output rows.
+- Added regression tests proving join and group output expansion fails with ErrEvaluationRowLimit instead of growing without bound.
+
+### Boundaries
+- The row budget is a conservative work/cardinality budget: source traversal, nested matches, groups and final output each consume units. It is not an exact heap-byte estimator.
+- Join hash buckets and group key maps still have per-key allocation overhead; P5-12 byte accounting does not yet cover these internal allocations.
+- Full CI currently reports unrelated existing failures in qualified standard-library binding, NativeFunction arity fixtures, HostValue JSON error normalization and join expectations. They remain open until individually fixed and rerun.
