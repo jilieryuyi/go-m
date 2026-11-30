@@ -18,7 +18,7 @@ func TestThunkEvaluatesLazilyAndMemoizesValue(t *testing.T) {
 	}
 	for i := 0; i < 2; i++ {
 		value, err := thunk.Force(nil)
-		if err != nil || value.String() != "\\\"computed\\\"" {
+		if err != nil || value.String() != "\"computed\"" {
 			t.Fatalf("Force() = %v, %v", value, err)
 		}
 	}
