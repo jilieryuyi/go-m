@@ -242,6 +242,7 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 	f.Fuzz(func(t *testing.T, source string) {
 		l := New(source)
 		lastEnd := -1
+		lastEndLine, lastEndColumn := 1, 1
 		for i := 0; i <= len(source)+2; i++ {
 			tok := l.NextToken()
 			if tok.Start.Offset < 0 || tok.End.Offset < tok.Start.Offset || tok.End.Offset > len(source)+1 {
@@ -250,6 +251,14 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 			if tok.Start.Line < 1 || tok.Start.Column < 1 || tok.End.Line < 1 || tok.End.Column < 1 {
 				t.Fatalf("token has non-positive source position: %#v", tok)
 			}
+			if tok.End.Line < tok.Start.Line ||
+				(tok.End.Line == tok.Start.Line && tok.End.Column < tok.Start.Column) {
+				t.Fatalf("token end position precedes its start: %#v", tok)
+			}
+			if tok.Start.Line < lastEndLine ||
+				(tok.Start.Line == lastEndLine && tok.Start.Column < lastEndColumn) {
+				t.Fatalf("token source position moved backwards: %#v after %d:%d", tok, lastEndLine, lastEndColumn)
+			}
 			if tok.Kind == token.EOF {
 				return
 			}
@@ -257,9 +266,10 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 				t.Fatalf("token did not consume input: %#v", tok)
 			}
 			if tok.Start.Offset < lastEnd {
-				t.Fatalf("token positions moved backwards: %#v after %d", tok, lastEnd)
+				t.Fatalf("token byte offsets moved backwards: %#v after %d", tok, lastEnd)
 			}
 			lastEnd = tok.End.Offset
+			lastEndLine, lastEndColumn = tok.End.Line, tok.End.Column
 		}
 		t.Fatalf("lexer failed to terminate for input of %d bytes", len(source))
 	})
