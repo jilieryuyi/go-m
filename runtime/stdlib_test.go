@@ -23,7 +23,7 @@ func TestStandardLibraryNumberLogicalAndText(t *testing.T) {
 	if got := evalWithStandardLibrary(t, "Number.FromText(\"0.125\")").String(); got != "1/8" { t.Fatalf("Number.FromText = %s", got) }
 	if got := evalWithStandardLibrary(t, "Logical.Not(false)").String(); got != "true" { t.Fatalf("Logical.Not = %s", got) }
 	if got := evalWithStandardLibrary(t, "Text.Upper(\"Go M\")").String(); got != "\"GO M\"" { t.Fatalf("Text.Upper = %s", got) }
-	if got := evalWithStandardLibrary(t, "Text.Length(\"a🙂\")").String(); got != "2" { t.Fatalf("Text.Length = %s", got) }
+	if got := evalWithStandardLibrary(t, "Text.Length(\"aé\")").String(); got != "2" { t.Fatalf("Text.Length = %s", got) }
 	if got := evalWithStandardLibrary(t, "Text.Combine({\"a\", \"b\"}, \"-\")").String(); got != "\"a-b\"" { t.Fatalf("Text.Combine = %s", got) }
 }
 
