@@ -246,3 +246,11 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Added lexer and parser regression tests for the keyword and both catch forms.
 - Runtime semantics are intentionally not included in this parser milestone; error capture records, lazy error propagation, and handler invocation belong to the evaluator.
 - Remaining work: malformed catch recovery, complete error-handling grammar audit, and full regression/CI validation.
+
+
+### P3-01 — semantic analysis foundation
+
+- Added a standalone `semantic` package that consumes the parser AST without coupling semantic checks into parsing.
+- Initial checks report duplicate section declarations and duplicate member declarations within a section.
+- Name comparison is exact and case-sensitive; duplicate diagnostics point to the later declaration's identifier span.
+- The initial pass deliberately does not resolve arbitrary identifiers, infer types, or evaluate expressions. Cross-section/member reference resolution is the next semantic milestone.
