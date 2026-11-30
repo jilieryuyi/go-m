@@ -20,7 +20,6 @@ func TestTableNestedJoinCompositeKeys(t *testing.T) {
 }
 
 func TestJoinKindModuleConstants(t *testing.T) {
-	value, err := evalWithStandardLibrary(t, "JoinKind.FullOuter")
-	if err != nil { t.Fatal(err) }
+	value := evalWithStandardLibrary(t, "JoinKind.FullOuter")
 	if value.String() != "3" { t.Fatalf("JoinKind.FullOuter = %s", value) }
 }
