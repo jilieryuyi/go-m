@@ -463,3 +463,24 @@ Initial implementation committed to main. The each body is evaluated through the
 - Verify that `try` captures the native error and that the same error propagates when no try boundary exists.
 - Remaining: define an explicit native-call result API that can return both a normal value and a Go host error without encoding either as a sentinel Value; consider a versioned interface rather than breaking existing Callable implementations.
 
+
+
+## Current task: P4-12 — Native Runtime API
+
+### Initial implementation
+
+- Introduce a typed native function descriptor without breaking the legacy `Callable` interface.
+- Support both context-free `func([]Value) (Value, error)` and context-aware native implementations.
+- Describe native parameter names, optionality, and optional runtime validators.
+- Bind positional and named arguments against native signatures; reject unknown, duplicate, missing, and excess arguments.
+- Add a concurrency-safe registry with registration, lookup, duplicate detection, and deterministic installation into an Environment.
+- Preserve Go errors through the evaluator so M `try` can catch host failures without requiring native implementations to manufacture `KindError` sentinel values.
+
+### Remaining acceptance criteria
+
+- Add a declarative bridge from semantic M types to native parameter and return validation.
+- Specify whether optional parameters receive null, a declared default, or a missing-argument sentinel; current implementation uses null.
+- Define host cancellation, timeout, panic containment, and resource-lifecycle rules.
+- Add conformance tests for registration conflicts and environment installation behavior.
+- Define a stable host adapter boundary for external Python/Node engines. Those engines must remain optional adapters, not dependencies of the core M runtime.
+
