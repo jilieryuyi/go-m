@@ -146,7 +146,92 @@ func standardListFunctions() []*NativeFunction {
 			out = append(out, items[int(index+count):]...)
 			return ListValue(out...), nil
 		}),
+
+		stdlibFunction("List.Union", []string{"lists"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listSetOperation(a[0], ctx, "union")
+		}),
+		stdlibFunction("List.Intersect", []string{"lists"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listSetOperation(a[0], ctx, "intersect")
+		}),
+		stdlibFunction("List.Difference", []string{"lists"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listSetOperation(a[0], ctx, "difference")
+		}),
+		stdlibFunction("List.Split", []string{"list", "pageSize"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			items, err := a[0].ListWithContext(ctx)
+			if err != nil { return Value{}, err }
+			pageSize, err := listCountArgument(a[1], "List.Split pageSize")
+			if err != nil { return Value{}, err }
+			if pageSize == 0 { return Value{}, fmt.Errorf("List.Split pageSize must be greater than zero") }
+			pages := make([]Value, 0, (len(items)+int(pageSize)-1)/int(pageSize))
+			for start := 0; start < len(items); start += int(pageSize) {
+				end := start + int(pageSize)
+				if end > len(items) { end = len(items) }
+				pages = append(pages, ListValue(items[start:end]...))
+			}
+			return ListValue(pages...), nil
+		}),
 	}
+}
+
+func listSetOperation(listsValue Value, context *EvaluationContext, operation string) (Value, error) {
+	lists, err := listsValue.ListWithContext(context)
+	if err != nil { return Value{}, err }
+	materialized := make([][]Value, len(lists))
+	for i, list := range lists {
+		materialized[i], err = list.ListWithContext(context)
+		if err != nil { return Value{}, fmt.Errorf("List.%s input %d: %w", operation, i, err) }
+	}
+	if len(materialized) == 0 { return ListValue(), nil }
+	out := make([]Value, 0)
+	for i, item := range materialized[0] {
+		seen := false
+		for _, existing := range out {
+			equal, compareErr := valuesEqualWithContext(item, existing, context)
+			if compareErr != nil { return Value{}, fmt.Errorf("List.%s first input item %d: %w", operation, i, compareErr) }
+			if equal { seen = true; break }
+		}
+		if seen { continue }
+		include := operation == "union"
+		if operation == "intersect" { include = true }
+		if operation == "difference" { include = true }
+		for listIndex := 1; listIndex < len(materialized); listIndex++ {
+			found := false
+			for candidateIndex, candidate := range materialized[listIndex] {
+				equal, compareErr := valuesEqualWithContext(item, candidate, context)
+				if compareErr != nil { return Value{}, fmt.Errorf("List.%s input %d item %d: %w", operation, listIndex, candidateIndex, compareErr) }
+				if equal { found = true; break }
+			}
+			switch operation {
+			case "union":
+				// Union is accumulated from every input below.
+			case "intersect": include = include && found
+			case "difference": include = include && !found
+			}
+		}
+		if include {
+			snapshot, snapshotErr := snapshotDistinctValue(item, context)
+			if snapshotErr != nil { return Value{}, fmt.Errorf("List.%s item %d: %w", operation, i, snapshotErr) }
+			out = append(out, snapshot)
+		}
+	}
+	if operation == "union" {
+		for listIndex := 1; listIndex < len(materialized); listIndex++ {
+			for itemIndex, item := range materialized[listIndex] {
+				found := false
+				for _, existing := range out {
+					equal, compareErr := valuesEqualWithContext(item, existing, context)
+					if compareErr != nil { return Value{}, fmt.Errorf("List.Union input %d item %d: %w", listIndex, itemIndex, compareErr) }
+					if equal { found = true; break }
+				}
+				if !found {
+					snapshot, snapshotErr := snapshotDistinctValue(item, context)
+					if snapshotErr != nil { return Value{}, fmt.Errorf("List.Union input %d item %d: %w", listIndex, itemIndex, snapshotErr) }
+					out = append(out, snapshot)
+				}
+			}
+		}
+	}
+	return ListValue(out...), nil
 }
 
 func listCountArgument(value Value, name string) (int64, error) {
