@@ -22,8 +22,9 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine |
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate |
 | Record | Field, HasFields, FieldNames |
-| Table | FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Table | FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
+| JoinKind | Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti |
 
 ## Semantics and boundaries
 
@@ -47,4 +48,4 @@ Tables are first-class runtime values with an ordered column schema and material
 
 The runtime now exposes a repeatable row-iterator contract and `NewLazyTable`. `Table.SelectRows`, `Table.AddColumn`, and `Table.TransformColumns` use lazy iterator pipelines: callbacks run only as rows are consumed, and `Table.RowCount`, `Table.ToRecords`, explicit materialization, and HostValue encoding are consumption boundaries. `CountRows` is the context-aware row-count API; the legacy `RowCount` accessor reports only already-materialized rows.
 
-The iterator contract is synchronous and finite, not yet a full streaming connector protocol: there is no asynchronous back-pressure, paging token, or external source lifecycle policy. Column `TypeName` remains descriptive metadata; full M table type enforcement, joins, grouping, full column transform options, and the `#table` literal remain unimplemented. Empty `Table.FromRecords({})` currently yields a zero-column empty table.
+The iterator contract is synchronous and finite, not yet a full streaming connector protocol: there is no asynchronous back-pressure, paging token, or external source lifecycle policy. `Table.NestedJoin` currently materializes both inputs and performs a straightforward multi-key match; it supports Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti kinds. `Table.ExpandTableColumn` expands nested results and preserves unmatched outer rows with null values. These are an initial relational slice, not yet optimized hash joins or full M compatibility. Column `TypeName` remains descriptive metadata; grouping, full M table type enforcement, full column transform options, and the `#table` literal remain unimplemented. Empty `Table.FromRecords({})` currently yields a zero-column empty table.
