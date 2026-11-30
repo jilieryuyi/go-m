@@ -162,11 +162,15 @@ func standardListFunctions() []*NativeFunction {
 			pageSize, err := listCountArgument(a[1], "List.Split pageSize")
 			if err != nil { return Value{}, err }
 			if pageSize == 0 { return Value{}, fmt.Errorf("List.Split pageSize must be greater than zero") }
-			pages := make([]Value, 0, (len(items)+int(pageSize)-1)/int(pageSize))
-			for start := 0; start < len(items); start += int(pageSize) {
-				end := start + int(pageSize)
-				if end > len(items) { end = len(items) }
+			if len(items) == 0 { return ListValue(), nil }
+			if pageSize > int64(len(items)) { pageSize = int64(len(items)) }
+			size := int(pageSize)
+			pages := make([]Value, 0, 1+(len(items)-1)/size)
+			for start := 0; start < len(items); {
+				end := len(items)
+				if size < len(items)-start { end = start + size }
 				pages = append(pages, ListValue(items[start:end]...))
+				start = end
 			}
 			return ListValue(pages...), nil
 		}),
