@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Table"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -122,6 +122,59 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return state, nil
 			}),
 		},
+
+		"Table": {
+			stdlibFunction("Table.FromRecords", []string{"records"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				rows, err := a[0].ListWithContext(ctx)
+				if err != nil { return Value{}, err }
+				table, err := TableFromRecords(rows)
+				if err != nil { return Value{}, err }
+				return TableValue(table), nil
+			}),
+			stdlibFunction("Table.RowCount", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				return NumberFromInt64(int64(table.RowCount())), nil
+			}),
+			stdlibFunction("Table.ColumnNames", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				names := table.ColumnNames()
+				values := make([]Value, len(names))
+				for i, name := range names { values[i] = TextValue(name) }
+				return ListValue(values...), nil
+			}),
+			stdlibFunction("Table.ToRecords", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				return table.ToRecords(), nil
+			}),
+			stdlibFunction("Table.SelectRows", []string{"table", "condition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				result, err := table.SelectRows(ctx, a[1])
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.AddColumn", []string{"table", "newColumnName", "columnGenerator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				name, ok := a[1].Text()
+				if !ok { return Value{}, ErrTypeMismatch }
+				result, err := table.AddColumn(ctx, name, a[2])
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.Sort", []string{"table", "column", "descending"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				column, ok := a[1].Text()
+				if !ok { return Value{}, ErrTypeMismatch }
+				descending := false
+				if a[2].Kind() != KindNull {
+					var valid bool
+					descending, valid = a[2].Logical()
+					if !valid { return Value{}, ErrTypeMismatch }
+				}
+				result, err := table.Sort(column, descending)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}, true),
+		},
 		"Record": {
 			stdlibFunction("Record.Field", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; value, found, err := a[0].FieldWithContext(name, ctx); if err != nil { return Value{}, err }; if !found { return Value{}, fmt.Errorf("record field %q not found", name) }; return value, nil
@@ -171,6 +224,7 @@ func logicalUnary(value Value) error { if value.Kind() != KindLogical { return E
 func textUnary(value Value) error { if value.Kind() != KindText { return ErrTypeMismatch }; return nil }
 func textBinary(value Value) error { if value.Kind() != KindText { return ErrTypeMismatch }; return nil }
 func listUnary(value Value) error { if value.Kind() != KindList { return ErrTypeMismatch }; return nil }
+func tableUnary(value Value) error { if value.Kind() != KindTable { return ErrTypeMismatch }; return nil }
 
 func recordFieldNames(value Value, context *EvaluationContext) ([]string, error) {
 	fields, err := value.FieldsWithContext(context); if err != nil { return nil, err }
