@@ -92,3 +92,25 @@ func TestInferTypesOptionalParameterMayBeOmitted(t *testing.T) {
 		t.Fatalf("optional parameter omission should be valid: %#v", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesUnknownNamedArgument(t *testing.T) {
+	_, inferred := inferSource(t, `((x as number) => x)(missing = 1)`)
+	if len(inferred.Diagnostics) != 2 || inferred.Diagnostics[0].Code != DiagnosticInvalidInvocation || inferred.Diagnostics[0].Message != "unknown named argument: missing" {
+		t.Fatalf("diagnostics = %#v; want unknown argument and missing required parameter", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesDuplicateNamedArgument(t *testing.T) {
+	_, inferred := inferSource(t, `((x as number) => x)(x = 1, x = 2)`)
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Code != DiagnosticInvalidInvocation || inferred.Diagnostics[0].Message != "parameter supplied more than once: x" {
+		t.Fatalf("diagnostics = %#v; want duplicate parameter diagnostic", inferred.Diagnostics)
+	}
+}
+
+func TestInferTypesPositionalAndNamedDuplicateParameter(t *testing.T) {
+	_, inferred := inferSource(t, `((x as number, y as number) => x)(1, x = 2)`)
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Code != DiagnosticInvalidInvocation {
+		t.Fatalf("diagnostics = %#v; want duplicate parameter diagnostic", inferred.Diagnostics)
+	}
+}
