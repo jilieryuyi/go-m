@@ -174,6 +174,45 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunction("Table.SelectColumns", []string{"table", "columns"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				names, err := textList(a[1], ctx)
+				if err != nil { return Value{}, err }
+				result, err := table.SelectColumns(names)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.RemoveColumns", []string{"table", "columns"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				names, err := textList(a[1], ctx)
+				if err != nil { return Value{}, err }
+				result, err := table.RemoveColumns(names)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.RenameColumns", []string{"table", "renames"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				pairs, err := a[1].ListWithContext(ctx)
+				if err != nil { return Value{}, err }
+				renamings := make([][2]string, len(pairs))
+				for i, pair := range pairs {
+					values, listErr := pair.ListWithContext(ctx)
+					if listErr != nil || len(values) != 2 { return Value{}, fmt.Errorf("Table.RenameColumns rename %d must contain two text values", i) }
+					oldName, oldOK := values[0].Text()
+					newName, newOK := values[1].Text()
+					if !oldOK || !newOK { return Value{}, fmt.Errorf("Table.RenameColumns rename %d must contain two text values", i) }
+					renamings[i] = [2]string{oldName, newName}
+				}
+				result, err := table.RenameColumns(renamings)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.Distinct", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				result, err := table.Distinct(ctx)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
 		},
 		"Record": {
 			stdlibFunction("Record.Field", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
@@ -229,4 +268,16 @@ func tableUnary(value Value) error { if value.Kind() != KindTable { return ErrTy
 func recordFieldNames(value Value, context *EvaluationContext) ([]string, error) {
 	fields, err := value.FieldsWithContext(context); if err != nil { return nil, err }
 	names := make([]string, len(fields)); for i, field := range fields { names[i] = field.Name }; return names, nil
+}
+
+func textList(value Value, context *EvaluationContext) ([]string, error) {
+	values, err := value.ListWithContext(context)
+	if err != nil { return nil, err }
+	result := make([]string, len(values))
+	for i, item := range values {
+		name, ok := item.Text()
+		if !ok { return nil, fmt.Errorf("%w: expected text at list index %d", ErrTypeMismatch, i) }
+		result[i] = name
+	}
+	return result, nil
 }
