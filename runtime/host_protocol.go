@@ -11,6 +11,12 @@ import (
 
 const HostProtocolVersion = 1
 
+// Protocol limits bound per-request metadata before any function is invoked.
+const (
+	MaxHostProtocolArguments    = 1024
+	MaxHostProtocolCapabilities = 256
+)
+
 const (
 	HostMethodInvoke = "invoke"
 	HostMethodRelease = "release"
@@ -58,6 +64,12 @@ func (r HostProtocolResponse) Validate() error {
 	if r.Version != HostProtocolVersion || r.RequestID == "" || (r.Result == nil) == (r.Error == nil) {
 		return fmt.Errorf("%w: malformed response envelope", ErrInvalidHostRequest)
 	}
+	if r.Result != nil && (r.Result.Version != HostValueVersion || r.Result.Value == nil) {
+		return fmt.Errorf("%w: malformed response value", ErrInvalidHostRequest)
+	}
+	if r.Error != nil && (r.Error.Code == "" || r.Error.Message == "") {
+		return fmt.Errorf("%w: malformed response error", ErrInvalidHostRequest)
+	}
 	return nil
 }
 
@@ -73,6 +85,12 @@ type HostProtocolError struct {
 func (r HostProtocolRequest) Validate() error {
 	if r.Version != HostProtocolVersion || r.RequestID == "" {
 		return fmt.Errorf("%w: unsupported version or empty request id", ErrInvalidHostRequest)
+	}
+	if len(r.Arguments) > MaxHostProtocolArguments {
+		return fmt.Errorf("%w: too many arguments (maximum %d)", ErrInvalidHostRequest, MaxHostProtocolArguments)
+	}
+	if len(r.Capabilities) > MaxHostProtocolCapabilities {
+		return fmt.Errorf("%w: too many capabilities (maximum %d)", ErrInvalidHostRequest, MaxHostProtocolCapabilities)
 	}
 	seenCapabilities := make(map[string]struct{}, len(r.Capabilities))
 	for _, capability := range r.Capabilities {
