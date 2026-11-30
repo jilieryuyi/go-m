@@ -1090,3 +1090,16 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Introduce canonical hashing only for value kinds with a proven stable hash/equality contract; preserve structural fallback.
 3. Add lazy partitioning and cancellation-aware consumption once the list iterator contract supports it.
 4. Validate semantics against official M compatibility fixtures, especially null and empty-input cases.
+
+
+## P5-32 — Unicode-aware Text operations
+
+### Implemented
+- Add Start, End, Insert, Remove, Replace, PadStart, PadEnd, ToList and Reverse.
+- Define offsets and lengths in Unicode code points to avoid UTF-8 byte-index corruption.
+- Add parser/runtime tests for multi-byte and supplementary-plane characters, optional counts, padding, and invalid ranges.
+
+### Next
+1. Verify optional-argument binding and edge semantics against M compatibility fixtures.
+2. Add delimiter-based Text.Split and Text.BeforeDelimiter/AfterDelimiter with occurrence and quoting semantics.
+3. Review text/binary allocation accounting and ensure padding/materialization respect evaluation resource limits.
