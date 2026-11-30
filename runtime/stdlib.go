@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Table"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -160,17 +160,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.Sort", []string{"table", "column", "descending"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("Table.Sort", []string{"table", "comparisonCriteria", "defaultComparer"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
-				column, ok := a[1].Text()
-				if !ok { return Value{}, ErrTypeMismatch }
-				descending := false
-				if a[2].Kind() != KindNull {
-					var valid bool
-					descending, valid = a[2].Logical()
-					if !valid { return Value{}, ErrTypeMismatch }
-				}
-				result, err := table.Sort(column, descending)
+				criteria, err := tableSortCriteria(a[1], ctx)
+				if err != nil { return Value{}, err }
+				result, err := table.SortBy(ctx, criteria, a[2])
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
@@ -229,6 +223,12 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 	}
 
+	orderModule, err := RecordValue(
+		RecordField{Name: "Ascending", Value: NumberFromInt64(0)},
+		RecordField{Name: "Descending", Value: NumberFromInt64(1)},
+	)
+	if err != nil { return nil, err }
+
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range modules {
 		fields := make([]RecordField, 0, len(functions))
@@ -237,6 +237,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 		if err != nil { return nil, err }
 		result[moduleName] = module
 	}
+	result["Order"] = orderModule
 	return result, nil
 }
 
@@ -280,4 +281,27 @@ func textList(value Value, context *EvaluationContext) ([]string, error) {
 		result[i] = name
 	}
 	return result, nil
+}
+
+func tableSortCriteria(value Value, context *EvaluationContext) ([]SortCriterion, error) {
+	items, err := value.ListWithContext(context)
+	if err != nil { return nil, err }
+	criteria := make([]SortCriterion, len(items))
+	for i, item := range items {
+		if name, ok := item.Text(); ok {
+			criteria[i] = SortCriterion{Column: name}
+			continue
+		}
+		pair, pairErr := item.ListWithContext(context)
+		if pairErr != nil || len(pair) != 2 { return nil, fmt.Errorf("Table.Sort criterion %d must be a column name or {name, order} pair", i) }
+		name, nameOK := pair[0].Text()
+		order, orderOK := pair[1].Number()
+		if !nameOK || !orderOK { return nil, fmt.Errorf("Table.Sort criterion %d must contain text and numeric order", i) }
+		switch order.RatString() {
+		case "0": criteria[i] = SortCriterion{Column: name}
+		case "1": criteria[i] = SortCriterion{Column: name, Descending: true}
+		default: return nil, fmt.Errorf("Table.Sort criterion %d has unsupported order %s", i, order.RatString())
+		}
+	}
+	return criteria, nil
 }
