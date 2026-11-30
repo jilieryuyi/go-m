@@ -54,7 +54,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 - The complete operator/punctuator inventory, reserved keywords and intrinsic keywords have dedicated tests; dot separators are covered separately because they participate in identifier grammar rather than the operator inventory.
 - Unicode identifier start/continuation category boundaries (including explicitly rejected categories), malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, comment behavior and EOF normalization have regression tests.
 - Identifier start/continuation classification must use generated, provenance-documented Unicode 3.0.0 category tables rather than Go's toolchain-dependent Unicode tables. Tests must cover both accepted 3.0 categories and characters assigned after 3.0.
-- Audit whitespace and graphic-character predicates separately; do not claim full Unicode/toolchain independence while they still depend on Go's Unicode tables.
+- Pin whitespace (Zs) and direct-text Graphic (L/M/N/P/S/Zs) predicates to the same Unicode 3.0.0 source data. Include accepted and post-3.0 rejection fixtures.
 - A fuzz target asserts progress and termination over arbitrary source bytes; CI runs a bounded 10-second fuzz campaign, and longer campaigns are required before P1 acceptance.
 - Source document normalization handles a trailing Control-Z and the final carriage return.
 - `gofmt`, `go test ./...`, the bounded CI fuzz campaign, and `go vet ./...` pass.
@@ -63,6 +63,6 @@ Complete and validate the M lexical grammar before starting parser implementatio
 ## Next tasks
 
 1. **P1-02A — Unicode identifier pinning:** generated Unicode 3.0.0 start/continuation tables are committed in `lexer/unicode_3_0.go`; validate the tables and add broader boundary fixtures.
-2. **P1-02B — Remaining Unicode audit:** review whitespace and graphic-character classification, which still depend on Go's Unicode tables, against the M lexical specification.
+2. **P1-02B — Final Unicode audit:** identifier, whitespace, and direct-text Graphic classification now use fixed Unicode 3.0.0 tables; validate category boundaries and ensure no remaining lexical predicate unintentionally depends on the host Unicode version.
 3. **P1-02C — Final lexical audit:** map every lexical production to positive and negative fixtures; expand fuzz seeds and run a longer campaign before acceptance.
 4. Accept P1 only when all criteria above and CI validation pass; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
