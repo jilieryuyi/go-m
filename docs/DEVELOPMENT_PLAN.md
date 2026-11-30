@@ -22,7 +22,7 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P1-01 | Token model and lexer | Source positions, keywords, literals, operators, comments and malformed-token tests | In progress |
 | P1-02 | Lexer conformance | Full lexical production coverage and grammar-derived fixtures | In progress |
 | P2-01 | AST model | Explicit expression, type, declaration and section nodes with source spans and interface tests | In progress |
-| P2-02 | Parser | Precedence-aware parser, recovery, diagnostics, grammar fixtures | Planned |
+| P2-02 | Parser | Pratt expressions, core forms, source diagnostics, recovery and grammar fixtures | In progress |
 | P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Planned |
 | P4-01 | Value and type model | M primitive/compound values and type values | Planned |
 | P4-02 | Evaluation engine | Expression evaluation, lexical environments, functions and errors | Planned |
@@ -91,3 +91,23 @@ Complete and validate the M lexical grammar before starting parser implementatio
 - Keep syntax nodes independent of runtime values, environments and host integrations.
 
 P2-01 is a foundational implementation, not a complete AST model. Parser work may proceed incrementally against supported productions while the grammar inventory is expanded.
+
+
+## Current task: P2-02 — Initial expression parser
+
+### Implemented initial slice
+
+- Added a parser package that consumes the existing lexer token stream and returns a typed Program plus source-ranged diagnostics.
+- Added a Pratt expression parser with explicit precedence levels for logical, equality, relational/type, concatenation, additive and multiplicative operators.
+- Added prefix parsing for literals, identifiers, parenthesized expressions, let, if, each, try, error, unary operators, lists and records.
+- Added postfix parsing for function invocation, item access, field access and optional field selection.
+- Added function expressions with optional parameters, parameter type annotations, return type annotations and named invocation arguments.
+- Added type-assertion nodes for `as` and `is`.
+- Added structural tests for precedence, let/if, list/record, postfix access, function signatures, named arguments, optional selectors and source spans.
+
+### Known limitations — do not treat as grammar-complete
+
+- Section documents, generalized identifiers spanning multiple lexical tokens, complete type grammar, optional record-field type declarations, and full error-recovery synchronization are not implemented yet.
+- The initial parser currently accepts one expression document; it does not yet parse section declarations.
+- The grammar audit must confirm exact M operator precedence/associativity and remove any non-specification operators before parser acceptance.
+- Parser diagnostics are deterministic initial diagnostics, not yet a stable public diagnostic API.
