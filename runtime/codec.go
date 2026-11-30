@@ -36,6 +36,18 @@ type HostValueNode struct {
 	Record []HostRecordField `json:"record,omitempty"`
 	Type   *HostType        `json:"type,omitempty"`
 	Error  *HostError       `json:"error,omitempty"`
+	Table  *HostTable       `json:"table,omitempty"`
+}
+
+type HostTable struct {
+	Columns []HostTableColumn `json:"columns"`
+	Rows    []*HostValueNode  `json:"rows"`
+}
+
+type HostTableColumn struct {
+	Name     string `json:"name"`
+	TypeName string `json:"typeName,omitempty"`
+	Optional bool   `json:"optional,omitempty"`
 }
 
 type HostRecordField struct {
