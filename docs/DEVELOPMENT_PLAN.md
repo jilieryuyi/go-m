@@ -960,3 +960,16 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Benchmark retained memory and throughput against the row-retaining Group implementation.
 3. Decide whether M `Table.Group` can safely select incremental states for recognized intrinsic aggregation functions without changing observable evaluation behavior.
 4. Validate exact main HEAD with gofmt, all tests, race, Unicode/fuzz, and vet.
+
+
+## P5-24 — Lazy schema transforms in the M standard library
+
+### Implemented
+- Expose the lazy projection, removal, and rename implementations through `Table.SelectColumns`, `Table.RemoveColumns`, and `Table.RenameColumns`.
+- Preserve eager Go convenience methods for callers that require materialized snapshots.
+- Add M parser/runtime integration tests for deferred source opening, schema order, and one-pass materialization.
+
+### Remaining acceptance work
+1. Audit the remaining Table standard-library functions for accidental eager materialization or direct access to the materialized row slice.
+2. Verify all schema operations compose with SelectRows, AddColumn, TransformColumns, and Join.
+3. Validate exact main HEAD with formatting, all tests, race, Unicode/fuzz, and vet.
