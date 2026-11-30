@@ -388,3 +388,84 @@ func TestMOperatorPrecedenceAndAssociativity(t *testing.T) {
 		}
 	})
 }
+
+func TestSectionDocumentAndSharedMembers(t *testing.T) {
+	program, diagnostics := Parse("section Section1; A = 1; shared B = A + 2;")
+	if len(diagnostics) != 0 {
+		t.Fatalf("Parse section diagnostics: %v", diagnostics)
+	}
+	if program.Expression != nil || len(program.Sections) != 1 {
+		t.Fatalf("program = %#v, want one section and no expression", program)
+	}
+	section := program.Sections[0]
+	if section.Name.Name != "Section1" || len(section.Members) != 2 {
+		t.Fatalf("section = %#v", section)
+	}
+	if section.Members[0].Shared || section.Members[0].Name.Name != "A" {
+		t.Fatalf("first member = %#v", section.Members[0])
+	}
+	if !section.Members[1].Shared || section.Members[1].Name.Name != "B" {
+		t.Fatalf("second member = %#v, want shared B", section.Members[1])
+	}
+	if _, ok := section.Members[1].Value.(*ast.BinaryExpr); !ok {
+		t.Fatalf("member value = %#v, want binary expression", section.Members[1].Value)
+	}
+}
+
+func TestMultipleSectionsAndSectionAccess(t *testing.T) {
+	source := "section Section1; shared A = 1; section Section2; B = Section1!A + 2;"
+	program, diagnostics := Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("Parse multiple sections diagnostics: %v", diagnostics)
+	}
+	if len(program.Sections) != 2 {
+		t.Fatalf("sections = %d, want 2", len(program.Sections))
+	}
+	value := program.Sections[1].Members[0].Value
+	add, ok := value.(*ast.BinaryExpr)
+	if !ok {
+		t.Fatalf("member value = %#v, want binary expression", value)
+	}
+	if _, ok := add.Left.(*ast.SectionAccessExpr); !ok {
+		t.Fatalf("left operand = %#v, want section access", add.Left)
+	}
+}
+
+func TestSectionAndMemberLiteralAttributes(t *testing.T) {
+	source := `[Documentation.Name = "module", Tags = {"one", "two"}]
+section Section1;
+[Documentation.Description = "value", Version = 1]
+shared A = 42;`
+	program, diagnostics := Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("Parse attributed section diagnostics: %v", diagnostics)
+	}
+	section := program.Sections[0]
+	if section.Attributes == nil || len(section.Attributes.Fields) != 2 {
+		t.Fatalf("section attributes = %#v", section.Attributes)
+	}
+	if len(section.Members) != 1 {
+		t.Fatalf("members = %d, want 1", len(section.Members))
+	}
+	member := section.Members[0]
+	if member.Attributes == nil || len(member.Attributes.Fields) != 2 || !member.Shared {
+		t.Fatalf("member = %#v, want attributed shared member", member)
+	}
+}
+
+func TestSectionAttributesRequireLiteralValues(t *testing.T) {
+	_, diagnostics := Parse(`[Version = 1 + 1] section S; A = 1;`)
+	if len(diagnostics) == 0 {
+		t.Fatal("expected diagnostic for non-literal attribute value")
+	}
+}
+
+func TestSectionParserRecoversAtNextSection(t *testing.T) {
+	program, diagnostics := Parse("section Broken; A = 1 section Valid; B = 2;")
+	if len(diagnostics) == 0 {
+		t.Fatal("expected missing-semicolon diagnostic")
+	}
+	if len(program.Sections) != 2 || program.Sections[1].Name.Name != "Valid" {
+		t.Fatalf("sections = %#v, want recovery at Valid section", program.Sections)
+	}
+}
