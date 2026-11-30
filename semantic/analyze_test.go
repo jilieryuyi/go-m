@@ -75,3 +75,64 @@ func TestAnalyzeNilProgram(t *testing.T) {
 		t.Fatalf("diagnostics = %v, want none", diagnostics)
 	}
 }
+
+func TestAnalyzeResolvesForwardSectionMemberReferences(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section Consumer;
+Value = Provider!Answer;
+section Provider;
+shared Answer = 42;
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	if diagnostics := Analyze(program); len(diagnostics) != 0 {
+		t.Fatalf("semantic diagnostics = %v, forward section reference should resolve", diagnostics)
+	}
+}
+
+func TestAnalyzeReportsUnknownSectionReference(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section Consumer;
+Value = Missing!Answer;
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	diagnostics := Analyze(program)
+	if len(diagnostics) != 1 || diagnostics[0].Message != "unknown section in section access: Missing" {
+		t.Fatalf("diagnostics = %#v, want unknown section diagnostic", diagnostics)
+	}
+}
+
+func TestAnalyzeReportsUnknownMemberReference(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section Provider;
+Known = 1;
+section Consumer;
+Value = Provider!Missing;
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	diagnostics := Analyze(program)
+	if len(diagnostics) != 1 || diagnostics[0].Message != "unknown member in section access: Provider!Missing" {
+		t.Fatalf("diagnostics = %#v, want unknown member diagnostic", diagnostics)
+	}
+}
+
+func TestAnalyzeFindsSectionReferencesInNestedExpressions(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section Provider;
+Known = 1;
+section Consumer;
+Value = if true then [Nested = Provider!Missing] else (each Provider!Known);
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+	diagnostics := Analyze(program)
+	if len(diagnostics) != 1 || diagnostics[0].Message != "unknown member in section access: Provider!Missing" {
+		t.Fatalf("diagnostics = %#v, want nested unknown member diagnostic", diagnostics)
+	}
+}
