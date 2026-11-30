@@ -575,3 +575,28 @@ Bound request metadata and reject malformed protocol responses before they are a
 - Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact main HEAD. GitHub content API commits do not execute these checks.
 
 - Implemented `ValueCodec.DecodeMany` with one aggregate node budget across all arguments; the dispatcher uses the batch decoder. Tests cover exact-limit success and aggregate-limit rejection.
+
+
+## Current task: P4-18 — Host value and semantic type codec hardening
+
+### Scope
+
+- Validate recursive HostType descriptors against the semantic type shape, not merely the numeric TypeKind range.
+- Reject malformed required children, incompatible descriptor members, duplicate/empty record fields, duplicate/empty function parameters, missing function returns, and non-record table row types.
+- Apply the codec depth and aggregate node budgets to type descriptors as well as ordinary value nodes, sharing the same counter for a complete encoded value or DecodeMany batch.
+- Preserve the standard-library-only, versioned JSON envelope and never instantiate executable functions from wire values.
+
+### Implemented in this continuation
+
+- Recursive HostType shape validation on decode.
+- Shared MaxDepth / MaxNodes accounting for type descriptor trees during encode and decode.
+- Regression tests for malformed descriptors, aggregate node exhaustion, and nested type depth exhaustion.
+
+### Remaining acceptance criteria
+
+- Run gofmt, go test ./..., and go vet ./... on the exact main-branch snapshot; confirm the matching CI workflow.
+- Add fuzz/property coverage for arbitrary nested HostValue and HostType envelopes, including malformed JSON and depth/node boundary combinations.
+- Review whether encode-side validation should reject invalid in-memory semantic.Type values before producing a wire envelope.
+- Document the HostType schema and compatibility policy for protocol version changes.
+
+Status: implementation committed; local/CI validation pending.
