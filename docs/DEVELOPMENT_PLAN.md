@@ -687,12 +687,12 @@ Expose a small but useful set of standard functions through qualified module rec
 - Added ordered table schema and finite record rows, with required/optional column validation.
 - Added immutable-by-convention table snapshots and a dedicated runtime `KindTable`.
 - Extended HostValue codec with bounded schema and row encoding/decoding.
-- Added Table.FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn and Sort.
+- Added Table.FromRecords, RowCount, ColumnNames, ToRecords, SelectRows, AddColumn, Sort, SelectColumns, RemoveColumns, RenameColumns and Distinct.
 
 ### Remaining
 - Add semantic M table type enforcement and `#table` syntax.
 - Add lazy/streaming row sources, cancellation-aware iteration and bounded materialization.
-- Implement TransformColumns, RenameColumns, RemoveColumns, joins, grouping, distinct and stable multi-key sort.
+- Implement TransformColumns, joins, grouping, stable multi-key sort, and specification-aligned missing-field/error behavior.
 - Verify comparison, null and error behavior against normative M semantics.
 
 ## P5-05 — Runtime conformance and host interoperability
