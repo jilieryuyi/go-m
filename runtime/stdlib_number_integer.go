@@ -65,15 +65,15 @@ func numberIntegerFunctions() []*NativeFunction {
 		}),
 		stdlibFunction("Number.IsEven", []string{"number"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			if a[0].Kind() == KindNull { return NullValue(), nil }
-			n, err := numberIntegerArgument(a[0], "Number.IsEven", "number")
-			if err != nil { return Value{}, err }
-			return LogicalValue(new(big.Int).And(new(big.Int).Abs(n), big.NewInt(1)).Sign() == 0), nil
+			n, ok := a[0].Number(); if !ok { return Value{}, ErrTypeMismatch }
+			if !n.IsInt() { return LogicalValue(false), nil }
+			return LogicalValue(new(big.Int).And(new(big.Int).Abs(n.Num()), big.NewInt(1)).Sign() == 0), nil
 		}),
 		stdlibFunction("Number.IsOdd", []string{"number"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			if a[0].Kind() == KindNull { return NullValue(), nil }
-			n, err := numberIntegerArgument(a[0], "Number.IsOdd", "number")
-			if err != nil { return Value{}, err }
-			return LogicalValue(new(big.Int).And(new(big.Int).Abs(n), big.NewInt(1)).Sign() != 0), nil
+			n, ok := a[0].Number(); if !ok { return Value{}, ErrTypeMismatch }
+			if !n.IsInt() { return LogicalValue(false), nil }
+			return LogicalValue(new(big.Int).And(new(big.Int).Abs(n.Num()), big.NewInt(1)).Sign() != 0), nil
 		}),
 		stdlibFunction("Number.Factorial", []string{"number"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			if a[0].Kind() == KindNull { return NullValue(), nil }
@@ -81,12 +81,15 @@ func numberIntegerFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			return NumberValue(new(big.Rat).SetInt(numberFactorial(n))), nil
 		}),
-		stdlibFunction("Number.Combinations", []string{"number", "k"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-			if a[0].Kind() == KindNull || a[1].Kind() == KindNull { return NullValue(), nil }
+		stdlibFunctionWithOptional("Number.Combinations", []string{"number", "k"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+			if a[0].Kind() == KindNull { return NullValue(), nil }
 			n, err := numberBoundedNonNegative(a[0], "Number.Combinations", "number")
 			if err != nil { return Value{}, err }
-			k, err := numberBoundedNonNegative(a[1], "Number.Combinations", "k")
-			if err != nil { return Value{}, err }
+			k := new(big.Int).Set(n)
+			if len(a) > 1 && a[1].Kind() != KindNull {
+				k, err = numberBoundedNonNegative(a[1], "Number.Combinations", "k")
+				if err != nil { return Value{}, err }
+			}
 			if k.Cmp(n) > 0 { return Value{}, fmt.Errorf("Number.Combinations: k must not exceed number") }
 			return NumberValue(new(big.Rat).SetInt(numberCombination(n, k))), nil
 		}),
