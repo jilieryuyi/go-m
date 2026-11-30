@@ -161,3 +161,11 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Corrected optional field and item selectors to consume the postfix `?` after `]` or `}`; removed the unsupported dotted field-access interpretation.
 - Added regression tests for multiword/keyword/digit-prefixed names, nonblank gap rejection and optional selector syntax.
 - Updated docs/PARSER_CONFORMANCE.md with the current coverage.
+
+
+## P2-05 — Remaining core expression productions (2026-11-30)
+
+- Status: Initial core productions implemented; expression grammar audit remains open.
+- Added list range expressions (`start..end`), try/otherwise fallback expressions, section member access (`section!member`) and the ellipsis not-implemented expression.
+- Added parser tests and AST interface assertions for the new nodes.
+- Updated docs/PARSER_CONFORMANCE.md with the additional productions.
