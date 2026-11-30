@@ -646,9 +646,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 	if err != nil { return nil, err }
 	result["RelativePosition"] = relativePositionModule
 	missingFieldModule, err := RecordValue(
-		RecordField{Name:"Error", Value:TextValue("Error")},
-		RecordField{Name:"Ignore", Value:TextValue("Ignore")},
-		RecordField{Name:"UseNull", Value:TextValue("UseNull")},
+		RecordField{Name:"Error", Value:NumberFromInt64(0)},
+		RecordField{Name:"Ignore", Value:NumberFromInt64(1)},
+		RecordField{Name:"UseNull", Value:NumberFromInt64(2)},
 	)
 	if err != nil { return nil, err }
 	result["MissingField"] = missingFieldModule
