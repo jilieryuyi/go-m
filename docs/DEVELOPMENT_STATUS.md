@@ -647,7 +647,8 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Section member expressions remain unevaluated until referenced. Forward references work; cyclic dependencies surface the existing `ErrCyclicThunk` error. Multiple sections are represented by a record keyed by section name, and `SectionName!Member` resolves through the program scope.
 - Added `runtime/table.go`: immutable-by-convention table snapshots with ordered schema, materialized record rows, required/optional columns, and validation for duplicate schema names, missing required fields and unknown row fields.
 - Added first-class `KindTable` values and bounded HostValue codec support for table schemas and rows.
-- Added initial Table standard-library functions: `FromRecords`, `RowCount`, `ColumnNames`, `ToRecords`, `SelectRows`, `AddColumn`, and `Sort`.
+- Added initial Table standard-library functions: `FromRecords`, `RowCount`, `ColumnNames`, `ToRecords`, `SelectRows`, `AddColumn`, `Sort`, `SelectColumns`, `RemoveColumns`, `RenameColumns`, and `Distinct`.
 - Added section, table, standard-library integration, and table codec tests.
 - Boundaries: table execution is currently eager and finite; column TypeName is descriptive metadata rather than full M type enforcement. Table joins/grouping/column transformations, lazy streaming sources, and `#table` syntax remain unimplemented. Cross-section references currently use the parsed section-access form; no connector loading or import system is implied.
 - Validation: source and tests are committed; formatting, full tests, race tests and vet must pass on the exact HEAD before this slice can be called validated.
+- Table follow-up: added ordered projection, simultaneous/swap-safe column renaming, column removal, and stable first-occurrence row de-duplication. Added parser/runtime tests for the corresponding M calls.
