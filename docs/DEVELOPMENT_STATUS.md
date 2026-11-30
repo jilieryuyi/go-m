@@ -533,7 +533,9 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added `NativeFunction`, retaining the legacy `Callable` adapter while providing `Invoke(arguments, context) (Value, error)` semantics.
 - Added context-free and context-aware native implementation callbacks. Context-aware callbacks receive the active `EvaluationContext`.
 - Added named parameter metadata, optional-parameter handling, duplicate/unknown argument checks, arity checks, and optional per-parameter validators.
-- Added a concurrency-safe `NativeRegistry` with registration, lookup, deterministic environment installation, and duplicate-name rejection.
+- Added a concurrency-safe `NativeRegistry` with registration, lookup, deterministic environment installation, duplicate-name rejection, and defensive descriptor copies on lookup.
 - Evaluator invocation now binds positional/named arguments for registered native functions and propagates Go errors without encoding them into sentinel values. Native functions returning first-class `KindError` values are also promoted to the M error channel.
 - Tests cover host error propagation and `try` capture, named/reordered arguments, optional arguments, arity/type validation, duplicate registration, and context forwarding.
+- Registry lookups return isolated descriptor copies so callers cannot mutate registered signatures through a retrieved pointer. Regression coverage verifies this behavior.
+- Validation state: P4-12 tests are committed, but the GitHub status/workflow APIs have not reported a CI run for the current HEAD. Do not treat the new API as CI-verified yet.
 - Remaining: define a richer declarative M type signature model, decide default-value semantics for optional parameters, add cancellation/deadline policy, and formalize the host adapter contract for Python/Node without coupling those runtimes into the M evaluator.
