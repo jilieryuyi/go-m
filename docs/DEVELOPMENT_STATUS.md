@@ -564,3 +564,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added round-trip tests for exact numbers, nested lists/records/errors, semantic types, explicit lazy materialization, unsupported functions, malformed envelopes, and codec limits.
 - Status: implementation and focused tests committed to main. Local Go execution and current-HEAD CI have not been run in this editing session; do not treat this as a verified passing build.
 - Remaining: run gofmt, go test ./..., go vet ./... and race-focused tests on the exact HEAD; tighten malformed nested-type validation; define stable host function handles and streaming/large-value transport separately; add protocol compatibility fixtures before declaring the bridge stable.
+
+
+## P4-15 — Host Protocol and Function Handles (initial)
+
+- Added `runtime/host_protocol.go` with protocol-v1 request/response envelopes, invoke/release methods, request validation, and a language-neutral error DTO.
+- Added an opaque function-handle registry. Handles use cryptographically random identifiers, refer only to local runtime function Values, and can be explicitly revoked or invalidated by closing the registry.
+- Added error classification for cancellation, deadline expiry, unknown handles, closed registries, M errors, and generic host failures. Cancellation remains distinct and is not marked retryable; deadline expiry is marked retryable.
+- Protocol arguments use the existing versioned HostValue envelope, retaining exact-number text rather than JSON floating point.
+- Added tests for request validation, JSON round-trip, handle registration/resolution/revocation, registry closure, and error mapping.
+- Scope boundary: this is the protocol data model and local handle table, not a transport, remote dispatcher, Python/Node process manager, authentication system, or streaming implementation.
+- Status: implementation and focused tests committed to main. Local Go execution and current-HEAD CI have not been run in this editing session.
+- Remaining: define dispatcher semantics and request correlation/timeouts; add authorization and per-handle capability binding; define handle lifetime/lease policy; implement a transport adapter and cross-process integration tests; design streaming separately from eager HostValue materialization.
