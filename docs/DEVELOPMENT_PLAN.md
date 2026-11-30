@@ -878,3 +878,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 3. Design spill-to-disk or bounded fallback for build-side overflow; current implementation must stop at shared budgets.
 4. Extend lazy execution to Group and common relational operators; then evaluate M Table.Join lazy exposure without breaking current API expectations.
 5. Benchmark streaming first-row latency and peak allocations against eager materialization.
+
+
+## P5-18 — Eager/lazy relational API convergence
+
+- Route eager `Table.SelectRows` and `Table.AddColumn` through `SelectRowsLazy` / `AddColumnLazy`, retaining eager return semantics by materializing at the API boundary.
+- Continue auditing older table operators for direct `t.rows` access that bypasses lazy sources.
+- Add regression tests for eager APIs receiving lazy tables.
+- Next: streaming Group design, allocation accounting for grouped rows/output, and build-side memory policy for joins.
