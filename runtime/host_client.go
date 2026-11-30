@@ -42,24 +42,19 @@ type hostClientResult struct {
 
 // NewHostProtocolClient starts the response reader. Close owns and closes conn.
 func NewHostProtocolClient(conn io.ReadWriteCloser) (*HostProtocolClient, error) {
+	return NewHostProtocolClientWithLimit(conn, MaxHostStdioLineBytes)
+}
+
+// NewHostProtocolClientWithLimit creates a client with a fixed frame bound.
+func NewHostProtocolClientWithLimit(conn io.ReadWriteCloser, limit int) (*HostProtocolClient, error) {
 	if conn == nil { return nil, fmt.Errorf("%w: nil connection", ErrInvalidHostRequest) }
+	if limit <= 0 { return nil, fmt.Errorf("%w: frame limit must be positive", ErrInvalidHostRequest) }
 	client := &HostProtocolClient{
-		conn: conn, codec: NewValueCodec(), maxFrameBytes: MaxHostStdioLineBytes,
+		conn: conn, codec: NewValueCodec(), maxFrameBytes: limit,
 		pending: make(map[string]chan hostClientResult), closed: make(chan struct{}),
 	}
 	go client.readResponses()
 	return client, nil
-}
-
-// SetMaxFrameBytes sets the maximum encoded request and accepted response size.
-// It must be called before starting requests.
-func (c *HostProtocolClient) SetMaxFrameBytes(limit int) error {
-	if c == nil || limit <= 0 { return fmt.Errorf("%w: frame limit must be positive", ErrInvalidHostRequest) }
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if len(c.pending) != 0 { return fmt.Errorf("%w: requests are already in flight", ErrInvalidHostRequest) }
-	c.maxFrameBytes = limit
-	return nil
 }
 
 // Invoke sends one call and waits for its correlated response. Multiple callers
@@ -177,16 +172,10 @@ func (c *HostProtocolClient) removePending(id string) {
 	c.mu.Unlock()
 }
 
-func (c *HostProtocolClient) frameLimit() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.maxFrameBytes
-}
-
 func (c *HostProtocolClient) readResponses() {
 	reader := bufio.NewReader(c.conn)
 	for {
-		frame, err := readHostStdioFrame(reader, c.frameLimit())
+		frame, err := readHostStdioFrame(reader, c.maxFrameBytes)
 		if len(bytes.TrimSpace(frame)) > 0 {
 			var response HostProtocolResponse
 			if decodeErr := decodeHostProtocolResponse(frame, &response); decodeErr != nil {
