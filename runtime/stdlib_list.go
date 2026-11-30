@@ -41,7 +41,14 @@ func standardListFunctions() []*NativeFunction {
 					if compareErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", i, compareErr) }
 					if equal { duplicate = true; break }
 				}
-				if !duplicate { out = append(out, item) }
+				if !duplicate {
+					// Keep a stable eager snapshot of composite values retained by
+					// the distinct set. Their lazy field thunks may otherwise remain
+					// tied to the source expression's evaluation environment.
+					snapshot, snapshotErr := snapshotDistinctValue(item, ctx)
+					if snapshotErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", i, snapshotErr) }
+					out = append(out, snapshot)
+				}
 			}
 			return ListValue(out...), nil
 		}),
@@ -150,4 +157,30 @@ func listCountArgument(value Value, name string) (int64, error) {
 	count := number.Num().Int64()
 	if count < 0 { return 0, fmt.Errorf("%s requires a non-negative integer", name) }
 	return count, nil
+}
+
+func snapshotDistinctValue(value Value, context *EvaluationContext) (Value, error) {
+	switch value.Kind() {
+	case KindList:
+		items, err := value.ListWithContext(context)
+		if err != nil { return Value{}, err }
+		snapshot := make([]Value, len(items))
+		for i, item := range items {
+			snapshot[i], err = snapshotDistinctValue(item, context)
+			if err != nil { return Value{}, fmt.Errorf("list item %d: %w", i, err) }
+		}
+		return ListValue(snapshot...), nil
+	case KindRecord:
+		fields, err := value.FieldsWithContext(context)
+		if err != nil { return Value{}, err }
+		snapshot := make([]RecordField, len(fields))
+		for i, field := range fields {
+			snapshot[i].Name = field.Name
+			snapshot[i].Value, err = snapshotDistinctValue(field.Value, context)
+			if err != nil { return Value{}, fmt.Errorf("record field %q: %w", field.Name, err) }
+		}
+		return RecordValue(snapshot...)
+	default:
+		return value, nil
+	}
 }
