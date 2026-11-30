@@ -42,7 +42,7 @@ func BuildSemanticModel(program *ast.Program) *SemanticModel {
 			}
 		}
 	}
-	model.Diagnostics = analyzeModel(model)
+	model.Diagnostics = classifyDiagnostics(analyzeModel(model))
 	return model
 }
 
