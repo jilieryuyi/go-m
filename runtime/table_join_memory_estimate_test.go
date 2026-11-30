@@ -118,3 +118,26 @@ func TestStreamJoinHonorsCancellationBeforeBuildInitialization(t *testing.T) {
 	_, _, err = iterator.Next(NewEvaluationContextWithContext(host))
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error = %v; want context.Canceled", err) }
 }
+
+
+func TestEstimateJoinBuildMemoryMatchesRuntimeBudgetCharges(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name:"id"}},
+		joinTestNumberRow(t, RecordField{Name:"id", Value:NumberFromInt64(1)}))
+	right := joinTestTable(t, []TableColumn{{Name:"key"}},
+		joinTestNumberRow(t, RecordField{Name:"key", Value:NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name:"key", Value:NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name:"key", Value:NumberFromInt64(2)}))
+	estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindFullOuter)
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindFullOuter)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	ctx := NewEvaluationContext()
+	if _, _, err := iterator.Next(ctx); err != nil { t.Fatal(err) }
+	charged := estimate.TotalBytes() - estimate.MaterializedRowRefs
+	if got := ctx.BytesConsumed(); got != charged {
+		t.Fatalf("runtime charged %d bytes; estimate of budget-accounted state is %d (total estimate %+v)", got, charged, estimate)
+	}
+}
