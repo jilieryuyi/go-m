@@ -161,6 +161,9 @@ func (p *Parser) parsePrefix() ast.Expr {
 	case token.LeftBrace:
 		return p.parseList()
 	case token.LeftBracket:
+		if p.looksLikeImplicitFieldAccess() {
+			return p.parseImplicitFieldAccess()
+		}
 		return p.parseRecord()
 	case token.Ellipsis:
 		p.advance()
@@ -214,6 +217,10 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 				return left
 			}
 		case token.LeftBracket:
+			if p.peekToken(1).Kind == token.LeftBracket {
+				left = p.parseProjection(left)
+				continue
+			}
 			p.advance()
 			field := p.parseGeneralizedIdentifier("expected field name in selector")
 			end := p.expect(token.RightBracket, "expected ']' after field selector")
@@ -354,6 +361,67 @@ func (p *Parser) parseRecord() ast.Expr {
 	return &ast.RecordExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Fields: fields}
 }
 
+
+
+func (p *Parser) looksLikeImplicitFieldAccess() bool {
+	if p.current().Kind != token.LeftBracket { return false }
+	if p.peekToken(1).Kind == token.RightBracket { return false }
+	if p.peekToken(1).Kind == token.LeftBracket { return true }
+	for i := p.index + 1; i < len(p.tokens); i++ {
+		switch p.tokens[i].Kind {
+		case token.Assign:
+			return false
+		case token.RightBracket:
+			return true
+		case token.EOF, token.Semicolon:
+			return false
+		}
+	}
+	return false
+}
+
+func (p *Parser) parseImplicitFieldAccess() ast.Expr {
+	start := p.expect(token.LeftBracket, "expected '[' before implicit field selector")
+	if p.current().Kind == token.LeftBracket {
+		return p.parseProjection(nil, start)
+	}
+	field := p.parseGeneralizedIdentifier("expected implicit field name")
+	end := p.expect(token.RightBracket, "expected ']' after implicit field selector")
+	optional := p.match(token.Question)
+	endPos := end.End
+	if optional { endPos = p.peekToken(-1).End }
+	return &ast.FieldAccessExpr{
+		Base: ast.Base{Range: ast.Span{Start: start.Start, End: endPos}},
+		Field: field, Optional: optional, Implicit: true,
+	}
+}
+
+func (p *Parser) parseProjection(target ast.Expr, alreadyConsumed ...token.Token) ast.Expr {
+	var start token.Position
+	if target != nil {
+		start = target.GetSpan().Start
+	} else if len(alreadyConsumed) > 0 {
+		start = alreadyConsumed[0].Start
+	} else {
+		start = p.current().Start
+	}
+	var fields []*ast.Identifier
+	for {
+		p.expect(token.LeftBracket, "expected '[' before projected field")
+		field := p.parseGeneralizedIdentifier("expected projected field name")
+		p.expect(token.RightBracket, "expected ']' after projected field")
+		fields = append(fields, field)
+		if !p.match(token.Comma) { break }
+	}
+	end := p.expect(token.RightBracket, "expected ']' after projection")
+	optional := p.match(token.Question)
+	endPos := end.End
+	if optional { endPos = p.peekToken(-1).End }
+	return &ast.ProjectionExpr{
+		Base: ast.Base{Range: ast.Span{Start: start, End: endPos}},
+		Target: target, Fields: fields, Optional: optional, Implicit: target == nil,
+	}
+}
 
 func (p *Parser) parseGeneralizedIdentifier(message string) *ast.Identifier {
 	first := p.current()
