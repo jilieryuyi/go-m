@@ -9,10 +9,7 @@ type Diagnostic struct {
 	Span    ast.Span
 }
 
-// Analyze performs semantic checks that do not require expression evaluation.
-//
-// The initial pass validates uniqueness of section and section-member names.
-// M identifiers are case-sensitive, so names are compared exactly.
+// Analyze performs static semantic checks that do not require evaluation.
 func Analyze(program *ast.Program) []Diagnostic {
 	if program == nil {
 		return nil
@@ -20,6 +17,7 @@ func Analyze(program *ast.Program) []Diagnostic {
 
 	var diagnostics []Diagnostic
 	sections := make(map[string]*ast.Section, len(program.Sections))
+	shared := make(map[string]int)
 	for _, section := range program.Sections {
 		if section == nil || section.Name == nil {
 			continue
@@ -48,53 +46,79 @@ func Analyze(program *ast.Program) []Diagnostic {
 				continue
 			}
 			members[memberName] = struct{}{}
+			if member.Shared {
+				shared[memberName]++
+			}
 		}
 	}
 
-	// Resolve explicit Section!Member references after all declarations have
-	// been indexed, so forward references are valid.
+	// Resolve explicit Section!Member references after indexing every section,
+	// so forward references are valid.
 	for _, section := range program.Sections {
 		if section == nil {
 			continue
 		}
 		for _, member := range section.Members {
-			if member != nil {
-				visitExpr(member.Value, func(access *ast.SectionAccessExpr) {
-					if access.Member == nil {
-						return
-					}
-					sectionName, ok := access.Section.(*ast.Identifier)
-					if !ok {
-						return
-					}
-					target, exists := sections[sectionName.Name]
-					if !exists {
-						diagnostics = append(diagnostics, Diagnostic{
-							Message: "unknown section in section access: " + sectionName.Name,
-							Span:    sectionName.GetSpan(),
-						})
-						return
-					}
-					for _, targetMember := range target.Members {
-						if targetMember != nil && targetMember.Name != nil &&
-							targetMember.Name.Name == access.Member.Name {
-							return
-						}
-					}
-					diagnostics = append(diagnostics, Diagnostic{
-						Message: "unknown member in section access: " + sectionName.Name + "!" + access.Member.Name,
-						Span:    access.Member.GetSpan(),
-					})
-				})
+			if member == nil {
+				continue
 			}
+			visitExpr(member.Value, func(access *ast.SectionAccessExpr) {
+				if access.Member == nil {
+					return
+				}
+				sectionName, ok := access.Section.(*ast.Identifier)
+				if !ok || sectionName == nil {
+					return
+				}
+				target, exists := sections[sectionName.Name]
+				if !exists {
+					diagnostics = append(diagnostics, Diagnostic{
+						Message: "unknown section in section access: " + sectionName.Name,
+						Span:    sectionName.GetSpan(),
+					})
+					return
+				}
+				for _, targetMember := range target.Members {
+					if targetMember != nil && targetMember.Name != nil &&
+						targetMember.Name.Name == access.Member.Name {
+						return
+					}
+				}
+				diagnostics = append(diagnostics, Diagnostic{
+					Message: "unknown member in section access: " + sectionName.Name + "!" + access.Member.Name,
+					Span:    access.Member.GetSpan(),
+				})
+			})
+
+			// An unqualified local member takes precedence over shared members.
+			// A shared name exported by multiple sections is ambiguous only when
+			// an expression actually refers to it.
+			local := make(map[string]struct{}, len(section.Members))
+			for _, candidate := range section.Members {
+				if candidate != nil && candidate.Name != nil {
+					local[candidate.Name.Name] = struct{}{}
+				}
+			}
+			visitBareIdentifiers(member.Value, nil, func(identifier *ast.Identifier) {
+				if identifier == nil {
+					return
+				}
+				if _, exists := local[identifier.Name]; exists {
+					return
+				}
+				if shared[identifier.Name] > 1 {
+					diagnostics = append(diagnostics, Diagnostic{
+						Message: "ambiguous shared member reference: " + identifier.Name,
+						Span:    identifier.GetSpan(),
+					})
+				}
+			})
 		}
 	}
 	return diagnostics
 }
 
-// visitExpr walks expression children and calls visit for every explicit
-// section access. It intentionally does not resolve ordinary identifiers:
-// those require lexical-scope and let/function binding analysis.
+// visitExpr walks expression children and reports explicit section accesses.
 func visitExpr(expr ast.Expr, visit func(*ast.SectionAccessExpr)) {
 	if expr == nil {
 		return
@@ -197,4 +221,103 @@ func visitType(typ ast.TypeExpr, visit func(*ast.SectionAccessExpr)) {
 	case *ast.TableType:
 		visitType(node.Row, visit)
 	}
+}
+
+// visitBareIdentifiers visits identifier expressions, not declaration names,
+// field names, selector names, or the section/member names in Section!Member.
+// Let bindings and function parameters are treated as lexical shadowing names.
+func visitBareIdentifiers(expr ast.Expr, inherited map[string]struct{}, visit func(*ast.Identifier)) {
+	if expr == nil {
+		return
+	}
+	switch node := expr.(type) {
+	case *ast.Identifier:
+		if _, shadowed := inherited[node.Name]; !shadowed {
+			visit(node)
+		}
+	case *ast.ParenthesizedExpr:
+		visitBareIdentifiers(node.Expression, inherited, visit)
+	case *ast.LetExpr:
+		scope := cloneNames(inherited)
+		for _, binding := range node.Bindings {
+			if binding != nil && binding.Name != nil {
+				scope[binding.Name.Name] = struct{}{}
+			}
+		}
+		for _, binding := range node.Bindings {
+			if binding != nil {
+				visitBareIdentifiers(binding.Value, scope, visit)
+			}
+		}
+		visitBareIdentifiers(node.In, scope, visit)
+	case *ast.IfExpr:
+		visitBareIdentifiers(node.Condition, inherited, visit)
+		visitBareIdentifiers(node.Then, inherited, visit)
+		visitBareIdentifiers(node.Else, inherited, visit)
+	case *ast.UnaryExpr:
+		visitBareIdentifiers(node.Operand, inherited, visit)
+	case *ast.BinaryExpr:
+		visitBareIdentifiers(node.Left, inherited, visit)
+		visitBareIdentifiers(node.Right, inherited, visit)
+	case *ast.AsExpr:
+		visitBareIdentifiers(node.Expression, inherited, visit)
+	case *ast.IsExpr:
+		visitBareIdentifiers(node.Expression, inherited, visit)
+	case *ast.MetadataExpr:
+		visitBareIdentifiers(node.Expression, inherited, visit)
+		visitBareIdentifiers(node.Metadata, inherited, visit)
+	case *ast.EachExpr:
+		visitBareIdentifiers(node.Expression, inherited, visit)
+	case *ast.FunctionExpr:
+		scope := cloneNames(inherited)
+		for _, parameter := range node.Parameters {
+			if parameter != nil && parameter.Name != nil {
+				scope[parameter.Name.Name] = struct{}{}
+			}
+		}
+		visitBareIdentifiers(node.Body, scope, visit)
+	case *ast.InvokeExpr:
+		visitBareIdentifiers(node.Function, inherited, visit)
+		for _, argument := range node.Arguments {
+			if argument != nil {
+				visitBareIdentifiers(argument.Value, inherited, visit)
+			}
+		}
+	case *ast.FieldAccessExpr:
+		visitBareIdentifiers(node.Target, inherited, visit)
+	case *ast.ProjectionExpr:
+		visitBareIdentifiers(node.Target, inherited, visit)
+	case *ast.ItemAccessExpr:
+		visitBareIdentifiers(node.Target, inherited, visit)
+		visitBareIdentifiers(node.Item, inherited, visit)
+	case *ast.ListExpr:
+		for _, item := range node.Items {
+			visitBareIdentifiers(item, inherited, visit)
+		}
+	case *ast.ListRangeExpr:
+		visitBareIdentifiers(node.Start, inherited, visit)
+		visitBareIdentifiers(node.End, inherited, visit)
+	case *ast.RecordExpr:
+		for _, field := range node.Fields {
+			if field != nil {
+				visitBareIdentifiers(field.Value, inherited, visit)
+			}
+		}
+	case *ast.ErrorExpr:
+		visitBareIdentifiers(node.Reason, inherited, visit)
+	case *ast.TryExpr:
+		visitBareIdentifiers(node.Expression, inherited, visit)
+		visitBareIdentifiers(node.Otherwise, inherited, visit)
+		if node.Catch != nil {
+			visitBareIdentifiers(node.Catch, inherited, visit)
+		}
+	}
+}
+
+func cloneNames(names map[string]struct{}) map[string]struct{} {
+	clone := make(map[string]struct{}, len(names)+1)
+	for name := range names {
+		clone[name] = struct{}{}
+	}
+	return clone
 }
