@@ -372,7 +372,18 @@ func InstallStandardLibrary(environment *Environment) error {
 	if environment == nil { return ErrNilEnvironment }
 	modules, err := NewStandardLibrary()
 	if err != nil { return err }
-	for _, name := range StandardLibraryModuleNames() { if err := environment.Define(name, modules[name]); err != nil { return err } }
+	for _, name := range StandardLibraryModuleNames() {
+		module := modules[name]
+		if err := environment.Define(name, module); err != nil { return err }
+		fields, fieldErr := module.Fields()
+		if fieldErr != nil { return fieldErr }
+		// The current lexer accepts dotted library names as one identifier in
+		// invocation position. Install qualified aliases as well as module
+		// records so both parsed forms resolve consistently.
+		for _, field := range fields {
+			if err := environment.Define(name+"."+field.Name, field.Value); err != nil { return err }
+		}
+	}
 	return nil
 }
 
