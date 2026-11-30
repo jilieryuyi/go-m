@@ -142,6 +142,22 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 			if childErr != nil { return nil, childErr }
 			node.Record[i] = HostRecordField{Name: field.Name, Value: child}
 		}
+	case KindTable:
+		node.Kind = "table"
+		table, ok := value.Table()
+		if !ok || table == nil { return nil, ErrInvalidHostValue }
+		columns := table.Columns()
+		node.Table = &HostTable{Columns: make([]HostTableColumn, len(columns)), Rows: make([]*HostValueNode, table.RowCount())}
+		for i, column := range columns {
+			*count++
+			if *count > maxNodes { return nil, ErrHostValueLimit }
+			node.Table.Columns[i] = HostTableColumn{Name: column.Name, TypeName: column.TypeName, Optional: column.Optional}
+		}
+		for i, row := range table.Rows() {
+			child, err := c.encodeNode(row, evaluation, depth+1, count)
+			if err != nil { return nil, err }
+			node.Table.Rows[i] = child
+		}
 	case KindType:
 		node.Kind = "type"
 		typeInfo, _ := value.TypeInfo()
@@ -232,6 +248,23 @@ func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Valu
 		value, err := RecordValue(fields...)
 		if err != nil { return Value{}, fmt.Errorf("%w: %v", ErrInvalidHostValue, err) }
 		return value, nil
+	case "table":
+		if node.Table == nil { return Value{}, ErrInvalidHostValue }
+		columns := make([]TableColumn, len(node.Table.Columns))
+		for i, column := range node.Table.Columns {
+			*count++
+			if *count > maxNodes { return Value{}, ErrHostValueLimit }
+			columns[i] = TableColumn{Name: column.Name, TypeName: column.TypeName, Optional: column.Optional}
+		}
+		rows := make([]Value, len(node.Table.Rows))
+		for i, child := range node.Table.Rows {
+			value, err := c.decodeNode(child, depth+1, count)
+			if err != nil { return Value{}, err }
+			rows[i] = value
+		}
+		table, err := NewTable(columns, rows)
+		if err != nil { return Value{}, fmt.Errorf("%w: %v", ErrInvalidHostValue, err) }
+		return TableValue(table), nil
 	case "type":
 		if node.Type == nil { return Value{}, ErrInvalidHostValue }
 		typeInfo, err := c.decodeHostType(node.Type, depth+1, count)
