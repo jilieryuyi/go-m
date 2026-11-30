@@ -113,3 +113,105 @@ func TestEnvironmentNilReceiver(t *testing.T) {
 		t.Fatal("nil environment inspection should be empty")
 	}
 }
+
+
+func TestEnvironmentLazyBindingEvaluatesOnFirstRead(t *testing.T) {
+	env := NewEnvironment(nil)
+	calls := 0
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		return NumberFromInt64(17), nil
+	})
+	if err := env.DefineThunk("lazy", thunk); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Fatalf("lazy binding evaluated during definition: %d", calls)
+	}
+	for i := 0; i < 2; i++ {
+		value, err := env.Get("lazy")
+		if err != nil || value.String() != "17" {
+			t.Fatalf("lazy lookup = %v, %v", value, err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("lazy evaluator calls = %d, want 1", calls)
+	}
+}
+
+func TestEnvironmentInitializeThunkAndUninitializedShadow(t *testing.T) {
+	parent := NewEnvironment(nil)
+	if err := parent.Define("x", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	child := parent.Child()
+	if err := child.Declare("x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := child.Get("x"); !errors.Is(err, ErrUninitializedBinding) {
+		t.Fatalf("uninitialized local should shadow parent: %v", err)
+	}
+	calls := 0
+	if err := child.InitializeThunk("x", NewThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		return NumberFromInt64(2), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Fatal("InitializeThunk eagerly evaluated its thunk")
+	}
+	if got, err := child.Get("x"); err != nil || got.String() != "2" {
+		t.Fatalf("initialized lazy shadow = %v, %v", got, err)
+	}
+	if got, err := parent.Get("x"); err != nil || got.String() != "1" {
+		t.Fatalf("parent binding changed: %v, %v", got, err)
+	}
+	if err := child.InitializeThunk("x", NewThunk(nil)); !errors.Is(err, ErrAlreadyInitialized) {
+		t.Fatalf("second lazy initialization error = %v", err)
+	}
+}
+
+func TestEnvironmentDetectsMutuallyRecursiveLazyBindings(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := env.Declare("a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Declare("b"); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.InitializeThunk("a", NewThunk(func(context *EvaluationContext) (Value, error) {
+		return env.GetWithContext("b", context)
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.InitializeThunk("b", NewThunk(func(context *EvaluationContext) (Value, error) {
+		return env.GetWithContext("a", context)
+	})); err != nil {
+		t.Fatal(err)
+	}
+	_, err := env.Get("a")
+	if !errors.Is(err, ErrCyclicThunk) {
+		t.Fatalf("mutually recursive lookup error = %v, want ErrCyclicThunk", err)
+	}
+}
+
+func TestEnvironmentLazyBindingErrorIsMemoized(t *testing.T) {
+	env := NewEnvironment(nil)
+	want := errors.New("lazy failure")
+	calls := 0
+	if err := env.DefineThunk("bad", NewThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		return Value{}, want
+	})); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if _, err := env.Get("bad"); !errors.Is(err, want) {
+			t.Fatalf("lazy lookup error = %v, want %v", err, want)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("lazy evaluator calls = %d, want 1", calls)
+	}
+}
