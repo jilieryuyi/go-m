@@ -174,18 +174,17 @@ func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 		seenSources[oldName] = struct{}{}
 		if _, exists := targets[oldName]; !exists { return nil, fmt.Errorf("unknown rename source %q", oldName) }
 	}
-	for _, rename := range renames { delete(targets, rename[0]) }
+	renameMap := make(map[string]string, len(renames))
+	for _, rename := range renames { delete(targets, rename[0]); renameMap[rename[0]] = rename[1] }
 	for _, rename := range renames {
 		if _, exists := targets[rename[1]]; exists { return nil, fmt.Errorf("rename target %q already exists", rename[1]) }
 		targets[rename[1]] = struct{}{}
-		for i := range columns { if columns[i].Name == rename[0] { columns[i].Name = rename[1]; break } }
 	}
+	for i := range columns { if replacement, exists := renameMap[columns[i].Name]; exists { columns[i].Name = replacement } }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		fields, _ := row.Fields()
-		for j := range fields {
-			for _, rename := range renames { if fields[j].Name == rename[0] { fields[j].Name = rename[1]; break } }
-		}
+		for j := range fields { if replacement, exists := renameMap[fields[j].Name]; exists { fields[j].Name = replacement } }
 		var err error
 		rows[i], err = RecordValue(fields...)
 		if err != nil { return nil, err }
