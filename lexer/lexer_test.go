@@ -457,3 +457,19 @@ func TestTokenOffsetsAndColumnsUseBytesAndRunes(t *testing.T) {
 		t.Errorf("EOF position = %#v, want byte 13 at 4:1", eof)
 	}
 }
+
+
+func TestIntrinsicKeywordRequiresIdentifierBoundary(t *testing.T) {
+	for _, source := range []string{"#tablex", "#table1", "#table_", "#table\u0301", "#datetimezoneX"} {
+		got := New(source).Scan()
+		if len(got) != 3 || got[0].Kind != token.Illegal ||
+			got[1].Kind != token.Identifier || got[2].Kind != token.EOF {
+			t.Errorf("%q: intrinsic prefix must not consume an identifier suffix: %#v", source, got)
+		}
+	}
+	got := New("#table.").Scan()
+	if len(got) != 3 || got[0].Kind != token.IntrinsicKeyword ||
+		got[1].Kind != token.Dot || got[2].Kind != token.EOF {
+		t.Fatalf("punctuator after intrinsic keyword: %#v", got)
+	}
+}
