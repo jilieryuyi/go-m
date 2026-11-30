@@ -505,3 +505,24 @@ Initial implementation committed to main. The each body is evaluated through the
 - Implement optional Python/Node adapters outside the core runtime package.
 - Add end-to-end tests using a separately managed host process; no external runtime is a core dependency.
 
+
+
+## Current task: P4-14 — Versioned Host Value Codec
+
+### Initial implementation
+
+- Define a versioned, language-neutral HostValue envelope independent of any one host language or transport.
+- Preserve exact M numbers using rational-string encoding; never serialize runtime numbers through float64.
+- Support null, logical, number, text, list, record, semantic type and structured error values.
+- Make lazy collection materialization an explicit boundary operation using the caller's evaluation context; preserve order and propagate evaluation errors.
+- Reject function values rather than pretending Go closures can be serialized. A future host function-handle protocol must be explicit and separately versioned.
+- Bound recursive depth and node count, validate envelope versions and tagged kinds, and honor cancellation during materialization.
+- Keep JSON as a standard-library transport encoding, not as the semantic value model.
+
+### Remaining acceptance criteria
+
+- Run formatting, all unit tests, vet and race tests on the exact main commit.
+- Validate malformed nested type descriptors and all recursive limit boundaries.
+- Add compatibility fixtures that pin the v1 wire shape and exact numeric round trips.
+- Define host function handles, large-value transfer and streaming as separate protocol milestones; do not force eager materialization of unbounded streams into this codec.
+- Document ownership, mutation and cancellation behavior for values passed through HostExecutor.
