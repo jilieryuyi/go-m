@@ -254,3 +254,11 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Initial checks report duplicate section declarations and duplicate member declarations within a section.
 - Name comparison is exact and case-sensitive; duplicate diagnostics point to the later declaration's identifier span.
 - The initial pass deliberately does not resolve arbitrary identifiers, infer types, or evaluate expressions. Cross-section/member reference resolution is the next semantic milestone.
+
+
+### P3-02 — explicit section-reference resolution
+
+- Build a complete section index before validating references, allowing forward references between sections.
+- Resolve explicit `Section!Member` expressions and diagnose unknown section names or missing members.
+- Traverse nested expression forms, including let/if, functions, invocation arguments, records, lists, item access, metadata, error and try/catch expressions.
+- Keep ordinary identifier binding separate: local names, parameters, let bindings, intrinsic names and environment-provided names require lexical-scope analysis and are not reported as unresolved by this pass.
