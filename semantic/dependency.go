@@ -60,10 +60,28 @@ func (g *DependencyGraph) CyclicComponents() [][]*ast.SectionMember {
 // mistaken for section members; references inside their initializers/bodies
 // still contribute edges when they resolve to section members.
 func BuildDependencyGraph(program *ast.Program, resolution *Resolution) *DependencyGraph {
+	if program == nil {
+		return BuildDependencyGraphFromModel(nil, resolution)
+	}
+	model := (*SemanticModel)(nil)
+	if resolution != nil {
+		model = resolution.Model
+	}
+	if model == nil {
+		model = BuildSemanticModel(program)
+	}
+	return BuildDependencyGraphFromModel(model, resolution)
+}
+
+// BuildDependencyGraphFromModel builds the dependency graph from the shared
+// declaration model. Resolution supplies occurrence-level name bindings;
+// the model supplies the authoritative set of member declarations.
+func BuildDependencyGraphFromModel(model *SemanticModel, resolution *Resolution) *DependencyGraph {
 	graph := &DependencyGraph{Nodes: make(map[*ast.SectionMember]*DependencyNode)}
-	if program == nil || resolution == nil {
+	if model == nil || model.Program == nil || resolution == nil {
 		return graph
 	}
+	program := model.Program
 	for _, section := range program.Sections {
 		if section == nil {
 			continue
