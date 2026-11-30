@@ -60,6 +60,9 @@ func Analyze(program *ast.Program) []Diagnostic {
 		for _, member := range section.Members {
 			if member != nil {
 				visitExpr(member.Value, func(access *ast.SectionAccessExpr) {
+					if access.Member == nil {
+						return
+					}
 					sectionName, ok := access.Section.(*ast.Identifier)
 					if !ok {
 						return
