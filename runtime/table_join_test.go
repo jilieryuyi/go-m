@@ -223,6 +223,24 @@ func TestTableJoinPreservesManyToManyOrder(t *testing.T) {
 	}
 }
 
+
+func TestTableJoinHashIndexRespectsByteBudget(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 100)
+	if _, err := left.Join(ctx, right, []string{"id"}, []string{"key"}, JoinKindInner); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("expected hash-index byte budget error, got %v", err)
+	}
+	if ctx.BytesConsumed() <= 0 { t.Fatal("hash-index allocations were not charged") }
+}
+
 func TestTableJoinRejectsDuplicateOutputNames(t *testing.T) {
 	left, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
 	right, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})})
