@@ -93,6 +93,9 @@ func TestTableStandardLibraryIntegration(t *testing.T) {
 	if got := evaluate("Table.ColumnNames(source)").String(); got != "{\"id\", \"name\"}" { t.Fatalf("ColumnNames = %s", got) }
 	if got := evaluate("Table.RowCount(Table.SelectRows(source, each [id] > 1))").String(); got != "2" { t.Fatalf("SelectRows count = %s", got) }
 	if got := evaluate("Table.RowCount(Table.AddColumn(source, \"double\", each [id] * 2))").String(); got != "3" { t.Fatalf("AddColumn count = %s", got) }
+	if got := evaluate("Table.RowCount(Table.TransformColumns(Table.SelectRows(source, each [id] > 1), {{\"id\", each _ * 2}}))").String(); got != "2" {
+		t.Fatalf("lazy filter/transform pipeline count = %s", got)
+	}
 	transformedValue := evaluate("Table.TransformColumns(source, {{\"id\", each _ * 10}})")
 	transformedTable, ok := transformedValue.Table()
 	if !ok { t.Fatal("Table.TransformColumns did not return a table") }
