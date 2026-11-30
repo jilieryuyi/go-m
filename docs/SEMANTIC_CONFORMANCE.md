@@ -48,3 +48,13 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Explicit Section!Member references bind directly to the named declaration and can access non-shared members.
 - Builtins are injected by the caller. The package does not claim a complete M intrinsic registry.
 - Remaining: complete name inventory and unresolved-name policy; symbol binding for every context-sensitive type/attribute production; dependency graph and cycle analysis; validation against the full normative scope rules.
+
+
+## Section-member dependency graph (initial)
+
+- Dependency nodes correspond to section-member declarations.
+- Directed edges are created from resolved unqualified references and explicit Section!Member references.
+- References nested in let initializers, function bodies, branches, records, lists, try/catch and expression-backed types are traversed.
+- Strongly connected components identify mutually dependent groups; single-node components are cyclic only when they contain a self-edge.
+- A cycle is not emitted as a semantic error. The graph records possible demand relationships; runtime evaluation must determine whether a particular execution actually forces a cycle.
+- Remaining: dependency edge source-span provenance, deterministic public iteration, more conformance fixtures, and integration with runtime lazy evaluation.
