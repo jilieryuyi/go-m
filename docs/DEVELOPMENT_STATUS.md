@@ -369,3 +369,12 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Optional parameters may still be omitted. Excess positional arguments are diagnosed separately.
 - Added regression tests for omitted required parameters masked by named optional arguments and valid optional-parameter omission.
 - Validation: GitHub Actions pending; no local Go test result is claimed.
+
+
+## P3-15 — Named invocation argument validation (2026-11-30)
+
+- Added MSEM007 (`DiagnosticInvalidInvocation`) for invocation argument binding errors.
+- Function calls now diagnose unknown named arguments and parameters supplied more than once, including collisions between positional and named arguments.
+- Invalid arguments are not rebound to arbitrary parameters, preventing misleading downstream parameter-type diagnostics.
+- Added regression tests for unknown names, repeated named arguments, and positional/named collisions.
+- Validation: GitHub Actions pending; no local Go test result is claimed.
