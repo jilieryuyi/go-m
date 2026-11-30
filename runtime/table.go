@@ -173,6 +173,8 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for _, column := range left.columns {
 		if column.Name == newColumn { return nil, fmt.Errorf("join output column %q already exists", newColumn) }
 	}
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+
 	// Build a hash index for the common scalar key domain. Complex values
 	// deliberately use the equality-scan fallback: their equality may force
 	// lazy evaluation and must not be approximated by string formatting.
@@ -180,6 +182,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	buckets := make(map[string][]int, len(rightMaterialized.rows))
 	hashable := true
 	for ri, row := range rightMaterialized.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		key, ok, keyErr := tableRowKey(row, rightKeys, context)
 		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
 		if !ok { hashable = false; break }
@@ -187,6 +190,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	outputRows := make([]Value, 0)
 	for li, leftRow := range left.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		matches := make([]Value, 0)
 		candidates := make([]int, 0)
 		if hashable {
@@ -199,6 +203,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			for ri := range rightMaterialized.rows { candidates[ri] = ri }
 		}
 		for _, ri := range candidates {
+			if err := context.HostContext().Err(); err != nil { return nil, err }
 			rightRow := rightMaterialized.rows[ri]
 			equal, compareErr := tableRowsMatch(leftRow, rightRow, leftKeys, rightKeys, context)
 			if compareErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr) }
@@ -228,6 +233,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
 		for ri, rightRow := range rightMaterialized.rows {
+			if err := context.HostContext().Err(); err != nil { return nil, err }
 			if rightMatched[ri] { continue }
 			if kind != JoinKindRightAnti && kind != JoinKindRightOuter && kind != JoinKindFullOuter { continue }
 			fields := make([]RecordField, 0, len(left.columns)+1)
@@ -419,6 +425,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 	groupBuckets := make(map[string][]int, len(materialized.rows))
 	hashableGroups := kind == GroupKindGlobal
 	for rowIndex, row := range materialized.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		values := make([]Value, len(keys))
 		for i, key := range keys {
 			value, found, fieldErr := row.FieldWithContext(key, context)
@@ -478,6 +485,7 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName}) }
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		subtable, tableErr := NewTable(materialized.columns, group.rows)
 		if tableErr != nil { return nil, tableErr }
 		fields := make([]RecordField, 0, len(columns))
@@ -519,6 +527,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	}
 	rows := make([]Value, 0, len(materialized.rows))
 	for rowIndex, row := range materialized.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		nestedValue, found, fieldErr := row.FieldWithContext(columnName, context)
 		if fieldErr != nil { return nil, fieldErr }
 		if !found { return nil, fmt.Errorf("row %d missing nested table column %q", rowIndex, columnName) }
