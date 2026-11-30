@@ -1,0 +1,227 @@
+package runtime
+
+import (
+	"fmt"
+)
+
+// TableRowIterator yields one record at a time. Implementations must be safe to
+// close after exhaustion, cancellation, or an earlier error.
+type TableRowIterator interface {
+	Next(context *EvaluationContext) (Value, bool, error)
+	Close() error
+}
+
+// TableIteratorFactory creates an independent iterator for each table
+// traversal. A factory must not share mutable cursor state between calls.
+type TableIteratorFactory func() (TableRowIterator, error)
+
+type sliceTableIterator struct {
+	rows []Value
+	index int
+}
+
+func (it *sliceTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context != nil {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	}
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+func (it *sliceTableIterator) Close() error { return nil }
+
+type validatingTableIterator struct {
+	inner TableRowIterator
+	columns []TableColumn
+	index int
+}
+
+func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	row, ok, err := it.inner.Next(context)
+	if err != nil || !ok { return Value{}, ok, err }
+	normalized, err := NewTable(it.columns, []Value{row})
+	if err != nil { return Value{}, false, fmt.Errorf("table row %d: %w", it.index, err) }
+	it.index++
+	return normalized.rows[0], true, nil
+}
+func (it *validatingTableIterator) Close() error { return it.inner.Close() }
+
+type transformTableIterator struct {
+	inner TableRowIterator
+	transform func(Value, *EvaluationContext) (Value, error)
+	index int
+	label string
+}
+
+func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	row, ok, err := it.inner.Next(context)
+	if err != nil || !ok { return Value{}, ok, err }
+	result, err := it.transform(row, context)
+	if err != nil { return Value{}, false, fmt.Errorf("%s row %d: %w", it.label, it.index, err) }
+	it.index++
+	return result, true, nil
+}
+func (it *transformTableIterator) Close() error { return it.inner.Close() }
+
+// NewLazyTable creates a table backed by a repeatable row-iterator factory.
+// Schema validation occurs at construction; each produced row is validated
+// against that schema when consumed.
+func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
+	if factory == nil { return nil, fmt.Errorf("table iterator factory must not be nil") }
+	if _, err := NewTable(columns, nil); err != nil { return nil, err }
+	return &Table{columns: append([]TableColumn(nil), columns...), iteratorFactory: factory}, nil
+}
+
+// Iterate opens an independent, schema-validating row iterator.
+func (t *Table) Iterate() (TableRowIterator, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	var inner TableRowIterator
+	if t.iteratorFactory == nil {
+		inner = &sliceTableIterator{rows: append([]Value(nil), t.rows...)}
+	} else {
+		var err error
+		inner, err = t.iteratorFactory()
+		if err != nil { return nil, err }
+		if inner == nil { return nil, fmt.Errorf("table iterator factory returned nil") }
+	}
+	return &validatingTableIterator{inner: inner, columns: t.Columns()}, nil
+}
+
+// Materialize consumes the table into a finite snapshot. maxRows <= 0 means
+// unlimited; cancellation is checked between every row.
+func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	iterator, err := t.Iterate()
+	if err != nil { return nil, err }
+	defer iterator.Close()
+	rows := make([]Value, 0)
+	for {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
+		row, ok, err := iterator.Next(context)
+		if err != nil { return nil, err }
+		if !ok { break }
+		if maxRows > 0 && len(rows) >= maxRows { return nil, ErrTableMaterializationLimit }
+		rows = append(rows, row)
+	}
+	return NewTable(t.Columns(), rows)
+}
+
+// CountRows counts a finite table by consuming its iterator.
+func (t *Table) CountRows(context *EvaluationContext) (int64, error) {
+	if t == nil { return 0, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	iterator, err := t.Iterate()
+	if err != nil { return 0, err }
+	defer iterator.Close()
+	var count int64
+	for {
+		if err := context.HostContext().Err(); err != nil { return 0, err }
+		_, ok, err := iterator.Next(context)
+		if err != nil { return 0, err }
+		if !ok { return count, nil }
+		count++
+	}
+}
+
+// SelectRowsLazy returns a repeatable lazy filter pipeline. The predicate is
+// evaluated only when a consumer requests rows.
+func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if predicate.Kind() != KindFunction { return nil, ErrTypeMismatch }
+	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		source, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &transformTableIterator{inner: source, label: "Table.SelectRows", transform: func(row Value, context *EvaluationContext) (Value, error) {
+			for {
+				result, err := invokeHostFunction(predicate, []Value{row}, context)
+				if err != nil { return Value{}, err }
+				keep, ok := result.Logical()
+				if !ok { return Value{}, ErrTypeMismatch }
+				if keep { return row, nil }
+				row, _, err = source.Next(context)
+				if err != nil { return Value{}, err }
+				if !row.IsValid() { return Value{}, errTableIteratorExhausted }
+			}
+		}}, nil
+	})
+}
+
+var errTableIteratorExhausted = fmt.Errorf("table iterator exhausted")
+
+// AddColumnLazy appends a computed column without evaluating the generator
+// until a consumer requests the corresponding row.
+func (t *Table) AddColumnLazy(name string, generator Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if name == "" { return nil, fmt.Errorf("column name must not be empty") }
+	for _, column := range t.columns { if column.Name == name { return nil, fmt.Errorf("duplicate table column %q", name) } }
+	columns := append(t.Columns(), TableColumn{Name: name, TypeName: "any"})
+	return NewLazyTable(columns, func() (TableRowIterator, error) {
+		source, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &transformTableIterator{inner: source, label: "Table.AddColumn", transform: func(row Value, context *EvaluationContext) (Value, error) {
+			value, err := invokeHostFunction(generator, []Value{row}, context)
+			if err != nil { return Value{}, err }
+			fields, err := row.FieldsWithContext(context)
+			if err != nil { return Value{}, err }
+			fields = append(fields, RecordField{Name: name, Value: value})
+			return RecordValue(fields...)
+		}}, nil
+	})
+}
+
+// TableColumnTransform describes a per-cell transform and optional output type.
+type TableColumnTransform struct {
+	Column string
+	Function Value
+	TypeName string
+}
+
+// TransformColumnsLazy lazily transforms selected cells. A non-null default
+// transform is applied to columns not explicitly listed.
+func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultTransform Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	byName := make(map[string]TableColumnTransform, len(operations))
+	columns := t.Columns()
+	for _, operation := range operations {
+		if operation.Column == "" { return nil, fmt.Errorf("transform column name must not be empty") }
+		if operation.Function.Kind() != KindFunction { return nil, ErrTypeMismatch }
+		if _, exists := byName[operation.Column]; exists { return nil, fmt.Errorf("duplicate transform column %q", operation.Column) }
+		found := false
+		for i := range columns {
+			if columns[i].Name == operation.Column {
+				found = true
+				if operation.TypeName != "" { columns[i].TypeName = operation.TypeName }
+				break
+			}
+		}
+		if !found { return nil, fmt.Errorf("unknown transform column %q", operation.Column) }
+		byName[operation.Column] = operation
+	}
+	if defaultTransform.Kind() != KindInvalid && defaultTransform.Kind() != KindNull && defaultTransform.Kind() != KindFunction { return nil, ErrTypeMismatch }
+	return NewLazyTable(columns, func() (TableRowIterator, error) {
+		source, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &transformTableIterator{inner: source, label: "Table.TransformColumns", transform: func(row Value, context *EvaluationContext) (Value, error) {
+			fields, err := row.FieldsWithContext(context)
+			if err != nil { return Value{}, err }
+			for i := range fields {
+				operation, selected := byName[fields[i].Name]
+				transform := defaultTransform
+				if selected { transform = operation.Function }
+				if transform.Kind() == KindInvalid || transform.Kind() == KindNull { continue }
+				fields[i].Value, err = invokeHostFunction(transform, []Value{fields[i].Value}, context)
+				if err != nil { return Value{}, err }
+			}
+			return RecordValue(fields...)
+		}}, nil
+	})
+}
+
+// ToRecordsWithContext materializes rows into an M list.
+func (t *Table) ToRecordsWithContext(context *EvaluationContext) (Value, error) {
+	materialized, err := t.Materialize(context, 0)
+	if err != nil { return Value{}, err }
+	return ListValue(materialized.rows...), nil
+}
