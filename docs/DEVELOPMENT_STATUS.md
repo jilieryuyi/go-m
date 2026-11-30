@@ -856,3 +856,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a regression test showing repeated rows in a composite-key group stop at the shared byte limit.
 - The accounting is a conservative deterministic estimate; Go slice capacity growth and all output-record allocations are not exact heap measurements.
 - Exact-HEAD CI validation is pending.
+
+
+## P5-23 — Incremental Group accumulator API (2026-11-30)
+
+- Added the opt-in `Table.GroupIncremental` execution path and the `TableAccumulator` / `IncrementalTableAggregation` contracts.
+- The source is consumed through its row iterator exactly once. Each group retains only key values and accumulator states; source rows are not collected into subgroup slices or materialized subgroup tables.
+- Supports global and contiguous-local grouping, stable first-seen output order, scalar hash lookup, and semantic equality fallback for composite keys.
+- Reuses cancellation, row-budget, and deterministic group-state byte-budget accounting. Accumulator errors are annotated with row/group and aggregation context.
+- The existing `Table.Group` API remains unchanged for arbitrary M aggregation functions that require access to the complete subgroup table.
+- Added tests for global/local semantics, composite-key fallback, lazy-source single traversal, row-budget enforcement, and invalid accumulator factories.
+- This is an explicit host/runtime API extension; M standard-library aggregate registration and optimized built-in Count/Sum/Min/Max accumulator implementations remain follow-up work.
+- Exact-HEAD CI validation is pending.
