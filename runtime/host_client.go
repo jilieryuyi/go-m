@@ -32,7 +32,6 @@ type HostProtocolClient struct {
 	next atomic.Uint64
 	closed chan struct{}
 	closeOnce sync.Once
-	closeErr error
 }
 
 type hostClientResult struct {
@@ -90,6 +89,7 @@ func (c *HostProtocolClient) InvokeWithCapabilities(ctx context.Context, handle 
 
 // Release revokes a handle on the peer and waits for its acknowledgement.
 func (c *HostProtocolClient) Release(ctx context.Context, handle HostFunctionHandle) error {
+	if c == nil { return ErrHostClientClosed }
 	if ctx == nil { ctx = context.Background() }
 	response, err := c.roundTrip(ctx, HostProtocolRequest{
 		Version: HostProtocolVersion, RequestID: "go-m-" + strconv.FormatUint(c.next.Add(1), 10),
@@ -116,6 +116,8 @@ func protocolResponseError(wire *HostProtocolError) error {
 }
 
 func (c *HostProtocolClient) roundTrip(ctx context.Context, request HostProtocolRequest) (HostProtocolResponse, error) {
+	if c == nil { return HostProtocolResponse{}, ErrHostClientClosed }
+	if err := ctx.Err(); err != nil { return HostProtocolResponse{}, err }
 	if err := request.Validate(); err != nil { return HostProtocolResponse{}, err }
 	waiter := make(chan hostClientResult, 1)
 	c.mu.Lock()
@@ -128,6 +130,7 @@ func (c *HostProtocolClient) roundTrip(ctx context.Context, request HostProtocol
 	c.pending[request.RequestID] = waiter
 	limit := c.maxFrameBytes
 	c.mu.Unlock()
+	if err := ctx.Err(); err != nil { c.removePending(request.RequestID); return HostProtocolResponse{}, err }
 
 	payload, err := json.Marshal(request)
 	if err != nil { c.removePending(request.RequestID); return HostProtocolResponse{}, err }
@@ -210,7 +213,6 @@ func (c *HostProtocolClient) fail(err error) {
 	if err == nil { err = ErrHostClientClosed }
 	c.closeOnce.Do(func() {
 		c.mu.Lock()
-		c.closeErr = err
 		pending := c.pending
 		c.pending = make(map[string]chan hostClientResult)
 		close(c.closed)
