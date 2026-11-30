@@ -150,3 +150,21 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Add implicit-target field selectors and projection forms.
 - Complete item-range syntax and optional item selectors in all primary-expression positions.
 - Add section documents and error recovery.
+
+
+## Current task: P2-05 — Remaining core expression productions
+
+### Implemented initial slice
+
+- Added list range items using the M `start..end` production.
+- Added the optional `otherwise` branch to try expressions.
+- Added section member access using `section!member`.
+- Added an AST node for the ellipsis not-implemented expression.
+- Added interface and parser regression tests for each production.
+
+### Remaining acceptance criteria
+
+- Implement implicit-target field selection and projection expressions.
+- Complete optional item/field selector forms and nested selector tests.
+- Parse section documents (`section`, `shared`, member declarations).
+- Audit the full consolidated expression grammar and add recovery fixtures.
