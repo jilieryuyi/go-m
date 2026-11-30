@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -245,8 +246,9 @@ func (v *HostValue) UnmarshalJSON(data []byte) error {
 
 func ensureJSONEOF(decoder *json.Decoder) error {
 	var extra any
-	if err := decoder.Decode(&extra); err != context.Canceled && err == nil {
-		return fmt.Errorf("%w: trailing JSON value", ErrInvalidHostValue)
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil { return fmt.Errorf("%w: trailing JSON value", ErrInvalidHostValue) }
+		return err
 	}
 	return nil
 }
