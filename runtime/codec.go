@@ -145,7 +145,8 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 	case KindType:
 		node.Kind = "type"
 		typeInfo, _ := value.TypeInfo()
-		node.Type = encodeHostType(typeInfo)
+		node.Type, err = c.encodeHostType(typeInfo, depth+1, count)
+		if err != nil { return nil, err }
 	case KindError:
 		node.Kind = "error"
 		errorValue, ok := value.Error()
@@ -198,7 +199,8 @@ func (c ValueCodec) DecodeMany(envelopes []HostValue) ([]Value, error) {
 
 func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Value, error) {
 	maxDepth, maxNodes := c.limits()
-	if node == nil || depth > maxDepth { return Value{}, ErrInvalidHostValue }
+	if node == nil { return Value{}, ErrInvalidHostValue }
+	if depth > maxDepth { return Value{}, ErrHostValueLimit }
 	*count++
 	if *count > maxNodes { return Value{}, ErrHostValueLimit }
 	switch node.Kind {
@@ -232,7 +234,7 @@ func (c ValueCodec) decodeNode(node *HostValueNode, depth int, count *int) (Valu
 		return value, nil
 	case "type":
 		if node.Type == nil { return Value{}, ErrInvalidHostValue }
-		typeInfo, err := decodeHostType(node.Type, 0, maxDepth)
+		typeInfo, err := c.decodeHostType(node.Type, depth+1, count)
 		if err != nil { return Value{}, err }
 		return TypeValue(typeInfo), nil
 	case "error":
@@ -276,36 +278,113 @@ func ensureJSONEOF(decoder *json.Decoder) error {
 	return nil
 }
 
-func encodeHostType(source semantic.Type) *HostType {
+// encodeHostType applies the same depth and aggregate node budget as value
+// encoding. Semantic types are pointer-linked, so the limits also stop cycles.
+func (c ValueCodec) encodeHostType(source semantic.Type, depth int, count *int) (*HostType, error) {
+	maxDepth, maxNodes := c.limits()
+	if depth > maxDepth { return nil, ErrHostValueLimit }
+	*count++
+	if *count > maxNodes { return nil, ErrHostValueLimit }
+
 	result := &HostType{Kind: uint8(source.Kind), Name: source.Name, Open: source.Open}
-	if source.Item != nil { result.Item = encodeHostType(*source.Item) }
-	if source.Return != nil { result.Return = encodeHostType(*source.Return) }
-	if source.Row != nil { result.Row = encodeHostType(*source.Row) }
+	var err error
+	if source.Item != nil {
+		result.Item, err = c.encodeHostType(*source.Item, depth+1, count)
+		if err != nil { return nil, err }
+	}
+	if source.Return != nil {
+		result.Return, err = c.encodeHostType(*source.Return, depth+1, count)
+		if err != nil { return nil, err }
+	}
+	if source.Row != nil {
+		result.Row, err = c.encodeHostType(*source.Row, depth+1, count)
+		if err != nil { return nil, err }
+	}
 	if source.Fields != nil {
 		result.Fields = make([]HostTypeField, len(source.Fields))
-		for i, field := range source.Fields { result.Fields[i] = HostTypeField{Name: field.Name, Type: encodeHostType(field.Type), Optional: field.Optional} }
+		for i, field := range source.Fields {
+			child, childErr := c.encodeHostType(field.Type, depth+1, count)
+			if childErr != nil { return nil, childErr }
+			result.Fields[i] = HostTypeField{Name: field.Name, Type: child, Optional: field.Optional}
+		}
 	}
 	if source.Parameters != nil {
 		result.Parameters = make([]HostTypeParameter, len(source.Parameters))
-		for i, parameter := range source.Parameters { result.Parameters[i] = HostTypeParameter{Name: parameter.Name, Type: encodeHostType(parameter.Type), Optional: parameter.Optional} }
+		for i, parameter := range source.Parameters {
+			child, childErr := c.encodeHostType(parameter.Type, depth+1, count)
+			if childErr != nil { return nil, childErr }
+			result.Parameters[i] = HostTypeParameter{Name: parameter.Name, Type: child, Optional: parameter.Optional}
+		}
 	}
-	return result
+	return result, nil
 }
 
-func decodeHostType(source *HostType, depth, maxDepth int) (semantic.Type, error) {
-	if source == nil || depth > maxDepth || semantic.TypeKind(source.Kind) > semantic.TypeTable {
-		return semantic.Type{}, ErrInvalidHostValue
+// decodeHostType validates the tagged type shape while decoding it. The
+// shared counter prevents a deeply branched type from bypassing MaxNodes.
+func (c ValueCodec) decodeHostType(source *HostType, depth int, count *int) (semantic.Type, error) {
+	maxDepth, maxNodes := c.limits()
+	if source == nil { return semantic.Type{}, ErrInvalidHostValue }
+	if depth > maxDepth { return semantic.Type{}, ErrHostValueLimit }
+	*count++
+	if *count > maxNodes { return semantic.Type{}, ErrHostValueLimit }
+	if semantic.TypeKind(source.Kind) > semantic.TypeTable { return semantic.Type{}, ErrInvalidHostValue }
+
+	kind := semantic.TypeKind(source.Kind)
+	hasItem := source.Item != nil
+	hasFields := len(source.Fields) != 0
+	hasParameters := len(source.Parameters) != 0
+	hasReturn := source.Return != nil
+	hasRow := source.Row != nil
+	invalid := func() (semantic.Type, error) { return semantic.Type{}, ErrInvalidHostValue }
+	switch kind {
+	case semantic.TypeUnknown, semantic.TypeAny, semantic.TypeNull:
+		if source.Name != "" || hasItem || hasFields || source.Open || hasParameters || hasReturn || hasRow { return invalid() }
+	case semantic.TypePrimitive:
+		if source.Name == "" || hasItem || hasFields || source.Open || hasParameters || hasReturn || hasRow { return invalid() }
+	case semantic.TypeNullable, semantic.TypeList:
+		if source.Name != "" || !hasItem || hasFields || source.Open || hasParameters || hasReturn || hasRow { return invalid() }
+	case semantic.TypeRecord:
+		if source.Name != "" || hasItem || hasParameters || hasReturn || hasRow { return invalid() }
+	case semantic.TypeFunction:
+		if source.Name != "" || hasItem || hasFields || source.Open || !hasReturn || hasRow { return invalid() }
+	case semantic.TypeTable:
+		if source.Name != "" || hasItem || hasFields || source.Open || hasParameters || hasReturn || !hasRow { return invalid() }
 	}
-	result := semantic.Type{Kind: semantic.TypeKind(source.Kind), Name: source.Name, Open: source.Open}
-	if source.Item != nil { item, e := decodeHostType(source.Item, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Item = &item }
-	if source.Return != nil { item, e := decodeHostType(source.Return, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Return = &item }
-	if source.Row != nil { item, e := decodeHostType(source.Row, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }; result.Row = &item }
+
+	result := semantic.Type{Kind: kind, Name: source.Name, Open: source.Open}
+	var err error
+	if hasItem {
+		item, decodeErr := c.decodeHostType(source.Item, depth+1, count)
+		if decodeErr != nil { return semantic.Type{}, decodeErr }
+		result.Item = &item
+	}
+	if hasReturn {
+		item, decodeErr := c.decodeHostType(source.Return, depth+1, count)
+		if decodeErr != nil { return semantic.Type{}, decodeErr }
+		result.Return = &item
+	}
+	if hasRow {
+		item, decodeErr := c.decodeHostType(source.Row, depth+1, count)
+		if decodeErr != nil { return semantic.Type{}, decodeErr }
+		if item.Kind != semantic.TypeRecord { return invalid() }
+		result.Row = &item
+	}
+	seenFields := make(map[string]struct{}, len(source.Fields))
 	for _, field := range source.Fields {
-		item, e := decodeHostType(field.Type, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }
+		if field.Name == "" { return invalid() }
+		if _, exists := seenFields[field.Name]; exists { return invalid() }
+		seenFields[field.Name] = struct{}{}
+		item, decodeErr := c.decodeHostType(field.Type, depth+1, count)
+		if decodeErr != nil { return semantic.Type{}, decodeErr }
 		result.Fields = append(result.Fields, semantic.TypeField{Name: field.Name, Type: item, Optional: field.Optional})
 	}
+	seenParameters := make(map[string]struct{}, len(source.Parameters))
 	for _, parameter := range source.Parameters {
-		item, e := decodeHostType(parameter.Type, depth+1, maxDepth); if e != nil { return semantic.Type{}, e }
+		if parameter.Name == "" { return invalid() }
+		if _, exists := seenParameters[parameter.Name]; exists { return invalid() }
+		seenParameters[parameter.Name] = struct{}{}
+		item, decodeErr := c.decodeHostType(parameter.Type, depth+1, count)
+		if decodeErr != nil { return semantic.Type{}, decodeErr }
 		result.Parameters = append(result.Parameters, semantic.FunctionTypeParameter{Name: parameter.Name, Type: item, Optional: parameter.Optional})
 	}
 	return result, nil
