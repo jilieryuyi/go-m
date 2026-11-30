@@ -137,6 +137,12 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return NumberFromInt64(count), nil
 			}),
+			stdlibFunction("Table.Buffer", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				result, err := table.Buffer(ctx)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
 			stdlibFunction("Table.ColumnNames", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				names := table.ColumnNames()
