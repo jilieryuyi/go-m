@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestHostValueCodecRoundTripsTableSchemaAndRows(t *testing.T) {
 	table, err := NewTable(
@@ -13,7 +16,11 @@ func TestHostValueCodecRoundTripsTableSchemaAndRows(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	encoded, err := NewValueCodec().Encode(TableValue(table))
 	if err != nil { t.Fatal(err) }
-	decoded, err := NewValueCodec().Decode(encoded)
+	wire, err := json.Marshal(encoded)
+	if err != nil { t.Fatal(err) }
+	var envelope HostValue
+	if err := json.Unmarshal(wire, &envelope); err != nil { t.Fatal(err) }
+	decoded, err := NewValueCodec().Decode(envelope)
 	if err != nil { t.Fatal(err) }
 	got, ok := decoded.Table()
 	if !ok || got.RowCount() != 2 { t.Fatalf("decoded table = %v", decoded) }
