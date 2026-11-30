@@ -1045,3 +1045,9 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Compare estimator components with runtime byte charges and document any deliberate differences (materialized row references are currently estimated but are not charged by the streaming join's shared byte budget).
 3. Add benchmark baselines for larger cardinalities and low-selectivity probes; keep benchmark output as evidence rather than asserting unstable timing thresholds.
 4. Design any future build-side selection policy as an explicit plan choice. Preserve left-major output order and all six JoinKind semantics before enabling orientation changes.
+
+
+### P5-28 follow-up — accounting reconciliation and selectivity
+- Verify estimated budget-accounted build state against `BytesConsumed` from a real streaming join initialization.
+- Add low-selectivity workloads at larger cardinalities for hash joins and composite semantic fallback.
+- Keep materialized row-reference cost explicitly separate from the shared byte-budget accounting until a deliberate policy change is designed.
