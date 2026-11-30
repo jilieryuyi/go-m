@@ -19,6 +19,7 @@ func TestAggregateNestedTableColumn(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	count := FunctionValue(&NativeFunction{
 		Name:"count",
+		Parameters: []NativeParameter{{Name:"table"}},
 		Contextual:func(args []Value, ctx *EvaluationContext) (Value, error) {
 			table, ok := args[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 			n, err := table.CountRows(ctx); if err != nil { return Value{}, err }
