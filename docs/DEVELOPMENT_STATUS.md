@@ -596,3 +596,5 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added regression tests for argument/capability limit rejection and malformed response outcomes.
 - Changes are committed to main. The GitHub file-editing interface does not execute Go commands; formatting, unit tests, race tests and vet must be run against the resulting HEAD before this hardening is considered verified.
 - Remaining: aggregate decoded-value budgets across all arguments, codec strictness for nested semantic types, protocol compatibility fixtures, and race-focused registry/dispatcher tests.
+
+- Follow-up hardening: added `ValueCodec.DecodeMany`, sharing one node budget across the entire argument batch; the dispatcher now uses it instead of resetting the codec budget for each argument. Added exact-limit and over-limit regression coverage.
