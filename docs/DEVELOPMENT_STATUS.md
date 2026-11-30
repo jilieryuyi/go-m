@@ -633,7 +633,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `runtime/stdlib.go`: versioned initial module records for Number, Logical, Text, List and Record. Initial functions include exact-rational numeric operations/conversion, logical operations, Unicode-code-point text length and common text operations, list higher-order operations (Transform/Select/Accumulate), and record field helpers.
 - Added `runtime/stdlib_test.go`: parser-to-runtime tests for all five modules, higher-order closures, exact decimal conversion and type rejection.
 - Added `docs/STANDARD_LIBRARY.md` and expanded `docs/HOST_PROTOCOL.md` with client setup, concurrency and cancellation semantics.
-- Added `.github/workflows/ci.yml` to run tests on Go 1.22/1.23, `go vet`, and race tests on pushes and pull requests.
+- Extended the canonical `.github/workflows/go.yml` with `go test -race ./...`; it also formats all Go sources, runs `go test ./...`, regenerates and verifies pinned Unicode tables, runs the 5-minute lexer fuzz campaign, and executes `go vet ./...`.
 - Updated README and development plan/status. This remains an initial standard-library slice; higher-order list operations currently materialize inputs and return eager lists, and the complete M library is not claimed.
 - Validation: workflow has been added, but its run result for the latest commit has not yet been confirmed. Do not treat the tests as passing until GitHub Actions reports success.
 
