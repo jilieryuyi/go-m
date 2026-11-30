@@ -6,6 +6,7 @@ import (
 	"math/big"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 	"github.com/jilieryuyi/go-m/token"
 )
 
@@ -48,6 +49,9 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	switch node := expression.(type) {
 	case *ast.Literal:
 		return evaluateLiteral(node)
+	case *ast.TypeValueExpr:
+		if node.Type == nil { return Value{}, fmt.Errorf("invalid type value expression") }
+		return TypeValue(semantic.TypeFromAST(node.Type)), nil
 	case *ast.Identifier:
 		return environment.GetWithContext(node.Name, context)
 	case *ast.ParenthesizedExpr:
