@@ -243,6 +243,13 @@ type PrimitiveType struct {
 
 func (*PrimitiveType) typeExpr() {}
 
+type TypeFromExpression struct {
+	Base
+	Expression Expr
+}
+
+func (*TypeFromExpression) typeExpr() {}
+
 type NullableType struct {
 	Base
 	Inner TypeExpr
