@@ -1,0 +1,69 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func TestEvaluatorFirstClassTypeValues(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`type number`, "number"},
+		{`type nullable text`, "text?"},
+		{`type {number}`, "list<number>"},
+		{`type [Name = text, optional Age = nullable number]`, "record{Name: text, optional Age: number?}"},
+		{`type table [ID = number]`, "table<record{ID: number}>"},
+	}
+	for _, test := range tests {
+		program, diagnostics := parser.Parse(test.source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", test.source, diagnostics) }
+		value, err := NewEvaluator().Evaluate(program.Expression, NewEnvironment(nil))
+		if err != nil { t.Fatalf("evaluate %q: %v", test.source, err) }
+		info, ok := value.TypeInfo()
+		if !ok { t.Fatalf("%q did not produce a type value", test.source) }
+		if got := info.String(); got != test.want { t.Errorf("%q type = %q, want %q", test.source, got, test.want) }
+	}
+	if !semantic.IsAssignable(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}, semantic.Type{Kind: semantic.TypeAny}) {
+		t.Fatal("sanity check: number should be assignable to any")
+	}
+}
+
+func TestStandardLibraryListTakeSkipRange(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`List.Take({1, 2, 3, 4}, 2)`, `{1, 2}`},
+		{`List.Take({1, 2}, 9)`, `{1, 2}`},
+		{`List.Take({1, 2}, 0)`, `{}`},
+		{`List.Skip({1, 2, 3, 4}, 2)`, `{3, 4}`},
+		{`List.Skip({1, 2}, 9)`, `{}`},
+		{`List.Range({1, 2, 3, 4}, 1)`, `{2, 3, 4}`},
+		{`List.Range({1, 2, 3, 4}, 1, 2)`, `{2, 3}`},
+		{`List.Range({1, 2, 3, 4}, 4, 0)`, `{}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListTakeSkipRangeRejectInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`List.Take({1, 2}, -1)`,
+		`List.Skip({1, 2}, 1/2)`,
+		`List.Range({1, 2}, -1)`,
+		`List.Range({1, 2}, 3)`,
+		`List.Range({1, 2}, 0, -1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
