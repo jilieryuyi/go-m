@@ -378,3 +378,11 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Invalid arguments are not rebound to arbitrary parameters, preventing misleading downstream parameter-type diagnostics.
 - Added regression tests for unknown names, repeated named arguments, and positional/named collisions.
 - Validation: GitHub Actions pending; no local Go test result is claimed.
+
+
+## P3-16 — Function parameter declaration validation (2026-11-30)
+
+- Added MSEM008 (`DiagnosticInvalidFunctionSignature`) for duplicate formal parameter names.
+- Function type inference now validates parameter-name uniqueness while constructing the callable signature.
+- Added a regression test covering duplicate parameter declarations.
+- Validation: GitHub Actions pending; no local Go test result is claimed.
