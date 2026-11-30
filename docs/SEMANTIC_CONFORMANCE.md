@@ -83,3 +83,9 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Covered nodes include identifier references, explicit section access, let declaration nodes, function parameter declaration nodes and each scopes. The legacy identifier map remains available.
 - `BuildDependencyGraphFromModel` uses `SemanticModel.Program` as the declaration source and resolution bindings as reference provenance; the older program-based entry point delegates to it.
 - This remains an initial resolver: unresolved names, complete intrinsic-name inventory, duplicate declaration policy at every reference site, and static type checking are not yet complete.
+
+## Structured semantic diagnostics
+
+- Related locations are optional and ordered: duplicate declarations refer to the first declaration; unknown-member references refer to the target section declaration; ambiguous shared references refer to every indexed shared declaration.
+- `SectionName` and `MemberName` provide machine-readable context without requiring clients to parse message text.
+- `Resolution.AllDiagnostics()` is the combined reporting API. It preserves first-seen order and deduplicates by diagnostic code and primary source range. The separate model and resolver diagnostic collections remain accessible.
