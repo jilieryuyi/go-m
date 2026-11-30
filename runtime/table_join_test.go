@@ -84,3 +84,36 @@ func TestNestedJoinMStandardLibraryIntegration(t *testing.T) {
 	label, _ := table.rows[1].Field("label")
 	if label.String() != "two" { t.Fatalf("M expanded label = %s", label) }
 }
+
+func TestTableHashKeyCanonicalAndFallback(t *testing.T) {
+	first, ok, err := tableValuesKey([]Value{NumberFromInt64(2), TextValue("a:b"), NullValue()})
+	if err != nil || !ok { t.Fatalf("scalar key: ok=%v err=%v", ok, err) }
+	second, ok, err := tableValuesKey([]Value{NumberFromInt64(2), TextValue("a:b"), NullValue()})
+	if err != nil || !ok || first != second { t.Fatalf("equal scalar keys differ: %q %q, ok=%v err=%v", first, second, ok, err) }
+	if _, ok, err := tableValuesKey([]Value{ListValue(NumberFromInt64(1))}); err != nil || ok {
+		t.Fatalf("composite key must use equality fallback: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestNestedJoinHashPathPreservesFirstSeenAndManyToMany(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id", Value:TextValue("x")}),
+		mustRecord(t, RecordField{Name:"id", Value:TextValue("y")}),
+		mustRecord(t, RecordField{Name:"id", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"n", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"n", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("y")}, RecordField{Name:"n", Value:NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.NestedJoin(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if joined.RowCount() != 3 { t.Fatalf("joined rows = %d", joined.RowCount()) }
+	for i, want := range []int{2, 1, 2} {
+		value, _ := joined.rows[i].Field("matches")
+		nested, ok := value.Table()
+		if !ok || nested.RowCount() != want { t.Fatalf("row %d nested matches = %v, want %d", i, value, want) }
+	}
+}
