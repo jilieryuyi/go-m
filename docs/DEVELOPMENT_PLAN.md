@@ -51,7 +51,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 
 - Unit tests cover the complete reserved-keyword and intrinsic-keyword inventories, operator/punctuator inventory, and literal escaping.
 - Position tests cover Unicode and every specified newline; byte offsets are explicitly distinguished from rune-based line/column positions across multibyte identifiers, CRLF and NEL.
-- Positive and negative number-literal fixtures cover decimal, hexadecimal, leading-dot, fractional and exponent forms.
+- Positive number-literal fixtures cover decimal, hexadecimal, leading-dot, fractional and exponent forms. Incomplete decimal points, exponents and hexadecimal prefixes are tested as token boundaries: the scanner emits the longest valid numeric prefix and leaves remaining characters to normal lexical analysis.
 - Malformed literal/exponent tests, unterminated comments and invalid UTF-8 return deterministic illegal tokens.
 - Dot separators and dotted regular identifiers are covered separately because generalized identifiers are parser-context grammar.
 - Unicode identifier start/continuation category boundaries (including explicitly rejected categories), malformed text escapes, composed escape sequences (including escaped non-graphic scalar values), line-comment termination across every specified newline class, non-nesting comment behavior and EOF normalization have regression tests.
