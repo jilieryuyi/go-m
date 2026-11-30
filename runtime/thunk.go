@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sync"
@@ -28,11 +29,29 @@ const (
 type EvaluationContext struct {
 	mu     sync.Mutex
 	active map[*Thunk]bool
+	hostContext context.Context
 }
 
 // NewEvaluationContext creates an empty evaluation-chain context.
 func NewEvaluationContext() *EvaluationContext {
-	return &EvaluationContext{active: make(map[*Thunk]bool)}
+	return NewEvaluationContextWithContext(context.Background())
+}
+
+// NewEvaluationContextWithContext creates an evaluation chain bound to a
+// host cancellation/deadline context.
+func NewEvaluationContextWithContext(hostContext context.Context) *EvaluationContext {
+	if hostContext == nil {
+		hostContext = context.Background()
+	}
+	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext}
+}
+
+// HostContext returns the cancellation/deadline context supplied by the host.
+func (c *EvaluationContext) HostContext() context.Context {
+	if c == nil || c.hostContext == nil {
+		return context.Background()
+	}
+	return c.hostContext
 }
 
 func (c *EvaluationContext) enter(thunk *Thunk) bool {
