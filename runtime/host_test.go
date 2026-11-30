@@ -198,9 +198,17 @@ func TestHostRegistryCloseWaitsForInFlightCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	program, diagnostics := parser.Parse("invoke()")
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := environment.Define("invoke", FunctionValue(function)); err != nil {
+		t.Fatal(err)
+	}
 	callDone := make(chan error, 1)
 	go func() {
-		_, callErr := evalHostSource(t, "invoke()", function)
+		_, callErr := NewEvaluator().Evaluate(program.Expression, environment)
 		callDone <- callErr
 	}()
 	<-started
