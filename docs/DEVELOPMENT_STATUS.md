@@ -799,3 +799,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 
 - Follow-up optimization: right-side match flags are allocated and charged only for RightOuter, FullOuter, and RightAnti joins; Inner, LeftOuter, and LeftAnti avoid that unnecessary state.
+
+
+## P5-17 — Streaming flat Join (2026-11-30)
+
+- Added `Table.JoinLazy`, a repeatable lazy relational plan with independent iterator state per traversal.
+- The right/build side is materialized and indexed only on first row consumption; the left/probe side is consumed incrementally and is not eagerly materialized.
+- Supports all six JoinKind variants, scalar hash lookup, semantic equality fallback for composite values, stable left-major output ordering, and unmatched right-side tail emission for right/full/right-anti joins.
+- Routed eager `Table.Join` through the streaming plan, preserving its materialized API while sharing the streaming execution path.
+- Added tests for demand-driven left pulls, right outer unmatched rows, and repeated traversals.
+- This is a build-side-buffered hash join, not a fully bounded-memory symmetric streaming join. The right side and its index still need to fit the evaluation budgets.
