@@ -14,7 +14,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 | Parser / AST | Initial AST and expression parser implemented; grammar audit in progress | ast/, parser/ |
 | Semantic analysis | Initial model, scope resolution, binding provenance and dependency graph implemented; conformance in progress | semantic/; P3-01–P3-08 |
 | M value/type system | Initial runtime values and semantic types; conformance in progress | runtime/, semantic/ |
-| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, and Error/Try | runtime/ |
+| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, Error/Try, and typed native functions | runtime/ |
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Not started | — |
 | Table execution | Not started | — |
@@ -525,3 +525,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Remaining work: validate exact error-record normalization and field defaults against the language specification; review optional try grammar, lazy error behavior, nested catch behavior, and host-error classification.
 - Validation state: regression tests have been added, but no CI status checks are yet reported for the P4-11 commits. The preceding P4-10 workflow run was cancelled during subsequent pushes after formatting, unit tests, and Unicode-table verification had passed; its fuzz and static-analysis stages did not complete.
 
+
+
+### P4-12 — Native Runtime API (initial implementation)
+
+- Status: Initial API implemented; compatibility and host-integration conformance remain in progress.
+- Added `NativeFunction`, retaining the legacy `Callable` adapter while providing `Invoke(arguments, context) (Value, error)` semantics.
+- Added context-free and context-aware native implementation callbacks. Context-aware callbacks receive the active `EvaluationContext`.
+- Added named parameter metadata, optional-parameter handling, duplicate/unknown argument checks, arity checks, and optional per-parameter validators.
+- Added a concurrency-safe `NativeRegistry` with registration, lookup, deterministic environment installation, and duplicate-name rejection.
+- Evaluator invocation now binds positional/named arguments for registered native functions and propagates Go errors without encoding them into sentinel values. Native functions returning first-class `KindError` values are also promoted to the M error channel.
+- Tests cover host error propagation and `try` capture, named/reordered arguments, optional arguments, arity/type validation, duplicate registration, and context forwarding.
+- Remaining: define a richer declarative M type signature model, decide default-value semantics for optional parameters, add cancellation/deadline policy, and formalize the host adapter contract for Python/Node without coupling those runtimes into the M evaluator.
