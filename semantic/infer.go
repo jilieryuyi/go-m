@@ -129,12 +129,14 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			if len(n.Arguments) < requiredParameters(fn.Parameters) || len(n.Arguments) > len(fn.Parameters) {
 				in.addDiagnostic(fmt.Sprintf("function expects %d..%d arguments, got %d", requiredParameters(fn.Parameters), len(fn.Parameters), len(n.Arguments)), n.GetSpan())
 			}
-			for index, arg := range n.Arguments {
-				if index >= len(fn.Parameters) || arg == nil { continue }
-				actual := in.infer(arg.Value)
-				expected := fn.Parameters[index].Type
+			for _, binding := range bindInvocationArguments(n.Arguments, fn.Parameters) {
+				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) {
+					continue
+				}
+				actual := in.infer(binding.argument.Value)
+				expected := fn.Parameters[binding.parameter].Type
 				if actual.Kind != TypeUnknown && expected.Kind != TypeUnknown && !IsAssignable(actual, expected) {
-					in.addDiagnostic("argument type "+actual.String()+" is not assignable to parameter type "+expected.String(), arg.GetSpan())
+					in.addDiagnostic("argument type "+actual.String()+" is not assignable to parameter type "+expected.String(), binding.argument.GetSpan())
 				}
 			}
 			if fn.Return != nil { typ = *fn.Return }
@@ -216,6 +218,49 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 	}
 	in.result.Types[expr] = typ
 	return typ
+}
+
+
+type invocationArgumentBinding struct {
+	argument  *ast.Argument
+	parameter int
+}
+
+// bindInvocationArguments maps named arguments by parameter name and assigns
+// positional arguments to the next unbound parameter. The parser owns syntax
+// validation; this helper only establishes the parameter used for type checks.
+func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTypeParameter) []invocationArgumentBinding {
+	bindings := make([]invocationArgumentBinding, 0, len(arguments))
+	used := make([]bool, len(parameters))
+	nextPositional := 0
+	for _, argument := range arguments {
+		if argument == nil {
+			continue
+		}
+		parameterIndex := -1
+		if argument.Name != nil {
+			for index, parameter := range parameters {
+				if parameter.Name == argument.Name.Name {
+					parameterIndex = index
+					break
+				}
+			}
+		} else {
+			for nextPositional < len(parameters) && used[nextPositional] {
+				nextPositional++
+			}
+			if nextPositional < len(parameters) {
+				parameterIndex = nextPositional
+				nextPositional++
+			}
+		}
+		if parameterIndex < 0 || used[parameterIndex] {
+			continue
+		}
+		used[parameterIndex] = true
+		bindings = append(bindings, invocationArgumentBinding{argument: argument, parameter: parameterIndex})
+	}
+	return bindings
 }
 
 func requiredParameters(parameters []FunctionTypeParameter) int {
