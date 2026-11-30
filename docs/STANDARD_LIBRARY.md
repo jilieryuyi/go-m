@@ -20,7 +20,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Number | Abs, Sign, Min, Max, FromText |
 | Logical | Not, From, ToText |
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine |
-| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate |
+| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average |
 | Record | Field, HasFields, FieldNames |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
@@ -32,7 +32,11 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 - Numeric values remain exact `big.Rat` values. `Number.FromText` parses exact integer, decimal and fraction forms accepted by Go's rational parser; culture-specific number formats are not implemented.
 - `Text.Length` counts Unicode code points (not grapheme clusters). Locale-sensitive casing and culture-aware comparisons are not implemented.
 - `Text.Combine` accepts a list of text values and an optional text separator.
-- `List.Transform`, `List.Select` and `List.Accumulate` invoke runtime callables through the active evaluation context. This initial implementation materializes the source list and returns an eager result list; streaming/lazy table execution is a later milestone.
+- `List.Transform`, `List.Select` and `List.Accumulate` invoke runtime callables through the active evaluation context. The current list functions materialize finite lists and return eager results.
+- `List.Contains` and `List.PositionOf` use the runtime's structural equality semantics; `List.PositionOf` returns the zero-based first match or `-1`.
+- `List.Distinct` preserves first-occurrence order and uses structural equality for nested list/record values. This initial implementation uses a linear scan and is O(n²) in the worst case.
+- `List.RemoveNulls` removes null elements while preserving order.
+- `List.Sum` and `List.Average` use exact rational arithmetic and ignore nulls. Sum of an empty/all-null list is zero; Average of an empty/all-null list is null. Non-null non-numeric elements are rejected.
 - `Record.Field`, `Record.HasFields` and `Record.FieldNames` preserve record declaration order where order is observable.
 - Functions reject incompatible value kinds rather than applying implicit conversions.
 - This inventory is intentionally small. It does not yet implement the full M standard library, culture/format options, error-record conventions for every function, or the full specification's optional-argument behavior.
