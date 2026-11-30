@@ -334,3 +334,13 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Added regression tests for related declaration locations, contextual fields and merged diagnostic deduplication.
 - Remaining: deterministic SemanticModel traversal, duplicate declaration recovery policy across every scope, and a versioned builtin registry.
 - Status: implementation committed; latest CI validation pending.
+
+
+## P3-10 — Deterministic semantic model and versioned builtin registry
+
+- Preserve source declaration order alongside map-based lookup indexes for sections, section members and shared symbols.
+- Expose defensive-copy traversal methods so consumers can iterate declarations without depending on Go map order; duplicate declarations remain visible in ordered member traversal while lookup indexes retain the first declaration.
+- Add an immutable, host-supplied `BuiltinRegistry` with explicit version, case-sensitive names, descriptor metadata, validation and deterministic registration order.
+- Add `ResolveWithRegistry`; retain `Resolve(program, builtins...)` as a compatibility API.
+- Builtins do not mask names with any shared declaration, including ambiguous shared names. No built-in standard-library inventory is asserted by this package.
+- Follow-up: define a normative, versioned intrinsic inventory from authoritative M documentation; expand scope/type conformance and static type analysis.
