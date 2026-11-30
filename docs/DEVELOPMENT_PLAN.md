@@ -221,3 +221,9 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Restrict `as` and `is` operands to primitive or nullable primitive types.
 - Expand positive/negative precedence fixtures across every operator and associativity production.
 - Audit control-expression boundaries and all primary-expression productions against the consolidated grammar.
+
+### Follow-up: type-operator and associativity conformance
+
+- Restrict `as` and `is` right operands to the M primitive-or-nullable-primitive production.
+- Correct arithmetic associativity to match the left-recursive grammar productions; retain right associativity for equality, relational, logical and coalesce expressions.
+- Add positive and negative fixtures for primitive, nullable primitive, custom record/list/table/function and unknown type operands.
