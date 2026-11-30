@@ -11,6 +11,7 @@ The repository is in its initial implementation stage. The first milestone estab
 See:
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
+- [Lexer fuzzing and acceptance](docs/LEXER_FUZZING.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
 - [Unicode 3.0 identifier data and regeneration](docs/UNICODE_DATA.md)
