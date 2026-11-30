@@ -50,12 +50,12 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 ### P1-02 — Lexical conformance
 
 - Status: In progress.
-- Added grammar-derived regression coverage for numeric boundaries, operators/punctuators, reserved and intrinsic keywords, dotted identifiers, generalized-identifier token components, Unicode identifier categories, byte-offset versus rune-column accounting, newline classes, comments, whitespace, embedded NUL, text escape composition, malformed escapes, verbatim literals, malformed-literal recovery, invalid UTF-8, and EOF normalization.
+- Added grammar-derived regression coverage for numeric token boundaries (including incomplete fraction/exponent/hex prefixes), operators/punctuators, reserved and intrinsic keywords, dotted identifiers, generalized-identifier token components, Unicode identifier categories, byte-offset versus rune-column accounting, newline classes, comments, whitespace, embedded NUL, text escape composition, malformed escapes, verbatim literals, malformed-literal recovery, invalid UTF-8, and EOF normalization.
 - Added lexer/spec_conformance_test.go for keyword/intrinsic boundaries, first-closing-delimiter behavior for non-nesting comments, and representative Unicode 3.0 Graphic categories plus non-graphic rejection cases.
 - Added lexer/identifier_conformance_test.go for dotted-identifier segmentation, reserved-word segment boundaries, and accepted/excluded Unicode identifier category families.
 - Added lexer/unicode_3_0.go, generated from UnicodeData 3.0.0 in the Unicode Consortium's archived UCD mirror (unicode-org/unicodetools, commit 013a5971c6dd7b2129a4048a58a0db38d289f2dd). It contains merged ranges for identifier-start categories Lu/Ll/Lt/Lm/Lo/Nl (258 ranges), continuation categories plus Nd/Pc/Mn/Mc/Cf (352 ranges), Graphic categories L/M/N/P/S/Zs (357 ranges), and space separators Zs (6 ranges).
 - Identifier, whitespace, and direct-text Graphic predicates all use these fixed tables rather than Go's evolving Unicode category tables.
-- Added tools/genunicode as a standard-library-only generator, with tests for category selection, range merging, and UnicodeData First/Last expansion. Canonical provenance and regeneration instructions are in docs/unicode-data.md.
+- Added tools/genunicode as the sole standard-library-only Unicode table generator, with tests for category selection, range merging, UnicodeData First/Last expansion, and malformed range rejection. Removed the superseded Python generator so CI and contributors have one generation path. Canonical provenance and regeneration instructions are in docs/unicode-data.md.
 - Added post-Unicode-3.0 rejection fixtures for Nag Mundari letters/marks, U+205F whitespace, and U+1E4D0 direct text.
 
 ## Validation
@@ -65,7 +65,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Earlier runs documented in repository history caught and corrected fixture-authoring errors and scanner regressions. Those historical results are not evidence that the current HEAD has passed CI.
 - The current main-branch changes have not yet been independently verified by a successful CI result in this development pass. Do not treat them as validated until the workflow completes.
 - Workflow commands: gofmt -w ., go test ./..., go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s, and go vet ./....
-- Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. The first successful run on the updated workflow is still pending.
+- Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. The first successful run on the updated workflow is still pending. The CI path now uses the Go generator exclusively; the superseded Python generator has been removed.
 
 ## Next
 
