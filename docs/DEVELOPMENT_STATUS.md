@@ -1046,3 +1046,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - TransformFields does not yet claim complete error-record, lazy-field, or all optional-argument compatibility.
 - Record.FromTable requires a table with Name and Value columns and text Name values.
 - Exact-HEAD CI validation is required before marking this batch verified.
+
+
+## P5-38 — Record inspection and list conversion (2026-12-01)
+
+### Implemented
+- Added `Record.FieldCount`, counting declared eager or lazy fields without evaluating field thunks.
+- Added `Record.FieldValues` and `Record.ToList`, preserving field declaration order.
+- Added `Record.FromList`, accepting either a text field-name list or a record type.
+- Added validation for non-text/duplicate field names, unsupported type arguments, and mismatched value/field counts.
+- Added M source integration tests for empty records, order preservation, record type construction, and invalid inputs.
+
+### Compatibility boundary
+- Record.FromList uses the currently normalized semantic record type; expression-backed/dynamic type forms remain outside the supported type grammar.
+- Exact-HEAD CI must complete before this batch is marked fully verified.
