@@ -41,6 +41,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added parser-to-runtime tests for supplementary-plane characters, multibyte text, padding, optional removal count, and invalid ranges.
 - Acceptance remains pending exact-HEAD CI and broader Power Query compatibility fixtures; these operations work on code points, not grapheme clusters.
 
+## P5-33 — Record transformations
+
+- Added Record.AddField, RemoveFields, SelectFields, RenameFields and Combine.
+- Preserved deterministic field ordering; SelectFields follows the requested name order.
+- Added parser-to-runtime tests for empty records, multi-record combination, rename collisions, duplicate fields and missing fields.
+- Duplicate-name behavior is deliberately explicit (errors) pending a specification-derived compatibility fixture for Record.Combine conflict semantics.
+
 ## Active work
 
 ### P1-01 — Token model and initial lexer
