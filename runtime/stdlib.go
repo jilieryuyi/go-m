@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "MissingField"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -595,6 +595,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 	}
 
 	modules["List"] = append(modules["List"], standardListFunctions()...)
+	modules["Record"] = append(modules["Record"], recordAdvancedFunctions()...)
 
 	orderModule, err := RecordValue(
 		RecordField{Name: "Ascending", Value: NumberFromInt64(0)},
@@ -644,6 +645,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 	result["RelativePosition"] = relativePositionModule
+	missingFieldModule, err := RecordValue(
+		RecordField{Name:"Error", Value:TextValue("Error")},
+		RecordField{Name:"Ignore", Value:TextValue("Ignore")},
+		RecordField{Name:"UseNull", Value:TextValue("UseNull")},
+	)
+	if err != nil { return nil, err }
+	result["MissingField"] = missingFieldModule
 	return result, nil
 }
 
