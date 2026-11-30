@@ -583,6 +583,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 
+	modules["Number"] = append(modules["Number"], numberIntegerFunctions()...)
+
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range modules {
 		fields := make([]RecordField, 0, len(functions))
