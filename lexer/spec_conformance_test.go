@@ -124,3 +124,48 @@ func TestMalformedCharacterEscapeSequences(t *testing.T) {
 		})
 	}
 }
+
+
+func TestQuotedIdentifierUsesTextLiteralGrammar(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{name: "empty", source: `#""`, want: ""},
+		{name: "operator characters", source: `#"A + B / C"`, want: "A + B / C"},
+		{name: "doubled quote", source: `#"A ""quoted"" name"`, want: `A "quoted" name`},
+		{name: "escaped line break", source: `#"line#(cr,lf)break"`, want: "line\r\nbreak"},
+		{name: "escaped non-graphic scalar", source: `#"control #(0001)"`, want: "control \x01"},
+		{name: "hash not followed by parenthesis", source: `#"A # B"`, want: "A # B"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := New(tt.source).NextToken()
+			if got.Kind != token.QuotedIdentifier || got.Literal != tt.want {
+				t.Fatalf("%q: got %#v, want quoted identifier %q", tt.source, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestTextLiteralHashAndEscapeIntroducerBoundaries(t *testing.T) {
+	tests := []struct {
+		source string
+		kind   token.Kind
+		want   string
+	}{
+		{source: `"#"`, kind: token.Text, want: "#"},
+		{source: `"#x"`, kind: token.Text, want: "#x"},
+		{source: `"##"`, kind: token.Text, want: "##"},
+		{source: `"#(000A)"`, kind: token.Text, want: "\n"},
+		{source: `"#("`, kind: token.Illegal},
+		{source: `"##(bad)"`, kind: token.Illegal},
+	}
+	for _, tt := range tests {
+		got := New(tt.source).NextToken()
+		if got.Kind != tt.kind || got.Literal != tt.want {
+			t.Errorf("%q: got %#v, want %s %q", tt.source, got, tt.kind, tt.want)
+		}
+	}
+}
