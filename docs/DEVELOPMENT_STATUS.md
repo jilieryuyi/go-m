@@ -732,3 +732,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ### Validation
 - Source and tests are committed through the GitHub file API; this does not execute Go tooling.
 - The exact main-branch snapshot still requires gofmt, `go test ./...`, `go test -race ./...`, the pinned Unicode regeneration/fuzz workflow and `go vet ./...`.
+
+## P5-12 — Shared evaluation byte budget and HostValue payload bounds (2026-11-30)
+
+### Implemented
+- Added a shared byte budget to EvaluationContext, defaulting to 64 MiB, with host-configurable row and byte limits through NewEvaluationContextWithLimits.
+- Added ByteLimit, BytesConsumed and a stable ErrEvaluationByteLimit sentinel.
+- ValueCodec now enforces a per-envelope MaxBytes limit (64 MiB by default) on Encode and DecodeMany.
+- Successful HostValue encodes charge the serialized envelope size to the shared evaluation byte budget, preventing repeated encodes in one evaluation from bypassing the cumulative cap.
+- Added tests for encode/decode payload caps and cumulative byte-budget exhaustion.
+
+### Boundaries
+- The codec cap measures the serialized JSON envelope, not Go heap allocation overhead. DecodeMany receives already-materialized HostValue objects, so it cannot prevent allocations performed by an upstream JSON decoder; transport frame limits remain a separate first-line defense.
+- Byte accounting is currently applied to HostValue serialization, not every in-memory string/list/record allocation in the evaluator.
+- Current-main formatting, unit, race, Unicode/fuzz and vet validation remains pending.
