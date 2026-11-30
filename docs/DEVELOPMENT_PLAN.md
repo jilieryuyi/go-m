@@ -822,3 +822,14 @@ Expose a small but useful set of standard functions through qualified module rec
 1. Add explicit byte-accounting hooks for key buffers and nested join/group allocations where possible.
 2. Add hash/fallback benchmarks and specification fixtures for join null/equality semantics.
 3. Complete the current main CI fuzz, vet and race checks before marking P5-13 validated.
+
+
+## P5-14 — Flat Table.Join
+
+1. Expose a flat Table.Join API and M standard-library function while retaining NestedJoin as a separate operation.
+2. Define deterministic output schema order and explicit duplicate-column handling; do not silently rename fields.
+3. Cover all six JoinKind values, multi-key matching, many-to-many matches, unmatched outer rows and anti joins.
+4. Reuse shared row/byte budgets and cancellation checks from the nested join implementation.
+5. Add parser/runtime integration coverage and validate formatting, unit tests, race tests, fuzzing and vet on the exact main commit.
+
+Implemented slice: flat left-plus-right schema, retained right key columns, duplicate-name rejection, all six join kinds and M-level integration tests. Remaining: comparer/culture semantics, streaming execution, byte-accounting of hash state, normative conformance fixtures and performance benchmarks.
