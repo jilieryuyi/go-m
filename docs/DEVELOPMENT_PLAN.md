@@ -225,7 +225,7 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 ### Follow-up: type-operator and associativity conformance
 
 - Restrict `as` and `is` right operands to the M primitive-or-nullable-primitive production.
-- Correct arithmetic associativity to match the left-recursive grammar productions; retain right associativity for equality, relational, logical and coalesce expressions.
+- Initial arithmetic associativity was implemented as left-associative based on the M Operators page; the subsequent consolidated-grammar audit below supersedes that decision and changes additive/multiplicative chains to right-recursive ASTs.
 - Add positive and negative fixtures for primitive, nullable primitive, custom record/list/table/function and unknown type operands.
 
 
