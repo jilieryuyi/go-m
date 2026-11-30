@@ -143,3 +143,35 @@ func TestNativeFunctionContextualImplementationReceivesContext(t *testing.T) {
 		t.Fatalf("contextual call = %v, %v", got, err)
 	}
 }
+
+func TestNativeFunctionGoErrorIsCatchableByTry(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "hostFailure",
+		Implementation: func([]Value) (Value, error) {
+			return Value{}, errors.New("remote service unavailable")
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "try hostFailure()", registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, ok := got.Field("HasError")
+	if !ok {
+		t.Fatal("try result has no HasError")
+	}
+	failed, _ := hasError.Logical()
+	if !failed {
+		t.Fatal("try did not catch native Go error")
+	}
+	errorRecord, ok := got.Field("Error")
+	if !ok {
+		t.Fatal("try result has no Error record")
+	}
+	message, ok, fieldErr := errorRecord.FieldWithContext("Message", NewEvaluationContext())
+	if fieldErr != nil || !ok || message.String() != `"remote service unavailable"` {
+		t.Fatalf("native failure Message = %v, %v, %v", message, ok, fieldErr)
+	}
+}
