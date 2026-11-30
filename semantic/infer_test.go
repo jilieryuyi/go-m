@@ -120,3 +120,15 @@ func TestInferTypesPositionalAndNamedDuplicateParameter(t *testing.T) {
 		t.Fatalf("diagnostics = %#v; want duplicate parameter diagnostic", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesDuplicateFunctionParameterName(t *testing.T) {
+	_, inferred := inferSource(t, "((x as number, x as text) => x)(1)")
+	if len(inferred.Diagnostics) != 1 {
+		t.Fatalf("diagnostics = %#v; want one duplicate parameter diagnostic", inferred.Diagnostics)
+	}
+	diagnostic := inferred.Diagnostics[0]
+	if diagnostic.Code != DiagnosticInvalidFunctionSignature || diagnostic.Message != "duplicate function parameter name: x" {
+		t.Fatalf("diagnostic = %#v; want duplicate function signature diagnostic", diagnostic)
+	}
+}
