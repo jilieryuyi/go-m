@@ -58,3 +58,12 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Strongly connected components identify mutually dependent groups; single-node components are cyclic only when they contain a self-edge.
 - A cycle is not emitted as a semantic error. The graph records possible demand relationships; runtime evaluation must determine whether a particular execution actually forces a cycle.
 - Remaining: dependency edge source-span provenance, deterministic public iteration, more conformance fixtures, and integration with runtime lazy evaluation.
+
+
+## Diagnostic and dependency provenance extensions (initial)
+
+- Semantic diagnostics expose stable codes MSEM001–MSEM005 and severity metadata without changing existing message text or source spans.
+- Dependency nodes expose both deduplicated target members (`Dependencies`) and occurrence-level reference edges (`Edges`).
+- Each edge retains the source AST node, target member declaration and whether the reference was explicit Section!Member access.
+- Repeated references to the same target are represented as separate occurrence edges but one deduplicated graph dependency.
+- These additions improve explainability; they do not change M lazy evaluation semantics or turn dependency cycles into static errors.
