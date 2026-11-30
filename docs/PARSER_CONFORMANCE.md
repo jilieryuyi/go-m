@@ -91,3 +91,12 @@ The Pratt parser follows the precedence tiers documented by Microsoft: primary, 
 
 - `as` and `is` now require a primitive or nullable primitive type operand; record, list, table, function and unknown named types are rejected in these operator positions.
 - Associativity is now tested against the published consolidated grammar: additive (`+`, `-`, `&`) and multiplicative (`*`, `/`) are right-recursive; equality, relational, logical-or and coalesce are right-recursive; logical-and, `as` and `is` are left-recursive. The separate M Operators page gives conflicting recursive forms for arithmetic and logical-and; see the tracked source discrepancy above.
+
+
+## Error-handling expressions
+
+- `try ... otherwise ...` is parsed and covered by an AST test.
+- `try ... catch (parameter) => function-body` and the zero-parameter form `try ... catch () => function-body` are now represented by `TryExpr.Catch` as a `FunctionExpr`.
+- The lexer recognizes `catch` as a reserved keyword.
+- Parsing support does not imply runtime error capture semantics. Evaluation of protected expressions, construction of the `[HasErrors]/[Value]/[Error]` result record, handler invocation, and propagation of errors raised by handlers remain runtime work.
+- The parser currently accepts one optional handler (either `otherwise` or `catch`); conformance and malformed-handler recovery need further audit.
