@@ -18,7 +18,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Initial pure-Go modules: Number, Logical, Text, List, Record and Table; conformance in progress | runtime/stdlib.go |
 | Section execution | Initial lazy section/member evaluation with shared exports and cross-section access | runtime/section.go |
-| Table execution | Initial eager schema/row model and basic transformations; streaming and type conformance not implemented | runtime/table.go |
+| Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, and eager relational operators; full streaming and type conformance not implemented | runtime/table.go |
 | Connectors | Not started | — |
 
 ## Completed foundation
@@ -689,3 +689,19 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `GroupKind.Global` / `GroupKind.Local` module values and exposed `Table.AggregateTableColumn` to replace nested tables with computed aggregate columns.
 - Added runtime and M-expression tests for global/local grouping, group counts, nested aggregation, and invalid inputs.
 - Grouping and nested aggregation currently materialize input data; aggregate callback behavior and comparer/type semantics still require broader conformance coverage. CI/test execution remains unverified.
+
+
+## P5-09 — Hash-assisted joins and global grouping
+
+### Implemented
+- Added canonical, unambiguous composite keys for null, logical, exact rational number, and text values.
+- Table.NestedJoin builds a right-side hash index for supported scalar keys, retaining source order and many-to-many matches.
+- Table.Group uses hash buckets for global scalar-key grouping while preserving first-seen group order.
+- Composite/list/record and other unsupported key kinds deliberately fall back to the existing semantic equality path; no stringification-based approximation is used.
+- Added regression coverage for canonical keys, unsupported-key fallback, join order, and duplicate matches.
+
+### Boundaries and remaining work
+- These operators still materialize both inputs and retain all output/group rows in memory; no spill-to-disk or shared execution budget exists yet.
+- Unsupported key kinds and any group containing them use equality scans and can remain quadratic.
+- Comparer callbacks, culture-aware equality, and specification-level null/key semantics require conformance fixtures.
+- Run gofmt, go test ./..., go test -race ./..., and go vet ./... on this exact commit; validation is pending.
