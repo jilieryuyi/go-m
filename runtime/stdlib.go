@@ -22,6 +22,47 @@ func StandardLibraryModuleNames() []string {
 func NewStandardLibrary() (map[string]Value, error) {
 	modules := map[string][]*NativeFunction{
 		"Number": {
+
+			stdlibFunctionWithOptional("Number.Round", []string{"number", "digits", "roundingMode"}, []int{1, 2}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				if a[0].Kind() == KindNull { return NullValue(), nil }
+				n, ok := a[0].Number(); if !ok { return Value{}, ErrTypeMismatch }
+				digits := int64(0)
+				if len(a) > 1 && a[1].Kind() != KindNull {
+					value, ok := a[1].Number(); if !ok || !value.IsInt() || !value.Num().IsInt64() { return Value{}, fmt.Errorf("Number.Round digits must be an integer in int64 range") }
+					digits = value.Num().Int64()
+				}
+				mode := int64(4)
+				if len(a) > 2 && a[2].Kind() != KindNull {
+					value, ok := a[2].Number(); if !ok || !value.IsInt() || !value.Num().IsInt64() { return Value{}, fmt.Errorf("Number.Round roundingMode must be an integer") }
+					mode = value.Num().Int64()
+				}
+				result, err := numberRoundExact(n, digits, mode, 0)
+				if err != nil { return Value{}, err }
+				return NumberValue(result), nil
+			}),
+			stdlibFunctionWithOptional("Number.RoundDown", []string{"number", "digits"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				return numberDirectedRound(a, -1)
+			}),
+			stdlibFunctionWithOptional("Number.RoundUp", []string{"number", "digits"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				return numberDirectedRound(a, 1)
+			}),
+			stdlibFunctionWithOptional("Number.Floor", []string{"number"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				n, ok := a[0].Number(); if !ok { return Value{}, ErrTypeMismatch }
+				return NumberValue(new(big.Rat).SetInt(numberFloor(n))), nil
+			}),
+			stdlibFunctionWithOptional("Number.Ceiling", []string{"number"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				n, ok := a[0].Number(); if !ok { return Value{}, ErrTypeMismatch }
+				return NumberValue(new(big.Rat).SetInt(numberCeiling(n))), nil
+			}),
+			stdlibFunction("Number.Mod", []string{"number", "divisor"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				x, xok := a[0].Number(); y, yok := a[1].Number()
+				if !xok || !yok { return Value{}, ErrTypeMismatch }
+				if y.Sign() == 0 { return Value{}, fmt.Errorf("Number.Mod: divisor must not be zero") }
+				quotient := new(big.Rat).Quo(x, y)
+				integer := new(big.Int).Quo(quotient.Num(), quotient.Denom())
+				product := new(big.Rat).Mul(new(big.Rat).SetInt(integer), y)
+				return NumberValue(new(big.Rat).Sub(x, product)), nil
+			}),
 			stdlibFunction("Number.Abs", []string{"number"}, numberUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				n, _ := a[0].Number()
 				return NumberValue(new(big.Rat).Abs(n)), nil
@@ -587,6 +628,15 @@ func InstallStandardLibrary(environment *Environment) error {
 		}
 	}
 	return nil
+}
+
+
+// stdlibFunctionWithOptional marks any parameter positions as optional. This
+// is used by M functions with more than one optional trailing argument.
+func stdlibFunctionWithOptional(name string, parameters []string, optional []int, implementation ContextualNativeImplementation) *NativeFunction {
+	fn := stdlibFunction(name, parameters, nil, implementation)
+	for _, index := range optional { if index >= 0 && index < len(fn.Parameters) { fn.Parameters[index].Optional = true } }
+	return fn
 }
 
 func stdlibFunction(name string, parameters []string, validator func(Value) error, implementation ContextualNativeImplementation, optionalLast ...bool) *NativeFunction {
