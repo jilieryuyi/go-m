@@ -20,7 +20,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Number | Abs, Sign, Min, Max, FromText |
 | Logical | Not, From, ToText |
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine |
-| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange |
+| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split |
 | Record | Field, HasFields, FieldNames |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
@@ -36,6 +36,8 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 - `List.Contains` and `List.PositionOf` use the runtime's structural equality semantics; `List.PositionOf` returns the zero-based first match or `-1`.
 - `List.Distinct` preserves first-occurrence order and uses structural equality for nested list/record values. This initial implementation uses a linear scan and is O(n²) in the worst case.
 - `List.RemoveNulls` removes null elements while preserving order.
+- `List.Union`, `List.Intersect` and `List.Difference` accept a list of lists, remove duplicates by structural equality, and preserve the first list's encounter order; Union appends unseen values from later lists in input order.
+- `List.Split` partitions a finite list into consecutive pages of the requested positive integer size; the final page may be shorter. It currently materializes its input.
 
 - `List.FirstN` and `List.LastN` accept a non-negative integer count and return at most that many leading/trailing values. Predicate overloads are not included yet.
 - `List.InsertRange`, `List.RemoveRange` and `List.ReplaceRange` use zero-based offsets, validate the entire requested range, preserve source order, and return new lists without mutating inputs. Counts and offsets must be non-negative integers.
