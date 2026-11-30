@@ -555,3 +555,21 @@ Initial implementation committed to main. The each body is evaluated through the
 3. Bind capabilities to opaque handles and enforce the grant on every invocation.
 4. Cover invocation, malformed payloads, capability denial, cancellation, release and error mapping.
 5. Keep transport adapters and cross-process security as later, independently testable milestones.
+
+
+## P4-17 — Host Protocol input and response hardening
+
+### Scope
+Bound request metadata and reject malformed protocol responses before they are accepted by a transport adapter.
+
+### Acceptance criteria
+- Reject requests with more than 1,024 positional arguments or 256 capability declarations before decoding or invoking a function.
+- Validate successful response envelopes contain a complete, supported HostValue.
+- Validate error response envelopes contain both a stable code and a non-empty diagnostic message.
+- Add positive boundary tests and negative over-limit/malformed-envelope tests.
+- Preserve the transport-neutral design and standard-library-only dependency policy.
+
+### Remaining work
+- Add an aggregate decode budget across all request arguments rather than resetting codec node limits for each argument.
+- Validate nested semantic type descriptors and pin canonical protocol-v1 JSON fixtures.
+- Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact main HEAD. GitHub content API commits do not execute these checks.
