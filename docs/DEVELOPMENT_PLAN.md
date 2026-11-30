@@ -665,8 +665,8 @@ Expose a small but useful set of standard functions through qualified module rec
 
 ## P5-02 — Continuous integration baseline
 
-- Added Go CI workflow for Go 1.22 and 1.23, unit tests, vet and race tests.
-- Verify the first workflow run and fix any compile, formatting or race failures before marking this milestone validated.
+- Extended the canonical `.github/workflows/go.yml` with a race-detector run alongside formatting, unit tests, pinned Unicode regeneration, a 5-minute lexer fuzz campaign and `go vet`.
+- Verify the first run on the current main HEAD and fix any compile, formatting or race failures before marking this milestone validated.
 
 
 ## P5-03 — Section Runtime foundation
