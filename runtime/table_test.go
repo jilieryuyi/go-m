@@ -101,7 +101,7 @@ func TestTableStandardLibraryIntegration(t *testing.T) {
 	if !ok { t.Fatal("Table.TransformColumns did not return a table") }
 	transformedMaterialized, err := transformedTable.Materialize(NewEvaluationContext(), 0)
 	if err != nil { t.Fatal(err) }
-	transformedID, _, _ := transformedMaterialized.rows[0].Field("id")
+	transformedID, _ := transformedMaterialized.rows[0].Field("id")
 	if transformedID.String() != "10" { t.Fatalf("TransformColumns first id = %s", transformedID) }
 	sortedValue := evaluate("Table.Sort(source, {{\"id\", Order.Descending}})")
 	sortedTable, ok := sortedValue.Table()
