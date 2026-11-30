@@ -392,6 +392,51 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 	return NewTable(columns, rows)
 }
 
+// AggregateTableColumn replaces a nested table column with the values
+// produced by aggregation functions over each nested table.
+func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName string, aggregations []TableAggregation) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	if len(aggregations) == 0 { return nil, fmt.Errorf("Table.AggregateTableColumn requires aggregations") }
+	materialized, err := t.Materialize(context, 0)
+	if err != nil { return nil, err }
+	index := tableColumnIndex(materialized.columns, columnName)
+	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
+	seen := make(map[string]struct{}, len(materialized.columns)+len(aggregations))
+	for _, column := range materialized.columns { if column.Name != columnName { seen[column.Name] = struct{}{} } }
+	for _, aggregation := range aggregations {
+		if aggregation.Name == "" { return nil, fmt.Errorf("aggregation name must not be empty") }
+		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate aggregation output column %q", aggregation.Name) }
+		seen[aggregation.Name] = struct{}{}
+		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+	}
+	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(aggregations))
+	for i, column := range materialized.columns {
+		if i == index { for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName}) }; continue }
+		columns = append(columns, column)
+	}
+	rows := make([]Value, 0, len(materialized.rows))
+	for rowIndex, row := range materialized.rows {
+		nestedValue, found, fieldErr := row.FieldWithContext(columnName, context)
+		if fieldErr != nil { return nil, fieldErr }
+		if !found { return nil, fmt.Errorf("row %d missing nested table column %q", rowIndex, columnName) }
+		nested, ok := nestedValue.Table()
+		if !ok { return nil, fmt.Errorf("%w: column %q must contain tables", ErrTypeMismatch, columnName) }
+		fields, _ := row.Fields()
+		resultFields := make([]RecordField, 0, len(columns))
+		for _, field := range fields { if field.Name != columnName { resultFields = append(resultFields, field) } }
+		for _, aggregation := range aggregations {
+			value, invokeErr := invokeHostFunction(aggregation.Function, []Value{TableValue(nested)}, context)
+			if invokeErr != nil { return nil, fmt.Errorf("Table.AggregateTableColumn row %d aggregation %q: %w", rowIndex, aggregation.Name, invokeErr) }
+			resultFields = append(resultFields, RecordField{Name:aggregation.Name, Value:value})
+		}
+		result, recordErr := RecordValue(resultFields...)
+		if recordErr != nil { return nil, recordErr }
+		rows = append(rows, result)
+	}
+	return NewTable(columns, rows)
+}
+
 // SortCriterion identifies one stable table sort key.
 type SortCriterion struct {
 	Column     string
