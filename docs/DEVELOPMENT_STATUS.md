@@ -908,3 +908,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Routed the M standard-library `Table.Distinct` function through the lazy implementation; the existing eager Go convenience method remains available.
 - Added integration coverage for deferred source opening, stable result order, single-pass materialization, and composite-key fallback.
 - Exact-HEAD CI validation is pending.
+
+
+## P5-26 follow-up — Lazy pipeline composition regression (2026-11-30)
+
+- Added a composition regression covering `SelectRowsLazy → AddColumnLazy → TransformColumnsLazy → DistinctLazy`.
+- The test asserts that pipeline construction does not open the source and materialization opens it exactly once while preserving distinct output.
+- The preceding CI run for commit `1925b9e` passed formatting, all unit tests, and pinned Unicode-table verification; fuzz/static/race stages were still running when the next commit superseded it.
