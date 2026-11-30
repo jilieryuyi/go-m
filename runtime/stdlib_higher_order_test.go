@@ -1,0 +1,42 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func TestStandardLibraryListGenerateAndTransformMany(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.Generate(() => 0, each _ < 5, each _ + 1)`, `{0, 1, 2, 3, 4}`},
+		{`List.Generate(() => 1, each _ <= 3, each _ + 1, each _ * 10)`, `{10, 20, 30}`},
+		{`List.Generate(() => 7, each false, each _ + 1)`, `{}`},
+		{`List.TransformMany({1, 2}, each {_, _ + 10}, (x, y) => x + y)`, `{2, 12, 4, 14}`},
+		{`List.TransformMany({1, 2}, each {}, (x, y) => x + y)`, `{}`},
+		{`Text.Repeat("ab", 3)`, `"ababab"`},
+		{`Text.Repeat("x", 0)`, `""`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryGenerateAndTransformManyRejectInvalidResults(t *testing.T) {
+	for _, source := range []string{
+		`List.Generate(() => 0, each 1, each _ + 1)`,
+		`List.TransformMany({1}, each 2, (x, y) => x + y)`,
+		`List.TransformMany({1}, each {1}, (x, y) => missing)`,
+		`Text.Repeat("x", -1)`,
+		`Text.Repeat("x", 1.5)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
