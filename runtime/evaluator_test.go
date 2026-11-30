@@ -28,7 +28,7 @@ func TestEvaluatorLiteralValues(t *testing.T) {
 		{"true", "true"},
 		{"false", "false"},
 		{"42", "42"},
-		{"""" + "hello" + """", """" + "hello" + """"},
+		{"\"hello\"", "\"hello\""},
 	}
 	for _, test := range tests {
 		got, err := evaluateSource(t, test.source)
