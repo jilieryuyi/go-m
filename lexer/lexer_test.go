@@ -228,7 +228,7 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 		"", " ", "\t\v\f", "\u00a0", "\u0085", "\u2028", "\u2029",
 		"// line comment\rnext", "/* block comment */",
 		"let x = 1 in x", "if true then false else null",
-		"and as each else error false if in is let meta not null or otherwise section shared then true try type",
+		"and as catch each else error false if in is let meta not null or otherwise section shared then true try type",
 		"#binary #date #datetime #datetimezone #duration #infinity #nan #sections #shared #table #time",
 		"identifier dotted.name _private", "#\"quoted identifier\"", "Base Line",
 		"0 123 1.25 .5 1e3 1.2E-3 0xff 0XCAFE",
@@ -280,7 +280,7 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 }
 
 func TestReservedKeywordInventory(t *testing.T) {
-	for _, spelling := range []string{"and", "as", "each", "else", "error", "false", "if", "in", "is", "let", "meta", "not", "null", "or", "otherwise", "section", "shared", "then", "true", "try", "type"} {
+	for _, spelling := range []string{"and", "as", "catch", "each", "else", "error", "false", "if", "in", "is", "let", "meta", "not", "null", "or", "otherwise", "section", "shared", "then", "true", "try", "type"} {
 		got := New(spelling).NextToken()
 		if got.Kind == token.Identifier || got.Literal != spelling { t.Errorf("%q: got %#v", spelling, got) }
 	}
