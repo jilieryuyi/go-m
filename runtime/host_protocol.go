@@ -224,6 +224,10 @@ func HostErrorToProtocol(err error) *HostProtocolError {
 		return &HostProtocolError{Code: "cancelled", Message: err.Error()}
 	case errors.Is(err, context.DeadlineExceeded):
 		return &HostProtocolError{Code: "deadline_exceeded", Message: err.Error(), Retryable: true}
+	case errors.Is(err, ErrCapabilityDenied):
+		return &HostProtocolError{Code: "capability_denied", Message: err.Error()}
+	case errors.Is(err, ErrInvalidHostRequest), errors.Is(err, ErrInvalidHostValue):
+		return &HostProtocolError{Code: "invalid_request", Message: err.Error()}
 	case errors.Is(err, ErrUnknownFunctionHandle):
 		return &HostProtocolError{Code: "unknown_function", Message: err.Error()}
 	case errors.Is(err, ErrFunctionRegistryClosed), errors.Is(err, ErrHostRegistryClosed):
