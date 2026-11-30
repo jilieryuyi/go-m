@@ -271,3 +271,40 @@ func TestTableJoinMStandardLibraryIntegration(t *testing.T) {
 	labelText, _ := label.Text()
 	if labelText != "matched" { t.Fatalf("joined label = %v", label) }
 }
+
+
+func BenchmarkTableJoinScalarHash(b *testing.B) {
+	leftRows := make([]Value, 1000)
+	rightRows := make([]Value, 1000)
+	for i := 0; i < 1000; i++ {
+		leftRows[i] = mustRecord(b, RecordField{Name: "id", Value: NumberFromInt64(int64(i))})
+		rightRows[i] = mustRecord(b, RecordField{Name: "key", Value: NumberFromInt64(int64(i))})
+	}
+	left, err := TableFromRecords(leftRows)
+	if err != nil { b.Fatal(err) }
+	right, err := TableFromRecords(rightRows)
+	if err != nil { b.Fatal(err) }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, JoinKindInner); err != nil { b.Fatal(err) }
+	}
+}
+
+func BenchmarkTableJoinSkewedHash(b *testing.B) {
+	leftRows := make([]Value, 1000)
+	rightRows := make([]Value, 1000)
+	for i := 0; i < 1000; i++ {
+		leftRows[i] = mustRecord(b, RecordField{Name: "id", Value: NumberFromInt64(int64(i % 8))})
+		rightRows[i] = mustRecord(b, RecordField{Name: "key", Value: NumberFromInt64(int64(i % 8))})
+	}
+	left, err := TableFromRecords(leftRows)
+	if err != nil { b.Fatal(err) }
+	right, err := TableFromRecords(rightRows)
+	if err != nil { b.Fatal(err) }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, JoinKindInner); err != nil { b.Fatal(err) }
+	}
+}
