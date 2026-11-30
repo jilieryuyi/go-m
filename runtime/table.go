@@ -158,3 +158,116 @@ func (t *Table) Sort(columnName string, descending bool) (*Table, error) {
 	if sortErr != nil { return nil, sortErr }
 	return NewTable(t.columns, rows)
 }
+
+
+// RenameColumns changes column labels without changing row values or order.
+func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	columns := t.Columns()
+	seenSources := make(map[string]struct{}, len(renames))
+	targets := make(map[string]struct{}, len(columns))
+	for _, column := range columns { targets[column.Name] = struct{}{} }
+	for _, rename := range renames {
+		oldName, newName := rename[0], rename[1]
+		if oldName == "" || newName == "" { return nil, fmt.Errorf("column names must not be empty") }
+		if _, exists := seenSources[oldName]; exists { return nil, fmt.Errorf("duplicate rename source %q", oldName) }
+		seenSources[oldName] = struct{}{}
+		if _, exists := targets[oldName]; !exists { return nil, fmt.Errorf("unknown rename source %q", oldName) }
+	}
+	for _, rename := range renames { delete(targets, rename[0]) }
+	for _, rename := range renames {
+		if _, exists := targets[rename[1]]; exists { return nil, fmt.Errorf("rename target %q already exists", rename[1]) }
+		targets[rename[1]] = struct{}{}
+		for i := range columns { if columns[i].Name == rename[0] { columns[i].Name = rename[1]; break } }
+	}
+	rows := make([]Value, len(t.rows))
+	for i, row := range t.rows {
+		fields, _ := row.Fields()
+		for j := range fields {
+			for _, rename := range renames { if fields[j].Name == rename[0] { fields[j].Name = rename[1]; break } }
+		}
+		var err error
+		rows[i], err = RecordValue(fields...)
+		if err != nil { return nil, err }
+	}
+	return NewTable(columns, rows)
+}
+
+// RemoveColumns drops named columns and their values from every row.
+func (t *Table) RemoveColumns(names []string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	remove := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		if name == "" { return nil, fmt.Errorf("column name must not be empty") }
+		if _, exists := remove[name]; exists { return nil, fmt.Errorf("duplicate column %q", name) }
+		remove[name] = struct{}{}
+	}
+	columns := make([]TableColumn, 0, len(t.columns))
+	for _, column := range t.columns {
+		if _, drop := remove[column.Name]; !drop { columns = append(columns, column) }
+		delete(remove, column.Name)
+	}
+	if len(remove) > 0 { for name := range remove { return nil, fmt.Errorf("unknown column %q", name) } }
+	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot remove every column from a non-empty table") }
+	rows := make([]Value, len(t.rows))
+	for i, row := range t.rows {
+		fields, _ := row.Fields()
+		kept := make([]RecordField, 0, len(columns))
+		for _, field := range fields { if !containsColumnName(names, field.Name) { kept = append(kept, field) } }
+		var err error
+		rows[i], err = RecordValue(kept...)
+		if err != nil { return nil, err }
+	}
+	return NewTable(columns, rows)
+}
+
+func containsColumnName(names []string, candidate string) bool {
+	for _, name := range names { if name == candidate { return true } }
+	return false
+}
+
+// SelectColumns projects columns in the caller-specified order.
+func (t *Table) SelectColumns(names []string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	columnsByName := make(map[string]TableColumn, len(t.columns))
+	for _, column := range t.columns { columnsByName[column.Name] = column }
+	columns := make([]TableColumn, len(names))
+	seen := make(map[string]struct{}, len(names))
+	for i, name := range names {
+		column, exists := columnsByName[name]
+		if !exists { return nil, fmt.Errorf("unknown column %q", name) }
+		if _, duplicate := seen[name]; duplicate { return nil, fmt.Errorf("duplicate selected column %q", name) }
+		seen[name] = struct{}{}
+		columns[i] = column
+	}
+	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot select zero columns from a non-empty table") }
+	rows := make([]Value, len(t.rows))
+	for i, row := range t.rows {
+		fields := make([]RecordField, len(names))
+		for j, name := range names {
+			value, found := row.Field(name)
+			if !found { return nil, fmt.Errorf("table row %d is missing column %q", i, name) }
+			fields[j] = RecordField{Name: name, Value: value}
+		}
+		var err error
+		rows[i], err = RecordValue(fields...)
+		if err != nil { return nil, err }
+	}
+	return NewTable(columns, rows)
+}
+
+// Distinct preserves the first occurrence of each structurally equal row.
+func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	unique := make([]Value, 0, len(t.rows))
+	for _, candidate := range t.rows {
+		duplicate := false
+		for _, existing := range unique {
+			equal, err := valuesEqualWithContext(candidate, existing, context)
+			if err != nil { return nil, err }
+			if equal { duplicate = true; break }
+		}
+		if !duplicate { unique = append(unique, candidate) }
+	}
+	return NewTable(t.columns, unique)
+}
