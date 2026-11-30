@@ -1065,3 +1065,15 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Add optional equation-criteria support only with explicit callable and error semantics.
 3. Benchmark List.Distinct and introduce hash acceleration only for a safe canonical scalar domain, retaining structural fallback for composite values.
 4. Continue standard-library coverage with focused parser-to-runtime tests and exact-HEAD CI.
+
+
+## P5-30 — List range and splice operations
+
+### Implemented
+- Count-based FirstN/LastN and indexed InsertRange/RemoveRange/ReplaceRange are available in the List module.
+- Indexes and counts are zero-based/non-negative integers; invalid ranges fail instead of silently truncating.
+
+### Follow-up
+1. Add predicate overloads for FirstN/LastN with callable/error semantics and short-circuit evaluation.
+2. Preserve lazy-list behavior where the source supports it; avoid forcing complete materialization for prefix-only operations.
+3. Add specification-derived boundary fixtures and verify against the compatibility suite.
