@@ -1160,3 +1160,19 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Add Record.TransformFields, ReorderFields, ToTable, and FromTable.
 3. Add Number.Power, Sqrt, Exp, Ln, Log, and Log10 with explicit finite/NaN/infinity and Double-vs-Decimal behavior.
 4. Add a reusable conformance fixture runner and populate it with Microsoft Learn examples and edge cases.
+
+
+## P5-37 — Record transformation and table conversion
+
+### Implemented
+- `Record.ReorderFields`, including positional semantics and MissingField policies.
+- `Record.TransformFields`, including M closure invocation and MissingField policies.
+- `Record.ToTable` and `Record.FromTable`.
+- Numeric `MissingField` constants and parser/runtime integration tests.
+
+### Next acceptance work
+1. Verify exact-HEAD CI, including race, vet, Unicode verification, and lexer fuzzing.
+2. Expand Record conformance coverage for error values, lazy fields, and official edge cases.
+3. Add remaining Record serialization and information functions (`Record.FieldCount`, `Record.FieldValues`, `Record.ToList`, `Record.FromList`).
+4. Continue Text delimiter/index compatibility and introduce reusable standard-library conformance fixtures.
+5. Start the Number transcendental batch only after documenting how the current exact-rational number model represents irrational and non-finite results.
