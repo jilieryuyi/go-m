@@ -898,3 +898,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Exact-rational Sum/Min/Max accumulators report numerator/denominator storage estimates plus fixed bookkeeping overhead.
 - Added a regression test proving a large rational accumulator state trips the evaluation byte limit.
 - The estimate is deterministic accounting, not an exact Go heap measurement.
+
+
+## P5-26 — Lazy Table.Distinct standard-library path (2026-11-30)
+
+- Added `Table.DistinctLazy` and a dedicated iterator that preserves first-occurrence order and defers source consumption until iteration.
+- Scalar rows use canonical hash keys; composite rows switch to semantic equality fallback rather than relying on string formatting.
+- Retains only distinct rows and accounts retained row/key estimates against the shared evaluation byte budget.
+- Routed the M standard-library `Table.Distinct` function through the lazy implementation; the existing eager Go convenience method remains available.
+- Added integration coverage for deferred source opening, stable result order, single-pass materialization, and composite-key fallback.
+- Exact-HEAD CI validation is pending.
