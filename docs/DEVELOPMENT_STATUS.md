@@ -75,6 +75,6 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 ## Next
 
 1. **Completed:** the hardened Unicode generator accepts the complete pinned UnicodeData input, including Cs records, and reproduces the committed tables byte-for-byte in CI.
-2. Complete a production-by-production audit of the official lexical grammar and map each production to positive and negative fixtures.
+2. Complete the review of docs/LEXER_CONFORMANCE.md against every production and alternative in the official lexical grammar; add any missing positive and negative fixtures.
 3. Expand fuzz seeds and run a longer fuzz campaign before P1 acceptance.
 4. Accept P1 only after the acceptance criteria and current-HEAD CI validation pass; then begin P2 AST and recursive-descent parser design.
