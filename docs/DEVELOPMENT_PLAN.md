@@ -24,9 +24,9 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P2-01 | AST model | Explicit expression, type, declaration and section nodes with source spans and interface tests | In progress |
 | P2-02 | Parser | Pratt expressions, core forms, source diagnostics, recovery and grammar fixtures | In progress |
 | P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Initial implementation; conformance in progress |
-| P4-01 | Value and type model | M primitive/compound values and type values | Initial implementation; conformance in progress |
-| P4-02 | Evaluation engine | Expression evaluation, lexical environments, functions and errors | Initial scalar/conditional slice; incomplete |
-| P4-03 | Lazy evaluation | Thunks, memoization, recursion detection, lazy lists/records | Thunk/let foundation implemented; compound laziness pending |
+| P4-01 | Value and type model | M primitive/compound values, error values and type values | Initial implementation; conformance in progress |
+| P4-02 | Evaluation engine | Expression evaluation, lexical environments, functions, and Error/Try propagation | Initial evaluator through Error/Try; conformance in progress |
+| P4-03 | Lazy evaluation | Thunks, memoization, recursion detection, lazy lists/records and error propagation | Lazy let/list/record foundation implemented; conformance in progress |
 | P5-01 | Standard library foundation | Number, logical, text, list and record functions | Planned |
 | P5-02 | Table runtime | Typed columns, row iteration, transformations and streaming | Planned |
 | P6-01 | Compatibility suite | Specification-derived and differential regression fixtures | Planned |
