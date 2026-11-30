@@ -1077,3 +1077,16 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 1. Add predicate overloads for FirstN/LastN with callable/error semantics and short-circuit evaluation.
 2. Preserve lazy-list behavior where the source supports it; avoid forcing complete materialization for prefix-only operations.
 3. Add specification-derived boundary fixtures and verify against the compatibility suite.
+
+
+## P5-31 — List set algebra and partitioning
+
+### Implemented
+- Union, Intersect and Difference accept a list of lists and apply stable structural distinct semantics.
+- Split partitions a finite list into consecutive chunks of a positive integer size.
+
+### Follow-up
+1. Add optional equation criteria with explicit callable, key equality and error propagation semantics.
+2. Introduce canonical hashing only for value kinds with a proven stable hash/equality contract; preserve structural fallback.
+3. Add lazy partitioning and cancellation-aware consumption once the list iterator contract supports it.
+4. Validate semantics against official M compatibility fixtures, especially null and empty-input cases.
