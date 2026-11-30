@@ -45,4 +45,6 @@ Tables are first-class runtime values with an ordered column schema and material
 
 `Table.Sort` accepts a list of column names or `{columnName, Order.Ascending|Order.Descending}` pairs, with an optional comparison function. The initial implementation supports multi-key stable ordering and number/text default comparisons.
 
-The current table implementation is finite and eager. Column `TypeName` is descriptive metadata only; full M table type checking, lazy/streaming row sources, joins, grouping, column transformations, and the `#table` literal are not yet implemented. Empty `Table.FromRecords({})` currently yields a zero-column empty table.
+The runtime now exposes a repeatable row-iterator contract and `NewLazyTable`. `Table.SelectRows`, `Table.AddColumn`, and `Table.TransformColumns` use lazy iterator pipelines: callbacks run only as rows are consumed, and `Table.RowCount`, `Table.ToRecords`, explicit materialization, and HostValue encoding are consumption boundaries. `CountRows` is the context-aware row-count API; the legacy `RowCount` accessor reports only already-materialized rows.
+
+The iterator contract is synchronous and finite, not yet a full streaming connector protocol: there is no asynchronous back-pressure, paging token, or external source lifecycle policy. Column `TypeName` remains descriptive metadata; full M table type enforcement, joins, grouping, full column transform options, and the `#table` literal remain unimplemented. Empty `Table.FromRecords({})` currently yields a zero-column empty table.
