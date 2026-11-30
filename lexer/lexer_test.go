@@ -234,6 +234,12 @@ func FuzzLexerTerminatesAndAdvances(f *testing.F) {
 		lastEnd := -1
 		for i := 0; i <= len(source)+2; i++ {
 			tok := l.NextToken()
+			if tok.Start.Offset < 0 || tok.End.Offset < tok.Start.Offset || tok.End.Offset > len(source)+1 {
+				t.Fatalf("token span is outside normalized source: input length=%d token=%#v", len(source), tok)
+			}
+			if tok.Start.Line < 1 || tok.Start.Column < 1 || tok.End.Line < 1 || tok.End.Column < 1 {
+				t.Fatalf("token has non-positive source position: %#v", tok)
+			}
 			if tok.Kind == token.EOF { return }
 			if tok.End.Offset <= tok.Start.Offset { t.Fatalf("token did not consume input: %#v", tok) }
 			if tok.Start.Offset < lastEnd { t.Fatalf("token positions moved backwards: %#v after %d", tok, lastEnd) }
