@@ -126,7 +126,8 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		fn := in.infer(n.Function)
 		for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
 		if fn.Kind == TypeFunction {
-			bindings, supplied := bindInvocationArguments(n.Arguments, fn.Parameters)
+			bindings, supplied, argumentDiagnostics := bindInvocationArguments(n.Arguments, fn.Parameters)
+			in.result.Diagnostics = append(in.result.Diagnostics, argumentDiagnostics...)
 			for index, parameter := range fn.Parameters {
 				if !parameter.Optional && !supplied[index] {
 					in.addDiagnostic("required parameter "+parameter.Name+" was not supplied", n.GetSpan())
@@ -235,9 +236,10 @@ type invocationArgumentBinding struct {
 // bindInvocationArguments maps named arguments by parameter name and assigns
 // positional arguments to the next unbound parameter. The parser owns syntax
 // validation; this helper only establishes the parameter used for type checks.
-func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTypeParameter) ([]invocationArgumentBinding, []bool) {
+func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTypeParameter) ([]invocationArgumentBinding, []bool, []Diagnostic) {
 	bindings := make([]invocationArgumentBinding, 0, len(arguments))
 	used := make([]bool, len(parameters))
+	var diagnostics []Diagnostic
 	nextPositional := 0
 	for _, argument := range arguments {
 		if argument == nil {
@@ -251,6 +253,10 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 					break
 				}
 			}
+			if parameterIndex < 0 {
+				diagnostics = append(diagnostics, Diagnostic{Code: DiagnosticInvalidInvocation, Severity: SeverityError, Message: "unknown named argument: " + argument.Name.Name, Span: argument.Name.GetSpan()})
+				continue
+			}
 		} else {
 			for nextPositional < len(parameters) && used[nextPositional] {
 				nextPositional++
@@ -260,13 +266,17 @@ func bindInvocationArguments(arguments []*ast.Argument, parameters []FunctionTyp
 				nextPositional++
 			}
 		}
-		if parameterIndex < 0 || used[parameterIndex] {
+		if parameterIndex < 0 {
+			continue
+		}
+		if used[parameterIndex] {
+			diagnostics = append(diagnostics, Diagnostic{Code: DiagnosticInvalidInvocation, Severity: SeverityError, Message: "parameter supplied more than once: " + parameters[parameterIndex].Name, Span: argument.GetSpan()})
 			continue
 		}
 		used[parameterIndex] = true
 		bindings = append(bindings, invocationArgumentBinding{argument: argument, parameter: parameterIndex})
 	}
-	return bindings, used
+	return bindings, used, diagnostics
 }
 
 func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
