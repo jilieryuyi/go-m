@@ -80,3 +80,54 @@ func TestReadUnicodeDataRejectsLastWithoutFirst(t *testing.T) {
 		t.Fatal("expected Last without First to be rejected")
 	}
 }
+
+
+func TestReadUnicodeDataRejectsMismatchedFirstLastNames(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+	data := "3400;<CJK Ideograph Extension A, First>;Lo;0;L;;;;;N;;;;;\n" +
+		"3402;<CJK Ideograph Extension B, Last>;Lo;0;L;;;;;N;;;;;\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readUnicodeData(path); err == nil {
+		t.Fatal("expected mismatched First/Last names to be rejected")
+	}
+}
+
+func TestReadUnicodeDataRejectsEmptyFirstLastRange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+	data := "3400;<CJK Ideograph Extension A, First>;Lo;0;L;;;;;N;;;;;\n" +
+		"3400;<CJK Ideograph Extension A, Last>;Lo;0;L;;;;;N;;;;;\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readUnicodeData(path); err == nil {
+		t.Fatal("expected empty First/Last range to be rejected")
+	}
+}
+
+func TestReadUnicodeDataRejectsNonScalarCodePoints(t *testing.T) {
+	for _, codePoint := range []string{"D800", "110000"} {
+		t.Run(codePoint, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+			data := codePoint + ";INVALID CODE POINT;Lo;0;L;;;;;N;;;;;\n"
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readUnicodeData(path); err == nil {
+				t.Fatalf("expected U+%s to be rejected", codePoint)
+			}
+		})
+	}
+}
+
+func TestReadUnicodeDataRejectsUnterminatedFirstRange(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "UnicodeData.txt")
+	data := "3400;<CJK Ideograph Extension A, First>;Lo;0;L;;;;;N;;;;;\n"
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readUnicodeData(path); err == nil {
+		t.Fatal("expected unterminated First range to be rejected")
+	}
+}
