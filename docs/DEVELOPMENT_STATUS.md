@@ -202,3 +202,11 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - CI run 46336641266 passed formatting, unit tests, Unicode verification, five-minute lexer fuzzing and static analysis before section parsing was added.
 - CI run 46337321844 passed formatting, unit tests, Unicode verification, five-minute lexer fuzzing and static analysis for section parsing and literal-attribute changes.
 - Remaining: restrict `as`/`is` to primitive-or-nullable-primitive operands and expand grammar-derived fixtures.
+
+## P2-08 follow-up — Type operator and associativity conformance (2026-11-30)
+
+- Status: Implemented initial restricted operand parsing and grammar-directed arithmetic associativity; full operator fixture coverage remains open.
+- `as` and `is` now accept only primitive or nullable primitive type operands as specified by M.
+- Unknown type names and custom record/list/table/function types are rejected in type-operator positions.
+- Corrected additive and multiplicative operators to left associativity; equality, relational, logical and coalesce operators retain right associativity according to their recursive productions.
+- Added positive/negative type-operator tests and arithmetic associativity tests.
