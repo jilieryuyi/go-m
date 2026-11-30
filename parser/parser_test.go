@@ -250,3 +250,37 @@ func TestGeneralizedIdentifiersDoNotCrossNonBlankGaps(t *testing.T) {
 		}
 	}
 }
+
+func TestListRangeExpression(t *testing.T) {
+	expr := parseOK(t, "{1..5, 8}")
+	list, ok := expr.(*ast.ListExpr)
+	if !ok || len(list.Items) != 2 {
+		t.Fatalf("expression = %#v, want list with two items", expr)
+	}
+	if _, ok := list.Items[0].(*ast.ListRangeExpr); !ok {
+		t.Fatalf("first item = %#v, want range expression", list.Items[0])
+	}
+}
+
+func TestTryOtherwiseExpression(t *testing.T) {
+	expr := parseOK(t, "try error "failure" otherwise 42")
+	try, ok := expr.(*ast.TryExpr)
+	if !ok || try.Otherwise == nil {
+		t.Fatalf("expression = %#v, want try/otherwise expression", expr)
+	}
+	if _, ok := try.Otherwise.(*ast.Literal); !ok {
+		t.Fatalf("otherwise = %#v, want literal", try.Otherwise)
+	}
+}
+
+func TestSectionAccessAndNotImplementedExpressions(t *testing.T) {
+	section := parseOK(t, "Section1!Member")
+	access, ok := section.(*ast.SectionAccessExpr)
+	if !ok || access.Member.Name != "Member" {
+		t.Fatalf("expression = %#v, want section access", section)
+	}
+	unimplemented := parseOK(t, "...")
+	if _, ok := unimplemented.(*ast.NotImplementedExpr); !ok {
+		t.Fatalf("expression = %#v, want not-implemented node", unimplemented)
+	}
+}
