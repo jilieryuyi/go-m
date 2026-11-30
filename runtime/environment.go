@@ -18,6 +18,7 @@ var (
 type binding struct {
 	mu          sync.RWMutex
 	value       Value
+	thunk       *Thunk
 	initialized bool
 }
 
@@ -73,6 +74,27 @@ func (e *Environment) Define(name string, value Value) error {
 	return nil
 }
 
+// DefineThunk adds a lazy local binding. The thunk is forced only when the
+// name is read through Get or GetWithContext.
+func (e *Environment) DefineThunk(name string, thunk *Thunk) error {
+	if e == nil {
+		return errors.New("cannot define a binding in a nil environment")
+	}
+	if name == "" {
+		return errors.New("binding name must not be empty")
+	}
+	if thunk == nil {
+		return ErrInvalidThunk
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, exists := e.bindings[name]; exists {
+		return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
+	}
+	e.bindings[name] = &binding{thunk: thunk, initialized: true}
+	return nil
+}
+
 // Declare reserves a local name without assigning a value. This supports
 // mutually recursive let bindings: declare every name first, then initialize
 // each slot. Reading a reserved slot before initialization returns
@@ -115,12 +137,47 @@ func (e *Environment) Initialize(name string, value Value) error {
 	return nil
 }
 
+// InitializeThunk assigns a previously declared local binding a lazy
+// computation exactly once. The thunk is not forced during initialization.
+func (e *Environment) InitializeThunk(name string, thunk *Thunk) error {
+	if e == nil {
+		return errors.New("cannot initialize a binding in a nil environment")
+	}
+	if thunk == nil {
+		return ErrInvalidThunk
+	}
+	e.mu.RLock()
+	slot := e.bindings[name]
+	e.mu.RUnlock()
+	if slot == nil {
+		return fmt.Errorf("%w: %q", ErrUnknownBinding, name)
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	if slot.initialized {
+		return fmt.Errorf("%w: %q", ErrAlreadyInitialized, name)
+	}
+	slot.thunk = thunk
+	slot.initialized = true
+	return nil
+}
+
 // Get resolves a name in the current scope and then each lexical parent.
 // An uninitialized local declaration shadows any parent binding of the same
 // name and therefore returns ErrUninitializedBinding.
 func (e *Environment) Get(name string) (Value, error) {
+	return e.GetWithContext(name, NewEvaluationContext())
+}
+
+// GetWithContext resolves a name and forces a lazy binding using context.
+// Evaluators must forward the same context to nested GetWithContext calls so
+// cyclic dependencies are detected across multiple bindings.
+func (e *Environment) GetWithContext(name string, context *EvaluationContext) (Value, error) {
 	if name == "" {
 		return Value{}, fmt.Errorf("%w: empty name", ErrUnknownBinding)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
 	}
 	for scope := e; scope != nil; scope = scope.parent {
 		scope.mu.RLock()
@@ -130,11 +187,16 @@ func (e *Environment) Get(name string) (Value, error) {
 			continue
 		}
 		slot.mu.RLock()
-		defer slot.mu.RUnlock()
 		if !slot.initialized {
+			slot.mu.RUnlock()
 			return Value{}, fmt.Errorf("%w: %q", ErrUninitializedBinding, name)
 		}
-		return slot.value, nil
+		value, thunk := slot.value, slot.thunk
+		slot.mu.RUnlock()
+		if thunk != nil {
+			return thunk.Force(context)
+		}
+		return value, nil
 	}
 	return Value{}, fmt.Errorf("%w: %q", ErrUnknownBinding, name)
 }
