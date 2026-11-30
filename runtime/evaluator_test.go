@@ -72,7 +72,7 @@ func TestEvaluatorMapsNamedClosureArguments(t *testing.T) {
 }
 
 func TestEvaluatorRejectsUnsupportedExpression(t *testing.T) {
-	program, diagnostics := parser.Parse("1 + 2")
+	program, diagnostics := parser.Parse("...")
 	if len(diagnostics) != 0 {
 		t.Fatal(diagnostics)
 	}
