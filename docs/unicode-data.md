@@ -25,6 +25,11 @@ gofmt -w lexer/unicode_3_0.go
 go test ./...
 ```
 
+The GitHub Actions workflow downloads the same pinned source revision, runs this
+Go generator, and compares the result byte-for-byte with the committed table.
+This guards against accidental edits and generator drift; the workflow result
+must still be checked for each change to the generator or source tables.
+
 The generator uses only the Go standard library. It validates UnicodeData
 First/Last range pairing, merges adjacent code-point ranges, and emits four
 tables:
