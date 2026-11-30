@@ -81,27 +81,21 @@ func numberIntegerFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			return NumberValue(new(big.Rat).SetInt(numberFactorial(n))), nil
 		}),
-		stdlibFunctionWithOptional("Number.Combinations", []string{"number", "k"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
-			if a[0].Kind() == KindNull { return NullValue(), nil }
+		stdlibFunction("Number.Combinations", []string{"number", "k"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			if a[0].Kind() == KindNull || a[1].Kind() == KindNull { return NullValue(), nil }
 			n, err := numberBoundedNonNegative(a[0], "Number.Combinations", "number")
 			if err != nil { return Value{}, err }
-			k := new(big.Int).Set(n)
-			if len(a) > 1 && a[1].Kind() != KindNull {
-				k, err = numberBoundedNonNegative(a[1], "Number.Combinations", "k")
-				if err != nil { return Value{}, err }
-			}
+			k, err := numberBoundedNonNegative(a[1], "Number.Combinations", "k")
+			if err != nil { return Value{}, err }
 			if k.Cmp(n) > 0 { return Value{}, fmt.Errorf("Number.Combinations: k must not exceed number") }
 			return NumberValue(new(big.Rat).SetInt(numberCombination(n, k))), nil
 		}),
-		stdlibFunctionWithOptional("Number.Permutations", []string{"number", "k"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
-			if a[0].Kind() == KindNull { return NullValue(), nil }
+		stdlibFunction("Number.Permutations", []string{"number", "k"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			if a[0].Kind() == KindNull || a[1].Kind() == KindNull { return NullValue(), nil }
 			n, err := numberBoundedNonNegative(a[0], "Number.Permutations", "number")
 			if err != nil { return Value{}, err }
-			k := new(big.Int).Set(n)
-			if len(a) > 1 && a[1].Kind() != KindNull {
-				k, err = numberBoundedNonNegative(a[1], "Number.Permutations", "k")
-				if err != nil { return Value{}, err }
-			}
+			k, err := numberBoundedNonNegative(a[1], "Number.Permutations", "k")
+			if err != nil { return Value{}, err }
 			if k.Cmp(n) > 0 { return Value{}, fmt.Errorf("Number.Permutations: k must not exceed number") }
 			return NumberValue(new(big.Rat).SetInt(numberPermutation(n, k))), nil
 		}),
