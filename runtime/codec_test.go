@@ -183,3 +183,22 @@ func TestValueCodecTypeDepthLimit(t *testing.T) {
 		t.Fatalf("encode nested type depth error = %v", err)
 	}
 }
+
+
+func TestValueCodecRejectsDeepHostTypeOnDecode(t *testing.T) {
+	codec := ValueCodec{MaxDepth: 2, MaxNodes: 20}
+	envelope := HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "type", Type: &HostType{
+		Kind: uint8(semantic.TypeList), Item: &HostType{Kind: uint8(semantic.TypeList), Item: &HostType{Kind: uint8(semantic.TypePrimitive), Name: "number"}},
+	}}}
+	if _, err := codec.Decode(envelope); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("decode nested type depth error = %v", err)
+	}
+}
+
+func TestHostValueUnmarshalRejectsUnknownNestedTypeFields(t *testing.T) {
+	var value HostValue
+	data := []byte(`{"version":1,"value":{"kind":"type","type":{"kind":3,"item":{"kind":2,"unexpected":true}}}}`)
+	if err := json.Unmarshal(data, &value); err == nil {
+		t.Fatal("expected unknown nested HostType field rejection")
+	}
+}
