@@ -6,8 +6,6 @@ import (
 	"github.com/jilieryuyi/go-m/ast"
 )
 
-func primitive(name string) Type { return Type{Kind: TypePrimitive, Name: name} }
-
 func TestTypeFromASTNormalizesPrimitiveAndNullableTypes(t *testing.T) {
 	got := TypeFromAST(&ast.NullableType{Inner: &ast.PrimitiveType{Name: "NUMBER"}})
 	if got.Kind != TypeNullable || got.Item == nil || got.Item.Kind != TypePrimitive || got.Item.Name != "number" {
