@@ -13,9 +13,9 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 | Lexer | Advanced implementation; conformance in progress | lexer/; Unicode 3.0.0 tables and conformance fixtures |
 | Parser / AST | Initial AST and expression parser implemented; grammar audit in progress | ast/, parser/ |
 | Semantic analysis | Initial model, scope resolution, binding provenance and dependency graph implemented; conformance in progress | semantic/; P3-01–P3-08 |
-| M value/type system | Not started | — |
-| Evaluator / Runtime | Not started | — |
-| Lazy evaluation | Not started | — |
+| M value/type system | Initial runtime values and semantic types; conformance in progress | runtime/, semantic/ |
+| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection and each | runtime/ |
+| Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Not started | — |
 | Table execution | Not started | — |
 | Connectors | Not started | — |
@@ -495,6 +495,17 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added ordered, context-aware field materialization and integrated it into structural record equality.
 - Added record projection that retains the selected source field thunks, preserving laziness and memoization. Optional projection represents absent requested fields as null.
 - Duplicate record fields and duplicate projected names are rejected deterministically.
-- Implicit field access/projection through each remains unsupported and is intentionally tracked in P4-10.
+- Implicit field access and projection now resolve the current each parameter _; nested each closures shadow the outer row binding.
 - Regression tests cover field selection, optional selection, duplicate fields, full materialization, lazy projection and optional missing projected fields.
 - CI validation for the current main snapshot is pending; no pass is claimed.
+
+
+## P4-10 — Each closures and implicit selectors (2026-11-30)
+
+- Lowered each expressions to ordinary lexical closures with a single implicit parameter named _; the body remains the original AST, so normal closure invocation and lazy dependency-context propagation apply.
+- Implemented implicit field selection ([Field], [Field]?) by resolving _ from the active lexical environment.
+- Implemented implicit record projection ([[Field]], [[Field], [Other]]?) using the same row binding and the existing lazy projection path.
+- Nested each closures receive child environments, so their _ parameter shadows the outer row without mutating or leaking bindings.
+- Implicit selection and projection preserve lazy record-field evaluation; unselected fields are not forced.
+- Added tests for _ arithmetic, field selection, optional field selection, projection, optional missing projected fields, nested each shadowing, and missing implicit bindings.
+- Validation: run #469 passed on the preceding P4-09/list-fix commit 7f532b56; validation for the new P4-10 commits is pending.
