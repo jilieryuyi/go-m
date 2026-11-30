@@ -122,3 +122,26 @@ func TestStreamJoinClosePreservesUnderlyingError(t *testing.T) {
 		t.Fatalf("underlying Close calls = %d; want 1", source.closeCalls)
 	}
 }
+
+
+func TestStreamJoinInitializationErrorIsStable(t *testing.T) {
+	want := fmt.Errorf("right source unavailable")
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := NewLazyTable([]TableColumn{{Name: "key"}}, func() (TableRowIterator, error) {
+		return nil, want
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, _, got := iterator.Next(NewEvaluationContext()); got != want {
+			t.Fatalf("Next attempt %d error = %v; want cached %v", attempt+1, got, want)
+		}
+	}
+}
