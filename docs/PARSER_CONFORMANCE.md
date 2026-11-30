@@ -12,7 +12,7 @@ This matrix tracks syntax implementation separately from runtime semantics. A pa
 | Let and if | Bindings and conditional branches | Let/if tree test | Implemented |
 | Lists and records | Literal forms | Nested list/record test | Partial; generalized field names open |
 | Function expressions | Optional parameters and type annotations | Function signature tests | Partial |
-| Invocation and selectors | Positional/named args, item and field access, optional field selector | Postfix tests | Partial |
+| Invocation and selectors | Positional/named args, item and field selection, post-selector optional marker | Postfix and optional-selector tests | Partial |
 | Each, try and error | Initial expression nodes | Syntax and interface tests | Partial |
 | Metadata | Metadata expression | No dedicated fixture yet | Partial |
 | Section documents | Not implemented | None | Open |
@@ -32,12 +32,22 @@ The implementation follows the type productions documented in the [Microsoft M t
 | Expression-backed type | TypeFromExpression for parenthesized expression in type context | type nullable (Type.ForList(...)) | Initial |
 | Type value expression | TypeValueExpr | Type-value tests | Implemented initial |
 | Table keys | Not represented in source grammar; runtime type metadata remains future work | None | Open |
-| Generalized identifiers | Not yet assembled from lexer token spans | None | Open |
+| Generalized identifiers | Record field names and field selectors join only U+0020-separated segments; keyword and digit-prefixed forms retained | Generalized identifier and forbidden-gap fixtures | Initial implementation |
 
 ## Known parser limitations
 
-- Generalized identifiers are context-sensitive and must be assembled using the lexer token sequence and original source gaps. The current parser accepts only one identifier token for names.
+- Generalized identifiers are currently assembled for record fields, record type fields and field selectors. The complete lexical grammar audit for every generalized-identifier-part form remains open.
 - Section documents (section, shared, member declarations) are not parsed.
 - Error recovery currently reports local errors but does not synchronize at grammar-defined recovery points.
 - The full expression grammar and operator precedence/associativity still require production-by-production audit and positive/negative fixtures.
 - This parser is syntax infrastructure only. It does not evaluate expressions or assert runtime semantics.
+
+
+## Generalized identifier rules implemented
+
+- Generalized identifiers are accepted only in record field names, record type field names and field selectors.
+- Adjacent lexical segments are joined only when the original source gap consists exclusively of one or more U+0020 blanks.
+- Tabs, line breaks and comments do not qualify as separators.
+- Keyword tokens are accepted in generalized-identifier positions; quoted identifiers remain a distinct single-token form.
+- Digit-prefixed names are accepted when followed by an identifier segment.
+- Optional field and item selectors use the M postfix `?` marker after the closing `]` or `}` respectively.
