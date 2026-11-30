@@ -1,0 +1,79 @@
+package runtime
+
+import "fmt"
+
+// SelectColumnsLazy projects columns in the requested order without
+// materializing the source. Projection preserves the selected column metadata.
+func (t *Table) SelectColumnsLazy(names []string) (*Table,error) {
+	if t==nil{return nil,fmt.Errorf("nil table")}
+	if len(names)==0&&len(t.columns)>0{return nil,fmt.Errorf("cannot select zero columns from a non-empty table")}
+	columns:=make([]TableColumn,len(names))
+	seen:=make(map[string]struct{},len(names))
+	for i,name:=range names {
+		index:=tableColumnIndex(t.columns,name)
+		if index<0{return nil,fmt.Errorf("unknown column %q",name)}
+		if _,exists:=seen[name];exists{return nil,fmt.Errorf("duplicate selected column %q",name)}
+		seen[name]=struct{}{}
+		columns[i]=t.columns[index]
+	}
+	return NewLazyTable(columns,func()(TableRowIterator,error){
+		source,err:=t.Iterate();if err!=nil{return nil,err}
+		return &transformTableIterator{inner:source,label:"Table.SelectColumns",transform:func(row Value,ctx *EvaluationContext)(Value,error){
+			fields:=make([]RecordField,0,len(names))
+			for _,name:=range names {
+				value,found,err:=row.FieldWithContext(name,ctx)
+				if err!=nil{return Value{},err}
+				if !found{return Value{},fmt.Errorf("projected row is missing column %q",name)}
+				fields=append(fields,RecordField{Name:name,Value:value})
+			}
+			return RecordValue(fields...)
+		}},nil
+	})
+}
+
+// RemoveColumnsLazy drops columns while preserving source row order.
+func (t *Table) RemoveColumnsLazy(names []string)(*Table,error){
+	if t==nil{return nil,fmt.Errorf("nil table")}
+	remove:=make(map[string]struct{},len(names))
+	for _,name:=range names {
+		if name==""{return nil,fmt.Errorf("column name must not be empty")}
+		if _,exists:=remove[name];exists{return nil,fmt.Errorf("duplicate column %q",name)}
+		if tableColumnIndex(t.columns,name)<0{return nil,fmt.Errorf("unknown column %q",name)}
+		remove[name]=struct{}{}
+	}
+	remaining:=make([]string,0,len(t.columns)-len(remove))
+	for _,column:=range t.columns {if _,drop:=remove[column.Name];!drop{remaining=append(remaining,column.Name)}}
+	if len(remaining)==0&&len(t.columns)>0{return nil,fmt.Errorf("cannot remove every column from a non-empty table")}
+	return t.SelectColumnsLazy(remaining)
+}
+
+// RenameColumnsLazy renames schema fields as rows are consumed.
+func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
+	if t==nil{return nil,fmt.Errorf("nil table")}
+	columns:=t.Columns()
+	renameMap:=make(map[string]string,len(renames))
+	seenSources:=make(map[string]struct{},len(renames))
+	targets:=make(map[string]struct{},len(columns))
+	for _,column:=range columns{targets[column.Name]=struct{}{}}
+	for _,pair:=range renames {
+		oldName,newName:=pair[0],pair[1]
+		if oldName==""||newName==""{return nil,fmt.Errorf("column names must not be empty")}
+		if _,exists:=seenSources[oldName];exists{return nil,fmt.Errorf("duplicate rename source %q",oldName)}
+		seenSources[oldName]=struct{}{}
+		if _,exists:=targets[oldName];!exists{return nil,fmt.Errorf("unknown rename source %q",oldName)}
+	}
+	for _,pair:=range renames{delete(targets,pair[0]);renameMap[pair[0]]=pair[1]}
+	for _,pair:=range renames {
+		if _,exists:=targets[pair[1]];exists{return nil,fmt.Errorf("rename target %q already exists",pair[1])}
+		targets[pair[1]]=struct{}{}
+	}
+	for i:=range columns{if replacement,ok:=renameMap[columns[i].Name];ok{columns[i].Name=replacement}}
+	return NewLazyTable(columns,func()(TableRowIterator,error){
+		source,err:=t.Iterate();if err!=nil{return nil,err}
+		return &transformTableIterator{inner:source,label:"Table.RenameColumns",transform:func(row Value,ctx *EvaluationContext)(Value,error){
+			fields,err:=row.FieldsWithContext(ctx);if err!=nil{return Value{},err}
+			for i:=range fields{if replacement,ok:=renameMap[fields[i].Name];ok{fields[i].Name=replacement}}
+			return RecordValue(fields...)
+		}},nil
+	})
+}
