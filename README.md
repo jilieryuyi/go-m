@@ -13,6 +13,7 @@ See:
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
+- [Unicode 3.0 identifier data and regeneration](docs/UNICODE_DATA.md)
 
 ## Design principles
 
