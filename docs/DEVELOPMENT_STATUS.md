@@ -265,3 +265,13 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Explicit Section!Member access remains a separate resolution path and can address non-shared members.
 - Added regression tests for ambiguous access, unused duplicates, local shadowing, and let/function parameter shadowing.
 - Validation: CI status not yet confirmed for this commit batch.
+
+
+## P3-04 — Lexical scopes and identifier bindings (2026-11-30)
+
+- Added `semantic/resolve.go` with public scope and symbol models and `Resolve(*ast.Program, ...string) *Resolution`.
+- Resolution exposes global and per-section scopes, exact-node identifier bindings, and semantic diagnostics.
+- Implemented section-local lookup, unique shared-member lookup, use-site ambiguity diagnostics, recursive/mutually visible let bindings, function parameter shadowing, implicit each scope, caller-supplied builtin names, and explicit section/member declaration bindings.
+- Added tests for local and shared bindings, ambiguity, let visibility, function parameters, builtin registration, and explicit access to non-shared members.
+- This is an initial name-binding layer, not yet a complete conformance implementation. It intentionally does not diagnose every unresolved name because the intrinsic/predefined identifier inventory is not yet versioned and complete.
+- Validation: source changes were committed through GitHub's repository API. A Go toolchain was not available in this workflow, so `gofmt`, `go test ./...`, and `go vet ./...` have not been run here. Current-HEAD CI status must be checked independently.
