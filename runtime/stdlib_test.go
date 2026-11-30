@@ -30,16 +30,18 @@ func TestStandardLibraryNumberLogicalAndText(t *testing.T) {
 
 func TestStandardLibraryTextEditingAndUnicodeFunctions(t *testing.T) {
 	tests := []struct{ source, want string }{
-		{`Text.Start("aé🙂z", 2)`, `"aé"`},
-		{`Text.End("aé🙂z", 2)`, `"🙂z"`},
-		{`Text.Insert("aéz", 2, "🙂")`, `"aé🙂z"`},
-		{`Text.Remove("aé🙂z", 1, 2)`, `"az"`},
-		{`Text.Remove("abcdef", 3)`, `"abc"`},
-		{`Text.Replace("aé🙂z", 1, 2, "XY")`, `"aXYz"`},
+		{`Text.Start("#(0061,00E9,0001F642,007A)", 2)`, `"aé"`},
+		{`Text.End("#(0061,00E9,0001F642,007A)", 2)`, `"🙂z"`},
+		{`Text.Insert("#(0061,00E9,007A)", 2, "#(0001F642)")`, `"aé🙂z"`},
+		{`Text.Range("#(0061,00E9,0001F642,007A)", 1, 2)`, `"é🙂"`},
+		{`Text.Range("abcdef", 3)`, `"def"`},
+		{`Text.Remove("#(0061,00E9,0001F642,007A)", "#(00E9,0001F642)")`, `"az"`},
+		{`Text.Remove("banana", {"a", "n"})`, `"b"`},
+		{`Text.Replace("#(0061,00E9,0001F642,007A)", "é🙂", "XY")`, `"aXYz"`},
 		{`Text.PadStart("é", 4, "ab")`, `"abaé"`},
-		{`Text.PadEnd("é", 4, "🙂")`, `"é🙂🙂🙂"`},
-		{`Text.ToList("aé🙂")`, `{"a", "é", "🙂"}`},
-		{`Text.Reverse("aé🙂")`, `"🙂éa"`},
+		{`Text.PadEnd("é", 4, "#(0001F642)")`, `"é🙂🙂🙂"`},
+		{`Text.ToList("#(0061,00E9,0001F642)")`, `{"a", "é", "🙂"}`},
+		{`Text.Reverse("#(0061,00E9,0001F642)")`, `"🙂éa"`},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
@@ -53,7 +55,7 @@ func TestStandardLibraryTextEditingRejectsInvalidRanges(t *testing.T) {
 		`Text.Start("abc", -1)`,
 		`Text.End("abc", 1.5)`,
 		`Text.Insert("abc", 4, "x")`,
-		`Text.Remove("abc", 4)`,
+		`Text.Range("abc", 4)`,
 		`Text.PadStart("x", 3, "")`,
 	} {
 		program, diagnostics := parser.Parse(source)
