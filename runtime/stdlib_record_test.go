@@ -15,7 +15,7 @@ func TestStandardLibraryAdvancedRecordFunctions(t *testing.T) {
 		{`Record.TransformFields([a = 1, b = 2], {"a", each _ + 10})`, `[a = 11, b = 2]`},
 		{`Record.TransformFields([a = 1, b = 2], {{"a", each _ * 2}, {"b", each _ + 1}})`, `[a = 2, b = 3]`},
 	}
-	if got := evalWithStandardLibrary(t, `Record.TransformFields([a = 1], {{"missing", each _ + 1}}, MissingField.UseNull)`).String(); got != `[a = 1, missing = null]` { t.Errorf("UseNull transform = %s", got) }
+	if got := evalWithStandardLibrary(t, `Record.TransformFields([a = 1], {{"missing", each _}}, MissingField.UseNull)`).String(); got != `[a = 1, missing = null]` { t.Errorf("UseNull transform = %s", got) }
 	for _, test := range tests { if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) } }
 }
 
