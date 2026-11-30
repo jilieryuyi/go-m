@@ -6,12 +6,13 @@ A pure-Go implementation of the Power Query M language.
 
 ## Status
 
-The repository is in its initial implementation stage. The first milestone establishes project architecture, language-specification references, and a source-position-aware lexer. Parser, AST, semantic analysis, evaluation, lazy values, standard library, and data connectors are planned work and are not yet implemented.
+The repository is in active frontend development. A source-position-aware lexer, initial AST model, and initial recursive-descent/Pratt parser are implemented. The parser currently covers core expressions, generalized identifiers in field contexts, and initial composite type expressions. Section-document parsing, full grammar conformance, semantic analysis, evaluation, lazy values, standard library, and data connectors remain planned or in progress; no runtime-completeness claim is made.
 
 See:
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Lexer fuzzing and acceptance](docs/LEXER_FUZZING.md)
+- [Parser conformance matrix](docs/PARSER_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
 - [Unicode 3.0 identifier data and regeneration](docs/UNICODE_DATA.md)
