@@ -896,10 +896,12 @@ func binaryPrecedence(kind token.Kind) (int, bool) {
 // isRightAssociative follows the recursive direction of the corresponding
 // productions in the consolidated M grammar.
 func isRightAssociative(kind token.Kind) bool {
+	// The M grammar uses right-recursive productions for equality,
+	// relational, conditional logical and coalesce expressions. Arithmetic
+	// productions are left-recursive.
 	switch kind {
-	case token.Coalesce, token.Or, token.Assign, token.NotEqual,
-		token.Less, token.LessEq, token.Greater, token.GreaterEq,
-		token.Ampersand, token.Plus, token.Minus, token.Star, token.Slash:
+	case token.Coalesce, token.Or, token.And, token.Assign, token.NotEqual,
+		token.Less, token.LessEq, token.Greater, token.GreaterEq:
 		return true
 	default:
 		return false
