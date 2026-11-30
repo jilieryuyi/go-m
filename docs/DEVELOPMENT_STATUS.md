@@ -275,3 +275,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added tests for local and shared bindings, ambiguity, let visibility, function parameters, builtin registration, and explicit access to non-shared members.
 - This is an initial name-binding layer, not yet a complete conformance implementation. It intentionally does not diagnose every unresolved name because the intrinsic/predefined identifier inventory is not yet versioned and complete.
 - Validation: the first CI attempt caught an unused loop variable at compile time; this was corrected in commit `dc21364`. The corrected current-HEAD workflow is pending. The local container cannot reach GitHub to clone the repository, so local `go test ./...` and `go vet ./...` were not run.
+
+
+## P3-05 — Section-member dependency graph (2026-11-30)
+
+- Added `semantic/dependency.go`.
+- Added `DependencyGraph` and `DependencyNode`; graph edges are derived from the exact identifier binding records produced by P3-04.
+- Supports local and shared member references, explicit Section!Member access, nested let initializers, functions, conditionals, collections, records, try/catch and expression-backed types.
+- Added Tarjan strongly connected components and `CyclicComponents()`, including self-reference detection.
+- The graph is descriptive: cycles are not automatically semantic errors because M member evaluation is lazy and a dependency edge means “may require”, not “always evaluates”.
+- Added tests for direct/transitive shape, mutual cycles, self-cycles, explicit cross-section access, let initializer references and nil input.
+- Validation: pending GitHub Actions for the latest main commit. No local Go test result is claimed.
