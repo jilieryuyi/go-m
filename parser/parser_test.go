@@ -284,3 +284,39 @@ func TestSectionAccessAndNotImplementedExpressions(t *testing.T) {
 		t.Fatalf("expression = %#v, want not-implemented node", unimplemented)
 	}
 }
+
+func TestImplicitTargetFieldSelection(t *testing.T) {
+	expr := parseOK(t, "[Customer Name]?")
+	field, ok := expr.(*ast.FieldAccessExpr)
+	if !ok || !field.Implicit || !field.Optional || field.Target != nil {
+		t.Fatalf("expression = %#v, want implicit optional field selection", expr)
+	}
+	if field.Field.Name != "Customer Name" {
+		t.Fatalf("field = %#v, want generalized field name", field.Field)
+	}
+}
+
+func TestExplicitAndImplicitProjection(t *testing.T) {
+	explicit := parseOK(t, "row[[Name],[Age]]?")
+	projection, ok := explicit.(*ast.ProjectionExpr)
+	if !ok || projection.Implicit || projection.Optional || projection.Target == nil || len(projection.Fields) != 2 {
+		t.Fatalf("explicit projection = %#v", explicit)
+	}
+
+	implicit := parseOK(t, "[[Name],[Age]]?")
+	projection, ok = implicit.(*ast.ProjectionExpr)
+	if !ok || !projection.Implicit || !projection.Optional || projection.Target != nil || len(projection.Fields) != 2 {
+		t.Fatalf("implicit projection = %#v", implicit)
+	}
+	if projection.Fields[0].Name != "Name" || projection.Fields[1].Name != "Age" {
+		t.Fatalf("projection fields = %#v", projection.Fields)
+	}
+}
+
+func TestRecordLiteralStillDistinguishedFromImplicitSelection(t *testing.T) {
+	expr := parseOK(t, "[Name = "Ada", Age = 37]")
+	record, ok := expr.(*ast.RecordExpr)
+	if !ok || len(record.Fields) != 2 {
+		t.Fatalf("expression = %#v, want record literal", expr)
+	}
+}
