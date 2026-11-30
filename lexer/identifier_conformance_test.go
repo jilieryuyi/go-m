@@ -81,13 +81,18 @@ func TestIdentifierRejectsCharactersAddedAfterUnicode30(t *testing.T) {
 	// Both characters were assigned long after Unicode 3.0. The lexer must
 	// reject them even when the current Go toolchain classifies them as letters
 	// or combining marks.
-	for _, src := range []string{"\U0001E4D0", "a\U0001E4EC"} {
-		got := New(src).Scan()
-		if len(got) < 3 {
-			t.Fatalf("post-Unicode-3.0 sequence %q: got %#v, want illegal token and EOF", src, got)
-		}
-		if got[0].Kind == token.Identifier && got[1].Kind != token.Illegal {
-			t.Errorf("post-Unicode-3.0 character was accepted: %q -> %#v", src, got)
+	tests := []struct {
+		src string
+		first token.Kind
+		illegalIndex int
+	}{
+		{src: "\U0001E4D0", first: token.Illegal, illegalIndex: 0},
+		{src: "a\U0001E4EC", first: token.Identifier, illegalIndex: 1},
+	}
+	for _, tt := range tests {
+		got := New(tt.src).Scan()
+		if len(got) <= tt.illegalIndex+1 || got[tt.illegalIndex].Kind != token.Illegal || got[0].Kind != tt.first || got[len(got)-1].Kind != token.EOF {
+			t.Errorf("post-Unicode-3.0 sequence %q: got %#v", tt.src, got)
 		}
 	}
 }
