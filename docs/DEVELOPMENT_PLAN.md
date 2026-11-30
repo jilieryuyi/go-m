@@ -526,3 +526,23 @@ Initial implementation committed to main. The each body is evaluated through the
 - Add compatibility fixtures that pin the v1 wire shape and exact numeric round trips.
 - Define host function handles, large-value transfer and streaming as separate protocol milestones; do not force eager materialization of unbounded streams into this codec.
 - Document ownership, mutation and cancellation behavior for values passed through HostExecutor.
+
+
+## Current task: P4-15 — Host Protocol and Function Handles
+
+### Initial implementation
+
+- Define a transport-neutral, versioned request/response envelope with request correlation IDs and explicit invoke/release methods.
+- Represent remote references to runtime functions using opaque random handles. Never serialize Go closures or executable objects.
+- Provide a concurrency-safe local handle registry with explicit release and registry-wide revocation.
+- Define stable wire error codes for cancellation, deadline expiry, unknown/revoked handles, closed host registries, M errors and generic host failures.
+- Reuse HostValue for protocol arguments/results so exact numeric and recursive value semantics remain consistent.
+
+### Remaining acceptance criteria
+
+- Specify dispatch, request timeout, cancellation propagation and response correlation behavior.
+- Bind capabilities to handles and validate them at dispatch time, not merely when a function is first registered.
+- Define handle ownership, lease/expiry and cleanup behavior for disconnected hosts.
+- Add transport-neutral dispatcher tests, then optional stdio/RPC adapters and cross-process tests.
+- Add authentication/peer identity requirements before treating a network transport as safe.
+- Keep streaming and large-value transfer separate from the bounded eager HostValue envelope.
