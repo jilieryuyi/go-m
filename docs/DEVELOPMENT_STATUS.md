@@ -932,3 +932,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Fixtures include duplicate keys on both sides, unmatched rows, and deliberately non-sorted key order; assertions cover multiplicity and the established left-major ordering with unmatched right rows appended in right-source order.
 - Added a composite List-key case to exercise semantic equality fallback rather than scalar hash-key encoding.
 - The first CI attempt exposed a malformed null-kind assertion in the new test itself; corrected it in commit `4b2310e`. Validation of the corrected HEAD is pending.
+
+
+## P5-28 — Streaming Join build-memory estimation and acceptance (2026-12-01)
+
+- Added the public `JoinBuildMemoryEstimate` result and `EstimateJoinBuildMemory` helper for already-materialized build tables. The estimate separates materialized row references, right-match tracking, hash-index base, distinct hash-key storage, and bucket row-index entries.
+- The estimate is deterministic and architecture-independent by design; it is not an exact heap measurement and explicitly excludes source Value payload ownership, map growth slack, allocator classes, and temporary allocations.
+- Composite keys report the first fallback row and stop estimating hash bucket state beyond the point where the current executor abandons hash indexing.
+- Added byte-budget boundary tests for right-match tracking and hash-index initialization, cancellation coverage during build-side materialization, and benchmark cases for scalar/composite keys with unique and high-duplicate distributions.
+- The estimator is an observational planning API only. It does not change build/probe orientation or join output ordering.
+- Exact-HEAD CI validation is pending.
