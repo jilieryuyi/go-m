@@ -75,3 +75,11 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - `Analyze` reports static findings through the model; `Resolve` exposes and reuses that same model for scope and symbol construction.
 - Indexes retain the first declaration for a duplicate name; duplicate declarations remain in the AST and are reported separately.
 - The model is an initial shared declaration index, not yet a complete semantic IR or type-checking representation.
+
+
+## Node-level binding provenance and model-based dependency construction
+
+- `Resolution.NodeBindings` maps AST node identity to a binding record containing the selected symbol, binding role and lexical scope.
+- Covered nodes include identifier references, explicit section access, let declaration nodes, function parameter declaration nodes and each scopes. The legacy identifier map remains available.
+- `BuildDependencyGraphFromModel` uses `SemanticModel.Program` as the declaration source and resolution bindings as reference provenance; the older program-based entry point delegates to it.
+- This remains an initial resolver: unresolved names, complete intrinsic-name inventory, duplicate declaration policy at every reference site, and static type checking are not yet complete.
