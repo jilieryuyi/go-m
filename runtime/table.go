@@ -135,30 +135,62 @@ func (t *Table) AddColumn(context *EvaluationContext, name string, generator Val
 	return NewTable(columns, rows)
 }
 
-// Sort orders rows by one column. The comparison rules currently support
-// numbers and text; other kinds are rejected.
+// SortCriterion identifies one stable table sort key.
+type SortCriterion struct {
+	Column     string
+	Descending bool
+}
+
+// Sort is a single-column convenience wrapper around SortBy.
 func (t *Table) Sort(columnName string, descending bool) (*Table, error) {
+	return t.SortBy(NewEvaluationContext(), []SortCriterion{{Column: columnName, Descending: descending}}, Value{})
+}
+
+// SortBy applies ordered sort criteria. A non-null comparer receives two cell
+// values and must return a number whose sign indicates their ordering.
+func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, comparer Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
-	columnExists := false
-	for _, column := range t.columns { if column.Name == columnName { columnExists = true; break } }
-	if !columnExists { return nil, fmt.Errorf("unknown sort column %q", columnName) }
+	if context == nil { context = NewEvaluationContext() }
+	for _, criterion := range criteria {
+		if criterion.Column == "" { return nil, fmt.Errorf("sort column name must not be empty") }
+		found := false
+		for _, column := range t.columns { if column.Name == criterion.Column { found = true; break } }
+		if !found { return nil, fmt.Errorf("unknown sort column %q", criterion.Column) }
+	}
+	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull {
+		if comparer.Kind() != KindFunction { return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch) }
+	}
 	rows := t.Rows()
 	var sortErr error
 	sort.SliceStable(rows, func(i, j int) bool {
 		if sortErr != nil { return false }
-		left, _, leftErr := rows[i].FieldWithContext(columnName, NewEvaluationContext())
-		right, _, rightErr := rows[j].FieldWithContext(columnName, NewEvaluationContext())
-		if leftErr != nil { sortErr = leftErr; return false }
-		if rightErr != nil { sortErr = rightErr; return false }
-		comparison, err := compareValues(left, right)
-		if err != nil { sortErr = err; return false }
-		if descending { return comparison > 0 }
-		return comparison < 0
+		for _, criterion := range criteria {
+			left, foundLeft, leftErr := rows[i].FieldWithContext(criterion.Column, context)
+			right, foundRight, rightErr := rows[j].FieldWithContext(criterion.Column, context)
+			if leftErr != nil { sortErr = leftErr; return false }
+			if rightErr != nil { sortErr = rightErr; return false }
+			if !foundLeft || !foundRight { sortErr = fmt.Errorf("sort column %q is missing from a row", criterion.Column); return false }
+			comparison := 0
+			if comparer.Kind() == KindFunction {
+				result, err := invokeHostFunction(comparer, []Value{left, right}, context)
+				if err != nil { sortErr = err; return false }
+				number, ok := result.Number()
+				if !ok { sortErr = fmt.Errorf("%w: sort comparer must return a number", ErrTypeMismatch); return false }
+				comparison = number.Sign()
+			} else {
+				value, err := compareValues(left, right)
+				if err != nil { sortErr = err; return false }
+				comparison = value
+			}
+			if comparison == 0 { continue }
+			if criterion.Descending { return comparison > 0 }
+			return comparison < 0
+		}
+		return false
 	})
 	if sortErr != nil { return nil, sortErr }
 	return NewTable(t.columns, rows)
 }
-
 
 // RenameColumns changes column labels without changing row values or order.
 func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
