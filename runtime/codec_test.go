@@ -202,3 +202,34 @@ func TestHostValueUnmarshalRejectsUnknownNestedTypeFields(t *testing.T) {
 		t.Fatal("expected unknown nested HostType field rejection")
 	}
 }
+
+
+func TestValueCodecEnforcesPayloadByteLimit(t *testing.T) {
+	value := TextValue("a moderately sized payload")
+	if _, err := (ValueCodec{MaxBytes: 8}).Encode(value, nil); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("encode byte limit error = %v", err)
+	}
+	envelope := HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "text", Text: "a moderately sized payload"}}
+	if _, err := (ValueCodec{MaxBytes: 8}).Decode(envelope); !errors.Is(err, ErrHostValueLimit) {
+		t.Fatalf("decode byte limit error = %v", err)
+	}
+}
+
+func TestValueCodecChargesSharedEvaluationByteBudget(t *testing.T) {
+	codec := NewValueCodec()
+	context := NewEvaluationContextWithLimits(nil, 10, 90)
+	value := TextValue("payload")
+	if _, err := codec.Encode(value, context); err != nil {
+		t.Fatalf("first encode: %v", err)
+	}
+	consumed := context.BytesConsumed()
+	if consumed == 0 || consumed >= context.ByteLimit() {
+		t.Fatalf("unexpected first byte charge: %d", consumed)
+	}
+	if _, err := codec.Encode(value, context); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second encode error = %v", err)
+	}
+	if context.BytesConsumed() != consumed {
+		t.Fatalf("failed encode changed byte count: %d -> %d", consumed, context.BytesConsumed())
+	}
+}
