@@ -1,0 +1,145 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func evalWithNative(t *testing.T, source string, registry *NativeRegistry) (Value, error) {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := registry.Install(environment); err != nil {
+		t.Fatal(err)
+	}
+	return NewEvaluator().Evaluate(program.Expression, environment)
+}
+
+func TestNativeFunctionReturnsValueAndGoError(t *testing.T) {
+	registry := NewNativeRegistry()
+	sentinel := errors.New("host operation failed")
+	err := registry.Register(&NativeFunction{
+		Name: "host",
+		Implementation: func([]Value) (Value, error) {
+			return Value{}, sentinel
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = evalWithNative(t, "host()", registry)
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("native error = %v; want original Go error", err)
+	}
+}
+
+func TestNativeFunctionBindsNamedAndOptionalArguments(t *testing.T) {
+	registry := NewNativeRegistry()
+	err := registry.Register(&NativeFunction{
+		Name: "combine",
+		Parameters: []NativeParameter{
+			{Name: "left"},
+			{Name: "right", Optional: true},
+		},
+		Implementation: func(arguments []Value) (Value, error) {
+			if len(arguments) != 2 {
+				t.Fatalf("got %d args, want 2", len(arguments))
+			}
+			if arguments[1].Kind() != KindNull {
+				t.Fatalf("omitted optional argument = %v, want null", arguments[1])
+			}
+			return arguments[0], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "combine(left = 23)", registry)
+	if err != nil || got.String() != "23" {
+		t.Fatalf("named native call = %v, %v", got, err)
+	}
+}
+
+func TestNativeFunctionSupportsReorderedNamedArguments(t *testing.T) {
+	registry := NewNativeRegistry()
+	err := registry.Register(&NativeFunction{
+		Name: "pick",
+		Parameters: []NativeParameter{{Name: "first"}, {Name: "second"}},
+		Implementation: func(arguments []Value) (Value, error) {
+			return arguments[0], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "pick(second = 2, first = 1)", registry)
+	if err != nil || got.String() != "1" {
+		t.Fatalf("reordered native call = %v, %v", got, err)
+	}
+}
+
+func TestNativeFunctionValidatesArgumentAndArity(t *testing.T) {
+	registry := NewNativeRegistry()
+	err := registry.Register(&NativeFunction{
+		Name: "positive",
+		Parameters: []NativeParameter{{
+			Name: "value",
+			Validate: func(value Value) error {
+				if value.Kind() != KindNumber {
+					return ErrTypeMismatch
+				}
+				return nil
+			},
+		}},
+		Implementation: func(arguments []Value) (Value, error) {
+			return arguments[0], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := evalWithNative(t, `positive("wrong")`, registry); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("argument validation error = %v", err)
+	}
+	if _, err := evalWithNative(t, "positive()", registry); !errors.Is(err, ErrInvalidArity) {
+		t.Fatalf("arity error = %v", err)
+	}
+}
+
+func TestNativeRegistryRejectsDuplicateNames(t *testing.T) {
+	registry := NewNativeRegistry()
+	function := &NativeFunction{Name: "same", Implementation: func([]Value) (Value, error) {
+		return NumberFromInt64(1), nil
+	}}
+	if err := registry.Register(function); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(function); !errors.Is(err, ErrDuplicateNative) {
+		t.Fatalf("duplicate registration error = %v", err)
+	}
+}
+
+func TestNativeFunctionContextualImplementationReceivesContext(t *testing.T) {
+	registry := NewNativeRegistry()
+	err := registry.Register(&NativeFunction{
+		Name: "contextual",
+		Contextual: func(_ []Value, context *EvaluationContext) (Value, error) {
+			if context == nil {
+				t.Fatal("context is nil")
+			}
+			return NumberFromInt64(5), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "contextual()", registry)
+	if err != nil || got.String() != "5" {
+		t.Fatalf("contextual call = %v, %v", got, err)
+	}
+}
