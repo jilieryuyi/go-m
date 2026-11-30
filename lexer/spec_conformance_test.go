@@ -196,3 +196,39 @@ func TestDelimitedCommentEmptyAndAsteriskProductions(t *testing.T) {
 		t.Errorf("unterminated /*/ comment: got %#v, want ILLEGAL", got)
 	}
 }
+
+
+func TestControlCharacterEscapeSpellingsAreExact(t *testing.T) {
+	accepted := []struct {
+		source string
+		want   string
+	}{
+		{source: "`\"#(cr)\"`", want: "\r"},
+		{source: "`\"#(lf)\"`", want: "\n"},
+		{source: "`\"#(tab)\"`", want: "\t"},
+		{source: "`\"#(cr,lf,tab)\"`", want: "\r\n\t"},
+		{source: "`\"#(0000000a)\"`", want: "\n"},
+	}
+	for _, tt := range accepted {
+		got := New(tt.source).NextToken()
+		if got.Kind != token.Text || got.Literal != tt.want {
+			t.Errorf("%q: got %#v, want TEXT %q", tt.source, got, tt.want)
+		}
+	}
+
+	// The control escape terminals are exact, case-sensitive grammar tokens.
+	// Whitespace is not permitted inside an escape list either.
+	rejected := []string{
+		"`\"#(CR)\"`",
+		"`\"#(Lf)\"`",
+		"`\"#(TAB)\"`",
+		"`\"#( cr)\"`",
+		"`\"#(lf )\"`",
+		"`\"#(cr, lf)\"`",
+	}
+	for _, source := range rejected {
+		if got := New(source).NextToken(); got.Kind != token.Illegal {
+			t.Errorf("%q: got %#v, want ILLEGAL", source, got)
+		}
+	}
+}
