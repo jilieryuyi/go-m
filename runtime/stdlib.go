@@ -131,9 +131,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(table), nil
 			}),
-			stdlibFunction("Table.RowCount", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("Table.RowCount", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
-				return NumberFromInt64(int64(table.RowCount())), nil
+				count, err := table.CountRows(ctx)
+				if err != nil { return Value{}, err }
+				return NumberFromInt64(count), nil
 			}),
 			stdlibFunction("Table.ColumnNames", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
@@ -142,13 +144,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 				for i, name := range names { values[i] = TextValue(name) }
 				return ListValue(values...), nil
 			}),
-			stdlibFunction("Table.ToRecords", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("Table.ToRecords", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
-				return table.ToRecords(), nil
+				return table.ToRecordsWithContext(ctx)
 			}),
 			stdlibFunction("Table.SelectRows", []string{"table", "condition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
-				result, err := table.SelectRows(ctx, a[1])
+				result, err := table.SelectRowsLazy(a[1])
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
@@ -156,10 +158,29 @@ func NewStandardLibrary() (map[string]Value, error) {
 				table, _ := a[0].Table()
 				name, ok := a[1].Text()
 				if !ok { return Value{}, ErrTypeMismatch }
-				result, err := table.AddColumn(ctx, name, a[2])
+				result, err := table.AddColumnLazy(name, a[2])
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
+			stdlibFunction("Table.TransformColumns", []string{"table", "transformOperations", "defaultTransformation"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, _ := a[0].Table()
+				items, err := a[1].ListWithContext(ctx)
+				if err != nil { return Value{}, err }
+				operations := make([]TableColumnTransform, len(items))
+				for i, item := range items {
+					pair, pairErr := item.ListWithContext(ctx)
+					if pairErr != nil || len(pair) < 2 || len(pair) > 3 { return Value{}, fmt.Errorf("Table.TransformColumns operation %d must contain two or three values", i) }
+					name, nameOK := pair[0].Text()
+					if !nameOK || pair[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.TransformColumns operation %d requires a text column and function", i) }
+					operations[i] = TableColumnTransform{Column: name, Function: pair[1]}
+					if len(pair) == 3 && pair[2].Kind() != KindType { return Value{}, fmt.Errorf("Table.TransformColumns operation %d output type must be a type value", i) }
+				}
+				defaultTransform := Value{}
+				if len(a) > 2 { defaultTransform = a[2] }
+				result, err := table.TransformColumnsLazy(operations, defaultTransform)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}, true),
 			stdlibFunction("Table.Sort", []string{"table", "comparisonCriteria", "defaultComparer"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				criteria, err := tableSortCriteria(a[1], ctx)
