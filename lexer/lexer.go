@@ -12,6 +12,7 @@ import (
 var keywords = map[string]token.Kind{
 	"and": token.And, "as": token.As, "each": token.Each, "else": token.Else,
 	"error": token.Error, "false": token.False, "if": token.If, "in": token.In,
+	"catch": token.Catch,
 	"is": token.Is, "let": token.Let, "meta": token.Meta, "not": token.Not,
 	"null": token.Null, "or": token.Or, "otherwise": token.Otherwise,
 	"section": token.Section, "shared": token.Shared, "then": token.Then,
