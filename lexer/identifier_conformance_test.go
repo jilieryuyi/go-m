@@ -128,6 +128,18 @@ func TestGeneralizedIdentifierSourceSeparatorsRemainRecoverable(t *testing.T) {
 			wantKinds: []token.Kind{token.Identifier, token.Identifier, token.EOF},
 			wantGap: "\n",
 		},
+		{
+			name: "non-breaking space is not an ASCII generalized identifier blank",
+			source: "Base\u00a0Line",
+			wantKinds: []token.Kind{token.Identifier, token.Identifier, token.EOF},
+			wantGap: "\u00a0",
+		},
+		{
+			name: "comment trivia is not a generalized identifier blank",
+			source: "Base/* comment */Line",
+			wantKinds: []token.Kind{token.Identifier, token.Identifier, token.EOF},
+			wantGap: "/* comment */",
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
