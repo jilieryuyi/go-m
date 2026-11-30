@@ -65,11 +65,11 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Earlier runs documented in repository history caught and corrected fixture-authoring errors and scanner regressions. Those historical results are not evidence that the current HEAD has passed CI.
 - The current main-branch changes have not yet been independently verified by a successful CI result in this development pass. Do not treat them as validated until the workflow completes.
 - Workflow commands: gofmt -w ., go test ./..., go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s, and go vet ./....
-- The CI workflow does not yet regenerate lexer/unicode_3_0.go from the archived Unicode input and compare the output byte-for-byte; that reproducibility check remains open.
+- Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. The first successful run on the updated workflow is still pending.
 
 ## Next
 
-1. Add a CI verification that regenerates the Unicode tables from the pinned UnicodeData 3.0.0 input and checks for a clean diff.
+1. Confirm that the new pinned-Unicode regeneration step passes on the current main-branch commit; fix any generator/output mismatch it exposes.
 2. Complete a production-by-production audit of the official lexical grammar and map each production to positive and negative fixtures.
 3. Expand fuzz seeds and run a longer fuzz campaign before P1 acceptance.
 4. Accept P1 only after the acceptance criteria and current-HEAD CI validation pass; then begin P2 AST and recursive-descent parser design.
