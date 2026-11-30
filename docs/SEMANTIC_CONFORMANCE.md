@@ -107,3 +107,11 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - `IsAssignable(source, target)` is directional. It handles primitive identity, any/unknown, nullability, structural lists/tables/records and function variance.
 - Record compatibility considers required and optional fields and whether the target is open. Function compatibility uses contravariant parameters and covariant return types.
 - These rules are an initial implementation surface and must be checked against normative M type compatibility requirements and expanded with official conformance fixtures before being treated as complete language semantics.
+
+
+## Expression type inference (initial P3-12)
+
+- `InferTypes(program, resolution)` returns expression types keyed by AST node identity and independent type diagnostics.
+- Known literals, list/record constructors, let-bound identifiers, if branches, annotated functions and direct calls, common operators, type assertions/tests and selected collection access forms are inferred conservatively.
+- Proven mismatches are reported as MSEM006 with source spans. `TypeInference.AllDiagnostics` can combine model/resolver and inference findings without replacing the existing APIs.
+- Unknown identifiers, recursive inference cycles, unregistered builtin signatures and unsupported expression forms remain unknown. The pass does not execute M code and must not be described as complete static type checking.
