@@ -1012,6 +1012,7 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 ## P5-27 — Streaming Join lifecycle hardening
 
 - Treat iterator closure as a one-way state transition: the probe iterator is closed at most once, and repeated closure returns the original close result.
+- Cache build-side initialization errors so repeated calls cannot continue from a partially initialized join state.
 - Verify that consumers may safely close after early termination, cancellation, exhaustion, or an earlier error.
 - Keep build-side materialization and left-major output ordering unchanged while lifecycle behavior is hardened.
 - Follow-up: define and test cleanup behavior for future spill files or external connector resources before introducing adaptive build-side execution.
