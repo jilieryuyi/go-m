@@ -206,6 +206,28 @@ type ListExpr struct {
 	Items []Expr
 }
 
+type ListRangeExpr struct {
+	Base
+	Start Expr
+	End   Expr
+}
+
+func (*ListRangeExpr) expr() {}
+
+type NotImplementedExpr struct {
+	Base
+}
+
+func (*NotImplementedExpr) expr() {}
+
+type SectionAccessExpr struct {
+	Base
+	Section Expr
+	Member  *Identifier
+}
+
+func (*SectionAccessExpr) expr() {}
+
 func (*ListExpr) expr() {}
 
 type RecordField struct {
@@ -232,6 +254,7 @@ func (*ErrorExpr) expr() {}
 type TryExpr struct {
 	Base
 	Expression Expr
+	Otherwise  Expr
 }
 
 func (*TryExpr) expr() {}
