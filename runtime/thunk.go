@@ -14,6 +14,12 @@ var ErrCyclicThunk = errors.New("cyclic thunk evaluation")
 // ErrInvalidThunk indicates that a thunk has no evaluator.
 var ErrInvalidThunk = errors.New("thunk evaluator is nil")
 
+// ErrEvaluationRowLimit indicates that one logical evaluation consumed more table rows than allowed.
+var ErrEvaluationRowLimit = errors.New("evaluation row budget exceeded")
+
+// DefaultEvaluationRowLimit bounds row traversal and materialization across one evaluation.
+const DefaultEvaluationRowLimit int64 = 1_000_000
+
 type thunkState uint8
 
 const (
@@ -30,6 +36,8 @@ type EvaluationContext struct {
 	mu          sync.Mutex
 	active      map[*Thunk]bool
 	hostContext context.Context
+	maxRows     int64
+	rowsUsed    int64
 }
 
 // NewEvaluationContext creates an empty evaluation-chain context.
@@ -43,7 +51,48 @@ func NewEvaluationContextWithContext(hostContext context.Context) *EvaluationCon
 	if hostContext == nil {
 		hostContext = context.Background()
 	}
-	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext}
+	return NewEvaluationContextWithRowLimit(hostContext, DefaultEvaluationRowLimit)
+}
+
+// NewEvaluationContextWithRowLimit creates an evaluation context with one shared
+// row-traversal budget. A non-positive limit selects DefaultEvaluationRowLimit.
+func NewEvaluationContextWithRowLimit(hostContext context.Context, maxRows int64) *EvaluationContext {
+	if hostContext == nil { hostContext = context.Background() }
+	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
+	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext, maxRows: maxRows}
+}
+
+// RowLimit reports the maximum number of rows this evaluation may consume.
+func (c *EvaluationContext) RowLimit() int64 {
+	if c == nil { return DefaultEvaluationRowLimit }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.maxRows <= 0 { return DefaultEvaluationRowLimit }
+	return c.maxRows
+}
+
+// RowsConsumed reports the number of row items consumed by this evaluation.
+func (c *EvaluationContext) RowsConsumed() int64 {
+	if c == nil { return 0 }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.rowsUsed
+}
+
+// consumeRows charges row traversal to the shared evaluation budget.
+func (c *EvaluationContext) consumeRows(count int64) error {
+	if count <= 0 { return nil }
+	if c == nil { return ErrEvaluationRowLimit }
+	if err := c.HostContext().Err(); err != nil { return err }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	limit := c.maxRows
+	if limit <= 0 { limit = DefaultEvaluationRowLimit }
+	if count > limit-c.rowsUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationRowLimit, limit, c.rowsUsed, count)
+	}
+	c.rowsUsed += count
+	return nil
 }
 
 // HostContext returns the cancellation/deadline context supplied by the host.
