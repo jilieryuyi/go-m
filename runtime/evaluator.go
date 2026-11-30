@@ -78,6 +78,14 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return e.evaluateRecord(node, environment)
 	case *ast.FieldAccessExpr:
 		return e.evaluateFieldAccess(node, environment, context)
+	case *ast.SectionAccessExpr:
+		section, err := e.EvaluateWithContext(node.Section, environment, context)
+		if err != nil { return Value{}, err }
+		if node.Member == nil { return Value{}, fmt.Errorf("invalid section member selector") }
+		value, found, err := section.FieldWithContext(node.Member.Name, context)
+		if err != nil { return Value{}, err }
+		if !found { return Value{}, fmt.Errorf("section member %q not found", node.Member.Name) }
+		return value, nil
 	case *ast.ProjectionExpr:
 		return e.evaluateProjection(node, environment, context)
 	case *ast.EachExpr:
