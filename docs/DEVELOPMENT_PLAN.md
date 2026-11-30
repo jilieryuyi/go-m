@@ -573,3 +573,5 @@ Bound request metadata and reject malformed protocol responses before they are a
 - Add an aggregate decode budget across all request arguments rather than resetting codec node limits for each argument.
 - Validate nested semantic type descriptors and pin canonical protocol-v1 JSON fixtures.
 - Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact main HEAD. GitHub content API commits do not execute these checks.
+
+- Implemented `ValueCodec.DecodeMany` with one aggregate node budget across all arguments; the dispatcher uses the batch decoder. Tests cover exact-limit success and aggregate-limit rejection.
