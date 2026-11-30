@@ -548,7 +548,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added `HostCall` and `HostExecutor` contracts. Calls carry the function name, evaluated M arguments, granted capabilities, and the originating evaluation context.
 - Added `HostRegistry` to register named executors, enforce declared capabilities when creating NativeFunction adapters, and prevent new calls after shutdown.
 - Host execution receives the Go cancellation/deadline context. Already-cancelled calls are rejected before reaching the executor; executor errors preserve their cause, and executor panics are converted to errors at the adapter boundary.
-- Registry shutdown waits for active calls before closing executors implementing `io.Closer`. Repeated close is idempotent.
-- Added tests for adapter invocation, capability denial, cancellation, error identity, panic containment, and orderly/idempotent shutdown.
+- Registry shutdown waits for active calls before closing executors implementing `io.Closer`. Concurrent and repeated close calls wait for the same shutdown result; close errors are preserved and returned to every caller.
+- Added tests for adapter invocation, capability denial, cancellation, error identity, panic containment, draining in-flight calls, and concurrent/idempotent shutdown.
 - Python, Node.js, RPC, and process management are not implemented in the core package; they remain optional implementations of `HostExecutor`.
 - Validation state: no CI run has yet been reported for this commit series; local test execution has not been performed through the GitHub editing interface.
