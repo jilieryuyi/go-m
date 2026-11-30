@@ -620,3 +620,5 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Important semantics: release prevents subsequent handle resolution; a function value already resolved by an in-flight dispatch is not forcibly interrupted. Registry close revokes all handles and prevents future registration/resolution.
 - Validation remains pending: the GitHub contents API commits source and tests but does not run `gofmt`, `go test ./...`, `go test -race ./...`, or `go vet ./...`. No passing CI result is claimed.
 
+
+- Follow-up documentation: added `docs/HOST_PROTOCOL.md` with the Go setup example, NDJSON framing contract, opaque-handle lifecycle, security boundary and the limitation that context cannot interrupt a generic blocking `io.Reader`. Added regression tests for unknown JSON fields, multiple JSON values per line, and a final frame without a newline.
