@@ -29,8 +29,7 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 	for i, field := range fields { index[field.Name] = i }
 	seen := make(map[string]struct{}, len(names))
 	positions := make([]int, 0, len(names))
-	reordered := make([]RecordField, 0, len(names))
-	added := make([]RecordField, 0)
+	ordered := make([]RecordField, 0, len(names))
 	for _, name := range names {
 		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.ReorderFields: duplicate field %q", name) }
 		seen[name] = struct{}{}
@@ -38,16 +37,24 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 		if !found {
 			switch policy {
 			case "Ignore": continue
-			case "UseNull": added = append(added, RecordField{Name:name, Value:NullValue()}); continue
+			case "UseNull": positions = append(positions, len(fields)+len(positions)); ordered = append(ordered, RecordField{Name:name, Value:NullValue()}); continue
 			default: return Value{}, fmt.Errorf("Record.ReorderFields: field %q not found", name)
 			}
 		}
 		positions = append(positions, position)
-		reordered = append(reordered, fields[position])
+		ordered = append(ordered, fields[position])
+	}
+	// Existing target slots are filled in their original positional order;
+	// UseNull slots are virtual positions appended after the original record.
+	for i := 1; i < len(positions); i++ {
+		for j := i; j > 0 && positions[j] < positions[j-1]; j-- {
+			positions[j], positions[j-1] = positions[j-1], positions[j]
+		}
 	}
 	out := append([]RecordField(nil), fields...)
-	for i, position := range positions { out[position] = reordered[i] }
-	out = append(out, added...)
+	for i, position := range positions {
+		if position < len(out) { out[position] = ordered[i] } else { out = append(out, ordered[i]) }
+	}
 	return RecordValue(out...)
 }
 
@@ -72,7 +79,6 @@ func missingFieldPolicy(value Value) (string, error) {
 type recordTransformOperation struct {
 	fieldName string
 	transform Value
-	newName string
 }
 
 func transformRecordFields(args []Value, context *EvaluationContext) (Value, error) {
@@ -80,21 +86,20 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	if err != nil { return Value{}, err }
 	operations, err := args[1].ListWithContext(context)
 	if err != nil { return Value{}, err }
-	// M permits a single {fieldName, function} pair or a list of such pairs.
 	if len(operations) == 2 && operations[0].Kind() == KindText && operations[1].Kind() == KindFunction {
 		operations = []Value{ListValue(operations...)}
 	}
 	parsed := make(map[string]Value, len(operations))
+	orderedOperations := make([]recordTransformOperation, 0, len(operations))
 	for i, operation := range operations {
 		items, itemErr := operation.ListWithContext(context)
-		if itemErr != nil || len(items) != 2 {
-			return Value{}, fmt.Errorf("Record.TransformFields operation %d must contain {fieldName, transformation}", i)
-		}
+		if itemErr != nil || len(items) != 2 { return Value{}, fmt.Errorf("Record.TransformFields operation %d must contain {fieldName, transformation}", i) }
 		name, ok := items[0].Text()
 		if !ok { return Value{}, fmt.Errorf("Record.TransformFields operation %d field name must be text", i) }
 		if _, exists := parsed[name]; exists { return Value{}, fmt.Errorf("Record.TransformFields: field %q has multiple operations", name) }
 		if items[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Record.TransformFields operation %d transformation must be a function", i) }
 		parsed[name] = items[1]
+		orderedOperations = append(orderedOperations, recordTransformOperation{fieldName:name, transform:items[1]})
 	}
 	policy := "Error"
 	if len(args) > 2 && args[2].Kind() != KindNull {
@@ -104,9 +109,7 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	byName := make(map[string]struct{}, len(fields))
 	for _, field := range fields { byName[field.Name] = struct{}{} }
 	for name := range parsed {
-		if _, found := byName[name]; !found && policy == "Error" {
-			return Value{}, fmt.Errorf("Record.TransformFields: field %q not found", name)
-		}
+		if _, found := byName[name]; !found && policy == "Error" { return Value{}, fmt.Errorf("Record.TransformFields: field %q not found", name) }
 	}
 	out := make([]RecordField, 0, len(fields)+len(parsed))
 	for _, field := range fields {
@@ -117,11 +120,11 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 		out = append(out, RecordField{Name:field.Name, Value:value})
 	}
 	if policy == "UseNull" {
-		for name, transform := range parsed {
-			if _, found := byName[name]; found { continue }
-			value, callErr := invokeMFunction(transform, []Value{NullValue()}, context)
-			if callErr != nil { return Value{}, fmt.Errorf("Record.TransformFields field %q: %w", name, callErr) }
-			out = append(out, RecordField{Name:name, Value:value})
+		for _, operation := range orderedOperations {
+			if _, found := byName[operation.fieldName]; found { continue }
+			value, callErr := invokeMFunction(operation.transform, []Value{NullValue()}, context)
+			if callErr != nil { return Value{}, fmt.Errorf("Record.TransformFields field %q: %w", operation.fieldName, callErr) }
+			out = append(out, RecordField{Name:operation.fieldName, Value:value})
 		}
 	}
 	return RecordValue(out...)
