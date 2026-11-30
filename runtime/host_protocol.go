@@ -165,19 +165,19 @@ func (r *HostFunctionRegistry) Resolve(handle HostFunctionHandle) (Value, error)
 // ResolveWithCapabilities resolves a function and verifies that the request
 // asks only for capabilities granted when the handle was registered.
 func (r *HostFunctionRegistry) ResolveWithCapabilities(handle HostFunctionHandle, requested []string) (Value, error) {
-	function, err := r.Resolve(handle)
-	if err != nil { return Value{}, err }
+	if r == nil || handle.Version != HostProtocolVersion || handle.ID == "" { return Value{}, ErrInvalidFunctionHandle }
 	r.mu.RLock()
+	defer r.mu.RUnlock()
+	if r.closed { return Value{}, ErrFunctionRegistryClosed }
+	function, exists := r.functions[handle.ID]
+	if !exists { return Value{}, ErrUnknownFunctionHandle }
 	granted := r.capabilities[handle.ID]
-	allowed := make(map[string]struct{}, len(granted))
-	for capability := range granted { allowed[capability] = struct{}{} }
-	r.mu.RUnlock()
 	seen := make(map[string]struct{}, len(requested))
 	for _, capability := range requested {
 		if capability == "" { return Value{}, fmt.Errorf("%w: empty capability", ErrInvalidHostRequest) }
 		if _, duplicate := seen[capability]; duplicate { return Value{}, fmt.Errorf("%w: duplicate capability %q", ErrInvalidHostRequest, capability) }
 		seen[capability] = struct{}{}
-		if _, ok := allowed[capability]; !ok { return Value{}, fmt.Errorf("%w: capability %q not granted", ErrCapabilityDenied, capability) }
+		if _, ok := granted[capability]; !ok { return Value{}, fmt.Errorf("%w: capability %q not granted", ErrCapabilityDenied, capability) }
 	}
 	return function, nil
 }
