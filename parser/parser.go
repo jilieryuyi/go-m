@@ -224,7 +224,22 @@ func (p *Parser) looksLikeFunction() bool {
 				j := i + 1
 				if j < len(p.tokens) && p.tokens[j].Kind == token.As {
 					j++
-					if j < len(p.tokens) { j++ }
+					depth := 0
+					for j < len(p.tokens) {
+						switch p.tokens[j].Kind {
+						case token.LeftParen, token.LeftBracket, token.LeftBrace:
+							depth++
+						case token.RightParen, token.RightBracket, token.RightBrace:
+							if depth == 0 { return false }
+							depth--
+						case token.FatArrow:
+							if depth == 0 { return true }
+						case token.EOF:
+							return false
+						}
+						j++
+					}
+					return false
 				}
 				return j < len(p.tokens) && p.tokens[j].Kind == token.FatArrow
 			}
@@ -388,6 +403,9 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 	open := false
 	for p.current().Kind != token.RightBracket && p.current().Kind != token.EOF {
 		if p.current().Kind == token.Ellipsis {
+			if tableRow {
+				p.report(p.current(), "table row type cannot contain an open-record marker")
+			}
 			p.advance()
 			open = true
 			break
@@ -402,9 +420,7 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 		var fieldType ast.TypeExpr
 		if p.match(token.Assign) {
 			fieldType = p.parseType()
-		} else if !optional {
-			p.report(p.current(), "expected '=' and field type after required field name")
-		}
+		} 
 		end := name.GetSpan().End
 		if fieldType != nil { end = fieldType.GetSpan().End }
 		fields = append(fields, &ast.RecordTypeField{
