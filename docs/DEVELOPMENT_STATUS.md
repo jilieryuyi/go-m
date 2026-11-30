@@ -786,3 +786,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Shared row-budget accounting now charges source materialization and final output rows, without separately charging nested match tables and expanded intermediate rows.
 - Added exact-budget and many-to-many ordering regression tests.
 - Hash-index byte accounting, bounded hash-state allocation, and benchmark evidence remain open. CI validation on the exact latest main commit is required before marking this slice validated.
+
+
+## P5-16 — Relational hash-state byte accounting (2026-11-30)
+
+- Added conservative, deterministic byte-budget charges for retained hash-index state in flat `Table.Join`, `Table.NestedJoin`, and global `Table.Group`: index base overhead, retained canonical key bytes, bucket/slice overhead estimate, row-index references, and right-match flags.
+- Hash maps are no longer pre-sized to the full input row count, avoiding a large unaccounted up-front map allocation.
+- Composite-key fallback drops a partially built join index; Group drops its partial global hash index when it switches to semantic equality scans. Charges remain cumulative for allocation work already performed.
+- Added byte-budget regression tests for flat Join and Group, plus scalar and skewed-key Join benchmarks.
+- The estimate is deliberately conservative and deterministic, not an exact Go heap profiler. Output-record allocation, source materialization, map growth variability and all other evaluator allocations are not comprehensively metered.
+- Exact current-HEAD CI validation is pending; benchmark numbers have not yet been collected.
