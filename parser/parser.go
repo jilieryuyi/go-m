@@ -134,7 +134,13 @@ func (p *Parser) parsePrefix() ast.Expr {
 	case token.Try:
 		p.advance()
 		body := p.parseExpression(0)
-		return &ast.TryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: body.GetSpan().End}}, Expression: body}
+		var otherwise ast.Expr
+		end := body.GetSpan().End
+		if p.match(token.Otherwise) {
+			otherwise = p.parseExpression(0)
+			end = otherwise.GetSpan().End
+		}
+		return &ast.TryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end}}, Expression: body, Otherwise: otherwise}
 	case token.Error:
 		p.advance()
 		var reason ast.Expr
@@ -156,6 +162,9 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.parseList()
 	case token.LeftBracket:
 		return p.parseRecord()
+	case token.Ellipsis:
+		p.advance()
+		return &ast.NotImplementedExpr{Base: ast.Base{Range: spanOf(t)}}
 	case token.FatArrow:
 		p.report(t, "unexpected '=>'")
 		p.advance()
@@ -171,7 +180,7 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 	for {
 		switch p.current().Kind {
 		case token.LeftParen:
-			open := p.advance()
+			p.advance()
 			var args []*ast.Argument
 			if p.current().Kind != token.RightParen {
 				for {
@@ -188,7 +197,6 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			}
 			end := p.expect(token.RightParen, "expected ')' after arguments")
 			left = &ast.InvokeExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: end.End}}, Function: left, Arguments: args}
-			_ = open
 		case token.LeftBrace:
 			p.advance()
 			item := p.parseExpression(0)
@@ -197,6 +205,14 @@ func (p *Parser) parsePostfix(left ast.Expr) ast.Expr {
 			endSpan := end.End
 			if optional { endSpan = p.peekToken(-1).End }
 			left = &ast.ItemAccessExpr{Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: endSpan}}, Target: left, Item: item, Optional: optional}
+		case token.Bang:
+			if leftID, ok := left.(*ast.Identifier); ok {
+				p.advance()
+				member := p.parseIdentifier("expected section member after '!'")
+				left = &ast.SectionAccessExpr{Base: ast.Base{Range: ast.Span{Start: leftID.GetSpan().Start, End: member.GetSpan().End}}, Section: left, Member: member}
+			} else {
+				return left
+			}
 		case token.LeftBracket:
 			p.advance()
 			field := p.parseGeneralizedIdentifier("expected field name in selector")
@@ -309,7 +325,12 @@ func (p *Parser) parseList() ast.Expr {
 	var items []ast.Expr
 	if p.current().Kind != token.RightBrace {
 		for {
-			items = append(items, p.parseExpression(0))
+			item := p.parseExpression(0)
+			if p.match(token.DotDot) {
+				end := p.parseExpression(0)
+				item = &ast.ListRangeExpr{Base: ast.Base{Range: ast.Span{Start: item.GetSpan().Start, End: end.GetSpan().End}}, Start: item, End: end}
+			}
+			items = append(items, item)
 			if !p.match(token.Comma) { break }
 		}
 	}
