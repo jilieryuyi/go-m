@@ -173,7 +173,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 					name, nameOK := pair[0].Text()
 					if !nameOK || pair[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.TransformColumns operation %d requires a text column and function", i) }
 					operations[i] = TableColumnTransform{Column: name, Function: pair[1]}
-					if len(pair) == 3 && pair[2].Kind() != KindType { return Value{}, fmt.Errorf("Table.TransformColumns operation %d output type must be a type value", i) }
+					if len(pair) == 3 {
+						if pair[2].Kind() != KindType { return Value{}, fmt.Errorf("Table.TransformColumns operation %d output type must be a type value", i) }
+						operations[i].TypeName = pair[2].String()
+					}
 				}
 				defaultTransform := Value{}
 				if len(a) > 2 { defaultTransform = a[2] }
