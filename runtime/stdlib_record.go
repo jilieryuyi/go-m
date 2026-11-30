@@ -9,7 +9,7 @@ import (
 func recordAdvancedFunctions() []*NativeFunction {
 	return []*NativeFunction{
 		stdlibFunctionWithOptional("Record.ReorderFields", []string{"record", "fieldOrder", "missingField"}, []int{2}, reorderRecordFields),
-		stdlibFunction("Record.TransformFields", []string{"record", "transformOperations"}, nil, transformRecordFields),
+		stdlibFunctionWithOptional("Record.TransformFields", []string{"record", "transformOperations", "defaultTransformation"}, []int{2}, transformRecordFields),
 		stdlibFunction("Record.ToTable", []string{"record"}, nil, recordToTable),
 		stdlibFunction("Record.FromTable", []string{"table"}, tableUnary, recordFromTable),
 	}
@@ -49,8 +49,15 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 }
 
 func missingFieldPolicy(value Value) (string, error) {
+	if number, ok := value.Number(); ok && number.IsInt() && number.Num().IsInt64() {
+		switch number.Num().Int64() {
+		case 0: return "Error", nil
+		case 1: return "Ignore", nil
+		case 2: return "UseNull", nil
+		}
+	}
 	name, ok := value.Text()
-	if !ok { return "", fmt.Errorf("%w: missingField must be MissingField.Error, MissingField.Ignore, or MissingField.UseNull", ErrTypeMismatch) }
+	if !ok { return "", fmt.Errorf("%w: missingField must be a MissingField constant", ErrTypeMismatch) }
 	switch name {
 	case "Error", "MissingField.Error": return "Error", nil
 	case "Ignore", "MissingField.Ignore": return "Ignore", nil
