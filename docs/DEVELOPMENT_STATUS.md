@@ -920,6 +920,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ## P5-27 — Streaming Join iterator lifecycle (2026-12-01)
 
 - Made the streaming flat-join iterator's `Close` operation idempotent and cached the underlying source's close error.
+- Cached build-side initialization failures so repeated `Next` calls return the original error instead of re-entering a partially initialized iterator.
 - A closed join iterator now reports exhaustion on subsequent `Next` calls instead of continuing to consume the probe side.
-- Added regression tests for exactly-once source closure, post-close iteration, and close-error preservation.
+- Added regression tests for exactly-once source closure, post-close iteration, close-error preservation, and stable initialization errors.
 - This hardens early termination and cancellation cleanup; it does not change join buffering strategy, row ordering, or JoinKind semantics.
