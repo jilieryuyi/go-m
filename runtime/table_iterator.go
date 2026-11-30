@@ -247,3 +247,70 @@ func (t *Table) ToRecordsWithContext(context *EvaluationContext) (Value, error) 
 	if err != nil { return Value{}, err }
 	return ListValue(materialized.rows...), nil
 }
+
+
+// DistinctLazy returns a lazy first-occurrence-preserving distinct pipeline.
+// Scalar rows use canonical hash keys; composite values fall back to semantic
+// equality checks. Only distinct rows are retained as iterator state.
+func (t *Table) DistinctLazy() (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		source, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &distinctTableIterator{inner:source, columns:t.Columns(), hashable:true, seen:make(map[string]struct{})}, nil
+	})
+}
+
+type distinctTableIterator struct {
+	inner TableRowIterator
+	columns []TableColumn
+	unique []Value
+	seen map[string]struct{}
+	hashable bool
+	index int
+}
+
+func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
+	for {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		row, ok, err := it.inner.Next(context)
+		if err != nil || !ok { return Value{}, ok, err }
+		duplicate := false
+		var key string
+		if it.hashable {
+			key, ok, err = tableRowKey(row, tableColumnNames(it.columns), context)
+			if err != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index, err) }
+			if !ok {
+				it.hashable = false
+				it.seen = nil
+			} else if _, exists := it.seen[key]; exists {
+				duplicate = true
+			}
+		}
+		if !it.hashable {
+			for _, existing := range it.unique {
+				equal, compareErr := valuesEqualWithContext(row, existing, context)
+				if compareErr != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index, compareErr) }
+				if equal { duplicate = true; break }
+			}
+		}
+		it.index++
+		if duplicate { continue }
+		if err := context.consumeBytes(64 + int64(len(it.columns))*24); err != nil { return Value{}, false, err }
+		if it.hashable {
+			if err := context.consumeBytes(int64(len(key))+16); err != nil { return Value{}, false, err }
+			it.seen[key] = struct{}{}
+		}
+		it.unique = append(it.unique, row)
+		return row, true, nil
+	}
+}
+
+func (it *distinctTableIterator) Close() error { return it.inner.Close() }
+
+func tableColumnNames(columns []TableColumn) []string {
+	names := make([]string, len(columns))
+	for i, column := range columns { names[i] = column.Name }
+	return names
+}
