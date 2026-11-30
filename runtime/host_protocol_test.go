@@ -83,3 +83,21 @@ func TestHostProtocolJSONRoundTrip(t *testing.T) {
 	if err := decoded.Validate(); err != nil { t.Fatal(err) }
 	if decoded.Arguments[0].Value.Number != "9007199254740993" { t.Fatalf("number payload lost precision: %s", decoded.Arguments[0].Value.Number) }
 }
+
+
+func TestHostProtocolResponseValidation(t *testing.T) {
+	valid := HostProtocolResponse{
+		Version: HostProtocolVersion, RequestID: "req-1",
+		Result: &HostValue{Version: HostValueVersion, Value: &HostValueNode{Kind: "null"}},
+	}
+	if err := valid.Validate(); err != nil { t.Fatalf("valid response rejected: %v", err) }
+	invalid := []HostProtocolResponse{
+		{Version: 99, RequestID: "req-1", Result: valid.Result},
+		{Version: HostProtocolVersion, Result: valid.Result},
+		{Version: HostProtocolVersion, RequestID: "req-1"},
+		{Version: HostProtocolVersion, RequestID: "req-1", Result: valid.Result, Error: &HostProtocolError{Code: "failed"}},
+	}
+	for i, response := range invalid {
+		if err := response.Validate(); !errors.Is(err, ErrInvalidHostRequest) { t.Errorf("case %d error = %v", i, err) }
+	}
+}
