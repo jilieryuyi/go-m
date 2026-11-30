@@ -209,7 +209,7 @@ func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
 			continue
 		}
 		if op.Kind == token.As || op.Kind == token.Is {
-			typ := p.parseType()
+			typ := p.parsePrimitiveOrNullablePrimitiveType()
 			span := ast.Span{Start: left.GetSpan().Start, End: typ.GetSpan().End}
 			if op.Kind == token.As {
 				left = &ast.AsExpr{Base: ast.Base{Range: span}, Expression: left, Type: typ}
@@ -660,6 +660,46 @@ func (p *Parser) parseIdentifier(message string) *ast.Identifier {
 // parseType parses a type-expression in an annotation context. A leading
 // 'type' enters the full custom-type grammar; otherwise the grammar accepts
 // a primitive or nullable primitive type.
+// parsePrimitiveOrNullablePrimitiveType parses the restricted right operand
+// accepted by M's as and is operators. General custom types are not legal here.
+func (p *Parser) parsePrimitiveOrNullablePrimitiveType() ast.TypeExpr {
+	start := p.current().Start
+	nullable := false
+	if p.isIdentifierWord(p.current(), "nullable") {
+		nullable = true
+		p.advance()
+	}
+	t := p.current()
+	if !isPrimitiveTypeName(t) {
+		p.report(t, "expected primitive or nullable primitive type after type operator")
+		if t.Kind != token.EOF {
+			p.advance()
+		}
+		return &ast.PrimitiveType{Base: ast.Base{Range: ast.Span{Start: start, End: t.End}}, Name: "any"}
+	}
+	p.advance()
+	primitive := ast.TypeExpr(&ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal})
+	if nullable {
+		return &ast.NullableType{Base: ast.Base{Range: ast.Span{Start: start, End: t.End}}, Inner: primitive}
+	}
+	return primitive
+}
+
+func isPrimitiveTypeName(t token.Token) bool {
+	if t.Kind != token.Identifier && t.Kind != token.IntrinsicKeyword &&
+		t.Kind != token.Null && t.Kind != token.Type {
+		return false
+	}
+	switch t.Literal {
+	case "any", "anynonnull", "binary", "date", "datetime", "datetimezone",
+		"duration", "function", "list", "logical", "none", "null", "number",
+		"record", "table", "text", "time", "type":
+		return true
+	default:
+		return false
+	}
+}
+
 func (p *Parser) parseType() ast.TypeExpr {
 	if p.current().Kind == token.Type {
 		p.advance()
