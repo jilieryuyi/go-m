@@ -314,3 +314,10 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added tests for forward declaration indexing, shared-member declaration identity, model sharing between Analyze/Resolve and nil input.
 - Fixed a recursive return in diagnostic classification discovered while reviewing the P3-06 changes.
 - Validation: current-HEAD GitHub Actions result pending; no local Go test result is claimed.
+
+## P3-09 — Structured diagnostics
+
+- `Diagnostic` now carries optional `SectionName`, `MemberName` and `Related` source locations in addition to its stable code, severity, message and primary span.
+- Duplicate section/member findings point back to the first declaration. Unknown-member findings point to the containing section declaration. Ambiguous shared-member findings point to all competing shared declarations.
+- `Resolution.AllDiagnostics()` merges model and resolver findings in stable first-seen order and deduplicates the same code/span pair. Existing `Analyze` and `Resolution.Diagnostics` APIs remain available.
+- New regression tests cover related locations, structured context and duplicate suppression. Current-HEAD CI is pending; no pass is claimed until completion.
