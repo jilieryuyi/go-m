@@ -75,7 +75,7 @@ func TestUnicode30WhitespaceCategoryBoundaries(t *testing.T) {
 			t.Errorf("Unicode 3.0 whitespace U+%04X was not accepted", r)
 		}
 	}
-	for _, r := range []rune{'\u200b', '\u202f', '\u205f', '\u3001'} {
+	for _, r := range []rune{'\u200b', '\u205f', '\u3001'} {
 		if isWhitespace(r) {
 			t.Errorf("non-Zs character U+%04X was accepted as whitespace", r)
 		}
