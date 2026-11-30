@@ -51,6 +51,15 @@ type HostProtocolResponse struct {
 	Error     *HostProtocolError `json:"error,omitempty"`
 }
 
+// Validate ensures a response has a supported version, a correlation ID,
+// and exactly one outcome (result or error).
+func (r HostProtocolResponse) Validate() error {
+	if r.Version != HostProtocolVersion || r.RequestID == "" || (r.Result == nil) == (r.Error == nil) {
+		return fmt.Errorf("%w: malformed response envelope", ErrInvalidHostRequest)
+	}
+	return nil
+}
+
 // HostProtocolError is a stable, language-neutral error description.
 type HostProtocolError struct {
 	Code      string `json:"code"`
