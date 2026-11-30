@@ -24,10 +24,10 @@ func TestJoinLazySemanticFallbackDoesNotAllocateCandidateIndexes(t *testing.T) {
 	if iterator.hashable { t.Fatal("list key unexpectedly used hash join") }
 	if iterator.candidates != nil { t.Fatal("semantic fallback allocated candidate indexes") }
 	value, _ := first.Field("value")
-	if value.String() != ""first"" { t.Fatalf("first match = %s", value) }
+	if got, _ := value.Text(); got != "first" { t.Fatalf("first match = %s", value) }
 	second, ok, err := iterator.Next(ctx)
 	if err != nil || !ok { t.Fatalf("second result: ok=%v err=%v", ok, err) }
 	value, _ = second.Field("value")
-	if value.String() != ""second"" { t.Fatalf("second match = %s", value) }
+	if got, _ := value.Text(); got != "second" { t.Fatalf("second match = %s", value) }
 	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("end: ok=%v err=%v", ok, err) }
 }
