@@ -1016,3 +1016,17 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Verify that consumers may safely close after early termination, cancellation, exhaustion, or an earlier error.
 - Keep build-side materialization and left-major output ordering unchanged while lifecycle behavior is hardened.
 - Follow-up: define and test cleanup behavior for future spill files or external connector resources before introducing adaptive build-side execution.
+
+
+## P5-27 follow-up — Streaming Join semantic acceptance
+
+### Implemented
+- Add table-driven coverage for all six JoinKind values using duplicate keys on both inputs and unmatched rows.
+- Assert pair multiplicity, left-major traversal order, and right-side unmatched tail order.
+- Exercise composite List keys through the semantic equality fallback.
+
+### Remaining acceptance work
+1. Validate the exact current HEAD with formatting, all unit tests, Unicode generation checks, fuzz, vet, and race detector.
+2. Add cancellation and byte-budget boundary cases for build-side initialization and right-match tracking.
+3. Add benchmarks for scalar hash joins versus composite-key fallback, including high-duplicate and low-selectivity workloads.
+4. Design a deterministic build-side memory estimator and policy API. Do not switch build/probe orientation until output ordering and all six JoinKind semantics can be preserved explicitly.
