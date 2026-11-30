@@ -67,3 +67,11 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Each edge retains the source AST node, target member declaration and whether the reference was explicit Section!Member access.
 - Repeated references to the same target are represented as separate occurrence edges but one deduplicated graph dependency.
 - These additions improve explainability; they do not change M lazy evaluation semantics or turn dependency cycles into static errors.
+
+
+## Unified semantic declaration model (initial)
+
+- `BuildSemanticModel` builds forward-reference-safe indexes for Section names, per-Section Member names and Shared Member declarations.
+- `Analyze` reports static findings through the model; `Resolve` exposes and reuses that same model for scope and symbol construction.
+- Indexes retain the first declaration for a duplicate name; duplicate declarations remain in the AST and are reported separately.
+- The model is an initial shared declaration index, not yet a complete semantic IR or type-checking representation.
