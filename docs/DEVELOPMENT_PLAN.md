@@ -21,7 +21,7 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P0-02 | Specification inventory | Core syntax/runtime domains and reference links documented | Complete |
 | P1-01 | Token model and lexer | Source positions, keywords, literals, operators, comments and malformed-token tests | In progress |
 | P1-02 | Lexer conformance | Full lexical production coverage and grammar-derived fixtures | In progress |
-| P2-01 | AST model | Explicit nodes for every supported grammar production | Planned |
+| P2-01 | AST model | Explicit expression, type, declaration and section nodes with source spans and interface tests | In progress |
 | P2-02 | Parser | Precedence-aware parser, recovery, diagnostics, grammar fixtures | Planned |
 | P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Planned |
 | P4-01 | Value and type model | M primitive/compound values and type values | Planned |
@@ -69,3 +69,25 @@ Complete and validate the M lexical grammar before starting parser implementatio
 2. **Active — P1-02B Lexical production audit:** complete the review of [LEXER_CONFORMANCE.md](LEXER_CONFORMANCE.md), which maps specification areas to implementation and regression fixtures. Finish verifying every production and alternative, then add missing positive/negative fixtures, especially around generalized identifiers and reserved-word boundaries.
 3. **Active — P1-02C Fuzz and acceptance:** the seed corpus now includes grammar-shaped documents, newline classes, malformed encodings, keywords, literals and operators; fuzzing asserts progress, monotonic offsets, bounded token spans and positive positions. CI run #188 passed the 60-second campaign and the complete formatting, unit-test, Unicode regeneration, and static-analysis workflow. Run #46330257827 passed formatting, all tests, Unicode regeneration, the 60-second fuzz campaign, and static analysis on commit 0868550. Run #46333182185 then passed the same full workflow on commit 3886753, including exact control-escape spelling fixtures. The adjacent-operator/dot longest-match fixture is the next unvalidated addition. Run a longer campaign and retain any useful regression seeds before P1 acceptance.
 4. Accept P1 only when all criteria above are met; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
+
+
+## Current task: P2-01 — AST foundation
+
+### Implemented initial slice
+
+- Added the `ast` package with common node/source-span contracts.
+- Added expression nodes for identifiers, literals, parentheses, let, if, unary/binary operators, type assertions, metadata, each, functions, invocation, field/item access, lists, records, errors and try.
+- Added initial type nodes for primitive, nullable, list, record, function and table types.
+- Added top-level program, section and section-member declarations.
+- Preserved token byte offsets and line/column positions through a shared span type.
+- Added interface and source-span tests.
+
+### Remaining acceptance criteria
+
+- Review every node against the consolidated M grammar and add missing productions before claiming AST completeness.
+- Define explicit nodes for generalized identifiers and optional field/item access where grammar context requires them.
+- Add structural invariants and constructors/builders only where they improve parser correctness; avoid embedding evaluation behavior in AST nodes.
+- Add parser-facing fixtures that assert exact node shape and source ranges.
+- Keep syntax nodes independent of runtime values, environments and host integrations.
+
+P2-01 is a foundational implementation, not a complete AST model. Parser work may proceed incrementally against supported productions while the grammar inventory is expanded.
