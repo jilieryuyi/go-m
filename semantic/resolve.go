@@ -23,6 +23,7 @@ type Symbol struct {
 	Section     *ast.Section
 	Shared      bool
 	Builtin     *BuiltinDescriptor
+	BuiltinRegistryVersion string
 }
 
 // Scope is a lexical environment. Lookup walks from the innermost scope
@@ -146,7 +147,7 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		for _, descriptor := range registry.Descriptors() {
 			if _, hasShared := shared[descriptor.Name]; hasShared { continue }
 			copy := descriptor
-			result.Global.Define(&Symbol{Name: descriptor.Name, Kind: SymbolBuiltin, Builtin: &copy})
+			result.Global.Define(&Symbol{Name: descriptor.Name, Kind: SymbolBuiltin, Builtin: &copy, BuiltinRegistryVersion: registry.Version()})
 		}
 	}
 	for _, name := range legacyBuiltins {
