@@ -46,6 +46,7 @@ type HostRegistry struct {
 	mu      sync.RWMutex
 	entries map[string]hostEntry
 	closed  bool
+	inflight sync.WaitGroup
 }
 
 func NewHostRegistry() *HostRegistry {
@@ -109,6 +110,14 @@ func (r *HostRegistry) Function(functionName, executorName string, parameters []
 		Name:       functionName,
 		Parameters: append([]NativeParameter(nil), parameters...),
 		Contextual: func(arguments []Value, evaluation *EvaluationContext) (Value, error) {
+			r.mu.Lock()
+			if r.closed {
+				r.mu.Unlock()
+				return Value{}, ErrHostRegistryClosed
+			}
+			r.inflight.Add(1)
+			r.mu.Unlock()
+			defer r.inflight.Done()
 			if evaluation == nil {
 				evaluation = NewEvaluationContext()
 			}
@@ -158,6 +167,8 @@ func (r *HostRegistry) Close() error {
 		entries = append(entries, entry)
 	}
 	r.mu.Unlock()
+	// Registration is now closed, so no new calls can increment inflight.
+	r.inflight.Wait()
 
 	var closeErrors []error
 	for _, entry := range entries {
