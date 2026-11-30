@@ -797,3 +797,15 @@ Expose a small but useful set of standard functions through qualified module rec
 - Add a separate memory/byte budget for large text and binary values; row limits do not bound the size of one row.
 - Consider per-operator output cardinality diagnostics and spill policies after normative Table semantics are better established.
 - Run formatting, full unit tests, race tests, pinned Unicode regeneration/fuzzing and vet on the exact current main commit.
+
+## P5-12 — Shared evaluation byte budget and HostValue payload bounds
+
+### Implemented
+- Add an evaluation-wide byte budget alongside the shared table row budget.
+- Bound HostValue encode/decode payload sizes and charge successful serialized outputs to the shared evaluation budget.
+- Keep transport frame-size limits separate from runtime evaluation limits.
+
+### Remaining
+- Extend byte accounting to text/binary materialization and host protocol frame processing where ownership boundaries permit.
+- Add output-cardinality limits for grouping and joins, then benchmark hash and fallback execution paths.
+- Validate exact main HEAD with formatting, unit tests, race tests, pinned Unicode regeneration/fuzzing and vet before acceptance.
