@@ -93,6 +93,10 @@ func TestTableStandardLibraryIntegration(t *testing.T) {
 	if got := evaluate("Table.RowCount(Table.SelectRows(source, each [id] > 1))").String(); got != "2" { t.Fatalf("SelectRows count = %s", got) }
 	if got := evaluate("Table.RowCount(Table.AddColumn(source, \"double\", each [id] * 2))").String(); got != "3" { t.Fatalf("AddColumn count = %s", got) }
 	if got := evaluate("Table.RowCount(Table.Sort(source, \"id\", true))").String(); got != "3" { t.Fatalf("Sort count = %s", got) }
+	if got := evaluate("Table.ColumnNames(Table.SelectColumns(source, {\"name\", \"id\"}))").String(); got != "{\"name\", \"id\"}" { t.Fatalf("SelectColumns = %s", got) }
+	if got := evaluate("Table.ColumnNames(Table.RenameColumns(source, {{\"id\", \"key\"}}))").String(); got != "{\"key\", \"name\"}" { t.Fatalf("RenameColumns = %s", got) }
+	if got := evaluate("Table.ColumnNames(Table.RemoveColumns(source, {\"name\"}))").String(); got != "{\"id\"}" { t.Fatalf("RemoveColumns = %s", got) }
+	if got := evaluate("Table.RowCount(Table.Distinct(source))").String(); got != "3" { t.Fatalf("Distinct = %s", got) }
 }
 
 func TestTableColumnProjectionRenameAndDistinct(t *testing.T) {
