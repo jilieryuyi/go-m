@@ -14,7 +14,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Parser / AST | Initial AST and expression parser implemented; grammar audit in progress | ast/, parser/ |
 | Semantic analysis | Initial model, scope resolution, binding provenance and dependency graph implemented; conformance in progress | semantic/; P3-01–P3-08 |
 | M value/type system | Initial runtime values and semantic types; conformance in progress | runtime/, semantic/ |
-| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, Error/Try, typed native functions, and host executor adapters | runtime/ |
+| Evaluator / Runtime | Initial evaluator: scalar expressions, lazy lists/records, field access/projection, each, Error/Try, lazy sections and section access, first-class eager tables, typed native functions, and host executor adapters | runtime/ |
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Initial pure-Go modules: Number, Logical, Text, List, Record and Table; conformance in progress | runtime/stdlib.go |
 | Section execution | Initial lazy section/member evaluation with shared exports and cross-section access | runtime/section.go |
