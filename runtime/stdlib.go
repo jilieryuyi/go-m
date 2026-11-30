@@ -305,7 +305,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				table, _ := a[0].Table()
 				names, err := textListOrSingle(a[1], ctx)
 				if err != nil { return Value{}, err }
-				result, err := table.SelectColumns(names)
+				result, err := table.SelectColumnsLazy(names)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
@@ -313,7 +313,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				table, _ := a[0].Table()
 				names, err := textList(a[1], ctx)
 				if err != nil { return Value{}, err }
-				result, err := table.RemoveColumns(names)
+				result, err := table.RemoveColumnsLazy(names)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
@@ -330,7 +330,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if !oldOK || !newOK { return Value{}, fmt.Errorf("Table.RenameColumns rename %d must contain two text values", i) }
 					renamings[i] = [2]string{oldName, newName}
 				}
-				result, err := table.RenameColumns(renamings)
+				result, err := table.RenameColumnsLazy(renamings)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
