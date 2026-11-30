@@ -87,7 +87,7 @@ func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
 			Left: left, Operator: op.Kind, Right: right,
 		}
 	}
-	if p.match(token.Meta) {
+	if minPrecedence == 0 && p.match(token.Meta) {
 		metadata := p.parseExpression(0)
 		left = &ast.MetadataExpr{
 			Base: ast.Base{Range: ast.Span{Start: left.GetSpan().Start, End: metadata.GetSpan().End}},
@@ -140,9 +140,13 @@ func (p *Parser) parsePrefix() ast.Expr {
 		end := t.End
 		if reason != nil { end = reason.GetSpan().End }
 		return &ast.ErrorExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end}}, Reason: reason}
-	case token.Not, token.Plus, token.Minus, token.At:
+	case token.Not:
 		p.advance()
-		operand := p.parseExpression(8)
+		operand := p.parseExpression(4)
+		return &ast.UnaryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: operand.GetSpan().End}}, Operator: t.Kind, Operand: operand}
+	case token.Plus, token.Minus, token.At:
+		p.advance()
+		operand := p.parseExpression(9)
 		return &ast.UnaryExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: operand.GetSpan().End}}, Operator: t.Kind, Operand: operand}
 	case token.LeftBrace:
 		return p.parseList()
