@@ -45,8 +45,11 @@ type streamJoinIterator struct {
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
-	if it.initialized { return it.initErr }
+	if it.initialized {
+		return it.initErr
+	}
 	it.initialized = true
+
 	right, err := it.right.Materialize(ctx, 0)
 	if err != nil {
 		it.initErr = err
@@ -55,20 +58,44 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	it.rightRows = right
 	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
 	if it.trackRight {
-		if err := ctx.consumeBytes(int64(len(right.rows)+64)); err != nil { return err }
-		it.rightMatched = make([]bool,len(right.rows))
+		if err := ctx.consumeBytes(int64(len(right.rows) + 64)); err != nil {
+			it.initErr = err
+			return err
+		}
+		it.rightMatched = make([]bool, len(right.rows))
 	}
-	if err := ctx.consumeBytes(64); err != nil { return err }
+	if err := ctx.consumeBytes(64); err != nil {
+		it.initErr = err
+		return err
+	}
 	it.buckets = make(map[string][]int)
 	it.hashable = true
-	for i,row := range right.rows {
-		if err := ctx.HostContext().Err(); err != nil { return err }
-		key,ok,err := tableRowKey(row,it.rightKeys,ctx)
-		if err != nil { return fmt.Errorf("Table.Join right row %d: %w",i,err) }
-		if !ok { it.hashable=false; it.buckets=nil; break }
-		if _,exists:=it.buckets[key]; !exists { if err:=ctx.consumeBytes(int64(len(key)+88));err!=nil{it.initErr=err;return err} }
-		if err:=ctx.consumeBytes(8);err!=nil{it.initErr=err;return err}
-		it.buckets[key]=append(it.buckets[key],i)
+	for i, row := range right.rows {
+		if err := ctx.HostContext().Err(); err != nil {
+			it.initErr = err
+			return err
+		}
+		key, ok, err := tableRowKey(row, it.rightKeys, ctx)
+		if err != nil {
+			it.initErr = fmt.Errorf("Table.Join right row %d: %w", i, err)
+			return it.initErr
+		}
+		if !ok {
+			it.hashable = false
+			it.buckets = nil
+			break
+		}
+		if _, exists := it.buckets[key]; !exists {
+			if err := ctx.consumeBytes(int64(len(key) + 88)); err != nil {
+				it.initErr = err
+				return err
+			}
+		}
+		if err := ctx.consumeBytes(8); err != nil {
+			it.initErr = err
+			return err
+		}
+		it.buckets[key] = append(it.buckets[key], i)
 	}
 	return nil
 }
