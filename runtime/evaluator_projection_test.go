@@ -10,7 +10,7 @@ func TestEvaluatorRecordProjectionPreservesLaziness(t *testing.T) {
 }
 
 func TestEvaluatorOptionalRecordProjection(t *testing.T) {
-	got, err := evaluateSource(t, "([a = 1])[[a, missing]]?[missing]")
+	got, err := evaluateSource(t, "([a = 1])[[a], [missing]]?[missing]")
 	if err != nil || got.String() != "null" {
 		t.Fatalf("optional projection missing field = %v, %v", got, err)
 	}
