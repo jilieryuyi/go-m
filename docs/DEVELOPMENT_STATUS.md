@@ -521,4 +521,5 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Explicit M error records are preserved; host/runtime failures are adapted to a Reason/Message record at the try boundary. Errors otherwise continue to propagate through evaluator and thunk paths.
 - Regression tests cover successful try, explicit error metadata preservation, division-by-zero capture, otherwise, catch, lazy-binding error capture, and uncaught explicit-error propagation.
 - Remaining work: validate exact error-record normalization and field defaults against the language specification; review optional try grammar, lazy error behavior, nested catch behavior, and host-error classification.
+- Validation state: regression tests have been added, but no CI status checks are yet reported for the P4-11 commits. The preceding P4-10 workflow run was cancelled during subsequent pushes after formatting, unit tests, and Unicode-table verification had passed; its fuzz and static-analysis stages did not complete.
 
