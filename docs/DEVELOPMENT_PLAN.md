@@ -988,3 +988,17 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Add M standard-library aggregate adapters with explicit function identity/metadata rather than attempting to infer semantics from arbitrary lambdas.
 3. Benchmark accumulator state retention and refine deterministic byte estimates against representative workloads.
 4. Run full CI, race, fuzz, and benchmark comparisons.
+
+
+## P5-26 — Lazy Table.Distinct
+
+### Implemented
+- Add a repeatable lazy distinct iterator preserving first-seen row order.
+- Use canonical scalar hashing with semantic equality fallback for composite values.
+- Account retained unique rows and hash keys against the evaluation byte budget.
+- Expose the lazy path through M `Table.Distinct` while preserving eager Go API compatibility.
+
+### Remaining acceptance work
+1. Audit the remaining Table standard-library surface for eager operations and document intentional materialization boundaries.
+2. Add composition tests for Distinct after SelectRows, AddColumn, and TransformColumns.
+3. Benchmark high-duplicate and all-unique workloads, including composite-key fallback.
