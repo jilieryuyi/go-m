@@ -26,6 +26,7 @@ const (
 	Error     Kind = "error"
 	Try       Kind = "try"
 	Otherwise Kind = "otherwise"
+	Catch     Kind = "catch"
 	Meta      Kind = "meta"
 	Not       Kind = "not"
 	And       Kind = "and"
