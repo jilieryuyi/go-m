@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 )
 
@@ -44,7 +45,7 @@ func TestHostValueCodecCountsTableSchemaAgainstNodeBudget(t *testing.T) {
 	encoded, err := NewValueCodec().Encode(TableValue(table), nil)
 	if err != nil { t.Fatal(err) }
 	codec = ValueCodec{MaxDepth: 8, MaxNodes: 2}
-	if _, err := codec.Decode(encoded); err != ErrHostValueLimit {
+	if _, err := codec.Decode(encoded); !errors.Is(err, ErrHostValueLimit) {
 		t.Fatalf("decode node budget error = %v", err)
 	}
 }
