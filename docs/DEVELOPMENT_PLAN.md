@@ -58,7 +58,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 - Identifier start/continuation classification uses generated, provenance-documented Unicode 3.0.0 category tables rather than Go's toolchain-dependent Unicode tables. Tests cover accepted 3.0 categories and representative characters assigned after 3.0.
 - Whitespace (Zs) and direct-text Graphic (L/M/N/P/S/Zs) predicates use the same pinned Unicode 3.0.0 source data. Tests cover accepted categories and post-3.0 rejection cases.
 - A fuzz target asserts progress and termination over arbitrary source bytes; CI runs a bounded 10-second fuzz campaign, and a longer campaign is required before P1 acceptance.
-- Source document normalization handles a trailing Control-Z and the final carriage return.
+- Source document normalization handles a trailing Control-Z and the final carriage return. The final-newline matrix covers CR, LF, CRLF, LS and PS suppression; NEL remains a lexical newline but does not suppress the appended CR.
 - The standard-library-only generator reproduces the committed Unicode tables from the pinned source data; CI verifies the generated output.
 - gofmt, go test ./..., the bounded CI fuzz campaign, and go vet ./... pass on the exact P1 acceptance commit.
 - Known grammar gaps remain explicitly documented.
