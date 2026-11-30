@@ -61,7 +61,7 @@ Complete and validate the M lexical grammar before starting parser implementatio
 
 ## Next tasks
 
-1. Complete grammar-derived lexer fixtures and fuzz tests; resolve all CI failures.
-2. Resolve the Unicode 3.0 category-table compatibility gap and prove toolchain-independent identifier classification.
-2. Accept P1 only after lexical conformance evidence is recorded.
-3. Then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
+1. **P1-02A — Unicode data pinning:** obtain and vendor the Unicode 3.0 category data required by the M identifier productions, with provenance and reproducible generation notes. Do not substitute the host Go toolchain's current Unicode tables.
+2. **P1-02B — Identifier conformance:** test representative Unicode 3.0 assigned/unassigned boundaries and prove identical classification across supported Go toolchains.
+3. **P1-02C — Final lexical audit:** map every lexical production to at least one positive and negative fixture; expand fuzz seeds and run a longer campaign before acceptance.
+4. Accept P1 only when all criteria above and CI validation pass; then add parser AST node definitions, parser diagnostics and verified M expression fixtures.
