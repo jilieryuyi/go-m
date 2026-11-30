@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestEvaluatorTrySuccessRecord(t *testing.T) {
@@ -128,5 +130,55 @@ func TestEvaluatorTryDoesNotSwallowCatchHandlerFailure(t *testing.T) {
 	_, err := evaluateSource(t, `try (1 / 0) catch (e) => missing`)
 	if err == nil {
 		t.Fatal("catch handler failure was swallowed")
+	}
+}
+
+type errorReturningNative struct{}
+
+func (errorReturningNative) Call([]Value) Value {
+	return ErrorValue("native failure", TextValue("native reason"))
+}
+
+func TestEvaluatorTryCatchesNativeCallableErrorValue(t *testing.T) {
+	program, diagnostics := parser.Parse("try native()")
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := environment.Define("native", FunctionValue(errorReturningNative{})); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, _ := got.Field("HasError")
+	if value, _ := hasError.Logical(); !value {
+		t.Fatal("native ErrorValue was not promoted to a catchable M error")
+	}
+	errorRecord, _ := got.Field("Error")
+	reason, ok, fieldErr := errorRecord.FieldWithContext("Reason", NewEvaluationContext())
+	if fieldErr != nil || !ok || reason.String() != `"native reason"` {
+		t.Fatalf("native error Reason = %v, %v, %v", reason, ok, fieldErr)
+	}
+	message, ok, fieldErr := errorRecord.FieldWithContext("Message", NewEvaluationContext())
+	if fieldErr != nil || !ok || message.String() != `"native failure"` {
+		t.Fatalf("native error Message = %v, %v, %v", message, ok, fieldErr)
+	}
+}
+
+func TestEvaluatorNativeCallableErrorPropagatesOutsideTry(t *testing.T) {
+	program, diagnostics := parser.Parse("native()")
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := environment.Define("native", FunctionValue(errorReturningNative{})); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	var mError *MError
+	if !errors.As(err, &mError) {
+		t.Fatalf("native error returned %T %v; want *MError", err, err)
 	}
 }
