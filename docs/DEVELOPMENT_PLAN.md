@@ -325,3 +325,12 @@ P2-01 is a foundational implementation, not a complete AST model. Parser work ma
 - Added regression tests for declaration/reference binding provenance and model-based dependency construction.
 - Remaining: structured related diagnostic locations, stable ordered model traversal/export, duplicate declaration binding policy, and a versioned caller-supplied builtin registry.
 - Status: implementation committed; current-HEAD CI validation pending.
+
+## P3-09 — Structured diagnostics and unified reporting
+
+- Added related source locations to diagnostics for duplicate declarations, unknown section members and ambiguous shared references.
+- Added structured section/member context fields while preserving diagnostic codes, messages and primary spans.
+- Added `Resolution.AllDiagnostics()` to combine model and resolver findings in stable first-seen order and suppress duplicate reports emitted by both passes.
+- Added regression tests for related declaration locations, contextual fields and merged diagnostic deduplication.
+- Remaining: deterministic SemanticModel traversal, duplicate declaration recovery policy across every scope, and a versioned builtin registry.
+- Status: implementation committed; latest CI validation pending.
