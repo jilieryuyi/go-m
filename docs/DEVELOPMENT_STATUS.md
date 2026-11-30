@@ -1031,3 +1031,18 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added the `RelativePosition` module constants `FromStart` and `FromEnd`.
 - Added parser/runtime tests for repeated delimiters, trailing empty fields, supplementary-plane Unicode, occurrence selection from either end, and invalid/missing delimiters.
 - CI for this exact HEAD must still be checked before declaring the batch verified.
+
+
+## P5-37 — Record transformation and table conversion (2026-12-01)
+
+### Implemented
+- Added `Record.ReorderFields` with positional reordering semantics: unspecified fields retain their original positions.
+- Added `Record.TransformFields` for a single transformation pair or a list of pairs, invoking M closures with the field value and supporting `MissingField.Error/Ignore/UseNull`.
+- Added `Record.ToTable` and `Record.FromTable` with ordered Name/Value rows and duplicate-name validation.
+- Added the `MissingField` module with numeric constants 0, 1, and 2.
+- Added tests for pair/list operation syntax, callback execution, positional ordering, null insertion, record-table round trips, invalid operations, and duplicate names.
+
+### Compatibility boundaries
+- TransformFields does not yet claim complete error-record, lazy-field, or all optional-argument compatibility.
+- Record.FromTable requires a table with Name and Value columns and text Name values.
+- Exact-HEAD CI validation is required before marking this batch verified.
