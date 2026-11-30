@@ -41,6 +41,7 @@ type validatingTableIterator struct {
 }
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
 	row, ok, err := it.inner.Next(context)
 	if err != nil || !ok { return Value{}, ok, err }
 	normalized, err := NewTable(it.columns, []Value{row})
