@@ -341,6 +341,13 @@ func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool
 }
 
 func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environment) (Value, error) {
+	// A brace-delimited range is the list itself, not a one-element list
+	// containing another list. Keep its compact arithmetic representation.
+	if len(expression.Items) == 1 {
+		if rangeExpr, ok := expression.Items[0].(*ast.ListRangeExpr); ok {
+			return e.evaluateListRange(rangeExpr, environment, NewEvaluationContext())
+		}
+	}
 	items := make([]*Thunk, len(expression.Items))
 	for i, item := range expression.Items {
 		if item == nil { return Value{}, fmt.Errorf("invalid list item") }
