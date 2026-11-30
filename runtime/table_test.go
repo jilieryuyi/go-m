@@ -94,3 +94,32 @@ func TestTableStandardLibraryIntegration(t *testing.T) {
 	if got := evaluate("Table.RowCount(Table.AddColumn(source, \"double\", each [id] * 2))").String(); got != "3" { t.Fatalf("AddColumn count = %s", got) }
 	if got := evaluate("Table.RowCount(Table.Sort(source, \"id\", true))").String(); got != "3" { t.Fatalf("Sort count = %s", got) }
 }
+
+func TestTableColumnProjectionRenameAndDistinct(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "left", Value: NumberFromInt64(1)}, RecordField{Name: "right", Value: TextValue("x")}),
+		mustRecord(t, RecordField{Name: "left", Value: NumberFromInt64(1)}, RecordField{Name: "right", Value: TextValue("x")}),
+		mustRecord(t, RecordField{Name: "left", Value: NumberFromInt64(2)}, RecordField{Name: "right", Value: TextValue("y")}),
+	}
+	table, err := NewTable([]TableColumn{{Name: "left"}, {Name: "right"}}, rows)
+	if err != nil { t.Fatal(err) }
+	distinct, err := table.Distinct(NewEvaluationContext())
+	if err != nil || distinct.RowCount() != 2 { t.Fatalf("distinct rows = %v, %v", distinct, err) }
+
+	renamed, err := table.RenameColumns([][2]string{{"left", "right"}, {"right", "left"}})
+	if err != nil { t.Fatal(err) }
+	if names := renamed.ColumnNames(); names[0] != "right" || names[1] != "left" {
+		t.Fatalf("swapped columns = %v", names)
+	}
+	first, _ := renamed.rows[0].Field("right")
+	if first.String() != "1" { t.Fatalf("swapped row value = %s", first) }
+
+	selected, err := table.SelectColumns([]string{"right"})
+	if err != nil || len(selected.ColumnNames()) != 1 || selected.ColumnNames()[0] != "right" {
+		t.Fatalf("selected columns = %v, %v", selected, err)
+	}
+	removed, err := table.RemoveColumns([]string{"left"})
+	if err != nil || len(removed.ColumnNames()) != 1 || removed.ColumnNames()[0] != "right" {
+		t.Fatalf("removed columns = %v, %v", removed, err)
+	}
+}
