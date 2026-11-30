@@ -72,6 +72,7 @@ func (s *Scope) Lookup(name string) (*Symbol, bool) {
 // Resolution contains the scope graph, identifier bindings and diagnostics.
 // Bindings are keyed by the exact AST identifier node, not by source spelling.
 type Resolution struct {
+	Model      *SemanticModel
 	Global     *Scope
 	Sections   map[*ast.Section]*Scope
 	Bindings   map[*ast.Identifier]*Symbol
@@ -82,7 +83,9 @@ type Resolution struct {
 // Builtin names are supplied by the caller so the semantic package does not
 // silently assume a partial or version-dependent standard-library inventory.
 func Resolve(program *ast.Program, builtins ...string) *Resolution {
+	model := BuildSemanticModel(program)
 	result := &Resolution{
+		Model:    model,
 		Global:   &Scope{Kind: ScopeGlobal, Symbols: make(map[string]*Symbol)},
 		Sections: make(map[*ast.Section]*Scope),
 		Bindings: make(map[*ast.Identifier]*Symbol),
@@ -91,7 +94,6 @@ func Resolve(program *ast.Program, builtins ...string) *Resolution {
 		return result
 	}
 
-	model := BuildSemanticModel(program)
 	shared := model.Shared
 	sectionSymbols := make(map[string]*Symbol, len(model.Sections))
 	for name, section := range model.Sections {
