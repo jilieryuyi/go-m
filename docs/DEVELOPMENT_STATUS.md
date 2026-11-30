@@ -604,6 +604,6 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Added recursive structural validation for decoded semantic type descriptors. The wire decoder now rejects invalid type kinds, missing required children, incompatible/extraneous members, empty or duplicate record field names, empty or duplicate function parameter names, missing function returns, and table types whose row descriptor is not a record.
 - Type descriptors now consume the same MaxDepth and aggregate MaxNodes budget as surrounding HostValue trees on both encode and decode. This closes the prior accounting gap where a small `type` value could contain an arbitrarily large nested descriptor tree without consuming the value-node budget.
-- Added regression cases for malformed type shapes, aggregate type-node limits, and nested type depth limits.
-- Implementation commits: `f7ee8a15c2bff1a442e844ae3b582ead6e339401` (codec hardening), `b1bdda3fb9e9aa78376da8a69652d77ec24559c8` (codec tests).
+- Added regression cases for malformed type shapes, aggregate type-node limits, nested type depth limits on both encode and decode, and rejection of unknown nested JSON fields.
+- Implementation commits: `f7ee8a15c2bff1a442e844ae3b582ead6e339401` (codec hardening), `b1bdda3fb9e9aa78376da8a69652d77ec24559c8` (codec tests), `5ff5e68295dffc28dd8e5f709ae6f7b49ce6e459` (nested decode-depth and strict-JSON tests).
 - Validation caveat: the GitHub contents API was used to commit source and tests; it does not execute Go tooling. A current-HEAD CI result has not yet been confirmed. Do not treat this task as test-passing until the workflow for the resulting main-branch commit succeeds.
