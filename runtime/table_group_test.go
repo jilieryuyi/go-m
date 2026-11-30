@@ -1,0 +1,63 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func TestTableGroupGlobalAndLocal(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("A")}, RecordField{Name:"score", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("A")}, RecordField{Name:"score", Value:NumberFromInt64(5)}),
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("B")}, RecordField{Name:"score", Value:NumberFromInt64(7)}),
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("A")}, RecordField{Name:"score", Value:NumberFromInt64(11)}),
+	})
+	if err != nil { t.Fatal(err) }
+	countFunction := NativeFunctionValue(&NativeFunction{
+		Name:"countRows",
+		Contextual:func(args []Value, ctx *EvaluationContext) (Value, error) {
+			if len(args) != 1 { return Value{}, ErrArityMismatch }
+			table, ok := args[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
+			count, err := table.CountRows(ctx); if err != nil { return Value{}, err }
+			return NumberFromInt64(int64(count)), nil
+		},
+	})
+	ctx := NewEvaluationContext()
+	aggregations := []TableAggregation{{Name:"count", Function:countFunction}}
+	global, err := source.Group(ctx, []string{"team"}, aggregations, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if global.RowCount() != 2 { t.Fatalf("global groups = %d", global.RowCount()) }
+	firstCount, _ := global.rows[0].Field("count")
+	secondCount, _ := global.rows[1].Field("count")
+	if firstCount.String() != "3" || secondCount.String() != "1" { t.Fatalf("global counts = %s, %s", firstCount, secondCount) }
+	local, err := source.Group(ctx, []string{"team"}, aggregations, GroupKindLocal)
+	if err != nil { t.Fatal(err) }
+	if local.RowCount() != 3 { t.Fatalf("local groups = %d, want 3", local.RowCount()) }
+}
+
+func TestTableGroupRejectsInvalidKeysAndAggregation(t *testing.T) {
+	source, _ := TableFromRecords([]Value{mustRecord(t, RecordField{Name:"team", Value:TextValue("A")})})
+	if _, err := source.Group(NewEvaluationContext(), []string{"missing"}, nil, GroupKindGlobal); err == nil { t.Fatal("expected unknown key error") }
+	if _, err := source.Group(NewEvaluationContext(), []string{"team"}, []TableAggregation{{Name:"bad", Function:TextValue("not a function")}}, GroupKindGlobal); err == nil { t.Fatal("expected aggregation type error") }
+}
+
+func TestTableGroupMStandardLibraryIntegration(t *testing.T) {
+	source, _ := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("A")}, RecordField{Name:"score", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("A")}, RecordField{Name:"score", Value:NumberFromInt64(5)}),
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("B")}, RecordField{Name:"score", Value:NumberFromInt64(7)}),
+	})
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	expression := "Table.Group(source, \"team\", {{\"Rows\", each Table.RowCount(_)}})"
+	program, diagnostics := parser.Parse(expression)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	grouped, ok := result.Table()
+	if !ok || grouped.RowCount() != 2 { t.Fatalf("group result = %v", result) }
+	rows, _ := grouped.rows[0].Field("Rows")
+	if rows.String() != "2" { t.Fatalf("first group count = %s", rows) }
+}
