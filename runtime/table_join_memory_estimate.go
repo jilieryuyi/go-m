@@ -61,7 +61,7 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	}
 
 	context := NewEvaluationContext()
-	estimateKeys := make([]string, 0)
+	estimateKeys := make(map[string]struct{})
 	for index, row := range right.rows {
 		key, ok, err := tableRowKey(row, rightKeys, context)
 		if err != nil {
@@ -74,21 +74,12 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		}
 		// The production join charges a key once per distinct bucket and one
 		// eight-byte row index for every build row.
-		if _, exists := seenJoinEstimateKey(estimateKeys, key); !exists {
+		if _, exists := estimateKeys[key]; !exists {
 			estimate.HashKeyStorage += int64(len(key) + 88)
-			estimateKeys = append(estimateKeys, key)
+			estimateKeys[key] = struct{}{}
 		}
 		estimate.HashBucketEntries += 8
 	}
 	return estimate, nil
 }
 
-
-func seenJoinEstimateKey(keys []string, key string) (int, bool) {
-	for i, existing := range keys {
-		if existing == key {
-			return i, true
-		}
-	}
-	return 0, false
-}
