@@ -110,7 +110,13 @@ func TestInferTypesDuplicateNamedArgument(t *testing.T) {
 
 func TestInferTypesPositionalAndNamedDuplicateParameter(t *testing.T) {
 	_, inferred := inferSource(t, `((x as number, y as number) => x)(1, x = 2)`)
-	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Code != DiagnosticInvalidInvocation {
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if diagnostic.Code == DiagnosticInvalidInvocation && diagnostic.Message == "parameter supplied more than once: x" {
+			found = true
+		}
+	}
+	if !found {
 		t.Fatalf("diagnostics = %#v; want duplicate parameter diagnostic", inferred.Diagnostics)
 	}
 }
