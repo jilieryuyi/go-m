@@ -397,3 +397,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added unit tests for constructors, accessors, defensive-copy behavior, duplicate record fields and nested type copying.
 - This commit establishes value representation only. Environments, closures, thunks, evaluator semantics, numeric operators and standard library functions remain future runtime work.
 - Validation: latest GitHub Actions run is pending; no local Go test result is claimed.
+
+
+## P4-02 — Lexical runtime environments (2026-11-30)
+
+- Added `runtime.Environment` with parent-linked lexical scopes, local definitions, parent lookup, and child-scope shadowing.
+- Names are case-sensitive. Defining an existing local name is rejected, while defining a name already present in a parent scope is valid shadowing.
+- Added declaration/initialization slots for mutually recursive binding setup. A declared-but-uninitialized local binding shadows its parent and produces a distinct error; each slot can be initialized exactly once.
+- Added deterministic local-name inspection and explicit errors for unknown, duplicate, uninitialized, and repeated initialization cases.
+- Scope tables and binding slots synchronize concurrent access. Runtime values remain immutable-by-convention; mutable state inside native callables is outside the environment's synchronization contract.
+- This is an eager binding store and recursive-declaration foundation, not lazy evaluation: thunk memoization, cycle detection during evaluation, and M let-expression execution remain future milestones.
+- Added tests for parent lookup, shadowing, case sensitivity, duplicate definitions, recursive declaration setup, uninitialized shadowing, deterministic inspection, and nil receivers.
+- Validation: GitHub Actions for this change is pending; no local Go test result is claimed.
