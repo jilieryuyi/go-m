@@ -97,3 +97,36 @@ func TestEvaluatorExplicitErrorPropagatesOutsideTry(t *testing.T) {
 		t.Fatalf("M error record kind = %v", mError.Record.Kind())
 	}
 }
+
+func TestEvaluatorTryCatchesLazyRecordFieldFailure(t *testing.T) {
+	got, err := evaluateSource(t, `try ([A = error [Reason = "field"]])[A]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, _ := got.Field("HasError")
+	if value, _ := hasError.Logical(); !value {
+		t.Fatal("lazy record field error was not caught")
+	}
+}
+
+func TestEvaluatorNestedTryTreatsInnerErrorRecordAsValue(t *testing.T) {
+	got, err := evaluateSource(t, "try (try (1 / 0))")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasError, _ := got.Field("HasError")
+	if value, _ := hasError.Logical(); value {
+		t.Fatal("outer try treated inner try result record as an error")
+	}
+	value, ok := got.Field("Value")
+	if !ok || value.Kind() != KindRecord {
+		t.Fatalf("nested try Value = %v, %v; want inner result record", value, ok)
+	}
+}
+
+func TestEvaluatorTryDoesNotSwallowCatchHandlerFailure(t *testing.T) {
+	_, err := evaluateSource(t, `try (1 / 0) catch (e) => missing`)
+	if err == nil {
+		t.Fatal("catch handler failure was swallowed")
+	}
+}
