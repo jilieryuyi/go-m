@@ -12,7 +12,7 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 | Token model | Initial implementation | token/token.go |
 | Lexer | Advanced implementation; conformance in progress | lexer/; Unicode 3.0.0 tables and conformance fixtures |
 | Parser / AST | Initial AST and expression parser implemented; grammar audit in progress | ast/, parser/ |
-| Semantic analysis | Not started | — |
+| Semantic analysis | Initial model, scope resolution, binding provenance and dependency graph implemented; conformance in progress | semantic/; P3-01–P3-08 |
 | M value/type system | Not started | — |
 | Evaluator / Runtime | Not started | — |
 | Lazy evaluation | Not started | — |
@@ -73,6 +73,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - A later diagnostic-assertion fixture initially retained an empty expected message for the malformed `#(` escape; runs #173–#177 correctly failed on that stale expectation. The fixture was corrected to assert the scanner's explicit `invalid M character escape` diagnostic, and run #178 passed in full.
 - Workflow commands: gofmt -w ., go test ./..., go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=60s, and go vet ./....
 - Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. This check passed in runs #153 and #156. The CI path uses the Go generator exclusively; the superseded Python generator has been removed.
+
+## Semantic analysis — current state (P3-08)
+
+- `SemanticModel` indexes sections, section members and shared members before reference analysis; first declaration wins in indexes while duplicate declarations remain in the AST and are diagnosed.
+- `Resolve` builds global, section, let, function and each scopes. `Resolution.Bindings` remains the compatibility identifier map; `Resolution.NodeBindings` adds node-level records for identifier occurrences, `SectionAccessExpr`, let declarations, function parameter declarations and each scopes.
+- `BuildDependencyGraphFromModel` now accepts the shared semantic model directly. `BuildDependencyGraph(program, resolution)` remains available and delegates through the model.
+- Builtin names are still explicitly supplied by callers; no complete or versioned M intrinsic registry is claimed. Unresolved-name checking and type checking remain incomplete.
+- P3-08 tests were added for binding provenance and model-based dependency construction. Current-HEAD CI is pending; no test pass is claimed until the matching workflow completes.
 
 ## Next
 
