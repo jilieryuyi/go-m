@@ -24,3 +24,20 @@ func TestHostValueCodecRoundTripsTableSchemaAndRows(t *testing.T) {
 	row, _, err := got.rows[1].FieldWithContext("label", NewEvaluationContext())
 	if err != nil || row.Kind() != KindNull { t.Fatalf("optional field = %v, %v", row, err) }
 }
+
+func TestHostValueCodecCountsTableSchemaAgainstNodeBudget(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	codec := ValueCodec{MaxDepth: 8, MaxNodes: 2}
+	if _, err := codec.Encode(TableValue(table), nil); err != ErrHostValueLimit {
+		t.Fatalf("encode node budget error = %v", err)
+	}
+	encoded, err := NewValueCodec().Encode(TableValue(table), nil)
+	if err != nil { t.Fatal(err) }
+	codec = ValueCodec{MaxDepth: 8, MaxNodes: 2}
+	if _, err := codec.Decode(encoded); err != ErrHostValueLimit {
+		t.Fatalf("decode node budget error = %v", err)
+	}
+}
