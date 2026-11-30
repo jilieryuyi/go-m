@@ -14,8 +14,8 @@ type TableColumn struct {
 	Optional bool
 }
 
-// Table is an immutable-by-convention finite table snapshot. Rows are records
-// stored in schema order; transformations return new table snapshots.
+// Table is an immutable-by-convention table snapshot. It may hold materialized
+// rows or a repeatable iterator factory; transformations return new snapshots.
 type Table struct {
 	columns []TableColumn
 	rows    []Value
@@ -82,6 +82,7 @@ func (t *Table) Columns() []TableColumn {
 	return append([]TableColumn(nil), t.columns...)
 }
 
+// RowCount reports only materialized rows. Use CountRows to consume lazy tables.
 func (t *Table) RowCount() int {
 	if t == nil { return 0 }
 	return len(t.rows)
