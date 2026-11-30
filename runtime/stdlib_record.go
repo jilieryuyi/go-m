@@ -2,12 +2,18 @@ package runtime
 
 import (
 	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // recordAdvancedFunctions contains record operations whose behavior is shared
 // by the M standard library and the table runtime.
 func recordAdvancedFunctions() []*NativeFunction {
 	return []*NativeFunction{
+		stdlibFunction("Record.FieldCount", []string{"record"}, nil, recordFieldCount),
+		stdlibFunction("Record.FieldValues", []string{"record"}, nil, recordFieldValues),
+		stdlibFunction("Record.ToList", []string{"record"}, nil, recordFieldValues),
+		stdlibFunction("Record.FromList", []string{"list", "fields"}, nil, recordFromList),
 		stdlibFunctionWithOptional("Record.ReorderFields", []string{"record", "fieldOrder", "missingField"}, []int{2}, reorderRecordFields),
 		stdlibFunctionWithOptional("Record.TransformFields", []string{"record", "transformOperations", "missingField"}, []int{2}, transformRecordFields),
 		stdlibFunction("Record.ToTable", []string{"record"}, nil, recordToTable),
@@ -182,5 +188,48 @@ func recordFromTable(args []Value, context *EvaluationContext) (Value, error) {
 		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", i) }
 		fields = append(fields, RecordField{Name:name, Value:value})
 	}
+	return RecordValue(fields...)
+}
+
+func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
+	record := args[0]
+	if record.Kind() != KindRecord { return Value{}, ErrTypeMismatch }
+	count := len(record.record)
+	if record.lazyFields != nil { count = len(record.lazyFields) }
+	return NumberFromInt64(int64(count)), nil
+}
+
+func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) {
+	fields, err := args[0].FieldsWithContext(context)
+	if err != nil { return Value{}, err }
+	values := make([]Value, len(fields))
+	for i, field := range fields { values[i] = field.Value }
+	return ListValue(values...), nil
+}
+
+func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
+	values, err := args[0].ListWithContext(context)
+	if err != nil { return Value{}, fmt.Errorf("Record.FromList list: %w", err) }
+
+	var names []string
+	switch args[1].Kind() {
+	case KindList:
+		names, err = textList(args[1], context)
+		if err != nil { return Value{}, fmt.Errorf("Record.FromList fields: %w", err) }
+	case KindType:
+		typeInfo, ok := args[1].TypeInfo()
+		if !ok || typeInfo.Kind != semantic.TypeRecord {
+			return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
+		}
+		names = make([]string, len(typeInfo.Fields))
+		for i, field := range typeInfo.Fields { names[i] = field.Name }
+	default:
+		return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
+	}
+	if len(values) != len(names) {
+		return Value{}, fmt.Errorf("Record.FromList: value count %d does not match field count %d", len(values), len(names))
+	}
+	fields := make([]RecordField, len(names))
+	for i, name := range names { fields[i] = RecordField{Name:name, Value:values[i]} }
 	return RecordValue(fields...)
 }
