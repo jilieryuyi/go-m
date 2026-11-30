@@ -1,0 +1,186 @@
+package runtime
+
+import (
+	"errors"
+	"fmt"
+	"sync"
+)
+
+// Environment errors distinguish an absent name from a declared but
+// not-yet-initialized recursive binding.
+var (
+	ErrUnknownBinding       = errors.New("unknown binding")
+	ErrDuplicateBinding     = errors.New("duplicate binding")
+	ErrUninitializedBinding = errors.New("uninitialized binding")
+	ErrAlreadyInitialized  = errors.New("binding already initialized")
+)
+
+type binding struct {
+	mu          sync.RWMutex
+	value       Value
+	initialized bool
+}
+
+// Environment is a lexical scope. Names are case-sensitive, matching M
+// identifier semantics. A child scope reads through its parents but writes
+// only to its own local binding table.
+//
+// Environment is safe for concurrent lookup and declaration. Values are
+// treated as immutable; mutable objects captured by Callable implementations
+// remain the callable's responsibility.
+type Environment struct {
+	mu      sync.RWMutex
+	parent  *Environment
+	bindings map[string]*binding
+}
+
+// NewEnvironment creates a scope whose parent may be nil.
+func NewEnvironment(parent *Environment) *Environment {
+	return &Environment{
+		parent:   parent,
+		bindings: make(map[string]*binding),
+	}
+}
+
+// Parent returns the lexical parent scope.
+func (e *Environment) Parent() *Environment {
+	if e == nil {
+		return nil
+	}
+	return e.parent
+}
+
+// Child creates a new lexical scope nested inside e.
+func (e *Environment) Child() *Environment {
+	return NewEnvironment(e)
+}
+
+// Define adds an initialized local binding. It never overwrites an existing
+// local name; shadowing a parent name is allowed.
+func (e *Environment) Define(name string, value Value) error {
+	if e == nil {
+		return errors.New("cannot define a binding in a nil environment")
+	}
+	if name == "" {
+		return errors.New("binding name must not be empty")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, exists := e.bindings[name]; exists {
+		return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
+	}
+	e.bindings[name] = &binding{value: value, initialized: true}
+	return nil
+}
+
+// Declare reserves a local name without assigning a value. This supports
+// mutually recursive let bindings: declare every name first, then initialize
+// each slot. Reading a reserved slot before initialization returns
+// ErrUninitializedBinding.
+func (e *Environment) Declare(name string) error {
+	if e == nil {
+		return errors.New("cannot declare a binding in a nil environment")
+	}
+	if name == "" {
+		return errors.New("binding name must not be empty")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, exists := e.bindings[name]; exists {
+		return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
+	}
+	e.bindings[name] = &binding{}
+	return nil
+}
+
+// Initialize assigns a previously declared local binding exactly once.
+// It does not initialize a binding found only in a parent scope.
+func (e *Environment) Initialize(name string, value Value) error {
+	if e == nil {
+		return errors.New("cannot initialize a binding in a nil environment")
+	}
+	e.mu.RLock()
+	slot := e.bindings[name]
+	e.mu.RUnlock()
+	if slot == nil {
+		return fmt.Errorf("%w: %q", ErrUnknownBinding, name)
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	if slot.initialized {
+		return fmt.Errorf("%w: %q", ErrAlreadyInitialized, name)
+	}
+	slot.value = value
+	slot.initialized = true
+	return nil
+}
+
+// Get resolves a name in the current scope and then each lexical parent.
+// An uninitialized local declaration shadows any parent binding of the same
+// name and therefore returns ErrUninitializedBinding.
+func (e *Environment) Get(name string) (Value, error) {
+	if name == "" {
+		return Value{}, fmt.Errorf("%w: empty name", ErrUnknownBinding)
+	}
+	for scope := e; scope != nil; scope = scope.parent {
+		scope.mu.RLock()
+		slot := scope.bindings[name]
+		scope.mu.RUnlock()
+		if slot == nil {
+			continue
+		}
+		slot.mu.RLock()
+		defer slot.mu.RUnlock()
+		if !slot.initialized {
+			return Value{}, fmt.Errorf("%w: %q", ErrUninitializedBinding, name)
+		}
+		return slot.value, nil
+	}
+	return Value{}, fmt.Errorf("%w: %q", ErrUnknownBinding, name)
+}
+
+// Lookup is a convenience form of Get. It returns false for both absent and
+// uninitialized names; callers that need to distinguish those cases should
+// use Get.
+func (e *Environment) Lookup(name string) (Value, bool) {
+	value, err := e.Get(name)
+	return value, err == nil
+}
+
+// HasLocal reports whether name is declared in this scope, regardless of
+// whether the binding has been initialized.
+func (e *Environment) HasLocal(name string) bool {
+	if e == nil {
+		return false
+	}
+	e.mu.RLock()
+	_, exists := e.bindings[name]
+	e.mu.RUnlock()
+	return exists
+}
+
+// LocalNames returns the names declared directly in this scope in
+// lexicographic order, providing deterministic inspection for tests/tools.
+func (e *Environment) LocalNames() []string {
+	if e == nil {
+		return nil
+	}
+	e.mu.RLock()
+	names := make([]string, 0, len(e.bindings))
+	for name := range e.bindings {
+		names = append(names, name)
+	}
+	e.mu.RUnlock()
+	sortStrings(names)
+	return names
+}
+
+func sortStrings(values []string) {
+	// Insertion sort avoids introducing another package-level helper dependency
+	// and keeps this small utility deterministic.
+	for i := 1; i < len(values); i++ {
+		for j := i; j > 0 && values[j] < values[j-1]; j-- {
+			values[j], values[j-1] = values[j-1], values[j]
+		}
+	}
+}
