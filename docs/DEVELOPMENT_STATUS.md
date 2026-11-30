@@ -351,3 +351,12 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added MSEM006 type-mismatch diagnostics with source spans, plus a combined `TypeInference.AllDiagnostics` reporting helper.
 - Unknown or unsupported names/forms remain unknown; builtin signatures are not guessed. This is an initial inference layer, not a complete M type checker or evaluator.
 - Validation: GitHub Actions for the current HEAD is pending.
+
+
+## P3-13 — Named-argument-aware invocation inference (2026-11-30)
+
+- Corrected function-call type inference to associate named arguments with parameters by their declared names rather than their source-order positions.
+- Positional arguments are assigned to the next parameter not already supplied by a named argument.
+- Unknown and duplicate argument names are left to parser/semantic argument validation; this inference pass does not invent a binding or emit misleading parameter-type errors for them.
+- Added regression coverage for reordered named arguments and mixed named/positional arguments.
+- Validation is pending for the resulting main-branch commit; no local test result is claimed.
