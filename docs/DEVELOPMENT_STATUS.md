@@ -486,3 +486,15 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Added tests for list literals, laziness of unselected elements, indexing, optional indexing, ranges, materialization, length, and invalid bounds/indexes.
 - Current limits: no list concatenation, slicing, list standard-library functions, implicit each transformations, or specification-complete numeric representation/large range indexing. The list API exposes eager List() only for eager values; use ListWithContext for lazy values.
 - Validation: the latest main-branch CI run must complete on the final commit. The preceding scalar-runtime run had formatting, unit tests and Unicode table verification successful; the 60-second lexer fuzz campaign was still running, and static analysis had not started at the last observation.
+
+
+## P4-09 — Lazy record values, field access and projection (2026-11-30)
+
+- Record literals now create ordered field descriptors backed by memoizing thunks; constructing a record does not evaluate field expressions.
+- Ordinary and optional field selection force only the requested field. Missing optional fields and optional selection on null produce null; required missing fields return an explicit error.
+- Added ordered, context-aware field materialization and integrated it into structural record equality.
+- Added record projection that retains the selected source field thunks, preserving laziness and memoization. Optional projection represents absent requested fields as null.
+- Duplicate record fields and duplicate projected names are rejected deterministically.
+- Implicit field access/projection through each remains unsupported and is intentionally tracked in P4-10.
+- Regression tests cover field selection, optional selection, duplicate fields, full materialization, lazy projection and optional missing projected fields.
+- CI validation for the current main snapshot is pending; no pass is claimed.
