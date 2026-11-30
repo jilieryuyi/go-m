@@ -2,7 +2,7 @@
 // Source: unicode-org/unicodetools, commit 013a5971c6dd7b2129a4048a58a0db38d289f2dd
 // Path: unicodetools/data/ucd/3.0.0-Update/UnicodeData.txt
 // Input: UnicodeData-3.0.0.txt
-// Identifier categories are pinned to Unicode 3.0.0, independent of Go Unicode tables.
+// M lexical Unicode categories are pinned to Unicode 3.0.0.
 package lexer
 
 type runeRange struct { lo, hi rune }
