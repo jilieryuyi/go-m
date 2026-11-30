@@ -67,7 +67,7 @@ func TestNestedJoinMStandardLibraryIntegration(t *testing.T) {
 	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 	if err := env.Define("leftTable", TableValue(left)); err != nil { t.Fatal(err) }
 	if err := env.Define("rightTable", TableValue(right)); err != nil { t.Fatal(err) }
-	source := "Table.ExpandTableColumn(Table.NestedJoin(leftTable, \"id\", rightTable, \"key\", \"matches\"), \"matches\", \"label\")"
+	source := "Table.ExpandTableColumn(Table.NestedJoin(leftTable, \"id\", rightTable, \"key\", \"matches\", JoinKind.LeftOuter), \"matches\", \"label\")"
 	program, diagnostics := parser.Parse(source)
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 	result, err := NewEvaluator().Evaluate(program.Expression, env)
