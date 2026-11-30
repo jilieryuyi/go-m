@@ -20,7 +20,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Number | Abs, Sign, Min, Max, FromText |
 | Logical | Not, From, ToText |
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine |
-| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average |
+| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange |
 | Record | Field, HasFields, FieldNames |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
@@ -36,6 +36,9 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 - `List.Contains` and `List.PositionOf` use the runtime's structural equality semantics; `List.PositionOf` returns the zero-based first match or `-1`.
 - `List.Distinct` preserves first-occurrence order and uses structural equality for nested list/record values. This initial implementation uses a linear scan and is O(n²) in the worst case.
 - `List.RemoveNulls` removes null elements while preserving order.
+
+- `List.FirstN` and `List.LastN` accept a non-negative integer count and return at most that many leading/trailing values. Predicate overloads are not included yet.
+- `List.InsertRange`, `List.RemoveRange` and `List.ReplaceRange` use zero-based offsets, validate the entire requested range, preserve source order, and return new lists without mutating inputs. Counts and offsets must be non-negative integers.
 - `List.Sum` and `List.Average` use exact rational arithmetic and ignore nulls. Sum of an empty/all-null list is zero; Average of an empty/all-null list is null. Non-null non-numeric elements are rejected.
 - `Record.Field`, `Record.HasFields` and `Record.FieldNames` preserve record declaration order where order is observable.
 - Functions reject incompatible value kinds rather than applying implicit conversions.
