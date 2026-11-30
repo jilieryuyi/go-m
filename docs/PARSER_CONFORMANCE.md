@@ -12,9 +12,11 @@ This matrix tracks syntax implementation separately from runtime semantics. A pa
 | Let and if | Bindings and conditional branches | Let/if tree test | Implemented |
 | Lists and records | List/record literals and list ranges | Nested list/record and range tests | Partial |
 | Function expressions | Optional parameters and type annotations | Function signature tests | Partial |
-| Invocation and selectors | Positional/named args, item and field selection, post-selector optional marker | Postfix and optional-selector tests | Partial |
+| Invocation and selectors | Positional/named args, item and field selection, implicit-target selection, record/table projection and optional markers | Postfix, implicit-selector and projection tests | Partial |
 | Each, try and error | Each, try/otherwise and error expressions | Try/otherwise test | Partial |
 | Metadata | Metadata expression | No dedicated fixture yet | Partial |
+| Implicit field selection | `[Field]` and `[Field]?` shorthand | Implicit-target selection test | Initial implementation |
+| Projection | `x[[A],[B]]`, optional and implicit-target forms | Explicit/implicit projection test | Initial implementation |
 | Section access | Section!Member | Section access test | Initial implementation |
 | Not-implemented expression | Ellipsis expression | Ellipsis test | Implemented initial |
 | Section documents | Not implemented | None | Open |
@@ -62,3 +64,12 @@ The implementation follows the type productions documented in the [Microsoft M t
 - Section member access uses the `section!member` form.
 - The ellipsis token is represented by a not-implemented expression node.
 - Optional field and item selection use the postfix `?` marker after the selector close token.
+
+
+## Field selection and projection forms
+
+- Required/optional explicit field selection: `x[Field]`, `x[Field]?`.
+- Implicit-target field selection: `[Field]`, `[Field]?`; the AST records an implicit target rather than synthesizing a source identifier.
+- Required/optional explicit projection: `x[[A],[B]]`, `x[[A],[B]]?`.
+- Implicit-target projection: `[[A],[B]]`, `[[A],[B]]?`.
+- Projection AST preserves the ordered field list, explicit target (when present), optional marker and source span.
