@@ -27,7 +27,7 @@ jobs:
           cache: true
       - name: Format changed runtime files
         run: |
-          gofmt -w runtime/host_client.go runtime/host_client_test.go runtime/stdlib.go runtime/stdlib_test.go
+          gofmt -w runtime/host_stdio.go runtime/host_stdio_test.go runtime/host_registry_concurrency_test.go runtime/host_client.go runtime/host_client_test.go runtime/stdlib.go runtime/stdlib_test.go
       - name: Run tests
         run: go test ./...
       - name: Run static analysis
