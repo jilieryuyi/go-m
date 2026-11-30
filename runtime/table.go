@@ -190,8 +190,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			include = len(matches) > 0 || kind != JoinKindInner
 		case JoinKindLeftAnti:
 			include = len(matches) == 0
-		case JoinKindRightOuter, JoinKindRightAnti:
+		case JoinKindRightOuter:
 			include = len(matches) > 0
+		case JoinKindRightAnti:
+			include = false
 		}
 		if !include { continue }
 		nestedRows := matches
@@ -207,22 +209,12 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
 		for ri, rightRow := range rightMaterialized.rows {
 			if rightMatched[ri] { continue }
-			if kind == JoinKindRightAnti {
-				fields, _ := rightRow.Fields()
-				row, rowErr := RecordValue(fields...)
-				if rowErr != nil { return nil, rowErr }
-				outputRows = append(outputRows, row)
-				continue
-			}
-			if kind != JoinKindRightOuter && kind != JoinKindFullOuter { continue }
+			if kind != JoinKindRightAnti && kind != JoinKindRightOuter && kind != JoinKindFullOuter { continue }
 			fields := make([]RecordField, 0, len(left.columns)+1)
 			for _, column := range left.columns { fields = append(fields, RecordField{Name: column.Name, Value: NullValue()}) }
-			emptyNested, nestedErr := NewTable(rightMaterialized.columns, nil)
-			if nestedErr != nil { return nil, nestedErr }
-			fields = append(fields, RecordField{Name: newColumn, Value: TableValue(emptyNested)})
-			_ = fields
 			// A right-only match is represented by a synthetic left row whose
 			// nested column contains the unmatched right row.
+			
 			nested, nestedErr := NewTable(rightMaterialized.columns, []Value{rightRow})
 			if nestedErr != nil { return nil, nestedErr }
 			fields[len(fields)-1].Value = TableValue(nested)
@@ -251,6 +243,73 @@ func tableRowsMatch(left, right Value, leftKeys, rightKeys []string, context *Ev
 		if err != nil || !equal { return equal, err }
 	}
 	return true, nil
+}
+
+// ExpandTableColumn replaces a nested table column with its selected columns.
+func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string, selected, outputNames []string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	materialized, err := t.Materialize(context, 0)
+	if err != nil { return nil, err }
+	index := tableColumnIndex(materialized.columns, columnName)
+	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
+	if len(selected) == 0 { return nil, fmt.Errorf("Table.ExpandTableColumn requires at least one selected column") }
+	if len(outputNames) == 0 { outputNames = append([]string(nil), selected...) }
+	if len(outputNames) != len(selected) { return nil, fmt.Errorf("expanded column names length mismatch") }
+	innerColumns := make(map[string]TableColumn)
+	for _, row := range materialized.rows {
+		nestedValue, found, fieldErr := row.FieldWithContext(columnName, context)
+		if fieldErr != nil { return nil, fieldErr }
+		if !found { return nil, fmt.Errorf("nested table field %q missing", columnName) }
+		nested, ok := nestedValue.Table()
+		if !ok { return nil, fmt.Errorf("%w: field %q must contain a table", ErrTypeMismatch, columnName) }
+		for _, name := range selected {
+			if innerColumns[name].Name == "" {
+				columnIndex := tableColumnIndex(nested.columns, name)
+				if columnIndex < 0 { return nil, fmt.Errorf("unknown nested column %q", name) }
+				innerColumns[name] = nested.columns[columnIndex]
+			}
+		}
+	}
+	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(selected))
+	for i, column := range materialized.columns { if i != index { columns = append(columns, column) } }
+	for i, name := range selected {
+		output := outputNames[i]
+		if output == "" { return nil, fmt.Errorf("expanded output column name must not be empty") }
+		if tableColumnIndex(columns, output) >= 0 { return nil, fmt.Errorf("expanded output column %q already exists", output) }
+		column := innerColumns[name]; column.Name = output; columns = append(columns, column)
+	}
+	rows := make([]Value, 0)
+	for rowIndex, row := range materialized.rows {
+		nestedValue, _, _ := row.FieldWithContext(columnName, context)
+		nested, _ := nestedValue.Table()
+		nestedRows, readErr := nested.Materialize(context, 0)
+		if readErr != nil { return nil, readErr }
+		baseFields, _ := row.Fields()
+		base := make([]RecordField, 0, len(baseFields)-1+len(selected))
+		for _, field := range baseFields { if field.Name != columnName { base = append(base, field) } }
+		if len(nestedRows.rows) == 0 {
+			fields := append([]RecordField(nil), base...)
+			for _, name := range outputNames { fields = append(fields, RecordField{Name:name, Value:NullValue()}) }
+			result, recordErr := RecordValue(fields...)
+			if recordErr != nil { return nil, recordErr }
+			rows = append(rows, result)
+			continue
+		}
+		for _, nestedRow := range nestedRows.rows {
+			fields := append([]RecordField(nil), base...)
+			for i, name := range selected {
+				value, found, fieldErr := nestedRow.FieldWithContext(name, context)
+				if fieldErr != nil { return nil, fieldErr }
+				if !found { return nil, fmt.Errorf("nested row %d missing column %q", rowIndex, name) }
+				fields = append(fields, RecordField{Name:outputNames[i], Value:value})
+			}
+			result, recordErr := RecordValue(fields...)
+			if recordErr != nil { return nil, recordErr }
+			rows = append(rows, result)
+		}
+	}
+	return NewTable(columns, rows)
 }
 
 // SortCriterion identifies one stable table sort key.
