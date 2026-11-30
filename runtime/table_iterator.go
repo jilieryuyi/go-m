@@ -42,6 +42,7 @@ type validatingTableIterator struct {
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	row, ok, err := it.inner.Next(context)
 	if err != nil || !ok { return Value{}, ok, err }
 	normalized, err := NewTable(it.columns, []Value{row})
@@ -113,12 +114,14 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 
 // Materialize consumes the table into a finite snapshot. maxRows <= 0 means
 // unlimited; cancellation is checked between every row.
-func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, error) {
+func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Table, resultErr error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	iterator, err := t.Iterate()
 	if err != nil { return nil, err }
-	defer iterator.Close()
+	defer func() {
+		if closeErr := iterator.Close(); resultErr == nil && closeErr != nil { resultErr = closeErr }
+	}()
 	rows := make([]Value, 0)
 	for {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -132,13 +135,14 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, er
 }
 
 // CountRows counts a finite table by consuming its iterator.
-func (t *Table) CountRows(context *EvaluationContext) (int64, error) {
+func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr error) {
 	if t == nil { return 0, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	iterator, err := t.Iterate()
 	if err != nil { return 0, err }
-	defer iterator.Close()
-	var count int64
+	defer func() {
+		if closeErr := iterator.Close(); resultErr == nil && closeErr != nil { resultErr = closeErr }
+	}()
 	for {
 		if err := context.HostContext().Err(); err != nil { return 0, err }
 		_, ok, err := iterator.Next(context)
