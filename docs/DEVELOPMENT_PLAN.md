@@ -1051,3 +1051,17 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Verify estimated budget-accounted build state against `BytesConsumed` from a real streaming join initialization.
 - Add low-selectivity workloads at larger cardinalities for hash joins and composite semantic fallback.
 - Keep materialized row-reference cost explicitly separate from the shared byte-budget accounting until a deliberate policy change is designed.
+
+
+## P5-29 — Core List standard-library expansion
+
+### Implemented
+- Extend the initial List module with Contains, PositionOf, Distinct, RemoveNulls, Sum and Average.
+- Preserve structural equality for composite list/record values and first-occurrence ordering for Distinct.
+- Keep numeric aggregation exact using rational arithmetic and define null/empty behavior explicitly.
+
+### Remaining acceptance work
+1. Validate null/empty behavior and equality against the target M compatibility suite.
+2. Add optional equation-criteria support only with explicit callable and error semantics.
+3. Benchmark List.Distinct and introduce hash acceleration only for a safe canonical scalar domain, retaining structural fallback for composite values.
+4. Continue standard-library coverage with focused parser-to-runtime tests and exact-HEAD CI.
