@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"math/big"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -36,7 +37,7 @@ func TestTableSchemaAndRowOperations(t *testing.T) {
 			id, _, err := args[0].FieldWithContext("id", NewEvaluationContext())
 			if err != nil { return Value{}, err }
 			number, _ := id.Number()
-			return LogicalValue(number.Int64() >= 2), nil
+			return LogicalValue(number.Cmp(new(big.Rat).SetInt64(2)) >= 0), nil
 		},
 	}))
 	if err != nil { t.Fatal(err) }
