@@ -184,6 +184,41 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunction("Table.NestedJoin", []string{"table1", "key1", "table2", "key2", "newColumnName", "joinKind"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				left, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
+				right, ok := a[2].Table(); if !ok { return Value{}, ErrTypeMismatch }
+				leftKeys, err := textListOrSingle(a[1], ctx); if err != nil { return Value{}, err }
+				rightKeys, err := textListOrSingle(a[3], ctx); if err != nil { return Value{}, err }
+				name, ok := a[4].Text(); if !ok { return Value{}, ErrTypeMismatch }
+				kind := JoinKindLeftOuter
+				if len(a) > 5 && a[5].Kind() != KindNull {
+					number, ok := a[5].Number(); if !ok { return Value{}, ErrTypeMismatch }
+					switch number.RatString() {
+					case "0": kind = JoinKindInner
+					case "1": kind = JoinKindLeftOuter
+					case "2": kind = JoinKindRightOuter
+					case "3": kind = JoinKindFullOuter
+					case "4": kind = JoinKindLeftAnti
+					case "5": kind = JoinKindRightAnti
+					default: return Value{}, fmt.Errorf("unsupported JoinKind value %s", number.RatString())
+					}
+				}
+				result, err := left.NestedJoin(ctx, right, leftKeys, rightKeys, name, kind)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}, true),
+			stdlibFunction("Table.ExpandTableColumn", []string{"table", "column", "columnNames", "newColumnNames"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
+				column, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }
+				selected, err := textListOrSingle(a[2], ctx); if err != nil { return Value{}, err }
+				var output []string
+				if len(a) > 3 && a[3].Kind() != KindNull {
+					output, err = textListOrSingle(a[3], ctx); if err != nil { return Value{}, err }
+				}
+				result, err := table.ExpandTableColumn(ctx, column, selected, output)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}, true),
 			stdlibFunction("Table.Sort", []string{"table", "comparisonCriteria", "defaultComparer"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				criteria, err := tableSortCriteria(a[1], ctx)
