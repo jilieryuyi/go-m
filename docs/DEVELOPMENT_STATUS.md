@@ -4,7 +4,7 @@ Last updated: 2026-11-30
 
 ## Overall
 
-The repository contains the pure-Go project baseline and an advanced initial M lexer. P1 remains in progress: the implementation has broad lexical coverage and pinned Unicode 3.0.0 category data, but still requires a complete production-to-fixture audit, reproducible generator verification in CI, longer fuzzing, and validation of the current main-branch snapshot. No full M language or Power Query compatibility claim is made.
+The repository contains the pure-Go project baseline and an advanced initial M lexer. P1 remains in progress: the implementation has broad lexical coverage and pinned Unicode 3.0.0 category data. The Unicode generator is now reproducibly verified in CI; remaining work is the complete production-to-fixture audit, longer fuzzing, and validation of the current main-branch snapshot. No full M language or Power Query compatibility claim is made.
 
 | Area | Status | Evidence |
 |---|---|---|
@@ -66,14 +66,14 @@ The repository contains the pure-Go project baseline and an advanced initial M l
 - Historical confirmed full validation: [Go workflow run #99](https://github.com/jilieryuyi/go-m/actions/runs/46327555660) succeeded on commit 4b81ce25beda17c897aff6ac29f6105f0fec4a00, including formatting, unit tests, the bounded 10-second lexer fuzz campaign, and static analysis. This result applies only to that commit, not automatically to subsequent main-branch changes.
 - Earlier runs documented in repository history caught and corrected fixture-authoring errors and scanner regressions. Those historical results are not evidence that the current HEAD has passed CI.
 - Latest confirmed full validation: [Go workflow run #142](https://github.com/jilieryuyi/go-m/actions/runs/46328419431) succeeded on commit `1fbc839af6fe2c2fc5c18be36512633e05c3b3b3`. Formatting, all Go tests, byte-for-byte Unicode table regeneration, the bounded 10-second lexer fuzz campaign, and `go vet ./...` all passed.
-- Latest confirmed full validation: [Go workflow run #153](https://github.com/jilieryuyi/go-m/actions/runs/46328682931) succeeded on commit `219f70bf19cbbd8c7bd58a88c8f0c42503ba3d27`. It includes the new comment-newline and malformed-escape fixtures, UnicodeData First/Last validation, and surrogate-record handling. Formatting, all Go tests, byte-for-byte Unicode table regeneration, the bounded 10-second lexer fuzz campaign, and `go vet ./...` all passed. The only later main-branch commit is documentation-only.
-- The first strengthened Unicode generator runs (#149–#151) exposed and helped correct the UnicodeData surrogate-record issue: the official data includes surrogate code-point records (category Cs), which must be accepted as source records but excluded from the M lexical category tables. Run #153 confirms the correction and byte-for-byte table reproduction.
+- Latest confirmed full validation: [Go workflow run #156](https://github.com/jilieryuyi/go-m/actions/runs/46328738436) succeeded on commit `daf1b3811a29b7ed41f9698c18a658a8946b614e`. It includes the final-newline normalization matrix in addition to comment-newline and malformed-escape fixtures, UnicodeData First/Last validation, and surrogate-record handling. Formatting, all Go tests, byte-for-byte Unicode table regeneration, the bounded 10-second lexer fuzz campaign, and `go vet ./...` all passed. Subsequent main-branch commits through `312c8b8` are documentation-only.
+- The first strengthened Unicode generator runs (#149–#151) exposed and helped correct the UnicodeData surrogate-record issue: the official data includes surrogate code-point records (category Cs), which must be accepted as source records but excluded from the M lexical category tables. Run #153 confirmed the correction; run #156 reconfirmed byte-for-byte table reproduction.
 - Workflow commands: gofmt -w ., go test ./..., go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s, and go vet ./....
-- Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. This check passed in run #142. The CI path uses the Go generator exclusively; the superseded Python generator has been removed.
+- Added a CI step that downloads UnicodeData.txt from the pinned Unicode Consortium commit, runs tools/genunicode, and compares the regenerated output byte-for-byte with lexer/unicode_3_0.go. This check passed in runs #153 and #156. The CI path uses the Go generator exclusively; the superseded Python generator has been removed.
 
 ## Next
 
-1. Confirm that the hardened Unicode generator accepts the complete pinned UnicodeData input and still reproduces the committed tables byte-for-byte.
+1. **Completed:** the hardened Unicode generator accepts the complete pinned UnicodeData input, including Cs records, and reproduces the committed tables byte-for-byte in CI.
 2. Complete a production-by-production audit of the official lexical grammar and map each production to positive and negative fixtures.
 3. Expand fuzz seeds and run a longer fuzz campaign before P1 acceptance.
 4. Accept P1 only after the acceptance criteria and current-HEAD CI validation pass; then begin P2 AST and recursive-descent parser design.
