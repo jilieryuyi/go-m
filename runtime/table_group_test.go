@@ -86,4 +86,18 @@ func TestGroupChargesGroupAndOutputRows(t *testing.T) {
 	if _, err := source.Group(ctx, []string{"team"}, nil, GroupKindGlobal); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("group output budget error = %v", err)
 	}
+ 
+func TestTableGroupHashIndexRespectsByteBudget(t *testing.T) {
+	input, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 100)
+	if _, err := input.Group(ctx, []string{"key"}, nil, GroupKindGlobal); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("expected group hash-index byte budget error, got %v", err)
+	}
+	if ctx.BytesConsumed() <= 0 { t.Fatal("group hash-index allocations were not charged") }
+}
+
 }
