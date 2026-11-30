@@ -36,6 +36,8 @@ func TestExpressionAndTypeNodesSatisfyInterfaces(t *testing.T) {
 	var _ Expr = (*ListRangeExpr)(nil)
 	var _ Expr = (*NotImplementedExpr)(nil)
 	var _ Expr = (*SectionAccessExpr)(nil)
+	var _ Expr = (*ProjectionExpr)(nil)
+	var _ Expr = (*FieldAccessExpr)(nil)
 	var _ TypeExpr = (*PrimitiveType)(nil)
 	var _ TypeExpr = (*NullableType)(nil)
 	var _ TypeExpr = (*TypeFromExpression)(nil)
