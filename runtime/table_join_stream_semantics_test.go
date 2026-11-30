@@ -73,10 +73,10 @@ func TestStreamJoinAllKindsPreserveMultiplicityAndOrder(t *testing.T) {
 					t.Fatalf("row %d right_tag: found=%v err=%v", i, found, err)
 				}
 				gotLeft, gotRight := "", ""
-				if !leftTag.Kind() != KindNull {
+				if leftTag.Kind() != KindNull {
 					gotLeft, _ = leftTag.Text()
 				}
-				if !rightTag.Kind() != KindNull {
+				if rightTag.Kind() != KindNull {
 					gotRight, _ = rightTag.Text()
 				}
 				if gotLeft != test.wantLeftTags[i] || gotRight != test.wantRightTags[i] {
