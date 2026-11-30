@@ -159,6 +159,7 @@ func (c ValueCodec) encodeNode(value Value, evaluation *EvaluationContext, depth
 		table, ok := value.Table()
 		if !ok || table == nil { return nil, ErrInvalidHostValue }
 		materialized, err := table.Materialize(evaluation, maxNodes)
+		if errors.Is(err, ErrTableMaterializationLimit) { return nil, ErrHostValueLimit }
 		if err != nil { return nil, err }
 		columns := materialized.Columns()
 		node.Table = &HostTable{Columns: make([]HostTableColumn, len(columns)), Rows: make([]*HostValueNode, materialized.RowCount())}
