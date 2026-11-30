@@ -27,8 +27,8 @@ const (
 // A context may be passed through nested evaluator calls, but should not be
 // shared by independent goroutines.
 type EvaluationContext struct {
-	mu     sync.Mutex
-	active map[*Thunk]bool
+	mu          sync.Mutex
+	active      map[*Thunk]bool
 	hostContext context.Context
 }
 
