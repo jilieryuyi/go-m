@@ -777,3 +777,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Right-side key columns are retained, matching the explicit two-input schema model used by this runtime.
 - The implementation currently materializes through NestedJoin; streaming joins, comparer callbacks, key-equality comparer lists, and full normative M conformance remain future work.
 - CI must validate the exact latest main commit; earlier workflow runs were cancelled after subsequent commits and do not count as complete validation.
+
+
+## P5-15 — Direct flat hash join (2026-11-30)
+
+- Replaced the flat `Table.Join` implementation's `NestedJoin → ExpandTableColumn` pipeline with a direct left-major/right-source-order flat join.
+- The direct path builds the scalar-key hash index once, retains semantic equality fallback for composite keys, preserves all six JoinKind behaviors, and emits the final concatenated schema without nested table values.
+- Shared row-budget accounting now charges source materialization and final output rows, without separately charging nested match tables and expanded intermediate rows.
+- Added exact-budget and many-to-many ordering regression tests.
+- Hash-index byte accounting, bounded hash-state allocation, and benchmark evidence remain open. CI validation on the exact latest main commit is required before marking this slice validated.
