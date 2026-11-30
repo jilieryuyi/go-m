@@ -32,3 +32,52 @@ func TestUnicode30GraphicCharacterClassification(t *testing.T) {
 		t.Fatalf("post-Unicode-3.0 graphic character: got %#v, want ILLEGAL", got)
 	}
 }
+
+
+func TestUnicode30GraphicCategoryBoundaries(t *testing.T) {
+	accepted := []struct {
+		name string
+		r    rune
+	}{
+		{"letter", 'A'},
+		{"mark", '\u0301'},
+		{"number", '7'},
+		{"punctuation", '\u2014'},
+		{"symbol", '\u2603'},
+		{"space separator", '\u00a0'},
+	}
+	for _, tt := range accepted {
+		if !inRuneRanges(tt.r, unicode30Graphic[:]) {
+			t.Errorf("%s U+%04X must be graphic", tt.name, tt.r)
+		}
+	}
+	rejected := []struct {
+		name string
+		r    rune
+	}{
+		{"control", '\u0001'},
+		{"format", '\u200c'},
+		{"enclosing mark", '\u20dd'},
+		{"line separator", '\u2028'},
+		{"paragraph separator", '\u2029'},
+		{"post-3.0 symbol", '\U0001FAE8'},
+	}
+	for _, tt := range rejected {
+		if inRuneRanges(tt.r, unicode30Graphic[:]) {
+			t.Errorf("%s U+%04X must not be graphic", tt.name, tt.r)
+		}
+	}
+}
+
+func TestUnicode30WhitespaceCategoryBoundaries(t *testing.T) {
+	for _, r := range []rune{' ', '\u00a0', '\u1680', '\u2000', '\u200a', '\u3000'} {
+		if !isWhitespace(r) {
+			t.Errorf("Unicode 3.0 whitespace U+%04X was not accepted", r)
+		}
+	}
+	for _, r := range []rune{'\u200b', '\u202f', '\u205f', '\u3001'} {
+		if isWhitespace(r) {
+			t.Errorf("non-Zs character U+%04X was accepted as whitespace", r)
+		}
+	}
+}
