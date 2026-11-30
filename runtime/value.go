@@ -24,6 +24,7 @@ const (
 	KindFunction
 	KindType
 	KindError
+	KindTable
 )
 
 // Value is an immutable-by-convention tagged M value. Constructors and
@@ -42,6 +43,7 @@ type Value struct {
 	function Callable
 	typeInfo semantic.Type
 	err      *Error
+	table    *Table
 }
 
 // RecordField is an ordered field in an M record value.
@@ -128,6 +130,18 @@ func TypeValue(value semantic.Type) Value {
 
 func ErrorValue(message string, reason Value) Value {
 	return Value{kind: KindError, err: &Error{Message: message, Reason: reason}}
+}
+
+// TableValue wraps an immutable table snapshot as an M value.
+func TableValue(table *Table) Value {
+	if table == nil { return Value{} }
+	return Value{kind: KindTable, table: table.clone()}
+}
+
+// Table returns an independent table snapshot.
+func (v Value) Table() (*Table, bool) {
+	if v.kind != KindTable || v.table == nil { return nil, false }
+	return v.table.clone(), true
 }
 
 func (v Value) Kind() Kind { return v.kind }
@@ -317,6 +331,9 @@ func (v Value) String() string {
 		return "<function>"
 	case KindType:
 		return "type " + v.typeInfo.String()
+	case KindTable:
+		if v.table == nil { return "<invalid-table>" }
+		return fmt.Sprintf("<table:%d rows,%d columns>", len(v.table.rows), len(v.table.columns))
 	case KindError:
 		if v.err == nil {
 			return "error"
