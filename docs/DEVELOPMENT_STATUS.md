@@ -10,7 +10,7 @@ The project baseline and an initial M lexer are in place. The scanner covers the
 |---|---|---|
 | Project/module baseline | Complete | `go.mod`, README and design documents |
 | Token model | Initial implementation | `token/token.go` |
-| Lexer | Advanced implementation; conformance in progress | `lexer/`; pinned Unicode 3.0.0 identifier tables; generator and integrity tests added |
+| Lexer | Advanced implementation; conformance in progress | `lexer/`; pinned Unicode 3.0.0 identifier tables; CI run #99 |
 | Parser / AST | Not started | — |
 | Semantic analysis | Not started | — |
 | M value/type system | Not started | — |
@@ -60,14 +60,14 @@ The project baseline and an initial M lexer are in place. The scanner covers the
 ## Validation
 
 - CI workflow: `.github/workflows/go.yml`.
-- Latest confirmed full validation before the generator and range-integrity additions: [Go workflow run #78](https://github.com/jilieryuyi/go-m/actions/runs/46327203457) — success on commit `7f07ad647c3459f4e25e5fa5f0a13f0e2f8c3fc7`, including formatting, unit tests, the bounded 10-second lexer fuzz campaign, and static analysis. The new generator and integrity tests are awaiting CI validation. Earlier category-boundary work exposed an incorrect test assumption: the lexer correctly returns a valid identifier prefix followed by an `ILLEGAL` token for a disallowed continuation, rather than marking the entire prefix illegal; the assertions were corrected in commits `d7c7865` and `6347b24`.
+- Latest confirmed full validation: [Go workflow run #99](https://github.com/jilieryuyi/go-m/actions/runs/46327555660) — success on commit `4b81ce25beda17c897aff6ac29f6105f0fec4a00`, including formatting, unit tests, the bounded 10-second lexer fuzz campaign, and static analysis. The range-integrity tests passed. The workflow does not yet execute the Python generator or compare regenerated output against the archived Unicode input; that verification remains open. Earlier category-boundary work exposed an incorrect test assumption: the lexer correctly returns a valid identifier prefix followed by an `ILLEGAL` token for a disallowed continuation, rather than marking the entire prefix illegal; the assertions were corrected in commits `d7c7865` and `6347b24`.
 - Runs #21 and #22 passed the invalid-UTF-8 fix and regression tests; run #23 passed with the bounded fuzz job enabled; run #31 passed the dotted-identifier implementation and fixtures; runs #36 and #37 passed malformed-literal recovery. Run #38 failed because its tests still expected standalone dots to be illegal after the scanner was changed to retain dot separators; updated expectations passed in run #39. Runs #40–#45 passed the documentation and generalized-identifier updates. Run #46 passed formatting, unit tests, the bounded 10-second fuzz campaign, and static analysis, including the complete newline-sequence fixtures. Run #47 passed the token-kind cleanup. Run #48 passed the updated status documentation. Run #49 exposed an incorrect test expectation for escaped NUL/ESC characters (the implementation correctly returned the decoded control characters); the assertion was corrected, and run #50 passed formatting, unit tests, the bounded fuzz campaign, and static analysis. Run #51 passed malformed-literal recovery tests. Run #52 passed formatting, unit tests, the bounded 10-second fuzz campaign, and static analysis. Follow-up runs #53–#59 exposed test-authoring issues, not scanner regressions: #53 stopped at formatting; #56–#59 reached unit tests and identified two invalid fixtures. The `#(` escape test initially omitted the literal `(` (the valid spelling is `#(#)(`), and the eight-digit Unicode escape initially supplied only six digits (corrected to `#(0010FFFF)`). Run #60 passed formatting, all unit tests, the bounded 10-second lexer fuzz campaign, and static analysis on commit `1adaa441`.
 - Workflow commands: `gofmt -w .`, `go test ./...`, `go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=10s`, and `go vet ./...`.
 - CI results validate only the exact commit checked out by the run.
 
 ## Next
 
-1. Validate that `scripts/generate_unicode_3_0.py` reproduces the committed table byte-for-byte from the archived Unicode 3.0.0 input.
+1. Validate that `scripts/generate_unicode_3_0.py` reproduces the committed table from the archived Unicode 3.0.0 input; add a reproducible check to CI.
 2. Audit and pin whitespace and graphic-character classification; the current `unicode.Zs` and `unicode.IsGraphic` calls remain toolchain-dependent.
 3. Complete the production-to-fixture lexical audit; expand fuzz seeds and run a longer campaign before P1 acceptance.
 4. Accept P1 only after the documented criteria are met; then begin P2 AST and parser design.
