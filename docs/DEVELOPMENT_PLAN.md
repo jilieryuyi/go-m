@@ -1116,3 +1116,17 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 1. Confirm Record.Combine duplicate-field behavior and RenameFields optional missing-field policy against official M semantics.
 2. Add Record.TransformFields, Record.ReorderFields and Record.ToTable/FromTable.
 3. Expand Text delimiter operations and Number exact integer rounding operations.
+
+
+## P5-34 — Exact Number operations
+
+### Implemented
+- Number.Round with M rounding modes and exact rational scaling.
+- Number.RoundDown, Number.RoundUp, Number.Floor, Number.Ceiling and Number.Mod.
+- RoundingMode constants and conformance tests.
+
+### Next
+1. Implement Number.Mod precision selector and define explicit Double-vs-Decimal semantics without silently weakening rational guarantees.
+2. Expand Number standard library with Number.IntegerDivide and exact integer combinatorics.
+3. Continue Text delimiter functions and Record transformation compatibility.
+4. Build a shared M conformance fixture format to test language and standard-library behavior against documented examples.
