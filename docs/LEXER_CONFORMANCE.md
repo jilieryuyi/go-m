@@ -42,7 +42,7 @@ Primary references:
 - Unicode category membership is pinned to Unicode 3.0.0 as required by the M
   lexical specification. Escaped code points are decoded separately from the
   direct-text Graphic-character check.
-- The 10-second CI fuzz campaign is a smoke-level bounded campaign. P1
+- The 60-second CI fuzz campaign is a bounded regression campaign; it is still not a substitute for a longer acceptance run or review of discovered corpus cases. P1
   acceptance still requires a longer run and review of discovered corpus cases.
 
 ## P1 exit criteria still open
