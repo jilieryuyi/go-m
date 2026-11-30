@@ -169,7 +169,9 @@ func (r *NativeRegistry) Get(name string) (*NativeFunction, error) {
 	if function == nil {
 		return nil, fmt.Errorf("%w: %s", ErrUnknownNative, name)
 	}
-	return function, nil
+	copyOfFunction := *function
+	copyOfFunction.Parameters = append([]NativeParameter(nil), function.Parameters...)
+	return &copyOfFunction, nil
 }
 
 // Install defines all registered functions in an environment. Existing local
