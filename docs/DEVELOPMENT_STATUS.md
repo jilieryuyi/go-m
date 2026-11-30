@@ -847,3 +847,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression coverage for duplicate semantic matches, a non-match, and the absence of fallback candidate storage.
 - This removes one avoidable O(right rows) allocation per fallback probe row. It does not change the build-side buffering requirement or claim fully bounded-memory joins.
 - Exact-HEAD CI validation is pending.
+
+
+## P5-22 — Group retained-state byte accounting (2026-11-30)
+
+- Added deterministic byte-budget charges for retained group descriptors, key-value slices, row-slice headers, and each retained row value.
+- Charges apply to both global and local grouping, including semantic-equality fallback for composite keys.
+- Added a regression test showing repeated rows in a composite-key group stop at the shared byte limit.
+- The accounting is a conservative deterministic estimate; Go slice capacity growth and all output-record allocations are not exact heap measurements.
+- Exact-HEAD CI validation is pending.
