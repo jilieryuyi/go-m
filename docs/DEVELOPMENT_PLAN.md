@@ -819,7 +819,6 @@ Expose a small but useful set of standard functions through qualified module rec
 - Keep the budget shared across source scans and generated results to prevent operators from bypassing limits by materializing intermediate tables.
 
 ### Next
-1. Repair CI failures in qualified standard-library name resolution and native function signature fixtures.
-2. Normalize HostValue JSON parse errors to ErrInvalidHostValue and make codec-limit tests use errors.Is for wrapped errors.
-3. Add explicit byte-accounting hooks for key buffers and nested join/group allocations where possible.
-4. Add hash/fallback benchmarks and specification fixtures for join null/equality semantics.
+1. Add explicit byte-accounting hooks for key buffers and nested join/group allocations where possible.
+2. Add hash/fallback benchmarks and specification fixtures for join null/equality semantics.
+3. Complete the current main CI fuzz, vet and race checks before marking P5-13 validated.
