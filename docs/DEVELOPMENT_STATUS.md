@@ -1010,3 +1010,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Set operations currently use structural linear scans (quadratic worst-case behavior) and do not yet support equation criteria.
 - List.Split and set operations materialize finite inputs; lazy streaming variants remain future work.
 - Exact-HEAD CI validation is required.
+
+
+## P5-35 — Exact integer and combinatoric Number operations (2026-12-01)
+
+- Added `Number.IntegerDivide` with exact rational quotient and truncation toward zero, null propagation, and explicit zero-divisor errors.
+- Added `Number.IsEven` and `Number.IsOdd`; non-integral numbers are not classified as even or odd.
+- Added exact `Number.Factorial`, `Number.Combinations`, and `Number.Permutations` using `math/big.Int`.
+- Combinations and permutations use the documented nullable selection-size arguments; null operands propagate null.
+- Added parser-to-runtime integration and invalid-input tests, including negative/fractional inputs, out-of-range selection sizes, and divide-by-zero.
+- A deterministic input cap of 10,000 protects factorial/combinatoric execution from unbounded resource consumption. This is an implementation limit, not an M language semantic limit.
+- The optional precision argument of `Number.IntegerDivide` remains unimplemented. Exact-HEAD CI validation is pending.
