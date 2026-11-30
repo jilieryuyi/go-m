@@ -501,6 +501,11 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 		}
 		if matchIndex < 0 {
 			if err := context.consumeRows(1); err != nil { return nil, err }
+			// Account for the retained group descriptor, key-value slice, and
+			// initial row-slice header. This is a deterministic estimate rather
+			// than an exact measurement of Go allocator capacity growth.
+			if err := context.consumeBytes(88 + int64(len(values))*24); err != nil { return nil, err }
+			if err := context.consumeBytes(24); err != nil { return nil, err }
 			index := len(groups)
 			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
 			if kind == GroupKindGlobal && hashableGroups {
@@ -514,7 +519,12 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 					groupBuckets[key] = append(groupBuckets[key], index)
 				} else { hashableGroups = false }
 			}
-		} else { groups[matchIndex].rows = append(groups[matchIndex].rows, row) }
+		} else {
+			// Each group retains another Value in its row slice until all
+			// aggregations have completed.
+			if err := context.consumeBytes(24); err != nil { return nil, err }
+			groups[matchIndex].rows = append(groups[matchIndex].rows, row)
+		}
 	}
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
 	for i := range keys { columns = append(columns, materialized.columns[keyIndexes[i]]) }
