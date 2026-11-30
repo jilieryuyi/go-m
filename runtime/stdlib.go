@@ -662,10 +662,10 @@ func textPad(source string, target int, pad string, atStart bool) (Value, error)
 	runes := []rune(source)
 	if target <= len(runes) { return TextValue(source), nil }
 	padRunes := []rune(pad)
-	if len(padRunes) == 0 { return Value{}, fmt.Errorf("text padding string must not be empty") }
+	if len(padRunes) != 1 { return Value{}, fmt.Errorf("text padding character must contain exactly one Unicode code point") }
 	missing := target-len(runes)
 	padding := make([]rune, missing)
-	for i := range padding { padding[i] = padRunes[i%len(padRunes)] }
+	for i := range padding { padding[i] = padRunes[0] }
 	if atStart { return TextValue(string(append(padding, runes...))), nil }
 	return TextValue(string(append(runes, padding...))), nil
 }
