@@ -928,3 +928,19 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Extend allocation benchmarks to compare scalar hash joins and composite/list-key fallback.
 3. Continue auditing lazy relational operators for temporary allocations that bypass the shared byte budget.
 4. Evaluate build-side selection and explicit memory policy without changing observable row ordering.
+
+
+## P5-22 — Group retained-state byte accounting
+
+### Implemented
+
+- Charge deterministic estimates for retained group descriptors, key-value slices, per-group row-slice headers, and retained row values.
+- Apply charges before retaining state so byte-limit failures do not silently grow the grouping state.
+- Add a composite-key fallback regression that exceeds the configured byte budget through retained group rows.
+
+### Remaining acceptance work
+
+1. Audit allocations for final group output records and temporary aggregation subtables.
+2. Validate exact main HEAD with formatting, all tests, race, Unicode/fuzz, and vet.
+3. Benchmark global scalar grouping, local grouping, and composite-key fallback under realistic cardinalities.
+4. Consider incremental built-in aggregate states to avoid retaining full subgroup rows when callbacks do not require them.
