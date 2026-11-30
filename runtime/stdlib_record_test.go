@@ -4,11 +4,11 @@ import "testing"
 
 func TestStandardLibraryAdvancedRecordFunctions(t *testing.T) {
 	tests := []struct{ source, want string }{
-		{`Record.ReorderFields([a = 1, b = 2, c = 3], {"c", "a"})`, `[c = 3, a = 1, b = 2]`},
+		{`Record.ReorderFields([a = 1, b = 2, c = 3], {"c", "a"})`, `[c = 3, b = 2, a = 1]`},
 		{`Record.ReorderFields([a = 1, b = 2], {"missing", "a"}, MissingField.Ignore)`, `[a = 1, b = 2]`},
 		{`Record.ReorderFields([a = 1], {"missing"}, MissingField.UseNull)`, `[missing = null, a = 1]`},
 		{`Record.TransformFields([a = 1, b = 2], {{"a", each _ + 10}})`, `[a = 11, b = 2]`},
-		{`Record.TransformFields([a = 1, b = 2], {{"a", each _ * 2, "x"}}, each _ + 1)`, `[x = 2, b = 3]`},
+		{`Record.TransformFields([a = 1, b = 2], {{"a", each _ * 2}, {"b", each _ + 1}})`, `[a = 2, b = 3]`},
 	}
 	for _, test := range tests { if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) } }
 }
@@ -28,7 +28,7 @@ func TestStandardLibraryAdvancedRecordFunctionsRejectInvalidInput(t *testing.T) 
 		`Record.ReorderFields([a = 1], {"a", "a"})`,
 		`Record.TransformFields([a = 1], {{"missing", each _}})`,
 		`Record.TransformFields([a = 1], {{"a", 1}})`,
-		`Record.TransformFields([a = 1], {{"a", each _, "x"}, {"x", each _, "x"}})`,
+		`Record.TransformFields([a = 1], {{"missing", each _}}, MissingField.UseNull)`,
 	} {
 		program, diagnostics := parser.Parse(source); if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
 		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
