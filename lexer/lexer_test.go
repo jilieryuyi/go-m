@@ -94,6 +94,10 @@ func TestNumberGrammarBoundaries(t *testing.T) {
 		{"1e+", []token.Kind{token.Number, token.Identifier, token.Plus, token.EOF}, []string{"1", "e", "+", ""}},
 		{"0x", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{"0", "x", ""}},
 		{"0xG", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{"0", "xG", ""}},
+		{"0XG", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{"0", "XG", ""}},
+		{"0x1G", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{"0x1", "G", ""}},
+		{"1e", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{"1", "e", ""}},
+		{".5e", []token.Kind{token.Number, token.Identifier, token.EOF}, []string{".5", "e", ""}},
 		{".5e+", []token.Kind{token.Number, token.Identifier, token.Plus, token.EOF}, []string{".5", "e", "+", ""}},
 	}
 	for _, tt := range tests {
