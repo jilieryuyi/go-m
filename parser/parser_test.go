@@ -107,3 +107,76 @@ func TestOptionalFieldSelection(t *testing.T) {
 		t.Fatalf("expression = %#v, want optional field selection", expr)
 	}
 }
+
+func TestPrimitiveAndNullableTypeValues(t *testing.T) {
+	expr := parseOK(t, "type nullable number")
+	value, ok := expr.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want type value", expr)
+	}
+	nullable, ok := value.Type.(*ast.NullableType)
+	if !ok {
+		t.Fatalf("type = %#v, want nullable type", value.Type)
+	}
+	primitive, ok := nullable.Inner.(*ast.PrimitiveType)
+	if !ok || primitive.Name != "number" {
+		t.Fatalf("nullable inner = %#v, want number", nullable.Inner)
+	}
+}
+
+func TestListAndRecordTypeValues(t *testing.T) {
+	listExpr := parseOK(t, "type { number }")
+	listValue, ok := listExpr.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want type value", listExpr)
+	}
+	if _, ok := listValue.Type.(*ast.ListType); !ok {
+		t.Fatalf("type = %#v, want list type", listValue.Type)
+	}
+
+	recordExpr := parseOK(t, "type [ A = number, optional B = text, ... ]")
+	recordValue := recordExpr.(*ast.TypeValueExpr)
+	record, ok := recordValue.Type.(*ast.RecordType)
+	if !ok || !record.Open || len(record.Fields) != 2 {
+		t.Fatalf("type = %#v, want open record type with two fields", recordValue.Type)
+	}
+	if !record.Fields[1].Optional {
+		t.Fatal("second record field should be optional")
+	}
+}
+
+func TestTableAndFunctionTypeValues(t *testing.T) {
+	tableExpr := parseOK(t, "type table [ A = number, B = text ]")
+	tableValue := tableExpr.(*ast.TypeValueExpr)
+	table, ok := tableValue.Type.(*ast.TableType)
+	if !ok || table.Row == nil || len(table.Row.Fields) != 2 {
+		t.Fatalf("type = %#v, want table type with two columns", tableValue.Type)
+	}
+
+	fnExpr := parseOK(t, "type function (x as number, optional y as text) as logical")
+	fnValue := fnExpr.(*ast.TypeValueExpr)
+	fn, ok := fnValue.Type.(*ast.FunctionType)
+	if !ok || len(fn.Parameters) != 2 || fn.Return == nil {
+		t.Fatalf("type = %#v, want function type", fnValue.Type)
+	}
+	if !fn.Parameters[1].Optional {
+		t.Fatal("second function parameter should be optional")
+	}
+}
+
+func TestTypeAnnotationsAcceptNullableAndCustomTypes(t *testing.T) {
+	expr := parseOK(t, "value as nullable number")
+	as, ok := expr.(*ast.AsExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want as expression", expr)
+	}
+	if _, ok := as.Type.(*ast.NullableType); !ok {
+		t.Fatalf("type = %#v, want nullable type", as.Type)
+	}
+
+	custom := parseOK(t, "value as type { number }")
+	customAs := custom.(*ast.AsExpr)
+	if _, ok := customAs.Type.(*ast.ListType); !ok {
+		t.Fatalf("custom type = %#v, want list type", customAs.Type)
+	}
+}
