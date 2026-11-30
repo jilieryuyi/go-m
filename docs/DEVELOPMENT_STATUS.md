@@ -924,3 +924,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - A closed join iterator now reports exhaustion on subsequent `Next` calls instead of continuing to consume the probe side.
 - Added regression tests for exactly-once source closure, post-close iteration, close-error preservation, and stable initialization errors.
 - This hardens early termination and cancellation cleanup; it does not change join buffering strategy, row ordering, or JoinKind semantics.
+
+
+## P5-27 follow-up — Streaming Join semantic matrix (2026-12-01)
+
+- Added a table-driven regression matrix for Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti joins.
+- Fixtures include duplicate keys on both sides, unmatched rows, and deliberately non-sorted key order; assertions cover multiplicity and the established left-major ordering with unmatched right rows appended in right-source order.
+- Added a composite List-key case to exercise semantic equality fallback rather than scalar hash-key encoding.
+- The first CI attempt exposed a malformed null-kind assertion in the new test itself; corrected it in commit `4b2310e`. Validation of the corrected HEAD is pending.
