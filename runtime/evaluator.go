@@ -74,6 +74,10 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return e.evaluateListRange(node, environment, context)
 	case *ast.ItemAccessExpr:
 		return e.evaluateItemAccess(node, environment, context)
+	case *ast.RecordExpr:
+		return e.evaluateRecord(node, environment)
+	case *ast.FieldAccessExpr:
+		return e.evaluateFieldAccess(node, environment, context)
 	default:
 		return Value{}, fmt.Errorf("%w: %T", ErrUnsupportedExpression, expression)
 	}
@@ -320,7 +324,8 @@ func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool
 		}
 		return true, nil
 	case KindRecord:
-		l, _ := left.Fields(); r, _ := right.Fields()
+		l, err := left.FieldsWithContext(context); if err != nil { return false, err }
+		r, err := right.FieldsWithContext(context); if err != nil { return false, err }
 		if len(l) != len(r) { return false, nil }
 		for i := range l {
 			if l[i].Name != r[i].Name { return false, nil }
@@ -453,4 +458,42 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 		}
 	}
 	return callable.Call(arguments), nil
+}
+
+
+// evaluateRecord constructs a record with independently memoized lazy fields.
+// Duplicate names are rejected before any field expression is evaluated.
+func (e *Evaluator) evaluateRecord(expression *ast.RecordExpr, environment *Environment) (Value, error) {
+	fields := make([]LazyRecordField, len(expression.Fields))
+	seen := make(map[string]struct{}, len(expression.Fields))
+	for i, field := range expression.Fields {
+		if field == nil || field.Name == nil || field.Value == nil || field.Name.Name == "" {
+			return Value{}, fmt.Errorf("invalid record field")
+		}
+		name := field.Name.Name
+		if _, exists := seen[name]; exists {
+			return Value{}, fmt.Errorf("duplicate record field %q", name)
+		}
+		seen[name] = struct{}{}
+		expr := field.Value
+		fields[i] = LazyRecordField{Name: name, Thunk: NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			return e.EvaluateWithContext(expr, environment, ctx)
+		})}
+	}
+	return lazyRecordValue(fields), nil
+}
+
+// evaluateFieldAccess forces only the selected record field.
+func (e *Evaluator) evaluateFieldAccess(expression *ast.FieldAccessExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	if expression.Field == nil { return Value{}, fmt.Errorf("invalid field selector") }
+	target, err := e.EvaluateWithContext(expression.Target, environment, context)
+	if err != nil { return Value{}, err }
+	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
+	value, found, err := target.FieldWithContext(expression.Field.Name, context)
+	if err != nil { return Value{}, err }
+	if !found {
+		if expression.Optional { return NullValue(), nil }
+		return Value{}, fmt.Errorf("record field %q not found", expression.Field.Name)
+	}
+	return value, nil
 }
