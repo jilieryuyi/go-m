@@ -79,9 +79,6 @@ func numberIntegerFunctions() []*NativeFunction {
 			return NumberValue(new(big.Rat).SetInt(integer)), nil
 		}),
 		stdlibFunction("Number.IsEven", []string{"number"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-			if a[0].Kind() == KindNull {
-				return NullValue(), nil
-			}
 			n, ok := a[0].Number()
 			if !ok {
 				return Value{}, ErrTypeMismatch
