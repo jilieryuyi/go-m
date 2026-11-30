@@ -9,6 +9,10 @@ type SemanticModel struct {
 	Sections    map[string]*ast.Section
 	Members     map[*ast.Section]map[string]*ast.SectionMember
 	Shared      map[string][]*Symbol
+	// Ordered declarations preserve source order; maps above are lookup indexes.
+	OrderedSections []*ast.Section
+	OrderedMembers map[*ast.Section][]*ast.SectionMember
+	OrderedShared  []*Symbol
 	Diagnostics []Diagnostic
 }
 
@@ -21,10 +25,12 @@ func BuildSemanticModel(program *ast.Program) *SemanticModel {
 		Sections: make(map[string]*ast.Section),
 		Members: make(map[*ast.Section]map[string]*ast.SectionMember),
 		Shared: make(map[string][]*Symbol),
+		OrderedMembers: make(map[*ast.Section][]*ast.SectionMember),
 	}
 	if program == nil { return model }
 	for _, section := range program.Sections {
 		if section == nil || section.Name == nil { continue }
+		model.OrderedSections = append(model.OrderedSections, section)
 		if _, exists := model.Sections[section.Name.Name]; !exists {
 			model.Sections[section.Name.Name] = section
 		}
@@ -32,13 +38,13 @@ func BuildSemanticModel(program *ast.Program) *SemanticModel {
 		model.Members[section] = memberIndex
 		for _, member := range section.Members {
 			if member == nil || member.Name == nil { continue }
+			model.OrderedMembers[section] = append(model.OrderedMembers[section], member)
 			if _, exists := memberIndex[member.Name.Name]; exists { continue }
 			memberIndex[member.Name.Name] = member
 			if member.Shared {
-				model.Shared[member.Name.Name] = append(model.Shared[member.Name.Name], &Symbol{
-					Name: member.Name.Name, Kind: SymbolSectionMember,
-					Declaration: member, Section: section, Shared: true,
-				})
+				symbol := &Symbol{Name: member.Name.Name, Kind: SymbolSectionMember, Declaration: member, Section: section, Shared: true}
+				model.Shared[member.Name.Name] = append(model.Shared[member.Name.Name], symbol)
+				model.OrderedShared = append(model.OrderedShared, symbol)
 			}
 		}
 	}
@@ -49,4 +55,24 @@ func BuildSemanticModel(program *ast.Program) *SemanticModel {
 // Analyze performs static semantic checks without evaluating the program.
 func Analyze(program *ast.Program) []Diagnostic {
 	return BuildSemanticModel(program).Diagnostics
+}
+
+
+// SectionsInOrder returns section declarations in source order.
+func (m *SemanticModel) SectionsInOrder() []*ast.Section {
+	if m == nil { return nil }
+	return append([]*ast.Section(nil), m.OrderedSections...)
+}
+
+// MembersInOrder returns all named member declarations in source order,
+// including duplicate declarations omitted from the first-wins lookup index.
+func (m *SemanticModel) MembersInOrder(section *ast.Section) []*ast.SectionMember {
+	if m == nil { return nil }
+	return append([]*ast.SectionMember(nil), m.OrderedMembers[section]...)
+}
+
+// SharedSymbolsInOrder returns shared declarations in program source order.
+func (m *SemanticModel) SharedSymbolsInOrder() []*Symbol {
+	if m == nil { return nil }
+	return append([]*Symbol(nil), m.OrderedShared...)
 }
