@@ -12,9 +12,10 @@ import (
 )
 
 type testHostExecutor struct {
-	execute func(context.Context, HostCall) (Value, error)
-	calls   atomic.Int32
-	closed  atomic.Int32
+	execute    func(context.Context, HostCall) (Value, error)
+	closeFunc  func() error
+	calls      atomic.Int32
+	closed     atomic.Int32
 }
 
 func (e *testHostExecutor) Execute(ctx context.Context, call HostCall) (Value, error) {
@@ -27,6 +28,9 @@ func (e *testHostExecutor) Execute(ctx context.Context, call HostCall) (Value, e
 
 func (e *testHostExecutor) Close() error {
 	e.closed.Add(1)
+	if e.closeFunc != nil {
+		return e.closeFunc()
+	}
 	return nil
 }
 
@@ -233,6 +237,43 @@ func TestHostRegistryCloseWaitsForInFlightCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	closeWG.Wait()
+	if executor.closed.Load() != 1 {
+		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
+	}
+}
+
+func TestConcurrentHostRegistryCloseWaitsForFirstClose(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	sentinel := errors.New("close failed")
+	executor := &testHostExecutor{
+		closeFunc: func() error {
+			close(started)
+			<-release
+			return sentinel
+		},
+	}
+	registry := NewHostRegistry()
+	if err := registry.Register("host", executor); err != nil {
+		t.Fatal(err)
+	}
+	firstDone := make(chan error, 1)
+	secondDone := make(chan error, 1)
+	go func() { firstDone <- registry.Close() }()
+	<-started
+	go func() { secondDone <- registry.Close() }()
+	select {
+	case err := <-secondDone:
+		t.Fatalf("second Close returned before first completed: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(release)
+	if err := <-firstDone; !errors.Is(err, sentinel) {
+		t.Fatalf("first Close error = %v", err)
+	}
+	if err := <-secondDone; !errors.Is(err, sentinel) {
+		t.Fatalf("second Close error = %v; want same close error", err)
+	}
 	if executor.closed.Load() != 1 {
 		t.Fatalf("executor close count = %d, want 1", executor.closed.Load())
 	}
