@@ -1,0 +1,171 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+)
+
+var (
+	ErrInvalidHostExecutor = errors.New("invalid host executor")
+	ErrDuplicateHost       = errors.New("host executor already registered")
+	ErrUnknownHost         = errors.New("host executor not registered")
+	ErrHostRegistryClosed  = errors.New("host registry is closed")
+)
+
+// HostCall is the immutable-by-convention request passed to an external host.
+// Arguments are already evaluated M values; lazy M values remain owned by the
+// runtime and are not implicitly materialized by this boundary.
+type HostCall struct {
+	Function     string
+	Arguments    []Value
+	Capabilities []string
+	Evaluation   *EvaluationContext
+}
+
+// HostExecutor implements one external execution backend (for example, an
+// RPC bridge to Python or Node.js). Implementations must honor ctx cancellation.
+type HostExecutor interface {
+	Execute(ctx context.Context, call HostCall) (Value, error)
+}
+
+// HostRegistryCloser is optionally implemented by executors that own resources.
+type HostRegistryCloser interface {
+	Close() error
+}
+
+type hostEntry struct {
+	executor     HostExecutor
+	capabilities map[string]struct{}
+}
+
+// HostRegistry owns named host executors and closes registered resources once.
+type HostRegistry struct {
+	mu      sync.RWMutex
+	entries map[string]hostEntry
+	closed  bool
+}
+
+func NewHostRegistry() *HostRegistry {
+	return &HostRegistry{entries: make(map[string]hostEntry)}
+}
+
+// Register adds an executor under a stable name and declares the capabilities
+// it is allowed to receive. Capabilities are checked when creating a function.
+func (r *HostRegistry) Register(name string, executor HostExecutor, capabilities ...string) error {
+	if r == nil || name == "" || executor == nil {
+		return ErrInvalidHostExecutor
+	}
+	allowed := make(map[string]struct{}, len(capabilities))
+	for _, capability := range capabilities {
+		if capability == "" {
+			return fmt.Errorf("%w: empty capability", ErrInvalidHostExecutor)
+		}
+		if _, exists := allowed[capability]; exists {
+			return fmt.Errorf("%w: duplicate capability %q", ErrInvalidHostExecutor, capability)
+		}
+		allowed[capability] = struct{}{}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return ErrHostRegistryClosed
+	}
+	if r.entries == nil {
+		r.entries = make(map[string]hostEntry)
+	}
+	if _, exists := r.entries[name]; exists {
+		return fmt.Errorf("%w: %s", ErrDuplicateHost, name)
+	}
+	r.entries[name] = hostEntry{executor: executor, capabilities: allowed}
+	return nil
+}
+
+// Function creates a NativeFunction adapter for a registered executor. Every
+// requested capability must have been granted at registration time.
+func (r *HostRegistry) Function(functionName, executorName string, parameters []NativeParameter, capabilities ...string) (*NativeFunction, error) {
+	if r == nil || functionName == "" || executorName == "" {
+		return nil, ErrInvalidHostExecutor
+	}
+	r.mu.RLock()
+	entry, exists := r.entries[executorName]
+	closed := r.closed
+	r.mu.RUnlock()
+	if closed {
+		return nil, ErrHostRegistryClosed
+	}
+	if !exists {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownHost, executorName)
+	}
+	requested := append([]string(nil), capabilities...)
+	for _, capability := range requested {
+		if _, allowed := entry.capabilities[capability]; !allowed {
+			return nil, fmt.Errorf("host %q does not grant capability %q", executorName, capability)
+		}
+	}
+	return &NativeFunction{
+		Name:       functionName,
+		Parameters: append([]NativeParameter(nil), parameters...),
+		Contextual: func(arguments []Value, evaluation *EvaluationContext) (Value, error) {
+			if evaluation == nil {
+				evaluation = NewEvaluationContext()
+			}
+			hostContext := evaluation.HostContext()
+			if err := hostContext.Err(); err != nil {
+				return Value{}, err
+			}
+			call := HostCall{
+				Function: functionName,
+				Arguments: append([]Value(nil), arguments...),
+				Capabilities: append([]string(nil), requested...),
+				Evaluation: evaluation,
+			}
+			value, err := executeHostSafely(entry.executor, hostContext, call)
+			if err != nil {
+				return Value{}, fmt.Errorf("host %s function %s: %w", executorName, functionName, err)
+			}
+			return value, nil
+		},
+	}, nil
+}
+
+func executeHostSafely(executor HostExecutor, context context.Context, call HostCall) (value Value, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			value = Value{}
+			err = fmt.Errorf("host executor panic: %v", recovered)
+		}
+	}()
+	return executor.Execute(context, call)
+}
+
+// Close prevents new registrations/functions and closes all registered
+// executors that implement io.Closer. It is safe to call more than once.
+func (r *HostRegistry) Close() error {
+	if r == nil {
+		return nil
+	}
+	r.mu.Lock()
+	if r.closed {
+		r.mu.Unlock()
+		return nil
+	}
+	r.closed = true
+	entries := make([]hostEntry, 0, len(r.entries))
+	for _, entry := range r.entries {
+		entries = append(entries, entry)
+	}
+	r.mu.Unlock()
+
+	var closeErrors []error
+	for _, entry := range entries {
+		if closer, ok := entry.executor.(io.Closer); ok {
+			if err := closer.Close(); err != nil {
+				closeErrors = append(closeErrors, err)
+			}
+		}
+	}
+	return errors.Join(closeErrors...)
+}
