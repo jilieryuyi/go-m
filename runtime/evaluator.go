@@ -3,20 +3,22 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"math/big"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/token"
 )
 
 var (
-	ErrNilEnvironment       = errors.New("expression evaluation requires an environment")
+	ErrNilEnvironment        = errors.New("expression evaluation requires an environment")
 	ErrUnsupportedExpression = errors.New("unsupported M expression")
-	ErrInvalidLiteral       = errors.New("invalid M literal")
+	ErrInvalidLiteral        = errors.New("invalid M literal")
+	ErrTypeMismatch          = errors.New("M value type mismatch")
+	ErrDivisionByZero        = errors.New("division by zero")
 )
 
-// Evaluator evaluates the expression forms supported by the runtime. It is
-// deliberately incremental: unsupported AST nodes return an explicit error
-// rather than silently producing an incorrect value.
+// Evaluator evaluates the expression forms supported by the runtime. Unsupported
+// AST nodes return an explicit error rather than silently producing a value.
 type Evaluator struct{}
 
 // NewEvaluator creates an expression evaluator.
@@ -49,6 +51,12 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return e.EvaluateWithContext(node.Expression, environment, context)
 	case *ast.LetExpr:
 		return e.evaluateLet(node, environment, context)
+	case *ast.IfExpr:
+		return e.evaluateIf(node, environment, context)
+	case *ast.UnaryExpr:
+		return e.evaluateUnary(node, environment, context)
+	case *ast.BinaryExpr:
+		return e.evaluateBinary(node, environment, context)
 	case *ast.FunctionExpr:
 		closure, err := NewClosure(node, environment, e)
 		if err != nil {
@@ -106,6 +114,219 @@ func (e *Evaluator) evaluateLet(expression *ast.LetExpr, parent *Environment, co
 	return e.EvaluateWithContext(expression.In, scope, context)
 }
 
+func (e *Evaluator) evaluateIf(expression *ast.IfExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	condition, err := e.EvaluateWithContext(expression.Condition, environment, context)
+	if err != nil {
+		return Value{}, err
+	}
+	logical, ok := condition.Logical()
+	if !ok {
+		return Value{}, fmt.Errorf("%w: if condition must be logical, got %v", ErrTypeMismatch, condition.Kind())
+	}
+	if logical {
+		return e.EvaluateWithContext(expression.Then, environment, context)
+	}
+	return e.EvaluateWithContext(expression.Else, environment, context)
+}
+
+func (e *Evaluator) evaluateUnary(expression *ast.UnaryExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	value, err := e.EvaluateWithContext(expression.Operand, environment, context)
+	if err != nil {
+		return Value{}, err
+	}
+	switch expression.Operator {
+	case token.At:
+		return value, nil
+	case token.Not:
+		logical, ok := value.Logical()
+		if !ok {
+			return Value{}, fmt.Errorf("%w: 'not' requires logical", ErrTypeMismatch)
+		}
+		return LogicalValue(!logical), nil
+	case token.Plus:
+		if _, ok := value.Number(); !ok {
+			return Value{}, fmt.Errorf("%w: unary '+' requires number", ErrTypeMismatch)
+		}
+		return value, nil
+	case token.Minus:
+		number, ok := value.Number()
+		if !ok {
+			return Value{}, fmt.Errorf("%w: unary '-' requires number", ErrTypeMismatch)
+		}
+		return NumberValue(new(big.Rat).Neg(number)), nil
+	default:
+		return Value{}, fmt.Errorf("%w: unary operator %q", ErrUnsupportedExpression, expression.Operator)
+	}
+}
+
+func (e *Evaluator) evaluateBinary(expression *ast.BinaryExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	left, err := e.EvaluateWithContext(expression.Left, environment, context)
+	if err != nil {
+		return Value{}, err
+	}
+
+	// These operators are intentionally lazy on their right-hand side.
+	switch expression.Operator {
+	case token.And:
+		logical, ok := left.Logical()
+		if !ok {
+			return Value{}, fmt.Errorf("%w: 'and' requires logical operands", ErrTypeMismatch)
+		}
+		if !logical {
+			return LogicalValue(false), nil
+		}
+	case token.Or:
+		logical, ok := left.Logical()
+		if !ok {
+			return Value{}, fmt.Errorf("%w: 'or' requires logical operands", ErrTypeMismatch)
+		}
+		if logical {
+			return LogicalValue(true), nil
+		}
+	case token.Coalesce:
+		if left.Kind() != KindNull {
+			return left, nil
+		}
+	}
+
+	right, err := e.EvaluateWithContext(expression.Right, environment, context)
+	if err != nil {
+		return Value{}, err
+	}
+	switch expression.Operator {
+	case token.And, token.Or:
+		l, lok := left.Logical()
+		r, rok := right.Logical()
+		if !lok || !rok {
+			return Value{}, fmt.Errorf("%w: logical operators require logical operands", ErrTypeMismatch)
+		}
+		if expression.Operator == token.And {
+			return LogicalValue(l && r), nil
+		}
+		return LogicalValue(l || r), nil
+	case token.Coalesce:
+		return right, nil
+	case token.Plus, token.Minus, token.Star, token.Slash:
+		return evaluateArithmetic(expression.Operator, left, right)
+	case token.Ampersand:
+		l, lok := left.Text()
+		r, rok := right.Text()
+		if !lok || !rok {
+			return Value{}, fmt.Errorf("%w: '&' requires text operands", ErrTypeMismatch)
+		}
+		return TextValue(l + r), nil
+	case token.Equal, token.NotEqual:
+		equal := valuesEqual(left, right)
+		if expression.Operator == token.NotEqual {
+			equal = !equal
+		}
+		return LogicalValue(equal), nil
+	case token.Less, token.LessEq, token.Greater, token.GreaterEq:
+		comparison, err := compareValues(left, right)
+		if err != nil {
+			return Value{}, err
+		}
+		switch expression.Operator {
+		case token.Less:
+			return LogicalValue(comparison < 0), nil
+		case token.LessEq:
+			return LogicalValue(comparison <= 0), nil
+		case token.Greater:
+			return LogicalValue(comparison > 0), nil
+		default:
+			return LogicalValue(comparison >= 0), nil
+		}
+	default:
+		return Value{}, fmt.Errorf("%w: binary operator %q", ErrUnsupportedExpression, expression.Operator)
+	}
+}
+
+func evaluateArithmetic(operator token.Kind, left, right Value) (Value, error) {
+	l, lok := left.Number()
+	r, rok := right.Number()
+	if !lok || !rok {
+		return Value{}, fmt.Errorf("%w: arithmetic operators require number operands", ErrTypeMismatch)
+	}
+	result := new(big.Rat)
+	switch operator {
+	case token.Plus:
+		result.Add(l, r)
+	case token.Minus:
+		result.Sub(l, r)
+	case token.Star:
+		result.Mul(l, r)
+	case token.Slash:
+		if r.Sign() == 0 {
+			return Value{}, ErrDivisionByZero
+		}
+		result.Quo(l, r)
+	}
+	return NumberValue(result), nil
+}
+
+func compareValues(left, right Value) (int, error) {
+	if l, ok := left.Number(); ok {
+		r, rok := right.Number()
+		if !rok {
+			return 0, fmt.Errorf("%w: cannot compare number with kind %d", ErrTypeMismatch, right.Kind())
+		}
+		return l.Cmp(r), nil
+	}
+	if l, ok := left.Text(); ok {
+		r, rok := right.Text()
+		if !rok {
+			return 0, fmt.Errorf("%w: cannot compare text with kind %d", ErrTypeMismatch, right.Kind())
+		}
+		switch {
+		case l < r:
+			return -1, nil
+		case l > r:
+			return 1, nil
+		default:
+			return 0, nil
+		}
+	}
+	return 0, fmt.Errorf("%w: relational comparison is not defined for kind %d", ErrTypeMismatch, left.Kind())
+}
+
+func valuesEqual(left, right Value) bool {
+	if left.Kind() != right.Kind() {
+		return false
+	}
+	switch left.Kind() {
+	case KindInvalid, KindNull:
+		return true
+	case KindLogical:
+		l, _ := left.Logical()
+		r, _ := right.Logical()
+		return l == r
+	case KindNumber:
+		l, _ := left.Number()
+		r, _ := right.Number()
+		return l.Cmp(r) == 0
+	case KindText:
+		l, _ := left.Text()
+		r, _ := right.Text()
+		return l == r
+	case KindList:
+		l, _ := left.List()
+		r, _ := right.List()
+		if len(l) != len(r) { return false }
+		for i := range l { if !valuesEqual(l[i], r[i]) { return false } }
+		return true
+	case KindRecord:
+		l, _ := left.Fields()
+		r, _ := right.Fields()
+		if len(l) != len(r) { return false }
+		for i := range l {
+			if l[i].Name != r[i].Name || !valuesEqual(l[i].Value, r[i].Value) { return false }
+		}
+		return true
+	default:
+		return false
+	}
+}
+
 func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	functionValue, err := e.EvaluateWithContext(expression.Function, environment, context)
 	if err != nil {
@@ -147,9 +368,7 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 					return Value{}, fmt.Errorf("unknown named argument %q", argument.Name.Name)
 				}
 			} else {
-				for next < len(parameters) && supplied[next] {
-					next++
-				}
+				for next < len(parameters) && supplied[next] { next++ }
 				position = next
 				next++
 			}
@@ -163,9 +382,7 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 			supplied[position] = true
 		}
 		last := len(parameters)
-		for last > 0 && !supplied[last-1] && parameters[last-1].Optional {
-			last--
-		}
+		for last > 0 && !supplied[last-1] && parameters[last-1].Optional { last-- }
 		for i := 0; i < last; i++ {
 			if !supplied[i] {
 				if parameters[i].Optional {
@@ -175,7 +392,7 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 				return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameters[i].Name.Name)
 			}
 		}
-		return closure.Invoke(ordered[:last])
+		return closure.InvokeWithContext(ordered[:last], context)
 	}
 	for _, argument := range expression.Arguments {
 		if argument.Name != nil {
