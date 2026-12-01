@@ -1557,3 +1557,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 1. Add explicit physical-to-logical mappings for repeated same-kind operators and multi-node fusion rather than relying on unique-operation attribution.
 2. Expand node statistics to all join/group execution paths where the logical plan exposes those operators.
 3. Collect benchmark results and run the complete validation workflow on the exact final commit.
+
+
+## P5-40 — ExplainAnalyze node metadata and JSON contract (2026-12-01)
+
+- Added NodeOperations to each execution statistics snapshot. Consumers can resolve stable node IDs to operation names even when a node has no observed counters yet.
+- ExplainAnalyze text output now labels each node counter with both its stable ID and logical operation, e.g. n0 Window.
+- Added JSON regression coverage for Distinct node totals, aggregate compatibility, node-operation metadata, and ambiguous repeated-operation attribution.
+- Repeated operation kinds remain in the aggregate Operators view and are listed as unattributed until an explicit physical-to-logical mapping exists.
+- Exact-HEAD validation is pending; no test pass or benchmark result is claimed.
