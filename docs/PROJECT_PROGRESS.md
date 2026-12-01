@@ -127,3 +127,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-40 validation correction: exact-HEAD workflow 46664196154 passed formatting but failed one new List.Generate retry test. The test incorrectly used a one-row budget for a callback chain that necessarily invokes multiple callbacks before producing one output. Reworked the fixture to inject one transient failure into each callback phase independently, then resume with a fresh context. This corrects the test design; it does not indicate a production runtime defect. The corrected exact-HEAD CI must pass before P7-40 is accepted. Overall estimate remains approximately 38% (33–43%, low confidence).
+
+
+- P7-41 — Streaming List search: List.Contains and List.PositionOf now traverse through ListIterator and stop at the first match instead of materializing the entire input list. This allows short-circuiting over generated/infinite lists and avoids forcing deferred tail values after a match. Added tests proving first-match short-circuiting and propagation of deferred tail errors when no match exists. This is a standard-library/runtime correctness and efficiency improvement; the overall project estimate remains approximately 38% (33–43%, low confidence). The corrected P7-40 and P7-41 exact-HEAD CI is not yet confirmed.
