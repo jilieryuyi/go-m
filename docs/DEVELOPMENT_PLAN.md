@@ -1409,3 +1409,14 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Carry exact logical node IDs at construction time for repeated same-kind operators.
 - [ ] Extend the same direct-handle pattern to Join build/probe and Group aggregation internals.
 - [ ] Expose the complete physical execution tree and node statistics in a versioned JSON report.
+
+
+### P5-43 — Join and Group node-level observability
+
+- [x] Bind StreamJoin counters and elapsed time to the logical Join node.
+- [x] Bind blocking Group and local streaming Group counters to the logical Group node.
+- [x] Assert Join build/probe/match and Group row/group totals at node level.
+- [x] Repair P5-42 compile regression caused by replacing calls on non-fused iterators.
+- [ ] Expose Join build-side table and probe-side iterator as explicit physical input edges.
+- [ ] Split Group key extraction, aggregation calls, accumulator updates and retained state by logical node.
+- [ ] Add per-instance identity for repeated same-kind operators.
