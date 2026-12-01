@@ -349,9 +349,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 
 		"Table": {
 			stdlibFunction("Table.FromRecords", []string{"records"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				rows, err := a[0].ListWithContext(ctx)
-				if err != nil { return Value{}, err }
-				table, err := TableFromRecords(rows)
+				table, err := TableFromRecordsValue(a[0], ctx)
 				if err != nil { return Value{}, err }
 				return TableValue(table), nil
 			}),
