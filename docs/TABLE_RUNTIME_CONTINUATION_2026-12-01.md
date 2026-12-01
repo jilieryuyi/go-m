@@ -135,3 +135,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - The CI run for `9f9ddb9` exposed three invalid/incorrectly handled cases in the new acceptance tests and implementation: `Result` error shadowed the named return error and was lost when deferred Close ran; cancellation test used Global grouping, whose initial resource charge correctly failed before iterator creation; row-limit test configured zero, which means no local row cap in this API.
 - Fixed the `Result` error shadowing so the aggregation failure remains visible while deferred cleanup still joins a close error. Adjusted lifecycle tests to use Local grouping for cancellation (so iterator creation precedes the cancellation check) and a one-row limit to exercise the output-row budget failure.
 - The original CI run failed; these corrections are now committed and require a fresh exact-HEAD CI run. No green status is claimed yet.
+
+
+## Incremental aggregation expansion and regression-test correction
+
+- Added `CountDistinctColumnAccumulator` with evaluation-context-aware M equality instead of Go map-key comparability. It handles composite values and counts null once; it reports a deterministic retained-state estimate through `TableAccumulatorMemory`.
+- Added tests for numeric equality across equivalent rational representations, duplicate nulls, composite list values, retained-byte estimates, and invalid/missing column names.
+- Corrected the prior Result-failure test: the validating table iterator closes its source when EOF is observed, so a source Close error is surfaced during the final Next call before aggregation Result runs. The Result-error case now isolates the Result failure; source-close propagation remains covered by dedicated read/Add/close lifecycle cases.
+- CI on `d31dc6e` failed because the prior test combined mutually exclusive terminal paths. The new commits have a fresh CI run pending; verify the exact latest HEAD before marking this acceptance batch green.
+- The distinct-count implementation uses a linear equality scan. This preserves M equality semantics for composite values but has O(n²) worst-case comparison cost per group; a future hash/equality contract can optimize this without changing observable semantics.
