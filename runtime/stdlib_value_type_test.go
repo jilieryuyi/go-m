@@ -268,3 +268,42 @@ func TestTypeForValueInfersTableSchemaWithoutReadingRows(t *testing.T) {
 		t.Fatalf("table schema inference = %s", inferred.String())
 	}
 }
+
+
+func TestTypeForRecordSupportsOpenRecords(t *testing.T) {
+	got := evalTypeLibrary(t, `Type.ForRecord([Name = type text], true)`)
+	info, ok := got.TypeInfo()
+	if !ok || info.String() != "record{Name: text, ...}" {
+		t.Fatalf("open record constructor = %v", got)
+	}
+	closed := evalTypeLibrary(t, `Type.ForRecord([Name = type text], false)`)
+	closedInfo, ok := closed.TypeInfo()
+	if !ok || closedInfo.String() != "record{Name: text}" {
+		t.Fatalf("closed record constructor = %v", closed)
+	}
+}
+
+func TestTypeForValueUsesTableSchemaTypeNames(t *testing.T) {
+	table, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "label", TypeName: "text"},
+		{Name: "active", TypeName: "logical"},
+		{Name: "optionalValue", TypeName: "nullable number", Optional: true},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	inferred, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	want := "table<record{id: number, label: text, active: logical, optional optionalValue: number?}>"
+	if inferred.String() != want { t.Fatalf("table type = %s, want %s", inferred.String(), want) }
+}
+
+func TestValueIsChecksTableSchemaTypeNames(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "text"}}, nil)
+	if err != nil { t.Fatal(err) }
+	row := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+		Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"},
+	}}}
+	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &row}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if matches { t.Fatal("text schema unexpectedly matched numeric table row type") }
+}
