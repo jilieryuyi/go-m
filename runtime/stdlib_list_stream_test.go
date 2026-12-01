@@ -136,3 +136,34 @@ func TestListSelectRejectsNonLogicalPredicateLazily(t *testing.T) {
 		t.Fatalf("predicate error = %v, want type mismatch", err)
 	}
 }
+
+func TestListSelectRetainsInputWhenPredicateFailsTransiently(t *testing.T) {
+	sourceCalls := 0
+	sourceGenerator := &listGeneratorData{}
+	sourceGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index > 0 { return Value{}, false, nil }
+		return NumberFromInt64(7), true, nil
+	}
+	predicateCalls := 0
+	predicate := stdlibFunction("test.predicate", []string{"item"}, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+		predicateCalls++
+		if predicateCalls == 1 { return Value{}, ErrEvaluationRowLimit }
+		return LogicalValue(true), nil
+	})
+	selected, err := listSelectValue(Value{kind: KindList, listGenerator: sourceGenerator}, FunctionValue(predicate), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if _, err := selected.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first predicate attempt = %v, want transient row-budget error", err)
+	}
+	item, err := selected.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "7" {
+		t.Fatalf("retried selected item = %s, err=%v; want 7", item.String(), err)
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source calls = %d, want 1; pending source item must not be reread", sourceCalls)
+	}
+	if predicateCalls != 2 {
+		t.Fatalf("predicate calls = %d, want 2", predicateCalls)
+	}
+}
