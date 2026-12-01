@@ -48,22 +48,50 @@ func (t *Table) SliceRowsLazy(offset, limit int) (*Table, error) {
 	if limit < -1 {
 		return nil, fmt.Errorf("table row limit must be -1 or non-negative")
 	}
-	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+	source := t
+	combinedOffset := offset
+	combinedLimit := limit
+	if t.windowSource != nil {
+		source = t.windowSource
+		maxInt := int(^uint(0) >> 1)
+		if t.windowOffset > maxInt-offset {
+			return nil, fmt.Errorf("combined table row offset overflows int")
+		}
+		combinedOffset = t.windowOffset + offset
+		if t.windowLimit >= 0 {
+			remaining := t.windowLimit - offset
+			if remaining < 0 {
+				remaining = 0
+			}
+			if combinedLimit < 0 || remaining < combinedLimit {
+				combinedLimit = remaining
+			}
+		}
+	}
+
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		// Avoid opening an upstream source for an empty window.
-		if limit == 0 {
+		if combinedLimit == 0 {
 			return &sliceTableIterator{}, nil
 		}
-		inner, err := t.Iterate()
+		inner, err := source.Iterate()
 		if err != nil {
 			return nil, err
 		}
 		return &windowTableIterator{
 			inner:     inner,
-			skip:      offset,
-			remaining: limit,
-			limited:   limit >= 0,
+			skip:      combinedOffset,
+			remaining: combinedLimit,
+			limited:   combinedLimit >= 0,
 		}, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	result.windowSource = source
+	result.windowOffset = combinedOffset
+	result.windowLimit = combinedLimit
+	return result, nil
 }
 
 // TakeRowsLazy exposes at most count rows without consuming the remainder.
