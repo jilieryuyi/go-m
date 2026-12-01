@@ -336,3 +336,41 @@ func TestDynamicListCancellationIsIsolatedAcrossIterators(t *testing.T) {
 		t.Fatalf("healthy iterator EOF = ok:%v err:%v", ok, err)
 	}
 }
+
+
+func TestDynamicListBudgetFailureIsIsolatedAcrossIterators(t *testing.T) {
+	var calls int
+	source := &listGeneratorData{}
+	source.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= 3 { return Value{}, false, nil }
+		if err := ctx.consumeRows(1); err != nil { return Value{}, false, err }
+		calls++
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: source}
+	limited, err := NewListIterator(list, NewEvaluationContextWithLimits(nil, 1, 1024))
+	if err != nil { t.Fatal(err) }
+	healthy, err := NewListIterator(list, NewEvaluationContextWithLimits(nil, 10, 1024))
+	if err != nil { t.Fatal(err) }
+
+	first, ok, err := limited.Next()
+	if err != nil || !ok || first.String() != "1" {
+		t.Fatalf("limited consumer first item = %s, ok=%v, err=%v", first.String(), ok, err)
+	}
+	if _, _, err := limited.Next(); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited consumer second read error = %v, want row-budget failure", err)
+	}
+
+	for want := int64(1); want <= 3; want++ {
+		value, ok, nextErr := healthy.Next()
+		if nextErr != nil || !ok || value.String() != fmt.Sprint(want) {
+			t.Fatalf("healthy consumer item = %s, ok=%v, err=%v; want %d", value.String(), ok, nextErr, want)
+		}
+	}
+	if _, ok, err := healthy.Next(); err != nil || ok {
+		t.Fatalf("healthy consumer EOF = ok:%v err:%v", ok, err)
+	}
+	if calls != 3 {
+		t.Fatalf("source production calls = %d, want 3 (cached prefix plus generated suffix)", calls)
+	}
+}
