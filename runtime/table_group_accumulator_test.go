@@ -271,3 +271,34 @@ func TestGroupIncrementalClosesSourceOnCancellationAndBudgetFailure(t *testing.T
 		})
 	}
 }
+
+
+type initiallyAllocatedAccumulator struct { retained int64 }
+func (a *initiallyAllocatedAccumulator) Add(Value, *EvaluationContext) error { return nil }
+func (a *initiallyAllocatedAccumulator) Result(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil }
+func (a *initiallyAllocatedAccumulator) RetainedBytes() int64 { return a.retained }
+
+func TestGroupIncrementalAccountsAccumulatorFactoryState(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	_, stats, err := source.GroupIncrementalWithStats(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"custom", NewAccumulator:func() TableAccumulator { return &initiallyAllocatedAccumulator{retained:40} },
+	}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if stats.GroupAccumulatorBytes != 40 {
+		t.Fatalf("initial accumulator bytes=%d, want 40", stats.GroupAccumulatorBytes)
+	}
+}
+
+func TestGroupIncrementalRejectsNegativeInitialAccumulatorMemory(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	_, err = source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"invalid", NewAccumulator:func() TableAccumulator { return &initiallyAllocatedAccumulator{retained:-1} },
+	}}, GroupKindGlobal)
+	if err == nil { t.Fatal("expected negative initial retained-byte estimate to fail") }
+}
