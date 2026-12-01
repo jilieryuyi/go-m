@@ -590,3 +590,20 @@ func TestDynamicListsComposeWithStreamingSlices(t *testing.T) {
 		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
+
+
+func TestDynamicListAccessorsPreserveDemandAndErrors(t *testing.T) {
+	if got := evalWithStandardLibrary(t, `List.First(List.Generate(()=>1, each false, each _ + 1), 42)`).String(); got != "42" {
+		t.Fatalf("empty generated First default = %s, want 42", got)
+	}
+	if got := evalWithStandardLibrary(t, `List.Single(List.Generate(()=>7, each _ <= 7, each _ + 1))`).String(); got != "7" {
+		t.Fatalf("single generated item = %s, want 7", got)
+	}
+	program, diagnostics := parser.Parse(`List.Single(List.Generate(()=>1, each _ <= 2, each _ + 1))`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("List.Single over two generated items should fail")
+	}
+}
