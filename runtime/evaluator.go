@@ -433,71 +433,22 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 		}
 	}
 
-	// NativeFunction supports named arguments and returns Go errors directly.
+	// Native functions and language closures share one argument binder.
 	if native, ok := callable.(*NativeFunction); ok {
-		parameters := native.Parameters
-		ordered, err := bindNativeArguments(parameters, expression.Arguments, arguments)
-		if err != nil {
-			return Value{}, err
-		}
+		ordered, err := bindNativeArguments(native.Parameters, expression.Arguments, arguments)
+		if err != nil { return Value{}, err }
 		return native.Invoke(ordered, context)
 	}
-
-	// Native callables expose positional invocation only. For closures, map
-	// named arguments to formal parameter positions before invoking.
 	if closure, ok := callable.(*Closure); ok {
-		parameters := closure.Function().Parameters
-		ordered := make([]Value, len(parameters))
-		supplied := make([]bool, len(parameters))
-		next := 0
-		for index, argument := range expression.Arguments {
-			position := -1
-			if argument.Name != nil {
-				for candidate, parameter := range parameters {
-					if parameter.Name.Name == argument.Name.Name {
-						position = candidate
-						break
-					}
-				}
-				if position < 0 {
-					return Value{}, fmt.Errorf("unknown named argument %q", argument.Name.Name)
-				}
-			} else {
-				for next < len(parameters) && supplied[next] { next++ }
-				position = next
-				next++
-			}
-			if position >= len(parameters) {
-				return Value{}, ErrInvalidArity
-			}
-			if supplied[position] {
-				return Value{}, fmt.Errorf("argument for parameter %q supplied more than once", parameters[position].Name.Name)
-			}
-			ordered[position] = arguments[index]
-			supplied[position] = true
-		}
-		last := len(parameters)
-		for last > 0 && !supplied[last-1] && parameters[last-1].Optional { last-- }
-		for i := 0; i < last; i++ {
-			if !supplied[i] {
-				if parameters[i].Optional {
-					ordered[i] = NullValue()
-					continue
-				}
-				return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameters[i].Name.Name)
-			}
-		}
-		return closure.InvokeWithContext(ordered[:last], context)
+		ordered, err := bindClosureArguments(closure.Function().Parameters, expression.Arguments, arguments)
+		if err != nil { return Value{}, err }
+		return closure.InvokeWithContext(ordered, context)
 	}
 	for _, argument := range expression.Arguments {
-		if argument.Name != nil {
-			return Value{}, fmt.Errorf("named arguments are not supported by this callable")
-		}
+		if argument.Name != nil { return Value{}, fmt.Errorf("named arguments are not supported by this callable") }
 	}
 	result := callable.Call(arguments)
-	if result.Kind() == KindError {
-		return Value{}, mErrorFromValue(result)
-	}
+	if result.Kind() == KindError { return Value{}, mErrorFromValue(result) }
 	return result, nil
 }
 
