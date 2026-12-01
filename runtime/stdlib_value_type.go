@@ -35,6 +35,8 @@ func valueTypeStandardLibraryFunctions() []*NativeFunction {
 }
 
 func valueMatchesType(value Value, expected semantic.Type, context *EvaluationContext) (bool, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return false, err }
 	switch expected.Kind {
 	case semantic.TypeUnknown, semantic.TypeAny:
 		return value.IsValid(), nil
@@ -63,6 +65,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		if expected.Item == nil { return true, nil }
 		length, _ := value.ListLength()
 		for i := int64(0); i < length; i++ {
+			if err := context.HostContext().Err(); err != nil { return false, err }
 			item, err := value.ListItem(context, i)
 			if err != nil { return false, err }
 			matches, err := valueMatchesType(item, *expected.Item, context)
@@ -72,6 +75,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 	case semantic.TypeRecord:
 		if value.Kind() != KindRecord { return false, nil }
 		for _, field := range expected.Fields {
+			if err := context.HostContext().Err(); err != nil { return false, err }
 			actual, found, err := value.FieldWithContext(field.Name, context)
 			if err != nil { return false, err }
 			if !found {
@@ -120,6 +124,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		defer iterator.Close()
 		rowIndex := 0
 		for {
+			if err := context.HostContext().Err(); err != nil { return false, err }
 			row, ok, nextErr := iterator.Next(context)
 			if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
 			if !ok { break }
