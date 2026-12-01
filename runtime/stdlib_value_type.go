@@ -23,11 +23,13 @@ func valueTypeStandardLibraryFunctions() []*NativeFunction {
 			if !matches { return Value{}, fmt.Errorf("Value.As: value does not conform to %s", typeInfo.String()) }
 			return args[0], nil
 		}),
-		stdlibFunction("Value.ReplaceType", []string{"value", "type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
-			if _, ok := args[1].TypeInfo(); !ok { return Value{}, fmt.Errorf("Value.ReplaceType: second argument must be a type value") }
-			// Runtime values are immutable snapshots. Until metadata-preserving
-			// wrappers are introduced, replacement is a validated identity operation.
-			return args[0], nil
+		stdlibFunction("Value.ReplaceType", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[1].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Value.ReplaceType: second argument must be a type value") }
+			matches, err := valueMatchesType(args[0], typeInfo, context)
+			if err != nil { return Value{}, err }
+			if !matches { return Value{}, fmt.Errorf("Value.ReplaceType: value does not conform to %s", typeInfo.String()) }
+			return args[0].WithDeclaredType(typeInfo), nil
 		}),
 	}
 }

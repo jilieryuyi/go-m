@@ -1124,3 +1124,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ### P6-41 verification note
 - The first CI run was superseded by subsequent documentation commits before the unit-test step completed. A fresh run against the consolidated main-branch state is required; no CI pass is claimed yet.
+
+
+## P6-42 — Declared runtime type metadata (2026-12-01)
+
+- Added immutable-by-convention declared type metadata to runtime `Value` snapshots, exposed through `DeclaredType` and `WithDeclaredType`.
+- `Value.ReplaceType` now validates the value against the requested type and returns a value carrying a deep-copied declared type annotation; the underlying scalar/container representation and diagnostic string remain unchanged.
+- Metadata is stored as an immutable deep-copied semantic type pointer, so ordinary `Value` copies preserve it without copying mutexes or mutable runtime state.
+- Added tests for metadata retrieval, defensive copying, value preservation, and incompatible replacements.
+- Metadata propagation through transformations that construct new values, serialization, and full table-column enforcement remain follow-up work; this batch does not claim complete M type-system compatibility.
+- Exact-HEAD CI validation is pending.

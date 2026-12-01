@@ -148,3 +148,8 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `Value.ReplaceType(value, type)` currently validates the type argument and returns the immutable value unchanged. Persisting declared-type metadata is not yet implemented, so this function is not advertised as a full metadata replacement.
 - `Type.Is(type1, type2)` reports whether the first normalized type is assignable to the second, using the semantic type compatibility rules.
 - Primitive runtime checks currently cover null, logical, number, text, function, type, table, record, and list. Unsupported primitive names return false rather than being coerced.
+
+
+### Value.ReplaceType metadata
+
+`Value.ReplaceType(value, type)` validates that the value conforms to the supplied type and returns the same underlying value with a declared type annotation. The annotation can be inspected by Go hosts through `Value.DeclaredType()`. It does not coerce or rewrite the value. New values produced by subsequent transformations do not automatically inherit this annotation unless the operation explicitly preserves it. Table column value enforcement and complete metadata propagation remain incomplete.

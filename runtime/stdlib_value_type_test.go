@@ -58,3 +58,26 @@ func TestValueAsAndTypeIs(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
 	}
 }
+
+func TestValueReplaceTypeStoresDeclaredMetadata(t *testing.T) {
+	value := evalTypeLibrary(t, `Value.ReplaceType(42, type number)`)
+	declared, ok := value.DeclaredType()
+	if !ok { t.Fatal("ReplaceType did not attach declared type metadata") }
+	if declared.String() != "number" { t.Fatalf("declared type = %s, want number", declared.String()) }
+	if value.String() != "42" { t.Fatalf("metadata changed value representation: %s", value.String()) }
+	if number, ok := value.Number(); !ok || number.RatString() != "42" { t.Fatal("metadata changed underlying number") }
+
+	// Metadata is isolated from caller mutation and survives ordinary Value copies.
+	declared.Name = "text"
+	copy := value
+	copiedType, ok := copy.DeclaredType()
+	if !ok || copiedType.String() != "number" { t.Fatalf("metadata was mutable or lost in copy: %v %v", copiedType, ok) }
+}
+
+func TestValueReplaceTypeRejectsNonconformingValues(t *testing.T) {
+	program, diagnostics := parser.Parse(`Value.ReplaceType("42", type number)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected incompatible replacement type to fail") }
+}

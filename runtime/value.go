@@ -44,6 +44,7 @@ type Value struct {
 	typeInfo semantic.Type
 	err      *Error
 	table    *Table
+	declaredType *semantic.Type
 }
 
 // RecordField is an ordered field in an M record value.
@@ -142,6 +143,21 @@ func TableValue(table *Table) Value {
 func (v Value) Table() (*Table, bool) {
 	if v.kind != KindTable || v.table == nil { return nil, false }
 	return v.table.clone(), true
+}
+
+// DeclaredType returns the optional M type annotation attached by Value.ReplaceType.
+// The returned type is a deep copy; callers cannot mutate the value's metadata.
+func (v Value) DeclaredType() (semantic.Type, bool) {
+	if v.declaredType == nil { return semantic.Type{}, false }
+	return cloneType(*v.declaredType), true
+}
+
+// WithDeclaredType returns a value snapshot carrying the supplied declared type.
+// The underlying value and any lazy containers remain unchanged.
+func (v Value) WithDeclaredType(valueType semantic.Type) Value {
+	copied := cloneType(valueType)
+	v.declaredType = &copied
+	return v
 }
 
 func (v Value) Kind() Kind { return v.kind }
