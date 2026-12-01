@@ -157,3 +157,17 @@ func TestTableExplainAnalyzeJSONContainsDetachedPlanAndStats(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainAnalyzeTextIncludesResourceAndTimingCounters(t *testing.T) {
+	table,err:=NewTable([]TableColumn{{Name:"id"}},nil)
+	if err!=nil { t.Fatal(err) }
+	stats:=newTableExecutionStats()
+	stats.addOperator("Distinct",TableOperatorStats{
+		RowsIn:3,RowsOut:2,DistinctHashIndexBytes:264,
+		DistinctFallbackBytes:72,ElapsedNanoseconds:1234,
+	})
+	report:=table.ExplainAnalyze(stats)
+	for _,want:=range []string{"Distinct: in=3 out=2","distinct_hash_bytes=264","distinct_fallback_bytes=72","elapsed_ns=1234"} {
+		if !strings.Contains(report,want) { t.Fatalf("ExplainAnalyze missing %q:\n%s",want,report) }
+	}
+}
