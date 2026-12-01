@@ -2251,3 +2251,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added generated-input demand tests and transient inner-read retry coverage in runtime/stdlib_list_stream_test.go.
 - Intersect and Difference still materialize their inputs because their membership decisions depend on later collections; this batch does not claim those operations are streaming.
 - Validation: repository edits committed, but no local Go test/format run was performed. Exact-HEAD CI/status has not returned a workflow run or status check; acceptance remains pending.
+
+
+## P7-46 — Streaming set filters for generated first inputs
+
+- Added `listSetFilterValue` for dynamic-first-input `List.Intersect` and `List.Difference`.
+- Materializes each later membership list once, then streams candidates from the first list; preserves stable order, structural equality, de-duplication and composite snapshots.
+- Retains pending candidate and seen/membership comparison cursors across transient failures.
+- Keeps all-finite input behavior unchanged. Dynamic outer lists and dynamic later membership lists are still materialized by this path; full set-operation streaming remains open.
+- Added tests for no eager first-input reads, stable output and transient first-input retry.
+- Validation: edits committed; local Go tests and formatting were not run. Exact-HEAD CI is pending/unconfirmed.
