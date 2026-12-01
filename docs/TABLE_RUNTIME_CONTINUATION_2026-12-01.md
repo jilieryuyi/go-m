@@ -120,3 +120,11 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Existing coverage already exercises scalar/composite key lookup, global/local grouping, lazy single-pass source consumption, accumulator statistics, deterministic retained-state estimates, and numeric accumulator behavior.
 - This improves terminal-path verification but does not complete GroupIncremental acceptance: custom accumulator memory-reporting edge cases, byte-budget cleanup, overflow boundaries, and broader M-compatible aggregate semantics remain open.
 - No CI success is claimed until the workflow for the latest commit completes.
+
+
+## Completed follow-up — initial accumulator memory accounting
+
+- GroupIncremental now samples `TableAccumulatorMemory.RetainedBytes()` immediately after each accumulator factory returns, not only after the first Add. Custom accumulators that allocate retained state during construction are therefore included in the deterministic estimate and byte-budget checks.
+- Negative initial estimates are rejected consistently with negative estimates observed after Add.
+- Added regression tests for factory-time retained memory and invalid negative initial estimates.
+- The estimate remains an opt-in host contract; it is not a Go heap measurement. A custom accumulator that does not implement `TableAccumulatorMemory` is covered only by the fixed per-aggregation descriptor allowance.
