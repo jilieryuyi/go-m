@@ -258,3 +258,30 @@ func TestConsecutiveLazyFiltersAreFusedAndPreservePredicateOrder(t *testing.T) {
 	if got := strings.Join(secondCalls, ","); got != "2" { t.Fatalf("second predicate calls = %s", got) }
 	if sourceOpens != 1 { t.Fatalf("source opened %d times, want 1", sourceOpens) }
 }
+
+
+func TestSelectColumnsLazyIsLazyAndComposesAdjacentProjections(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"a", Value:NumberFromInt64(1)}, RecordField{Name:"b", Value:NumberFromInt64(2)}, RecordField{Name:"c", Value:NumberFromInt64(3)}),
+	}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"a"},{Name:"b"},{Name:"c"}}, func() (TableRowIterator,error) {
+		opens++
+		return &sliceTableIterator{rows:rows},nil
+	})
+	if err != nil { t.Fatal(err) }
+	first, err := source.SelectColumnsLazy([]string{"a","b","c"})
+	if err != nil { t.Fatal(err) }
+	second, err := first.SelectColumnsLazy([]string{"c","a"})
+	if err != nil { t.Fatal(err) }
+	if opens != 0 { t.Fatalf("projection opened source eagerly: %d",opens) }
+	if second.projectionSource != source { t.Fatal("adjacent projections were not composed") }
+	iter, err := second.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iter.Close()
+	row, ok, err := iter.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next: ok=%v err=%v",ok,err) }
+	c, _ := row.Field("c"); a, _ := row.Field("a")
+	if c.String()!="3" || a.String()!="1" { t.Fatalf("projected values c=%s a=%s",c,a) }
+	if opens != 1 { t.Fatalf("source opens=%d, want 1",opens) }
+}
