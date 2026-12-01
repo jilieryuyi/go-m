@@ -30,7 +30,7 @@ func TestErrorStandardLibraryRecordAndAccessors(t *testing.T) {
 	}{
 		{`Error.Reason(Error.Record("DataFormat.Error", "invalid value", 42))`, `"DataFormat.Error"`},
 		{`Error.Message(Error.Record("DataFormat.Error", "invalid value"))`, `"invalid value"`},
-		{`Error.Detail(Error.Record("DataFormat.Error", "invalid value", [row = 7]))`, `[row = 7]`},
+		{`Error.Detail(Error.Record("DataFormat.Error", "invalid value", [row = 7]))`, `<lazy-record:1>`},
 		{`Error.Detail(Error.Record("DataFormat.Error", "invalid value"))`, `null`},
 	}
 	for _, test := range tests {
@@ -59,8 +59,13 @@ func TestErrorRecordCanBeRaisedAndCaught(t *testing.T) {
 	if message := evalErrorLibrary(t, `let caught = try error Error.Record("DataFormat.Error", "bad row", [index = 3]) in Error.Message(caught[Error])`); message.String() != `"bad row"` {
 		t.Fatalf("caught message = %s", message.String())
 	}
-	if detail, ok := record.Field("Detail"); !ok || detail.String() != "[index = 3]" {
-		t.Fatalf("caught detail = %v, %v", detail, ok)
+	if detail, ok := record.Field("Detail"); !ok || detail.Kind() != KindRecord {
+		t.Fatalf("caught detail = %v, %v; want record", detail, ok)
+	} else {
+		row, found, fieldErr := detail.FieldWithContext("index", NewEvaluationContext())
+		if fieldErr != nil || !found || row.String() != "3" {
+			t.Fatalf("caught detail index = %v, %v, %v", row, found, fieldErr)
+		}
 	}
 }
 
