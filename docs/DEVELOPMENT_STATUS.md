@@ -2279,3 +2279,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for scalar equality and kind separation, composite structural equality, retry after a transient nested generated-list failure, and a 10K scalar lookup benchmark.
 - Performance scope: scalar membership is indexed; composite List/Record equality remains a potentially linear fallback. The benchmark is committed but has not been run, so no measured speedup is claimed.
 - Validation: repository edits are committed on main; no local Go toolchain execution was available in this workflow. Exact-HEAD CI and all acceptance checks remain pending until their results are observed.
+
+### P7-48 validation follow-up
+
+- List.Generate now retains a successfully evaluated condition when the selector fails transiently, preventing duplicate condition callback execution. Its Next transition uses a temporary result and updates state only after success, preventing a failed callback from replacing the prior state with an invalid value.
+- Updated existing list tests to account for intentionally lazy Combine/Zip results by explicitly materializing only where full output is asserted. Corrected Difference and composite equality retry fixtures.
+- Known remaining limitation: List.Skip over the current generator-backed List.Combine output consumes the skipped value, so a deferred error in that discarded value is still observed. List.Count over generator-backed Combine also walks the output rather than using a known-length fast path. These are not claimed as solved by P7-48.
+- Validation state: GitHub Actions formatting has completed on earlier exact heads; unit-test runs caught issues and the fixes are committed. The latest exact-HEAD workflow run is queued/pending; no final pass is claimed.
