@@ -2295,3 +2295,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - If the outer list is lazy/dynamic, any segment has unknown length, a segment is not a list, or length arithmetic would overflow, Combine retains its generator-backed fallback. It does not force dynamic segment lengths merely to optimize.
 - Regression coverage verifies that skipped deferred errors remain unforced, Count does not evaluate segment elements, and unknown-length generated segments still stream.
 - Validation: awaiting exact-HEAD CI; no local Go test execution is claimed.
+
+## P7-50 — Table iterator retry safety
+
+- `validatingTableIterator` now has a pending-row slot. After the inner iterator yields a row, transient errors in row-budget charging or schema normalization leave that row pending for the next call.
+- The pending row is cleared only after successful normalization and emission. A successfully charged row remembers the `EvaluationContext` pointer so a retry in that same context does not charge the same row twice; a new context is charged independently.
+- Non-transient errors retain the prior terminal-close behavior. Transient errors from the inner iterator are returned without closing the validating wrapper.
+- Regression test added in `runtime/table_iterator_test.go`: `TestTableIteratorRetainsRowWhenSharedBudgetIsExhausted`.
+- Remaining boundary: fused filter/project/transform iterators may themselves consume a row before a user callback fails transiently. Their per-operator pending-input state and retry guarantees still need a systematic audit.
+- Validation for the exact latest HEAD is pending; no test pass is claimed for this batch until CI completes.
