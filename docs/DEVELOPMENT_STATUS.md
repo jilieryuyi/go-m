@@ -1255,3 +1255,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Subsequent adjacent filters rebuild one ordered predicate chain over the same projected input; tests cover the chained path, laziness, output values, and hidden-column isolation.
 - Projection pushdown across arbitrary transformations is intentionally not performed; dependency analysis is required before such rewrites are safe.
 - CI is being rerun on the latest commit after correcting the duplicate declaration.
+
+
+## P6-56 — Execution plan diagnostics (2026-12-01)
+
+- Added `Table.Plan()` to return a detached structured operator tree for the execution pipeline represented by a table.
+- Added `Table.Explain()` for deterministic, indented diagnostics suitable for logs and regression tests.
+- Current plan nodes identify materialized/lazy sources, composed projections, and fused filter stages; filter nodes report predicate counts while keeping host closures opaque.
+- Output schema columns are included at each node. Plan snapshots do not expose mutable table internals.
+- This is execution-plan introspection, not a claim of general expression dependency analysis or automatic dead-column elimination. Closure-based predicate dependencies cannot safely be inferred without explicit expression metadata.
+- Exact-HEAD CI is pending.
