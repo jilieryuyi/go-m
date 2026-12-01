@@ -196,3 +196,36 @@ func TestStreamJoinTerminalErrorClosesAndReleasesBuildState(t *testing.T) {
 		t.Fatalf("Next after terminal close = (ok=%v, err=%v); want exhausted", ok, err)
 	}
 }
+
+
+func TestStreamJoinBuildBudgetFailureCanRetryWithFreshContext(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	// The fixed hash-index header fits, but the first key entry does not.
+	// This must not permanently close the iterator or publish a partial index.
+	limited := NewEvaluationContextWithLimits(nil, 100, 64)
+	if _, ok, got := iterator.Next(limited); ok || !errors.Is(got, ErrEvaluationByteLimit) {
+		t.Fatalf("limited Next = (ok=%v, err=%v); want retryable byte-budget error", ok, got)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 100, 4096))
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v); want first joined row", ok, err)
+	}
+	id, found := row.Field("id")
+	if !found || id.String() != "1" {
+		t.Fatalf("retry row id = %v, found=%v; want 1", id, found)
+	}
+}
