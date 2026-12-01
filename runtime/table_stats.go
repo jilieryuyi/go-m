@@ -193,6 +193,31 @@ func (s *TableExecutionStats) recordNext(rowReturned bool, err error) {
 	}
 }
 
+
+func (s *TableExecutionStats) addOperatorAtNode(name, nodeID string, delta TableOperatorStats) {
+	if s == nil { return }
+	s.mu.Lock()
+	s.operators[name] = mergeTableOperatorStats(s.operators[name], delta)
+	if nodeID != "" {
+		s.nodes[nodeID] = mergeTableOperatorStats(s.nodes[nodeID], delta)
+	}
+	s.mu.Unlock()
+}
+
+func (s *TableExecutionStats) addOperatorElapsedAtNode(name, nodeID string, elapsed time.Duration) {
+	if s == nil || elapsed <= 0 { return }
+	s.addOperatorAtNode(name, nodeID, TableOperatorStats{ElapsedNanoseconds: uint64(elapsed)})
+}
+
+func (s *TableExecutionStats) operatorNodeIDs(operations ...string) map[string]string {
+	result := make(map[string]string, len(operations))
+	if s == nil { return result }
+	for _, operation := range operations {
+		if id, ok := s.nodeByOperator[operation]; ok { result[operation] = id }
+	}
+	return result
+}
+
 func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats) {
 	s.mu.Lock()
 	s.operators[name] = mergeTableOperatorStats(s.operators[name], delta)
