@@ -1420,3 +1420,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `Distinct` plan visibility and per-traversal RowsIn/RowsOut, elapsed-time, and retained-index estimate counters.
 - Added regressions proving the first output is produced after consuming only the first source row, duplicate rows are skipped correctly, and stats report expected counts and budget estimates.
 - Exact-HEAD CI is pending; no validation pass is claimed.
+
+
+## P6-73 — Incremental Group retained-state diagnostics (2026-12-01)
+
+- `GroupLocalStreaming` now reports retained row slots and deterministic byte estimates at the same points where its evaluation byte budget is charged, including the one-row lookahead boundary.
+- The counters describe charged operator state, not Go heap usage. The current model uses 24 bytes per retained row slot and does not attempt to estimate the retained M-value payload or slice allocator capacity.
+- Added a regression asserting three input rows produce three retained row slots (72 estimated bytes), three scanned/group rows, and two output groups.
+- The prior P6-72 CI run exposed duplicate `DistinctLazy` declarations and an invalid `big.Rat.Int64` test call; both have been corrected in subsequent commits. A fresh exact-HEAD CI run is required before treating the repair as validated.
