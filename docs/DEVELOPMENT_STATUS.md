@@ -2127,3 +2127,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a concurrent indexed-consumer regression that requests indices in reverse goroutine launch order, verifies every returned value, and asserts the generator produces each item exactly once plus one EOF probe.
 - Added a separate-iterator contract test and documented the API-level concurrency limitation.
 - The previous exact-HEAD CI run failed in Unit tests; formatting passed and all downstream checks were skipped. This batch adds missing test imports and new coverage, but acceptance remains pending the new exact-HEAD workflow.
+
+
+## P7-36 — Consumer cancellation isolation
+
+- The first P7-35 CI run exposed a test expectation error, not a runtime defect: requesting indices 0–63 does not require an additional EOF probe, so the generator should run exactly 64 times, not 65. Corrected the assertion to match indexed-demand semantics.
+- Added a cancellation-isolation regression using two independent iterators over the same dynamic source. One iterator's context is canceled after its first successful item; its next read returns cancellation, while the other iterator reuses the cached first item and continues through the remaining values to EOF.
+- This test validates that consumer cancellation is not stored as a permanent generator error and that independent cursors remain usable.
+- Exact-HEAD CI for the corrected tests is pending; no race or full-suite pass is claimed.
