@@ -1,0 +1,72 @@
+package runtime
+
+// listValueSet indexes value kinds whose equality is cheap, immutable and
+// context-free. Lists and records deliberately remain in a structural fallback
+// slice because comparing them may force lazy values and return retryable errors.
+type listValueKey struct {
+	kind Kind
+	text string
+}
+
+type listValueSet struct {
+	scalars    map[listValueKey]struct{}
+	composites []Value
+}
+
+func scalarListValueKey(value Value) (listValueKey, bool) {
+	switch value.Kind() {
+	case KindInvalid, KindNull:
+		return listValueKey{kind: value.Kind()}, true
+	case KindLogical:
+		logical, _ := value.Logical()
+		if logical {
+			return listValueKey{kind: KindLogical, text: "true"}, true
+		}
+		return listValueKey{kind: KindLogical, text: "false"}, true
+	case KindNumber:
+		number, _ := value.Number()
+		return listValueKey{kind: KindNumber, text: number.RatString()}, true
+	case KindText:
+		text, _ := value.Text()
+		return listValueKey{kind: KindText, text: text}, true
+	default:
+		return listValueKey{}, false
+	}
+}
+
+func (set *listValueSet) add(value Value) {
+	if key, ok := scalarListValueKey(value); ok {
+		if set.scalars == nil {
+			set.scalars = make(map[listValueKey]struct{})
+		}
+		set.scalars[key] = struct{}{}
+		return
+	}
+	if value.Kind() == KindList || value.Kind() == KindRecord {
+		set.composites = append(set.composites, value)
+	}
+}
+
+// contains checks indexed scalar values in O(1), then performs structural
+// comparisons. cursor is advanced only after a successful comparison so a
+// transient nested-list/record failure can be retried at the same pair.
+func (set *listValueSet) contains(value Value, context *EvaluationContext, cursor *int) (bool, error) {
+	if key, ok := scalarListValueKey(value); ok {
+		_, found := set.scalars[key]
+		return found, nil
+	}
+	if value.Kind() != KindList && value.Kind() != KindRecord {
+		return false, nil
+	}
+	for *cursor < len(set.composites) {
+		equal, err := valuesEqualWithContext(value, set.composites[*cursor], context)
+		if err != nil {
+			return false, err
+		}
+		*cursor++
+		if equal {
+			return true, nil
+		}
+	}
+	return false, nil
+}
