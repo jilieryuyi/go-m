@@ -14,14 +14,7 @@ func listReverseView(source Value, length int64) Value {
 		step := new(big.Int).Neg(source.listRange.step)
 		return numericRangeValueStep(last, step, length)
 	}
-	thunks := make([]*Thunk, int(length))
-	for i := int64(0); i < length; i++ {
-		index := length - 1 - i
-		thunks[int(i)] = NewThunk(func(context *EvaluationContext) (Value, error) {
-			return source.ListItem(context, index)
-		})
-	}
-	return lazyListValue(thunks)
+	return listViewValue(source, length-1, -1, length, nil)
 }
 
 // listSliceView returns a lazy view over a contiguous range of a source list.
@@ -32,14 +25,7 @@ func listSliceView(source Value, start, count int64) Value {
 		first := new(big.Int).Add(source.listRange.start, delta)
 		return numericRangeValueStep(first, source.listRange.step, count)
 	}
-	thunks := make([]*Thunk, int(count))
-	for offset := int64(0); offset < count; offset++ {
-		index := start + offset
-		thunks[int(offset)] = NewThunk(func(context *EvaluationContext) (Value, error) {
-			return source.ListItem(context, index)
-		})
-	}
-	return lazyListValue(thunks)
+	return listViewValue(source, start, 1, count, nil)
 }
 
 func listSliceCount(value Value, label string) (int64, error) {
