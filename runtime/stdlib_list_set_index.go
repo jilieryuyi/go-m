@@ -63,7 +63,7 @@ func (set *listValueSet) contains(value Value, context *EvaluationContext, curso
 		if err != nil {
 			return false, err
 		}
-		*cursor++
+		(*cursor)++
 		if equal {
 			return true, nil
 		}
