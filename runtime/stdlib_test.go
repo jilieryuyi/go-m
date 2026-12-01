@@ -517,3 +517,33 @@ func TestListIteratorTraversesOnDemandAndStopsAtEnd(t *testing.T) {
 	if got := second.String(); got != "20" { t.Fatalf("second = %s", got) }
 	if _, ok, err := iterator.Next(); err != nil || ok { t.Fatalf("terminal Next = %v, %v; want false, nil", ok, err) }
 }
+
+func TestStandardLibraryListCombineAndZipAreLazy(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.Combine({{1, 2}, {3}, {}, {4, 5}})`, "{1, 2, 3, 4, 5}"},
+		{`List.First(List.Combine({{1, error "unused segment tail"}, {error "unused later segment"}}))`, "1"},
+		{`List.Zip({{1, 2, 3}, {4, 5}})`, "{{1, 4}, {2, 5}}"},
+		{`List.First(List.Zip({{1, error "unused source tail"}, {10, 20}}))`, "{1, 10}"},
+		{`List.First(List.Reverse(List.Combine({{1, 2}, {3, 4}})))`, "4"},
+		{`List.First(List.Skip(List.Combine({{error "skipped"}, {2, 3}}), 1))`, "2"},
+		{`List.Count(List.Combine({{1..1000000000}, {1000000001..2000000000}}))`, "2000000000"},
+		{`List.First(List.Combine({{1..1000000000}, {1000000001..2000000000}}))`, "1"},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+}
+
+func TestStandardLibraryListCombineAndZipRejectNonLists(t *testing.T) {
+	for _, source := range []string{
+		`List.Combine({{1}, 2})`,
+		`List.Zip({{1}, "not a list"})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected type error", source) }
+	}
+}
