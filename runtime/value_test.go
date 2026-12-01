@@ -115,3 +115,24 @@ func TestTypeValueCopiesNestedType(t *testing.T) {
 		t.Fatal("type accessor exposed internal state")
 	}
 }
+
+func TestDynamicListLengthRequiresExplicitEvaluationContext(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 2 { return Value{}, false, nil }
+		if err := ctx.consumeBytes(16); err != nil { return Value{}, false, err }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	if length, known := list.ListLength(); known || length != 0 {
+		t.Fatalf("ListLength = (%d, %t), want (0, false) for a dynamic source", length, known)
+	}
+	if calls != 0 { t.Fatalf("ListLength executed generator %d times", calls) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 64)
+	length, err := list.ListLengthWithContext(ctx)
+	if err != nil || length != 2 { t.Fatalf("ListLengthWithContext = %d, %v", length, err) }
+	if calls != 3 { t.Fatalf("context-aware length called generator %d times, want 3", calls) }
+}
