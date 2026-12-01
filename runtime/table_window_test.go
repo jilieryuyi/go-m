@@ -29,7 +29,7 @@ func TestTableSliceRowsLazyConsumesOnlyRequestedWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := got.ListWithContext(NewEvaluationContext())
+	items, err := got.ListWithContext(ctx)
 	if err != nil { t.Fatal(err) }
 	if len(items) != 2 {
 		t.Fatalf("window length = %d", len(items))
