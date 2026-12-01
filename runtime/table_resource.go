@@ -21,7 +21,7 @@ const (
 // chargeTableResource atomically applies one operator's resource charge to the
 // evaluation budget and, only after a successful charge, records the same
 // amount in execution statistics. rows is used for retained source-row counts.
-func chargeTableResource(context *EvaluationContext, stats *TableExecutionStats, operator string, kind tableResourceKind, bytes, rows int64) error {
+func chargeTableResource(context *EvaluationContext, stats *TableExecutionStats, operator string, kind tableResourceKind, bytes, rows int64, nodeIDs ...string) error {
 	if bytes < 0 || rows < 0 {
 		return fmt.Errorf("negative table resource charge: bytes=%d rows=%d", bytes, rows)
 	}
@@ -65,6 +65,8 @@ func chargeTableResource(context *EvaluationContext, stats *TableExecutionStats,
 	default:
 		return fmt.Errorf("unknown table resource kind %d", kind)
 	}
-	stats.addOperator(operator, delta)
+	nodeID := ""
+	if len(nodeIDs) > 0 { nodeID = nodeIDs[0] }
+	stats.addOperatorAtNode(operator, nodeID, delta)
 	return nil
 }
