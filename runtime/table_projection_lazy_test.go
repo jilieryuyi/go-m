@@ -36,3 +36,35 @@ func TestLazyProjectionRejectsInvalidColumns(t *testing.T){
 	if _,err:=source.RemoveColumnsLazy([]string{"id","name"});err==nil{t.Fatal("expected all-columns removal error")}
 	if _,err:=source.RenameColumnsLazy([][2]string{{"id","name"}});err==nil{t.Fatal("expected rename collision error")}
 }
+
+
+func TestLazyProjectionThenFilterUsesCombinedPipeline(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}, RecordField{Name:"secret",Value:TextValue("hidden")}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(2)}, RecordField{Name:"secret",Value:TextValue("hidden")}),
+	}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"},{Name:"secret"}}, func()(TableRowIterator,error) {
+		opens++
+		return &sliceTableIterator{rows:rows},nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	predicate := FunctionValue(&NativeFunction{Name:"OnlySecond",Parameters:[]NativeParameter{{Name:"row"}},Implementation:func(args []Value)(Value,error) {
+		if _, found := args[0].Field("secret"); found { t.Fatal("predicate observed a column removed by projection") }
+		id, _ := args[0].Field("id")
+		return LogicalValue(id.String()=="2"),nil
+	}})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	if opens != 0 { t.Fatal("combined plan opened source eagerly") }
+	it, err := filtered.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer it.Close()
+	row, ok, err := it.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next: ok=%v err=%v",ok,err) }
+	id,_:=row.Field("id")
+	if id.String()!="2" { t.Fatalf("result id=%s",id) }
+	if opens!=1 { t.Fatalf("source opens=%d, want 1",opens) }
+}
