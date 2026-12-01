@@ -99,3 +99,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-32 Table.Column lifecycle acceptance: added tests for retry after successful cancellation cleanup, terminal behavior when cleanup itself fails, and EOF close-error propagation. Audited nearby adapters and confirmed `Record.FromTable` already joins close errors, while lazy Record/List value adapters do not own external Table iterators. This strengthens Table conversion lifecycle evidence without increasing the broad M compatibility estimate; overall remains approximately 38% (33–43%, low confidence). Exact-HEAD CI pending.
+
+
+- P7-33 dynamic list slicing retry fix: dynamic `List.Skip` and `List.Range` now checkpoint each successfully skipped source item. A transient cancellation/byte-budget failure no longer causes retry to repeat the full offset and silently drop additional elements. Regression tests cover failure after one skipped item and fresh-context continuation through items 4 and 5. This is runtime correctness hardening; overall estimate remains approximately 38% (33–43%, low confidence) until broader compatibility inventory is re-assessed. Exact-HEAD CI pending.
