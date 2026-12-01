@@ -132,16 +132,21 @@ func IsAssignable(source, target Type) bool {
 	case TypePrimitive:
 		return source.Name == target.Name
 	case TypeList:
-		return source.Item != nil && target.Item != nil && IsAssignable(*source.Item, *target.Item)
+		return IsAssignable(typeOrUnknown(source.Item), typeOrUnknown(target.Item))
 	case TypeRecord:
 		return recordAssignable(source, target)
 	case TypeTable:
-		return source.Row != nil && target.Row != nil && IsAssignable(*source.Row, *target.Row)
+		return IsAssignable(typeOrUnknown(source.Row), typeOrUnknown(target.Row))
 	case TypeFunction:
 		return functionAssignable(source, target)
 	default:
 		return source.Kind == target.Kind
 	}
+}
+
+func typeOrUnknown(value *Type) Type {
+	if value == nil { return UnknownType() }
+	return *value
 }
 
 func recordAssignable(source, target Type) bool {
@@ -165,7 +170,7 @@ func recordAssignable(source, target Type) bool {
 		targetNames := make(map[string]struct{}, len(target.Fields))
 		for _, field := range target.Fields { targetNames[field.Name] = struct{}{} }
 		for _, field := range source.Fields {
-			if _, known := targetNames[field.Name]; !known && !field.Optional { return false }
+			if _, known := targetNames[field.Name]; !known { return false }
 		}
 	}
 	return true
@@ -173,7 +178,7 @@ func recordAssignable(source, target Type) bool {
 
 // Function parameter types are contravariant; return types are covariant.
 func functionAssignable(source, target Type) bool {
-	if len(source.Parameters) != len(target.Parameters) || source.Return == nil || target.Return == nil { return false }
+	if len(source.Parameters) != len(target.Parameters) { return false }
 	for i := range source.Parameters {
 		sp, tp := source.Parameters[i], target.Parameters[i]
 		// A caller typed against the target may omit an optional target
@@ -182,7 +187,7 @@ func functionAssignable(source, target Type) bool {
 		if sp.Name != "" && tp.Name != "" && sp.Name != tp.Name { return false }
 		if !IsAssignable(tp.Type, sp.Type) { return false }
 	}
-	return IsAssignable(*source.Return, *target.Return)
+	return IsAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
 }
 
 // String returns a stable, human-readable representation for diagnostics.
