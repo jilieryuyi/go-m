@@ -1746,3 +1746,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add explicit context-isolation coverage where one consumer is canceled while another independent iterator continues.
 - [ ] Audit other stateful lazy adapters (Transform, Zip, Combine, and dynamic slices) for shared mutable cursors and reentrancy.
 - [ ] Confirm exact-HEAD GitHub Actions completion before marking this milestone validated.
+
+
+## P7-36 — Consumer cancellation isolation
+
+### Delivered in this batch
+- [x] Correct P7-35's exact-production assertion: indexed reads through the final requested index do not imply an EOF probe.
+- [x] Add a same-source, two-iterator cancellation-isolation test.
+- [x] Verify the canceled consumer receives `context.Canceled`, while the healthy consumer can read cached prefix and continue generating the suffix without duplicates or missing items.
+
+### Acceptance still required
+- [ ] Run formatting and `go test ./...` on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
+- [ ] Add evaluation-budget isolation coverage with two independent consumers sharing one dynamic source.
+- [ ] Audit shared mutable cursor ownership in dynamic Transform, Zip, Combine, and slice adapters.
+- [ ] Confirm exact-HEAD GitHub Actions completion before accepting P7-36.
