@@ -111,6 +111,7 @@ type localGroupStreamingIterator struct {
 	aggregations []TableAggregation
 	pending Value
 	hasPending bool
+	pendingCharged bool
 	done bool
 	groupIndex int
 }
@@ -141,7 +142,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 	keys, err := it.keyValues(first, context)
 	if err != nil { return Value{}, false, err }
 	rows := []Value{first}
-	if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+	if !it.pendingCharged {
+		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+	}
+	it.pendingCharged = false
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row, ok, err := it.inner.Next(context)
@@ -155,7 +159,11 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 			if err != nil { return Value{}, false, err }
 			if !equal { break }
 		}
-		if !equal { it.pending, it.hasPending = row, true; break }
+		if !equal {
+			if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+			it.pending, it.hasPending, it.pendingCharged = row, true, true
+			break
+		}
 		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
 		rows = append(rows, row)
 	}
