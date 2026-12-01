@@ -1484,3 +1484,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - This implementation currently covers count/offset forms; predicate-based `countOrCondition` overloads remain future compatibility work.
 - Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
 
+
+## P7-14 — Lazy reverse views and signed numeric ranges
+
+- Replaced eager `List.Reverse` materialization with a lazy reverse view backed by per-index thunks.
+- Extended the compact numeric-list range representation with a signed step, allowing reversed numeric ranges to remain compact.
+- Updated indexed access and slicing to honor the range step, so reverse/slice composition remains correct without materializing the range.
+- Added regression coverage for skipped reverse prefixes/suffixes, empty lists, billion-element reverse metadata, and reverse-plus-slice composition.
+- Bumped `StandardLibraryVersion` from 8 to 9 for the public behavior addition.
+- Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
+
