@@ -1878,3 +1878,22 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression tests for laziness, composition, termination, empty/single/multiple values, and error propagation. Tests have not been executed in this environment.
 - `StandardLibraryVersion` is 12. Exact-HEAD tests, race, vet, gofmt, and CI remain unverified.
 
+
+
+## P7-18 — List-to-Table streaming integration (2026-12-01)
+
+- Added runtime/table_from_records_lazy.go with TableFromRecordsValue and recordsTableIterator.
+- Replaced the M standard library Table.FromRecords eager ListWithContext materialization with the Value-based lazy adapter. The existing Go TableFromRecords([]Value) API remains unchanged.
+- Schema inference reads the first record's field names without forcing its field thunks. Empty lists produce an empty lazy table.
+- Each table traversal opens a fresh positional list iterator. Dynamic-list cached prefixes are reused; later source records are not requested until the table iterator needs them.
+- Each consumed record has its lazy fields forced in declaration order, is converted to a materialized record, and then passes through the existing schema-validating TableRowIterator wrapper.
+- Added tests for lazy field forcing, deferred source-tail errors, repeatable traversal, invalid later records, and M-level composition through Table.SelectRows and Table.RowCount.
+- StandardLibraryVersion is 13.
+- Validation not yet performed on this exact commit: gofmt, go test ./..., go test -race ./..., go vet ./..., and CI are unverified.
+- Remaining: budget propagation audit, cancellation/Close lifecycle tests, broader Table operator composition, heterogeneous/missing-field semantics, and M specification conformance.
+
+## Project-wide progress reporting requirement (2026-12-01)
+
+- Added docs/DEVELOPMENT_RULES.md as the durable development contract: complete capability-chain delivery, no patch fragmentation for its own sake, required quality gates, and mandatory end-of-batch reporting.
+- Added docs/PROJECT_PROGRESS.md with a capability-weighted provisional baseline: approximately 38% whole-project engineering completion (plausible range 33–43%, low confidence). This is explicitly not a claim of 38% M specification compatibility.
+- Every subsequent development batch must report whole-project completion separately from current milestone completion, capability-area estimates, remaining work, exact validation state, and the latest commit.
