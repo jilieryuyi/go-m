@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"math/big"
+	"testing"
+)
 
 func TestFilterProjectDistinctFusesAndPreservesProjectedSemantics(t *testing.T) {
 	rows := []Value{
@@ -34,7 +37,7 @@ func TestFilterProjectDistinctFusesAndPreservesProjectedSemantics(t *testing.T) 
 			if !ok {
 				return Value{}, ErrTypeMismatch
 			}
-			return LogicalValue(number.Sign() > 0 && number.Num().Int64() > 1), nil
+			return LogicalValue(number.Cmp(new(big.Rat).SetInt64(1)) > 0), nil
 		},
 	})
 	filtered, err := projected.SelectRowsLazy(predicate)
