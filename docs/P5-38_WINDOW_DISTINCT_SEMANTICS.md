@@ -20,6 +20,7 @@ For source keys `1, 1, 2, 2, 3`, the first ordering with `n=2` returns `1, 2`; t
 
 ## Remaining work
 
-- Add equivalent boundary tests for non-zero offsets, zero limits, and error/cancellation propagation on both orderings.
+- Added non-zero-offset, source-error, cancellation, and offset-overflow regression coverage. Zero-limit source non-opening remains covered by the existing window suite.
+- Added allocation-reporting benchmarks for duplicate-heavy and mostly-unique data, including offset-sensitive comparisons. Benchmark numbers have not yet been collected.
 - Add stable per-plan-node attribution only after each physical iterator, including fused iterators, has an explicit unambiguous node mapping.
 - Benchmark the two orderings on duplicate-heavy and mostly-unique inputs; do not encode timing thresholds into unit tests.
