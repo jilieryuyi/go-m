@@ -1982,3 +1982,18 @@ Status: implementation and regression fixtures committed; acceptance awaits exac
 - Added an integration regression that evaluates an M expression using Table.SelectColumns followed by Table.SelectRows with a host predicate that fails transiently once. Retrying the same iterator returns the original first row and invokes the predicate exactly twice.
 - Fused Filter and Project → Filter Close methods now clear retained row/projection state before closing upstream, preventing an explicitly closed iterator from retaining pending records.
 - The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed.
+
+## P7-52 — Streaming Join build recovery
+
+Scope and acceptance:
+
+- [x] Build right-side materialization/index/match tracking into temporary state.
+- [x] Publish build state only after all resource charges and key evaluation succeed.
+- [x] Keep the iterator retryable after transient budget/cancellation errors during initialization.
+- [x] Commit build statistics once after successful initialization.
+- [x] Add a regression proving a same-iterator retry with a fresh byte budget returns the first joined row.
+- [ ] Audit Join probe candidate comparison and cursor advancement for transient equality errors.
+- [ ] Add retry coverage for composite-key comparison and right-side match tracking.
+- [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
+
+Status: implementation and regression committed; acceptance awaits exact-HEAD CI.
