@@ -1345,3 +1345,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Operator counters are currently aggregated by operator kind. The report labels that aggregation explicitly and does not copy a kind-level total onto multiple same-kind plan nodes.
 - Added regression coverage for stable IDs and lazy Window -> Filter execution counts; the test asserts that the Window limit prevents unnecessary upstream reads.
 - Exact-HEAD CI is pending; full validation is not claimed until completion.
+
+
+## P6-64 — Machine-readable ExplainAnalyze (2026-12-01)
+
+- Added `TableExplainAnalyzeReport` and `Table.ExplainAnalyzeJSON(stats)` using the Go standard library JSON encoder.
+- The JSON report captures a detached plan snapshot and a race-safe statistics snapshot at call time; nil stats are supported and produce a plan-only report with zero-value stats.
+- Added JSON validity and report-content regression coverage.
+- Fixed the prior ExplainAnalyze test expectation to include the explicit `skipped=0` field. The previous CI failure was an assertion-format mismatch; observed counters themselves matched expected values.
+- Exact-HEAD CI is running; validation remains pending.
