@@ -149,37 +149,38 @@ func (it *distinctCloseCountingIterator) Close() error {
 }
 
 
+
 func TestFusedDistinctCloseReleasesRetainedIndexes(t *testing.T) {
-	tests := []struct {
-		name string
-		close func(*distinctTableIterator) error
-	}{
-		{
-			name: "project-filter-distinct",
-			close: func(distinct *distinctTableIterator) error {
-				return (&filterProjectDistinctTableIterator{inner: &distinctCloseCountingIterator{closed: new(int)}, distinct: *distinct}).Close()
-			},
-		},
-		{
-			name: "filter-project-distinct",
-			close: func(distinct *distinctTableIterator) error {
-				return (&filterThenProjectDistinctTableIterator{inner: &distinctCloseCountingIterator{closed: new(int)}, distinct: *distinct}).Close()
-			},
-		},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			distinct := &distinctTableIterator{
+	t.Run("project-filter-distinct", func(t *testing.T) {
+		inner := &distinctCloseCountingIterator{closed: new(int)}
+		iterator := &filterProjectDistinctTableIterator{
+			inner: inner,
+			distinct: distinctTableIterator{
 				seen: map[string]struct{}{"key": {}},
 				fallback: []Value{ListValue(NumberFromInt64(1))},
 				initialized: true,
-			}
-			if err := test.close(distinct); err != nil {
-				t.Fatalf("Close: %v", err)
-			}
-			if distinct.seen != nil || distinct.fallback != nil {
-				t.Fatal("fused Close retained Distinct duplicate-detection state")
-			}
-		})
-	}
+			},
+		}
+		if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+		if iterator.distinct.seen != nil || iterator.distinct.fallback != nil {
+			t.Fatal("fused Close retained Distinct duplicate-detection state")
+		}
+		if *inner.closed != 1 { t.Fatalf("upstream Close calls=%d want 1", *inner.closed) }
+	})
+	t.Run("filter-project-distinct", func(t *testing.T) {
+		inner := &distinctCloseCountingIterator{closed: new(int)}
+		iterator := &filterThenProjectDistinctTableIterator{
+			inner: inner,
+			distinct: distinctTableIterator{
+				seen: map[string]struct{}{"key": {}},
+				fallback: []Value{ListValue(NumberFromInt64(1))},
+				initialized: true,
+			},
+		}
+		if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+		if iterator.distinct.seen != nil || iterator.distinct.fallback != nil {
+			t.Fatal("fused Close retained Distinct duplicate-detection state")
+		}
+		if *inner.closed != 1 { t.Fatalf("upstream Close calls=%d want 1", *inner.closed) }
+	})
 }
