@@ -57,6 +57,7 @@ type streamJoinIterator struct {
 	closed bool
 	closeErr error
 	stats *TableExecutionStats
+	nodeID string
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
@@ -72,7 +73,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	}
 	it.rightRows = right
 	if it.stats != nil {
-		it.stats.addOperator("Join", TableOperatorStats{BuildRows: uint64(len(right.rows))})
+		it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{BuildRows: uint64(len(right.rows))})
 	}
 	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
 	if it.trackRight {
@@ -144,7 +145,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 }
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
-	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Join", time.Since(started)) }() }
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Join", it.nodeID, time.Since(started)) }() }
 	if it.closed { return Value{}, false, nil }
 	if ctx==nil {ctx=NewEvaluationContext()}
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
