@@ -177,7 +177,8 @@ func (c *EvaluationContext) leave(thunk *Thunk) {
 type ThunkEvaluator func(context *EvaluationContext) (Value, error)
 
 // Thunk is a thread-safe, memoizing delayed computation. Concurrent callers
-// share one evaluation and receive the same cached value or error.
+// share one evaluation. Source errors are memoized; context-scoped cancellation
+// and resource-budget failures leave the thunk retryable.
 type Thunk struct {
 	mu        sync.Mutex
 	cond      *sync.Cond
@@ -237,13 +238,22 @@ func (t *Thunk) Force(context *EvaluationContext) (Value, error) {
 
 		t.mu.Lock()
 		if err != nil {
-			t.state = thunkFailed
-			t.err = err
+			if isTransientEvaluationError(err) {
+				// The failure belongs to this caller's context, not to the
+				// delayed computation. Keep the evaluator so another caller
+				// with a live context or larger budget can retry it.
+				t.state = thunkPending
+				t.err = nil
+			} else {
+				t.state = thunkFailed
+				t.err = err
+				t.evaluator = nil
+			}
 		} else {
 			t.state = thunkEvaluated
 			t.value = value
+			t.evaluator = nil
 		}
-		t.evaluator = nil
 		t.cond.Broadcast()
 		t.mu.Unlock()
 		return value, err
@@ -261,4 +271,14 @@ func evaluateThunk(evaluator ThunkEvaluator, context *EvaluationContext) (value 
 		}
 	}()
 	return evaluator(context)
+}
+
+
+// isTransientEvaluationError reports failures that are scoped to an individual
+// evaluation context and therefore must not permanently poison a memoized thunk.
+func isTransientEvaluationError(err error) bool {
+	return errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, ErrEvaluationRowLimit) ||
+		errors.Is(err, ErrEvaluationByteLimit)
 }
