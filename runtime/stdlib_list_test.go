@@ -126,3 +126,45 @@ func TestStandardLibraryListSetAndSplitRejectInvalidArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestListCombineAndZipAcceptDynamicOuterAndInnerLists(t *testing.T) {
+	dynamic := func(values ...Value) Value {
+		generator := &listGeneratorData{}
+		generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			if index >= int64(len(values)) { return Value{}, false, nil }
+			return values[index], true, nil
+		}
+		return Value{kind: KindList, listGenerator: generator}
+	}
+	tests := []struct {
+		name string
+		source Value
+		expression string
+		want string
+	}{
+		{
+			name: "Combine dynamic outer and inner",
+			source: dynamic(ListValue(NumberFromInt64(1), NumberFromInt64(2)), dynamic(NumberFromInt64(3), NumberFromInt64(4))),
+			expression: `List.Combine(source)`,
+			want: "{1, 2, 3, 4}",
+		},
+		{
+			name: "Zip dynamic outer and inner",
+			source: dynamic(dynamic(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)), dynamic(NumberFromInt64(4), NumberFromInt64(5))),
+			expression: `List.Zip(source)`,
+			want: "{{1, 4}, {2, 5}}",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if err := env.Define("source", test.source); err != nil { t.Fatal(err) }
+			got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+			if err != nil { t.Fatal(err) }
+			if got.String() != test.want { t.Fatalf("result = %s, want %s", got, test.want) }
+		})
+	}
+}
