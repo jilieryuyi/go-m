@@ -1761,3 +1761,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add evaluation-budget isolation coverage with two independent consumers sharing one dynamic source.
 - [ ] Audit shared mutable cursor ownership in dynamic Transform, Zip, Combine, and slice adapters.
 - [ ] Confirm exact-HEAD GitHub Actions completion before accepting P7-36.
+
+
+## P7-37 — Dynamic-list evaluation-budget isolation
+
+- [x] Verify row-budget failure is consumer-scoped across independent iterators sharing one dynamic source.
+- [x] Preserve cached prefix and allow a healthy consumer to continue from the first unconsumed source item.
+- [ ] Exercise the same budget interruption through nested M-source Transform composition.
+- [ ] Complete Zip/Combine and dynamic adapter budget/cancellation audit.
+- [ ] Complete exact-HEAD validation and CI before acceptance.
