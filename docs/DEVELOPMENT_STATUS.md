@@ -1388,7 +1388,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Added `GroupHashIndexBytes` to per-operator execution snapshots. It is separate from `GroupRetainedBytes` and accounts for each distinct encoded hash-key entry plus each group-index slot retained in the hash buckets.
 - The metric follows the existing deterministic evaluation-budget accounting model; it is not a Go heap profile and excludes allocator capacity growth and runtime map overhead beyond the documented estimate.
-- Extended the GroupLazy execution-stat regression: two distinct one-character text keys and three input rows account for 208 hash-index bytes (2 × (4-byte encoded key + 88-byte entry estimate) + 3 × 8-byte index slots).
+- Extended the GroupLazy execution-stat regression: two distinct one-character text keys and three input rows account for 200 hash-index bytes (2 × (4-byte encoded key + 88-byte entry estimate) + 3 × 8-byte index slots).
 - Shared memory reservations and early-release semantics are deliberately not introduced until operator ownership and cancellation cleanup can be audited together.
 - Exact-HEAD CI is pending; no validation pass is claimed.
 
