@@ -66,6 +66,8 @@ func listHigherOrderFunctions() []*NativeFunction {
 			var state Value
 			initialized := false
 			advance := false
+			conditionEvaluated := false
+			conditionKeepsState := false
 			generator := &listGeneratorData{}
 			generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
 				if !initialized {
@@ -79,11 +81,15 @@ func listHigherOrderFunctions() []*NativeFunction {
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate next at item %d: %w", index-1, err) }
 					advance = false
 				}
-				keepValue, err := invokeMFunction(a[1], []Value{state}, callCtx)
-				if err != nil { return Value{}, false, fmt.Errorf("List.Generate condition at item %d: %w", index, err) }
-				keep, ok := keepValue.Logical()
-				if !ok { return Value{}, false, fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch) }
-				if !keep { return Value{}, false, nil }
+				if !conditionEvaluated {
+					keepValue, err := invokeMFunction(a[1], []Value{state}, callCtx)
+					if err != nil { return Value{}, false, fmt.Errorf("List.Generate condition at item %d: %w", index, err) }
+					keep, ok := keepValue.Logical()
+					if !ok { return Value{}, false, fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch) }
+					conditionKeepsState = keep
+					conditionEvaluated = true
+				}
+				if !conditionKeepsState { return Value{}, false, nil }
 				if index >= maxGeneratedListItems { return Value{}, false, fmt.Errorf("List.Generate exceeded the %d-item runtime limit", maxGeneratedListItems) }
 				selected := state
 				if len(a) > 3 && a[3].Kind() != KindNull {
@@ -91,6 +97,7 @@ func listHigherOrderFunctions() []*NativeFunction {
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate selector at item %d: %w", index, err) }
 				}
 				advance = true
+				conditionEvaluated = false
 				return selected, true, nil
 			}
 			return Value{kind:KindList, listGenerator:generator}, nil
