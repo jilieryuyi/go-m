@@ -40,7 +40,7 @@ func TestGroupIncrementalCompositeKeyFallback(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
-		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testMemoryAccumulator{} },
 	}}, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	if result.RowCount() != 2 { t.Fatalf("groups = %d, want 2", result.RowCount()) }
@@ -129,6 +129,11 @@ func TestGroupIncrementalWithStatsReportsAccumulatorAndIndexCosts(t *testing.T) 
 	if stats.GroupRetainedBytes!=304 || stats.GroupHashIndexBytes<=64 {
 		t.Fatalf("group memory counters=%#v",stats)
 	}
-	if stats.GroupAccumulatorBytes!=0 { t.Fatalf("unexpected accumulator memory=%d",stats.GroupAccumulatorBytes) }
+	if stats.GroupAccumulatorBytes!=48 { t.Fatalf("accumulator memory=%d want 48",stats.GroupAccumulatorBytes) }
 	if stats.ElapsedNanoseconds==0 { t.Fatal("elapsed time not recorded") }
 }
+
+type testMemoryAccumulator struct { count int64; retained int64 }
+func (a *testMemoryAccumulator) Add(Value,*EvaluationContext) error { a.count++; a.retained+=16; return nil }
+func (a *testMemoryAccumulator) Result(*EvaluationContext)(Value,error) { return NumberFromInt64(a.count),nil }
+func (a *testMemoryAccumulator) RetainedBytes() int64 { return a.retained }
