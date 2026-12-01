@@ -305,3 +305,88 @@ func TestListIntersectAndDifferenceResumeAfterTransientFirstReadFailure(t *testi
 		})
 	}
 }
+
+
+func TestListSetFiltersResumeAfterTransientMembershipComparisonFailure(t *testing.T) {
+	for _, expression := range []string{"List.Intersect(source)", "List.Difference(source)"} {
+		t.Run(expression, func(t *testing.T) {
+			failed := false
+			membershipGenerator := &listGeneratorData{}
+			membershipGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index == 0 && !failed {
+					failed = true
+					return Value{}, false, ErrEvaluationRowLimit
+				}
+				if index == 0 { return NumberFromInt64(7), true, nil }
+				return Value{}, false, nil
+			}
+			candidate := ListValue(NumberFromInt64(7))
+			membership := Value{kind: KindList, listGenerator: membershipGenerator}
+			first := &listGeneratorData{}
+			first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index == 0 { return candidate, true, nil }
+				if index == 1 { return NumberFromInt64(9), true, nil }
+				return Value{}, false, nil
+			}
+			// Difference must retain 7 because the comparison is against a
+			// different-shaped scalar candidate; Intersect exercises a match.
+			if expression == "List.Difference(source)" {
+				membership = ListValue(NumberFromInt64(9))
+			}
+			source := ListValue(Value{kind: KindList, listGenerator: first}, membership)
+			result := evaluateListExpressionWithSource(t, expression, source)
+			firstWant := "7"
+			if expression == "List.Intersect(source)" {
+				if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+					t.Fatalf("comparison error = %v, want row budget error", err)
+				}
+				item, err := result.ListItem(NewEvaluationContext(), 0)
+				if err != nil || item.String() != firstWant {
+					t.Fatalf("retried item = %s, err=%v; want %s", item.String(), err, firstWant)
+				}
+			} else {
+				item, err := result.ListItem(NewEvaluationContext(), 0)
+				if err != nil || item.String() != firstWant {
+					t.Fatalf("difference item = %s, err=%v; want %s", item.String(), err, firstWant)
+				}
+			}
+		})
+	}
+}
+
+func TestListSetFiltersResumeAfterTransientSeenComparisonFailure(t *testing.T) {
+	for _, expression := range []string{"List.Intersect(source)", "List.Difference(source)"} {
+		t.Run(expression, func(t *testing.T) {
+			failed := false
+			retryList := &listGeneratorData{}
+			retryList.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index == 0 && !failed {
+					failed = true
+					return Value{}, false, ErrEvaluationRowLimit
+				}
+				if index == 0 { return NumberFromInt64(7), true, nil }
+				return Value{}, false, nil
+			}
+			first := &listGeneratorData{}
+			first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				switch index {
+				case 0: return ListValue(NumberFromInt64(7)), true, nil
+				case 1: return Value{kind: KindList, listGenerator: retryList}, true, nil
+				case 2: return ListValue(NumberFromInt64(8)), true, nil
+				default: return Value{}, false, nil
+				}
+			}
+			source := ListValue(Value{kind: KindList, listGenerator: first}, ListValue())
+			result := evaluateListExpressionWithSource(t, expression, source)
+			firstItem, err := result.ListItem(NewEvaluationContext(), 0)
+			if err != nil || firstItem.String() != "{7}" { t.Fatalf("first = %s, err=%v", firstItem.String(), err) }
+			if _, err := result.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
+				t.Fatalf("seen comparison error = %v, want row budget error", err)
+			}
+			second, err := result.ListItem(NewEvaluationContext(), 1)
+			if err != nil || second.String() != "{8}" {
+				t.Fatalf("retried next unique item = %s, err=%v; want {8}", second.String(), err)
+			}
+		})
+	}
+}
