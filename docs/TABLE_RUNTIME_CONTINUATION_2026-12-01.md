@@ -162,3 +162,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Corrected the subcase to assert only the accumulator Result error. Source Close propagation remains independently covered by the dedicated source-close test; read and Add failures continue to verify joined read/Add plus Close errors.
 - The new Table.Column tests compiled and passed in that run; the runtime package failed only on this stale GroupIncremental expectation.
 - Re-run the full workflow against the new HEAD before treating the batch as verified.
+
+
+## Completed follow-up — lazy Table.Column budget recovery
+
+- Unified `listGeneratorData` transient failure handling with `isTransientEvaluationError`, so row-budget failures are not memoized as permanent dynamic-list source errors.
+- `Table.Column` now closes an interrupted iterator without poisoning the list state for transient cancellation, deadline, row-budget, or byte-budget failures. On the next demand it opens a fresh repeatable iterator, replays the cached prefix using the new consumer context, and resumes at the requested row.
+- Permanent source/field errors still terminate the list. Iterator close failures are joined with the primary error and remain terminal rather than being retried.
+- Added regression tests for row-budget recovery in both the generic dynamic-list cache and the `Table.Column` adapter. The Table.Column test deliberately reuses one EvaluationContext across item requests to exhaust its shared row budget, then retries with a larger context.
+- Commits: `5d6756b` (implementation and tests), `2ef8630` (shared-context test correction). Exact-HEAD CI is running; no test pass is claimed yet.

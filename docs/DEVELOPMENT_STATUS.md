@@ -2028,3 +2028,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Updated coverage includes table iterator sort/transform consumers, Distinct/Take and window slicing, plus lazy ToRecords-specific tests.
 - Exact latest code/test commit `93dc748` was queued/running in Actions at the time of this update; previous exact code/test run `87c9355` failed on the context-accounting assertion in `TestTableSliceRowsLazyConsumesOnlyRequestedWindow`, now corrected. No green CI claim is made until the latest exact commit completes.
 - `Table.ToRecords` remains lazy by design; callers requiring a concrete Go slice must explicitly call `ListWithContext` with the active evaluation context.
+
+
+## P7-24 — Lazy Table.Column budget recovery
+
+- Unified dynamic-list transient error classification with the thunk retry policy, including row-budget exhaustion.
+- `Table.Column` now supports recovery after transient iterator failures by closing the interrupted iterator, reopening the repeatable source, replaying the cached prefix, and continuing under the new consumer context.
+- Permanent errors and close failures remain terminal. Added regression coverage for shared row-budget exhaustion and successful retry.
+- Implementation commits: `5d6756bc17c24779370447e8a4571b95e06a232d` and `2ef8630ea33136380c53f3174ab58eb162e8d242`. Exact-HEAD CI pending; local Go commands were not run in this workflow.

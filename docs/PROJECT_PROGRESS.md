@@ -71,3 +71,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-23 compatibility follow-up: all ToRecords consumers now materialize through `ListWithContext` and use the consuming context for row-budget accounting. Earlier CI exposed and drove this adjustment; latest exact-HEAD validation is pending.
+
+
+- P7-24 lazy column budget recovery: `Table.Column` now treats cancellation/deadline/row-budget/byte-budget failures as transient, closes the interrupted iterator, and reopens/replays the cached prefix under a later consumer context. The generic dynamic-list cache now uses the same transient-error classifier as thunks, including row-budget failures. Regression tests cover a shared-context row-budget interruption and successful continuation with a larger budget. Overall estimate remains 38% until exact-HEAD CI confirms the batch; P7-18 remains approximately 55% pending broader composition and conformance work.
