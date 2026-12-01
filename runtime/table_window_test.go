@@ -29,7 +29,8 @@ func TestTableSliceRowsLazyConsumesOnlyRequestedWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, _ := got.List()
+	items, err := got.ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
 	if len(items) != 2 {
 		t.Fatalf("window length = %d", len(items))
 	}
@@ -78,7 +79,8 @@ func TestTableTakeSkipLazyAndEmptyWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, _ := values.List()
+	items, err := values.ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
 	if len(items) != 1 {
 		t.Fatalf("skip result length = %d", len(items))
 	}
