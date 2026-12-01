@@ -168,3 +168,63 @@ func TestRecordFieldValuesPreservesLazyFieldEvaluation(t *testing.T) {
 	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("reading second list item forced wrong fields: %d, %d", firstCalls, secondCalls) }
 }
 
+type trackingRecordFromTableIterator struct {
+	rows []Value
+	index int
+	closed bool
+}
+func (it *trackingRecordFromTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+func (it *trackingRecordFromTableIterator) Close() error { it.closed = true; return nil }
+
+func TestRecordFromListPreservesLazyListElements(t *testing.T) {
+	var firstCalls, secondCalls int
+	list := Value{kind:KindList, lazyList:[]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(10), nil }),
+		NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(20), nil }),
+	}}
+	result, err := recordFromList([]Value{list, ListValue(TextValue("first"), TextValue("second"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if firstCalls != 0 || secondCalls != 0 { t.Fatalf("Record.FromList forced values during construction: %d, %d", firstCalls, secondCalls) }
+	value, found, err := result.FieldWithContext("second", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("read second field: found=%v err=%v", found, err) }
+	if number, _ := value.Number(); number.RatString() != "20" { t.Fatalf("second field = %v", value) }
+	if firstCalls != 0 || secondCalls != 1 { t.Fatalf("reading second field forced wrong values: %d, %d", firstCalls, secondCalls) }
+}
+
+func TestRecordFromTableStreamsAndClosesIterator(t *testing.T) {
+	makeRow := func(name string, value int64) Value {
+		row, err := RecordValue(RecordField{Name:"Name", Value:TextValue(name)}, RecordField{Name:"Value", Value:NumberFromInt64(value)})
+		if err != nil { t.Fatal(err) }
+		return row
+	}
+	iterator := &trackingRecordFromTableIterator{rows:[]Value{makeRow("first", 1), makeRow("second", 2), makeRow("third", 3)}}
+	table, err := NewLazyTable([]TableColumn{{Name:"Name"}, {Name:"Value"}}, func() (TableRowIterator, error) { return iterator, nil })
+	if err != nil { t.Fatal(err) }
+	result, err := recordFromTable([]Value{TableValue(table)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if iterator.index != 3 || !iterator.closed { t.Fatalf("iterator index=%d closed=%v", iterator.index, iterator.closed) }
+	if got, found, fieldErr := result.FieldWithContext("second", NewEvaluationContext()); fieldErr != nil || !found {
+		t.Fatalf("second field: found=%v err=%v", found, fieldErr)
+	} else if number, _ := got.Number(); number.RatString() != "2" { t.Fatalf("second value = %v", got) }
+}
+
+func TestRecordFromTableStopsAtDuplicateAndClosesIterator(t *testing.T) {
+	makeRow := func(value int64) Value {
+		row, err := RecordValue(RecordField{Name:"Name", Value:TextValue("same")}, RecordField{Name:"Value", Value:NumberFromInt64(value)})
+		if err != nil { t.Fatal(err) }
+		return row
+	}
+	iterator := &trackingRecordFromTableIterator{rows:[]Value{makeRow(1), makeRow(2), makeRow(3)}}
+	table, err := NewLazyTable([]TableColumn{{Name:"Name"}, {Name:"Value"}}, func() (TableRowIterator, error) { return iterator, nil })
+	if err != nil { t.Fatal(err) }
+	_, err = recordFromTable([]Value{TableValue(table)}, NewEvaluationContext())
+	if err == nil { t.Fatal("expected duplicate field error") }
+	if iterator.index != 2 || !iterator.closed { t.Fatalf("duplicate handling index=%d closed=%v", iterator.index, iterator.closed) }
+}
+
