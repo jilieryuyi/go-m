@@ -287,7 +287,9 @@ func TestStandardLibraryListFirstAndLastUseLazyDefaults(t *testing.T) {
 		source string
 		want   string
 	}{
+		{`List.First({1, error "unused first tail"}, error "unused first default")`, "1"},
 		{`List.First({1, 2, 3}, error "unused first default")`, "1"},
+		{`List.Last({error "unused last head", 3}, error "unused last default")`, "3"},
 		{`List.Last({1, 2, 3}, error "unused last default")`, "3"},
 		{`List.First({}, 42)`, "42"},
 		{`List.Last({}, 42)`, "42"},
@@ -331,6 +333,8 @@ func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
 		want   string
 	}{
 		{`List.Single({7}, error "unused single default")`, "7"},
+		{`List.Single({error "single element is demanded"})`, ""},
+
 		{`List.Single({}, 42)`, "42"},
 		{`List.Single({})`, "null"},
 		{`List.Single(list = {9}, defaultValue = error "unused named default")`, "9"},
