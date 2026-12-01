@@ -1929,3 +1929,21 @@ Acceptance:
 - [ ] Allow List.Skip to advance over generator-backed Combine segments without forcing values that are discarded.
 - [ ] Add regression tests proving a skipped deferred error is not evaluated and large known-length Combine.Count does not enumerate every item.
 - [ ] Preserve the existing streaming path for dynamic outer lists and generated inner segments; do not eagerly force later segments merely to compute metadata.
+
+## P7-49 — Known-length concatenation metadata
+
+Scope:
+- Add an indexed concatenation representation for strict outer lists whose segments all expose known finite lengths.
+- Preserve demand-driven segment element evaluation; expose total length and cumulative segment offsets without materializing elements.
+- Let List.Count use metadata and List.Skip use indexed views so skipped elements are not forced.
+- Retain the generator-backed fallback for lazy/dynamic outer lists and unknown-length segments.
+
+Acceptance:
+- [x] Construct indexed concatenations without forcing segment values.
+- [x] Reject unknown lengths and int64 cumulative-length overflow from the fast path.
+- [x] Count known-length concatenations without enumerating elements.
+- [x] Skip directly over known-length concatenations without evaluating discarded items.
+- [x] Preserve generator fallback for unknown-length segments.
+- [x] Add regression tests for all above behaviors.
+- [ ] Confirm gofmt and go test ./... on exact final HEAD.
+- [ ] Confirm Unicode verification, lexer fuzz, vet, and race checks on exact final HEAD.
