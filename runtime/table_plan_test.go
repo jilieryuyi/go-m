@@ -174,3 +174,44 @@ func TestExplainAnalyzeTextIncludesResourceAndTimingCounters(t *testing.T) {
 		if !strings.Contains(report,want) { t.Fatalf("ExplainAnalyze missing %q:\n%s",want,report) }
 	}
 }
+
+func TestTableExplainAnalyzeJSONIncludesNodeStatsAndUnattributedKinds(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	report, err := distinct.ExplainAnalyzeJSON(stats)
+	if err != nil { t.Fatal(err) }
+	var decoded TableExplainAnalyzeReport
+	if err := json.Unmarshal(report, &decoded); err != nil { t.Fatal(err) }
+	if decoded.SchemaVersion != 1 { t.Fatalf("schema version = %d", decoded.SchemaVersion) }
+	node := decoded.Stats.Nodes["n0"]
+	if node.RowsIn != 3 || node.RowsOut != 2 {
+		t.Fatalf("Distinct node stats = %#v", node)
+	}
+	if decoded.Stats.Operators["Distinct"].RowsIn != 3 {
+		t.Fatalf("aggregate stats missing: %#v", decoded.Stats.Operators)
+	}
+
+	ambiguous := newTableExecutionStats(TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{{ID: "n0.0", Operation: "Filter"}},
+	})
+	ambiguous.addOperator("Filter", TableOperatorStats{RowsIn: 9, RowsOut: 7})
+	snapshot := ambiguous.Snapshot()
+	if len(snapshot.Nodes) != 0 || len(snapshot.UnattributedOperators) != 1 {
+		t.Fatalf("ambiguous attribution = %#v", snapshot)
+	}
+}
