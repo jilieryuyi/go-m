@@ -27,6 +27,8 @@ type TableOperatorStats struct {
 	GroupRetainedRows uint64 `json:"groupRetainedRows,omitempty"`
 	// GroupRetainedBytes is a deterministic accounting estimate for group bucket state, not heap profiling.
 	GroupRetainedBytes uint64 `json:"groupRetainedBytes,omitempty"`
+	// GroupHashIndexBytes accounts for hash-key entries and group-index slots.
+	GroupHashIndexBytes uint64 `json:"groupHashIndexBytes,omitempty"`
 	// ElapsedNanoseconds is inclusive wall time spent inside this operator's Next calls.
 	// Nested operators therefore overlap; do not sum this field across operator kinds.
 	ElapsedNanoseconds uint64 `json:"elapsedNanoseconds,omitempty"`
@@ -122,6 +124,7 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.AggregationCalls += delta.AggregationCalls
 	current.GroupRetainedRows += delta.GroupRetainedRows
 	current.GroupRetainedBytes += delta.GroupRetainedBytes
+	current.GroupHashIndexBytes += delta.GroupHashIndexBytes
 	current.ElapsedNanoseconds += delta.ElapsedNanoseconds
 	s.operators[name] = current
 	s.mu.Unlock()
