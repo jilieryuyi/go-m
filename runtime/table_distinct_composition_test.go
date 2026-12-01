@@ -110,3 +110,40 @@ func TestProjectDistinctUsesFusedIteratorAndPreservesProjectedSemantics(t *testi
 		t.Fatalf("unexpected fused operator stats: %#v",got)
 	}
 }
+
+
+func TestDistinctCloseReleasesRetainedIndexesAndClosesSourceOnce(t *testing.T) {
+	closed := 0
+	source := &distinctCloseCountingIterator{closed: &closed}
+	iterator := &distinctTableIterator{
+		inner: source,
+		seen: map[string]struct{}{"scalar-key": {}},
+		fallback: []Value{ListValue(NumberFromInt64(1))},
+		initialized: true,
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("first Close: %v", err)
+	}
+	if iterator.seen != nil || iterator.fallback != nil {
+		t.Fatal("Distinct retained duplicate-detection state after Close")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("second Close: %v", err)
+	}
+	if closed != 1 {
+		t.Fatalf("upstream Close calls=%d want 1", closed)
+	}
+}
+
+type distinctCloseCountingIterator struct {
+	closed *int
+}
+
+func (it *distinctCloseCountingIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *distinctCloseCountingIterator) Close() error {
+	*it.closed++
+	return nil
+}
