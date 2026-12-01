@@ -13,49 +13,75 @@ const maxGeneratedListItems = 1_000_000
 func listHigherOrderFunctions() []*NativeFunction {
 	return []*NativeFunction{
 		stdlibFunction("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
+			outer, err := NewListIterator(a[0], ctx)
 			if err != nil { return Value{}, err }
-			out := make([]Value, 0)
-			for i, item := range items {
-				collection, callErr := invokeMFunction(a[1], []Value{item}, ctx)
-				if callErr != nil { return Value{}, fmt.Errorf("List.TransformMany collection item %d: %w", i, callErr) }
-				values, listErr := collection.ListWithContext(ctx)
-				if listErr != nil { return Value{}, fmt.Errorf("%w: List.TransformMany collection transform at item %d must return a list", ErrTypeMismatch, i) }
-				for j, value := range values {
-					result, resultErr := invokeMFunction(a[2], []Value{item, value}, ctx)
-					if resultErr != nil { return Value{}, fmt.Errorf("List.TransformMany result item %d/%d: %w", i, j, resultErr) }
-					out = append(out, result)
+			var currentItem Value
+			var inner *ListIterator
+			var outerIndex int64
+			var innerIndex int64
+			generator := &listGeneratorData{}
+			generator.next = func(callCtx *EvaluationContext, outputIndex int64) (Value, bool, error) {
+				for {
+					if inner != nil {
+						value, ok, nextErr := inner.Next()
+						if nextErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex-1, nextErr) }
+						if ok {
+							result, callErr := invokeMFunction(a[2], []Value{currentItem, value}, callCtx)
+							if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany result item %d/%d: %w", outerIndex-1, innerIndex, callErr) }
+							innerIndex++
+							return result, true, nil
+						}
+						inner = nil
+					}
+					item, ok, nextErr := outer.Next()
+					if nextErr != nil { return Value{}, false, nextErr }
+					if !ok { return Value{}, false, nil }
+					currentItem = item
+					collection, callErr := invokeMFunction(a[1], []Value{item}, callCtx)
+					if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex, callErr) }
+					inner, callErr = NewListIterator(collection, callCtx)
+					if callErr != nil { return Value{}, false, fmt.Errorf("%w: List.TransformMany collection transform at item %d must return a list", ErrTypeMismatch, outerIndex) }
+					outerIndex++
+					innerIndex = 0
 				}
 			}
-			return ListValue(out...), nil
+			return Value{kind:KindList, listGenerator:generator}, nil
 		}),
 		stdlibFunctionWithOptional("List.Generate", []string{"initial", "condition", "next", "selector"}, []int{3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			state, err := invokeMFunction(a[0], nil, ctx)
-			if err != nil { return Value{}, fmt.Errorf("List.Generate initial: %w", err) }
-			out := make([]Value, 0)
-			for iteration := 0; ; iteration++ {
-				keepValue, conditionErr := invokeMFunction(a[1], []Value{state}, ctx)
-				if conditionErr != nil { return Value{}, fmt.Errorf("List.Generate condition at item %d: %w", iteration, conditionErr) }
-				keep, ok := keepValue.Logical()
-				if !ok { return Value{}, fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch) }
-				if !keep { break }
-				if len(out) >= maxGeneratedListItems {
-					return Value{}, fmt.Errorf("List.Generate exceeded the %d-item runtime limit", maxGeneratedListItems)
+			var state Value
+			initialized := false
+			advance := false
+			generator := &listGeneratorData{}
+			generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
+				if index >= maxGeneratedListItems { return Value{}, false, fmt.Errorf("List.Generate exceeded the %d-item runtime limit", maxGeneratedListItems) }
+				if !initialized {
+					var err error
+					state, err = invokeMFunction(a[0], nil, callCtx)
+					if err != nil { return Value{}, false, fmt.Errorf("List.Generate initial: %w", err) }
+					initialized = true
+				} else if advance {
+					var err error
+					state, err = invokeMFunction(a[2], []Value{state}, callCtx)
+					if err != nil { return Value{}, false, fmt.Errorf("List.Generate next at item %d: %w", index-1, err) }
+					advance = false
 				}
+				keepValue, err := invokeMFunction(a[1], []Value{state}, callCtx)
+				if err != nil { return Value{}, false, fmt.Errorf("List.Generate condition at item %d: %w", index, err) }
+				keep, ok := keepValue.Logical()
+				if !ok { return Value{}, false, fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch) }
+				if !keep { return Value{}, false, nil }
 				selected := state
 				if len(a) > 3 && a[3].Kind() != KindNull {
-					selected, err = invokeMFunction(a[3], []Value{state}, ctx)
-					if err != nil { return Value{}, fmt.Errorf("List.Generate selector at item %d: %w", iteration, err) }
+					selected, err = invokeMFunction(a[3], []Value{state}, callCtx)
+					if err != nil { return Value{}, false, fmt.Errorf("List.Generate selector at item %d: %w", index, err) }
 				}
-				out = append(out, selected)
-				state, err = invokeMFunction(a[2], []Value{state}, ctx)
-				if err != nil { return Value{}, fmt.Errorf("List.Generate next at item %d: %w", iteration, err) }
+				advance = true
+				return selected, true, nil
 			}
-			return ListValue(out...), nil
+			return Value{kind:KindList, listGenerator:generator}, nil
 		}),
 	}
 }
-
 
 // textRepeatFunction returns the Text.Repeat intrinsic independently from
 // List functions so it is registered only in the Text module.
