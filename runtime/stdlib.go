@@ -276,6 +276,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				for i := 0; i < length; i++ { item, itemErr := a[0].ListItem(ctx, i); if itemErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, itemErr) }; state, itemErr = invokeHostFunction(a[2], []Value{state, item}, ctx); if itemErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, itemErr) } }
 				return state, nil
 			}),
+			listSliceFunctions()...,
 		},
 
 		"Table": {
