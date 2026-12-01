@@ -15,8 +15,6 @@ func TestTableColumnListTransientFailureRetriesOnlyAfterSuccessfulClose(t *testi
 		return iterator, nil
 	})
 	if err != nil { t.Fatal(err) }
-	values, err := table.ColumnValues("id")
-	if err != nil { t.Fatal(err) }
 	state := &tableColumnListState{table: table, column: "id"}
 
 	cancelled, cancel := context.WithCancel(context.Background())
@@ -38,7 +36,6 @@ func TestTableColumnListTransientFailureRetriesOnlyAfterSuccessfulClose(t *testi
 		t.Fatalf("EOF = (ok=%t, err=%v), want clean exhaustion", ok, err)
 	}
 	if opened[1].closeCalls != 1 { t.Fatalf("retry source close calls = %d, want 1", opened[1].closeCalls) }
-	_ = values
 }
 
 func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
