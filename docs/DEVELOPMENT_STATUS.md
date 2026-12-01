@@ -1490,3 +1490,5 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 2. Add plan-level assertions and benchmarks comparing fused and unfused paths for allocations, rows consumed, and throughput.
 3. Attribute execution counters to stable plan-node IDs rather than only aggregating by operator kind; preserve the current aggregate view for compatibility.
 4. Run `gofmt`, `go test ./...`, `go test -race ./...`, `go vet ./...` and the pinned Unicode/fuzz workflow on the exact final HEAD.
+
+- Follow-up benchmark commit: `9d4ea436f24efe61503b3f8df6771e665c442b5f` adds allocation-reporting benchmarks for Filter -> Project -> Distinct and Project -> Filter -> Distinct full-consumption paths. These are baselines only; no performance claim is made until benchmark results are collected and compared.
