@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -313,4 +314,33 @@ func TestTableIterateWithStatsCapturesLocalGroupRetainedState(t *testing.T) {
 	got:=stats.Snapshot().Operators["Group"]
 	if got.GroupRetainedRows!=3 || got.GroupRetainedBytes!=72 { t.Fatalf("local retained state=%#v, want rows=3 bytes=72",got) }
 	if got.RowsIn!=3 || got.GroupRows!=3 || got.RowsOut!=2 { t.Fatalf("local group counters=%#v",got) }
+}
+
+func TestTableExplainAnalyzeReturnsPlanAndTraversalStats(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	report, err := distinct.ExplainAnalyze(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if report.Plan.Operation!="Distinct" { t.Fatalf("plan operation=%q",report.Plan.Operation) }
+	if report.Stats.RowsReturned!=2 || !report.Stats.Closed { t.Fatalf("execution stats=%#v",report.Stats) }
+	got:=report.Stats.Operators["Distinct"]
+	if got.RowsIn!=3 || got.RowsOut!=2 { t.Fatalf("distinct stats=%#v",got) }
+}
+
+func TestTableExplainAnalyzeReturnsPartialStatsOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	eval:=NewEvaluationContext()
+	eval.SetHostContext(ctx)
+	source,err:=TableFromRecords([]Value{mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)})})
+	if err!=nil { t.Fatal(err) }
+	report,err:=source.ExplainAnalyze(eval)
+	if !errors.Is(err,context.Canceled) { t.Fatalf("error=%v, want canceled",err) }
+	if !report.Stats.Closed || report.Stats.NextErrors!=1 { t.Fatalf("partial stats=%#v",report.Stats) }
 }
