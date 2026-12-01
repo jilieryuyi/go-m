@@ -74,6 +74,34 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 }
 func (it *filterTableIterator) Close() error { return it.inner.Close() }
 
+// fusedFilterTableIterator evaluates consecutive SelectRows predicates in
+// source order without allocating one iterator wrapper per filter. Per-stage
+// indexes preserve the row numbers that nested filter iterators would report.
+type fusedFilterTableIterator struct {
+	inner TableRowIterator
+	predicates []Value
+	indexes []int
+}
+
+func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	for {
+		row, ok, err := it.inner.Next(context)
+		if err != nil || !ok { return Value{}, ok, err }
+		keep := true
+		for i, predicate := range it.predicates {
+			result, invokeErr := invokeHostFunction(predicate, []Value{row}, context)
+			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
+			value, valid := result.Logical()
+			if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch) }
+			it.indexes[i]++
+			if !value { keep = false; break }
+		}
+		if keep { return row, true, nil }
+	}
+}
+
+func (it *fusedFilterTableIterator) Close() error { return it.inner.Close() }
+
 type transformTableIterator struct {
 	inner TableRowIterator
 	transform func(Value, *EvaluationContext) (Value, error)
@@ -167,11 +195,21 @@ func (t *Table) CountRows(context *EvaluationContext) (count int64, resultErr er
 func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if predicate.Kind() != KindFunction { return nil, ErrTypeMismatch }
-	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
-		source, err := t.Iterate()
+	source := t
+	predicates := []Value{predicate}
+	if t.filterSource != nil {
+		source = t.filterSource
+		predicates = append(append([]Value(nil), t.filterPredicates...), predicate)
+	}
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		iterator, err := source.Iterate()
 		if err != nil { return nil, err }
-		return &filterTableIterator{inner: source, predicate: predicate}, nil
+		return &fusedFilterTableIterator{inner: iterator, predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
 	})
+	if err != nil { return nil, err }
+	result.filterSource = source
+	result.filterPredicates = append([]Value(nil), predicates...)
+	return result, nil
 }
 
 // AddColumnLazy appends a computed column without evaluating the generator
