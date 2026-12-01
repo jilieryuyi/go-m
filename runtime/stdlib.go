@@ -255,8 +255,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("List.Combine", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				outer, ok := a[0].ListLength()
 				if !ok { return Value{}, fmt.Errorf("%w: List.Combine expects a list of lists", ErrTypeMismatch) }
-				segments := make([]Value, 0, int(outer))
-				ends := make([]int64, 0, int(outer))
+				segments := make([]Value, 0)
+				ends := make([]int64, 0)
 				var total int64
 				for index := int64(0); index < outer; index++ {
 					segment, err := a[0].ListItem(ctx, index)
@@ -273,7 +273,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("List.Zip", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				outer, ok := a[0].ListLength()
 				if !ok { return Value{}, fmt.Errorf("%w: List.Zip expects a list of lists", ErrTypeMismatch) }
-				sources := make([]Value, 0, int(outer))
+				sources := make([]Value, 0)
 				length := int64(-1)
 				for index := int64(0); index < outer; index++ {
 					source, err := a[0].ListItem(ctx, index)
