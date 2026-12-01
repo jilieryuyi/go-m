@@ -1975,3 +1975,10 @@ Make adjacent Filter → Filter and Project → Filter lazy iterator chains resu
 - [ ] Run gofmt, go test ./..., pinned Unicode verification, configured lexer fuzz, go vet and race detection on the exact final HEAD; inspect the corresponding GitHub Actions run.
 
 Status: implementation and regression fixtures committed; acceptance awaits exact-HEAD validation and the remaining operator audit.
+
+
+### P7-51 follow-up — M-source and close-path coverage
+
+- Added an integration regression that evaluates an M expression using Table.SelectColumns followed by Table.SelectRows with a host predicate that fails transiently once. Retrying the same iterator returns the original first row and invokes the predicate exactly twice.
+- Fused Filter and Project → Filter Close methods now clear retained row/projection state before closing upstream, preventing an explicitly closed iterator from retaining pending records.
+- The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed.
