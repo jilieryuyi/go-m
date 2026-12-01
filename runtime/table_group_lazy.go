@@ -18,6 +18,7 @@ type groupLazyIterator struct {
 	initialized  bool
 	initErr      error
 	stats        *TableExecutionStats
+	nodeID       string
 }
 
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
@@ -35,12 +36,12 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Group", time.Since(started)) }() }
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if err := it.initialize(context); err != nil { return Value{}, false, err }
 	row, ok, err := it.inner.Next(context)
-	if it.stats != nil && err == nil && ok { it.stats.addOperator("Group", TableOperatorStats{RowsOut: 1, Groups: 1}) }
+	if it.stats != nil && err == nil && ok { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsOut: 1, Groups: 1}) }
 	return row, ok, err
 }
 
@@ -122,6 +123,7 @@ type localGroupStreamingIterator struct {
 	done bool
 	groupIndex int
 	stats *TableExecutionStats
+	nodeID string
 }
 
 func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationContext) ([]Value, error) {
@@ -147,9 +149,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 		if err != nil { return Value{}, false, err }
 		if !ok { it.done = true; return Value{}, false, nil }
 		first = row
-		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
+		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsIn: 1}) }
 	}
-	if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRows: 1}) }
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
 	keys, err := it.keyValues(first, context)
 	if err != nil { return Value{}, false, err }
 	rows := []Value{first}
@@ -185,7 +187,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 	fields := make([]RecordField, 0, len(it.keys)+len(it.aggregations))
 	for i, name := range it.keys { fields = append(fields, RecordField{Name:name, Value:keys[i]}) }
 	for _, aggregation := range it.aggregations {
-		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{AggregationCalls: 1}) }
+		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
 		value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(subtable)}, context)
 		if err != nil { return Value{}, false, fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err) }
 		fields = append(fields, RecordField{Name:aggregation.Name, Value:value})
@@ -194,7 +196,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 	if err != nil { return Value{}, false, err }
 	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
 	it.groupIndex++
-	if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{Groups: 1, RowsOut: 1}) }
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{Groups: 1, RowsOut: 1}) }
 	return result, true, nil
 }
 
