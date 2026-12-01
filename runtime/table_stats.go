@@ -14,6 +14,12 @@ type TableOperatorStats struct {
 	RowsRejected        uint64
 	RowsSkipped         uint64
 	PredicateEvaluations uint64
+	BuildRows             uint64
+	ProbeRows             uint64
+	CandidatePairs        uint64
+	Matches               uint64
+	UnmatchedLeft         uint64
+	UnmatchedRight        uint64
 }
 
 type TableExecutionStatsSnapshot struct {
@@ -95,6 +101,12 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.RowsRejected += delta.RowsRejected
 	current.RowsSkipped += delta.RowsSkipped
 	current.PredicateEvaluations += delta.PredicateEvaluations
+	current.BuildRows += delta.BuildRows
+	current.ProbeRows += delta.ProbeRows
+	current.CandidatePairs += delta.CandidatePairs
+	current.Matches += delta.Matches
+	current.UnmatchedLeft += delta.UnmatchedLeft
+	current.UnmatchedRight += delta.UnmatchedRight
 	s.operators[name] = current
 	s.mu.Unlock()
 }
@@ -139,6 +151,7 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 	case *filterTableIterator:
 		instrumentTableIterator(it.inner, stats)
 	case *streamJoinIterator:
+		it.stats = stats
 		instrumentTableIterator(it.left, stats)
 	case *localGroupStreamingIterator:
 		instrumentTableIterator(it.inner, stats)
