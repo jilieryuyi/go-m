@@ -2319,4 +2319,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Added an integration regression that evaluates an M expression using Table.SelectColumns followed by Table.SelectRows with a host predicate that fails transiently once. Retrying the same iterator returns the original first row and invokes the predicate exactly twice.
 - Fused Filter and Project → Filter Close methods now clear retained row/projection state before closing upstream, preventing an explicitly closed iterator from retaining pending records.
-- The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed.
+- The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed. 
+
+## P7-52 — Retry-safe Join build initialization
+
+- Changed the streaming Join build phase to construct its materialized right side, hash buckets, composite-key fallback index, and optional match bitmap in local temporary state. The iterator publishes this state only after all build steps and resource charges succeed.
+- Transient cancellation/deadline/evaluation-budget failures during right-side materialization, key evaluation, or index allocation leave the Join iterator open and uninitialized. A later Next with a fresh EvaluationContext can retry the build without reusing a partial index.
+- Resource statistics for the build are committed once, after successful initialization, avoiding duplicate BuildRows/index-byte totals across retries.
+- Added `TestStreamJoinBuildBudgetFailureCanRetryWithFreshContext`: the initial context can pay the fixed index header but not the first key entry; retrying the same iterator with a larger byte budget returns the first joined row.
+- Probe-side failures retain their separate close/release behavior; initialization failures that are not transient remain stable terminal errors.
+- Exact-HEAD CI is the acceptance gate. Unit tests passed on the previous head; this new commit still requires its own complete workflow, including fuzz, static analysis and race detection.
