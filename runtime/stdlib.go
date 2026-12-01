@@ -12,7 +12,7 @@ const StandardLibraryVersion = 1
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "MissingField"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "MissingField"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -608,6 +608,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 	modules["List"] = append(modules["List"], listSliceFunctions()...)
 	modules["List"] = append(modules["List"], listHigherOrderFunctions()...)
 	modules["Text"] = append(modules["Text"], textRepeatFunction())
+	modules["Error"] = errorStandardLibraryFunctions()
 
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range modules {
