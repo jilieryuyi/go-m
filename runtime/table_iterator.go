@@ -205,7 +205,52 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 }
 
+
 func (it *projectFilterTableIterator) Close() error { return it.inner.Close() }
+
+// filterProjectTableIterator fuses source-row filtering followed by projection.
+// Predicates see the complete input row; only surviving rows are projected.
+type filterProjectTableIterator struct {
+	inner TableRowIterator
+	predicates []Value
+	indexes []int
+	names []string
+	stats *TableExecutionStats
+}
+
+func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	started:=time.Now()
+	defer func(){if it.stats!=nil{elapsed:=time.Since(started);it.stats.addOperatorElapsed("Filter",elapsed);it.stats.addOperatorElapsed("Project",elapsed)}}()
+	for {
+		row,ok,err:=it.inner.Next(context)
+		if err!=nil||!ok{return Value{},ok,err}
+		if it.stats!=nil{it.stats.addOperator("Filter",TableOperatorStats{RowsIn:1})}
+		keep:=true
+		for i,predicate:=range it.predicates {
+			if it.stats!=nil{it.stats.addOperator("Filter",TableOperatorStats{PredicateEvaluations:1})}
+			result,invokeErr:=invokeHostFunction(predicate,[]Value{row},context)
+			if invokeErr!=nil{return Value{},false,fmt.Errorf("Table.SelectRows row %d: %w",it.indexes[i],invokeErr)}
+			value,valid:=result.Logical()
+			if !valid{return Value{},false,fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical",it.indexes[i],ErrTypeMismatch)}
+			it.indexes[i]++
+			if !value{keep=false;break}
+		}
+		if !keep{if it.stats!=nil{it.stats.addOperator("Filter",TableOperatorStats{RowsRejected:1})};continue}
+		if it.stats!=nil{it.stats.addOperator("Filter",TableOperatorStats{RowsOut:1});it.stats.addOperator("Project",TableOperatorStats{RowsIn:1})}
+		fields:=make([]RecordField,len(it.names))
+		for i,name:=range it.names{
+			value,found,fieldErr:=row.FieldWithContext(name,context)
+			if fieldErr!=nil{return Value{},false,fieldErr}
+			if !found{return Value{},false,fmt.Errorf("Table.SelectColumns row: missing column %q",name)}
+			fields[i]=RecordField{Name:name,Value:value}
+		}
+		projected,err:=RecordValue(fields...)
+		if err!=nil{return Value{},false,err}
+		if it.stats!=nil{it.stats.addOperator("Project",TableOperatorStats{RowsOut:1})}
+		return projected,true,nil
+	}
+}
+func (it *filterProjectTableIterator) Close() error{return it.inner.Close()}
 
 type transformTableIterator struct {
 	inner TableRowIterator
