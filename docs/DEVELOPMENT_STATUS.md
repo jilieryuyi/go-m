@@ -2416,6 +2416,7 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 
 ## P7-62 — List.FirstN / List.LastN condition overloads
 
+- Incremented StandardLibraryVersion from 18 to 19 because the public List call signatures now accept condition functions as well as counts.
 - Added condition-function overloads for List.FirstN and List.LastN while retaining their existing numeric-count forms.
 - FirstN predicate mode is demand-driven, stops at the first false result, and retains pending source values across transient predicate/context failures.
 - LastN predicate mode scans backward from the end and returns the trailing consecutive matching suffix; dynamic lists are completed when their end is not known.

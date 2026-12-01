@@ -2155,6 +2155,7 @@ Acceptance:
 - [x] Retain pending FirstN source item across transient predicate errors.
 - [x] Add LastN reverse suffix scan and dynamic-length handling.
 - [x] Test empty/all-true/all-false/mixed predicates, laziness, retry, type errors and thrown errors.
+- [x] Increment StandardLibraryVersion from 18 to 19.
 - [ ] Run gofmt and go test ./... on exact final HEAD.
 - [ ] Run race, vet, Unicode and lexer fuzz checks on exact final HEAD.
 - [ ] Confirm exact-HEAD GitHub Actions completion.
