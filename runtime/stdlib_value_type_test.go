@@ -2,8 +2,8 @@ package runtime
 
 import (
 	"context"
-	"testing"
 	"errors"
+	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/semantic"
