@@ -74,3 +74,39 @@ func (it *countingDistinctIterator) Next(ctx *EvaluationContext) (Value,bool,err
 	row := it.rows[it.index]; it.index++; *it.consumed = it.index; return row,true,nil
 }
 func (it *countingDistinctIterator) Close() error { return nil }
+
+func TestProjectDistinctUsesFusedIteratorAndPreservesProjectedSemantics(t *testing.T) {
+	rows:=[]Value{
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"label",Value:StringValue("a")}),
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"label",Value:StringValue("b")}),
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(2)},RecordField{Name:"label",Value:StringValue("c")}),
+	}
+	consumed:=0
+	source,err:=NewLazyTable([]TableColumn{{Name:"id"},{Name:"label"}},func()(TableRowIterator,error){
+		return &countingDistinctIterator{rows:rows,consumed:&consumed},nil
+	})
+	if err!=nil{t.Fatal(err)}
+	projected,err:=source.SelectColumnsLazy([]string{"id"})
+	if err!=nil{t.Fatal(err)}
+	distinct,err:=projected.DistinctLazy()
+	if err!=nil{t.Fatal(err)}
+	plan:=distinct.Plan()
+	if plan.Operation!="Distinct"||len(plan.Children)!=1||plan.Children[0].Operation!="Project"{
+		t.Fatalf("unexpected plan: %#v",plan)
+	}
+	iterator,stats,err:=distinct.IterateWithStats()
+	if err!=nil{t.Fatal(err)}
+	defer iterator.Close()
+	first,ok,err:=iterator.Next(NewEvaluationContext())
+	if err!=nil||!ok{t.Fatalf("first Next ok=%v err=%v",ok,err)}
+	if consumed!=1{t.Fatalf("source consumed=%d after first result, want 1",consumed)}
+	id,_:=first.Field("id");if id.String()!="1"{t.Fatalf("first projected id=%s",id)}
+	second,ok,err:=iterator.Next(NewEvaluationContext())
+	if err!=nil||!ok{t.Fatalf("second Next ok=%v err=%v",ok,err)}
+	id,_=second.Field("id");if id.String()!="2"{t.Fatalf("second projected id=%s",id)}
+	if consumed!=3{t.Fatalf("source consumed=%d after second result, want 3",consumed)}
+	got:=stats.Snapshot().Operators
+	if got["Project"].RowsIn!=3||got["Project"].RowsOut!=3||got["Distinct"].RowsIn!=3||got["Distinct"].RowsOut!=2{
+		t.Fatalf("unexpected fused operator stats: %#v",got)
+	}
+}
