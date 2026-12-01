@@ -371,9 +371,11 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		it.nodeID = stats.operatorNodeIDs("Group")["Group"]
 	case *distinctTableIterator:
 		it.stats = stats
+		it.nodeID = stats.operatorNodeIDs("Distinct")["Distinct"]
 	case *projectDistinctTableIterator:
 		it.stats = stats
 		it.distinct.stats = stats
+		it.distinct.nodeID = stats.operatorNodeIDs("Distinct")["Distinct"]
 		instrumentTableIterator(it.inner, stats)
 	case *filterProjectDistinctTableIterator:
 		it.stats = stats
