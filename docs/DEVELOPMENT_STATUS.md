@@ -1541,3 +1541,19 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 2. Establish an explicit mapping between logical plan nodes and physical iterators, including fused operators; do not infer attribution from operation names alone.
 3. Compare fused and reference pipelines for error order, cancellation, and close-error behavior.
 4. Run full tests, race, vet, Unicode verification, fuzz and benchmark workflows on the exact final HEAD.
+
+
+## P5-39 — Stable plan-node execution statistics (2026-12-01)
+
+- Extended each traversal statistics snapshot with a Nodes map keyed by deterministic TablePlanNode.ID, while preserving the existing Operators map unchanged for compatibility.
+- IterateWithStats now captures the same logical plan used for node attribution. Operator deltas and inclusive elapsed time are copied to a node only when that operation kind occurs exactly once in the plan.
+- When multiple plan nodes share an operation kind, the aggregate remains available under Operators and the operation name is listed in UnattributedOperators. This intentionally avoids assigning an inseparable aggregate to an arbitrary node.
+- Added regression coverage for Window, Filter and Project node IDs, detached snapshot behavior, ambiguous repeated operation kinds, and Distinct node data in ExecuteExplainAnalyze.
+- Extended text ExplainAnalyze and the JSON report to expose node statistics. Node timings retain the existing inclusive semantics.
+- Exact-HEAD formatting, unit, race, vet, Unicode and fuzz validation remains pending; no test pass is claimed from the GitHub contents commits alone.
+
+### Follow-up
+
+1. Add explicit physical-to-logical mappings for repeated same-kind operators and multi-node fusion rather than relying on unique-operation attribution.
+2. Expand node statistics to all join/group execution paths where the logical plan exposes those operators.
+3. Collect benchmark results and run the complete validation workflow on the exact final commit.
