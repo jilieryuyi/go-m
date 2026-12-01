@@ -1178,3 +1178,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Existing untyped `AddColumnLazy` remains source-compatible and delegates to the typed implementation without an annotation.
 - Added tests for successful typed add/transform operations and rejection of generated values that violate their declared types.
 - M-language `Table.AddColumn` and `Table.TransformColumns` syntax has not yet been extended to accept type arguments; this batch adds the runtime API surface first.
+
+
+## P6-48 — Streaming local table grouping (2026-12-01)
+
+- Added `Table.GroupLocalStreaming`, a repeatable lazy iterator for `GroupKind.Local`. It buffers only the current contiguous key run plus one lookahead row, so the first group can be emitted without consuming the complete source.
+- Routed the M standard-library `Table.Group(..., GroupKind.Local)` path through the streaming implementation. Global grouping continues to use the existing deferred blocking operator; its hash-assisted grouping still requires retaining global group state.
+- Added tests for bounded lookahead consumption, group aggregation results, argument validation, and the M expression-to-runtime standard-library path.
+- This does not make global grouping streaming, nor does it eliminate memory proportional to the largest single local group. Exact-HEAD CI and `go vet` validation are pending.
