@@ -255,7 +255,7 @@ func TestGroupIncrementalClosesSourceOnCancellationAndBudgetFailure(t *testing.T
 		},
 		{
 			name:"row budget",
-			context:func() *EvaluationContext { return NewEvaluationContextWithRowLimit(nil, 0) },
+			context:func() *EvaluationContext { return NewEvaluationContextWithRowLimit(nil, 1) },
 			want:ErrEvaluationRowLimit,
 		},
 	} {
@@ -265,7 +265,7 @@ func TestGroupIncrementalClosesSourceOnCancellationAndBudgetFailure(t *testing.T
 				return sourceIterator, nil
 			})
 			if err != nil { t.Fatal(err) }
-			_, err = source.GroupIncremental(tc.context(), []string{"key"}, nil, GroupKindGlobal)
+			_, err = source.GroupIncremental(tc.context(), []string{"key"}, nil, GroupKindLocal)
 			if !errors.Is(err, tc.want) { t.Fatalf("error=%v, want %v", err, tc.want) }
 			if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls) }
 		})
