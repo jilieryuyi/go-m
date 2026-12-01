@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 const (
 	missingFieldError int64 = iota
@@ -63,6 +67,20 @@ func TableFromRecordsValue(records Value, context *EvaluationContext) (*Table, e
 // With explicit columns, schema creation does not evaluate the records list.
 // MissingField.UseNull synthesizes nulls; MissingField.Ignore is unsupported.
 func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
+	columns := make([]TableColumn, len(columnNames))
+	for i, name := range columnNames {
+		columns[i] = TableColumn{Name: name, TypeName: "any", Optional: missingField == missingFieldUseNull}
+	}
+	return tableFromRecordsValueWithSchema(records, columns, explicitColumns, missingField, context)
+}
+
+// TableFromRecordsValueWithSchema accepts an explicit runtime schema. It is
+// used by the M intrinsic when columns is a table type value.
+func TableFromRecordsValueWithSchema(records Value, columns []TableColumn, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
+	return tableFromRecordsValueWithSchema(records, columns, explicitColumns, missingField, context)
+}
+
+func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []TableColumn, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
 	if records.Kind() != KindList { return nil, fmt.Errorf("Table.FromRecords expects a list: %w", ErrTypeMismatch) }
 	if missingField != missingFieldError && missingField != missingFieldUseNull {
 		if missingField == missingFieldIgnore {
@@ -72,11 +90,10 @@ func TableFromRecordsValueWithOptions(records Value, columnNames []string, expli
 	}
 	if context == nil { context = NewEvaluationContext() }
 
-	columns := make([]TableColumn, 0)
+	columns := cloneTableColumns(explicitColumnsSchema)
 	if explicitColumns {
-		columns = make([]TableColumn, len(columnNames))
-		for i, name := range columnNames {
-			columns[i] = TableColumn{Name: name, TypeName: "any", Optional: missingField == missingFieldUseNull}
+		for i := range columns {
+			if missingField == missingFieldUseNull { columns[i].Optional = true }
 		}
 	} else {
 		first, err := records.ListItem(context, 0)
@@ -101,4 +118,19 @@ func TableFromRecordsValueWithOptions(records Value, columnNames []string, expli
 	return NewLazyTable(columnCopy, func() (TableRowIterator, error) {
 		return &recordsTableIterator{records: records, columns: cloneTableColumns(columnCopy), missingField: missingField}, nil
 	})
+}
+
+// tableColumnsFromTypeValue converts type table[record[...]] into the stable
+// table schema used by Table.FromRecords.
+func tableColumnsFromTypeValue(value Value) ([]TableColumn, error) {
+	typ, ok := value.TypeInfo()
+	if !ok || typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
+		return nil, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
+	}
+	columns := make([]TableColumn, len(typ.Row.Fields))
+	for i, field := range typ.Row.Fields {
+		fieldType := cloneType(field.Type)
+		columns[i] = TableColumn{Name: field.Name, TypeName: fieldType.String(), Type: &fieldType, Optional: field.Optional}
+	}
+	return columns, nil
 }
