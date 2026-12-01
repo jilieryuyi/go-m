@@ -1498,7 +1498,7 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 ## P7-15 — Unified List iteration and indexed lazy views
 
 - Added a public `ListIterator` that traverses values in source order, forces at most one item per `Next`, reports remaining cardinality, and observes host-context cancellation.
-- Routed `Value.ListWithContext` through the iterator so materialization and incremental consumers share one traversal path.
+- Routed `Value.ListWithContext`, `List.Select`, and `List.Accumulate` through the iterator so materialization and sequential consumers share one traversal path.
 - Added a constant-size indexed list-view representation. `List.Transform`, `List.Reverse`, and list slicing no longer allocate one thunk per output element; views map requested indexes back to the source and evaluate transformations only when an item is demanded.
 - Kept numeric ranges compact and composable with the same index-view path. A billion-item transformed range can report its count or return its first item without allocating a billion values or thunks.
 - Added iterator and demand-driven Transform regression tests. `StandardLibraryVersion` is now 10.
