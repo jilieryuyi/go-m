@@ -285,7 +285,13 @@ func TestListIntersectAndDifferenceResumeAfterTransientFirstReadFailure(t *testi
 				if index == 1 { return NumberFromInt64(8), true, nil }
 				return Value{}, false, nil
 			}
-			source := ListValue(Value{kind: KindList, listGenerator: first}, ListValue(NumberFromInt64(7), NumberFromInt64(8)))
+			var remaining Value
+			if expression == "List.Intersect(source)" {
+				remaining = ListValue(NumberFromInt64(7), NumberFromInt64(8))
+			} else {
+				remaining = ListValue()
+			}
+			source := ListValue(Value{kind: KindList, listGenerator: first}, remaining)
 			result := evaluateListExpressionWithSource(t, expression, source)
 			firstItem, err := result.ListItem(NewEvaluationContext(), 0)
 			if err != nil || firstItem.String() != "7" { t.Fatalf("first = %s, err=%v", firstItem.String(), err) }
