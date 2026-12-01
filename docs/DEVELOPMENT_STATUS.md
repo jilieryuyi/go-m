@@ -1245,3 +1245,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for laziness, projection composition, column order, and resulting values.
 - Projection fusion is deliberately limited to adjacent projections. It does not move projection across filters or transformations, where doing so could change predicate visibility or evaluation behavior.
 - Exact-HEAD CI is pending.
+
+
+## P6-55 — Projection/filter pipeline fusion (2026-12-01)
+
+- Fixed a duplicate SelectColumnsLazy method definition found by CI; the canonical implementation remains in table_projection_lazy.go.
+- Consecutive SelectColumnsLazy calls now compose against the original source, preserving requested output order and schema metadata while avoiding stacked projection iterators.
+- A SelectRowsLazy immediately after a lazy projection now uses a combined projection/filter iterator. Predicates receive only the projected record, preserving the observable row shape and preventing accidental access to removed columns.
+- Subsequent adjacent filters rebuild one ordered predicate chain over the same projected input; tests cover the chained path, laziness, output values, and hidden-column isolation.
+- Projection pushdown across arbitrary transformations is intentionally not performed; dependency analysis is required before such rewrites are safe.
+- CI is being rerun on the latest commit after correcting the duplicate declaration.
