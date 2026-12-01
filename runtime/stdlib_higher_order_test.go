@@ -30,9 +30,9 @@ func TestStandardLibraryListGenerateAndTransformMany(t *testing.T) {
 
 func TestStandardLibraryGenerateAndTransformManyRejectInvalidResults(t *testing.T) {
 	for _, source := range []string{
-		`List.Generate(() => 0, each 1, each _ + 1)`,
-		`List.TransformMany({1}, each 2, (x, y) => x + y)`,
-		`List.TransformMany({1}, each {1}, (x, y) => missing)`,
+		`List.First(List.Generate(() => 0, each 1, each _ + 1))`,
+		`List.First(List.TransformMany({1}, each 2, (x, y) => x + y))`,
+		`List.First(List.TransformMany({1}, each {1}, (x, y) => missing))`,
 		`Text.Repeat("x", -1)`,
 		`Text.Repeat("x", 1.5)`,
 	} {
