@@ -323,3 +323,25 @@ func TestTypeForRecordOpenArgumentMustBeLogicalOrNull(t *testing.T) {
 		}
 	}
 }
+
+func TestRuntimeTypeInferenceUsesContextForDynamicLists(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 2 { return Value{}, false, nil }
+		if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 64)
+	if _, err := inferRuntimeValueType(list, limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("low-budget type inference error = %v, want byte limit", err)
+	}
+	retry := NewEvaluationContextWithLimits(nil, 10, 192)
+	inferred, err := inferRuntimeValueType(list, retry, 0)
+	if err != nil { t.Fatalf("type inference retry: %v", err) }
+	if inferred.String() != "list<number>" { t.Fatalf("inferred type = %s, want list<number>", inferred.String()) }
+	if calls != 3 { t.Fatalf("generator calls = %d, want 3 including completion probe", calls) }
+}
