@@ -290,7 +290,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx); if err != nil { return Value{}, fmt.Errorf("List.Count: %w", err) }; return NumberFromInt64(length), nil
 			}),
 			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				_, err := a[0].ListItem(ctx, 0); if err == ErrListIndexOutOfRange { return LogicalValue(true), nil }; if err != nil { return Value{}, err }; return LogicalValue(false), nil
+				if length, known := a[0].ListLength(); known {
+					return LogicalValue(length == 0), nil
+				}
+				_, err := a[0].ListItem(ctx, 0)
+				if err == ErrListIndexOutOfRange { return LogicalValue(true), nil }
+				if err != nil { return Value{}, err }
+				return LogicalValue(false), nil
 			}),
 			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx)
