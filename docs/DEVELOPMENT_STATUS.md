@@ -1901,3 +1901,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Follow-up: transient context cancellation/deadline errors in dynamic list production are returned without being memoized as terminal generator failures, allowing a later traversal with a live context to resume. Added a retry regression test.
 
 - P7-18 workstream progress estimate: approximately 35% (low confidence); the initial lazy Table.FromRecords source adapter and first M-level composition path are in place, while broader operator, budget, lifecycle, and specification validation remain open.
+
+## P7-19 — Lazy list compatibility and cardinality semantics (2026-12-01)
+
+- Removed an invalid variadic slice expansion from the standard-library module literal; list helper functions are installed through the existing module-assembly append path.
+- Removed superseded eager registrations that conflicted with lazy List.Zip, List.FirstN, and List.LastN implementations. Restored List.Take as a lazy prefix view so the prior public/tested operation remains available.
+- List.Single now uses known list cardinality before forcing any element: empty lists demand the optional fallback, multi-item lists return the cardinality error without evaluating their contents, and one-item lists demand only that item. Dynamic unknown-length lists still inspect at most two positions.
+- List.IsEmpty now answers from known list metadata without forcing the first element; unknown-length generated lists retain the demand-driven fallback.
+- Corrected the reverse/LastN regression fixture to assert the actual final three elements of a reversed sequence ({3, 2, 1}), rather than an incorrect expectation from the original ascending source.
+- Strengthened the cancellation retry fixture so cancellation and recovery both pass through TableFromRecordsValue, then consume a row through the resulting table iterator.
+- No public standard-library inventory expansion was made in this repair batch; StandardLibraryVersion remains 13.
+- Whole-project estimate remains approximately 38% (low confidence); P7-18 remains approximately 35% pending its broader budget, lifecycle, operator-composition, and M-conformance acceptance.
+- Validation on source commit a2fb09fab0c9f19cb99e3eac45df8d3849a59f8c: GitHub Actions run #1478 has passed formatting, go test ./..., and pinned Unicode table regeneration. The five-minute lexer fuzz campaign is still running; go vet ./... and go test -race ./... have not yet run. These results do not apply to subsequent documentation-only commits until their exact-HEAD workflow completes.
