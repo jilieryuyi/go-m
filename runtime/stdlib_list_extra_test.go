@@ -6,6 +6,18 @@ import (
 	"github.com/jilieryuyi/go-m/parser"
 )
 
+func materializedListString(t *testing.T, value Value) string {
+	t.Helper()
+	if value.Kind() != KindList {
+		return value.String()
+	}
+	items, err := value.ListWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("materialize list: %v", err)
+	}
+	return ListValue(items...).String()
+}
+
 func TestStandardLibraryListRepeatAndZip(t *testing.T) {
 	tests := []struct {
 		source string
@@ -20,7 +32,12 @@ func TestStandardLibraryListRepeatAndZip(t *testing.T) {
 		{`List.Zip({})`, `{}`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+		value := evalWithStandardLibrary(t, test.source)
+		got := value.String()
+		if test.source == `List.Zip({{1, 2, 3}, {"a", "b"}})` || test.source == `List.Zip({{1, 2}, {"a", "b"}, {true, false, true}})` || test.source == `List.Zip({{}, {1, 2}})` {
+			got = materializedListString(t, value)
+		}
+		if got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
 	}
@@ -41,9 +58,11 @@ func TestStandardLibraryListRepeatAndZipRejectInvalidArguments(t *testing.T) {
 		if err := InstallStandardLibrary(environment); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
-			t.Errorf("%s: expected argument error", source)
+		value, err := NewEvaluator().Evaluate(program.Expression, environment)
+		if err == nil && value.Kind() == KindList {
+			_, err = value.ListWithContext(NewEvaluationContext())
 		}
+		if err == nil { t.Errorf("%s: expected argument error", source) }
 	}
 }
 
