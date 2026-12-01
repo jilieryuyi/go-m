@@ -69,7 +69,7 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 				// Optional columns are normalized to null in row records. This
 				// runtime representation treats that synthesized null as absence.
 				value = NullValue()
-			} else if column.Type != nil {
+			} else if column.Type != nil && !(column.Optional && value.Kind() == KindNull) {
 				matches, typeErr := valueMatchesType(value, *column.Type, NewEvaluationContext())
 				if typeErr != nil { return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, typeErr) }
 				if !matches { return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch) }

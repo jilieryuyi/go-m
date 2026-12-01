@@ -176,4 +176,13 @@ func TestOptionalTypedTableColumnNormalizesMissingToNull(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	value, found := table.rows[0].Field("id")
 	if !found || value.Kind() != KindNull { t.Fatalf("optional missing field = %v, found=%v", value, found) }
+	// The current normalized row representation uses null for optional absence;
+	// iteration must preserve that interpretation on subsequent validation.
+	lazy, err := NewLazyTable([]TableColumn{{Name: "id", Type: &numberType, Optional: true}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{mustRecord(t)}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	materialized, err := lazy.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 1 { t.Fatalf("materialized rows = %d", materialized.RowCount()) }
 }
