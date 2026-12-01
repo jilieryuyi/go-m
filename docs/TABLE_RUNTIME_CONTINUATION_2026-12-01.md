@@ -103,3 +103,11 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added regression tests for repeated Close, source detachment, EOF cleanup and close-error propagation.
 - This extends lifecycle handling across Slice, Window, Group and Distinct. Cancellation and budget failures still need broader tests across the full operator composition matrix; Join's build/probe lifecycle remains a separate acceptance target.
 - Exact-HEAD CI: queued at the time this note was written; no test pass is claimed.
+
+
+## Completed follow-up — cross-operator upstream detachment
+
+- Window Close now closes and detaches its upstream iterator, caches close errors, and terminates on EOF/limit. Window error paths preserve the original error and join any cleanup error.
+- Local streaming Group and streaming Join now detach their upstream iterators after Close; Join regression coverage asserts the probe source reference is cleared.
+- These changes complement the prior Distinct, blocking Group and Slice cleanup work. They do not claim complete lifecycle coverage: we still need systematic cancellation/budget/error tests across each operator and fused composition, and we must validate behavior under race and full package tests.
+- Latest exact-HEAD CI run is pending/queued; no test success is claimed until it completes.
