@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"\n\t"time"
+import (
+	"fmt"
+	"time"
+)
 
 // TableAccumulator is an incremental Table.Group aggregation state.
 // Implementations must not retain the input row unless that is required by
