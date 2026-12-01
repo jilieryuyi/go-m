@@ -3,8 +3,8 @@ package runtime
 import "encoding/json"
 
 // TableExplainAnalyzeReport is a machine-readable execution diagnostic.
-// Operator totals remain aggregated by operator kind; they are not attributed
-// to individual plan nodes until per-node instrumentation is available.
+// Stats preserves aggregate operator totals and includes node totals whenever
+// the operation kind maps unambiguously to one plan node.
 type TableExplainAnalyzeReport struct {
 	SchemaVersion int `json:"schemaVersion"`
 	Plan  TablePlanNode              `json:"plan"`
