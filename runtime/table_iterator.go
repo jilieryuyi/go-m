@@ -120,14 +120,17 @@ type fusedFilterTableIterator struct {
 	inner TableRowIterator
 	predicates []Value
 	indexes []int
+	stats *TableExecutionStats
 }
 
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	for {
 		row, ok, err := it.inner.Next(context)
 		if err != nil || !ok { return Value{}, ok, err }
+		if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
 		keep := true
 		for i, predicate := range it.predicates {
+			if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
 			result, invokeErr := invokeHostFunction(predicate, []Value{row}, context)
 			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
 			value, valid := result.Logical()
@@ -135,7 +138,11 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			it.indexes[i]++
 			if !value { keep = false; break }
 		}
-		if keep { return row, true, nil }
+		if keep {
+			if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
+			return row, true, nil
+		}
+		if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
 	}
 }
 
@@ -149,12 +156,17 @@ type projectFilterTableIterator struct {
 	names []string
 	predicates []Value
 	indexes []int
+	stats *TableExecutionStats
 }
 
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	for {
 		row, ok, err := it.inner.Next(context)
 		if err != nil || !ok { return Value{}, ok, err }
+		if it.stats != nil {
+			it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
+			it.stats.addOperator("Filter", TableOperatorStats{RowsIn: 1})
+		}
 		fields := make([]RecordField, len(it.names))
 		for i, name := range it.names {
 			value, found, fieldErr := row.FieldWithContext(name, context)
@@ -164,8 +176,10 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 		projected, err := RecordValue(fields...)
 		if err != nil { return Value{}, false, err }
+		if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 		keep := true
 		for i, predicate := range it.predicates {
+			if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
 			result, invokeErr := invokeHostFunction(predicate, []Value{projected}, context)
 			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
 			value, valid := result.Logical()
@@ -173,7 +187,11 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			it.indexes[i]++
 			if !value { keep = false; break }
 		}
-		if keep { return projected, true, nil }
+		if keep { 
+			if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
+			return projected, true, nil
+		}
+		if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
 	}
 }
 
@@ -184,14 +202,17 @@ type transformTableIterator struct {
 	transform func(Value, *EvaluationContext) (Value, error)
 	index int
 	label string
+	stats *TableExecutionStats
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	row, ok, err := it.inner.Next(context)
 	if err != nil || !ok { return Value{}, ok, err }
+	if it.stats != nil && it.label == "Table.SelectColumns" { it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
 	result, err := it.transform(row, context)
 	if err != nil { return Value{}, false, fmt.Errorf("%s row %d: %w", it.label, it.index, err) }
 	it.index++
+	if it.stats != nil && it.label == "Table.SelectColumns" { it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 	return result, true, nil
 }
 func (it *transformTableIterator) Close() error { return it.inner.Close() }
