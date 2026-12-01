@@ -70,3 +70,10 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - EOF is a cleanup boundary: a `Close()` failure must be returned, not silently converted into normal exhaustion.
 - Tests for lazy adapters must cover retry under a fresh consumer context, cleanup failure, EOF cleanup failure, exactly-once close, and source reopen counts where applicable.
 - Do not mark a lifecycle milestone accepted until formatting, full unit tests, pinned Unicode verification, the configured lexer fuzz campaign, vet, race detection, and exact-HEAD CI are complete.
+
+
+### Retryable lazy progress rules
+- A lazy adapter that consumes a stateful/dynamic source in multiple steps must checkpoint every successfully completed source step before attempting the next one.
+- On transient cancellation, deadline, or budget failure, retry must resume from the first unconsumed item; it must neither repeat already-completed work nor advance past the item whose read failed.
+- Do not use a single boolean to represent a partially completed multi-item phase. Use an explicit monotonic cursor/count or a transactional state update.
+- Regression tests must interrupt after a non-zero partial prefix, retry the same lazy result with a fresh context, and assert exact output order and absence of dropped/duplicated items.
