@@ -292,6 +292,32 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 
 type numericListRange struct { start *big.Int; step *big.Int; length int64 }
 
+
+// listConcatValue builds an indexed concatenation when every segment has a
+// known finite length. It does not force segment elements; generated segments
+// with unknown lengths remain on the streaming Combine path.
+func listConcatValue(segments []Value) (Value, bool) {
+	if len(segments) == 0 {
+		return ListValue(), true
+	}
+	copied := append([]Value(nil), segments...)
+	ends := make([]int64, len(copied))
+	var total int64
+	const maxInt64 = int64(^uint64(0) >> 1)
+	for index, segment := range copied {
+		if segment.Kind() != KindList {
+			return Value{}, false
+		}
+		length, known := segment.ListLength()
+		if !known || length < 0 || length > maxInt64-total {
+			return Value{}, false
+		}
+		total += length
+		ends[index] = total
+	}
+	return Value{kind: KindList, listConcat: &listConcatData{segments: copied, ends: ends, length: total}}, true
+}
+
 type listConcatData struct { segments []Value; ends []int64; length int64 }
 type listZipData struct { sources []Value; length int64 }
 
