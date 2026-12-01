@@ -1376,3 +1376,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add explicit physical-to-logical mappings for repeated same-kind operators and multi-node fusion.
 - [ ] Extend node attribution to all Join and Group plan shapes.
 - [ ] Run exact-HEAD full tests, race detector, vet, Unicode verification and fuzz workflow.
+
+
+### P5-40 — ExplainAnalyze node metadata and JSON contract
+
+- [x] Include stable node ID to operation-name metadata in snapshots.
+- [x] Label text report node counters with ID and operation.
+- [x] Verify JSON node counters and operation metadata for Distinct.
+- [x] Verify repeated operation kinds remain explicitly unattributed.
+- [ ] Instrument physical iterator instances with explicit logical node IDs.
+- [ ] Attribute repeated same-kind nodes and multi-node fused iterators independently.
