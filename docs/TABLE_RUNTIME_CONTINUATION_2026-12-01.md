@@ -144,3 +144,13 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Corrected the prior Result-failure test: the validating table iterator closes its source when EOF is observed, so a source Close error is surfaced during the final Next call before aggregation Result runs. The Result-error case now isolates the Result failure; source-close propagation remains covered by dedicated read/Add/close lifecycle cases.
 - CI on `d31dc6e` failed because the prior test combined mutually exclusive terminal paths. The new commits have a fresh CI run pending; verify the exact latest HEAD before marking this acceptance batch green.
 - The distinct-count implementation uses a linear equality scan. This preserves M equality semantics for composite values but has O(n²) worst-case comparison cost per group; a future hash/equality contract can optimize this without changing observable semantics.
+
+
+## Table.Column lazy-list implementation
+
+- Added `Table.Column(table, column)` to the standard library and incremented `StandardLibraryVersion` to 15.
+- The returned M list is lazy and memoized: construction does not open the source iterator, item access reads only as far as requested, and a separate call creates an independent traversal over the repeatable table.
+- Missing/empty column names are rejected against the declared schema. Row field evaluation errors, source iteration errors, and source Close errors are propagated through list item evaluation.
+- Added integration tests for lazy construction, null preservation, incremental item access, independent repeat traversal, invalid columns, and close-error propagation.
+- Fixed the earlier GroupIncremental Result-failure test to remove its injected source Close error. The prior test accidentally configured that close error, so the validating iterator correctly surfaced it at EOF before the accumulator Result stage.
+- CI run for the current batch is pending; no pass is claimed until the exact latest HEAD finishes.
