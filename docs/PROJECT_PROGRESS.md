@@ -136,3 +136,13 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-43 — Demand-driven List.Combine and List.Zip: Combine now advances an outer list iterator and one current inner iterator, emitting a single flattened value per requested output. It no longer asks every inner list for its full length during construction, so generated/infinite inner lists can be consumed incrementally. Zip now captures the finite outer list of source lists but reads each source by output index only when requested; it terminates at the first shortest-source boundary and does not force later sources at that index. Added tests for no eager inner reads, transient Combine retry without item loss, Zip shortest-input termination without over-reading longer inputs, and empty outer input. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD CI pending.
+
+## P7-44 — Streaming List filtering and stable distinct
+
+- Dynamic List.RemoveNulls now skips null values on demand rather than materializing the full source.
+- Dynamic List.Select now evaluates predicates only as output values are requested and retains the current input until its predicate succeeds.
+- Dynamic List.Distinct now emits a stable unique prefix incrementally, retaining its pending item and comparison cursor across transient evaluation failures. Retained composite values are snapshotted to preserve the established value-lifetime behavior.
+- Existing finite-list execution remains eager for compatibility with the current finite list representation and diagnostic formatting; this batch does not claim every finite filter is now lazily indexable.
+- Added generated-source tests for no-work construction, prefix demand, stable duplicate elimination, and retry after transient source failures.
+- Overall estimate remains approximately 38% (33–43%, low confidence). This is a focused improvement in dynamic List execution, not a compatibility milestone.
+- Exact-HEAD formatting, unit tests, race, vet, fuzz, Unicode verification and CI remain pending until executed/reported for the final commit.
