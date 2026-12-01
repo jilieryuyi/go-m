@@ -1336,3 +1336,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - GroupLazy remains a deferred blocking/materializing operation and is not represented as bounded-memory streaming. It is not included in this streaming Group instrumentation.
 - Added integration tests for right-outer Join and local streaming Group counters.
 - Exact-HEAD CI is pending; no full validation claim is made until all jobs complete.
+
+
+## P6-63 — Stable plan IDs and ExplainAnalyze (2026-12-01)
+
+- TablePlanNode now carries deterministic path IDs (`n0`, `n0.0`, ...), assigned to each detached plan snapshot. IDs are stable for an unchanged plan topology and do not depend on process-global counters.
+- Added `Table.ExplainAnalyze(stats)` to render the plan tree, per-operator observed totals, and public traversal counters in one diagnostic report.
+- Operator counters are currently aggregated by operator kind. The report labels that aggregation explicitly and does not copy a kind-level total onto multiple same-kind plan nodes.
+- Added regression coverage for stable IDs and lazy Window -> Filter execution counts; the test asserts that the Window limit prevents unnecessary upstream reads.
+- Exact-HEAD CI is pending; full validation is not claimed until completion.
