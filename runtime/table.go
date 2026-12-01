@@ -61,6 +61,11 @@ func (t *Table) planNode() TablePlanNode {
 	if t == nil { return TablePlanNode{Operation:"NilTable"} }
 	columns := make([]string, len(t.columns))
 	for i, column := range t.columns { columns[i] = column.Name }
+	if t.planOperation != "" {
+		children := make([]TablePlanNode, 0, len(t.planSources))
+		for _, source := range t.planSources { children = append(children, source.planNode()) }
+		return TablePlanNode{Operation: t.planOperation, Details: t.planDetails, OutputColumns: columns, Children: children}
+	}
 	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
 	if t.windowSource != nil {
 		return TablePlanNode{
@@ -190,6 +195,9 @@ type Table struct {
 	windowSource *Table
 	windowOffset int
 	windowLimit int
+	planOperation string
+	planDetails string
+	planSources []*Table
 }
 
 // NewTable validates a table schema and materialized row records.
@@ -250,7 +258,7 @@ func TableFromRecords(rows []Value) (*Table, error) {
 
 func (t *Table) clone() *Table {
 	if t == nil { return nil }
-	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit}
+	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...)}
 }
 
 func (t *Table) Columns() []TableColumn {
