@@ -202,6 +202,13 @@ type Table struct {
 
 // NewTable validates a table schema and materialized row records.
 func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
+	return newTableWithContext(columns, rows, NewEvaluationContext())
+}
+
+// newTableWithContext validates and normalizes rows using the caller's shared
+// evaluation context so nested type checks cannot escape cancellation or budgets.
+func newTableWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (*Table, error) {
+	if context == nil { context = NewEvaluationContext() }
 	if len(columns) == 0 && len(rows) != 0 {
 		return nil, fmt.Errorf("table with rows requires at least one column")
 	}
@@ -232,7 +239,7 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 				// runtime representation treats that synthesized null as absence.
 				value = NullValue()
 			} else if column.Type != nil && !(column.Optional && value.Kind() == KindNull) {
-				matches, typeErr := valueMatchesType(value, *column.Type, NewEvaluationContext())
+				matches, typeErr := valueMatchesType(value, *column.Type, context)
 				if typeErr != nil { return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, typeErr) }
 				if !matches { return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch) }
 			}
