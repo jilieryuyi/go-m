@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sort"
 	"time"
 )
 
@@ -56,6 +57,8 @@ type TableExecutionStatsSnapshot struct {
 	LastError string `json:"lastError,omitempty"`
 	Elapsed time.Duration `json:"elapsedNanoseconds"`
 	Operators map[string]TableOperatorStats `json:"operators,omitempty"`
+	Nodes map[string]TableOperatorStats `json:"nodes,omitempty"`
+	UnattributedOperators []string `json:"unattributedOperators,omitempty"`
 }
 
 // TableExecutionStats accumulates measurements for one iterator returned by
@@ -71,56 +74,30 @@ type TableExecutionStats struct {
 	closeError   string
 	lastError    string
 	operators    map[string]TableOperatorStats
+	nodes map[string]TableOperatorStats
+	nodeByOperator map[string]string
+	ambiguousOperators map[string]bool
 }
 
-func newTableExecutionStats() *TableExecutionStats {
-	return &TableExecutionStats{started: time.Now(), operators: make(map[string]TableOperatorStats)}
+func newTableExecutionStats(plans ...TablePlanNode) *TableExecutionStats {
+	s := &TableExecutionStats{started: time.Now(), operators: make(map[string]TableOperatorStats), nodes: make(map[string]TableOperatorStats), nodeByOperator: make(map[string]string), ambiguousOperators: make(map[string]bool)}
+	if len(plans) > 0 {
+		counts := make(map[string]int)
+		var visit func(TablePlanNode)
+		visit = func(node TablePlanNode) {
+			counts[node.Operation]++
+			if node.ID != "" { s.nodeByOperator[node.Operation] = node.ID }
+			for _, child := range node.Children { visit(child) }
+		}
+		visit(plans[0])
+		for operation, count := range counts {
+			if count > 1 { delete(s.nodeByOperator, operation); s.ambiguousOperators[operation] = true }
+		}
+	}
+	return s
 }
 
-// Snapshot returns a race-safe copy of the measurements collected so far.
-func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
-	if s == nil {
-		return TableExecutionStatsSnapshot{}
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	elapsed := s.closedAt.Sub(s.started)
-	if !s.closed {
-		elapsed = time.Since(s.started)
-	}
-	operators := make(map[string]TableOperatorStats, len(s.operators))
-	for name, value := range s.operators {
-		operators[name] = value
-	}
-	return TableExecutionStatsSnapshot{
-		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
-		NextErrors: s.nextErrors, Closed: s.closed,
-		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
-		Operators: operators,
-	}
-}
-
-func (s *TableExecutionStats) beginNext() {
-	s.mu.Lock()
-	s.nextCalls++
-	s.mu.Unlock()
-}
-
-func (s *TableExecutionStats) recordNext(rowReturned bool, err error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if rowReturned && err == nil {
-		s.rowsReturned++
-	}
-	if err != nil {
-		s.nextErrors++
-		s.lastError = err.Error()
-	}
-}
-
-func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats) {
-	s.mu.Lock()
-	current := s.operators[name]
+func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorStats {
 	current.RowsIn += delta.RowsIn
 	current.RowsOut += delta.RowsOut
 	current.RowsRejected += delta.RowsRejected
@@ -146,16 +123,70 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.JoinMatchTrackingBytes += delta.JoinMatchTrackingBytes
 	current.JoinFallbackIndexBytes += delta.JoinFallbackIndexBytes
 	current.ElapsedNanoseconds += delta.ElapsedNanoseconds
-	s.operators[name] = current
+	return current
+}
+
+// Snapshot returns a race-safe copy of the measurements collected so far.
+func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
+	if s == nil {
+		return TableExecutionStatsSnapshot{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	elapsed := s.closedAt.Sub(s.started)
+	if !s.closed {
+		elapsed = time.Since(s.started)
+	}
+	operators := make(map[string]TableOperatorStats, len(s.operators))
+	for name, value := range s.operators { operators[name] = value }
+	nodes := make(map[string]TableOperatorStats, len(s.nodes))
+	for id, value := range s.nodes { nodes[id] = value }
+	unattributed := make([]string, 0, len(s.ambiguousOperators))
+	for name := range s.ambiguousOperators { unattributed = append(unattributed, name) }
+	sort.Strings(unattributed)
+	return TableExecutionStatsSnapshot{
+		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
+		NextErrors: s.nextErrors, Closed: s.closed,
+		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
+		Operators: operators, Nodes: nodes, UnattributedOperators: unattributed,
+	}
+}
+
+func (s *TableExecutionStats) beginNext() {
+	s.mu.Lock()
+	s.nextCalls++
+	s.mu.Unlock()
+}
+
+func (s *TableExecutionStats) recordNext(rowReturned bool, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rowReturned && err == nil {
+		s.rowsReturned++
+	}
+	if err != nil {
+		s.nextErrors++
+		s.lastError = err.Error()
+	}
+}
+
+func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats) {
+	s.mu.Lock()
+	s.operators[name] = mergeTableOperatorStats(s.operators[name], delta)
+	if id, ok := s.nodeByOperator[name]; ok {
+		s.nodes[id] = mergeTableOperatorStats(s.nodes[id], delta)
+	}
 	s.mu.Unlock()
 }
 
 func (s *TableExecutionStats) addOperatorElapsed(name string, elapsed time.Duration) {
 	if s == nil || elapsed <= 0 { return }
+	delta := TableOperatorStats{ElapsedNanoseconds: uint64(elapsed)}
 	s.mu.Lock()
-	current := s.operators[name]
-	current.ElapsedNanoseconds += uint64(elapsed)
-	s.operators[name] = current
+	s.operators[name] = mergeTableOperatorStats(s.operators[name], delta)
+	if id, ok := s.nodeByOperator[name]; ok {
+		s.nodes[id] = mergeTableOperatorStats(s.nodes[id], delta)
+	}
 	s.mu.Unlock()
 }
 
@@ -260,7 +291,7 @@ func (t *Table) IterateWithStats() (TableRowIterator, *TableExecutionStats, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	stats := newTableExecutionStats()
+	stats := newTableExecutionStats(t.Plan())
 	instrumentTableIterator(inner, stats)
 	return &statsTableIterator{inner: inner, stats: stats}, stats, nil
 }
