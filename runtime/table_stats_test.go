@@ -248,3 +248,17 @@ func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) 
 		t.Fatalf("group counters = %#v", got)
 	}
 }
+
+func TestTableIterateWithStatsCapturesDistinctCountersAndIndexBudget(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(2)}),
+	}); if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy(); if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats(); if err != nil { t.Fatal(err) }
+	for { _, ok, nextErr := iterator.Next(NewEvaluationContext()); if nextErr != nil { t.Fatal(nextErr) }; if !ok { break } }
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.RowsIn != 3 || got.RowsOut != 2 { t.Fatalf("distinct counters = %#v",got) }
+	if got.DistinctHashIndexBytes != 64+2*(4+96) { t.Fatalf("distinct hash estimate=%d",got.DistinctHashIndexBytes) }
+}
