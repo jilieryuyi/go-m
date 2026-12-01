@@ -290,3 +290,12 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added eager, empty, all-null, mixed, generated-list and lazy non-forcing tests.
 - StandardLibraryVersion advanced to 16. This is a small but genuine standard-library compatibility expansion; overall project estimate remains approximately 38% (33–43%, low confidence) pending a spec-weighted inventory.
 - Exact-HEAD CI pending.
+
+
+## P7-60 — List.IsEmpty and List.IsDistinct
+
+- Added two public M List predicates.
+- Empty checks use known length metadata without forcing list values; dynamic lists require only the first item.
+- Distinctness uses the shared indexed set and structural equality fallback, returning immediately at the first duplicate.
+- Regression tests include generated-list short-circuit behavior and nested composite equality.
+- StandardLibraryVersion advanced to 17. Exact-HEAD CI pending; overall completion estimate remains 38% (33–43%, low confidence).

@@ -126,3 +126,82 @@ func TestListNonNullCountConsumesGeneratedList(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if got := result.String(); got != "2" { t.Fatalf("non-null count = %s, want 2", got) }
 }
+
+func TestStandardLibraryListIsEmptyAndIsDistinct(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.IsEmpty({})`, "true"},
+		{`List.IsEmpty({null})`, "false"},
+		{`List.IsDistinct({})`, "true"},
+		{`List.IsDistinct({1, 2, 3})`, "true"},
+		{`List.IsDistinct({1, 2, 1})`, "false"},
+		{`List.IsDistinct({null, 1, null})`, "false"},
+		{`List.IsDistinct({{1, 2}, {1, 2}})`, "false"},
+		{`List.IsDistinct({[a=1], [a=2]})`, "true"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListIsEmptyAndIsDistinctRejectNonLists(t *testing.T) {
+	for _, source := range []string{`List.IsEmpty(1)`, `List.IsDistinct("x")`} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected list type error", source)
+		}
+	}
+}
+
+func TestListIsEmptyDoesNotForceKnownLengthElements(t *testing.T) {
+	calls := 0
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		return NumberFromInt64(1), nil
+	})
+	list := Value{kind: KindList, lazyList: []*Thunk{thunk}}
+	result, err := listIsEmptyValue(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.String(); got != "false" {
+		t.Fatalf("is empty = %s, want false", got)
+	}
+	if calls != 0 {
+		t.Fatalf("forced %d list elements, want none", calls)
+	}
+}
+
+func TestListIsDistinctShortCircuitsOnFirstDuplicate(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		switch index {
+		case 0:
+			return NumberFromInt64(7), true, nil
+		case 1:
+			return NumberFromInt64(7), true, nil
+		default:
+			return Value{}, false, nil
+		}
+	}
+	result, err := listIsDistinctValue(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.String(); got != "false" {
+		t.Fatalf("is distinct = %s, want false", got)
+	}
+	if calls != 2 {
+		t.Fatalf("generated %d values, want short-circuit after 2", calls)
+	}
+}

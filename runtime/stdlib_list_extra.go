@@ -9,6 +9,12 @@ const maxStandardListSize int64 = 10_000_000
 // review.
 func listAdditionalFunctions() []*NativeFunction {
 	return []*NativeFunction{
+		stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listIsEmptyValue(a[0], ctx)
+		}),
+		stdlibFunction("List.IsDistinct", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listIsDistinctValue(a[0], ctx)
+		}),
 		stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listCountValue(a[0], ctx)
 		}),
@@ -102,4 +108,69 @@ func standardListCount(value Value, label string) (int64, error) {
 		return 0, fmt.Errorf("%s exceeds the runtime allocation limit (%d)", label, maxStandardListSize)
 	}
 	return count, nil
+}
+
+
+// listIsEmptyValue checks only the first item. A known list length avoids
+// forcing any element; a generated list requires at most one item request.
+func listIsEmptyValue(list Value, context *EvaluationContext) (Value, error) {
+	if list.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.IsEmpty: %w", ErrTypeMismatch)
+	}
+	if length, known := list.ListLength(); known {
+		return LogicalValue(length == 0), nil
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	_, err := list.ListItem(context, 0)
+	if err == ErrListIndexOutOfRange {
+		return LogicalValue(true), nil
+	}
+	if err != nil {
+		return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err)
+	}
+	return LogicalValue(false), nil
+}
+
+// listIsDistinctValue short-circuits on the first duplicate while preserving
+// M structural equality for list and record values. The set's comparison
+// cursor advances only after successful comparisons, so transient failures
+// remain retryable under a later evaluation context.
+func listIsDistinctValue(list Value, context *EvaluationContext) (Value, error) {
+	if list.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.IsDistinct: %w", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("List.IsDistinct: %w", err)
+	}
+	seen := &listValueSet{}
+	var index int64
+	for {
+		item, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil {
+			return Value{}, fmt.Errorf("List.IsDistinct item %d: %w", index, nextErr)
+		}
+		if !ok {
+			return LogicalValue(true), nil
+		}
+		cursor := 0
+		duplicate, compareErr := seen.contains(item, context, &cursor)
+		if compareErr != nil {
+			return Value{}, fmt.Errorf("List.IsDistinct item %d comparison %d: %w", index, cursor, compareErr)
+		}
+		if duplicate {
+			return LogicalValue(false), nil
+		}
+		snapshot, snapshotErr := snapshotDistinctValue(item, context)
+		if snapshotErr != nil {
+			return Value{}, fmt.Errorf("List.IsDistinct item %d snapshot: %w", index, snapshotErr)
+		}
+		seen.add(snapshot)
+		index++
+	}
 }

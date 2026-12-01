@@ -234,3 +234,9 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 - `List.Count(list)` returns the number of elements, including nulls. For lists with known length it reads metadata without forcing elements; dynamically generated lists are consumed through the context-aware list iterator.
 - `List.NonNullCount(list)` counts elements other than null and traverses generated lists lazily through the supplied evaluation context.
+
+
+### List predicates
+
+- `List.IsEmpty(list)` returns whether the list has no elements. For known-length lists it reads length metadata without evaluating elements; generated lists require at most the first item.
+- `List.IsDistinct(list)` returns true when no two elements are equal under M list/record structural equality. It stops as soon as a duplicate is found.

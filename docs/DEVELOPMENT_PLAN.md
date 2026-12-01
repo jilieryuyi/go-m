@@ -2098,3 +2098,24 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; validation pending.
+
+
+## P7-60 — List predicates
+
+Scope:
+- Implement `List.IsEmpty(list)` and `List.IsDistinct(list)`.
+- Preserve known-length laziness and dynamic-list streaming.
+- Ensure distinctness checks short-circuit on the first duplicate and use the runtime's M structural equality semantics.
+
+Acceptance:
+- [x] Register both public List intrinsics.
+- [x] Validate list arguments.
+- [x] Avoid forcing known-length elements in IsEmpty.
+- [x] Stop generated-list distinctness evaluation on the first duplicate.
+- [x] Cover scalar, Null, List and Record equality cases.
+- [x] Increment StandardLibraryVersion to 17.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run race, vet, pinned Unicode and lexer fuzz checks on exact final HEAD.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; validation pending.

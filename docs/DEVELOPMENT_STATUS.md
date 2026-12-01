@@ -2392,3 +2392,13 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Added tests for empty, mixed, all-null and generated lists; non-list inputs; and the important laziness guarantee for known-length lists.
 - Incremented `StandardLibraryVersion` from 15 to 16 because the public intrinsic inventory changed.
 - Exact-HEAD CI remains the acceptance gate; no local Go execution is claimed.
+
+
+## P7-60 — List emptiness and distinctness predicates
+
+- Added `List.IsEmpty` and `List.IsDistinct` to the public List module.
+- `List.IsEmpty` uses known cardinality metadata without forcing values; for generated lists it requests only the first item.
+- `List.IsDistinct` scans in source order, stops at the first duplicate, uses scalar hash indexing and context-aware structural equality for lists/records, and snapshots retained composite values.
+- Added tests for empty/null lists, scalar and composite duplicates, non-list arguments, no-force behavior, and early termination on generated lists.
+- Incremented StandardLibraryVersion from 16 to 17.
+- Exact-HEAD CI remains the acceptance gate.
