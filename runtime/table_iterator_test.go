@@ -502,7 +502,6 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 
 
 func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
-	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	closeErr := errors.New("ToRecords source close failed")
 
 	t.Run("source error preserves close error", func(t *testing.T) {
@@ -541,5 +540,4 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 		if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
 	})
 
-	_ = row // Keep a concrete valid row handy for future replay-path extensions.
 }
