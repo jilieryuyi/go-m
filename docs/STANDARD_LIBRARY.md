@@ -25,12 +25,14 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Error | Record, Reason, Message, Detail |
 | Value | Is, As, ReplaceType |
 | Type | Is |
-| Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
 | JoinKind | Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti |
 | GroupKind | Global, Local |
 
 ## Semantics and boundaries
+
+- `Table.TransformColumnTypes` plans a lazy schema-preserving conversion pipeline. The initial conversion set is `number`, `text`, and `logical` (including nullable forms); text-to-number parsing is culture-invariant and exact. Non-empty culture arguments and date/time, binary, and structured conversions are explicitly unsupported rather than silently approximated. Conversion failures identify the source row and column.
 
 - Numeric values remain exact `big.Rat` values. `Number.FromText` parses exact integer, decimal and fraction forms accepted by Go's rational parser; culture-specific number formats are not implemented.
 - `Text.Length` counts Unicode code points (not grapheme clusters). Start/End/Insert/Remove/Replace offsets and counts also use Unicode code points, not UTF-8 bytes. Locale-sensitive casing and culture-aware comparisons are not implemented.

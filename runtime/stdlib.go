@@ -329,6 +329,29 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
+			stdlibFunction("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok { return Value{}, ErrTypeMismatch }
+				if len(a) > 2 {
+					culture, ok := a[2].Text()
+					if !ok { return Value{}, fmt.Errorf("Table.TransformColumnTypes culture must be text") }
+					if culture != "" { return Value{}, fmt.Errorf("Table.TransformColumnTypes: culture-specific conversion is not implemented") }
+				}
+				items, err := a[1].ListWithContext(ctx)
+				if err != nil { return Value{}, err }
+				operations := make([]TableColumnTypeTransform, len(items))
+				for i, item := range items {
+					pair, pairErr := item.ListWithContext(ctx)
+					if pairErr != nil || len(pair) != 2 { return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d must contain a column name and type", i) }
+					name, nameOK := pair[0].Text()
+					typeInfo, typeOK := pair[1].TypeInfo()
+					if !nameOK || !typeOK { return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d requires a text column name and type value", i) }
+					operations[i] = TableColumnTypeTransform{Column:name, Type:typeInfo}
+				}
+				result, err := table.TransformColumnTypesLazy(operations)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}, true),
 			stdlibFunction("Table.TransformColumns", []string{"table", "transformOperations", "defaultTransformation"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				items, err := a[1].ListWithContext(ctx)

@@ -1156,6 +1156,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Exact-HEAD CI validation is pending.
 
 
+## P6-46 — Lazy Table.TransformColumnTypes
+
+- Added the M standard-library entry point `Table.TransformColumnTypes` with `{ {"Column", type number} }`-style operation parsing and optional culture argument validation.
+- Added a lazy conversion pipeline for `number`, `text`, and `logical` primitive types and nullable variants. Number parsing uses exact `big.Rat` values and is culture-invariant.
+- Typed output columns are checked by the existing table schema validator as rows are consumed. Conversion errors include row and column context; unsupported target types fail explicitly.
+- Culture-specific parsing and date/time, binary, and structured conversions remain out of scope for this slice.
+- Exact-HEAD CI is pending; no validation pass is claimed until the workflow for this commit completes.
 ## P6-45 — Typed column transformation propagation (2026-12-01)
 
 - Added `Table.AddColumnTypedLazy` for host-side computed columns with structured output types; generated values are validated by the normal lazy table schema iterator.
