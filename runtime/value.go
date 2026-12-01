@@ -40,6 +40,8 @@ type Value struct {
 	lazyFields []LazyRecordField
 	listRange *numericListRange
 	listView *listViewData
+	listConcat *listConcatData
+	listZip *listZipData
 	record   []RecordField
 	function Callable
 	typeInfo semantic.Type
@@ -210,6 +212,8 @@ func (v Value) ListLength() (int64, bool) {
 	if v.kind != KindList { return 0, false }
 	if v.listRange != nil { return v.listRange.length, true }
 	if v.listView != nil { return v.listView.length, true }
+	if v.listConcat != nil { return v.listConcat.length, true }
+	if v.listZip != nil { return v.listZip.length, true }
 	if v.lazyList != nil { return int64(len(v.lazyList)), true }
 	return int64(len(v.list)), true
 }
@@ -224,6 +228,23 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 		delta := new(big.Int).Mul(big.NewInt(index), v.listRange.step)
 		n := new(big.Int).Add(v.listRange.start, delta)
 		return NumberValue(new(big.Rat).SetInt(n)), nil
+	}
+	if v.listConcat != nil {
+		if index >= v.listConcat.length { return Value{}, ErrListIndexOutOfRange }
+		segment := sort.Search(len(v.listConcat.ends), func(i int) bool { return index < v.listConcat.ends[i] })
+		start := int64(0)
+		if segment > 0 { start = v.listConcat.ends[segment-1] }
+		return v.listConcat.segments[segment].ListItem(context, index-start)
+	}
+	if v.listZip != nil {
+		if index >= v.listZip.length { return Value{}, ErrListIndexOutOfRange }
+		items := make([]Value, len(v.listZip.sources))
+		for i, source := range v.listZip.sources {
+			item, err := source.ListItem(context, index)
+			if err != nil { return Value{}, err }
+			items[i] = item
+		}
+		return ListValue(items...), nil
 	}
 	if v.listView != nil {
 		if index >= v.listView.length { return Value{}, ErrListIndexOutOfRange }
@@ -245,6 +266,9 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 }
 
 type numericListRange struct { start *big.Int; step *big.Int; length int64 }
+
+type listConcatData struct { segments []Value; ends []int64; length int64 }
+type listZipData struct { sources []Value; length int64 }
 
 type listViewData struct {
 	source Value
