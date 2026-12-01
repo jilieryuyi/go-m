@@ -1285,3 +1285,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The fused iterator remains lazy and repeatable; zero-row windows still avoid opening the source.
 - Added regression coverage for chained windows, bounded/unbounded composition, exhausted ranges, plan shape, and source-open count.
 - These are Go host APIs, not new M standard-library function signatures. Exact-HEAD CI, formatting, unit tests, race checks, and static analysis remain pending; no pass is claimed.
+
+
+## P6-58 — Table iterator lifecycle and deterministic close (2026-12-01)
+
+- The schema-validating iterator now owns the upstream iterator lifecycle and closes it exactly once on normal exhaustion, source errors, cancellation, row-budget failures, and row-schema validation failures.
+- Explicit early `Close` remains supported and idempotent. A subsequent `Next` reports clean exhaustion (or the stored close error) without touching the source again.
+- A close failure at normal end-of-stream is surfaced to the caller. When both iteration and close fail, the primary iteration error remains discoverable through `errors.Is`; the close failure is retained as diagnostic context.
+- Added lifecycle tests for exhaustion, repeated close, early close, cancellation, shared row-budget exhaustion, source errors, and close errors.
+- The lifecycle contract is enforced at the public iterator returned by `Table.Iterate`; internal pipeline wrappers continue to delegate `Close` upstream.
+- Exact-HEAD CI is pending; formatting, unit tests, race checks, and vet have not yet been confirmed for this milestone.
