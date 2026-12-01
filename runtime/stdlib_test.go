@@ -428,6 +428,7 @@ func TestStandardLibraryListSlicesRemainLazy(t *testing.T) {
 		{`List.LastN({1, 2}, 0)`, "{}"},
 		{`List.Skip({1, 2}, 9)`, "{}"},
 		{`List.Range({1, 2, 3}, 1)`, "{2, 3}"},
+		{`List.Count(List.FirstN({1..1000000000}, 999999999))`, "999999999"},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
