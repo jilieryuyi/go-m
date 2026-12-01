@@ -1,0 +1,60 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func evalTypeLibrary(t *testing.T, source string) Value {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+	return value
+}
+
+func TestValueIsPrimitiveNullableAndListTypes(t *testing.T) {
+	tests := []struct { source string; want bool }{
+		{`Value.Is(1, type number)`, true},
+		{`Value.Is("x", type number)`, false},
+		{`Value.Is(null, type nullable number)`, true},
+		{`Value.Is(1, type nullable number)`, true},
+		{`Value.Is({1, 2}, type {number})`, true},
+		{`Value.Is({1, "x"}, type {number})`, false},
+		{`Value.Is({}, type {number})`, true},
+	}
+	for _, test := range tests {
+		got, ok := evalTypeLibrary(t, test.source).Logical()
+		if !ok || got != test.want { t.Errorf("%s = %v, want %v", test.source, got, test.want) }
+	}
+}
+
+func TestValueIsRecordTypesAndOptionalFields(t *testing.T) {
+	tests := []struct { source string; want bool }{
+		{`Value.Is([Name = "Ada"], type [Name = text, optional Age = nullable number])`, true},
+		{`Value.Is([Name = "Ada", Age = 37], type [Name = text, Age = number])`, true},
+		{`Value.Is([Name = "Ada"], type [Name = text, Age = number])`, false},
+		{`Value.Is([Name = "Ada", Extra = true], type [Name = text])`, false},
+		{`Value.Is([Name = "Ada", Extra = true], type [Name = text, ...])`, true},
+	}
+	for _, test := range tests {
+		got, ok := evalTypeLibrary(t, test.source).Logical()
+		if !ok || got != test.want { t.Errorf("%s = %v, want %v", test.source, got, test.want) }
+	}
+}
+
+func TestValueAsAndTypeIs(t *testing.T) {
+	if got := evalTypeLibrary(t, `Value.As(42, type number)`); got.String() != "42" { t.Fatalf("Value.As = %s", got.String()) }
+	if got, ok := evalTypeLibrary(t, `Type.Is(type number, type any)`).Logical(); !ok || !got { t.Fatal("number should be compatible with any") }
+	if got, ok := evalTypeLibrary(t, `Type.Is(type text, type number)`).Logical(); !ok || got { t.Fatal("text should not be compatible with number") }
+	for _, source := range []string{`Value.As("42", type number)`, `Value.Is(1, 42)`, `Type.Is(type number, 1)`} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
+	}
+}
