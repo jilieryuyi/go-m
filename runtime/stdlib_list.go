@@ -51,31 +51,10 @@ func standardListFunctions() []*NativeFunction {
 			return ListValue(out...), nil
 		}),
 		stdlibFunction("List.Sum", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
-			sum := new(big.Rat)
-			for i, item := range items {
-				if item.Kind() == KindNull { continue }
-				number, ok := item.Number()
-				if !ok { return Value{}, fmt.Errorf("%w: List.Sum item %d is not a number or null", ErrTypeMismatch, i) }
-				sum.Add(sum, number)
-			}
-			return NumberValue(sum), nil
+			return listNumericAggregate(a[0], ctx, "List.Sum", false)
 		}),
 		stdlibFunction("List.Average", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
-			sum := new(big.Rat)
-			count := int64(0)
-			for i, item := range items {
-				if item.Kind() == KindNull { continue }
-				number, ok := item.Number()
-				if !ok { return Value{}, fmt.Errorf("%w: List.Average item %d is not a number or null", ErrTypeMismatch, i) }
-				sum.Add(sum, number)
-				count++
-			}
-			if count == 0 { return NullValue(), nil }
-			return NumberValue(sum.Quo(sum, new(big.Rat).SetInt64(count))), nil
+			return listNumericAggregate(a[0], ctx, "List.Average", true)
 		}),
 
 		stdlibFunction("List.InsertRange", []string{"list", "index", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
@@ -276,4 +255,41 @@ func listFindFirst(list, target Value, context *EvaluationContext, functionName 
 		}
 		index++
 	}
+}
+
+
+// listNumericAggregate folds a list incrementally so finite generated lists do
+// not need to be materialized before aggregation. Null values are ignored.
+func listNumericAggregate(list Value, context *EvaluationContext, functionName string, average bool) (Value, error) {
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("%s: %w", functionName, err)
+	}
+	sum := new(big.Rat)
+	var count int64
+	for index := int64(0); ; index++ {
+		item, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil {
+			return Value{}, fmt.Errorf("%s item %d: %w", functionName, index, nextErr)
+		}
+		if !ok {
+			break
+		}
+		if item.Kind() == KindNull {
+			continue
+		}
+		number, ok := item.Number()
+		if !ok {
+			return Value{}, fmt.Errorf("%w: %s item %d is not a number or null", ErrTypeMismatch, functionName, index)
+		}
+		sum.Add(sum, number)
+		count++
+	}
+	if average {
+		if count == 0 {
+			return NullValue(), nil
+		}
+		sum.Quo(sum, new(big.Rat).SetInt64(count))
+	}
+	return NumberValue(sum), nil
 }
