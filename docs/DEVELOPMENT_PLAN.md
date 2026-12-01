@@ -2010,3 +2010,14 @@ Status: implementation and regression committed; acceptance awaits exact-HEAD CI
 - [ ] Extend the same checkpoint model to AddColumn/TransformColumns and Group aggregate callbacks.
 
 Status: implementation and regression tests committed; exact-HEAD CI remains the acceptance gate.
+
+P7-54 — Lazy Group budget recovery
+
+- [x] Distinguish retryable byte/row budget exhaustion from permanent Group initialization failures.
+- [x] Reset lazy Group initialization state after a retryable budget failure.
+- [x] Retry the same iterator with a fresh EvaluationContext and repeatable source traversal.
+- [x] Add regression coverage for row-budget failure followed by successful complete consumption.
+- [ ] Extend resumable checkpoints to local streaming Group key extraction, lookahead comparison, retained-row charging and aggregation callback progress.
+- [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
+
+Status: implementation and regression committed; exact-HEAD CI pending.
