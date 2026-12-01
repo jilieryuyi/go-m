@@ -1327,3 +1327,15 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Fuse Project → Distinct while preserving stable first-seen semantics and incremental output.
 - [x] Add semantic, streaming, plan-shape, and per-operator counter regressions.
 - [ ] Extend safe fusion to additional operator chains and add comparative benchmarks.
+
+
+## P5-36 — Relational pipeline fusion
+
+- [x] Fuse Project -> Filter -> Distinct as a streaming iterator.
+- [x] Preserve projected-row predicate semantics, stable distinct order, short-circuit behavior, cancellation, and repeatable source factories.
+- [x] Expose fused operator counters through the existing execution statistics snapshot.
+- [ ] Add semantic equivalence tests for both Filter -> Project -> Distinct and Project -> Filter -> Distinct against explicit unfused reference pipelines.
+- [ ] Add safe Window boundary composition tests; do not push a limit below a filter unless the transformed semantics are equivalent.
+- [ ] Add per-plan-node execution counters with stable node IDs and clearly documented inclusive timing.
+- [ ] Collect benchmark baselines for both orderings, with and without windows, before asserting performance improvements.
+- [ ] Run formatting, full tests, race tests, vet, Unicode verification and the configured lexer fuzz workflow on the exact final commit.
