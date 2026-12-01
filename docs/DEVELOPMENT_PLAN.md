@@ -1319,3 +1319,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Migrate Group, GroupIncremental, Distinct, and Join retained-state accounting to the shared primitive.
 - [x] Add regression tests for successful charges, budget failures, invalid charge kinds, and group retained-row counters.
 - [ ] Extend the same accounting contract to remaining Table operators and expose per-plan-node attribution.
+
+
+### P6-78 — Lazy operator composition
+
+- [x] Fuse Filter → Project while preserving predicate input rows, projection order, and operator counters.
+- [x] Fuse Project → Distinct while preserving stable first-seen semantics and incremental output.
+- [x] Add semantic, streaming, plan-shape, and per-operator counter regressions.
+- [ ] Extend safe fusion to additional operator chains and add comparative benchmarks.
