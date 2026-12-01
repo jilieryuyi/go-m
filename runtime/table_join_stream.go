@@ -106,10 +106,10 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		var err error
 		right, err = it.right.Materialize(ctx, 0)
 		if err != nil {
-		if !isTransientEvaluationError(err) {
-			it.initialized = true
-			it.initErr = err
-		}
+			if !isTransientEvaluationError(err) {
+				it.initialized = true
+				it.initErr = err
+			}
 			return err
 		}
 		// Retain the completed snapshot before index construction. If a later
@@ -243,6 +243,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		if resultErr == nil { return }
 		// Initialization can be retried with a fresh context. The build is
 		// transactional, so no iterator state or source cursor was committed.
+		if errors.Is(resultErr, ErrEvaluationByteLimit) { return }
 		if !it.initialized && isTransientEvaluationError(resultErr) { return }
 		if it.replayTerminalErr { it.terminalErr = resultErr }
 		if closeErr := it.Close(); closeErr != nil {
