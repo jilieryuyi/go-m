@@ -102,6 +102,44 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 
 func (it *fusedFilterTableIterator) Close() error { return it.inner.Close() }
 
+// projectFilterTableIterator combines a projection immediately followed by
+// row filters. Predicates receive the projected record, never hidden source
+// columns, preserving the observable semantics of the unfused pipeline.
+type projectFilterTableIterator struct {
+	inner TableRowIterator
+	names []string
+	predicates []Value
+	indexes []int
+}
+
+func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	for {
+		row, ok, err := it.inner.Next(context)
+		if err != nil || !ok { return Value{}, ok, err }
+		fields := make([]RecordField, len(it.names))
+		for i, name := range it.names {
+			value, found, fieldErr := row.FieldWithContext(name, context)
+			if fieldErr != nil { return Value{}, false, fieldErr }
+			if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+			fields[i] = RecordField{Name:name, Value:value}
+		}
+		projected, err := RecordValue(fields...)
+		if err != nil { return Value{}, false, err }
+		keep := true
+		for i, predicate := range it.predicates {
+			result, invokeErr := invokeHostFunction(predicate, []Value{projected}, context)
+			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
+			value, valid := result.Logical()
+			if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch) }
+			it.indexes[i]++
+			if !value { keep = false; break }
+		}
+		if keep { return projected, true, nil }
+	}
+}
+
+func (it *projectFilterTableIterator) Close() error { return it.inner.Close() }
+
 type transformTableIterator struct {
 	inner TableRowIterator
 	transform func(Value, *EvaluationContext) (Value, error)
@@ -202,12 +240,19 @@ func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 		predicates = append(append([]Value(nil), t.filterPredicates...), predicate)
 	}
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		if t.projectionSource != nil && t.filterSource == nil {
+			inner, err := t.projectionSource.Iterate()
+			if err != nil { return nil, err }
+			return &projectFilterTableIterator{inner: inner, names: append([]string(nil), t.projectionNames...), predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
+		}
 		iterator, err := source.Iterate()
 		if err != nil { return nil, err }
 		return &fusedFilterTableIterator{inner: iterator, predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
 	})
 	if err != nil { return nil, err }
-	result.filterSource = source
+	// Keep the projected table as the input to subsequent filter fusion: later
+	// predicates must continue to observe exactly the projected row shape.
+	result.filterSource = t
 	result.filterPredicates = append([]Value(nil), predicates...)
 	return result, nil
 }
