@@ -23,6 +23,8 @@ type TableOperatorStats struct {
 	Groups uint64 `json:"groups,omitempty"`
 	GroupRows uint64 `json:"groupRows,omitempty"`
 	AggregationCalls uint64 `json:"aggregationCalls,omitempty"`
+	AccumulatorAdds uint64 `json:"accumulatorAdds,omitempty"`
+	GroupAccumulatorBytes uint64 `json:"groupAccumulatorBytes,omitempty"`
 	// GroupRetainedRows counts source-row values retained in blocking group buckets.
 	GroupRetainedRows uint64 `json:"groupRetainedRows,omitempty"`
 	// GroupRetainedBytes is a deterministic accounting estimate for group bucket state, not heap profiling.
@@ -131,6 +133,8 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.Groups += delta.Groups
 	current.GroupRows += delta.GroupRows
 	current.AggregationCalls += delta.AggregationCalls
+	current.AccumulatorAdds += delta.AccumulatorAdds
+	current.GroupAccumulatorBytes += delta.GroupAccumulatorBytes
 	current.GroupRetainedRows += delta.GroupRetainedRows
 	current.GroupRetainedBytes += delta.GroupRetainedBytes
 	current.GroupHashIndexBytes += delta.GroupHashIndexBytes
