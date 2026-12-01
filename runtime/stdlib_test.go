@@ -486,8 +486,10 @@ func TestStandardLibraryReverseAndSliceComposeOnNumericRanges(t *testing.T) {
 
 func TestStandardLibraryListTransformIsDemandDriven(t *testing.T) {
 	tests := []struct{ source, want string }{
-		{`List.First(List.Transform({2, error "unused transform tail"}, each _ * 2))`, "null"},
+		{`List.First(List.Transform({2, error "unused transform tail"}, each _ * 2))`, "4"},
 		{`List.Last(List.Transform({1, 2, 3}, each _ * 2))`, "6"},
+		{`List.Count(List.Transform({1..1000000000}, each _ + 1))`, "1000000000"},
+		{`List.First(List.Transform({1..1000000000}, each _ + 1))`, "2"},
 		{`List.First(List.FirstN(List.Transform({1, 2, error "unused"}, each _ + 10), 2))`, "11"},
 	}
 	for _, test := range tests {
