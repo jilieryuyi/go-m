@@ -256,3 +256,10 @@ P7-55 — Local Streaming Group checkpointing
 - Transient byte/row budget failures can be retried with a fresh context without dropping the lookahead row or repeating completed aggregation callbacks.
 - Added regression tests for retained lookahead and callback progress. This improves execution reliability rather than broadening M syntax/library coverage; overall estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD CI remains the acceptance gate.
+
+
+P7-56 — Local Streaming Group source retry and cleanup
+
+- Added coverage for a source iterator returning a transient budget error before producing its first row; the same Group iterator can retry and return the group without losing data.
+- Extended Close cleanup to release retained source/schema/key/aggregation and checkpoint references.
+- This remains execution reliability work; overall implementation estimate stays around 38% (33–43%, low confidence). Exact-HEAD CI is required.
