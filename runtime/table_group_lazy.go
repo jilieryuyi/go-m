@@ -209,11 +209,11 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 			if !equal { break }
 		}
 		if !equal {
-			if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1); err != nil { return Value{}, false, err }
+			if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil { return Value{}, false, err }
 			it.pending, it.hasPending, it.pendingCharged = row, true, true
 			break
 		}
-		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1); err != nil { return Value{}, false, err }
+		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil { return Value{}, false, err }
 		rows = append(rows, row)
 		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRows: 1}) }
 	}
