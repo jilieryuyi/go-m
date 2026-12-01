@@ -277,6 +277,8 @@ func TestTableIterateWithStatsCapturesDistinctCountersAndIndexBudget(t *testing.
 	for { _, ok, nextErr := iterator.Next(NewEvaluationContext()); if nextErr != nil { t.Fatal(nextErr) }; if !ok { break } }
 	got := stats.Snapshot().Operators["Distinct"]
 	if got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 { t.Fatalf("distinct counters = %#v",got) }
+	node := stats.Snapshot().Nodes["n0"]
+	if node.RowsIn != got.RowsIn || node.RowsOut != got.RowsOut || node.RowsRejected != got.RowsRejected || node.DistinctHashIndexBytes != got.DistinctHashIndexBytes { t.Fatalf("distinct node stats=%#v aggregate=%#v", node, got) }
 	if got.DistinctHashIndexBytes <= 64 { t.Fatalf("distinct hash estimate=%d",got.DistinctHashIndexBytes) }
 }
 
