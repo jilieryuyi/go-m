@@ -66,3 +66,9 @@ Every `TablePlanNode` in a plan snapshot receives a deterministic path ID (`n0`,
 ### Machine-readable diagnostics
 
 `Table.ExplainAnalyzeJSON` serializes a `TableExplainAnalyzeReport` containing a detached static plan and a point-in-time execution-statistics snapshot. It uses only `encoding/json` from the Go standard library. The report preserves the current distinction between structural plan identity and operator-kind aggregate counters; it does not imply per-node execution attribution. `schemaVersion` is currently `1`. Operator `elapsedNanoseconds` values are inclusive wall time and can overlap across nested operators.
+
+
+### Blocking Group diagnostics
+
+`GroupLazy` now reports the number of materialized output groups/rows and inclusive elapsed time at its iterator boundary. The elapsed value includes the blocking source scan and aggregation work performed during the first `Next`. It does not claim to report exact retained heap bytes or internal source-row counts: those require instrumentation inside the materializing `Table.Group` implementation. `GroupLocalStreaming` continues to report its own source-row and group-row counters.
+
