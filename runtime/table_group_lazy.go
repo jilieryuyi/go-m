@@ -194,6 +194,7 @@ type localGroupStreamingIterator struct {
 	closeErr error
 	stats *TableExecutionStats
 	nodeID string
+	resourceContext *EvaluationContext
 }
 
 func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationContext) ([]Value, error) {
@@ -248,11 +249,30 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 }
 
 func (it *localGroupStreamingIterator) chargeCandidate(context *EvaluationContext) error {
-	if it.candidateCharged { return nil }
+	if it.candidateCharged {
+		if it.resourceContext != context {
+			if err := it.rechargeRetainedRows(context); err != nil { return err }
+		}
+		return nil
+	}
 	if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil {
 		return err
 	}
 	it.candidateCharged = true
+	it.resourceContext = context
+	return nil
+}
+
+// rechargeRetainedRows applies the active checkpoint's retained-state estimate
+// to a new evaluation context. Statistics remain cumulative for the iterator,
+// so recharging a fresh context deliberately does not add duplicate byte totals.
+func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationContext) error {
+	rows := int64(len(it.activeRows))
+	if it.candidateCharged { rows++ }
+	if rows > 0 {
+		if err := chargeTableResource(context, nil, "Group", tableResourceGroupRetained, rows*24, 0, it.nodeID); err != nil { return err }
+	}
+	it.resourceContext = context
 	return nil
 }
 
@@ -321,6 +341,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }()
 	}
 	if context == nil { context = NewEvaluationContext() }
+	if it.resourceContext != context {
+		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
+	}
 	defer func() {
 		if resultErr == nil || isGroupBudgetError(resultErr) { return }
 		if closeErr := it.Close(); closeErr != nil {
@@ -400,6 +423,7 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.aggregationIndex = 0
 	it.completedResult = Value{}
 	it.resultReady = false
+	it.resourceContext = nil
 	it.inputColumns = nil
 	it.keys = nil
 	it.aggregations = nil
