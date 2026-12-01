@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -8,38 +9,58 @@ import (
 // windowTableIterator applies a row offset and optional row limit without
 // materializing the source. It retains only counters and the source iterator.
 type windowTableIterator struct {
-	inner     TableRowIterator
-	skip      int
+	inner TableRowIterator
+	skip int
 	remaining int
-	limited   bool
+	limited bool
 	stats *TableExecutionStats
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *windowTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	closeErr := it.Close()
+	if err != nil {
+		if closeErr != nil { return errors.Join(err, fmt.Errorf("window iterator close: %w", closeErr)) }
+		return err
+	}
+	return closeErr
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	if it.inner == nil { return Value{}, false, nil }
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Window", time.Since(started)) }() }
 	for it.skip > 0 {
 		_, ok, err := it.inner.Next(context)
-		if err != nil || !ok {
-			return Value{}, ok, err
-		}
+		if err != nil || !ok { return Value{}, false, it.finish(err) }
 		if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsSkipped: 1}) }
 		it.skip--
 	}
 	if it.limited && it.remaining == 0 {
-		return Value{}, false, nil
+		return Value{}, false, it.finish(nil)
 	}
 	row, ok, err := it.inner.Next(context)
-	if err != nil || !ok {
-		return Value{}, ok, err
-	}
+	if err != nil || !ok { return Value{}, false, it.finish(err) }
 	if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsOut: 1}) }
-	if it.limited {
-		it.remaining--
-	}
+	if it.limited { it.remaining-- }
 	return row, true, nil
 }
 
-func (it *windowTableIterator) Close() error { return it.inner.Close() }
+func (it *windowTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
 
 // SliceRowsLazy returns a repeatable lazy window over the table. offset rows
 // are discarded and, when limit is non-negative, at most limit rows are
