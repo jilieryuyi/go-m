@@ -126,7 +126,7 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 	sort.Strings(names)
 	for _, name := range names {
 		value := snapshot.Operators[name]
-		fmt.Fprintf(&builder, "  %s: in=%d out=%d rejected=%d skipped=%d predicates=%d build=%d probe=%d candidates=%d matches=%d unmatched_left=%d unmatched_right=%d groups=%d group_rows=%d aggregations=%d accumulator_adds=%d retained_rows=%d retained_bytes=%d accumulator_bytes=%d group_hash_bytes=%d distinct_hash_bytes=%d distinct_fallback_bytes=%d join_hash_bytes=%d join_match_bytes=%d join_fallback_bytes=%d elapsed_ns=%d\\n",
+		fmt.Fprintf(&builder, "  %s: in=%d out=%d rejected=%d skipped=%d predicates=%d build=%d probe=%d candidates=%d matches=%d unmatched_left=%d unmatched_right=%d groups=%d group_rows=%d aggregations=%d accumulator_adds=%d retained_rows=%d retained_bytes=%d accumulator_bytes=%d group_hash_bytes=%d distinct_hash_bytes=%d distinct_fallback_bytes=%d join_hash_bytes=%d join_match_bytes=%d join_fallback_bytes=%d elapsed_ns=%d\n",
 			name, value.RowsIn, value.RowsOut, value.RowsRejected, value.RowsSkipped,
 			value.PredicateEvaluations, value.BuildRows, value.ProbeRows, value.CandidatePairs,
 			value.Matches, value.UnmatchedLeft, value.UnmatchedRight, value.Groups,
