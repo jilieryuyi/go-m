@@ -1730,3 +1730,19 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
 - [ ] Add concurrent-consumer tests or explicitly document/enforce single-consumer semantics for stateful iterator-backed adapters.
 - [ ] Expand interruption tests to additional dynamic List operators and nested combinations.
+
+
+## P7-35 — Concurrent lazy-list consumer contract
+
+### Delivered in this batch
+- [x] Audit the actual synchronization boundary for dynamic lists and mutable iterator cursors.
+- [x] Define `ListIterator` as single-consumer; independent iterators may traverse the same immutable dynamic list concurrently.
+- [x] Add concurrent indexed-read coverage asserting stable values, ordered cache semantics, and exactly-once source production.
+- [x] Add separate-iterator coverage and document the public contract.
+
+### Acceptance still required
+- [ ] Run formatting and `go test ./...` on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
+- [ ] Add explicit context-isolation coverage where one consumer is canceled while another independent iterator continues.
+- [ ] Audit other stateful lazy adapters (Transform, Zip, Combine, and dynamic slices) for shared mutable cursors and reentrancy.
+- [ ] Confirm exact-HEAD GitHub Actions completion before marking this milestone validated.
