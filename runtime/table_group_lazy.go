@@ -114,6 +114,7 @@ type localGroupStreamingIterator struct {
 	pendingCharged bool
 	done bool
 	groupIndex int
+	stats *TableExecutionStats
 }
 
 func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationContext) ([]Value, error) {
@@ -138,7 +139,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 		if err != nil { return Value{}, false, err }
 		if !ok { it.done = true; return Value{}, false, nil }
 		first = row
+		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
 	}
+	if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRows: 1}) }
 	keys, err := it.keyValues(first, context)
 	if err != nil { return Value{}, false, err }
 	rows := []Value{first}
@@ -151,6 +154,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 		row, ok, err := it.inner.Next(context)
 		if err != nil { return Value{}, false, err }
 		if !ok { it.done = true; break }
+		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
 		nextKeys, err := it.keyValues(row, context)
 		if err != nil { return Value{}, false, err }
 		equal := true
@@ -166,12 +170,14 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 		}
 		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
 		rows = append(rows, row)
+		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRows: 1}) }
 	}
 	subtable, err := NewTable(it.inputColumns, rows)
 	if err != nil { return Value{}, false, err }
 	fields := make([]RecordField, 0, len(it.keys)+len(it.aggregations))
 	for i, name := range it.keys { fields = append(fields, RecordField{Name:name, Value:keys[i]}) }
 	for _, aggregation := range it.aggregations {
+		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{AggregationCalls: 1}) }
 		value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(subtable)}, context)
 		if err != nil { return Value{}, false, fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err) }
 		fields = append(fields, RecordField{Name:aggregation.Name, Value:value})
@@ -180,6 +186,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 	if err != nil { return Value{}, false, err }
 	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
 	it.groupIndex++
+	if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{Groups: 1, RowsOut: 1}) }
 	return result, true, nil
 }
 
