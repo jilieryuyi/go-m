@@ -151,7 +151,7 @@ func TestTableExplainAnalyzeJSONContainsDetachedPlanAndStats(t *testing.T) {
 	report, err := table.ExplainAnalyzeJSON(stats)
 	if err != nil { t.Fatal(err) }
 	if !json.Valid(report) { t.Fatalf("invalid JSON: %s", report) }
-	for _, expected := range []string{ "`"id": "n0"`", "`"operation": "Materialized"`", "`"rowsReturned": 1`", "`"closed": true`" } {
+	for _, expected := range []string{ `"id": "n0"`, `"operation": "Materialized"`, `"rowsReturned": 1`, `"closed": true` } {
 		if !strings.Contains(string(report), expected) {
 			t.Fatalf("JSON report missing %s: %s", expected, report)
 		}
