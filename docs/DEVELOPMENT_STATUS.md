@@ -1372,3 +1372,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression coverage for GroupLazy output counters and elapsed time.
 - Added `BenchmarkTableExecutionStatsOverhead` comparing ordinary iteration with `IterateWithStats` for filtered tables at two input sizes; the benchmark reports allocations as well as runtime.
 - Exact-HEAD CI is pending; benchmark numbers have not yet been collected or interpreted.
+
+
+## P6-67 — Blocking Group retained-state diagnostics (2026-12-01)
+
+- Routed `GroupLazy` through the shared internal `groupWithStats` implementation; the public `Table.Group` signature and behavior remain unchanged.
+- Instrumented the blocking grouping loop to report `RowsIn` for rows materialized into the grouping phase.
+- Added `GroupRetainedRows` and `GroupRetainedBytes` operator counters. They account for retained row values and deterministic group descriptor/key/row-slot estimates at the point those entries are retained.
+- The byte counter is an execution-budget-oriented estimate, not an exact heap measurement. It does not include all Go map/bucket allocator overhead, slice capacity growth, or transitive memory reachable from M values.
+- Added a regression assertion for a two-group/three-row input: 3 source rows, 3 retained row values, and 296 accounted bytes.
+- Exact-HEAD CI, race checks, vet, and benchmark results remain pending; no validation pass or performance conclusion is claimed.
