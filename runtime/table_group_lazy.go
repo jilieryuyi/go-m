@@ -256,6 +256,9 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.pending = Value{}
 	it.hasPending = false
 	it.pendingCharged = false
-	if it.inner != nil { it.closeErr = it.inner.Close() }
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
 	return it.closeErr
 }
