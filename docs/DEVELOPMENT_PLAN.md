@@ -1231,3 +1231,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add internal source-row and deterministic retained-state accounting to materializing `Table.Group` without presenting estimates as exact heap measurements.
 - [ ] Collect CI benchmark results before drawing observer-overhead conclusions.
 - [ ] Implement per-plan-node attribution after iterator/plan topology mapping is explicit, including fused operators.
+
+
+### P6-67 — Blocking Group retained-state diagnostics
+
+- [x] Route deferred GroupLazy execution through the shared instrumentable blocking Group implementation.
+- [x] Report source rows consumed by Group and deterministic retained group-row accounting.
+- [x] Report deterministic group descriptor/key/row-slot byte estimates separately from process heap measurements.
+- [x] Preserve the public Table.Group API and keep instrumentation optional.
+- [ ] Add CI evidence and benchmark results before publishing performance conclusions.
+- [ ] Extend per-plan-node attribution only after physical iterator topology is explicit.
