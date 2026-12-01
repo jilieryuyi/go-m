@@ -202,3 +202,26 @@ func TestNativeRegistryLookupReturnsIsolatedDescriptor(t *testing.T) {
 		t.Fatalf("registry descriptor mutated through lookup: %#v", again)
 	}
 }
+
+
+func TestNativeOptionalNullSkipsNonNullableValidator(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "optionalNumber",
+		Parameters: []NativeParameter{{
+			Name: "value",
+			Optional: true,
+			Validate: func(value Value) error {
+				if value.Kind() != KindNumber { return ErrTypeMismatch }
+				return nil
+			},
+		}},
+		Implementation: func(arguments []Value) (Value, error) {
+			return arguments[0], nil
+		},
+	}); err != nil { t.Fatal(err) }
+	got, err := evalWithNative(t, "optionalNumber()", registry)
+	if err != nil || got.Kind() != KindNull {
+		t.Fatalf("omitted optional argument = %v, %v; want null", got, err)
+	}
+}
