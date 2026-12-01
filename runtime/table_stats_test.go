@@ -341,5 +341,5 @@ func TestTableExplainAnalyzeReturnsPartialStatsOnCancellation(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	report,err:=source.ExecuteExplainAnalyze(eval)
 	if !errors.Is(err,context.Canceled) { t.Fatalf("error=%v, want canceled",err) }
-	if !report.Stats.Closed || report.Stats.NextErrors!=1 { t.Fatalf("partial stats=%#v",report.Stats) }
+	if !report.Stats.Closed || report.Stats.NextErrors!=0 { t.Fatalf("partial stats=%#v; cancellation is checked before iterator Next",report.Stats) }
 }
