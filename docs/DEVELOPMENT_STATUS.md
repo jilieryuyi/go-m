@@ -2356,3 +2356,10 @@ P7-55 — Local Streaming Group checkpointed execution
 - Byte/row budget errors are retryable on the same iterator with a fresh EvaluationContext; cancellation and permanent errors retain terminal cleanup behavior.
 - Added regressions for retained lookahead across budget retry and avoiding repeated completed aggregations.
 - Exact-HEAD CI is required; no pass is claimed until all workflow jobs complete successfully.
+
+
+P7-56 — Local Streaming Group source retry and lifecycle cleanup
+
+- Verified the streaming Group wrapper preserves its checkpoint when the underlying source iterator reports a retryable byte/row budget error; added a source iterator regression that fails once, then resumes and emits the expected group.
+- `Close` now clears schema, key, aggregation, candidate, active-group and completed-result references in addition to closing the source exactly once.
+- The exact-HEAD run for the preceding P7-55 snapshot was superseded/cancelled when later commits arrived; it is not a passing validation. Current changes require a fresh exact-HEAD CI run.
