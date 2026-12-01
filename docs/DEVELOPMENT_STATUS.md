@@ -2202,3 +2202,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Advance work in cohesive, end-to-end feature chains rather than isolated micro-patches. Prefer completing implementation, M-source/API tests, lifecycle/error-path coverage, and documentation together.
 - At the end of every development batch, update the progress/status/plan records and report an overall completion percentage with a confidence range, plus exact-HEAD validation status.
 - Never report tests, race checks, fuzzing, or static analysis as passing unless the exact commit has completed those checks successfully. Keep the overall percentage conservative; additional tests or commits alone do not imply broad compatibility progress.
+
+
+## P7-41 — Streaming List membership and position search
+
+- Replaced eager ListWithContext materialization in List.Contains and List.PositionOf with a shared iterator-based first-match search.
+- Search now forces one item at a time and stops immediately after a match, so a generated list can be searched without forcing its entire tail; this also permits a match in a potentially unbounded generated sequence.
+- Deferred errors remain observable when the search must continue past the preceding items and no earlier match exists.
+- Added regression tests for both intrinsics: first-item matches must not request the failing second item, while a no-match search must propagate the deferred tail error.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); this is not a broad compatibility milestone.
+- Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race validation remain pending.
