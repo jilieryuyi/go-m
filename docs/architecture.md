@@ -56,3 +56,8 @@ The per-traversal statistics snapshot includes an `Operators` map for supported 
 For the streaming hash Join iterator, execution snapshots report build-side rows materialized, probe-side rows pulled, candidate pairs actually compared, successful matches, and unmatched left rows. Unmatched right rows are counted only for join kinds that already maintain right-side match state (right/full outer and right anti); diagnostic collection does not force inner joins to allocate an additional bitmap.
 
 For GroupLocalStreaming, snapshots report input rows consumed, rows assigned to contiguous groups, groups emitted, output rows, and aggregation-function invocations. This is distinct from GroupLazy: the latter defers a blocking whole-input grouping operation until first consumption and must not be described as bounded-memory streaming.
+
+
+### ExplainAnalyze and plan identity
+
+Every `TablePlanNode` in a plan snapshot receives a deterministic path ID (`n0`, `n0.0`, `n0.1`, ...). The ID is structural and stable for an unchanged plan topology; it is not a global runtime identity. `Table.ExplainAnalyze` combines this plan tree with observed traversal counters and operator-kind totals. Because current counters aggregate by operator kind rather than by individual node, the report explicitly labels the totals as aggregated and never attributes one aggregate to each same-kind node. Per-node attribution is a later instrumentation step.
