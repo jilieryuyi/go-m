@@ -380,3 +380,36 @@ func TestGroupLocalStreamingDoesNotRepeatCompletedAggregationsOnRetry(t *testing
 	if nextKey.String() != "\"b\"" { t.Fatalf("next group key = %s; want b", nextKey) }
 	if firstCalls != 2 || secondCalls != 3 { t.Fatalf("all group aggregation calls = (%d,%d), want (2,3)", firstCalls, secondCalls) }
 }
+
+
+type retryingGroupRowsIterator struct {
+	row Value
+	calls int
+	closeCalls int
+}
+func (it *retryingGroupRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if it.calls == 1 { return Value{}, false, ErrEvaluationByteLimit }
+	if it.calls == 2 { return it.row, true, nil }
+	return Value{}, false, nil
+}
+func (it *retryingGroupRowsIterator) Close() error { it.closeCalls++; return nil }
+
+func TestGroupLocalStreamingRetriesSourceReadBudgetError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name:"key", Value:TextValue("a")})
+	source := &retryingGroupRowsIterator{row:row}
+	iterator := &localGroupStreamingIterator{inner:source, inputColumns:[]TableColumn{{Name:"key"}}, keys:[]string{"key"}}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v); want source byte-budget error", ok, err)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v)", ok, err) }
+	key, found := result.Field("key")
+	if !found || key.String() != "\"a\"" { t.Fatalf("retry result key = %v, found=%v", key, found) }
+	if source.calls != 3 { t.Fatalf("source Next calls = %d; want 3 (error,row,EOF)", source.calls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if iterator.inner != nil || iterator.keys != nil || iterator.inputColumns != nil || iterator.aggregations != nil {
+		t.Fatal("Close retained source or schema references")
+	}
+	if source.closeCalls != 1 { t.Fatalf("source Close calls = %d; want 1", source.closeCalls) }
+}
