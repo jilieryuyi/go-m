@@ -454,3 +454,32 @@ func TestStandardLibraryListSlicesRejectInvalidArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestStandardLibraryListReverseRemainsLazy(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.First(List.Reverse({error "unused reverse tail", 2, 3}))`, "3"},
+		{`List.Last(List.Reverse({1, 2, error "unused reverse head"}))`, "1"},
+		{`List.First(List.Reverse({}))`, "null"},
+		{`List.First(List.Reverse({1..1000000000}))`, "1000000000"},
+		{`List.Last(List.Reverse({1..1000000000}))`, "1"},
+		{`List.Count(List.Reverse({1..1000000000}))`, "1000000000"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryReverseAndSliceComposeOnNumericRanges(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.First(List.FirstN(List.Reverse({1..1000000000}), 3))`, "1000000000"},
+		{`List.Last(List.LastN(List.Reverse({1..1000000000}), 3))`, "999999998"},
+		{`List.First(List.Skip(List.Reverse({1..1000000000}), 999999999))`, "1"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
