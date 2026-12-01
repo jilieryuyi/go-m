@@ -1398,3 +1398,14 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add per-operation counter handles to fused iterators so Project, Filter and Distinct counters are attributable independently even within one physical node.
 - [ ] Bind repeated same-kind physical instances to exact logical IDs at iterator construction time.
 - [ ] Extend physical build-side visibility for blocking Join and Group operators.
+
+
+### P5-42 — Direct logical-node handles for fused statistics
+
+- [x] Add direct node-targeted counter and elapsed-time updates.
+- [x] Attach operation-to-node handles to fused Filter/Project/Distinct iterators.
+- [x] Preserve aggregate operator totals while recording node totals atomically.
+- [x] Test independent Project and Filter counters inside a fused physical iterator.
+- [ ] Carry exact logical node IDs at construction time for repeated same-kind operators.
+- [ ] Extend the same direct-handle pattern to Join build/probe and Group aggregation internals.
+- [ ] Expose the complete physical execution tree and node statistics in a versioned JSON report.
