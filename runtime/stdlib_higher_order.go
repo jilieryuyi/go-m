@@ -7,9 +7,8 @@ import (
 
 const maxGeneratedListItems = 1_000_000
 
-// listHigherOrderFunctions provides bounded eager implementations for M list
-// combinators. A hard item budget prevents a non-terminating Generate predicate
-// from exhausting the process.
+// listHigherOrderFunctions provides demand-driven M list combinators.
+// A hard item budget prevents an unbounded Generate from exhausting the process.
 func listHigherOrderFunctions() []*NativeFunction {
 	return []*NativeFunction{
 		stdlibFunction("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
