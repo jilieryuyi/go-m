@@ -77,3 +77,6 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - On transient cancellation, deadline, or budget failure, retry must resume from the first unconsumed item; it must neither repeat already-completed work nor advance past the item whose read failed.
 - Do not use a single boolean to represent a partially completed multi-item phase. Use an explicit monotonic cursor/count or a transactional state update.
 - Regression tests must interrupt after a non-zero partial prefix, retry the same lazy result with a fresh context, and assert exact output order and absence of dropped/duplicated items.
+
+
+- Test retry semantics through composed M expressions as well as direct runtime adapters. A fix at one lazy layer is not accepted until cancellation/budget failures are exercised through at least one nested consumer pipeline and exact output order is asserted.
