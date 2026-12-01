@@ -332,9 +332,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok { return Value{}, ErrTypeMismatch }
-				if len(a) > 2 {
+				if len(a) > 2 && a[2].Kind() != KindNull {
 					culture, ok := a[2].Text()
-					if !ok { return Value{}, fmt.Errorf("Table.TransformColumnTypes culture must be text") }
+					if !ok { return Value{}, fmt.Errorf("Table.TransformColumnTypes culture must be text or null") }
 					if culture != "" { return Value{}, fmt.Errorf("Table.TransformColumnTypes: culture-specific conversion is not implemented") }
 				}
 				items, err := a[1].ListWithContext(ctx)

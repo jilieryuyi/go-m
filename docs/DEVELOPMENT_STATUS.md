@@ -1170,6 +1170,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Typed output columns are checked by the existing table schema validator as rows are consumed. Conversion errors include row and column context; unsupported target types fail explicitly.
 - Culture-specific parsing and date/time, binary, and structured conversions remain out of scope for this slice.
 - Exact-HEAD CI is pending; no validation pass is claimed until the workflow for this commit completes.
+- CI run [#46551552977](https://github.com/jilieryuyi/go-m/actions/runs/46551552977) exposed an optional-argument edge case: omitted `culture` is normalized to null by the standard-library binder. The handler now accepts null and empty text, while rejecting non-empty culture values until locale-aware conversion is implemented.
 ## P6-45 — Typed column transformation propagation (2026-12-01)
 
 - Added `Table.AddColumnTypedLazy` for host-side computed columns with structured output types; generated values are validated by the normal lazy table schema iterator.
