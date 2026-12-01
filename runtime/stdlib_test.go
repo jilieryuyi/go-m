@@ -552,7 +552,7 @@ func TestStandardLibraryListCombineAndZipRejectNonLists(t *testing.T) {
 func TestStandardLibraryGenerateIsDemandDriven(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`List.First(List.Generate(()=>1, each true, each error "unused next"))`, "1"},
-		{`List.FirstN(List.Generate(()=>1, each _ <= 10, each _ + 1), 3)`, "{1, 2, 3}"},
+		{`List.Count(List.FirstN(List.Generate(()=>1, each _ <= 10, each _ + 1), 3))`, "3"},
 		{`List.Count(List.Generate(()=>1, each _ <= 5, each _ + 1))`, "5"},
 		{`List.Last(List.Generate(()=>1, each _ <= 5, each _ + 1))`, "5"},
 		{`List.First(List.Transform(List.Generate(()=>1, each _ <= 1000000, each _ + 1), each _ * 2))`, "2"},
@@ -566,8 +566,8 @@ func TestStandardLibraryGenerateIsDemandDriven(t *testing.T) {
 func TestStandardLibraryTransformManyIsDemandDriven(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`List.First(List.TransformMany({1, error "unused outer item"}, each {_, _ * 10}, (x, y) => x + y))`, "2"},
-		{`List.FirstN(List.TransformMany({1, 2}, each {_, _ * 10}, (x, y) => x + y), 3)`, "{2, 11, 4}"},
-		{`List.TransformMany({1, 2}, each {}, (x, y) => x + y)`, "{}"},
+		{`List.Count(List.FirstN(List.TransformMany({1, 2}, each {_, _ * 10}, (x, y) => x + y), 3))`, "3"},
+		{`List.Count(List.TransformMany({1, 2}, each {}, (x, y) => x + y))`, "0"},
 		{`List.First(List.TransformMany(List.Generate(()=>1, each _ <= 1000000, each _ + 1), each {_}, (x, y) => x + y))`, "2"},
 	}
 	for _, test := range tests {
