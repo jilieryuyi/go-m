@@ -382,3 +382,38 @@ func TestStandardLibraryListSingleChecksCardinalityWithoutForcingItems(t *testin
 		t.Fatalf("List.Single error = %v, want cardinality error without forcing elements", err)
 	}
 }
+
+func TestStandardLibraryListMetadataDoesNotForceElements(t *testing.T) {
+	if got := evalWithStandardLibrary(t, `List.Count({1, error "unused count tail"})`).String(); got != "2" {
+		t.Fatalf("List.Count = %s, want 2", got)
+	}
+	if got := evalWithStandardLibrary(t, `List.IsEmpty({error "unused emptiness item"})`).String(); got != "false" {
+		t.Fatalf("List.IsEmpty(non-empty) = %s, want false", got)
+	}
+	if got := evalWithStandardLibrary(t, `List.IsEmpty({})`).String(); got != "true" {
+		t.Fatalf("List.IsEmpty(empty) = %s, want true", got)
+	}
+}
+
+func TestStandardLibraryListHigherOrderFunctionsEvaluateInOrder(t *testing.T) {
+	tests := []string{
+		`List.Transform({1, error "unused transform tail"}, each error "stop transform")`,
+		`List.Select({1, error "unused select tail"}, each "not logical")`,
+		`List.Accumulate({1, error "unused accumulate tail"}, 0, (state, current) => error "stop accumulate")`,
+	}
+	for _, source := range tests {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected first-item failure", source)
+		} else if strings.Contains(err.Error(), "unused") {
+			t.Errorf("%s: later list item was evaluated before the first-item failure: %v", source, err)
+		}
+	}
+}
