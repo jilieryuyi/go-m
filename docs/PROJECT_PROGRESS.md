@@ -41,3 +41,5 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - The project is not close to full M compatibility merely because the evaluator, standard library, and table engine have broad initial implementations.
 - The largest uncertainty is compatibility coverage: the implementation needs systematic grammar/runtime fixtures and differential validation, not only more functions.
 - Reassess this baseline after a capability inventory and exact-HEAD validation campaign. Do not increase the overall percentage solely because a large code batch was committed.
+
+- Follow-up hardening: transient cancellation/deadline errors no longer poison the shared dynamic-list cache; a retry with a live context can resume. Full table iterator budget and lifecycle audit remains open.
