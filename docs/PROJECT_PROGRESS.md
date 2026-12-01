@@ -111,3 +111,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-36 consumer cancellation isolation: fixed a test expectation after CI showed that 64 indexed reads require 64 generator calls, not an additional EOF probe. Added a regression where one iterator is canceled after a successful item while a second independent iterator over the same dynamic list continues from the shared cache through EOF. This exercises context-scoped error handling and independent cursor ownership. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation is pending.
+
+
+- P7-37 dynamic-list budget isolation: added a two-consumer regression in which a one-row-budget iterator fails after consuming the first item, while an independent iterator with a larger budget reuses that cached item and produces the remaining suffix. The test asserts the row-budget error and exactly-once source production. This is consumer-context reliability hardening; overall estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD CI and full validation remain pending.
