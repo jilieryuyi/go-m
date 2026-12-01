@@ -1808,3 +1808,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression coverage for all cardinality branches, named calls, unused failing defaults, and demanded list/default errors.
 - Bumped StandardLibraryVersion to 7 for the expanded public standard-library surface.
 - Exact-HEAD formatting, Go tests, race, vet and GitHub Actions remain pending; no validation pass is claimed.
+
+
+## P7-11 — Demand-driven List element access (2026-12-01)
+
+- Refactored the lazy implementations of `List.First`, `List.Last`, and `List.Single` to use `Value.ListLength` and `Value.ListItem` rather than `ListWithContext`.
+- First now forces only the first item; Last forces only the final item; Single checks cardinality first and forces its only item only when the length is exactly one.
+- For multi-item Single inputs, the cardinality error is returned without evaluating any list element. This prevents unrelated element errors and avoids unnecessary materialization.
+- Added regression tests for skipped head/tail elements, demanded single elements, and cardinality checks that must not force list contents.
+- Validation remains pending for the exact HEAD; no formatting/test/race/vet/CI pass is claimed.
