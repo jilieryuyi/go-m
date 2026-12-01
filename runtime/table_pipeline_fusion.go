@@ -121,6 +121,7 @@ func (it *filterProjectDistinctTableIterator) Close() error {
 	}
 	it.closed = true
 	it.distinct.closed = true
+	it.distinct.releaseState()
 	if it.inner == nil {
 		return nil
 	}
@@ -204,6 +205,7 @@ func (it *filterThenProjectDistinctTableIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
 	it.distinct.closed = true
+	it.distinct.releaseState()
 	if it.inner == nil { return nil }
 	return it.inner.Close()
 }
