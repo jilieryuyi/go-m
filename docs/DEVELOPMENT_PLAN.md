@@ -1190,3 +1190,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 2. Extend Record conformance for lazy/error fields, Record.RenameFields, Record.SelectFields, and MissingField edge cases.
 3. Introduce a reusable conformance fixture runner so standard-library cases can be data-driven.
 4. Continue Text delimiter compatibility, then Number transcendental functions after the numeric representation contract is specified.
+
+
+## P6 execution observability follow-up
+
+- P6-60 public traversal statistics: implemented.
+- P6-61 Filter / Project / Window operator counters: implemented.
+- P6-62 Join and contiguous streaming Group counters: implemented.
+- Remaining: add per-operator elapsed time without introducing misleading nested-time totals; benchmark observer overhead; instrument blocking Group separately with explicit materialization/build metrics; consider plan-node identity so repeated operators of the same kind can be distinguished in future EXPLAIN ANALYZE output.
