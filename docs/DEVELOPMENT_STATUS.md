@@ -1679,3 +1679,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Extended the Distinct execution-stat regression to assert node-level counters and hash-index estimates match the aggregate operator totals.
 - This change improves observability only; it does not change row order, equality semantics, materialization behavior, or resource budget limits.
 - Exact-HEAD CI, race, vet, and benchmark validation remain pending; no validation pass is claimed.
+
+
+## P6-85 — Streaming Group and Join resource attribution (2026-12-01)
+
+- Local streaming Group now records retained-row estimates against its Group logical plan node, in addition to the aggregate operator view.
+- Local streaming Group elapsed time is now attributed to the same node handle; previously its row counters were node-aware but timing and retained-state charges were aggregate-only.
+- Stream Join now passes its logical node handle into all hash-index, composite-key fallback-index, and right-side match-tracking resource charges.
+- Extended execution-stat regressions to compare Group and Join node-level resource estimates with aggregate operator totals. The local Group test also verifies node timing is populated.
+- This is diagnostic attribution only. Evaluation byte budgets, retained-state estimates, join matching and grouping semantics are unchanged.
+- Exact-HEAD CI and local Go test/race/vet validation remain unverified; no passing test result is claimed.
