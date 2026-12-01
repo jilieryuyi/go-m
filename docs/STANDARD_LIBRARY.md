@@ -195,3 +195,8 @@ The host runtime's `Table.JoinLazy` uses a right/build-side snapshot and probes 
 ### Consecutive lazy filter execution
 
 Adjacent host SelectRowsLazy operations are fused into one iterator over the original source. Predicates execute in their original order and short-circuit for each row; per-predicate row counters preserve the error positions of the equivalent nested filters. The plan remains lazy and repeatable. This first fusion boundary applies only to adjacent filters; it does not reorder predicates or fuse across projections, column transformations, grouping, or joins.
+
+
+### Lazy column projection
+
+The host runtime exposes SelectColumnsLazy for non-materializing projection of lazy tables. Adjacent projections are composed into a single projection while retaining the requested output-column order and column metadata. Projection does not open the source iterator until consumption. The optimizer does not push projections through filters or transformations; such movement requires dependency analysis to preserve predicate inputs, evaluation order, and errors.
