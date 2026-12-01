@@ -147,19 +147,46 @@ func invokeMFunction(function Value, arguments []Value, context *EvaluationConte
 	return result, nil
 }
 
-func recordToTable(args []Value, context *EvaluationContext) (Value, error) {
-	fields, err := args[0].FieldsWithContext(context)
-	if err != nil { return Value{}, err }
-	rows := make([]Value, len(fields))
-	for i, field := range fields {
-		row, rowErr := RecordValue(
-			RecordField{Name:"Name", Value:TextValue(field.Name)},
-			RecordField{Name:"Value", Value:field.Value},
-		)
-		if rowErr != nil { return Value{}, rowErr }
-		rows[i] = row
+type recordTableIterator struct {
+	record Value
+	index int
+	closed bool
+}
+
+func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	count := len(it.record.record)
+	if it.record.lazyFields != nil { count = len(it.record.lazyFields) }
+	if it.index >= count { return Value{}, false, nil }
+	var name string
+	if it.record.lazyFields != nil {
+		name = it.record.lazyFields[it.index].Name
+	} else {
+		name = it.record.record[it.index].Name
 	}
-	table, err := NewTable([]TableColumn{{Name:"Name", TypeName:"text"}, {Name:"Value", TypeName:"any"}}, rows)
+	value, found, err := it.record.FieldWithContext(name, context)
+	if err != nil { return Value{}, false, fmt.Errorf("Record.ToTable field %q: %w", name, err) }
+	if !found { return Value{}, false, fmt.Errorf("Record.ToTable field %q disappeared", name) }
+	row, err := RecordValue(
+		RecordField{Name:"Name", Value:TextValue(name)},
+		RecordField{Name:"Value", Value:value},
+	)
+	if err != nil { return Value{}, false, err }
+	it.index++
+	return row, true, nil
+}
+
+func (it *recordTableIterator) Close() error { it.closed = true; return nil }
+
+func recordToTable(args []Value, _ *EvaluationContext) (Value, error) {
+	record := args[0]
+	if record.Kind() != KindRecord { return Value{}, ErrTypeMismatch }
+	table, err := NewLazyTable(
+		[]TableColumn{{Name:"Name", TypeName:"text"}, {Name:"Value", TypeName:"any"}},
+		func() (TableRowIterator, error) { return &recordTableIterator{record:record}, nil },
+	)
 	if err != nil { return Value{}, err }
 	return TableValue(table), nil
 }
