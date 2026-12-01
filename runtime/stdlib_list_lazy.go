@@ -52,13 +52,22 @@ func listLazyFunctions() []*NativeFunction {
 					return Value{}, fmt.Errorf("List.Single list: %w", err)
 				}
 				if list.Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Single expects a list", ErrTypeMismatch) }
+				if length, known := list.ListLength(); known {
+					switch {
+					case length == 0:
+						return arguments[1].Force(context)
+					case length > 1:
+						return Value{}, fmt.Errorf("List.Single: expected exactly one item, found %d", length)
+					default:
+						return list.ListItem(context, 0)
+					}
+				}
 				first, firstErr := list.ListItem(context, 0)
 				if firstErr == ErrListIndexOutOfRange { return arguments[1].Force(context) }
 				if firstErr != nil { return Value{}, firstErr }
 				_, secondErr := list.ListItem(context, 1)
 				if secondErr == ErrListIndexOutOfRange { return first, nil }
 				if secondErr != nil { return Value{}, secondErr }
-				if list.listGenerator == nil { length, _ := list.ListLength(); return Value{}, fmt.Errorf("List.Single: expected exactly one item, found %d", length) }
 				return Value{}, fmt.Errorf("List.Single: expected exactly one item, found at least 2")
 			},
 		},
