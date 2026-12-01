@@ -25,7 +25,7 @@ func TestEstimateJoinBuildMemoryMatchesStreamingJoinAccounting(t *testing.T) {
 	}
 }
 
-func TestEstimateJoinBuildMemoryStopsAtCompositeFallback(t *testing.T) {
+func TestEstimateJoinBuildMemoryTracksCompositeFallbackSeparately(t *testing.T) {
 	right := joinTestTable(t, []TableColumn{{Name: "key"}},
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
 		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))}),
@@ -36,8 +36,8 @@ func TestEstimateJoinBuildMemoryStopsAtCompositeFallback(t *testing.T) {
 	if got.Hashable || got.CompositeFallbackAt != 1 {
 		t.Fatalf("fallback metadata = %+v", got)
 	}
-	if got.HashBucketEntries == 0 { t.Fatal("expected accounting for hash prefix before fallback") }
-	if got.HashBucketEntries != 8 { t.Fatalf("bucket entries = %d; want prefix-only 8", got.HashBucketEntries) }
+	if got.HashBucketEntries != 16 { t.Fatalf("bucket entries = %d; want both scalar rows indexed (16)", got.HashBucketEntries) }
+	if got.CompositeFallbackRows != 8 { t.Fatalf("composite fallback index bytes = %d; want 8", got.CompositeFallbackRows) }
 }
 
 func TestEstimateJoinBuildMemoryRejectsLazyBuildSide(t *testing.T) {
@@ -165,5 +165,23 @@ func TestJoinBuildMemoryEstimateBudgetPreflight(t *testing.T) {
 	}
 	if estimate.BudgetBytes()+estimate.MaterializedRowRefs != estimate.TotalBytes() {
 		t.Fatalf("total estimate must include uncharged row references: %+v", estimate)
+	}
+}
+
+
+func TestEstimateJoinBuildMemoryAccountsMixedIndexes(t *testing.T) {
+	right := joinTestTable(t, []TableColumn{{Name:"key"}},
+		joinTestNumberRow(t,RecordField{Name:"key",Value:NumberFromInt64(1)}),
+		joinTestNumberRow(t,RecordField{Name:"key",Value:ListValue(NumberFromInt64(1))}),
+		joinTestNumberRow(t,RecordField{Name:"key",Value:NumberFromInt64(2)}),
+	)
+	estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if estimate.Hashable { t.Fatal("mixed key build should report that not all keys are hashable") }
+	if estimate.HashBucketEntries != 16 || estimate.CompositeFallbackRows != 8 {
+		t.Fatalf("mixed index accounting = %+v",estimate)
+	}
+	if estimate.BudgetBytes() != estimate.HashIndexBase+estimate.HashKeyStorage+24 {
+		t.Fatalf("budget does not include both index paths: %+v",estimate)
 	}
 }
