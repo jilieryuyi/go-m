@@ -108,3 +108,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-35 concurrent lazy-list contract: the generator cache serializes concurrent indexed reads, while each `ListIterator` cursor is single-consumer. Added a race-oriented test with reverse-order concurrent indexed access and exact-once generator production, plus separate-iterator coverage. The prior exact-HEAD workflow failed at Unit tests after formatting passed; this batch fixes the test imports and adds coverage, but the new workflow must complete before any validation pass is claimed. Overall estimate remains approximately 38% (33–43%, low confidence); concurrency hardening is not a broad M-compatibility milestone.
+
+
+- P7-36 consumer cancellation isolation: fixed a test expectation after CI showed that 64 indexed reads require 64 generator calls, not an additional EOF probe. Added a regression where one iterator is canceled after a successful item while a second independent iterator over the same dynamic list continues from the shared cache through EOF. This exercises context-scoped error handling and independent cursor ownership. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation is pending.
