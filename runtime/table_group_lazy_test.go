@@ -214,3 +214,39 @@ func TestGroupLocalStreamingClosesSourceOnCancellation(t *testing.T) {
 	if ok || !errors.Is(err, context.Canceled) { t.Fatalf("Next = (ok=%v, err=%v); want context.Canceled", ok, err) }
 	if source.closeCalls != 1 { t.Fatalf("Close calls = %d; want 1", source.closeCalls) }
 }
+
+
+func TestGroupLazyCloseReleasesMaterializedRowsAndPlanReferences(t *testing.T) {
+	rows := []Value{mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})}
+	source, err := NewTable([]TableColumn{{Name: "key"}}, rows)
+	if err != nil { t.Fatal(err) }
+	iterator := &groupLazyIterator{
+		source: source,
+		keys: []string{"key"},
+		aggregations: []TableAggregation{{Name: "count"}},
+		inner: &sliceTableIterator{rows: append([]Value(nil), rows...)},
+		initialized: true,
+	}
+	inner := iterator.inner.(*sliceTableIterator)
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if len(inner.rows) != 0 { t.Fatalf("slice iterator retained %d rows after Close", len(inner.rows)) }
+	if iterator.inner != nil || iterator.source != nil || iterator.keys != nil || iterator.aggregations != nil {
+		t.Fatal("Group iterator retained materialized state after Close")
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("repeated Close: %v", err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after Close: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestSliceTableIteratorCloseDropsRowReferences(t *testing.T) {
+	rows := []Value{TextValue("one"), TextValue("two")}
+	iterator := &sliceTableIterator{rows: rows}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("Next: ok=%v err=%v", ok, err)
+	}
+	if err := iterator.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if iterator.rows != nil || iterator.index != 0 {
+		t.Fatalf("slice iterator state after Close: rows=%v index=%d", iterator.rows, iterator.index)
+	}
+}
