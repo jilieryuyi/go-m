@@ -1,9 +1,10 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
-	"time"
 	"strings"
+	"time"
 )
 
 // groupLazyIterator defers the blocking grouping operation until the first
@@ -161,10 +162,19 @@ func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationC
 	return values, nil
 }
 
-func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, bool, error) {
+func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if it.closed { return Value{}, false, nil }
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Group", time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
+	// A terminal error must release the source immediately. Preserve both the
+	// execution failure and a possible cleanup failure for errors.Is/As.
+	defer func() {
+		if resultErr == nil { return }
+		if closeErr := it.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("group iterator close: %w", closeErr))
+		}
+	}()
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.done { return Value{}, false, nil }
 	var first Value
 	if it.hasPending {
@@ -228,6 +238,11 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 func (it *localGroupStreamingIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
+	// Release the lookahead row immediately; resource charges remain scoped to
+	// the evaluation and are intentionally not refunded.
+	it.pending = Value{}
+	it.hasPending = false
+	it.pendingCharged = false
 	if it.inner != nil { it.closeErr = it.inner.Close() }
 	return it.closeErr
 }

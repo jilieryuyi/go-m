@@ -1644,3 +1644,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added the missing closed-state and cached-close-error fields to localGroupStreamingIterator.
 - Made the lifecycle regression test self-contained with a dedicated test iterator instead of relying on a helper from another test file.
 - The preceding CI failure was a compile-time regression-test/struct mismatch; this correction addresses both reported causes before further Table Engine work.
+
+
+## P6-82 — Close local streaming Group sources on terminal errors (2026-12-01, CI repair)
+
+- Restored terminal-error cleanup in localGroupStreamingIterator.Next; cancellation is checked before the first source read.
+- Cleanup errors are joined with the primary execution error so callers can inspect both causes with errors.Is/errors.As.
+- Close drops the retained lookahead row and remains idempotent; evaluation-scoped resource accounting is not refunded.
+- This revision addresses the two failing lifecycle assertions from GitHub Actions run #1284.
