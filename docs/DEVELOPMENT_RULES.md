@@ -62,3 +62,11 @@ At the end of every development response, provide:
 - **下一完整功能链**
 
 If there is insufficient evidence to revise the percentage, retain the previous estimate and say what evidence is needed. Do not omit the progress report.
+
+
+### Resource ownership and lazy conversion rules
+- Classify each adapter by ownership before adding lifecycle abstractions: a Table iterator adapter owns a closable source; a pure List cursor or lazy Record field thunk does not automatically own an external resource.
+- A transient evaluation failure may be retried only after cleanup succeeds. If cleanup fails, preserve both errors (so `errors.Is`/`errors.As` can find each), mark the adapter terminal, and do not reopen its source.
+- EOF is a cleanup boundary: a `Close()` failure must be returned, not silently converted into normal exhaustion.
+- Tests for lazy adapters must cover retry under a fresh consumer context, cleanup failure, EOF cleanup failure, exactly-once close, and source reopen counts where applicable.
+- Do not mark a lifecycle milestone accepted until formatting, full unit tests, pinned Unicode verification, the configured lexer fuzz campaign, vet, race detection, and exact-HEAD CI are complete.
