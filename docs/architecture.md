@@ -49,3 +49,10 @@ These counters describe only the iterator returned to the caller. They do not re
 ### Operator-level execution measurements
 
 The per-traversal statistics snapshot includes an `Operators` map for supported runtime iterator nodes. Filter counters distinguish rows entering/leaving, rejected rows, and actual predicate evaluations; Project counts rows entering and leaving the projection; Window counts consumed, skipped, and emitted rows. These values are collected at operator boundaries on the concrete iterator chain, not inferred from the final output count. The map returned by each snapshot is detached from internal state. Operators without instrumentation and opaque host iterators are not assigned fabricated counters.
+
+
+### Join and streaming Group measurements
+
+For the streaming hash Join iterator, execution snapshots report build-side rows materialized, probe-side rows pulled, candidate pairs actually compared, successful matches, and unmatched left rows. Unmatched right rows are counted only for join kinds that already maintain right-side match state (right/full outer and right anti); diagnostic collection does not force inner joins to allocate an additional bitmap.
+
+For GroupLocalStreaming, snapshots report input rows consumed, rows assigned to contiguous groups, groups emitted, output rows, and aggregation-function invocations. This is distinct from GroupLazy: the latter defers a blocking whole-input grouping operation until first consumption and must not be described as bounded-memory streaming.
