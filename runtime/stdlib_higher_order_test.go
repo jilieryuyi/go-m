@@ -81,3 +81,47 @@ func TestTransformManyResumesInnerItemAfterResultBudgetFailure(t *testing.T) {
 		t.Fatalf("retried second TransformMany item = %s, err=%v; want 20", second.String(), err)
 	}
 }
+
+func TestTransformManyResumesOuterItemAfterCollectionBudgetFailure(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	collection := &NativeFunction{
+		Name: "Collection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
+			if err := ctx.consumeRows(2); err != nil {
+				return Value{}, err
+			}
+			return ListValue(NumberFromInt64(10), NumberFromInt64(20)), nil
+		},
+	}
+	if err := env.Define("Collection", FunctionValue(collection)); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`List.TransformMany({1}, each Collection(_), (x, y) => x + y)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	if _, err := value.ListItem(limited, 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first item error = %v, want row budget failure", err)
+	}
+
+	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	first, err := value.ListItem(healthy, 0)
+	if err != nil || first.String() != "11" {
+		t.Fatalf("retried first TransformMany item = %s, err=%v; want 11", first.String(), err)
+	}
+	second, err := value.ListItem(healthy, 1)
+	if err != nil || second.String() != "21" {
+		t.Fatalf("second TransformMany item = %s, err=%v; want 21", second.String(), err)
+	}
+}
