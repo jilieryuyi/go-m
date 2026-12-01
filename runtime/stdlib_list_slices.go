@@ -60,6 +60,24 @@ func listSliceFunctions() []*NativeFunction {
 			if count > length { count = length }
 			return listSliceView(a[0], 0, count), nil
 		}),
+		stdlibFunction("List.Take", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			count, err := listSliceCount(a[1], "List.Take count")
+			if err != nil { return Value{}, err }
+			if a[0].listGenerator != nil {
+				iterator, err := NewListIterator(a[0], ctx)
+				if err != nil { return Value{}, err }
+				generator := &listGeneratorData{}
+				generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+					if index >= count { return Value{}, false, nil }
+					return iterator.Next()
+				}
+				return Value{kind: KindList, listGenerator: generator}, nil
+			}
+			length, ok := a[0].ListLength()
+			if !ok { return Value{}, fmt.Errorf("%w: List.Take expects a list", ErrTypeMismatch) }
+			if count > length { count = length }
+			return listSliceView(a[0], 0, count), nil
+		}),
 		stdlibFunction("List.LastN", []string{"list", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			length, ok := a[0].ListLength()
 			if !ok { return Value{}, fmt.Errorf("%w: List.LastN expects a list", ErrTypeMismatch) }
