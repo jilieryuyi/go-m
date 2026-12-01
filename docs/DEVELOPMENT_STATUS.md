@@ -1629,3 +1629,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Group plans distinguish global and local grouping explicitly; local streaming retains its dedicated execution-mode description.
 - Added plan regressions for full-outer multi-key Join inputs, global Group metadata, and all six Join kind labels.
 - This is an explainability/diagnostic improvement; it does not alter join matching, grouping, or optimizer execution.
+
+
+## P6-80 — Local streaming Group iterator lifecycle (2026-12-01)
+
+- Made the local streaming Group iterator's Close operation idempotent and cached the underlying close error.
+- Next now returns exhaustion after Close and does not pull additional source rows.
+- Added a regression test covering repeated Close calls, error preservation, and Next-after-Close behavior.
+- This aligns the local streaming Group lifecycle with the existing Join iterator contract without changing grouping semantics.

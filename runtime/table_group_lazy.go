@@ -160,6 +160,7 @@ func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationC
 }
 
 func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Group", time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
 	if it.done { return Value{}, false, nil }
@@ -222,4 +223,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 	return result, true, nil
 }
 
-func (it *localGroupStreamingIterator) Close() error { return it.inner.Close() }
+func (it *localGroupStreamingIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.inner != nil { it.closeErr = it.inner.Close() }
+	return it.closeErr
+}

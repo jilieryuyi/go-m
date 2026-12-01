@@ -1,6 +1,6 @@
 package runtime
 
-import ("testing"; "github.com/jilieryuyi/go-m/parser")
+import ("fmt"; "testing"; "github.com/jilieryuyi/go-m/parser")
 
 type countingRowsIterator struct {
 	rows []Value
@@ -142,5 +142,24 @@ func TestTableGroupLocalStandardLibraryUsesStreamingOperator(t *testing.T) {
 	secondCount, _ := materialized.rows[1].Field("count")
 	if firstCount.String() != "2" || secondCount.String() != "1" {
 		t.Fatalf("group sizes = %s, %s", firstCount, secondCount)
+	}
+}
+
+
+func TestGroupLocalStreamingCloseIsIdempotentAndStopsIteration(t *testing.T) {
+	want := fmt.Errorf("group source close failed")
+	source := &closeTrackingJoinIterator{closeErr: want}
+	iterator := &localGroupStreamingIterator{inner: source}
+	if err := iterator.Close(); err != want {
+		t.Fatalf("first Close error = %v; want %v", err, want)
+	}
+	if err := iterator.Close(); err != want {
+		t.Fatalf("second Close error = %v; want cached %v", err, want)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls = %d; want 1", source.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after Close: ok=%v err=%v; want exhausted", ok, err)
 	}
 }
