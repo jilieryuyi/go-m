@@ -1257,3 +1257,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Instrument the lazy streaming join at the exact points where its evaluation byte budget is charged.
 - [x] Add deterministic right-outer join regression coverage for hash-index and match-tracking estimates.
 - [ ] Extend the same accounting vocabulary to Distinct and incremental Group without conflating estimated state with Go heap measurements.
+
+
+### P6-71 — Stable hash-assisted Table.Distinct
+
+- [x] Replace the all-pairs scan for hashable scalar rows with an exact type-tagged hash index.
+- [x] Preserve first-seen output order and semantic equality fallback for composite rows.
+- [x] Charge deterministic index/fallback-state estimates to the evaluation byte budget.
+- [x] Add large duplicate-heavy scalar coverage and composite-value equivalence tests.
+- [ ] Add a dedicated DistinctLazy iterator so lazy inputs can deduplicate without first materializing the entire source.
