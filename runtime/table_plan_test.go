@@ -124,7 +124,7 @@ func TestTablePlanNodeIDsAreStableAndExplainAnalyzeIncludesObservedTotals(t *tes
 		"n0.0 Filter",
 		"n0.0.0 Materialized",
 		"Observed operator totals (aggregated by kind):",
-		"Filter: in=2 out=1 rejected=1 predicates=2",
+		"Filter: in=2 out=1 rejected=1 skipped=0 predicates=2",
 		"Window: in=1 out=1 rejected=0 skipped=0",
 		"Traversal: calls=2 rows=1 errors=0",
 	} {
