@@ -8,6 +8,14 @@ import (
 // TableExecutionStatsSnapshot contains measurements from one concrete table
 // traversal. It deliberately reports only values observable at the public
 // iterator boundary; it does not estimate rows read by internal operators.
+type TableOperatorStats struct {
+	RowsIn              uint64
+	RowsOut             uint64
+	RowsRejected        uint64
+	RowsSkipped         uint64
+	PredicateEvaluations uint64
+}
+
 type TableExecutionStatsSnapshot struct {
 	NextCalls    uint64
 	RowsReturned uint64
@@ -16,6 +24,7 @@ type TableExecutionStatsSnapshot struct {
 	CloseError   string
 	LastError    string
 	Elapsed      time.Duration
+	Operators    map[string]TableOperatorStats
 }
 
 // TableExecutionStats accumulates measurements for one iterator returned by
@@ -30,10 +39,11 @@ type TableExecutionStats struct {
 	closed       bool
 	closeError   string
 	lastError    string
+	operators    map[string]TableOperatorStats
 }
 
 func newTableExecutionStats() *TableExecutionStats {
-	return &TableExecutionStats{started: time.Now()}
+	return &TableExecutionStats{started: time.Now(), operators: make(map[string]TableOperatorStats)}
 }
 
 // Snapshot returns a race-safe copy of the measurements collected so far.
@@ -47,10 +57,15 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 	if !s.closed {
 		elapsed = time.Since(s.started)
 	}
+	operators := make(map[string]TableOperatorStats, len(s.operators))
+	for name, value := range s.operators {
+		operators[name] = value
+	}
 	return TableExecutionStatsSnapshot{
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
 		NextErrors: s.nextErrors, Closed: s.closed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
+		Operators: operators,
 	}
 }
 
@@ -63,13 +78,25 @@ func (s *TableExecutionStats) beginNext() {
 func (s *TableExecutionStats) recordNext(rowReturned bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if rowReturned {
+	if rowReturned && err == nil {
 		s.rowsReturned++
 	}
 	if err != nil {
 		s.nextErrors++
 		s.lastError = err.Error()
 	}
+}
+
+func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats) {
+	s.mu.Lock()
+	current := s.operators[name]
+	current.RowsIn += delta.RowsIn
+	current.RowsOut += delta.RowsOut
+	current.RowsRejected += delta.RowsRejected
+	current.RowsSkipped += delta.RowsSkipped
+	current.PredicateEvaluations += delta.PredicateEvaluations
+	s.operators[name] = current
+	s.mu.Unlock()
 }
 
 func (s *TableExecutionStats) finish(closeErr error) {
@@ -123,5 +150,6 @@ func (t *Table) IterateWithStats() (TableRowIterator, *TableExecutionStats, erro
 		return nil, nil, err
 	}
 	stats := newTableExecutionStats()
+	instrumentTableIterator(inner, stats)
 	return &statsTableIterator{inner: inner, stats: stats}, stats, nil
 }
