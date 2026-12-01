@@ -1445,3 +1445,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - If execution and close both fail, both errors are retained through `errors.Join`, preserving `errors.Is`/`errors.As` behavior.
 - Added a regression with an empty source whose iterator returns an error from `Close`.
 - This is the first lifecycle-hardening step, not yet a repository-wide guarantee; other blocking operators still require an audit.
+
+
+## P6-76 — ExplainAnalyze execution report (2026-12-01)
+
+- Added `TableExplainAnalyzeResult` and `Table.ExplainAnalyze`. The API captures `Plan()` before execution, consumes the iterator without materializing rows, and returns the statistics from that exact traversal.
+- Partial reports remain available with errors such as cancellation and budget exhaustion. Iterator close failures are joined with the primary error.
+- Operator elapsed times are inclusive; nested operator times may overlap and should not be summed as exclusive CPU time.
+- Added successful Distinct analysis and cancelled-execution regressions.
