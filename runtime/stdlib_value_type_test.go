@@ -104,3 +104,19 @@ func TestValueMatchesTypeAcceptsNilContext(t *testing.T) {
 		t.Fatalf("nil-context type check = %v, %v; want true, nil", matches, err)
 	}
 }
+
+
+func TestValueMatchesTableRowTypeIncrementally(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	expectedRow := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}}}
+	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &expectedRow}, NewEvaluationContext())
+	if err != nil || !matches { t.Fatalf("matching table type = %v, %v; want true, nil", matches, err) }
+
+	wrongRow := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "id", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}}}}
+	matches, err = valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &wrongRow}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if matches { t.Fatal("number table unexpectedly matched text row type") }
+}
