@@ -47,6 +47,14 @@ func (t *Table) Plan() TablePlanNode {
 	if t == nil { return TablePlanNode{Operation:"NilTable"} }
 	columns := make([]string, len(t.columns))
 	for i, column := range t.columns { columns[i] = column.Name }
+	if t.windowSource != nil {
+		return TablePlanNode{
+			Operation: "Window",
+			Details: fmt.Sprintf("offset=%d, limit=%d", t.windowOffset, t.windowLimit),
+			OutputColumns: columns,
+			Children: []TablePlanNode{t.windowSource.Plan()},
+		}
+	}
 	if t.filterSource != nil {
 		return TablePlanNode{
 			Operation:"Filter",
@@ -101,6 +109,9 @@ type Table struct {
 	filterPredicates []Value
 	projectionSource *Table
 	projectionNames []string
+	windowSource *Table
+	windowOffset int
+	windowLimit int
 }
 
 // NewTable validates a table schema and materialized row records.
@@ -161,7 +172,7 @@ func TableFromRecords(rows []Value) (*Table, error) {
 
 func (t *Table) clone() *Table {
 	if t == nil { return nil }
-	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...)}
+	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit}
 }
 
 func (t *Table) Columns() []TableColumn {
