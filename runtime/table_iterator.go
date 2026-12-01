@@ -467,8 +467,22 @@ func (t *Table) ToRecordsWithContext(context *EvaluationContext) (Value, error) 
 func (t *Table) DistinctLazy() (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
-		// Project -> Filter -> Distinct is a common relational shape. Fuse all
-		// three operators while preserving predicate visibility of projected rows.
+		// Filter -> Project -> Distinct predicates observe source rows, while
+		// distinct keys are computed from the projected output schema.
+		if t.projectionSource != nil && t.projectionSource.filterSource != nil {
+			projected := t
+			filtered := t.projectionSource
+			inner, openErr := filtered.filterSource.Iterate()
+			if openErr != nil { return nil, openErr }
+			return &filterThenProjectDistinctTableIterator{
+				inner: inner,
+				predicates: append([]Value(nil), filtered.filterPredicates...),
+				indexes: make([]int, len(filtered.filterPredicates)),
+				names: append([]string(nil), projected.projectionNames...),
+				distinct: distinctTableIterator{keyNames: tableColumnNames(t.Columns()), seen: make(map[string]struct{})},
+			}, nil
+		}
+		// Project -> Filter -> Distinct predicates observe projected rows.
 		if t.filterSource != nil && t.filterSource.projectionSource != nil {
 			filtered := t.filterSource
 			projected := filtered.projectionSource
