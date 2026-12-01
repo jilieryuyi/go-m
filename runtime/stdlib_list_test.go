@@ -168,3 +168,73 @@ func TestListCombineAndZipAcceptDynamicOuterAndInnerLists(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListSearchStopsBeforeForcingTheTail(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		expression string
+		want string
+	}{
+		{name: "Contains", expression: `List.Contains(source, 1)`, want: "true"},
+		{name: "PositionOf", expression: `List.PositionOf(source, 1)`, want: "0"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			calls := 0
+			source := &listGeneratorData{}
+			source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				calls++
+				if index == 0 {
+					return NumberFromInt64(1), true, nil
+				}
+				return Value{}, false, ErrEvaluationRowLimit
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("source", Value{kind: KindList, listGenerator: source}); err != nil {
+				t.Fatal(err)
+			}
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+			if err != nil {
+				t.Fatalf("evaluate: %v", err)
+			}
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+			if calls != 1 {
+				t.Fatalf("source generator calls = %d, want 1 (search must stop at first match)", calls)
+			}
+		})
+	}
+}
+
+func TestListSearchPropagatesDeferredTailErrorsWhenNoMatchExists(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 {
+			return NumberFromInt64(1), true, nil
+		}
+		return Value{}, false, ErrEvaluationRowLimit
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", Value{kind: KindList, listGenerator: generator}); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`List.Contains(source, 9)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+	if !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("search error = %v, want deferred tail error", err)
+	}
+}
