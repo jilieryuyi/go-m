@@ -422,6 +422,9 @@ func TestTableIteratorClosesEarlyAndKeepsPrimaryError(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		_, _, err = iterator.Next(NewEvaluationContext())
 		if !errors.Is(err, sourceErr) { t.Fatalf("error = %v, want primary source error", err) }
+		if !errors.Is(err, closeErr) { t.Fatalf("error = %v, want joined close error", err) }
+		_, ok, againErr := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(againErr, sourceErr) { t.Fatalf("Next after terminal error: ok=%v err=%v, want cached primary error", ok, againErr) }
 		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
 	})
 }
