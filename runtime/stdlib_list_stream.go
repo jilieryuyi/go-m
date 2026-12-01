@@ -250,7 +250,7 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 			if snapshotErr != nil {
 				return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
 			}
-			seen = append(seen, snapshot)
+			seen.add(snapshot)
 			pending = Value{}
 			hasPending = false
 			return snapshot, true, nil
