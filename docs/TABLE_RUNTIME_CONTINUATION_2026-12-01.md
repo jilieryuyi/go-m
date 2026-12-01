@@ -94,3 +94,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added regression tests for explicit and repeated Group Close, Next-after-Close, and slice iterator row-reference release.
 - Join already has explicit terminal-error cleanup and releases its right-side build rows, buckets, fallback indexes, match bitmap, candidates and current probe row. Local streaming Group already clears its pending lookahead row and closes its source on terminal errors. These paths remain candidates for broader cross-operator lifecycle acceptance tests.
 - CI must be checked against the latest commit before treating the new tests as passing.
+
+
+## Completed follow-up — Window iterator lifecycle
+
+- Window Close is now idempotent, caches and returns the upstream close error, detaches the upstream iterator, and makes subsequent Next calls terminal.
+- Window now closes its source when it reaches EOF or completes its configured limit. Upstream errors are preserved and combined with close errors using `errors.Join`.
+- Added regression tests for repeated Close, source detachment, EOF cleanup and close-error propagation.
+- This extends lifecycle handling across Slice, Window, Group and Distinct. Cancellation and budget failures still need broader tests across the full operator composition matrix; Join's build/probe lifecycle remains a separate acceptance target.
+- Exact-HEAD CI: queued at the time this note was written; no test pass is claimed.
