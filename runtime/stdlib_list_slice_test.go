@@ -91,11 +91,11 @@ func TestListLastNUsesCallerContextForDynamicLength(t *testing.T) {
 		t.Fatalf("low-budget LastN error = %v, want byte limit", err)
 	}
 
-	envWithBudget := NewEnvironment(nil)
-	if err := InstallStandardLibrary(envWithBudget); err != nil { t.Fatal(err) }
-	if err := envWithBudget.Define("dynamic", newDynamic()); err != nil { t.Fatal(err) }
+	// Retry the exact same source after the failed evaluation. The two
+	// successfully generated prefix items remain cached, while the transient
+	// byte-limit failure must not poison the remaining suffix.
 	unlimited := NewEvaluationContextWithLimits(nil, 10, 256)
-	got, err := NewEvaluator().EvaluateWithContext(program.Expression, envWithBudget, unlimited)
+	got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, unlimited)
 	if err != nil { t.Fatalf("LastN with sufficient budget: %v", err) }
 	if got.String() != "{2, 3}" { t.Fatalf("LastN = %s, want {2, 3}", got) }
 }
