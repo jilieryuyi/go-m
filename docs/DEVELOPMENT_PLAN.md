@@ -1241,3 +1241,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Preserve the public Table.Group API and keep instrumentation optional.
 - [ ] Add CI evidence and benchmark results before publishing performance conclusions.
 - [ ] Extend per-plan-node attribution only after physical iterator topology is explicit.
+
+
+### P6-68/P6-69 — Group memory-accounting breakdown
+
+- [x] Split Group hash-index accounting from group descriptor and retained-row-slot accounting.
+- [x] Report distinct encoded hash-key entries and per-group index slots through `GroupHashIndexBytes`.
+- [x] Add a deterministic regression expectation for two distinct one-character text keys and three rows.
+- [ ] Audit budget charging and release semantics across blocking operators before introducing shared reservation abstractions.
