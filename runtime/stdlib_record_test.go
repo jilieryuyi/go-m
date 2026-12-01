@@ -84,3 +84,41 @@ func TestStandardLibraryRecordFromListRejectsInvalidFields(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordToTableForcesFieldsOnlyWhenRowsAreRead(t *testing.T) {
+	var firstCalls, secondCalls int
+	record := lazyRecordValue([]LazyRecordField{
+		{Name:"first", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name:"second", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+			secondCalls++
+			return NumberFromInt64(2), nil
+		})},
+	})
+	result, err := recordToTable([]Value{record}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, ok := result.Table()
+	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	if firstCalls != 0 || secondCalls != 0 {
+		t.Fatalf("constructing table forced fields: first=%d second=%d", firstCalls, secondCalls)
+	}
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("read first row: ok=%v err=%v", ok, err) }
+	name, found, err := row.FieldWithContext("Name", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("read first row name: found=%v err=%v", found, err) }
+	if got, _ := name.Text(); got != "first" { t.Fatalf("first row name = %q", got) }
+	if firstCalls != 1 || secondCalls != 0 {
+		t.Fatalf("reading first row forced wrong fields: first=%d second=%d", firstCalls, secondCalls)
+	}
+	_, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("read second row: ok=%v err=%v", ok, err) }
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("reading second row field counts: first=%d second=%d", firstCalls, secondCalls)
+	}
+}
+
