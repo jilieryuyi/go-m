@@ -145,3 +145,50 @@ func TestStreamJoinInitializationErrorIsStable(t *testing.T) {
 		}
 	}
 }
+
+
+type failingCloseJoinIterator struct {
+	readErr error
+	closeErr error
+	closeCalls int
+}
+func (it *failingCloseJoinIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.readErr
+}
+func (it *failingCloseJoinIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestStreamJoinTerminalErrorClosesAndReleasesBuildState(t *testing.T) {
+	readErr := fmt.Errorf("probe read failed")
+	closeErr := fmt.Errorf("probe close failed")
+	source := &failingCloseJoinIterator{readErr: readErr, closeErr: closeErr}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	iterator := &streamJoinIterator{
+		left: source,
+		rightRows: right,
+		buckets: map[string][]int{"1": {0}},
+		fallbackRows: []int{0},
+		rightMatched: []bool{false},
+		candidates: []int{0},
+		currentLeft: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		haveLeft: true,
+		trackRight: true,
+	}
+	_, ok, got := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(got, readErr) || !errors.Is(got, closeErr) {
+		t.Fatalf("Next = (ok=%v, err=%v); want both read and close errors", ok, got)
+	}
+	if source.closeCalls != 1 { t.Fatalf("Close calls = %d; want 1", source.closeCalls) }
+	if iterator.rightRows != nil || iterator.buckets != nil || iterator.rightMatched != nil ||
+		iterator.fallbackRows != nil || iterator.candidates != nil || iterator.currentLeft.IsValid() {
+		t.Fatal("Join retained build/probe state after terminal failure")
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after terminal close = (ok=%v, err=%v); want exhausted", ok, err)
+	}
+}

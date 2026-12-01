@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -169,10 +170,18 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 	return true,nil
 }
 
-func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
+func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Join", it.nodeID, time.Since(started)) }() }
 	if it.closed { return Value{}, false, nil }
 	if ctx==nil {ctx=NewEvaluationContext()}
+	// Every terminal failure closes the probe source and drops retained build
+	// state. The public validating iterator also caches the terminal error.
+	defer func() {
+		if resultErr == nil { return }
+		if closeErr := it.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
+		}
+	}()
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 	if err:=it.initialize(ctx);err!=nil{return Value{},false,err}
 	for {
@@ -242,7 +251,18 @@ func joinRecordWithNullLeft(columns []TableColumn,right Value)(Value,error) {
 func (it *streamJoinIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
-	it.closeErr = it.left.Close()
+	if it.left != nil { it.closeErr = it.left.Close() }
+	// Release all retained build/probe references on close, including the
+	// materialized right table, hash buckets, match bitmap and current row.
+	it.rightRows = nil
+	it.buckets = nil
+	it.fallbackRows = nil
+	it.rightMatched = nil
+	it.candidates = nil
+	it.currentLeft = Value{}
+	it.haveLeft = false
+	it.matched = false
+	it.trackRight = false
 	return it.closeErr
 }
 

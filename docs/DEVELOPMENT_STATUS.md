@@ -1652,3 +1652,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Cleanup errors are joined with the primary execution error so callers can inspect both causes with errors.Is/errors.As.
 - Close drops the retained lookahead row and remains idempotent; evaluation-scoped resource accounting is not refunded.
 - This revision addresses the two failing lifecycle assertions from GitHub Actions run #1284.
+
+
+## P6-83 — Release Join build state on iterator close (2026-12-01)
+
+- Stream Join Close now releases the materialized build table, hash buckets, fallback index, match bitmap, candidate list and current probe row after closing the left source.
+- Terminal errors from cancellation, build initialization, probing, key comparison or output construction now trigger immediate Close.
+- Cleanup errors are joined with the primary Join error so both causes remain discoverable through errors.Is/errors.As.
+- Added a regression test covering combined probe/close errors, exactly-once source closure and retained-state release.
+- Exact-HEAD CI is the acceptance gate; no full validation result is claimed in this entry.
