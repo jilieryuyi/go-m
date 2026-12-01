@@ -94,3 +94,9 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - Cancellation, deadline, and evaluation-budget failures belong to the consuming evaluation context and must not be memoized as permanent source failures.
 - A failed consumer must not poison another independent iterator over the same dynamic list. Verify that a healthy consumer can reuse already cached prefix items and continue generating the suffix.
 - Test context isolation at the iterator boundary, not only by constructing a fresh pipeline; preserve the same underlying lazy source across consumers.
+
+
+### Evaluation-budget isolation
+- Row/byte budgets are scoped to each consuming EvaluationContext, not stored as permanent dynamic-source failures.
+- When one iterator exhausts its budget while extending a shared dynamic-list cache, another iterator with a fresh/larger context must reuse the cached prefix and continue from the first unconsumed source item.
+- Assert both the observable error class and exactly-once source production; do not treat a budget failure as EOF or a terminal source error.
