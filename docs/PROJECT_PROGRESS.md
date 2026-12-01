@@ -168,3 +168,12 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Added tests for stable Intersect/Difference results, construction without consuming the generated first input, and retry after a transient first-input read failure.
 - Overall estimate remains approximately 38% (33–43%, low confidence); this focused list-runtime improvement does not materially change broad language compatibility.
 - Validation: repository edits are committed, but no local Go toolchain execution was performed. Exact-HEAD CI must complete before formatting/tests/static-analysis can be reported as passing.
+
+
+## P7-47 — Retry acceptance for set-operation equality scans
+
+- Added regression coverage for transient failures while Intersect/Difference compare a candidate against a nested generated membership list.
+- Added coverage for transient failures during duplicate detection against the previously emitted set. The retry must resume the same candidate and comparison position; it must neither skip the candidate nor emit a duplicate.
+- These tests exercise the resumable comparison cursors already implemented in P7-46; no new compatibility percentage is claimed.
+- Overall estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD CI is required to confirm the fixtures and implementation; no local Go toolchain execution was performed.
