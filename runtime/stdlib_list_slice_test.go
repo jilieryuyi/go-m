@@ -477,7 +477,7 @@ func TestListMaxNMinNRejectInvalidCountsAndComparisons(t *testing.T) {
 
 func TestListMaxNMinNUseCustomComparisonCriteria(t *testing.T) {
 	tests := []struct { source, want string }{
-		{`List.MaxN({"a", "bb", "ccc"}, 2, (x, y) => if Text.Length(x) > Text.Length(y) then 1 else if Text.Length(x) < Text.Length(y) then -1 else 0)`, `{"ccc", "bb"}`},
+		{`List.MaxN({"a", "bb", "ccc"}, 2, each Text.Length(_))`, `{"ccc", "bb"}`},
 		{`List.MinN({"a", "bb", "ccc"}, 2, (x, y) => if Text.Length(x) > Text.Length(y) then 1 else if Text.Length(x) < Text.Length(y) then -1 else 0)`, `{"a", "bb"}`},
 	}
 	for _, test := range tests {
@@ -494,7 +494,7 @@ func TestListMaxNZeroCountDoesNotForceDynamicInput(t *testing.T) {
 		calls++
 		return NumberFromInt64(index), true, nil
 	}
-	result, err := listTopNValue(Value{kind: KindList, listGenerator: generator}, NumberFromInt64(0), NullValue(), NewEvaluationContext(), true, "List.MaxN")
+	result, err := listTopNValue(Value{kind: KindList, listGenerator: generator}, NumberFromInt64(0), NullValue(), NullValue(), NewEvaluationContext(), true, "List.MaxN")
 	if err != nil { t.Fatal(err) }
 	if result.String() != "{}" || calls != 0 { t.Fatalf("result = %s, source calls = %d; want empty without forcing", result.String(), calls) }
 }

@@ -2182,3 +2182,24 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; validation pending.
+
+
+## P7-64 — List extrema and MaxN/MinN overload conformance
+
+Scope:
+- Add List.Max and List.Min.
+- Align List.MaxN and List.MinN with M countOrCondition, comparisonCriteria and includeNulls semantics.
+- Use one-argument comparison key selectors and evaluate each selector once per candidate.
+
+Acceptance:
+- [x] Register List.Max and List.Min with optional defaults and includeNulls.
+- [x] Correct MaxN/MinN comparisonCriteria to unary key selectors.
+- [x] Support numeric count, predicate prefix and null single-item forms.
+- [x] Apply includeNulls default true and filtering behavior.
+- [x] Cover extrema, selectors, predicates, null filtering and invalid inputs.
+- [x] Increment StandardLibraryVersion from 20 to 21.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run race, vet, Unicode and lexer fuzz checks on exact final HEAD.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; validation pending.

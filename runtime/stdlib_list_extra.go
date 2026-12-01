@@ -9,15 +9,27 @@ const maxStandardListSize int64 = 10_000_000
 // review.
 func listAdditionalFunctions() []*NativeFunction {
 	return []*NativeFunction{
-		stdlibFunctionWithOptional("List.MaxN", []string{"list", "count", "comparisonCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			criteria := NullValue()
-			if len(a) > 2 { criteria = a[2] }
-			return listTopNValue(a[0], a[1], criteria, ctx, true, "List.MaxN")
+		stdlibFunctionWithOptional("List.MaxN", []string{"list", "countOrCondition", "comparisonCriteria", "includeNulls"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria, includeNulls := NullValue(), NullValue()
+			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
+			return listTopNValue(a[0], a[1], criteria, includeNulls, ctx, true, "List.MaxN")
 		}),
-		stdlibFunctionWithOptional("List.MinN", []string{"list", "count", "comparisonCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			criteria := NullValue()
-			if len(a) > 2 { criteria = a[2] }
-			return listTopNValue(a[0], a[1], criteria, ctx, false, "List.MinN")
+		stdlibFunctionWithOptional("List.MinN", []string{"list", "countOrCondition", "comparisonCriteria", "includeNulls"}, []int{1, 2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria, includeNulls := NullValue(), NullValue()
+			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
+			return listTopNValue(a[0], a[1], criteria, includeNulls, ctx, false, "List.MinN")
+		}),
+		stdlibFunctionWithOptional("List.Max", []string{"list", "default", "comparisonCriteria", "includeNulls"}, []int{1, 2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria, includeNulls := NullValue(), NullValue()
+			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
+			defaultValue := NullValue(); if len(a) > 1 { defaultValue = a[1] }
+			return listExtremeValue(a[0], defaultValue, criteria, includeNulls, ctx, true, "List.Max")
+		}),
+		stdlibFunctionWithOptional("List.Min", []string{"list", "default", "comparisonCriteria", "includeNulls"}, []int{1, 2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria, includeNulls := NullValue(), NullValue()
+			if len(a) > 2 { criteria = a[2] }; if len(a) > 3 { includeNulls = a[3] }
+			defaultValue := NullValue(); if len(a) > 1 { defaultValue = a[1] }
+			return listExtremeValue(a[0], defaultValue, criteria, includeNulls, ctx, false, "List.Min")
 		}),
 		stdlibFunction("List.Buffer", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listBufferValue(a[0], ctx)

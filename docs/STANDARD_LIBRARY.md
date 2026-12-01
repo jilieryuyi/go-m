@@ -244,7 +244,7 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `List.IsDistinct(list)` returns true when no two elements are equal under M list/record structural equality. It stops as soon as a duplicate is found.
 
 
-### List prefix and suffix selection
+### List ordering and extrema\n\n- `List.Max` and `List.Min` return the greatest/least item, or the supplied default when no eligible item exists. Their optional comparison criteria is a one-argument key selector; `includeNulls` defaults to true.\n- `List.MaxN` and `List.MinN` accept a count, a predicate, or null (one item). Numeric counts return up to N values in descending/ascending order. Predicate mode sorts candidates and returns the initial consecutive values satisfying the predicate. Comparison criteria is a one-argument key selector; `includeNulls` defaults to true.\n- Default ordering currently supports homogeneous numbers, text, logical values and null. Date/time and duration values are not yet represented by the runtime value model.\n\n### List prefix and suffix selection
 
 - `List.FirstN(list, countOrCondition)` accepts either a non-negative integer count or a predicate. With a predicate, it returns the initial consecutive items for which the predicate returns true, stopping at the first false result. The predicate form is lazy and preserves retryability after transient evaluation failures.
 - `List.LastN(list, countOrCondition)` accepts either a non-negative integer count or a predicate. With a predicate, it returns the trailing consecutive items for which the predicate returns true, scanning backward from the end. A dynamic source must be completed to establish its end.

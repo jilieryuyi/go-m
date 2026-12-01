@@ -327,3 +327,14 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added zero-count no-force behavior for generated inputs and regression tests for comparator/type/count failures.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); this library increment does not materially change parser/runtime/Table completion.
 - Exact-HEAD CI pending.
+
+
+## P7-64 — List extrema and MaxN/MinN overload conformance
+
+- Added List.Max / List.Min with optional defaults, unary key selectors and includeNulls.
+- Corrected MaxN/MinN to use one-argument key selectors, and implemented count, predicate and null countOrCondition forms.
+- Predicate mode sorts candidates and returns the initial matching run; count mode retains bounded O(N) selection state.
+- Added regression tests for empty/default/null behavior, selectors, predicate overloads and invalid inputs.
+- StandardLibraryVersion advanced from 20 to 21.
+- Overall estimate remains approximately 38% (33–43%, low confidence); this focused standard-library increment does not materially change parser/runtime completion.
+- Exact-HEAD CI pending.

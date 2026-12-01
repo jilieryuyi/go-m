@@ -2434,3 +2434,15 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Corrected the stale FirstN/LastN predicate-overload note in STANDARD_LIBRARY.md.
 - Incremented StandardLibraryVersion from 19 to 20 for the two new public List intrinsics.
 - Exact-HEAD CI pending; no local Go test result claimed.
+
+
+## P7-64 — List extrema and complete MaxN/MinN overloads
+
+- Added List.Max and List.Min with optional default, one-argument key-selector comparison criteria, and includeNulls.
+- Corrected List.MaxN / List.MinN comparisonCriteria to the documented one-argument key-selector contract.
+- Added numeric count, predicate, and null (single-result) countOrCondition modes; predicate mode sorts candidates and returns the initial matching run.
+- includeNulls defaults to true; false excludes null candidates before selection.
+- Key selectors are evaluated once per candidate. Numeric top-N retains bounded O(N) selection state; predicate mode necessarily sorts all candidates.
+- Added regression tests for extrema, empty/default/null behavior, selectors, predicate overloads and invalid inputs.
+- Incremented StandardLibraryVersion from 20 to 21.
+- Exact-HEAD CI pending; no local Go test result claimed.
