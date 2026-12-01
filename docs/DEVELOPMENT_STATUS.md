@@ -1391,3 +1391,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Extended the GroupLazy execution-stat regression: two distinct one-character text keys and three input rows account for 208 hash-index bytes (2 × (4-byte encoded key + 88-byte entry estimate) + 3 × 8-byte index slots).
 - Shared memory reservations and early-release semantics are deliberately not introduced until operator ownership and cancellation cleanup can be audited together.
 - Exact-HEAD CI is pending; no validation pass is claimed.
+
+
+## P6-70 — Join build-state memory diagnostics (2026-12-01)
+
+- Added `JoinHashIndexBytes`, `JoinMatchTrackingBytes`, and `JoinFallbackIndexBytes` to operator snapshots.
+- The lazy streaming Join records these counters alongside the exact `EvaluationContext.consumeBytes` charging points: the hash-map base estimate, distinct encoded key entries, per-row hash bucket indexes, composite-key fallback indexes, and right-side match tracking.
+- Added a deterministic right-outer join regression: two distinct numeric keys produce 264 estimated hash-index bytes and 66 match-tracking bytes.
+- These values describe the runtime's deterministic budget model, not actual process heap usage; source row payloads, allocator overhead, and map growth slack remain excluded.
+- Exact-HEAD CI is pending; no validation pass is claimed.
