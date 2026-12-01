@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // groupLazyIterator defers the blocking grouping operation until the first
 // requested output row. Group currently retains all source rows and group
@@ -129,6 +132,7 @@ func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationC
 }
 
 func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Group", time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
 	if it.done { return Value{}, false, nil }
 	var first Value
