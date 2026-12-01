@@ -1492,3 +1492,19 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 4. Run `gofmt`, `go test ./...`, `go test -race ./...`, `go vet ./...` and the pinned Unicode/fuzz workflow on the exact final HEAD.
 
 - Follow-up benchmark commit: `9d4ea436f24efe61503b3f8df6771e665c442b5f` adds allocation-reporting benchmarks for Filter -> Project -> Distinct and Project -> Filter -> Distinct full-consumption paths. These are baselines only; no performance claim is made until benchmark results are collected and compared.
+
+
+## P5-36 — Project -> Filter -> Distinct fusion (2026-12-01)
+
+- Added `filterProjectDistinctTableIterator` for the Project -> Filter -> Distinct pipeline shape. It reads source rows once, projects the requested columns, evaluates predicates against projected records, and performs stable first-occurrence deduplication before emitting rows.
+- The fused path avoids materializing intermediate projected/filtered tables and preserves the observable predicate row shape. Filter predicate order, short-circuit behavior, per-predicate row indexes, cancellation checks, exact scalar keys, and composite-value equality fallback are retained.
+- Wired the fused iterator into `DistinctLazy` when its input is a filtered projection; the logical plan remains Distinct -> Filter -> Project -> source.
+- Added instrumentation wiring for Project, Filter, and Distinct counters/timing, plus tests for plan shape, streaming first output, source consumption, operator counters, and repeatable traversals.
+- Validation caveat: implementation and tests are committed through the GitHub contents API. No Go test, race test, vet, or current-HEAD CI pass is claimed until GitHub Actions confirms it.
+
+### Next batch
+
+1. Add a direct fused Filter -> Project -> Distinct path test and compare both operator orderings against an unfused semantic reference.
+2. Extend window composition tests across Filter/Project/Distinct boundaries; only push down a window when row-order and predicate semantics prove it safe.
+3. Add plan-node-addressable statistics without duplicating aggregate counters or attributing inclusive elapsed time as exclusive cost.
+4. Benchmark all pipeline orderings and collect real `ns/op`, `B/op`, and `allocs/op` before making optimization claims.
