@@ -195,8 +195,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name: key, Value: group.keys[i]}) }
 		for i, aggregation := range aggregations {
-			value, resultErr := group.accumulators[i].Result(context)
-			if resultErr != nil { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, resultErr) }
+			value, aggregationErr := group.accumulators[i].Result(context)
+			if aggregationErr != nil { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr) }
 			stats.addOperator("GroupIncremental", TableOperatorStats{AggregationCalls:1})
 			if !value.IsValid() { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q returned an invalid value", groupIndex, aggregation.Name) }
 			fields = append(fields, RecordField{Name: aggregation.Name, Value: value})
