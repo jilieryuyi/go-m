@@ -28,10 +28,16 @@ func typeConstructionStandardLibraryFunctions() []*NativeFunction {
 			if !ok || row.Kind != semantic.TypeRecord { return Value{}, fmt.Errorf("Type.ForTable: argument must be a record type") }
 			return TypeValue(semantic.Type{Kind: semantic.TypeTable, Row: typePointer(row)}), nil
 		}),
-		stdlibFunction("Type.ForRecord", []string{"fields"}, nil, func(args []Value, ctx *EvaluationContext) (Value, error) {
+		stdlibFunctionWithOptional("Type.ForRecord", []string{"fields", "open"}, []int{1}, func(args []Value, ctx *EvaluationContext) (Value, error) {
 			fields, err := typeDescriptorFields(args[0], ctx, "Type.ForRecord")
 			if err != nil { return Value{}, err }
-			return TypeValue(semantic.Type{Kind: semantic.TypeRecord, Fields: fields}), nil
+			open := false
+			if len(args) > 1 && args[1].Kind() != KindNull {
+				var ok bool
+				open, ok = args[1].Logical()
+				if !ok { return Value{}, fmt.Errorf("Type.ForRecord: open must be logical or null") }
+			}
+			return TypeValue(semantic.Type{Kind: semantic.TypeRecord, Fields: fields, Open: open}), nil
 		}),
 		stdlibFunction("Type.ForFunction", []string{"parameters", "returnType"}, nil, func(args []Value, ctx *EvaluationContext) (Value, error) {
 			parameters, err := typeDescriptorFields(args[0], ctx, "Type.ForFunction")
@@ -140,14 +146,10 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 		row := semantic.Type{Kind: semantic.TypeRecord}
 		for _, column := range table.Columns() {
 			columnType := semantic.UnknownType()
-			if column.Type != nil { columnType = *column.Type
-			} else if name := strings.ToLower(strings.TrimSpace(column.TypeName)); name != "" {
-				switch name {
-				case "any": columnType = semantic.AnyType()
-				case "null": columnType = semantic.Type{Kind: semantic.TypeNull}
-				case "logical", "number", "text", "date", "time", "datetime", "datetimezone", "duration", "binary":
-					columnType = semantic.Type{Kind: semantic.TypePrimitive, Name: name}
-				}
+			if column.Type != nil {
+				columnType = *column.Type
+			} else {
+				columnType = semanticTypeFromName(column.TypeName)
 			}
 			row.Fields = append(row.Fields, semantic.TypeField{Name: column.Name, Type: columnType, Optional: column.Optional})
 		}
@@ -176,4 +178,27 @@ func mergeInferredTypes(left, right semantic.Type) semantic.Type {
 	if semantic.IsAssignable(left, right) { return right }
 	if semantic.IsAssignable(right, left) { return left }
 	return semantic.AnyType()
+}
+
+
+// semanticTypeFromName converts a table schema's textual type label into the
+// normalized semantic type used by the runtime. Unknown labels stay unknown.
+func semanticTypeFromName(name string) semantic.Type {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if strings.HasPrefix(name, "nullable ") {
+		inner := semanticTypeFromName(strings.TrimSpace(strings.TrimPrefix(name, "nullable ")))
+		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(inner)}
+	}
+	switch name {
+	case "any":
+		return semantic.AnyType()
+	case "null":
+		return semantic.Type{Kind: semantic.TypeNull}
+	case "unknown", "":
+		return semantic.UnknownType()
+	case "logical", "number", "text", "date", "time", "datetime", "datetimezone", "duration", "binary", "function", "type":
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: name}
+	default:
+		return semantic.UnknownType()
+	}
 }
