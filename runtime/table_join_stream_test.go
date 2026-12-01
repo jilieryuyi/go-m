@@ -171,6 +171,7 @@ func TestStreamJoinTerminalErrorClosesAndReleasesBuildState(t *testing.T) {
 	iterator := &streamJoinIterator{
 		left: source,
 		rightRows: right,
+		initialized: true,
 		buckets: map[string][]int{"1": {0}},
 		fallbackRows: []int{0},
 		rightMatched: []bool{false},
