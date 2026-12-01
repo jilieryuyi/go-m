@@ -115,6 +115,36 @@ func (s *TableExecutionStats) finish(closeErr error) {
 	}
 }
 
+// instrumentTableIterator attaches one traversal's observer to supported
+// operator nodes. It walks only iterator nodes created by this package; unknown
+// host iterators remain opaque and are measured at the public boundary.
+func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionStats) {
+	switch it := iterator.(type) {
+	case *validatingTableIterator:
+		instrumentTableIterator(it.inner, stats)
+	case *fusedFilterTableIterator:
+		it.stats = stats
+		instrumentTableIterator(it.inner, stats)
+	case *projectFilterTableIterator:
+		it.stats = stats
+		instrumentTableIterator(it.inner, stats)
+	case *transformTableIterator:
+		if it.label == "Table.SelectColumns" {
+			it.stats = stats
+		}
+		instrumentTableIterator(it.inner, stats)
+	case *windowTableIterator:
+		it.stats = stats
+		instrumentTableIterator(it.inner, stats)
+	case *filterTableIterator:
+		instrumentTableIterator(it.inner, stats)
+	case *streamJoinIterator:
+		instrumentTableIterator(it.left, stats)
+	case *localGroupStreamingIterator:
+		instrumentTableIterator(it.inner, stats)
+	}
+}
+
 type statsTableIterator struct {
 	inner TableRowIterator
 	stats *TableExecutionStats
