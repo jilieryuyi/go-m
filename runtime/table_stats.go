@@ -9,31 +9,31 @@ import (
 // traversal. It deliberately reports only values observable at the public
 // iterator boundary; it does not estimate rows read by internal operators.
 type TableOperatorStats struct {
-	RowsIn              uint64
-	RowsOut             uint64
-	RowsRejected        uint64
-	RowsSkipped         uint64
-	PredicateEvaluations uint64
-	BuildRows             uint64
-	ProbeRows             uint64
-	CandidatePairs        uint64
-	Matches               uint64
-	UnmatchedLeft         uint64
-	UnmatchedRight        uint64
-	Groups                uint64
-	GroupRows             uint64
-	AggregationCalls      uint64
+	RowsIn uint64 `json:"rowsIn,omitempty"`
+	RowsOut uint64 `json:"rowsOut,omitempty"`
+	RowsRejected uint64 `json:"rowsRejected,omitempty"`
+	RowsSkipped uint64 `json:"rowsSkipped,omitempty"`
+	PredicateEvaluations uint64 `json:"predicateEvaluations,omitempty"`
+	BuildRows uint64 `json:"buildRows,omitempty"`
+	ProbeRows uint64 `json:"probeRows,omitempty"`
+	CandidatePairs uint64 `json:"candidatePairs,omitempty"`
+	Matches uint64 `json:"matches,omitempty"`
+	UnmatchedLeft uint64 `json:"unmatchedLeft,omitempty"`
+	UnmatchedRight uint64 `json:"unmatchedRight,omitempty"`
+	Groups uint64 `json:"groups,omitempty"`
+	GroupRows uint64 `json:"groupRows,omitempty"`
+	AggregationCalls uint64 `json:"aggregationCalls,omitempty"`
 }
 
 type TableExecutionStatsSnapshot struct {
-	NextCalls    uint64
-	RowsReturned uint64
-	NextErrors   uint64
-	Closed       bool
-	CloseError   string
-	LastError    string
-	Elapsed      time.Duration
-	Operators    map[string]TableOperatorStats
+	NextCalls uint64 `json:"nextCalls"`
+	RowsReturned uint64 `json:"rowsReturned"`
+	NextErrors uint64 `json:"nextErrors"`
+	Closed bool `json:"closed"`
+	CloseError string `json:"closeError,omitempty"`
+	LastError string `json:"lastError,omitempty"`
+	Elapsed time.Duration `json:"elapsedNanoseconds"`
+	Operators map[string]TableOperatorStats `json:"operators,omitempty"`
 }
 
 // TableExecutionStats accumulates measurements for one iterator returned by
