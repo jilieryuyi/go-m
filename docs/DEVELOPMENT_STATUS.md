@@ -1689,3 +1689,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Extended execution-stat regressions to compare Group and Join node-level resource estimates with aggregate operator totals. The local Group test also verifies node timing is populated.
 - This is diagnostic attribution only. Evaluation byte budgets, retained-state estimates, join matching and grouping semantics are unchanged.
 - Exact-HEAD CI and local Go test/race/vet validation remain unverified; no passing test result is claimed.
+
+
+## P7-01 — Structural type compatibility and cancellable validation (2026-12-01)
+
+- Tightened structural record assignability: a source record with an additional optional field can no longer be assigned to a closed target record, because the field may be present at runtime. Open targets continue to accept that source shape.
+- Normalized absent nested list-item, table-row, and function-return descriptors as Unknown during compatibility checks, applying the semantic package's documented permissive unknown-type rule consistently.
+- Made recursive Value.Is / Value.As / Value.ReplaceType validation normalize nil evaluation contexts and observe cancellation while traversing lists, records, and tables.
+- Extracted table row validation into an incremental helper. It checks schema compatibility before reading rows, avoids full materialization, and preserves iterator-close errors instead of silently discarding them.
+- Added semantic compatibility regressions for closed/open records and unknown nested types, plus runtime regressions for cancellation, nil contexts, and table row validation.
+- This begins the M type-system compatibility phase; it does not claim complete Microsoft M type semantics. Exact-HEAD Go tests, race, vet, and CI remain unverified.
