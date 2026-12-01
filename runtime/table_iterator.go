@@ -240,10 +240,10 @@ func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 		predicates = append(append([]Value(nil), t.filterPredicates...), predicate)
 	}
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
-		if t.projectionSource != nil && t.filterSource == nil {
-			inner, err := t.projectionSource.Iterate()
+		if source.projectionSource != nil {
+			inner, err := source.projectionSource.Iterate()
 			if err != nil { return nil, err }
-			return &projectFilterTableIterator{inner: inner, names: append([]string(nil), t.projectionNames...), predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
+			return &projectFilterTableIterator{inner: inner, names: append([]string(nil), source.projectionNames...), predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
 		}
 		iterator, err := source.Iterate()
 		if err != nil { return nil, err }
