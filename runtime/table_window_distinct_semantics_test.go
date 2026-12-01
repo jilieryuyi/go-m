@@ -75,7 +75,7 @@ func TestTableWindowAfterDistinctCanStopAtDistinctOutputBoundary(t *testing.T) {
 	}
 	consumed := 0
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		return &countingDistinctRows{rows: rows, consumed: &consumed}, nil
+		return &countingDistinctIterator{rows: rows, consumed: &consumed}, nil
 	})
 	if err != nil {
 		t.Fatal(err)
