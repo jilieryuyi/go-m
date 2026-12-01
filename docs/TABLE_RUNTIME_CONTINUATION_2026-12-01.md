@@ -1,0 +1,63 @@
+# Table Runtime Continuation — 2026-12-01
+
+This note records the next implementation batch against the current `main` branch. It is intentionally an engineering ledger, not a compatibility claim.
+
+## Baseline inspected
+
+- Latest main commit inspected: `44777099f820fa3f55d5ece92cf83a092e0f6d86`.
+- The immediately preceding changes harden terminal cleanup for local streaming Group and streaming Join, release Join-retained state on close, and repair the corresponding lifecycle regression fixtures.
+- Table plans already have deterministic logical node IDs; execution statistics include aggregate operator counters, unambiguous logical-node attribution, physical iterator descriptions, and memory-accounting fields for Group, Distinct, and Join.
+- Distinct currently preserves first-seen order and uses scalar hash keys plus a semantic-equality fallback for composite rows. The public materializing operation consumes its input before deduplication; it must not be described as a bounded-memory streaming operator.
+- GroupKind.Local retains one contiguous run plus lookahead; GroupKind.Global remains blocking. Incremental host accumulators are a separate API and do not rewrite arbitrary M aggregation callbacks.
+- JoinLazy uses a build-side index and probes the left side lazily. NestedJoin remains a separate nested-table M operation.
+
+## Next implementation batch
+
+### P6-71 — Distinct accounting and lifecycle
+
+1. Thread per-traversal statistics through the lazy Distinct iterator without introducing shared mutable counters on reusable Table values.
+2. Account scalar hash entries and composite fallback row references separately, using the existing deterministic-estimate convention.
+3. Preserve first-seen row order, semantic equality, duplicate-key behavior, cancellation checks, and row/byte budget failures.
+4. Ensure terminal exhaustion, callback/equality errors, cancellation, budget failure, and explicit Close release retained index state and close the upstream iterator exactly once.
+5. Add tests for scalar-only, composite-only, mixed-key, duplicate-heavy, cancellation, byte-budget exhaustion, early Close, repeat traversal, and concurrent independent traversals.
+
+### P6-72 — GroupIncremental statistics
+
+1. Separate input rows, emitted groups, accumulator calls, and accumulator state accounting.
+2. Verify memory estimates for built-in fixed-state accumulators and custom accumulators implementing the memory-reporting interface.
+3. Cover empty input, null-only numeric groups, cancellation, and budget failure.
+4. Keep the M callback-based Group contract unchanged.
+
+### P6-73 — Unified operator diagnostics
+
+1. Give each traversal a detached statistics snapshot; do not store execution counters on the immutable-by-convention Table plan.
+2. Keep logical node attribution conservative when multiple nodes share an operation kind or one physical iterator fuses several logical operators.
+3. Report retained-state estimates separately from Go heap measurements.
+4. Add deterministic ExplainAnalyze fixtures for fused and unfused pipelines, repeated operator kinds, early close, and partial failure.
+
+### P6-74 — ExplainAnalyze resource report
+
+1. Include row and byte budget consumption alongside operator counters where the evaluation context exposes reliable totals.
+2. Clearly distinguish public-boundary rows from internal rows scanned, filtered, probed, or retained.
+3. Preserve partial reports on cancellation and budget errors.
+4. Avoid summing inclusive nested operator timings as if they were exclusive CPU time.
+
+### P6-75 — Optimization correctness gate
+
+Before broadening fusion or pushdown, add equivalence fixtures that compare optimized and deliberately unfused execution for:
+- output values and row order;
+- predicate and transformation invocation order;
+- short-circuit behavior and visible columns;
+- error identity and row-position diagnostics;
+- cancellation and resource-budget behavior;
+- upstream open/close counts;
+- repeatability across independent traversals.
+
+## Acceptance policy
+
+- Pure Go and Go standard library only.
+- Preserve existing exported API behavior unless a compatibility-preserving extension is possible.
+- Keep Table transformations lazy where their contract permits; do not silently materialize a pipeline to simplify an optimization.
+- Do not claim exact heap usage from deterministic accounting estimates.
+- A milestone is complete only after tests and `go vet ./...` pass on the exact commit. A historical CI success does not validate later commits.
+- Continue to distinguish M-language standard-library behavior from Go host APIs.
