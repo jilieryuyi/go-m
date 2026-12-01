@@ -61,3 +61,8 @@ For GroupLocalStreaming, snapshots report input rows consumed, rows assigned to 
 ### ExplainAnalyze and plan identity
 
 Every `TablePlanNode` in a plan snapshot receives a deterministic path ID (`n0`, `n0.0`, `n0.1`, ...). The ID is structural and stable for an unchanged plan topology; it is not a global runtime identity. `Table.ExplainAnalyze` combines this plan tree with observed traversal counters and operator-kind totals. Because current counters aggregate by operator kind rather than by individual node, the report explicitly labels the totals as aggregated and never attributes one aggregate to each same-kind node. Per-node attribution is a later instrumentation step.
+
+
+### Machine-readable diagnostics
+
+`Table.ExplainAnalyzeJSON` serializes a `TableExplainAnalyzeReport` containing a detached static plan and a point-in-time execution-statistics snapshot. It uses only `encoding/json` from the Go standard library. The report preserves the current distinction between structural plan identity and operator-kind aggregate counters; it does not imply per-node execution attribution.
