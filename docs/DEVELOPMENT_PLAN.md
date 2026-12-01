@@ -1472,6 +1472,14 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Added `List.FirstN`, `List.LastN`, `List.Skip`, and `List.Range` with non-negative integer offsets/counts.
 - These functions return lazy list views. Creating a slice does not evaluate source elements; only elements later demanded from the returned list are forced.
 - Numeric-range inputs retain compact range representation, avoiding allocation proportional to potentially very large logical range lengths.
+- Added regressions for skipped prefixes, excluded suffixes, empty/oversized slices, optional List.Range count, invalid numeric arguments, and billion-element range metadata.
+- Bumped `StandardLibraryVersion` from 7 to 8 for the public intrinsic additions.
+- This implementation currently covers count/offset forms; predicate-based `countOrCondition` overloads remain future compatibility work.
+- Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
+
+- Added `List.FirstN`, `List.LastN`, `List.Skip`, and `List.Range` with non-negative integer offsets/counts.
+- These functions return lazy list views. Creating a slice does not evaluate source elements; only elements later demanded from the returned list are forced.
+- Numeric-range inputs retain compact range representation, avoiding allocation proportional to potentially very large logical range lengths.
 - Added regressions for skipped prefixes, excluded suffixes, empty/oversized slices, optional List.Range count, and invalid numeric arguments.
 - This implementation currently covers count/offset forms; predicate-based `countOrCondition` overloads remain future compatibility work.
 - Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
