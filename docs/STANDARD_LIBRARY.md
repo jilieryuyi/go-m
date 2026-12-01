@@ -22,6 +22,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine, Start, End, Range, Insert, Remove, Replace, PadStart, PadEnd, ToList, Reverse |
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split, Repeat, Zip |
 | Record | Field, HasFields, FieldNames, AddField, RemoveFields, SelectFields, RenameFields, Combine |
+| Error | Record, Reason, Message, Detail |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
 | JoinKind | Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti |
@@ -127,3 +128,12 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - Both functions invoke M closures through the current evaluation context and annotate callback failures with the item position.
 - This implementation materializes finite output and caps List.Generate at 1,000,000 emitted items. The cap prevents accidental infinite generation; it is an implementation resource limit, not an M language limit.
 - `Text.Repeat(text, count)` repeats a text value a non-negative integer number of times. It applies a 1,000,000 repetition cap and checks result-size overflow before allocation.
+
+
+## Error module
+
+- `Error.Record(reason, message, optional detail)` constructs the structured error record `[Reason = ..., Message = ..., Detail = ...]`; it returns a record and does not raise the error by itself.
+- Raise that record with the language error expression, for example `error Error.Record("DataFormat.Error", "Invalid row", [Index = 3])`.
+- `Error.Reason` and `Error.Message` read the required text fields from an error record. `Error.Detail` reads the optional detail field and returns null when it is absent.
+- These accessors evaluate only the requested field of a lazy record. Missing required fields, non-record arguments, and non-text Reason/Message fields produce explicit runtime errors.
+- The `try` expression continues to convert raised M errors and host/runtime failures into the standard `[HasError, Value]` or `[HasError, Error]` result shape; `otherwise` and `catch` remain error-only handlers.
