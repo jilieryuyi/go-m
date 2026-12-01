@@ -242,3 +242,29 @@ func TestTypeConstructorsRejectInvalidDescriptors(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected validation error", source) }
 	}
 }
+
+
+func TestTypeForValueHandlesHeterogeneousAndEmptyLists(t *testing.T) {
+	heterogeneous := evalTypeLibrary(t, `Type.ForValue({1, "x"})`)
+	if info, ok := heterogeneous.TypeInfo(); !ok || info.String() != "list<any>" {
+		t.Fatalf("heterogeneous list inference = %v, want type list<any>", heterogeneous)
+	}
+	empty := evalTypeLibrary(t, `Type.ForValue({})`)
+	if info, ok := empty.TypeInfo(); !ok || info.String() != "list<unknown>" {
+		t.Fatalf("empty list inference = %v, want type list<unknown>", empty)
+	}
+}
+
+func TestTypeForValueInfersTableSchemaWithoutReadingRows(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	table, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &number},
+		{Name: "note", TypeName: "text", Optional: true},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	inferred, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if inferred.String() != "table<record{id: number, optional note: unknown}>" {
+		t.Fatalf("table schema inference = %s", inferred.String())
+	}
+}
