@@ -208,3 +208,84 @@ func TestTableFromRecordsOptionsDefaultErrorAndRejectIgnore(t *testing.T) {
 		t.Fatal("MissingField.Ignore should be rejected")
 	}
 }
+
+func TestTableToRecordsIsLazyAndRepeatable(t *testing.T) {
+	opened := 0
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+	}
+	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{rows:rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	list, err := table.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if opened != 0 { t.Fatalf("ToRecords opened source %d times during construction", opened) }
+
+	first, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if value, found := first.Field("id"); !found || value.String() != "1" { t.Fatalf("first record id=%v found=%t", value, found) }
+	if opened != 1 { t.Fatalf("first list item opened source %d times, want 1", opened) }
+
+	repeated, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if value, found := repeated.Field("id"); !found || value.String() != "1" { t.Fatalf("repeated record id=%v found=%t", value, found) }
+	if opened != 1 { t.Fatalf("cached list item reopened source %d times", opened) }
+
+	second, err := list.ListItem(NewEvaluationContext(), 1)
+	if err != nil { t.Fatal(err) }
+	if value, found := second.Field("id"); !found || value.String() != "2" { t.Fatalf("second record id=%v found=%t", value, found) }
+	if opened != 1 { t.Fatalf("second item reopened source unexpectedly: %d", opened) }
+}
+
+type cancelOnceTableIterator struct {
+	rows []Value
+	index int
+	cancel context.CancelFunc
+	fail bool
+}
+func (it *cancelOnceTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if it.fail {
+		it.fail = false
+		it.cancel()
+		return Value{}, false, context.Canceled
+	}
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+func (it *cancelOnceTableIterator) Close() error { return nil }
+
+func TestTableToRecordsCanResumeAfterTransientCancellation(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(11)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(22)}),
+	}
+	opened := 0
+	var cancel context.CancelFunc
+	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		opened++
+		return &cancelOnceTableIterator{rows:rows, cancel:cancel, fail:opened == 1}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	list, err := table.ToRecordsWithContext(nil)
+	if err != nil { t.Fatal(err) }
+
+	cancelled, cancelFn := context.WithCancel(context.Background())
+	cancel = cancelFn
+	_, err = list.ListItem(NewEvaluationContextWithContext(cancelled), 0)
+	if !errors.Is(err, context.Canceled) { t.Fatalf("first access error=%v, want context.Canceled", err) }
+
+	first, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("retry first item: %v", err) }
+	if value, found := first.Field("id"); !found || value.String() != "11" { t.Fatalf("first item id=%v found=%t", value, found) }
+	second, err := list.ListItem(NewEvaluationContext(), 1)
+	if err != nil { t.Fatalf("second item after retry: %v", err) }
+	if value, found := second.Field("id"); !found || value.String() != "22" { t.Fatalf("second item id=%v found=%t", value, found) }
+	if opened != 2 { t.Fatalf("source opened %d times, want initial + retry", opened) }
+}
+
