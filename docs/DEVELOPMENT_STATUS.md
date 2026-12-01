@@ -1577,3 +1577,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Candidate logical IDs are stable-sorted. A mapping is marked exact only when every represented logical operation has exactly one candidate; repeated same-kind logical nodes produce an ambiguous mapping.
 - Added tests for fused two-operation mapping, repeated-node ambiguity and deep snapshot detachment.
 - PhysicalNodes are diagnostic topology/candidate metadata; operator counters are not yet split per logical node when one physical iterator represents multiple logical operations. Exact-HEAD CI is pending and no test pass is claimed here.
+
+
+## P5-42 — Direct logical-node handles for fused operator statistics (2026-12-01)
+
+- Added direct node-targeted counter and elapsed-time update methods. They update the backward-compatible aggregate-by-operation totals and, when supplied, the exact logical node bucket in the same critical section.
+- Added immutable operator-to-node handle lookup during iterator instrumentation; handles are attached to fused Filter, Project+Filter, Filter+Project, Project/Filter/Distinct fusion iterators.
+- Fused iterators now send each operator's counters through its own logical-node handle rather than relying on a later operation-name attribution pass.
+- Added an end-to-end Project -> Filter fusion test asserting independent Filter and Project node totals, including input/output/rejection/predicate counts and aggregate compatibility.
+- Repeated same-kind logical operators remain deliberately unattributed until iterator construction can carry an unambiguous per-instance plan identity; no counters are distributed heuristically.
+- CI for the exact current HEAD is pending; no full validation pass is claimed yet.
