@@ -477,11 +477,58 @@ func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultT
 	})
 }
 
-// ToRecordsWithContext materializes rows into an M list.
-func (t *Table) ToRecordsWithContext(context *EvaluationContext) (Value, error) {
-	materialized, err := t.Materialize(context, 0)
-	if err != nil { return Value{}, err }
-	return ListValue(materialized.rows...), nil
+// tableRecordsListState adapts a repeatable table iterator to the cached,
+ // index-based list generator. If a transient evaluation failure closes the
+ // iterator, the next request reopens it and replays the already-cached prefix.
+type tableRecordsListState struct {
+	table *Table
+	iterator TableRowIterator
+	index int64
+}
+
+func (s *tableRecordsListState) next(context *EvaluationContext, requested int64) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if requested != s.index {
+		return Value{}, false, fmt.Errorf("Table.ToRecords list cursor mismatch: requested %d, current %d", requested, s.index)
+	}
+	if s.iterator == nil {
+		iterator, err := s.table.Iterate()
+		if err != nil { return Value{}, false, err }
+		s.iterator = iterator
+		for replayed := int64(0); replayed < s.index; replayed++ {
+			_, ok, replayErr := s.iterator.Next(context)
+			if replayErr != nil { _ = s.iterator.Close(); s.iterator = nil; return Value{}, false, replayErr }
+			if !ok {
+				_ = s.iterator.Close()
+				s.iterator = nil
+				return Value{}, false, fmt.Errorf("Table.ToRecords source ended while replaying cached row %d", replayed)
+			}
+		}
+	}
+	row, ok, err := s.iterator.Next(context)
+	if err != nil {
+		_ = s.iterator.Close()
+		s.iterator = nil
+		return Value{}, false, err
+	}
+	if !ok {
+		_ = s.iterator.Close()
+		s.iterator = nil
+		return Value{}, false, nil
+	}
+	s.index++
+	return row, true, nil
+}
+
+// ToRecordsWithContext returns a lazy, repeatable M list. The supplied context
+// is intentionally not retained: each list consumer supplies its own context
+// when requesting an item, so cancellation and budgets belong to that
+// evaluation rather than to list construction.
+func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
+	if t == nil { return Value{}, fmt.Errorf("nil table") }
+	state := &tableRecordsListState{table:t}
+	generator := &listGeneratorData{next:state.next}
+	return Value{kind:KindList, listGenerator:generator}, nil
 }
 
 
