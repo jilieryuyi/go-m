@@ -157,3 +157,14 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Intersect and Difference remain eager in this batch; they need a separate semantics/performance pass because membership in later inputs affects whether an earlier candidate may be emitted.
 - Overall estimate remains approximately 38% (33–43%, low confidence). This is a targeted List runtime improvement, not a general compatibility milestone.
 - Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, race, and CI are not yet confirmed.
+
+
+## P7-46 — Streaming List.Intersect and List.Difference over generated first inputs
+
+- Added a generator-backed execution path when the first input list is generated. The outer list-of-lists is validated/materialized as before; subsequent membership lists are materialized once because every candidate must be checked against them before it can be emitted.
+- The first input is now consumed incrementally. Results retain first-input order, suppress duplicates, use context-aware structural equality, and snapshot retained composite values.
+- Pending first-input values and equality cursors survive transient source/comparison failures; retries do not advance past an unprocessed candidate.
+- All-finite inputs retain the previous eager implementation. This is not full streaming for an unbounded outer list or for generated later membership lists.
+- Added tests for stable Intersect/Difference results, construction without consuming the generated first input, and retry after a transient first-input read failure.
+- Overall estimate remains approximately 38% (33–43%, low confidence); this focused list-runtime improvement does not materially change broad language compatibility.
+- Validation: repository edits are committed, but no local Go toolchain execution was performed. Exact-HEAD CI must complete before formatting/tests/static-analysis can be reported as passing.
