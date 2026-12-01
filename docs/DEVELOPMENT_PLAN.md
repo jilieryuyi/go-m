@@ -1266,3 +1266,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Charge deterministic index/fallback-state estimates to the evaluation byte budget.
 - [x] Add large duplicate-heavy scalar coverage and composite-value equivalence tests.
 - [ ] Add a dedicated DistinctLazy iterator so lazy inputs can deduplicate without first materializing the entire source.
+
+
+### P6-72 — Streaming DistinctLazy
+
+- [x] Add a repeatable lazy Distinct operator that emits first-seen rows without source materialization.
+- [x] Retain exact scalar-key hash state and a semantic-comparison fallback for composite rows.
+- [x] Charge retained index state to the shared evaluation byte budget.
+- [x] Add Distinct plan visibility, per-traversal row/time/memory counters, and streaming-boundary regressions.
