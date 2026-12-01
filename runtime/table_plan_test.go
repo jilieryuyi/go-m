@@ -221,8 +221,8 @@ func TestTableExplainAnalyzeJSONIncludesNodeStatsAndUnattributedKinds(t *testing
 
 
 func TestJoinAndGroupPlansExposeSemanticOptions(t *testing.T) {
-	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "region"}}, nil...)
-	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "zone"}}, nil...)
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "region"}})
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "zone"}})
 	joined, err := left.JoinLazy(right, []string{"id", "region"}, []string{"key", "zone"}, JoinKindFullOuter)
 	if err != nil {
 		t.Fatal(err)
