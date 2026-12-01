@@ -142,11 +142,12 @@ func TestTableColumnRetriesAfterRowBudgetFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first, err := column.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 1), 0)
+	tightContext := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	first, err := column.ListItem(tightContext, 0)
 	if err != nil || first.String() != "10" {
 		t.Fatalf("first item = %v, err = %v", first, err)
 	}
-	if _, err := column.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 1), 1); !errors.Is(err, ErrEvaluationRowLimit) {
+	if _, err := column.ListItem(tightContext, 1); !errors.Is(err, ErrEvaluationRowLimit) {
 		t.Fatalf("second item error = %v, want row budget error", err)
 	}
 	second, err := column.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 8), 1)
