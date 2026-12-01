@@ -58,6 +58,7 @@ func listLazyFunctions() []*NativeFunction {
 				_, secondErr := list.ListItem(context, 1)
 				if secondErr == ErrListIndexOutOfRange { return first, nil }
 				if secondErr != nil { return Value{}, secondErr }
+				if list.listGenerator == nil { length, _ := list.ListLength(); return Value{}, fmt.Errorf("List.Single: expected exactly one item, found %d", length) }
 				return Value{}, fmt.Errorf("List.Single: expected exactly one item, found at least 2")
 			},
 		},
