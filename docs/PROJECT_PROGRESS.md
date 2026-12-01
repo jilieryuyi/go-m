@@ -226,3 +226,10 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Added an integration regression that evaluates an M expression using Table.SelectColumns followed by Table.SelectRows with a host predicate that fails transiently once. Retrying the same iterator returns the original first row and invokes the predicate exactly twice.
 - Fused Filter and Project → Filter Close methods now clear retained row/projection state before closing upstream, preventing an explicitly closed iterator from retaining pending records.
 - The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed.
+
+## P7-52 — Join build retry and transactional initialization
+
+- Join initialization now uses temporary local state and publishes the right-side snapshot/index only after the entire build succeeds. Transient resource-budget or cancellation errors no longer leave a half-built index or permanently close the iterator.
+- Added a same-iterator retry regression using a small first byte budget and a larger retry context. Build statistics are committed once on successful initialization, not on failed attempts.
+- This is a reliability and recovery improvement, not a broad compatibility milestone. Keep the overall estimate at approximately 38% (33–43%, low confidence); do not count iterator hardening as new M grammar/library coverage.
+- The previous exact HEAD passed format, unit tests and Unicode-table verification; its lexer fuzz campaign was still running. The new exact HEAD requires a fresh full CI run before any validation pass is claimed.
