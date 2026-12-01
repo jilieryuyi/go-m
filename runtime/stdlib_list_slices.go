@@ -5,6 +5,25 @@ import (
 	"math/big"
 )
 
+// listReverseView returns a lazy reverse view without forcing source elements.
+func listReverseView(source Value, length int64) Value {
+	if source.listRange != nil {
+		if length == 0 { return numericRangeValue(source.listRange.start, 0) }
+		delta := new(big.Int).Mul(big.NewInt(length-1), source.listRange.step)
+		last := new(big.Int).Add(source.listRange.start, delta)
+		step := new(big.Int).Neg(source.listRange.step)
+		return numericRangeValueStep(last, step, length)
+	}
+	thunks := make([]*Thunk, int(length))
+	for i := int64(0); i < length; i++ {
+		index := length - 1 - i
+		thunks[int(i)] = NewThunk(func(context *EvaluationContext) (Value, error) {
+			return source.ListItem(context, index)
+		})
+	}
+	return lazyListValue(thunks)
+}
+
 // listSliceView returns a lazy view over a contiguous range of a source list.
 // Elements are not forced until the returned list item is demanded.
 func listSliceView(source Value, start, count int64) Value {
