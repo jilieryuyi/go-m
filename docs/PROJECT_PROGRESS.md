@@ -80,3 +80,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-26 pipeline composition acceptance: added an additional `Window → Filter → Project → Distinct` integration chain, asserting logical plan ancestry, demand-free construction, stable distinct output, and exactly-once source cleanup. Added cancellation propagation coverage through `Window → Filter`, including source closure. CI validation is queued for the implementation commit; overall estimate remains approximately 38% (33–43%, low confidence), with no compatibility-percentage increase claimed.
+
+
+- P7-27 composition acceptance: added `Join → Filter → Project → GroupLocalStreaming → aggregation` integration coverage. The fixture checks logical-plan ancestry, filtered/grouped output, and exactly-once closure of both join inputs. This extends end-to-end Table pipeline validation; it does not establish broader M compatibility. Exact-HEAD CI is pending. Overall estimate remains approximately 38% (33–43%, low confidence).

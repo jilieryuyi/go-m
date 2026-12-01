@@ -186,3 +186,10 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added cancellation propagation coverage across `Window → Filter`; the test asserts the original context cancellation is returned and the source iterator is closed.
 - The prior P7-25 workflow `46652690443` completed as **cancelled** after formatting, unit tests, and pinned Unicode verification had succeeded; fuzz was cancelled and static analysis/race were skipped. This must not be reported as a fully green CI run.
 - Exact-HEAD workflow for this batch is pending.
+
+
+## P7-27 — Join / Filter / Project / Group / Aggregate
+
+- Extended the existing Join/Group lifecycle fixture with a longer composition chain: `JoinLazy → SelectRowsLazy → SelectColumnsLazy → GroupLocalStreaming → aggregation`.
+- The test verifies logical-plan ancestry, the expected filtered aggregation result, and closure of both underlying join sources exactly once.
+- Current exact source commit: `bc510498682f0db27db993549a023f42e29cc01a`. CI run is pending. Previous run `46653869947` was superseded before its completion and must not be treated as a full pass.

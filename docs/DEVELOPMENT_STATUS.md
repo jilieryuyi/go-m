@@ -2052,3 +2052,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Assertions cover logical plan ancestry, no source consumption during pipeline construction, stable output values, and exactly-once source closure after full traversal.
 - Added a cancellation regression through `Window → Filter` to verify the cancellation error reaches the consumer and the upstream iterator is closed.
 - This is composition and lifecycle coverage, not a new M-language compatibility milestone. Exact-HEAD CI is pending; no pass is claimed until the workflow completes.
+
+
+## P7-27 — Join / Filter / Project / Group / Aggregate composition
+
+- Added an end-to-end pipeline acceptance test that joins two lazy sources, filters joined rows, projects the grouping key, and performs local streaming grouping with a row-count aggregation.
+- The test asserts plan ancestry, exact grouped output, and exactly-once cleanup of both join inputs.
+- Exact-HEAD CI is pending. Earlier runs for the immediately preceding test-only commits were superseded/cancelled by subsequent pushes; do not report those as full green CI.
