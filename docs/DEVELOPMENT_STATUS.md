@@ -1341,7 +1341,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ## P6-63 — Stable plan IDs and ExplainAnalyze (2026-12-01)
 
 - TablePlanNode now carries deterministic path IDs (`n0`, `n0.0`, ...), assigned to each detached plan snapshot. IDs are stable for an unchanged plan topology and do not depend on process-global counters.
-- Added `Table.ExplainAnalyze(stats)` to render the plan tree, per-operator observed totals, and public traversal counters in one diagnostic report.
+- Added `Table.ExecuteExplainAnalyze(stats)` to render the plan tree, per-operator observed totals, and public traversal counters in one diagnostic report.
 - Operator counters are currently aggregated by operator kind. The report labels that aggregation explicitly and does not copy a kind-level total onto multiple same-kind plan nodes.
 - Added regression coverage for stable IDs and lazy Window -> Filter execution counts; the test asserts that the Window limit prevents unnecessary upstream reads.
 - Exact-HEAD CI is pending; full validation is not claimed until completion.
@@ -1349,7 +1349,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## P6-64 — Machine-readable ExplainAnalyze (2026-12-01)
 
-- Added `TableExplainAnalyzeReport` and `Table.ExplainAnalyzeJSON(stats)` using the Go standard library JSON encoder.
+- Added `TableExplainAnalyzeReport` and `Table.ExecuteExplainAnalyzeJSON(stats)` using the Go standard library JSON encoder.
 - The JSON report captures a detached plan snapshot and a race-safe statistics snapshot at call time; nil stats are supported and produce a plan-only report with zero-value stats.
 - Added JSON validity and report-content regression coverage.
 - Fixed the prior ExplainAnalyze test expectation to include the explicit `skipped=0` field. The previous CI failure was an assertion-format mismatch; observed counters themselves matched expected values.
@@ -1449,7 +1449,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## P6-76 — ExplainAnalyze execution report (2026-12-01)
 
-- Added `TableExplainAnalyzeResult` and `Table.ExplainAnalyze`. The API captures `Plan()` before execution, consumes the iterator without materializing rows, and returns the statistics from that exact traversal.
+- Added `TableExplainAnalyzeResult` and `Table.ExecuteExplainAnalyze`. The API captures `Plan()` before execution, consumes the iterator without materializing rows, and returns the statistics from that exact traversal.
 - Partial reports remain available with errors such as cancellation and budget exhaustion. Iterator close failures are joined with the primary error.
 - Operator elapsed times are inclusive; nested operator times may overlap and should not be summed as exclusive CPU time.
 - Added successful Distinct analysis and cancelled-execution regressions.
