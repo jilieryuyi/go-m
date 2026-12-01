@@ -1437,3 +1437,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - `GroupAccumulatorBytes` is sourced from the optional `TableAccumulatorMemory` contract. It reports only the accumulator's declared deterministic estimate; accumulators that do not implement that interface report zero.
 - Byte figures are budget estimates, not heap profiles. They exclude allocator overhead and payload not represented by an accumulator's `RetainedBytes` implementation.
 - Added a regression for a three-row/two-group global aggregation, including exact descriptor estimate and operation counts.
+
+
+## P6-75 — Group iterator lifecycle correctness (2026-12-01)
+
+- Corrected `GroupIncremental` cleanup so source iterator close errors are no longer silently discarded. The stats-enabled API inherits the same behavior because both paths share the implementation.
+- If execution and close both fail, both errors are retained through `errors.Join`, preserving `errors.Is`/`errors.As` behavior.
+- Added a regression with an empty source whose iterator returns an error from `Close`.
+- This is the first lifecycle-hardening step, not yet a repository-wide guarantee; other blocking operators still require an audit.
