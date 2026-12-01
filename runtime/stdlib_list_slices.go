@@ -94,15 +94,13 @@ func listSliceFunctions() []*NativeFunction {
 			if a[0].listGenerator != nil {
 				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
 				generator := &listGeneratorData{}
-				skipped := false
+				var skipped int64
 				generator.next = func(callCtx *EvaluationContext, _ int64) (Value, bool, error) {
-					if !skipped {
-						for i := int64(0); i < count; i++ {
-							_, ok, nextErr := iterator.NextWithContext(callCtx)
-							if nextErr != nil { return Value{}, false, nextErr }
-							if !ok { skipped = true; return Value{}, false, nil }
-						}
-						skipped = true
+					for skipped < count {
+						_, ok, nextErr := iterator.NextWithContext(callCtx)
+						if nextErr != nil { return Value{}, false, nextErr }
+						if !ok { skipped = count; return Value{}, false, nil }
+						skipped++
 					}
 					return iterator.NextWithContext(callCtx)
 				}
@@ -122,15 +120,13 @@ func listSliceFunctions() []*NativeFunction {
 			if a[0].listGenerator != nil {
 				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
 				generator := &listGeneratorData{}
-				skipped := false
+				var skipped int64
 				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-					if !skipped {
-						for i := int64(0); i < offset; i++ {
-							_, ok, nextErr := iterator.NextWithContext(callCtx)
-							if nextErr != nil { return Value{}, false, nextErr }
-							if !ok { return Value{}, false, fmt.Errorf("List.Range offset %d exceeds list length %d", offset, i) }
-						}
-						skipped = true
+					for skipped < offset {
+						_, ok, nextErr := iterator.NextWithContext(callCtx)
+						if nextErr != nil { return Value{}, false, nextErr }
+						if !ok { return Value{}, false, fmt.Errorf("List.Range offset %d exceeds list length %d", offset, skipped) }
+						skipped++
 					}
 					if hasCount && index >= count { return Value{}, false, nil }
 					return iterator.NextWithContext(callCtx)
