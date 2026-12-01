@@ -208,3 +208,10 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - New test exercises a failure after the Join build input has been materialized but before the hash index can be allocated: the budget is 63 bytes and the initial reservation is 64 bytes.
 - The terminal error must remain visible on later Next calls, both source iterators must close once, repeated explicit Close must be harmless, and the failed charge must not increment BytesConsumed.
 - This complements P7-28 cancellation coverage with a deterministic resource-budget failure path. Do not mark it accepted until exact-HEAD CI completes.
+
+
+## P7-30 GroupIncremental accumulator growth budget
+
+- Covered the custom accumulator memory contract at both allocation boundaries: factory-time retained bytes and incremental growth after Add.
+- In the growth scenario, the group descriptor (152 bytes) plus the first 16-byte increment fits; the second 16-byte increment fails. Successful charges remain recorded, the rejected increment is not charged, and the aborted accumulator is not returned to the caller.
+- Verified source iterator closure exactly once in both failure cases. Exact-HEAD CI must pass before acceptance.

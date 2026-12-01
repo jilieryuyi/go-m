@@ -2074,3 +2074,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a regression for a 63-byte evaluation budget: right/build materialization succeeds, but the initial 64-byte hash-index reservation fails with ErrEvaluationByteLimit.
 - Asserted both build and probe source iterators close exactly once; the terminal budget error remains discoverable on repeated Next; explicit Close does not repeat cleanup; failed reservation leaves BytesConsumed unchanged.
 - CI status must be taken from the workflow attached to the resulting exact HEAD. This is not marked green until the full workflow completes.
+
+
+## P7-30 GroupIncremental accumulator budget failure
+
+- Added two failure-path regressions: factory-created accumulator state cannot fit after the group descriptor; and an accumulator that grows by 16 bytes per Add exceeds the budget on its second update.
+- Growth test asserts `BytesConsumed` and `GroupAccumulatorBytes` remain at the successfully charged 168/16 bytes; the accumulator reaches 32 bytes internally but is discarded because the grouping call aborts. Both tests assert exactly-once source closure.
+- These tests verify deterministic accounting and failure cleanup; they do not claim process-heap measurement or compatibility completion. Exact-HEAD CI remains the acceptance gate.

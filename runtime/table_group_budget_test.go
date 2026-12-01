@@ -19,3 +19,77 @@ func TestTableGroupAccountsRetainedRowsForCompositeKeys(t *testing.T) {
 	}
 	if ctx.BytesConsumed() <= 0 { t.Fatal("group retained state was not charged") }
 }
+
+
+type trackedGrowingAccumulator struct {
+	retained int64
+	adds int
+}
+func (a *trackedGrowingAccumulator) Add(Value, *EvaluationContext) error {
+	a.adds++
+	a.retained += 16
+	return nil
+}
+func (a *trackedGrowingAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(int64(a.adds)), nil
+}
+func (a *trackedGrowingAccumulator) RetainedBytes() int64 { return a.retained }
+
+func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("same")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("same")}),
+	}
+	sourceIterator := &lifecycleGroupIterator{rows: rows}
+	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	accumulator := &trackedGrowingAccumulator{}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 168)
+	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count", NewAccumulator: func() TableAccumulator { return accumulator },
+	}}, GroupKindLocal)
+	if result != nil { t.Fatalf("result = %#v, want nil on budget failure", result) }
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("GroupIncremental error = %v, want byte budget error", err)
+	}
+	if accumulator.adds != 2 || accumulator.RetainedBytes() != 32 {
+		t.Fatalf("accumulator after rejected growth: adds=%d retained=%d, want 2 and 32", accumulator.adds, accumulator.RetainedBytes())
+	}
+	if ctx.BytesConsumed() != 168 {
+		t.Fatalf("charged bytes = %d, want 168 (descriptor 152 + first growth 16)", ctx.BytesConsumed())
+	}
+	if stats.GroupAccumulatorBytes != 16 {
+		t.Fatalf("accounted accumulator bytes = %d, want 16", stats.GroupAccumulatorBytes)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly one", sourceIterator.closeCalls)
+	}
+}
+
+func TestGroupIncrementalInitialAccumulatorBudgetFailureClosesSource(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("same")})
+	sourceIterator := &lifecycleGroupIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	accumulator := &initiallyAllocatedAccumulator{retained: 40}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 191)
+	_, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "custom", NewAccumulator: func() TableAccumulator { return accumulator },
+	}}, GroupKindLocal)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("GroupIncremental error = %v, want byte budget error", err)
+	}
+	if ctx.BytesConsumed() != 152 {
+		t.Fatalf("charged bytes = %d, want descriptor charge only (152)", ctx.BytesConsumed())
+	}
+	if stats.GroupAccumulatorBytes != 0 {
+		t.Fatalf("failed initial accumulator charge recorded %d bytes, want 0", stats.GroupAccumulatorBytes)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly one", sourceIterator.closeCalls)
+	}
+}

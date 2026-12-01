@@ -90,3 +90,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-29 Join build-budget failure lifecycle: added a regression where the build side materializes within the row budget but the initial 64-byte Join hash-index reservation exceeds the 63-byte evaluation budget. The test verifies the error remains observable on subsequent Next calls and explicit Close, both source iterators close exactly once, and the rejected reservation does not consume bytes. This validates cross-stage cleanup after build materialization, not just cancellation.
+
+
+- P7-30 GroupIncremental accumulator budget: added deterministic tests for both factory-time retained state and post-Add accumulator growth. The growth case allows the 152-byte group descriptor and first 16-byte accumulator increment (168 bytes total), then rejects the second increment; it verifies the budget/stat counters remain at 168/16, the accumulator mutation is discarded with the failed operation, and the source iterator closes once. The factory-time case rejects a 40-byte initial accumulator footprint after the 152-byte descriptor and verifies the failed charge is not recorded and the source closes once.
