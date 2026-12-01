@@ -290,3 +290,113 @@ func TestListNumericAggregatesConsumeGeneratedListsIncrementally(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListCombineDoesNotMaterializeGeneratedSegmentsAndResumesAfterTransientError(t *testing.T) {
+	calls := 0
+	first := &listGeneratorData{}
+	first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		switch index {
+		case 0:
+			return NumberFromInt64(1), true, nil
+		case 1:
+			if calls == 2 {
+				return Value{}, false, ErrEvaluationRowLimit
+			}
+			return NumberFromInt64(2), true, nil
+		default:
+			return Value{}, false, nil
+		}
+	}
+	source := ListValue(
+		Value{kind: KindList, listGenerator: first},
+		ListValue(NumberFromInt64(3)),
+	)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", source); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`List.Combine(source)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	combined, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("inner generator calls at construction = %d, want 0", calls)
+	}
+	firstItem, err := combined.ListItem(NewEvaluationContext(), 0)
+	if err != nil || firstItem.String() != "1" {
+		t.Fatalf("first item = %s, err=%v; want 1", firstItem.String(), err)
+	}
+	if _, err := combined.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second item error = %v, want transient row-budget error", err)
+	}
+	secondItem, err := combined.ListItem(NewEvaluationContext(), 1)
+	if err != nil || secondItem.String() != "2" {
+		t.Fatalf("retried second item = %s, err=%v; want 2", secondItem.String(), err)
+	}
+	thirdItem, err := combined.ListItem(NewEvaluationContext(), 2)
+	if err != nil || thirdItem.String() != "3" {
+		t.Fatalf("third item = %s, err=%v; want 3", thirdItem.String(), err)
+	}
+}
+
+func TestListZipReadsInputsOnDemandAndStopsAtShortest(t *testing.T) {
+	calls := []int{0, 0}
+	makeSource := func(sourceIndex int, values ...int64) Value {
+		generator := &listGeneratorData{}
+		generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			calls[sourceIndex]++
+			if index >= int64(len(values)) {
+				return Value{}, false, nil
+			}
+			return NumberFromInt64(values[index]), true, nil
+		}
+		return Value{kind: KindList, listGenerator: generator}
+	}
+	source := ListValue(makeSource(0, 1, 2), makeSource(1, 10, 20, 30))
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", source); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`List.Zip(source)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	zipped, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if calls[0] != 0 || calls[1] != 0 {
+		t.Fatalf("input generator calls at construction = %v, want [0 0]", calls)
+	}
+	for index, want := range []string{"{1, 10}", "{2, 20}"} {
+		item, itemErr := zipped.ListItem(NewEvaluationContext(), int64(index))
+		if itemErr != nil || item.String() != want {
+			t.Fatalf("zipped item %d = %s, err=%v; want %s", index, item.String(), itemErr, want)
+		}
+	}
+	if _, err := zipped.ListItem(NewEvaluationContext(), 2); err != ErrListIndexOutOfRange {
+		t.Fatalf("item after shortest input = %v, want end of list", err)
+	}
+	if calls[0] != 3 || calls[1] != 2 {
+		t.Fatalf("input generator calls after shortest termination = %v, want [3 2]", calls)
+	}
+}
+
+func TestListZipEmptyOuterListReturnsEmptyList(t *testing.T) {
+	got := evalWithStandardLibrary(t, `List.Zip({})`)
+	if got.String() != "{}" {
+		t.Fatalf("List.Zip({}) = %s, want {}", got.String())
+	}
+}
