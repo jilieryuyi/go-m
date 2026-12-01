@@ -106,3 +106,9 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - A dynamic adapter must checkpoint each source item it has consumed until all callbacks needed to produce that output item succeed.
 - `List.TransformMany` must retain an outer item when its collection transform fails and retain an inner item when its result transform fails; retries must not silently advance either iterator.
 - Iterator reads inside a lazy adapter must use the active consumer EvaluationContext (`NextWithContext`), not the construction-time context.
+
+## CI and generated test source integrity
+
+- Never treat a test as delivered until the exact committed file has passed gofmt and the Go parser; escaped source fragments such as literal `\\n` or `\\t` in import blocks are not valid Go formatting.
+- After writing tests through an API or generated patch, inspect the committed file's first lines and run the formatting/unit-test workflow before extending the same test file.
+- When CI fails before Unit tests, record the failed stage and do not infer anything about runtime behavior from that run.
