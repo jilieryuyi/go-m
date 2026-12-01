@@ -42,11 +42,21 @@ func listSliceCount(value Value, label string) (int64, error) {
 // listSliceFunctions implements common List slicing operations as lazy views.
 func listSliceFunctions() []*NativeFunction {
 	return []*NativeFunction{
-		stdlibFunction("List.FirstN", []string{"list", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-			length, ok := a[0].ListLength()
-			if !ok { return Value{}, fmt.Errorf("%w: List.FirstN expects a list", ErrTypeMismatch) }
+		stdlibFunction("List.FirstN", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			count, err := listSliceCount(a[1], "List.FirstN count")
 			if err != nil { return Value{}, err }
+			if a[0].listGenerator != nil {
+				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
+				generator := &listGeneratorData{}
+				generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+					if index >= count { return Value{}, false, nil }
+					value, ok, nextErr := iterator.Next()
+					return value, ok, nextErr
+				}
+				return Value{kind:KindList, listGenerator:generator}, nil
+			}
+			length, ok := a[0].ListLength()
+			if !ok { return Value{}, fmt.Errorf("%w: List.FirstN expects a list", ErrTypeMismatch) }
 			if count > length { count = length }
 			return listSliceView(a[0], 0, count), nil
 		}),
@@ -58,11 +68,28 @@ func listSliceFunctions() []*NativeFunction {
 			if count > length { count = length }
 			return listSliceView(a[0], length-count, count), nil
 		}),
-		stdlibFunction("List.Skip", []string{"list", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-			length, ok := a[0].ListLength()
-			if !ok { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
+		stdlibFunction("List.Skip", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			count, err := listSliceCount(a[1], "List.Skip count")
 			if err != nil { return Value{}, err }
+			if a[0].listGenerator != nil {
+				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
+				generator := &listGeneratorData{}
+				skipped := false
+				generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+					if !skipped {
+						for i := int64(0); i < count; i++ {
+							_, ok, nextErr := iterator.Next()
+							if nextErr != nil { return Value{}, false, nextErr }
+							if !ok { skipped = true; return Value{}, false, nil }
+						}
+						skipped = true
+					}
+					return iterator.Next()
+				}
+				return Value{kind:KindList, listGenerator:generator}, nil
+			}
+			length, ok := a[0].ListLength()
+			if !ok { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
 			if count > length { count = length }
 			return listSliceView(a[0], count, length-count), nil
 		}),
