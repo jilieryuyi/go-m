@@ -108,6 +108,11 @@ func TestGroupLazyExecutionStatsIncludeBlockingOutputAndElapsedTime(t *testing.T
 	if got.GroupRetainedBytes != 296 {
 		t.Fatalf("blocking Group retained bytes = %d, want 296", got.GroupRetainedBytes)
 	}
+	// Each distinct text key encodes to 4 bytes: (4+88) per key,
+	// plus an 8-byte group index slot for each of the three rows.
+	if got.GroupHashIndexBytes != 208 {
+		t.Fatalf("blocking Group hash-index bytes = %d, want 208", got.GroupHashIndexBytes)
+	}
 	if got.ElapsedNanoseconds == 0 {
 		t.Fatalf("blocking Group elapsed time was not recorded: %#v", got)
 	}
