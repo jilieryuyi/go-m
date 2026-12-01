@@ -1304,3 +1304,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Normal EOF remains a clean terminal state, except that a failure from the upstream `Close` is returned and cached as the close result.
 - Added regression coverage through the streaming Join initialization-error path and a direct primary-error-plus-close-error case.
 - Exact-HEAD CI is pending; no validation pass is claimed until the workflow completes.
+
+
+## P6-60 — Per-traversal Table execution statistics (2026-12-01)
+
+- Added `Table.IterateWithStats()`, which opens a normal schema-validating traversal and returns a live statistics handle for that specific iterator.
+- `TableExecutionStats.Snapshot()` reports public-boundary `Next` calls, rows delivered to the consumer, Next errors, closed state, close error text, last error text, and elapsed duration.
+- Snapshots are protected by a mutex and may be read while the traversal is active. The iterator itself retains the same single-consumer contract as `TableRowIterator`.
+- Statistics intentionally do not claim to measure internal rows scanned or rejected by filters, windows, joins, or other operators. Such per-operator counters require instrumentation at each operator boundary and will be added separately rather than inferred from final output counts.
+- Added tests for successful exhaustion, live snapshots, early close, primary iteration errors, and close errors.
+- Exact-HEAD CI is pending; no pass is claimed until all workflow jobs complete.
