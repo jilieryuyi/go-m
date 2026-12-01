@@ -1849,3 +1849,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Billion-element numeric ranges can be reversed, indexed at either end, counted, and composed with FirstN/LastN/Skip without allocating a billion-element list.
 - `StandardLibraryVersion` is now 9. Regression tests cover laziness and range composition. Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions remain unverified.
 
+
+## P7-15 — Unified List iteration and indexed lazy views
+
+- Added `ListIterator` with source-order, one-item-at-a-time traversal, remaining-count reporting, and host cancellation checks.
+- `Value.ListWithContext` now materializes through the common iterator.
+- Added constant-size indexed list views with optional transformation. `List.Transform`, `List.Reverse`, `List.FirstN`, `List.LastN`, `List.Skip`, and `List.Range` can compose without allocating per-element Thunks for ordinary lists or numeric ranges.
+- `List.Transform` now delays both source-item access and function invocation until downstream code requests that index. Billion-item range count and first-item tests cover the no-materialization path.
+- `StandardLibraryVersion` is 10. Regression tests have been added but not executed in this environment. Exact-HEAD tests, race, vet, gofmt, and CI remain unverified.
+
