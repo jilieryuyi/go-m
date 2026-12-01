@@ -2232,3 +2232,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Regression tests cover lazy construction, generated-list inputs, Combine transient retry, Zip shortest-input behavior/no over-read, and the empty outer list.
 - Overall estimate remains approximately 38% (33–43%, low confidence); these are runtime execution improvements, not a broad M compatibility milestone.
 - Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race validation are pending.
+
+## P7-44 — Dynamic List filter and distinct streaming
+
+- Added runtime/stdlib_list_stream.go with demand-driven dynamic-list implementations for List.RemoveNulls, List.Select, and List.Distinct.
+- List.Select checkpoints a fetched item until its predicate succeeds; a transient callback failure can be retried without skipping the item.
+- List.Distinct preserves first-occurrence order, compares against retained snapshots incrementally, and checkpoints both the current item and comparison cursor when equality evaluation fails transiently.
+- List.RemoveNulls skips nulls as the consumer requests output and stops without forcing the remaining source tail.
+- Finite non-generator lists retain their previous eager path to avoid changing existing finite-list result formatting and compatibility behavior. A future finite-lazy-list representation can remove this distinction.
+- Added runtime/stdlib_list_stream_test.go covering dynamic source demand, stable distinct output, type errors and transient source retry.
+- Validation state: GitHub source edits and commits completed; no local Go toolchain/test execution was performed in this workflow. Exact-HEAD CI status still needs checking; do not treat implementation or commit success as test acceptance.
