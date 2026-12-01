@@ -1767,3 +1767,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Native functions intentionally retain eager argument evaluation because their current NativeParameter API has no lazy contract; this avoids silently changing host-function behavior.
 - Added tests for unused/demanded argument errors, named lazy arguments, memoized repeated reads and omitted optional parameters.
 - Exact-HEAD CI is required to validate this batch; no validation result is assumed from an earlier commit.
+
+
+## P7-07 — Opt-in lazy native functions (2026-12-01)
+
+- Added `LazyNativeImplementation` and `NativeFunction.Lazy`; host integrations can now explicitly opt into receiving memoizing argument Thunks.
+- Added `NativeFunction.InvokeWithThunks`, which preserves the shared EvaluationContext, validates arity and applies each parameter validator only when that argument is forced.
+- Evaluator dispatches lazy native functions through the same named/positional argument binder used by interpreted closures. Existing eager and contextual native implementations keep their previous eager behavior.
+- Omitted optional arguments are represented as null thunks; unreferenced argument expressions and validators are not evaluated.
+- Added tests for unused failing expressions, named lazy arguments, demand-time type validation and error propagation.
+- API boundary: the legacy `Callable.Call([]Value)` path cannot represent lazy expressions; lazy native functions must be invoked through the evaluator or `InvokeWithThunks`.
+- Exact-HEAD CI status is tracked separately; no success is assumed before the workflow finishes.
