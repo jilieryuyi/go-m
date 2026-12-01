@@ -309,7 +309,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if err != nil { return Value{}, err }
 					generator := &listGeneratorData{}
 					generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-						item, ok, nextErr := iterator.Next()
+						item, ok, nextErr := iterator.NextWithContext(callCtx)
 						if nextErr != nil || !ok { return Value{}, ok, nextErr }
 						result, callErr := invokeHostFunction(a[1], []Value{item}, callCtx)
 						if callErr != nil { return Value{}, false, fmt.Errorf("List.Transform item %d: %w", index, callErr) }
