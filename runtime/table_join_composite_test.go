@@ -46,7 +46,8 @@ func TestTableNestedJoinMixedScalarAndCompositeKeysKeepHashIndex(t *testing.T) {
 		nestedValue,found:=joined.rows[i].Field("nested")
 		if !found { t.Fatalf("row %d missing nested table",i) }
 		nested,ok:=nestedValue.Table()
-		if !ok || nested.RowCount()!=1 { t.Fatalf("row %d nested table=%v rows=%d",i,ok,nested.RowCount()) }
+		if !ok { t.Fatalf("row %d nested value is not a table",i) }
+		if nested.RowCount()!=1 { t.Fatalf("row %d nested rows=%d want 1",i,nested.RowCount()) }
 		value,_:=nested.rows[0].Field("value")
 		got,_:=value.Text()
 		if got!=expected { t.Fatalf("row %d nested value=%q want %q",i,got,expected) }
