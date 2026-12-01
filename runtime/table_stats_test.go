@@ -378,3 +378,57 @@ func TestTableExecutionStatsMarksRepeatedOperatorKindsUnattributed(t *testing.T)
 		t.Fatalf("unattributed operators = %#v", snapshot.UnattributedOperators)
 	}
 }
+
+func TestTablePhysicalIteratorMapsFusedLogicalOperations(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{
+			{ID: "n0.0", Operation: "Project",
+				Children: []TablePlanNode{{ID: "n0.0.0", Operation: "LazySource"}}},
+		},
+	}
+	iterator := &projectFilterTableIterator{inner: &sliceTableIterator{}}
+	nodes := describePhysicalTableIterators(iterator, plan)
+	if len(nodes) != 1 {
+		t.Fatalf("physical nodes = %#v", nodes)
+	}
+	node := nodes[0]
+	if node.ID != "p0" || node.Iterator != "FusedProjectFilter" || node.MappingStatus != "exact" {
+		t.Fatalf("physical node = %#v", node)
+	}
+	if len(node.LogicalOperations) != 2 || node.LogicalOperations[0] != "Project" || node.LogicalOperations[1] != "Filter" {
+		t.Fatalf("logical operations = %#v", node.LogicalOperations)
+	}
+	if len(node.LogicalNodeIDs) != 2 || node.LogicalNodeIDs[0] != "n0" || node.LogicalNodeIDs[1] != "n0.0" {
+		t.Fatalf("logical node candidates = %#v", node.LogicalNodeIDs)
+	}
+}
+
+func TestTablePhysicalIteratorMarksRepeatedLogicalCandidatesAmbiguous(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{{ID: "n0.0", Operation: "Filter"}},
+	}
+	nodes := describePhysicalTableIterators(&fusedFilterTableIterator{inner: &sliceTableIterator{}}, plan)
+	if len(nodes) != 1 || nodes[0].MappingStatus != "ambiguous" {
+		t.Fatalf("physical mapping = %#v", nodes)
+	}
+	if len(nodes[0].LogicalNodeIDs) != 2 {
+		t.Fatalf("logical candidates = %#v", nodes[0].LogicalNodeIDs)
+	}
+}
+
+func TestTableExecutionStatsSnapshotDetachesPhysicalMappings(t *testing.T) {
+	stats := newTableExecutionStats()
+	stats.physicalNodes = []TablePhysicalNode{{
+		ID: "p0", Iterator: "FusedProjectFilter",
+		LogicalOperations: []string{"Project", "Filter"},
+		LogicalNodeIDs: []string{"n0", "n0.0"}, MappingStatus: "exact",
+	}}
+	snapshot := stats.Snapshot()
+	snapshot.PhysicalNodes[0].LogicalNodeIDs[0] = "changed"
+	snapshot.PhysicalNodes[0].LogicalOperations[0] = "changed"
+	if got := stats.Snapshot().PhysicalNodes[0]; got.LogicalNodeIDs[0] != "n0" || got.LogicalOperations[0] != "Project" {
+		t.Fatalf("snapshot mutation changed live physical mappings: %#v", got)
+	}
+}
