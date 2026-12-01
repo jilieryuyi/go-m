@@ -2221,3 +2221,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests over generated lists containing rational values and nulls, asserting exact Sum/Average results and full source consumption through EOF.
 - This reduces intermediate list materialization; it is not a broad compatibility milestone. Overall estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race validation remain pending.
+
+
+## P7-43 — Demand-driven List.Combine and List.Zip
+
+- List.Combine now flattens with an outer ListIterator plus a current inner ListIterator. Result values are produced only when requested; inner dynamic lists are no longer fully counted/materialized up front.
+- Combine retains its current inner cursor across transient cancellation/resource-budget failures; retrying the same output index resumes the same source item rather than skipping it.
+- List.Zip now materializes only the outer list-of-lists (the number of columns), then generates zipped rows by index. It no longer computes each inner list's complete length at construction time.
+- Zip stops at the first source that reports end-of-list, preserving shortest-input behavior and avoiding reads from subsequent sources after that boundary is known.
+- Regression tests cover lazy construction, generated-list inputs, Combine transient retry, Zip shortest-input behavior/no over-read, and the empty outer list.
+- Overall estimate remains approximately 38% (33–43%, low confidence); these are runtime execution improvements, not a broad M compatibility milestone.
+- Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race validation are pending.
