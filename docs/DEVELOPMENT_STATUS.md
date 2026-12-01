@@ -1400,3 +1400,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a deterministic right-outer join regression: two distinct numeric keys produce 264 estimated hash-index bytes and 66 match-tracking bytes.
 - These values describe the runtime's deterministic budget model, not actual process heap usage; source row payloads, allocator overhead, and map growth slack remain excluded.
 - Exact-HEAD CI is pending; no validation pass is claimed.
+
+
+## P6-71 — Stable hash-assisted Table.Distinct (2026-12-01)
+
+- Reworked eager Distinct: scalar rows are encoded with the existing exact type-tagged tableValuesKey and deduplicated through a hash index; first-seen row order is unchanged.
+- Rows with non-hashable composite values use valuesEqualWithContext against a separate fallback set, preserving structural equality without disabling hashing for unrelated scalar rows.
+- Hash index and fallback entries are charged to EvaluationContext using deterministic estimates. These are budget estimates, not heap measurements.
+- Added a 2,000-row/100-unique scalar regression and a composite-list equality regression.
+- A dedicated streaming DistinctLazy remains the next step; current lazy Distinct still materializes its source before eager deduplication.
+- Exact-HEAD CI is pending; no test pass is claimed.
