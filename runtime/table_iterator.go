@@ -479,8 +479,8 @@ func (t *Table) DistinctLazy() (*Table, error) {
 			return &filterProjectDistinctTableIterator{
 				inner: inner,
 				names: append([]string(nil), filtered.projectionNames...),
-				predicates: append([]Value(nil), filtered.filterPredicates...),
-				indexes: make([]int, len(filtered.filterPredicates)),
+				predicates: append([]Value(nil), t.filterPredicates...),
+				indexes: make([]int, len(t.filterPredicates)),
 				distinct: distinctTableIterator{keyNames: tableColumnNames(t.Columns()), seen: make(map[string]struct{})},
 			}, nil
 		}
