@@ -570,6 +570,13 @@ type TableAggregation struct {
 // Group partitions rows by one or more key columns and invokes each aggregation
 // function with a materialized table containing that group's rows.
 func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind) (*Table, error) {
+	return t.groupWithStats(context, keys, aggregations, kind, nil)
+}
+
+// groupWithStats is the shared blocking implementation used by the public
+// materializing API and the deferred GroupLazy iterator. Statistics describe
+// deterministic retained-state accounting, not exact Go heap allocations.
+func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
