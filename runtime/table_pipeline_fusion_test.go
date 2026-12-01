@@ -140,3 +140,63 @@ func TestFilterProjectDistinctIsRepeatable(t *testing.T) {
 		t.Fatalf("source opens=%d, want 2", opens)
 	}
 }
+
+
+func TestWindowAndFilterOrderRemainObservable(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}),
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}}, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	even := FunctionValue(&NativeFunction{
+		Name: "KeepEven", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			value, _ := args[0].Field("id")
+			number, _ := value.Number()
+			return LogicalValue(number.Num().Int64()%2 == 0), nil
+		},
+	})
+
+	// Filter -> Take(1) yields the first matching row, 2.
+	filtered, err := source.SelectRowsLazy(even)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filterThenWindow, err := filtered.TakeRowsLazy(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	filteredResult, err := filterThenWindow.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filteredResult.RowCount() != 1 {
+		t.Fatalf("Filter -> Take row count = %d", filteredResult.RowCount())
+	}
+	got, _ := filteredResult.Rows()[0].Field("id")
+	if got.String() != "2" {
+		t.Fatalf("Filter -> Take result = %s, want 2", got)
+	}
+
+	// Take(1) -> Filter examines only the first source row, so it is empty.
+	window, err := source.TakeRowsLazy(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windowThenFilter, err := window.SelectRowsLazy(even)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windowResult, err := windowThenFilter.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if windowResult.RowCount() != 0 {
+		t.Fatalf("Take -> Filter row count = %d, want 0", windowResult.RowCount())
+	}
+}
