@@ -347,7 +347,7 @@ func TestTableExplainAnalyzeReturnsPlanAndTraversalStats(t *testing.T) {
 	if report.Stats.RowsReturned!=2 || !report.Stats.Closed { t.Fatalf("execution stats=%#v",report.Stats) }
 	got:=report.Stats.Operators["Distinct"]
 	if got.RowsIn!=3 || got.RowsOut!=2 || got.RowsRejected!=1 { t.Fatalf("distinct stats=%#v",got) }
-	if node := report.Stats.Nodes["n0"]; node.RowsIn != 3 || node.RowsOut != 2 {
+	if node := report.Stats.Nodes["n0"]; node.RowsIn != 3 || node.RowsOut != 2 || node.RowsRejected != 1 {
 		t.Fatalf("distinct plan node stats=%#v", node)
 	}
 }
