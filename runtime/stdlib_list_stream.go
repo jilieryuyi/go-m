@@ -134,7 +134,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, fmt.Errorf("List.Distinct: %w", err)
 	}
-	seen := make([]Value, 0)
+	seen := &listValueSet{}
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
@@ -155,17 +155,9 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				compared = 0
 				sourceIndex++
 			}
-			duplicate := false
-			for compared < len(seen) {
-				equal, compareErr := valuesEqualWithContext(pending, seen[compared], callContext)
-				if compareErr != nil {
-					return Value{}, false, fmt.Errorf("List.Distinct item %d comparison %d: %w", sourceIndex-1, compared, compareErr)
-				}
-				compared++
-				if equal {
-					duplicate = true
-					break
-				}
+			duplicate, compareErr := seen.contains(pending, callContext, &compared)
+			if compareErr != nil {
+				return Value{}, false, fmt.Errorf("List.Distinct item %d comparison %d: %w", sourceIndex-1, compared, compareErr)
 			}
 			if duplicate {
 				pending = Value{}
@@ -178,7 +170,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			if snapshotErr != nil {
 				return Value{}, false, fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
 			}
-			seen = append(seen, snapshot)
+			seen.add(snapshot)
 			pending = Value{}
 			hasPending = false
 			return snapshot, true, nil
@@ -206,7 +198,7 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 	var pending Value
 	var hasPending bool
 	var compared int
-	seen := make([]Value, 0)
+	seen := &listValueSet{}
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
@@ -246,17 +238,9 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				compared = 0
 				innerIndex++
 			}
-			duplicate := false
-			for compared < len(seen) {
-				equal, compareErr := valuesEqualWithContext(pending, seen[compared], callContext)
-				if compareErr != nil {
-					return Value{}, false, fmt.Errorf("List.Union input %d item %d comparison %d: %w", outerIndex-1, innerIndex-1, compared, compareErr)
-				}
-				compared++
-				if equal {
-					duplicate = true
-					break
-				}
+			duplicate, compareErr := seen.contains(pending, callContext, &compared)
+			if compareErr != nil {
+				return Value{}, false, fmt.Errorf("List.Union input %d item %d comparison %d: %w", outerIndex-1, innerIndex-1, compared, compareErr)
 			}
 			if duplicate {
 				pending = Value{}
