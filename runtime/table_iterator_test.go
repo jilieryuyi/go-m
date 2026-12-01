@@ -428,3 +428,29 @@ func TestTableIteratorClosesEarlyAndKeepsPrimaryError(t *testing.T) {
 		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
 	})
 }
+
+func TestMaterializeJoinsEarlyExitAndIteratorCloseErrors(t *testing.T) {
+	closeFailure:=errors.New("materialize source close failed")
+	source,err:=NewLazyTable([]TableColumn{{Name:"id"}},func()(TableRowIterator,error){
+		return &materializeCloseErrorIterator{rows:[]Value{
+			mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)}),
+			mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(2)}),
+		},closeErr:closeFailure},nil
+	})
+	if err!=nil { t.Fatal(err) }
+	_,err=source.Materialize(NewEvaluationContext(),1)
+	if !errors.Is(err,ErrTableMaterializationLimit) || !errors.Is(err,closeFailure) {
+		t.Fatalf("error=%v, want both materialization limit and close failure",err)
+	}
+}
+
+type materializeCloseErrorIterator struct { rows []Value; index int; closeErr error; closed bool }
+func (it *materializeCloseErrorIterator) Next(*EvaluationContext)(Value,bool,error) {
+	if it.index>=len(it.rows) { return Value{},false,nil }
+	row:=it.rows[it.index];it.index++;return row,true,nil
+}
+func (it *materializeCloseErrorIterator) Close() error {
+	if it.closed { return nil }
+	it.closed=true
+	return it.closeErr
+}
