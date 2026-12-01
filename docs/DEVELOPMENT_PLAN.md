@@ -1363,3 +1363,16 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add fused/reference error-order and close-error equivalence tests.
 - [x] Add allocation-reporting benchmarks for duplicate-heavy and mostly-unique data, including offset-sensitive comparisons.
 - [ ] Collect and record benchmark results on a stable runner before making performance claims.
+
+
+### P5-39 — Stable plan-node execution statistics
+
+- [x] Add a node statistics map keyed by stable TablePlanNode.ID.
+- [x] Preserve the aggregate-by-operation map as a compatibility view.
+- [x] Attribute operator totals only when exactly one matching logical node exists.
+- [x] Report repeated operation kinds as unattributed rather than guessing node ownership.
+- [x] Include node totals in ExplainAnalyze text and JSON output.
+- [x] Test Window, Filter, Project and Distinct node attribution plus ambiguous mapping.
+- [ ] Add explicit physical-to-logical mappings for repeated same-kind operators and multi-node fusion.
+- [ ] Extend node attribution to all Join and Group plan shapes.
+- [ ] Run exact-HEAD full tests, race detector, vet, Unicode verification and fuzz workflow.
