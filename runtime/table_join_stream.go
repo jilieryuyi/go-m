@@ -35,9 +35,28 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 	})
 	if err != nil { return nil, err }
 	joined.planOperation = "Join"
-	joined.planDetails = fmt.Sprintf("kind=%d, keys=%s", kind, strings.Join(leftKeys, ","))
+	joined.planDetails = fmt.Sprintf("kind=%s, leftKeys=[%s], rightKeys=[%s]", joinKindName(kind), strings.Join(leftKeys, ","), strings.Join(rightKeys, ","))
 	joined.planSources = []*Table{t, right}
 	return joined, nil
+}
+
+func joinKindName(kind JoinKind) string {
+	switch kind {
+	case JoinKindInner:
+		return "inner"
+	case JoinKindLeftOuter:
+		return "left-outer"
+	case JoinKindRightOuter:
+		return "right-outer"
+	case JoinKindFullOuter:
+		return "full-outer"
+	case JoinKindLeftAnti:
+		return "left-anti"
+	case JoinKindRightAnti:
+		return "right-anti"
+	default:
+		return fmt.Sprintf("unknown(%d)", kind)
+	}
 }
 
 type streamJoinIterator struct {

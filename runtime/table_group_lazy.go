@@ -51,6 +51,17 @@ func (it *groupLazyIterator) Close() error {
 	return nil
 }
 
+func groupKindName(kind GroupKind) string {
+	switch kind {
+	case GroupKindGlobal:
+		return "global"
+	case GroupKindLocal:
+		return "local"
+	default:
+		return fmt.Sprintf("unknown(%d)", kind)
+	}
+}
+
 // GroupLazy creates a repeatable table whose grouping work is deferred until
 // consumption. It is a blocking operator: first Next consumes and groups the
 // complete source before yielding output. Existing evaluation budgets and
@@ -82,7 +93,7 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 	})
 	if err != nil { return nil, err }
 	grouped.planOperation = "Group"
-	grouped.planDetails = fmt.Sprintf("kind=%d, keys=%s, aggregations=%d", kind, strings.Join(keyCopy, ","), len(aggregationCopy))
+	grouped.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
 	return grouped, nil
 }

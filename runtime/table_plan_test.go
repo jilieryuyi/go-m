@@ -218,3 +218,51 @@ func TestTableExplainAnalyzeJSONIncludesNodeStatsAndUnattributedKinds(t *testing
 		t.Fatalf("ambiguous attribution = %#v", snapshot)
 	}
 }
+
+
+func TestJoinAndGroupPlansExposeSemanticOptions(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "region"}}, nil...)
+	right := joinTestTable(t, []TableColumn{{Name: "key"}, {Name: "zone"}}, nil...)
+	joined, err := left.JoinLazy(right, []string{"id", "region"}, []string{"key", "zone"}, JoinKindFullOuter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinPlan := joined.Plan()
+	if joinPlan.Operation != "Join" || joinPlan.Details != "kind=full-outer, leftKeys=[id,region], rightKeys=[key,zone]" {
+		t.Fatalf("Join plan details = %q", joinPlan.Details)
+	}
+	if len(joinPlan.Children) != 2 || joinPlan.Children[0].Operation != "Materialized" || joinPlan.Children[1].Operation != "Materialized" {
+		t.Fatalf("Join plan inputs = %#v", joinPlan.Children)
+	}
+
+	grouped, err := left.GroupLazy([]string{"id"}, nil, GroupKindGlobal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupPlan := grouped.Plan()
+	if groupPlan.Operation != "Group" || groupPlan.Details != "kind=global, keys=[id], aggregations=0" {
+		t.Fatalf("Group plan details = %q", groupPlan.Details)
+	}
+	if len(groupPlan.Children) != 1 || groupPlan.Children[0].Operation != "Materialized" {
+		t.Fatalf("Group plan input = %#v", groupPlan.Children)
+	}
+}
+
+func TestJoinKindPlanLabelsAreStable(t *testing.T) {
+	cases := []struct {
+		kind JoinKind
+		want string
+	}{
+		{JoinKindInner, "inner"},
+		{JoinKindLeftOuter, "left-outer"},
+		{JoinKindRightOuter, "right-outer"},
+		{JoinKindFullOuter, "full-outer"},
+		{JoinKindLeftAnti, "left-anti"},
+		{JoinKindRightAnti, "right-anti"},
+	}
+	for _, tc := range cases {
+		if got := joinKindName(tc.kind); got != tc.want {
+			t.Errorf("joinKindName(%d) = %q, want %q", tc.kind, got, tc.want)
+		}
+	}
+}

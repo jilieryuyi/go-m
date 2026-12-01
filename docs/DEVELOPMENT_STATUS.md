@@ -1620,3 +1620,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Preserved plan metadata when Table values are cloned. Stable node IDs are therefore assigned consistently by Plan() and consumed by the existing Join/Group iterator instrumentation.
 - This closes the root cause behind the zero-valued Join/Group node statistics seen in CI: those operators previously had no corresponding logical plan nodes, so no node handle could be resolved.
 - Existing end-to-end tests already assert Join and Group node counters; exact-HEAD CI remains the acceptance gate.
+
+
+## P6-79 — Semantic Join/Group plan descriptions (2026-12-01)
+
+- Replaced numeric Join and Group kind values in logical-plan details with stable semantic labels.
+- Join plans now display both sides of each paired key list, so multi-key joins can be diagnosed without inspecting the call site.
+- Group plans distinguish global and local grouping explicitly; local streaming retains its dedicated execution-mode description.
+- Added plan regressions for full-outer multi-key Join inputs, global Group metadata, and all six Join kind labels.
+- This is an explainability/diagnostic improvement; it does not alter join matching, grouping, or optimizer execution.
