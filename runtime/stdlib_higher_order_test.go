@@ -17,9 +17,14 @@ func TestStandardLibraryListGenerateAndTransformMany(t *testing.T) {
 		{`Text.Repeat("x", 0)`, `""`},
 	}
 	for _, test := range tests {
-		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
-			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		value := evalWithStandardLibrary(t, test.source)
+		got := value.String()
+		if value.Kind() == KindList {
+			items, err := value.ListWithContext(NewEvaluationContext())
+			if err != nil { t.Fatalf("%s: materialize result: %v", test.source, err) }
+			got = ListValue(items...).String()
 		}
+		if got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
 
