@@ -70,3 +70,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added a regression test that verifies both retained structures are released and upstream Close is invoked exactly once across repeated Close calls.
 - This change addresses explicit-close cleanup only. Terminal exhaustion, cancellation, callback/equality failure, and budget-failure cleanup still depend on the outer validating iterator's close contract and require dedicated lifecycle tests before the full P6-71 acceptance criteria can be marked complete.
 - Exact-HEAD tests, race, vet, and CI must be checked after this commit; this environment did not execute Go commands.
+
+
+## Completed follow-up — fused Distinct cleanup
+
+- Follow-up inspection found that the two fused pipelines (Project → Filter → Distinct and Filter → Project → Distinct) marked the embedded Distinct iterator closed but did not release its retained hash/fallback indexes.
+- Both fused iterator Close methods now call the shared releaseState cleanup before closing the upstream iterator.
+- Added regression coverage for both fused shapes, including verification that retained indexes are cleared and upstream Close is called exactly once.
+- This closes the explicit-close cleanup gap across all current Distinct iterator shapes. Automatic terminal/error cleanup still needs verification against the outer iterator wrapper and dedicated tests for cancellation, predicate errors, comparison errors and byte-budget failures.
+- Exact-HEAD CI is pending for the latest commit; no local Go test execution was available in this workflow.
