@@ -16,7 +16,7 @@ func TestWindowFilterProjectDistinctCompositionPreservesOrderAndDemand(t *testin
 	}
 	consumed, closed := 0, 0
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}, {Name: "discard"}}, func() (TableRowIterator, error) {
-		return &countingDistinctIterator{rows: rows, consumed: &consumed, closes: &closed}, nil
+		return &pipelineCompositionIterator{rows: rows, consumed: &consumed, closes: &closed}, nil
 	})
 	if err != nil { t.Fatal(err) }
 	window, err := source.SliceRowsLazy(1, 4)
@@ -68,7 +68,7 @@ func TestWindowFilterPipelinePropagatesCancellationAndClosesSource(t *testing.T)
 	}
 	closed := 0
 	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		return &countingDistinctIterator{rows: rows, closes: &closed}, nil
+		return &pipelineCompositionIterator{rows: rows, closes: &closed}, nil
 	})
 	if err != nil { t.Fatal(err) }
 	window, err := source.TakeRowsLazy(2)
@@ -87,4 +87,36 @@ func TestWindowFilterPipelinePropagatesCancellationAndClosesSource(t *testing.T)
 		t.Fatalf("Next: ok=%v err=%v, want context.Canceled", ok, nextErr)
 	}
 	if closed != 1 { t.Fatalf("source closes=%d, want 1", closed) }
+}
+
+type pipelineCompositionIterator struct {
+	rows []Value
+	index int
+	consumed *int
+	closes *int
+}
+
+func (it *pipelineCompositionIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if ctx != nil {
+		if err := ctx.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
+	}
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	if it.consumed != nil {
+		*it.consumed = it.index
+	}
+	return row, true, nil
+}
+
+func (it *pipelineCompositionIterator) Close() error {
+	if it.closes != nil {
+		*it.closes++
+	}
+	it.rows = nil
+	return nil
 }
