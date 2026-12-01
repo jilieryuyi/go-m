@@ -4,31 +4,52 @@ import "fmt"
 
 // SelectColumnsLazy projects columns in the requested order without
 // materializing the source. Projection preserves the selected column metadata.
-func (t *Table) SelectColumnsLazy(names []string) (*Table,error) {
-	if t==nil{return nil,fmt.Errorf("nil table")}
-	if len(names)==0&&len(t.columns)>0{return nil,fmt.Errorf("cannot select zero columns from a non-empty table")}
-	columns:=make([]TableColumn,len(names))
-	seen:=make(map[string]struct{},len(names))
-	for i,name:=range names {
-		index:=tableColumnIndex(t.columns,name)
-		if index<0{return nil,fmt.Errorf("unknown column %q",name)}
-		if _,exists:=seen[name];exists{return nil,fmt.Errorf("duplicate selected column %q",name)}
-		seen[name]=struct{}{}
-		columns[i]=t.columns[index]
+func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if len(names) == 0 && len(t.columns) > 0 {
+		return nil, fmt.Errorf("cannot select zero columns from a non-empty table")
 	}
-	return NewLazyTable(columns,func()(TableRowIterator,error){
-		source,err:=t.Iterate();if err!=nil{return nil,err}
-		return &transformTableIterator{inner:source,label:"Table.SelectColumns",transform:func(row Value,ctx *EvaluationContext)(Value,error){
-			fields:=make([]RecordField,0,len(names))
-			for _,name:=range names {
-				value,found,err:=row.FieldWithContext(name,ctx)
-				if err!=nil{return Value{},err}
-				if !found{return Value{},fmt.Errorf("projected row is missing column %q",name)}
-				fields=append(fields,RecordField{Name:name,Value:value})
+	columns := make([]TableColumn, len(names))
+	seen := make(map[string]struct{}, len(names))
+	for i, name := range names {
+		index := tableColumnIndex(t.columns, name)
+		if index < 0 { return nil, fmt.Errorf("unknown column %q", name) }
+		if _, exists := seen[name]; exists { return nil, fmt.Errorf("duplicate selected column %q", name) }
+		seen[name] = struct{}{}
+		columns[i] = t.columns[index]
+	}
+
+	// Collapse adjacent projections to one read from the original source.
+	source := t
+	sourceNames := append([]string(nil), names...)
+	if t.projectionSource != nil {
+		source = t.projectionSource
+		for i, name := range names {
+			found := false
+			for _, priorName := range t.projectionNames {
+				if priorName == name { sourceNames[i] = priorName; found = true; break }
+			}
+			if !found { return nil, fmt.Errorf("unknown projected column %q", name) }
+		}
+	}
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		inner, err := source.Iterate()
+		if err != nil { return nil, err }
+		return &transformTableIterator{inner: inner, label: "Table.SelectColumns", transform: func(row Value, ctx *EvaluationContext) (Value, error) {
+			fields := make([]RecordField, 0, len(sourceNames))
+			for _, name := range sourceNames {
+				value, found, err := row.FieldWithContext(name, ctx)
+				if err != nil { return Value{}, err }
+				if !found { return Value{}, fmt.Errorf("projected row is missing column %q", name) }
+				fields = append(fields, RecordField{Name:name, Value:value})
 			}
 			return RecordValue(fields...)
-		}},nil
+		}}, nil
 	})
+	if err != nil { return nil, err }
+	result.projectionSource = source
+	result.projectionNames = append([]string(nil), sourceNames...)
+	return result, nil
 }
 
 // RemoveColumnsLazy drops columns while preserving source row order.
