@@ -1274,3 +1274,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Retain exact scalar-key hash state and a semantic-comparison fallback for composite rows.
 - [x] Charge retained index state to the shared evaluation byte budget.
 - [x] Add Distinct plan visibility, per-traversal row/time/memory counters, and streaming-boundary regressions.
+
+
+### P6-73 — Incremental Group retained-state diagnostics
+
+- [x] Attribute each charged row slot in `GroupLocalStreaming` to the Group operator.
+- [x] Expose retained row and deterministic byte estimates for active-group and lookahead state.
+- [x] Add traversal-statistics regression coverage for grouped rows, output groups, and retained-state budget.
+- [ ] Extend accounting to accumulator-based incremental grouping and audit cleanup/release semantics before adding reservation APIs.
