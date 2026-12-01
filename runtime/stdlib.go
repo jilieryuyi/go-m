@@ -287,17 +287,30 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return Value{kind:KindList, listZip:&listZipData{sources:sources, length:length}}, nil
 			}),
 			stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Count expects a list", ErrTypeMismatch) }; return NumberFromInt64(int64(length)), nil
+				length, err := a[0].ListLengthWithContext(ctx); if err != nil { return Value{}, fmt.Errorf("List.Count: %w", err) }; return NumberFromInt64(length), nil
 			}),
 			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.IsEmpty expects a list", ErrTypeMismatch) }; return LogicalValue(length == 0), nil
+				_, err := a[0].ListItem(ctx, 0); if err == ErrListIndexOutOfRange { return LogicalValue(true), nil }; if err != nil { return Value{}, err }; return LogicalValue(false), nil
 			}),
 			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				length, ok := a[0].ListLength()
 				if !ok { return Value{}, fmt.Errorf("%w: List.Reverse expects a list", ErrTypeMismatch) }
 				return listReverseView(a[0], length), nil
 			}),
-			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				if a[0].listGenerator != nil {
+					iterator, err := NewListIterator(a[0], ctx)
+					if err != nil { return Value{}, err }
+					generator := &listGeneratorData{}
+					generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
+						item, ok, nextErr := iterator.Next()
+						if nextErr != nil || !ok { return Value{}, ok, nextErr }
+						result, callErr := invokeHostFunction(a[1], []Value{item}, callCtx)
+						if callErr != nil { return Value{}, false, fmt.Errorf("List.Transform item %d: %w", index, callErr) }
+						return result, true, nil
+					}
+					return Value{kind:KindList, listGenerator:generator}, nil
+				}
 				length, ok := a[0].ListLength()
 				if !ok { return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch) }
 				return listViewValue(a[0], 0, 1, length, &a[1]), nil
