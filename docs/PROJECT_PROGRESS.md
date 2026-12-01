@@ -248,3 +248,11 @@ P7-54 — Lazy Group budget recovery
 - Added a regression that first hits the row limit, retries with a larger budget, and verifies both groups and EOF.
 - This is execution reliability, not additional language/library coverage. Overall estimate remains approximately 38% (33–43%, low confidence) pending broader compatibility work.
 - Exact-HEAD CI is the acceptance gate.
+
+
+P7-55 — Local Streaming Group checkpointing
+
+- `GroupLocalStreaming` now checkpoints the active group, one lookahead row, key extraction, equality comparison, aggregation cursor and completed output.
+- Transient byte/row budget failures can be retried with a fresh context without dropping the lookahead row or repeating completed aggregation callbacks.
+- Added regression tests for retained lookahead and callback progress. This improves execution reliability rather than broadening M syntax/library coverage; overall estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD CI remains the acceptance gate.
