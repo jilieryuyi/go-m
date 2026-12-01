@@ -253,16 +253,16 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 		"List": {
 			stdlibFunction("List.Combine", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				outer, ok := a[0].ListLength()
-				if !ok { return Value{}, fmt.Errorf("%w: List.Combine expects a list of lists", ErrTypeMismatch) }
+				outer, err := a[0].ListLengthWithContext(ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.Combine input list: %w", err) }
 				segments := make([]Value, 0)
 				ends := make([]int64, 0)
 				var total int64
 				for index := int64(0); index < outer; index++ {
 					segment, err := a[0].ListItem(ctx, index)
 					if err != nil { return Value{}, fmt.Errorf("List.Combine input %d: %w", index, err) }
-					length, valid := segment.ListLength()
-					if !valid { return Value{}, fmt.Errorf("%w: List.Combine input %d is not a list", ErrTypeMismatch, index) }
+					length, lengthErr := segment.ListLengthWithContext(ctx)
+					if lengthErr != nil { return Value{}, fmt.Errorf("List.Combine input %d: %w", index, lengthErr) }
 					if length > int64(^uint64(0)>>1)-total { return Value{}, fmt.Errorf("List.Combine result is too large") }
 					total += length
 					segments = append(segments, segment)
@@ -271,15 +271,15 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return Value{kind:KindList, listConcat:&listConcatData{segments:segments, ends:ends, length:total}}, nil
 			}),
 			stdlibFunction("List.Zip", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				outer, ok := a[0].ListLength()
-				if !ok { return Value{}, fmt.Errorf("%w: List.Zip expects a list of lists", ErrTypeMismatch) }
+				outer, err := a[0].ListLengthWithContext(ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.Zip input list: %w", err) }
 				sources := make([]Value, 0)
 				length := int64(-1)
 				for index := int64(0); index < outer; index++ {
 					source, err := a[0].ListItem(ctx, index)
 					if err != nil { return Value{}, fmt.Errorf("List.Zip input %d: %w", index, err) }
-					sourceLength, valid := source.ListLength()
-					if !valid { return Value{}, fmt.Errorf("%w: List.Zip input %d is not a list", ErrTypeMismatch, index) }
+					sourceLength, lengthErr := source.ListLengthWithContext(ctx)
+					if lengthErr != nil { return Value{}, fmt.Errorf("List.Zip input %d: %w", index, lengthErr) }
 					if length < 0 || sourceLength < length { length = sourceLength }
 					sources = append(sources, source)
 				}
