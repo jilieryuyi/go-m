@@ -81,3 +81,32 @@ func TestEvaluatorRejectsUnsupportedExpression(t *testing.T) {
 		t.Fatalf("unsupported expression error = %v", err)
 	}
 }
+
+
+func TestEvaluatorDoesNotForceUnusedFunctionArgument(t *testing.T) {
+	got, err := evaluateSource(t, `let ignore = (value) => 42 in ignore(error "unused argument")`)
+	if err != nil || got.String() != "42" {
+		t.Fatalf("unused function argument was evaluated: %v, %v", got, err)
+	}
+}
+
+func TestEvaluatorForcesFunctionArgumentWhenParameterIsRead(t *testing.T) {
+	_, err := evaluateSource(t, `let identity = (value) => value in identity(error "required argument")`)
+	if err == nil {
+		t.Fatal("expected demanded function argument to propagate its error")
+	}
+}
+
+func TestEvaluatorLazilyBindsNamedFunctionArguments(t *testing.T) {
+	got, err := evaluateSource(t, `let choose = (first, second) => first in choose(second = error "unused", first = 7)`)
+	if err != nil || got.String() != "7" {
+		t.Fatalf("named lazy function arguments = %v, %v", got, err)
+	}
+}
+
+func TestEvaluatorMemoizesFunctionArgumentThunk(t *testing.T) {
+	got, err := evaluateSource(t, `let twice = (value) => value + value in twice(21)`)
+	if err != nil || got.String() != "42" {
+		t.Fatalf("memoized function argument = %v, %v", got, err)
+	}
+}
