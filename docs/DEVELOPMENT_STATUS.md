@@ -1196,3 +1196,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added mixed scalar/list-key regression coverage, including repeated scalar and composite keys.
 - Memory accounting includes the retained index entry for each composite-key group.
 - Exact-HEAD formatting, unit tests, fuzzing and go vet have not yet been confirmed; this change must not be treated as CI-validated.
+
+
+## P6-50 — Expand exact incremental numeric group accumulators (2026-12-01)
+
+- Added `AverageColumnAccumulator`, computing the arithmetic mean with exact `big.Rat` arithmetic and ignoring null values; empty/all-null groups return null.
+- Added `CountNonNullColumnAccumulator`, counting present non-null values independently of their value kind. Missing fields remain errors.
+- Both accumulators are usable through `Table.GroupIncremental`; average reports retained-state memory for evaluation-budget accounting.
+- Added grouped integration tests for exact fractional averages, null-only groups, non-null counts, and type/missing-column behavior.
+- These are host/runtime accumulator APIs; they do not silently replace arbitrary M aggregation callbacks in `Table.Group`.
+- Exact-HEAD formatting, tests, fuzzing and `go vet` remain unverified.
