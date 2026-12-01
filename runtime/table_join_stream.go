@@ -82,6 +82,7 @@ type streamJoinIterator struct {
 	matched, haveLeft bool
 	closed bool
 	closeErr error
+	terminalErr error
 	stats *TableExecutionStats
 	nodeID string
 }
@@ -172,14 +173,19 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Join", it.nodeID, time.Since(started)) }() }
-	if it.closed { return Value{}, false, nil }
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
 	if ctx==nil {ctx=NewEvaluationContext()}
 	// Every terminal failure closes the probe source and drops retained build
 	// state. The public validating iterator also caches the terminal error.
 	defer func() {
 		if resultErr == nil { return }
+		it.terminalErr = resultErr
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
+			it.terminalErr = resultErr
 		}
 	}()
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
