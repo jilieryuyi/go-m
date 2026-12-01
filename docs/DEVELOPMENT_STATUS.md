@@ -1456,3 +1456,5 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Extended lifecycle cleanup to `Materialize` and `CountRows`: a primary traversal error and a secondary iterator close error are now joined rather than silently dropping the cleanup failure.
 - Added a regression for early materialization-limit termination with a failing source `Close`; both error identities remain discoverable.
+
+- Extended the existing text `ExplainAnalyze` output to show accumulator calls, group retained state, group/distinct/join index estimates, fallback estimates, and inclusive operator elapsed nanoseconds. Added a formatter regression.
