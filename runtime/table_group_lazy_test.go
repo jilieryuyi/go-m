@@ -66,6 +66,42 @@ func TestGroupLocalStreamingValidatesArguments(t *testing.T) {
 	if _, err := table.GroupLocalStreaming([]string{"missing"}, nil); err == nil { t.Fatal("expected missing key error") }
 }
 
+func TestGroupLazyExecutionStatsIncludeBlockingOutputAndElapsedTime(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	count := FunctionValue(&NativeFunction{
+		Name: "CountRows",
+		Parameters: []NativeParameter{{Name: "group"}},
+		Implementation: func(args []Value) (Value, error) {
+			table, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			rows, err := table.CountRows(NewEvaluationContext())
+			if err != nil { return Value{}, err }
+			return NumberFromInt64(rows), nil
+		},
+	})
+	grouped, err := source.GroupLazy([]string{"key"}, []TableAggregation{{Name: "count", Function: count}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := grouped.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+	}
+	got := stats.Snapshot().Operators["Group"]
+	if got.RowsOut != 2 || got.Groups != 2 {
+		t.Fatalf("blocking Group output stats = %#v", got)
+	}
+	if got.ElapsedNanoseconds == 0 {
+		t.Fatalf("blocking Group elapsed time was not recorded: %#v", got)
+	}
+}
+
 func TestTableGroupLocalStandardLibraryUsesStreamingOperator(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
