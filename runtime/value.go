@@ -459,7 +459,13 @@ func (v Value) String() string {
 		for index, item := range v.list { items[index] = item.String() }
 		return "{" + strings.Join(items, ", ") + "}"
 	case KindRecord:
-		if v.lazyFields != nil { return fmt.Sprintf("<lazy-record:%d>", len(v.lazyFields)) }
+		if v.lazyFields != nil {
+			values, err := v.FieldsWithContext(NewEvaluationContext())
+			if err != nil { return fmt.Sprintf("<lazy-record:%d>", len(v.lazyFields)) }
+			fields := make([]string, len(values))
+			for index, field := range values { fields[index] = field.Name + " = " + field.Value.String() }
+			return "[" + strings.Join(fields, ", ") + "]"
+		}
 		fields := make([]string, len(v.record))
 		for index, field := range v.record {
 			fields[index] = field.Name + " = " + field.Value.String()
