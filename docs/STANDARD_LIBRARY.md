@@ -213,3 +213,8 @@ The host runtime exposes `Table.Plan()` for a structured operator tree and `Tabl
 
 
 The execution plan preserves schema information at each operator boundary. For example, a Project node may expose only `[id]`, while its LazySource child still exposes `[id, name]`; this records the input schema and the projection output separately. The presence of an input-only column on the source node does not mean it is visible to predicates downstream of that projection.
+
+
+### Lazy table row windows (Go host API)
+
+The Go runtime exposes `Table.SliceRowsLazy(offset, limit)`, `Table.TakeRowsLazy(count)`, and `Table.SkipRowsLazy(count)`. These operators preserve the table schema and defer source traversal until consumption. A finite limit stops requesting upstream rows as soon as the requested window has been produced; an empty take does not open the upstream iterator. Each traversal opens a fresh iterator, so the returned window is repeatable when its source factory is repeatable. Negative offsets/counts are rejected; `SliceRowsLazy` uses `limit = -1` for an unbounded remainder. These are host APIs and do not change or claim additional M standard-library signatures.
