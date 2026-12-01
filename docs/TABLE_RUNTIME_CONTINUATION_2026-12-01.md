@@ -224,3 +224,10 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added runtime/table_iterator_retry_test.go with transient-cancellation fixtures for both chains. Assertions cover callback counts, output row identity/order and source-open count.
 - Not yet covered: Filter → Project, transform callbacks, Distinct equality/hash accounting, Group accumulators, Join build/probe, and lazy Table.Column/list composition. These remain explicit follow-up work rather than implied guarantees.
 - Validation status: exact-HEAD CI and local Go execution have not yet been confirmed. Do not mark P7-51 accepted until formatting, all tests, Unicode generation check, fuzz, vet and race checks complete on the final commit.
+
+
+### P7-51 follow-up — M-source and close-path coverage
+
+- Added an integration regression that evaluates an M expression using Table.SelectColumns followed by Table.SelectRows with a host predicate that fails transiently once. Retrying the same iterator returns the original first row and invokes the predicate exactly twice.
+- Fused Filter and Project → Filter Close methods now clear retained row/projection state before closing upstream, preventing an explicitly closed iterator from retaining pending records.
+- The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed.
