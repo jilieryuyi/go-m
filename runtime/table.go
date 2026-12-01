@@ -34,11 +34,11 @@ func cloneTableColumns(columns []TableColumn) []TableColumn {
 // Table. It describes the implemented execution pipeline; it is not a promise
 // that arbitrary M expressions have been statically optimized.
 type TablePlanNode struct {
-	ID string
-	Operation string
-	Details string
-	OutputColumns []string
-	Children []TablePlanNode
+	ID string `json:"id"`
+	Operation string `json:"operation"`
+	Details string `json:"details,omitempty"`
+	OutputColumns []string `json:"outputColumns,omitempty"`
+	Children []TablePlanNode `json:"children,omitempty"`
 }
 
 // Plan returns a detached, deterministic description of the table pipeline.
