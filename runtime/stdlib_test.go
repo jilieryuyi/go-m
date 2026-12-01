@@ -323,3 +323,41 @@ func TestStandardLibraryListFirstAndLastPropagateDemandedErrors(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`List.Single({7}, error "unused single default")`, "7"},
+		{`List.Single({}, 42)`, "42"},
+		{`List.Single({})`, "null"},
+		{`List.Single(list = {9}, defaultValue = error "unused named default")`, "9"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListSingleRejectsMultipleItemsAndPropagatesErrors(t *testing.T) {
+	for _, source := range []string{
+		`List.Single({1, 2}, 3)`,
+		`List.Single(error "single list", 1)`,
+		`List.Single({}, error "single default")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
