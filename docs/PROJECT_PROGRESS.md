@@ -130,3 +130,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-41 — Streaming List search: List.Contains and List.PositionOf now traverse through ListIterator and stop at the first match instead of materializing the entire input list. This allows short-circuiting over generated/infinite lists and avoids forcing deferred tail values after a match. Added tests proving first-match short-circuiting and propagation of deferred tail errors when no match exists. This is a standard-library/runtime correctness and efficiency improvement; the overall project estimate remains approximately 38% (33–43%, low confidence). The corrected P7-40 and P7-41 exact-HEAD CI is not yet confirmed.
+
+
+- P7-42 — Streaming numeric List folds: List.Sum and List.Average now consume values through ListIterator and fold exact rational values incrementally instead of materializing the input list. Existing null handling is preserved (ignored by both operations; Average returns null when no numeric values exist). Added generated-list tests for exact fractional results and complete EOF consumption. This improves memory behavior for large finite/generated inputs but does not increase the overall M compatibility estimate, which remains approximately 38% (33–43%, low confidence). Exact-HEAD validation is pending.
