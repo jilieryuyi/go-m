@@ -216,6 +216,7 @@ func (v Value) ListLength() (int64, bool) {
 
 // ListItem retrieves one zero-based list item without forcing other elements.
 func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) {
+	if context == nil { context = NewEvaluationContext() }
 	if v.kind != KindList { return Value{}, ErrTypeMismatch }
 	if index < 0 { return Value{}, ErrListIndexOutOfRange }
 	if v.listRange != nil {
