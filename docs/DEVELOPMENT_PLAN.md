@@ -1282,3 +1282,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Expose retained row and deterministic byte estimates for active-group and lookahead state.
 - [x] Add traversal-statistics regression coverage for grouped rows, output groups, and retained-state budget.
 - [ ] Extend accounting to accumulator-based incremental grouping and audit cleanup/release semantics before adding reservation APIs.
+
+
+### P6-74 — Incremental Group execution diagnostics
+
+- [x] Preserve `GroupIncremental` API and add `GroupIncrementalWithStats` for per-execution diagnostics.
+- [x] Report source rows, groups, accumulator Add/Result calls, group descriptors, global hash-index entries, and accumulator-reported retained bytes.
+- [x] Attribute byte estimates at the same points where the evaluation budget is charged.
+- [x] Add deterministic regression coverage for row/group/call counts and memory categories.
