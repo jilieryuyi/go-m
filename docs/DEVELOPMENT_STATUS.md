@@ -1216,3 +1216,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Extended `JoinBuildMemoryEstimate` and runtime budget accounting to include composite fallback indexes, including composite rows that appear after hashable rows.
 - Added mixed scalar/composite join correctness and memory-estimation regression tests; updated the all-composite fallback test to assert the dedicated index.
 - Exact-HEAD CI is pending; formatting, unit tests, fuzzing, race detector and static analysis must be verified by the workflow.
+
+
+## P6-52 — Mixed-key NestedJoin index parity (2026-12-01)
+
+- Extended the dual-index strategy to `Table.NestedJoin`: scalar keys remain in hash buckets while composite-key build rows are tracked in a separate row-index list.
+- Composite-key probes compare only against the composite fallback rows; scalar probes continue to use their hash bucket even when the build side contains composite values.
+- Preserved nested-table output shape, left row order, duplicate matches, join-kind handling, and semantic equality checks.
+- Added a regression test with scalar and list-valued keys interleaved in the same build table.
+- Exact-HEAD CI is still running; this change is not marked accepted until formatting, unit tests, fuzzing, static analysis, and race checks complete.
