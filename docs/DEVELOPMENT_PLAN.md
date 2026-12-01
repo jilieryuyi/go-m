@@ -1700,3 +1700,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
 - [ ] Audit `Record.FromTable`, `Record.FieldValues`, `Record.FromList`, `ListIterator`, and `Table.FromRecords` for resource ownership and retry/memoization semantics; distinguish resource-owning adapters from pure list cursors.
 - [ ] Add M-source integration coverage for conversion retry and terminal failures where the language surface exposes those paths.
+
+
+## P7-33 — Resumable progress in dynamic List.Skip / List.Range
+
+### Delivered in this batch
+- [x] Reproduce a retry bug where cancellation or a byte-budget failure occurs after some dynamic-source items have already been skipped.
+- [x] Replace the all-or-nothing `skipped` flag with a monotonic per-item checkpoint in both dynamic `List.Skip` and `List.Range` adapters.
+- [x] Preserve the checkpoint when a transient error interrupts the skip phase, so retry resumes from the next unconsumed source item.
+- [x] Add regression coverage for both operators: fail after one successful skipped item, retry with a fresh larger-budget context, and verify the output begins at item four and continues with item five.
+
+### Acceptance still required
+- [ ] Run gofmt and `go test ./...` on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
+- [ ] Extend interruption/retry tests to other dynamic list adapters and nested compositions; verify no adapter loses or duplicates source progress.
+- [ ] Add M-source conformance cases for dynamic list slicing and document the intended retry behavior as a host-runtime guarantee, not a change to M value semantics.
