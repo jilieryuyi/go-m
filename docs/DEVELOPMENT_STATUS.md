@@ -1587,3 +1587,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added an end-to-end Project -> Filter fusion test asserting independent Filter and Project node totals, including input/output/rejection/predicate counts and aggregate compatibility.
 - Repeated same-kind logical operators remain deliberately unattributed until iterator construction can carry an unambiguous per-instance plan identity; no counters are distributed heuristically.
 - CI for the exact current HEAD is pending; no full validation pass is claimed yet.
+
+
+## P5-43 — Join and Group direct node attribution; CI regression repair (2026-12-01)
+
+- Fixed the P5-42 compile regression: helper-method rewrites had also touched non-fused Transform, Distinct and ProjectDistinct iterators. Those paths now use their existing stats API; only iterator types that define per-operation helpers call them.
+- Join iterator now carries its logical node handle and attributes build rows, probe rows, candidate pairs, matches and unmatched-side counters directly to that node.
+- Blocking Group and local streaming Group iterators carry a logical node handle. Their elapsed, row, group and aggregation counters are written to the exact node when the plan has one unambiguous Group node; deeper group aggregation internals retain the existing aggregate path, which already attributes unique operation kinds.
+- Extended end-to-end Join and local Group stats tests to assert node-level totals as well as aggregate totals.
+- Exact-HEAD CI is running after the compile fix; do not treat the earlier failed P5-42 run as validation.
