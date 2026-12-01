@@ -177,6 +177,7 @@ type localGroupStreamingIterator struct {
 	candidateKeysReady bool
 	candidateCompareIndex int
 	sourceDone bool
+	groupBoundary bool
 	done bool
 
 	// Aggregation callbacks and output charging are also resumable. Successful
@@ -274,6 +275,7 @@ func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationCont
 
 func (it *localGroupStreamingIterator) clearActiveGroup() {
 	it.active = false
+	it.groupBoundary = false
 	it.activeKeys = nil
 	it.activeRows = nil
 	it.aggregationSubtable = nil
@@ -339,7 +341,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 
 	// Continue consuming the current contiguous run. Candidate state survives
 	// errors from lazy key extraction, equality evaluation, and resource limits.
-	for !it.sourceDone {
+	for !it.sourceDone && !it.groupBoundary {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
 		if !it.hasCandidate { break }
@@ -354,6 +356,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		}
 		if !matched {
 			if err := it.chargeCandidate(context); err != nil { return Value{}, false, err }
+			it.groupBoundary = true
 			break
 		}
 		if err := it.chargeCandidate(context); err != nil { return Value{}, false, err }
