@@ -1225,3 +1225,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Preserved nested-table output shape, left row order, duplicate matches, join-kind handling, and semantic equality checks.
 - Added a regression test with scalar and list-valued keys interleaved in the same build table.
 - Exact-HEAD CI is still running; this change is not marked accepted until formatting, unit tests, fuzzing, static analysis, and race checks complete.
+
+
+## P6-53 — Fuse consecutive lazy row filters (2026-12-01)
+
+- Consecutive SelectRowsLazy calls now share one source iterator and one fused filter iterator instead of nesting one iterator wrapper per predicate.
+- Predicates remain strictly ordered and short-circuit per row. Each predicate maintains its own logical input-row index, preserving nested-pipeline error locations.
+- The fused plan remains lazy and repeatable; source iteration starts only when a consumer opens the result.
+- Added regression coverage for predicate order, short-circuit behavior, source-open count, and the fused plan shape.
+- This is a targeted execution-plan optimization. It does not yet fuse filters across intervening projections or transformations.
+- Exact-HEAD CI and static analysis are pending.
