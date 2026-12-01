@@ -1093,3 +1093,16 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - List.Generate and TransformMany currently materialize finite results; streaming/infinite list consumption is not implemented.
 - The generation/repetition ceilings are runtime resource policies, not M language limits.
 - Exact-HEAD CI validation is pending.
+
+
+## P6-40 — Structured Error standard-library module (2026-12-01)
+
+### Implemented
+- Added the `Error` module with `Error.Record`, `Error.Reason`, `Error.Message`, and `Error.Detail`.
+- `Error.Record` constructs a structured record with required text Reason/Message fields and an optional Detail field; it does not raise the error until used with the M `error` expression.
+- The accessors validate record shape and required text fields, preserve arbitrary Detail values, and read only the requested field from lazy records. Missing optional Detail returns null.
+- Added parser-to-runtime tests for record construction, accessors, error raising/catching, detail preservation, and invalid inputs.
+
+### Compatibility boundaries
+- This slice implements the core structured error record helpers; it does not claim complete parity for all Power Query diagnostics, host exception categories, or culture-specific error formatting.
+- Exact-HEAD CI validation is required before marking this batch verified.
