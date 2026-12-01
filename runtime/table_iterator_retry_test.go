@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func retryTestRow(id int64) Value {
@@ -98,4 +100,38 @@ func TestProjectThenFilterResumesWithoutReprojectingOrSkippingRow(t *testing.T) 
 	if id.String() != "7" { t.Fatalf("retried projected row id = %s, want 7", id) }
 	if calls != 2 { t.Fatalf("predicate calls = %d, want 2", calls) }
 	if opens != 1 { t.Fatalf("source opened %d times, want 1", opens) }
+}
+
+func TestMSourceProjectFilterRetryPreservesCurrentRow(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{retryTestRow(41), retryTestRow(42)})
+	if err != nil { t.Fatal(err) }
+
+	calls := 0
+	predicate := retryTestFunction("RetryPredicate", func(args []Value) (Value, error) {
+		calls++
+		if calls == 1 { return Value{}, context.Canceled }
+		return LogicalValue(true), nil
+	})
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	if err := env.Define("RetryPredicate", predicate); err != nil { t.Fatal(err) }
+
+	program, diagnostics := parser.Parse(`Table.SelectRows(Table.SelectColumns(source, {"id"}), each RetryPredicate(_))`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %v", diagnostics) }
+	result, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatalf("evaluate M expression: %v", err) }
+	table, ok := result.Table()
+	if !ok { t.Fatalf("M result is not a table: %v", result) }
+
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first M iterator Next: ok=%v err=%v, want cancellation", ok, err)
+	}
+	row := nextRetryTestRow(t, iterator)
+	id, _ := row.Field("id")
+	if id.String() != "41" { t.Fatalf("M retry returned row %s, want 41", id) }
+	if calls != 2 { t.Fatalf("M predicate calls = %d, want 2", calls) }
 }
