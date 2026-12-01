@@ -50,3 +50,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-21 List follow-up: dynamic length inspection is now explicit/context-aware; List.Combine, List.Zip, List.LastN and runtime type inference forward the caller's context; lazy list adapters use the consumer context when forced. Added regression coverage for budgets, retry, dynamic sources and demand-free zero-count operations. This closes several List-specific context leaks but does not complete the Record/Table budget audit. Overall estimate remains 38%; P7-18 remains 55%.
+
+
+- P7-21 Record/thunk follow-up: transient evaluation-context failures (cancellation, deadline, row budget, byte budget) now reset a failed thunk to pending and preserve its evaluator for a later retry. Successful results and permanent source errors remain memoized. Regression tests cover all four transient classes and successful post-retry memoization. Overall estimate remains 38%; P7-18 remains 55%.

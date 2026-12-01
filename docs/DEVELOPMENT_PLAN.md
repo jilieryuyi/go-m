@@ -1605,3 +1605,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Verify zero-count LastN does not force input and that budget failures can be retried on the same generator.
 - [ ] Continue auditing context and budget propagation through Record accessors, Table source adapters, grouping, distinct, joins and nested materialization.
 - [ ] Run the complete exact-HEAD race, vet, fuzz and CI acceptance gate.
+
+
+### P7-21 follow-up — transient thunk failure recovery
+
+- [x] Keep cancellation/deadline failures retryable instead of memoizing them permanently in Thunk.
+- [x] Keep row- and byte-budget failures retryable while preserving memoization for successful values and permanent source errors.
+- [x] Add retry and post-retry memoization regression tests.
+- [ ] Continue the end-to-end audit through lazy Record field access, Table source adapters, grouping, distinct, joins and nested materialization.
+- [ ] Complete exact-HEAD formatting, unit, Unicode, fuzz, vet and race acceptance.

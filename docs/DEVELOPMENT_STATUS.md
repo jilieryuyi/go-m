@@ -1960,3 +1960,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is a targeted List-path audit, not a complete audit of every Record/Table source or every operator. Resource accounting across nested structures and all Table operators remains open.
 - Whole-project estimate remains approximately 38% (range 33–43%, low confidence); P7-18 remains approximately 55% (low confidence). No percentage increase is claimed for this hardening batch.
 - Source commit 14810c7523ffb2ed03e184f5a1c6b44a73207783 passed Go formatting, go test ./..., and pinned Unicode verification. Lexer fuzz is still running; vet and race checks have not run yet. Documentation commit is pending publication after the current validation run.
+
+
+### P7-21 follow-up — retryable Record thunks (2026-12-01)
+
+- Fixed a cross-cutting memoization issue in Thunk.Force: cancellation, deadline, evaluation row-budget and evaluation byte-budget errors are scoped to the active EvaluationContext and are no longer memoized as permanent source failures.
+- A thunk that fails under a restricted/cancelled context returns to the pending state and retains its evaluator. A later caller with a live context or sufficient budget can retry; successful values and genuine source errors remain memoized.
+- Added regression coverage for byte-budget, row-budget and cancellation failures followed by successful retry, including verification that the successful retry is memoized.
+- This is a shared primitive fix that benefits lazy Record fields and other thunk-backed values. The broader Record/Table nested materialization and operator audit remains open.
+- Overall progress remains approximately 38% (range 33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
+- Exact current source HEAD: 2e37457e66167b069fc2f78637933645eff313fe. CI run 46638262636 was in progress at documentation time; only the exact run's completed steps may be reported as passing.
