@@ -233,3 +233,11 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Added a same-iterator retry regression using a small first byte budget and a larger retry context. Build statistics are committed once on successful initialization, not on failed attempts.
 - This is a reliability and recovery improvement, not a broad compatibility milestone. Keep the overall estimate at approximately 38% (33–43%, low confidence); do not count iterator hardening as new M grammar/library coverage.
 - The previous exact HEAD passed format, unit tests and Unicode-table verification; its lexer fuzz campaign was still running. The new exact HEAD requires a fresh full CI run before any validation pass is claimed.
+
+## P7-53 — Join probe recovery and retry-safe build snapshot
+
+- Preserved the materialized right-side snapshot after a transient index reservation failure so the right source is not consumed twice or reopened during retry.
+- Added resumable left-key extraction and candidate comparison. The current left row stays pending after a row/byte budget failure; the candidate index advances only after a comparison succeeds.
+- Added tests for retrying Join initialization using lazy sources and for retrying a candidate comparison after a lazy right-key thunk reports a transient byte-budget failure.
+- This closes additional retry-safety gaps in one table operator; it does not increase M grammar or standard-library coverage. Overall estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD CI is still pending; do not treat earlier cancelled/failed runs on superseded commits as validation of this batch.
