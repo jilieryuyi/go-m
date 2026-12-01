@@ -60,7 +60,7 @@ func TestGroupIncrementalConsumesLazySourceOnce(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
-		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testMemoryAccumulator{} },
 	}}, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	if opened != 1 { t.Fatalf("source opened %d times, want 1", opened) }
