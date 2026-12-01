@@ -26,13 +26,14 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 ## Current workstream
 
-**P7-18 — List-to-Table streaming integration**
+**P7-18 — List-to-Table streaming integration: approximately 35% complete**
 
 - Initial vertical slice implemented: Table.FromRecords now accepts an M list without materializing the entire list.
 - Schema discovery reads the first record's field names only; it does not force that record's field values.
 - recordsTableIterator reads and materializes one record at a time and adapts the source to the existing repeatable TableRowIterator contract.
 - The resulting table composes with existing lazy table operators such as Table.SelectRows; row counting consumes the stream.
 - Added direct runtime tests for lazy schema inference, deferred tail errors, repeatable traversal, and row-level validation; added source-level integration tests.
+- Workstream estimate: approximately 35% (low confidence), because the initial lazy source adapter and first composition path are implemented but broad Table operator, resource, and conformance validation remains.
 - Remaining: validate full operator composition, context/budget propagation, empty and heterogeneous records, missing-field options, cancellation/close semantics, and compatibility against the M specification.
 - Exact-HEAD Go tests, race, vet, formatting, and CI have not been run/confirmed in this environment.
 
