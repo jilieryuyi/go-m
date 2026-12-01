@@ -1825,3 +1825,14 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Add generated-list tests for fractional results and full iterator consumption.
 - [ ] Run formatting and go test ./... on the exact resulting HEAD.
 - [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./... on the exact resulting HEAD.
+
+
+## P7-43 — Demand-driven List.Combine and List.Zip
+
+- [x] Flatten Combine through an outer iterator and a resumable current-inner iterator.
+- [x] Avoid computing inner dynamic-list lengths before Combine emits values.
+- [x] Zip dynamic/finite inputs by requested index and stop at the shortest input.
+- [x] Add transient-error recovery and no-over-read regression tests.
+- [x] Cover the empty outer list case.
+- [ ] Run formatting and go test ./... on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./... on the exact resulting HEAD.
