@@ -126,8 +126,8 @@ func TestTablePlanNodeIDsAreStableAndExplainAnalyzeIncludesObservedTotals(t *tes
 		"n0.0.0 Materialized",
 		"Observed operator totals (aggregated by kind):",
 		"Observed plan-node totals (unambiguous mappings):",
-		"n0: in=1 out=1",
-		"n0.0: in=2 out=1",
+		"n0 Window: in=1 out=1",
+		"n0.0 Filter: in=2 out=1",
 		"Filter: in=2 out=1 rejected=1 skipped=0 predicates=2",
 		"Window: in=1 out=1 rejected=0 skipped=0",
 		"Traversal: calls=2 rows=1 errors=0",
@@ -197,6 +197,9 @@ func TestTableExplainAnalyzeJSONIncludesNodeStatsAndUnattributedKinds(t *testing
 	var decoded TableExplainAnalyzeReport
 	if err := json.Unmarshal(report, &decoded); err != nil { t.Fatal(err) }
 	if decoded.SchemaVersion != 1 { t.Fatalf("schema version = %d", decoded.SchemaVersion) }
+	if decoded.Stats.NodeOperations["n0"] != "Distinct" {
+		t.Fatalf("node operation metadata = %#v", decoded.Stats.NodeOperations)
+	}
 	node := decoded.Stats.Nodes["n0"]
 	if node.RowsIn != 3 || node.RowsOut != 2 {
 		t.Fatalf("Distinct node stats = %#v", node)
