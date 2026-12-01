@@ -77,19 +77,17 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
 	if it.trackRight {
 		matchTrackingBytes := uint64(len(right.rows) + 64)
-		if err := ctx.consumeBytes(int64(matchTrackingBytes)); err != nil {
+		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinMatchTracking, int64(matchTrackingBytes), 0); err != nil {
 			it.initErr = err
 			return err
 		}
 		it.rightMatched = make([]bool, len(right.rows))
-		if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{JoinMatchTrackingBytes: matchTrackingBytes}) }
 	}
-	if err := ctx.consumeBytes(64); err != nil {
+	if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 64, 0); err != nil {
 		it.initErr = err
 		return err
 	}
 	it.buckets = make(map[string][]int)
-	if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{JoinHashIndexBytes: 64}) }
 	it.hashable = true
 	for i, row := range right.rows {
 		if err := ctx.HostContext().Err(); err != nil {
@@ -105,28 +103,24 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			// Keep composite-key build rows in a separate semantic fallback
 			// index. Their presence must not disable hash lookup for scalar
 			// keys elsewhere in the same input.
-			if err := ctx.consumeBytes(8); err != nil {
+			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinFallbackIndex, 8, 0); err != nil {
 				it.initErr = err
 				return err
 			}
-			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{JoinFallbackIndexBytes: 8}) }
 			it.fallbackRows = append(it.fallbackRows, i)
 			continue
 		}
-		hashIndexBytes := int64(8)
 		if _, exists := it.buckets[key]; !exists {
 			entryBytes := int64(len(key) + 88)
-			if err := ctx.consumeBytes(entryBytes); err != nil {
+			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, entryBytes, 0); err != nil {
 				it.initErr = err
 				return err
 			}
-			hashIndexBytes += entryBytes
 		}
-		if err := ctx.consumeBytes(8); err != nil {
+		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 8, 0); err != nil {
 			it.initErr = err
 			return err
 		}
-		if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{JoinHashIndexBytes: uint64(hashIndexBytes)}) }
 		it.buckets[key] = append(it.buckets[key], i)
 	}
 	return nil
