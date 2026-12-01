@@ -223,7 +223,8 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 	if index < 0 { return Value{}, ErrListIndexOutOfRange }
 	if v.listRange != nil {
 		if index >= v.listRange.length { return Value{}, ErrListIndexOutOfRange }
-		n := new(big.Int).Add(v.listRange.start, big.NewInt(index))
+		delta := new(big.Int).Mul(big.NewInt(index), v.listRange.step)
+		n := new(big.Int).Add(v.listRange.start, delta)
 		return NumberValue(new(big.Rat).SetInt(n)), nil
 	}
 	if v.lazyList != nil {
@@ -234,14 +235,18 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 	return v.list[index], nil
 }
 
-type numericListRange struct { start *big.Int; length int64 }
+type numericListRange struct { start *big.Int; step *big.Int; length int64 }
 
 func lazyListValue(items []*Thunk) Value {
 	return Value{kind: KindList, lazyList: append([]*Thunk(nil), items...)}
 }
 
 func numericRangeValue(start *big.Int, length int64) Value {
-	return Value{kind: KindList, listRange: &numericListRange{start: new(big.Int).Set(start), length: length}}
+	return numericRangeValueStep(start, big.NewInt(1), length)
+}
+
+func numericRangeValueStep(start, step *big.Int, length int64) Value {
+	return Value{kind: KindList, listRange: &numericListRange{start: new(big.Int).Set(start), step: new(big.Int).Set(step), length: length}}
 }
 
 func lazyRecordValue(fields []LazyRecordField) Value {
