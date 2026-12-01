@@ -1831,6 +1831,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Implemented `List.FirstN`, `List.LastN`, `List.Skip`, and `List.Range` as lazy slice views over existing lists.
 - Source elements are not forced while constructing the view. A downstream consumer forces only the selected indexes it actually reads.
+- Slicing numeric ranges preserves their compact range representation rather than allocating one thunk per element; a billion-element range can be sliced and counted without materializing its values.
+- Current signatures support numeric offset/count arguments. Predicate-based `countOrCondition` behavior is not yet implemented.
+- `StandardLibraryVersion` is now 8. Regression tests cover lazy selection boundaries and argument validation. Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions remain unverified.
+
+- Implemented `List.FirstN`, `List.LastN`, `List.Skip`, and `List.Range` as lazy slice views over existing lists.
+- Source elements are not forced while constructing the view. A downstream consumer forces only the selected indexes it actually reads.
 - Slicing numeric ranges preserves their compact range representation rather than allocating one thunk per element.
 - Current signatures support numeric offset/count arguments. Predicate-based `countOrCondition` behavior is not yet implemented.
 - Regression tests cover lazy selection boundaries and argument validation. Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions remain unverified.
