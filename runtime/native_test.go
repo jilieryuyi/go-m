@@ -225,3 +225,53 @@ func TestNativeOptionalNullSkipsNonNullableValidator(t *testing.T) {
 		t.Fatalf("omitted optional argument = %v, %v; want null", got, err)
 	}
 }
+
+
+func TestLazyNativeFunctionDoesNotForceUnusedArgument(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyIgnore",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Lazy: func(_ []*Thunk, _ *EvaluationContext) (Value, error) {
+			return NumberFromInt64(42), nil
+		},
+	}); err != nil { t.Fatal(err) }
+	got, err := evalWithNative(t, `lazyIgnore(error "must remain unused")`, registry)
+	if err != nil || got.String() != "42" { t.Fatalf("lazy native call = %v, %v", got, err) }
+}
+
+func TestLazyNativeFunctionForcesAndValidatesOnlyDemandedArguments(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyPick",
+		Parameters: []NativeParameter{
+			{Name: "unused", Validate: func(Value) error { return errors.New("unused validator ran") }},
+			{Name: "selected", Validate: func(value Value) error {
+				if value.Kind() != KindNumber { return ErrTypeMismatch }
+				return nil
+			}},
+		},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			return arguments[1].Force(context)
+		},
+	}); err != nil { t.Fatal(err) }
+	got, err := evalWithNative(t, `lazyPick(unused = error "unused", selected = 17)`, registry)
+	if err != nil || got.String() != "17" { t.Fatalf("lazy native named call = %v, %v", got, err) }
+}
+
+func TestLazyNativeFunctionValidatorRunsWhenArgumentIsForced(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyNumber",
+		Parameters: []NativeParameter{{Name: "value", Validate: func(value Value) error {
+			if value.Kind() != KindNumber { return ErrTypeMismatch }
+			return nil
+		}}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			return arguments[0].Force(context)
+		},
+	}); err != nil { t.Fatal(err) }
+	if _, err := evalWithNative(t, `lazyNumber("wrong")`, registry); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("lazy argument validation error = %v", err)
+	}
+}
