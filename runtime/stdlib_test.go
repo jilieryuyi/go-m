@@ -486,16 +486,12 @@ func TestStandardLibraryReverseAndSliceComposeOnNumericRanges(t *testing.T) {
 
 func TestStandardLibraryListTransformIsDemandDriven(t *testing.T) {
 	tests := []struct{ source, want string }{
-		{`List.First(List.Transform({error "unused transform tail", 2}, each _ * 2))`, "null"},
+		{`List.First(List.Transform({2, error "unused transform tail"}, each _ * 2))`, "null"},
 		{`List.Last(List.Transform({1, 2, 3}, each _ * 2))`, "6"},
 		{`List.First(List.FirstN(List.Transform({1, 2, error "unused"}, each _ + 10), 2))`, "11"},
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
-		if test.want == "null" {
-			if value.Kind() != KindNull { t.Errorf("%s = %s, want null", test.source, value.String()) }
-			continue
-		}
 		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
