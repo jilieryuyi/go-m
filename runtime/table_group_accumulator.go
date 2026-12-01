@@ -1,6 +1,6 @@
 package runtime
 
-import "fmt"
+import "fmt"\n\t"time"
 
 // TableAccumulator is an incremental Table.Group aggregation state.
 // Implementations must not retain the input row unless that is required by
@@ -31,6 +31,23 @@ type IncrementalTableAggregation struct {
 // The source is consumed once; global groups preserve first-seen key order and
 // local groups preserve contiguous-run semantics.
 func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggregations []IncrementalTableAggregation, kind GroupKind) (*Table, error) {
+	result, _, err := t.GroupIncrementalWithStats(context, keys, aggregations, kind)
+	return result, err
+}
+
+// GroupIncrementalWithStats runs incremental grouping and returns operator
+// counters for this execution. Byte fields are deterministic budget estimates,
+// not process heap measurements.
+func (t *Table) GroupIncrementalWithStats(context *EvaluationContext, keys []string, aggregations []IncrementalTableAggregation, kind GroupKind) (*Table, TableOperatorStats, error) {
+	stats := newTableExecutionStats()
+	result, err := t.groupIncrementalWithStats(context, keys, aggregations, kind, stats)
+	return result, stats.Snapshot().Operators["GroupIncremental"], err
+}
+
+func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []string, aggregations []IncrementalTableAggregation, kind GroupKind, stats *TableExecutionStats) (*Table, error) {
+	started := time.Now()
+	defer func() { stats.addOperatorElapsed("GroupIncremental", time.Since(started)) }()
+
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.GroupIncremental requires at least one key column") }
@@ -64,6 +81,7 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 	unhashableGroups := make([]int, 0)
 	if kind == GroupKindGlobal {
 		if err := context.consumeBytes(64); err != nil { return nil, err }
+		stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:64})
 	}
 
 	iterator, err := t.Iterate()
@@ -74,6 +92,7 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil { return nil, nextErr }
 		if !ok { break }
+		stats.addOperator("GroupIncremental", TableOperatorStats{RowsIn:1, GroupRows:1})
 
 		values := make([]Value, len(keys))
 		for i, key := range keys {
@@ -106,7 +125,9 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 
 
 		if match < 0 {
-			if err := context.consumeBytes(64 + int64(len(values))*24 + int64(len(aggregations))*64); err != nil { return nil, err }
+			descriptorBytes := int64(64 + len(values)*24 + len(aggregations)*64)
+			if err := context.consumeBytes(descriptorBytes); err != nil { return nil, err }
+			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1, GroupRetainedBytes:uint64(descriptorBytes)})
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
@@ -118,11 +139,14 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 				if canHash {
 					if _, exists := buckets[encoded]; !exists {
 						if err := context.consumeBytes(int64(len(encoded))+88); err != nil { return nil, err }
+						stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:uint64(len(encoded)+88)})
 					}
 					if err := context.consumeBytes(8); err != nil { return nil, err }
+					stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:8})
 					buckets[encoded] = append(buckets[encoded], match)
 				} else {
 					if err := context.consumeBytes(8); err != nil { return nil, err }
+					stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:8})
 					unhashableGroups = append(unhashableGroups, match)
 				}
 			}
@@ -134,13 +158,16 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 			if addErr := accumulator.Add(row, context); addErr != nil {
 				return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
 			}
+			stats.addOperator("GroupIncremental", TableOperatorStats{AccumulatorAdds:1})
 			if memory, ok := accumulator.(TableAccumulatorMemory); ok {
 				retained := memory.RetainedBytes()
 				if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
 				previous := groups[match].accountedAccumulatorBytes[i]
 				if retained > previous {
-					if err := context.consumeBytes(retained-previous); err != nil { return nil, err }
+					delta := retained-previous
+					if err := context.consumeBytes(delta); err != nil { return nil, err }
 					groups[match].accountedAccumulatorBytes[i] = retained
+					stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes:uint64(delta)})
 				}
 			}
 		}
@@ -157,6 +184,7 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 		for i, aggregation := range aggregations {
 			value, resultErr := group.accumulators[i].Result(context)
 			if resultErr != nil { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, resultErr) }
+			stats.addOperator("GroupIncremental", TableOperatorStats{AggregationCalls:1})
 			if !value.IsValid() { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q returned an invalid value", groupIndex, aggregation.Name) }
 			fields = append(fields, RecordField{Name: aggregation.Name, Value: value})
 		}
@@ -164,6 +192,7 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 		if recordErr != nil { return nil, recordErr }
 		if err := context.consumeRows(1); err != nil { return nil, err }
 		rows = append(rows, record)
+		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
 	return NewTable(columns, rows)
 }
