@@ -260,7 +260,7 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Ta
 	iterator, err := t.Iterate()
 	if err != nil { return nil, err }
 	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil { resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr)) }
+		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) { resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr)) }
 	}()
 	rows := make([]Value, 0)
 	for {
