@@ -86,3 +86,24 @@ func TestGroupIncrementalRejectsInvalidFactory(t *testing.T) {
 	_, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{Name:"bad"}}, GroupKindGlobal)
 	if err == nil { t.Fatal("expected missing factory error") }
 }
+
+func TestGroupIncrementalMixedScalarAndCompositeKeysKeepSeparateIndexes(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count", NewAccumulator: func() TableAccumulator { return &testCountAccumulator{} },
+	}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if result.RowCount() != 3 { t.Fatalf("groups = %d, want 3", result.RowCount()) }
+	want := []string{"2", "2", "1"}
+	for i, expected := range want {
+		value, _ := result.rows[i].Field("count")
+		if value.String() != expected { t.Fatalf("group %d count = %s, want %s", i, value, expected) }
+	}
+}
