@@ -109,3 +109,56 @@ func TestTableIterateWithStatsCapturesEarlyClose(t *testing.T) {
 		t.Fatalf("source close calls = %d, want 1", inner.closeCalls)
 	}
 }
+
+func TestTableIterateWithStatsCapturesOperatorCounters(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "secret", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "secret", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "secret", Value: TextValue("c")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "secret", Value: TextValue("d")}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "secret"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	filtered, err := projected.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "GreaterThanTwo", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			id, _ := args[0].Field("id")
+			return LogicalValue(id.String() == "3" || id.String() == "4"), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	windowed, err := filtered.SliceRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := windowed.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next: ok=%v err=%v", ok, err) }
+	id, _ := row.Field("id")
+	if id.String() != "4" { t.Fatalf("row id = %s, want 4", id) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%v err=%v", ok, err)
+	}
+	got := stats.Snapshot()
+	project := got.Operators["Project"]
+	if project.RowsIn != 4 || project.RowsOut != 4 {
+		t.Fatalf("project stats = %#v", project)
+	}
+	filter := got.Operators["Filter"]
+	if filter.RowsIn != 4 || filter.RowsOut != 2 || filter.RowsRejected != 2 || filter.PredicateEvaluations != 4 {
+		t.Fatalf("filter stats = %#v", filter)
+	}
+	window := got.Operators["Window"]
+	if window.RowsIn != 2 || window.RowsSkipped != 1 || window.RowsOut != 1 {
+		t.Fatalf("window stats = %#v", window)
+	}
+	if got.RowsReturned != 1 { t.Fatalf("public rows returned = %d, want 1", got.RowsReturned) }
+	// Snapshot maps are detached: caller mutation must not affect live stats.
+	project.RowsIn = 999
+	if stats.Snapshot().Operators["Project"].RowsIn != 4 {
+		t.Fatal("operator snapshot aliases internal statistics")
+	}
+}
