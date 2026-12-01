@@ -2269,3 +2269,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for transient generated-list failures during duplicate comparisons against previously emitted values. On retry, the pending candidate must be re-evaluated and duplicate suppression must remain stable.
 - This strengthens the evidence for P7-46's comparison cursor retention; implementation semantics and remaining materialization limits are unchanged.
 - Validation: repository changes committed; local gofmt/go test were not run. Exact-HEAD GitHub Actions must finish before acceptance.
+
+## P7-48 — Scalar-indexed List set operations
+
+- Added runtime/stdlib_list_set_index.go with a shared typed scalar-key index for invalid, null, logical, text and exact-rational number values.
+- The index key includes the runtime kind, so values from different M kinds never collide. Rational numbers use canonical RatString() values, preserving exact numeric equality across equivalent spellings.
+- List and Record values are retained in a structural fallback slice and compared through valuesEqualWithContext; the cursor advances only after a successful comparison. Transient errors therefore leave the current structural pair available for retry.
+- Integrated the index into finite and generated List.Distinct, List.Union, List.Intersect and List.Difference paths. Generated paths retain their pending-item/comparison checkpoints; later Intersect/Difference membership lists are still materialized as before.
+- Added tests for scalar equality and kind separation, composite structural equality, retry after a transient nested generated-list failure, and a 10K scalar lookup benchmark.
+- Performance scope: scalar membership is indexed; composite List/Record equality remains a potentially linear fallback. The benchmark is committed but has not been run, so no measured speedup is claimed.
+- Validation: repository edits are committed on main; no local Go toolchain execution was available in this workflow. Exact-HEAD CI and all acceptance checks remain pending until their results are observed.
