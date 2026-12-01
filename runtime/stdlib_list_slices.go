@@ -1,10 +1,17 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"math/big"
+)
 
 // listSliceView returns a lazy view over a contiguous range of a source list.
 // Elements are not forced until the returned list item is demanded.
 func listSliceView(source Value, start, count int64) Value {
+	if source.listRange != nil {
+		first := new(big.Int).Add(source.listRange.start, big.NewInt(start))
+		return numericRangeValue(first, count)
+	}
 	thunks := make([]*Thunk, int(count))
 	for offset := int64(0); offset < count; offset++ {
 		index := start + offset
