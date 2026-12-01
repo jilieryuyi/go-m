@@ -203,3 +203,10 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Generated segments with unknown lengths and lazy/dynamic outer lists retain the prior generator-backed streaming path; no speculative length scan is performed.
 - Added tests for non-forcing skip across a deferred error, count without element evaluation, and fallback behavior for unknown-length generated segments.
 - Overall estimate remains approximately 38% (33–43%, low confidence). This is a targeted lazy-list execution improvement, not a language-wide compatibility milestone.
+
+## P7-50 — Table iterator retry safety across shared row budgets
+
+- Fixed a row-loss edge case in the schema-validating table iterator: the inner source could advance successfully, then the shared evaluation row budget could reject the row. Previously the retry would continue from the next source row and silently skip the pending one.
+- The validating iterator now retains that source row across transient budget/validation failures and releases it only after normalization succeeds. It tracks which EvaluationContext has already been charged so retrying with the same context does not double-charge a successfully accepted row, while a fresh context receives its own budget charge.
+- Added a regression test: consume row 1 under a one-row budget, hit the budget on row 2, retry with a fresh one-row context, and verify row 2 is returned rather than lost.
+- This closes the table iterator's post-read row-budget gap. It does not yet make every fused operator retryable when its own predicate/transform callback fails transiently; that remains a separate follow-up.
