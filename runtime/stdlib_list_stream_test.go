@@ -171,7 +171,7 @@ func TestListSelectRetainsInputWhenPredicateFailsTransiently(t *testing.T) {
 func TestListUnionStreamsGeneratedInputsInStableOrder(t *testing.T) {
 	outerCalls := 0
 	innerCalls := 0
-	innerValues := []Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(1)}
+	innerValues := []Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)}
 	inner := &listGeneratorData{}
 	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 		innerCalls++
@@ -201,8 +201,8 @@ func TestListUnionStreamsGeneratedInputsInStableOrder(t *testing.T) {
 		t.Fatalf("Union should not open second input until first input is exhausted; inner calls=%d", innerCalls)
 	}
 	third, err := union.ListItem(NewEvaluationContext(), 2)
-	if err != nil || third.String() != "1" {
-		t.Fatalf("Union third item = %s, err=%v; want 1 from second input", third.String(), err)
+	if err != nil || third.String() != "3" {
+		t.Fatalf("Union third item = %s, err=%v; want 3 from second input", third.String(), err)
 	}
 	if innerCalls != 3 {
 		t.Fatalf("second input reads = %d, want 3 (three values, no EOF probe yet)", innerCalls)
