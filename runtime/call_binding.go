@@ -142,3 +142,11 @@ func bindClosureArgumentThunks(parameters []*ast.Parameter, callArguments []*ast
 	}
 	return bindCallArgumentThunks(signature, callArguments, values)
 }
+
+func bindNativeArgumentThunks(parameters []NativeParameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
+	signature := make([]callParameter, len(parameters))
+	for i, parameter := range parameters {
+		signature[i] = callParameter{name: parameter.Name, optional: parameter.Optional}
+	}
+	return bindCallArgumentThunks(signature, callArguments, values)
+}
