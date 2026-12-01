@@ -1120,3 +1120,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - `Value.ReplaceType` is currently a validated identity operation because persistent declared-type metadata is not yet represented in runtime values.
 - Type checks are strict and do not coerce values. Culture-specific and additional M primitive types remain future work.
 - Exact-HEAD CI validation is required before this batch is marked verified.
+
+
+### P6-41 verification note
+- The first CI run was superseded by subsequent documentation commits before the unit-test step completed. A fresh run against the consolidated main-branch state is required; no CI pass is claimed yet.
