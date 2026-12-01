@@ -1853,3 +1853,19 @@ Acceptance:
 - [ ] Run gofmt and go test ./... on the exact final HEAD.
 - [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
 - [ ] Confirm exact-HEAD GitHub Actions results before marking accepted.
+
+## P7-45 — Generated-input List.Union
+
+Scope:
+- Add demand-driven stable union for generated outer lists and/or generated inner lists.
+- Preserve first-occurrence order, structural equality, composite snapshots, and retry-safe state across transient errors.
+- Keep all-finite inputs on the existing eager path; leave Intersect/Difference for a separate feature chain.
+
+Acceptance:
+- [x] Generated outer/inner sources are not consumed when the union value is constructed.
+- [x] Values are emitted in stable first-occurrence order across input lists.
+- [x] Pending inner reads and comparison state survive transient failures.
+- [x] Tests cover generated inputs, demand boundaries and transient source retry.
+- [ ] Run gofmt and go test ./... on the exact final HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
+- [ ] Confirm exact-HEAD GitHub Actions results before marking accepted.
