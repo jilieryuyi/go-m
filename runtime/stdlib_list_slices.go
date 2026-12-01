@@ -9,8 +9,9 @@ import (
 // Elements are not forced until the returned list item is demanded.
 func listSliceView(source Value, start, count int64) Value {
 	if source.listRange != nil {
-		first := new(big.Int).Add(source.listRange.start, big.NewInt(start))
-		return numericRangeValue(first, count)
+		delta := new(big.Int).Mul(big.NewInt(start), source.listRange.step)
+		first := new(big.Int).Add(source.listRange.start, delta)
+		return numericRangeValueStep(first, source.listRange.step, count)
 	}
 	thunks := make([]*Thunk, int(count))
 	for offset := int64(0); offset < count; offset++ {
