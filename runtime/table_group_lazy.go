@@ -17,6 +17,7 @@ type groupLazyIterator struct {
 	inner        TableRowIterator
 	initialized  bool
 	initErr      error
+	stats        *TableExecutionStats
 }
 
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
@@ -34,10 +35,13 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Group", time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if err := it.initialize(context); err != nil { return Value{}, false, err }
-	return it.inner.Next(context)
+	row, ok, err := it.inner.Next(context)
+	if it.stats != nil && err == nil && ok { it.stats.addOperator("Group", TableOperatorStats{RowsOut: 1, Groups: 1}) }
+	return row, ok, err
 }
 
 func (it *groupLazyIterator) Close() error {
