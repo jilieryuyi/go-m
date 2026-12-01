@@ -167,3 +167,68 @@ func TestListSelectRetainsInputWhenPredicateFailsTransiently(t *testing.T) {
 		t.Fatalf("predicate calls = %d, want 2", predicateCalls)
 	}
 }
+
+func TestListUnionStreamsGeneratedInputsInStableOrder(t *testing.T) {
+	outerCalls := 0
+	innerCalls := 0
+	innerValues := []Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(1)}
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		innerCalls++
+		if index >= int64(len(innerValues)) { return Value{}, false, nil }
+		return innerValues[index], true, nil
+	}
+	outer := &listGeneratorData{}
+	outer.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		outerCalls++
+		switch index {
+		case 0: return ListValue(NumberFromInt64(1), NumberFromInt64(2)), true, nil
+		case 1: return Value{kind: KindList, listGenerator: inner}, true, nil
+		default: return Value{}, false, nil
+		}
+	}
+	union := evaluateListExpressionWithSource(t, "List.Union(source)", Value{kind: KindList, listGenerator: outer})
+	if outerCalls != 0 || innerCalls != 0 {
+		t.Fatalf("Union consumed inputs at construction: outer=%d inner=%d", outerCalls, innerCalls)
+	}
+	for index, want := range []string{"1", "2"} {
+		item, err := union.ListItem(NewEvaluationContext(), int64(index))
+		if err != nil || item.String() != want {
+			t.Fatalf("Union item %d = %s, err=%v; want %s", index, item.String(), err, want)
+		}
+	}
+	if innerCalls != 0 {
+		t.Fatalf("Union should not open second input until first input is exhausted; inner calls=%d", innerCalls)
+	}
+	third, err := union.ListItem(NewEvaluationContext(), 2)
+	if err != nil || third.String() != "1" {
+		t.Fatalf("Union third item = %s, err=%v; want 1 from second input", third.String(), err)
+	}
+	if innerCalls != 3 {
+		t.Fatalf("second input reads = %d, want 3 (three values, no EOF probe yet)", innerCalls)
+	}
+}
+
+func TestListUnionResumesAfterTransientInnerReadFailure(t *testing.T) {
+	failed := false
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 1 && !failed {
+			failed = true
+			return Value{}, false, ErrEvaluationRowLimit
+		}
+		if index == 0 { return NumberFromInt64(4), true, nil }
+		if index == 1 { return NumberFromInt64(5), true, nil }
+		return Value{}, false, nil
+	}
+	union := evaluateListExpressionWithSource(t, "List.Union(source)", ListValue(Value{kind: KindList, listGenerator: inner}))
+	first, err := union.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "4" { t.Fatalf("first = %s, err=%v", first.String(), err) }
+	if _, err := union.ListItem(NewEvaluationContext(), 1); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second read error = %v, want row budget error", err)
+	}
+	second, err := union.ListItem(NewEvaluationContext(), 1)
+	if err != nil || second.String() != "5" {
+		t.Fatalf("retried second = %s, err=%v; want 5", second.String(), err)
+	}
+}
