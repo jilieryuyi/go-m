@@ -581,7 +581,10 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	key, hashable, err := tableRowKey(row, it.keyNames, context)
 	if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, err) }
 	if hashable {
-		if _, exists := it.seen[key]; exists { return false, nil }
+		if _, exists := it.seen[key]; exists {
+			if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsRejected: 1}) }
+			return false, nil
+		}
 		charge := int64(len(key)+96)
 		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0); err != nil { return false, err }
 		it.seen[key] = struct{}{}
@@ -589,7 +592,10 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		for _, existing := range it.fallback {
 			equal, compareErr := valuesEqualWithContext(row, existing, context)
 			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, compareErr) }
-			if equal { return false, nil }
+			if equal {
+				if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsRejected: 1}) }
+				return false, nil
+			}
 		}
 		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0); err != nil { return false, err }
 		it.fallback = append(it.fallback, row)
