@@ -124,3 +124,28 @@ func TestRecordToTableForcesFieldsOnlyWhenRowsAreRead(t *testing.T) {
 	}
 }
 
+func TestRecordTransformsPreserveLazyFieldEvaluation(t *testing.T) {
+	var firstCalls, secondCalls int
+	record := lazyRecordValue([]LazyRecordField{
+		{Name:"first", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(1), nil })},
+		{Name:"second", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(2), nil })},
+	})
+	ordered, err := reorderRecordFields([]Value{record, ListValue(TextValue("second"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if firstCalls != 0 || secondCalls != 0 { t.Fatalf("reordering forced fields: %d, %d", firstCalls, secondCalls) }
+	first, found, err := ordered.FieldWithContext("first", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("read first field: found=%v err=%v", found, err) }
+	if got, _ := first.Number(); got.Int64() != 1 { t.Fatalf("first = %v", first) }
+	if firstCalls != 1 || secondCalls != 0 { t.Fatalf("field read forced wrong source fields: %d, %d", firstCalls, secondCalls) }
+	transform := evalWithStandardLibrary(t, `each _ + 10`)
+	operations := ListValue(ListValue(TextValue("second"), transform))
+	transformed, err := transformRecordFields([]Value{record, operations}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if secondCalls != 0 { t.Fatalf("constructing transformed record forced selected field: %d", secondCalls) }
+	value, found, err := transformed.FieldWithContext("second", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("read transformed field: found=%v err=%v", found, err) }
+	number, ok := value.Number()
+	if !ok || number.Int64() != 12 { t.Fatalf("transformed second = %v, want 12", value) }
+	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("transform forced wrong source fields: %d, %d", firstCalls, secondCalls) }
+}
+
