@@ -59,6 +59,7 @@ func TestLazyProjectionThenFilterUsesCombinedPipeline(t *testing.T) {
 	filtered, err := projected.SelectRowsLazy(predicate)
 	if err != nil { t.Fatal(err) }
 	secondPredicate := FunctionValue(&NativeFunction{Name:"KeepAll",Parameters:[]NativeParameter{{Name:"row"}},Implementation:func(args []Value)(Value,error) {
+		if _, found := args[0].Field("secret"); found { t.Fatal("second predicate observed a column removed by projection") }
 		return LogicalValue(true),nil
 	}})
 	filtered, err = filtered.SelectRowsLazy(secondPredicate)
