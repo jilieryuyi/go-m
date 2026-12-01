@@ -1605,3 +1605,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression coverage for fused candidate mappings, exact one-to-one mappings, and repeated-operation ambiguity.
 - This is a diagnostic-contract correction; it does not change query results or operator execution.
 - Exact-HEAD CI is pending.
+
+## P5-45 — Restore fused Project/Filter/Distinct instrumentation build (2026-12-01)
+
+- GitHub Actions run #1272 exposed a compile failure: `filterProjectDistinctTableIterator` called the shared node-attribution helpers but did not declare the `nodeIDs` handle map used by those helpers and assigned by iterator instrumentation.
+- Added the missing per-operator logical-node handle field to the fused iterator. This aligns it with the other fused pipeline iterators and keeps counter/timing attribution on the same direct-node path.
+- The failure was a compile-time instrumentation wiring defect; no query semantics or optimizer ordering changed.
+- Exact-HEAD CI must complete successfully before this repair is considered validated.
