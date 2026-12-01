@@ -1904,3 +1904,21 @@ Acceptance:
 - [ ] Run gofmt and go test ./... on exact final HEAD.
 - [ ] Run Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
 - [ ] Confirm exact-HEAD GitHub Actions completion.
+
+## P7-48 — Scalar indexes for list set operations
+
+Scope:
+- Introduce typed O(1) keys for equality-safe scalar kinds: invalid, null, logical, text and exact rational number.
+- Keep List/Record equality on the existing context-aware structural path; preserve retry cursors across transient nested evaluation failures.
+- Apply the shared set abstraction to finite and generated Distinct, Union, Intersect and Difference paths without changing stable ordering or snapshot behavior.
+
+Acceptance:
+- [x] Scalar keys preserve kind separation and exact rational equality.
+- [x] List/Record values use structural equality rather than an unsafe derived hash.
+- [x] Structural comparison cursor advances only after a successful comparison.
+- [x] Integrate scalar indexing into finite and generated Distinct/Union/Intersect/Difference paths.
+- [x] Add scalar, composite, and transient-retry regression tests.
+- [x] Add a 10K scalar lookup benchmark (execution and measured results still required).
+- [ ] Run gofmt and go test ./... on the exact final HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
+- [ ] Confirm exact-HEAD GitHub Actions completion before acceptance.
