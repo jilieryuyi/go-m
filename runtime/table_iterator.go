@@ -554,7 +554,7 @@ type distinctTableIterator struct {
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	started := time.Now()
-	defer func() { if it.stats != nil { it.stats.addOperatorElapsed("Distinct", time.Since(started)) } }()
+	defer func() { if it.stats != nil { it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed { return Value{}, false, nil }
 	if err := it.initialize(context); err != nil { return Value{}, false, err }
