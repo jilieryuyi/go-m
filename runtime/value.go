@@ -215,20 +215,22 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	return result, nil
 }
 
-// ListLength returns the finite list length when representable by int64.
+// ListLength returns a known list length without evaluating dynamic generators.
+// Use ListLengthWithContext when the caller explicitly permits consuming a generator.
 func (v Value) ListLength() (int64, bool) {
 	if v.kind != KindList { return 0, false }
 	if v.listRange != nil { return v.listRange.length, true }
 	if v.listView != nil { return v.listView.length, true }
 	if v.listConcat != nil { return v.listConcat.length, true }
 	if v.listZip != nil { return v.listZip.length, true }
-	if v.listGenerator != nil { return v.listGenerator.lengthWithContext(NewEvaluationContext()) }
+	if v.listGenerator != nil { return 0, false }
 	if v.lazyList != nil { return int64(len(v.lazyList)), true }
 	return int64(len(v.list)), true
 }
 
 // ListLengthWithContext returns the finite length, completing a dynamic list only when required.
 func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) {
+	if context == nil { context = NewEvaluationContext() }
 	if v.kind != KindList { return 0, ErrTypeMismatch }
 	if v.listGenerator != nil {
 		for index := int64(0); ; index++ {
@@ -327,13 +329,6 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 	return Value{}, ErrListIndexOutOfRange
 }
 
-func (g *listGeneratorData) lengthWithContext(ctx *EvaluationContext) (int64, bool) {
-	for index := int64(0); ; index++ {
-		_, err := g.item(ctx, index)
-		if err == ErrListIndexOutOfRange { return index, true }
-		if err != nil { return 0, false }
-	}
-}
 
 type listViewData struct {
 	source Value
