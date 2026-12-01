@@ -190,3 +190,8 @@ The host runtime's `Table.JoinLazy` uses a right/build-side snapshot and probes 
 
 
 `Table.NestedJoin` uses the same mixed-key indexing principle: scalar key rows stay hash-indexed while composite-key rows use a separate semantic fallback list. A composite key no longer disables scalar-key hash lookup in either the nested M operation or the flattened host `Table.JoinLazy` API. `NestedJoin` still returns nested tables; it is not interchangeable with the flat host join.
+
+
+### Consecutive lazy filter execution
+
+Adjacent host SelectRowsLazy operations are fused into one iterator over the original source. Predicates execute in their original order and short-circuit for each row; per-predicate row counters preserve the error positions of the equivalent nested filters. The plan remains lazy and repeatable. This first fusion boundary applies only to adjacent filters; it does not reorder predicates or fuse across projections, column transformations, grouping, or joins.
