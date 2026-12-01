@@ -89,3 +89,42 @@ func newBigRatWithBits(bits int) *big.Rat {
 	n := new(big.Int).Lsh(big.NewInt(1), uint(bits))
 	return new(big.Rat).SetInt(n)
 }
+
+
+func TestAverageAndCountNonNullGroupAccumulators(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"group",Value:TextValue("A")}, RecordField{Name:"amount",Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name:"group",Value:TextValue("A")}, RecordField{Name:"amount",Value:NullValue()}),
+		mustRecord(t, RecordField{Name:"group",Value:TextValue("A")}, RecordField{Name:"amount",Value:NumberFromStringMust(t,"1/2")}),
+		mustRecord(t, RecordField{Name:"group",Value:TextValue("B")}, RecordField{Name:"amount",Value:NullValue()}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"group"}, []IncrementalTableAggregation{
+		{Name:"average",TypeName:"number",NewAccumulator:func() TableAccumulator{return NewAverageColumnAccumulator("amount")}},
+		{Name:"nonNull",TypeName:"number",NewAccumulator:func() TableAccumulator{return NewCountNonNullColumnAccumulator("amount")}},
+	}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	assert := func(row int, field, want string) {
+		t.Helper()
+		value, ok := result.rows[row].Field(field)
+		if !ok { t.Fatalf("row %d missing %s", row, field) }
+		if got := value.String(); got != want { t.Fatalf("row %d %s=%s want %s", row, field, got, want) }
+	}
+	assert(0, "average", "7/4")
+	assert(0, "nonNull", "2")
+	assert(1, "average", "null")
+	assert(1, "nonNull", "0")
+}
+
+func TestAverageAndCountNonNullRejectInvalidValues(t *testing.T) {
+	row := mustRecord(t, RecordField{Name:"amount",Value:TextValue("bad")})
+	if err := NewAverageColumnAccumulator("amount").Add(row, NewEvaluationContext()); !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("average error=%v; want type mismatch", err)
+	}
+	if err := NewCountNonNullColumnAccumulator("amount").Add(row, NewEvaluationContext()); err != nil {
+		t.Fatalf("non-null count should count any non-null value: %v", err)
+	}
+	if err := NewAverageColumnAccumulator("").Add(row, NewEvaluationContext()); err == nil {
+		t.Fatal("expected empty average column error")
+	}
+}
