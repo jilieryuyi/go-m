@@ -1474,3 +1474,19 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `projectDistinctTableIterator` for Project → Distinct. It hashes the projected record, so rows differing only in removed columns still collapse exactly as `SelectColumns(...).Distinct()` requires. It retains stable first-seen order and emits incrementally.
 - Added tests for projected distinct semantics, incremental source consumption, plan shape, Filter/Project counters, and output schema.
 - These are targeted pipeline fusions, not a general cost-based optimizer. More chains and comparative benchmarks remain open.
+
+
+## P5-35 — Lazy table pipeline composition and fusion (2026-12-01)
+
+- Added/expanded a fused Filter -> Project iterator. Predicates run against the correct row shape: source rows for Filter -> Project, projected rows for Project -> Filter. Consecutive filters retain source order and per-stage row indexes.
+- Added Project -> Distinct fusion. The iterator projects only the selected fields required for output and distinct-key evaluation, preserving first-seen order and structural-equality fallback behavior.
+- Added Filter -> Project fusion and operator counters for input/output/rejected rows, predicate evaluations, and elapsed time. `Plan` / `ExplainAnalyze` expose deterministic plan structure and observed operator totals.
+- Added regression coverage for projected distinct semantics, streaming first-row production, fused filter/project semantics, and counter behavior. The latest main commits on 2026-12-01 include the Filter -> Project fusion sequence and a follow-up correction to use the runtime text-value constructor in tests.
+- Validation caveat: source commits are visible on main, but this continuation has not independently confirmed the exact-HEAD GitHub Actions result. Do not infer a passing test suite from commit creation.
+
+### Next implementation batch
+
+1. Extend safe fusion across adjacent `Filter -> Project -> Distinct` and window boundaries without changing predicate row shape, error order, cancellation, or first-seen semantics.
+2. Add plan-level assertions and benchmarks comparing fused and unfused paths for allocations, rows consumed, and throughput.
+3. Attribute execution counters to stable plan-node IDs rather than only aggregating by operator kind; preserve the current aggregate view for compatibility.
+4. Run `gofmt`, `go test ./...`, `go test -race ./...`, `go vet ./...` and the pinned Unicode/fuzz workflow on the exact final HEAD.
