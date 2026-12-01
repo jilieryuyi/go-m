@@ -35,7 +35,13 @@ func (it *sliceTableIterator) Next(context *EvaluationContext) (Value, bool, err
 	it.index++
 	return row, true, nil
 }
-func (it *sliceTableIterator) Close() error { return nil }
+func (it *sliceTableIterator) Close() error {
+	// Drop the iterator's references to materialized rows as soon as its
+	// consumer finishes. The backing table owns its own slice header.
+	it.rows = nil
+	it.index = 0
+	return nil
+}
 
 type validatingTableIterator struct {
 	inner TableRowIterator
