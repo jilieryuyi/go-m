@@ -241,3 +241,10 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Added tests for retrying Join initialization using lazy sources and for retrying a candidate comparison after a lazy right-key thunk reports a transient byte-budget failure.
 - This closes additional retry-safety gaps in one table operator; it does not increase M grammar or standard-library coverage. Overall estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD CI is still pending; do not treat earlier cancelled/failed runs on superseded commits as validation of this batch.
+
+P7-54 — Lazy Group budget recovery
+
+- Added same-iterator retry for `GroupLazy` after byte/row budget exhaustion. A failed attempt is not cached permanently; the repeatable source is traversed again with the fresh evaluation context.
+- Added a regression that first hits the row limit, retries with a larger budget, and verifies both groups and EOF.
+- This is execution reliability, not additional language/library coverage. Overall estimate remains approximately 38% (33–43%, low confidence) pending broader compatibility work.
+- Exact-HEAD CI is the acceptance gate.
