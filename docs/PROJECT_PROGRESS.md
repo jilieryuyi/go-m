@@ -210,3 +210,12 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - The validating iterator now retains that source row across transient budget/validation failures and releases it only after normalization succeeds. It tracks which EvaluationContext has already been charged so retrying with the same context does not double-charge a successfully accepted row, while a fresh context receives its own budget charge.
 - Added a regression test: consume row 1 under a one-row budget, hit the budget on row 2, retry with a fresh one-row context, and verify row 2 is returned rather than lost.
 - This closes the table iterator's post-read row-budget gap. It does not yet make every fused operator retryable when its own predicate/transform callback fails transiently; that remains a separate follow-up.
+
+
+## P7-51 — Retry-safe fused table filters
+
+- The consecutive-filter fusion path now checkpoints each successful predicate and retains the in-flight row when a later predicate returns a transient error. Retrying resumes at the failed predicate, without re-reading the row or invoking earlier successful predicates again.
+- The Project → Filter fused path also retains its projected row and predicate cursor. It does not re-open the source or skip the row after a transient predicate failure.
+- Added two regression tests covering predicate call counts, projected-column semantics, source-open count, and exact first output row after retry.
+- This closes only two fused iterator paths; the broader table retry audit remains open. Overall project estimate remains approximately 38% (33–43%, low confidence): the work improves execution reliability but does not materially increase grammar or standard-library coverage.
+- Exact-HEAD validation is pending; no test, fuzz, vet, race or CI pass is claimed until the workflow completes for the final commit.
