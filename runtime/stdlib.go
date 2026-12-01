@@ -269,13 +269,32 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return listViewValue(a[0], 0, 1, length, &a[1]), nil
 			}),
 			stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Select expects a list", ErrTypeMismatch) }; out := make([]Value, 0, length)
-				for i := 0; i < length; i++ { item, itemErr := a[0].ListItem(ctx, i); if itemErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", i, itemErr) }; keep, callErr := invokeHostFunction(a[1], []Value{item}, ctx); if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", i, callErr) }; flag, valid := keep.Logical(); if !valid { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }; if flag { out = append(out, item) } }
+				iterator, err := NewListIterator(a[0], ctx)
+				if err != nil { return Value{}, fmt.Errorf("%w: List.Select expects a list", ErrTypeMismatch) }
+				out := make([]Value, 0)
+				for index := int64(0); ; index++ {
+					item, ok, nextErr := iterator.Next()
+					if nextErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, nextErr) }
+					if !ok { break }
+					keep, callErr := invokeHostFunction(a[1], []Value{item}, ctx)
+					if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, callErr) }
+					flag, valid := keep.Logical()
+					if !valid { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }
+					if flag { out = append(out, item) }
+				}
 				return ListValue(out...), nil
 			}),
 			stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Accumulate expects a list", ErrTypeMismatch) }; state := a[1]
-				for i := 0; i < length; i++ { item, itemErr := a[0].ListItem(ctx, i); if itemErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, itemErr) }; state, itemErr = invokeHostFunction(a[2], []Value{state, item}, ctx); if itemErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, itemErr) } }
+				iterator, err := NewListIterator(a[0], ctx)
+				if err != nil { return Value{}, fmt.Errorf("%w: List.Accumulate expects a list", ErrTypeMismatch) }
+				state := a[1]
+				for index := int64(0); ; index++ {
+					item, ok, nextErr := iterator.Next()
+					if nextErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", index, nextErr) }
+					if !ok { break }
+					state, err = invokeHostFunction(a[2], []Value{state, item}, ctx)
+					if err != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", index, err) }
+				}
 				return state, nil
 			}),
 			listSliceFunctions()...,
