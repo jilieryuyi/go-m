@@ -301,3 +301,39 @@ func TestListIteratorDocumentsSingleConsumerContract(t *testing.T) {
 		}
 	}
 }
+
+
+func TestDynamicListCancellationIsIsolatedAcrossIterators(t *testing.T) {
+	hostCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= 3 { return Value{}, false, nil }
+		if index == 0 { cancel() }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	cancelledIterator, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	healthyIterator, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+
+	first, ok, err := cancelledIterator.NextWithContext(NewEvaluationContextWithLimits(hostCtx, 10, 1024))
+	if err != nil || !ok || first.String() != "1" {
+		t.Fatalf("first cancelled-consumer item = %s, ok=%v, err=%v", first.String(), ok, err)
+	}
+	if _, _, err := cancelledIterator.NextWithContext(NewEvaluationContextWithLimits(hostCtx, 10, 1024)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled consumer next error = %v, want context cancellation", err)
+	}
+
+	for want := int64(1); want <= 3; want++ {
+		value, ok, nextErr := healthyIterator.NextWithContext(NewEvaluationContextWithLimits(context.Background(), 10, 1024))
+		if want == 3 {
+			if nextErr != nil || ok { t.Fatalf("healthy iterator EOF = ok:%v err:%v", ok, nextErr) }
+			break
+		}
+		if nextErr != nil || !ok || value.String() != fmt.Sprint(want) {
+			t.Fatalf("healthy iterator item = %s, ok=%v, err=%v; want %d", value.String(), ok, nextErr, want)
+		}
+	}
+}
