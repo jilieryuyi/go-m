@@ -2,6 +2,8 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"sort"
@@ -307,9 +309,13 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	for int64(len(g.items)) <= index && !g.done && g.err == nil {
-		if err := ctx.HostContext().Err(); err != nil { g.err = err; break }
+		if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 		value, ok, err := g.next(ctx, int64(len(g.items)))
-		if err != nil { g.err = err; break }
+		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) { return Value{}, err }
+			g.err = err
+			break
+		}
 		if !ok { g.done = true; break }
 		g.items = append(g.items, value)
 	}
