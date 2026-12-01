@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 14
+const StandardLibraryVersion = 15
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -396,6 +396,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 				result, err := table.Buffer(ctx)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.Column", []string{"table", "column"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok { return Value{}, ErrTypeMismatch }
+				column, ok := a[1].Text()
+				if !ok { return Value{}, ErrTypeMismatch }
+				return table.ColumnValues(column)
 			}),
 			stdlibFunction("Table.ColumnNames", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
