@@ -184,3 +184,61 @@ func TestFusedDistinctCloseReleasesRetainedIndexes(t *testing.T) {
 		if *inner.closed != 1 { t.Fatalf("upstream Close calls=%d want 1", *inner.closed) }
 	})
 }
+
+
+func TestFusedDistinctTerminalExhaustionReleasesRetainedIndexes(t *testing.T) {
+	predicate := FunctionValue(&NativeFunction{
+		Name: "Keep",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	rows := []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})}
+	columns := []TableColumn{{Name: "id"}}
+	tests := []struct {
+		name string
+		iterator TableRowIterator
+		distinct func(TableRowIterator) *distinctTableIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			iterator: &filterProjectDistinctTableIterator{
+				inner: &sliceTableIterator{rows: rows},
+				names: []string{"id"},
+				predicates: []Value{predicate},
+				indexes: []int{0},
+				distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
+			},
+			distinct: func(it TableRowIterator) *distinctTableIterator {
+				return &it.(*filterProjectDistinctTableIterator).distinct
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			iterator: &filterThenProjectDistinctTableIterator{
+				inner: &sliceTableIterator{rows: rows},
+				names: []string{"id"},
+				predicates: []Value{predicate},
+				indexes: []int{0},
+				distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
+			},
+			distinct: func(it TableRowIterator) *distinctTableIterator {
+				return &it.(*filterThenProjectDistinctTableIterator).distinct
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			validating := &validatingTableIterator{inner: test.iterator, columns: columns}
+			if _, ok, err := validating.Next(NewEvaluationContext()); err != nil || !ok {
+				t.Fatalf("first Next: ok=%v err=%v", ok, err)
+			}
+			if _, ok, err := validating.Next(NewEvaluationContext()); err != nil || ok {
+				t.Fatalf("terminal Next: ok=%v err=%v", ok, err)
+			}
+			distinct := test.distinct(test.iterator)
+			if distinct.seen != nil || distinct.fallback != nil {
+				t.Fatal("terminal exhaustion did not release Distinct retained state")
+			}
+		})
+	}
+}
