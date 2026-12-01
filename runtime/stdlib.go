@@ -253,27 +253,27 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 		"List": {
 			stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; return NumberFromInt64(int64(len(items))), nil
+				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Count expects a list", ErrTypeMismatch) }; return NumberFromInt64(int64(length)), nil
 			}),
 			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; return LogicalValue(len(items) == 0), nil
+				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.IsEmpty expects a list", ErrTypeMismatch) }; return LogicalValue(length == 0), nil
 			}),
 			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, len(items)); for i := range items { out[len(items)-1-i] = items[i] }; return ListValue(out...), nil
 			}),
 			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, len(items))
-				for i, item := range items { out[i], err = invokeHostFunction(a[1], []Value{item}, ctx); if err != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", i, err) } }
+				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch) }; out := make([]Value, length)
+				for i := 0; i < length; i++ { item, itemErr := a[0].ListItem(ctx, i); if itemErr != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", i, itemErr) }; out[i], itemErr = invokeHostFunction(a[1], []Value{item}, ctx); if itemErr != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", i, itemErr) } }
 				return ListValue(out...), nil
 			}),
 			stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, 0, len(items))
-				for i, item := range items { keep, callErr := invokeHostFunction(a[1], []Value{item}, ctx); if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", i, callErr) }; flag, ok := keep.Logical(); if !ok { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }; if flag { out = append(out, item) } }
+				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Select expects a list", ErrTypeMismatch) }; out := make([]Value, 0, length)
+				for i := 0; i < length; i++ { item, itemErr := a[0].ListItem(ctx, i); if itemErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", i, itemErr) }; keep, callErr := invokeHostFunction(a[1], []Value{item}, ctx); if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", i, callErr) }; flag, valid := keep.Logical(); if !valid { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }; if flag { out = append(out, item) } }
 				return ListValue(out...), nil
 			}),
 			stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; state := a[1]
-				for i, item := range items { state, err = invokeHostFunction(a[2], []Value{state, item}, ctx); if err != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, err) } }
+				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Accumulate expects a list", ErrTypeMismatch) }; state := a[1]
+				for i := 0; i < length; i++ { item, itemErr := a[0].ListItem(ctx, i); if itemErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, itemErr) }; state, itemErr = invokeHostFunction(a[2], []Value{state, item}, ctx); if itemErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", i, itemErr) } }
 				return state, nil
 			}),
 		},
