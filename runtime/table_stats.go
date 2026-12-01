@@ -58,6 +58,7 @@ type TableExecutionStatsSnapshot struct {
 	Elapsed time.Duration `json:"elapsedNanoseconds"`
 	Operators map[string]TableOperatorStats `json:"operators,omitempty"`
 	Nodes map[string]TableOperatorStats `json:"nodes,omitempty"`
+	NodeOperations map[string]string `json:"nodeOperations,omitempty"`
 	UnattributedOperators []string `json:"unattributedOperators,omitempty"`
 }
 
@@ -75,18 +76,19 @@ type TableExecutionStats struct {
 	lastError    string
 	operators    map[string]TableOperatorStats
 	nodes map[string]TableOperatorStats
+	nodeOperations map[string]string
 	nodeByOperator map[string]string
 	ambiguousOperators map[string]bool
 }
 
 func newTableExecutionStats(plans ...TablePlanNode) *TableExecutionStats {
-	s := &TableExecutionStats{started: time.Now(), operators: make(map[string]TableOperatorStats), nodes: make(map[string]TableOperatorStats), nodeByOperator: make(map[string]string), ambiguousOperators: make(map[string]bool)}
+	s := &TableExecutionStats{started: time.Now(), operators: make(map[string]TableOperatorStats), nodes: make(map[string]TableOperatorStats), nodeOperations: make(map[string]string), nodeByOperator: make(map[string]string), ambiguousOperators: make(map[string]bool)}
 	if len(plans) > 0 {
 		counts := make(map[string]int)
 		var visit func(TablePlanNode)
 		visit = func(node TablePlanNode) {
 			counts[node.Operation]++
-			if node.ID != "" { s.nodeByOperator[node.Operation] = node.ID }
+			if node.ID != "" { s.nodeByOperator[node.Operation] = node.ID; s.nodeOperations[node.ID] = node.Operation }
 			for _, child := range node.Children { visit(child) }
 		}
 		visit(plans[0])
@@ -141,6 +143,8 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 	for name, value := range s.operators { operators[name] = value }
 	nodes := make(map[string]TableOperatorStats, len(s.nodes))
 	for id, value := range s.nodes { nodes[id] = value }
+	nodeOperations := make(map[string]string, len(s.nodeOperations))
+	for id, operation := range s.nodeOperations { nodeOperations[id] = operation }
 	unattributed := make([]string, 0, len(s.ambiguousOperators))
 	for name := range s.ambiguousOperators { unattributed = append(unattributed, name) }
 	sort.Strings(unattributed)
@@ -148,7 +152,7 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
 		NextErrors: s.nextErrors, Closed: s.closed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
-		Operators: operators, Nodes: nodes, UnattributedOperators: unattributed,
+		Operators: operators, Nodes: nodes, NodeOperations: nodeOperations, UnattributedOperators: unattributed,
 	}
 }
 
