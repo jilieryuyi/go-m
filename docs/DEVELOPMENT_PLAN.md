@@ -1595,3 +1595,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Verify row/byte budget accounting across source generation, lazy field forcing, projections, transforms, grouping, distinct and joins.
 - [ ] Cover close/error/cancellation interactions through all operator compositions.
 - [ ] Run exact-HEAD formatting, unit tests, race detector, vet, Unicode regeneration and fuzz campaign.
+
+
+### P7-21 follow-up — dynamic list and lazy adapter context
+
+- [x] Make ListLength side-effect-free for dynamic generators; require ListLengthWithContext for explicit dynamic length computation.
+- [x] Propagate caller context through List.LastN, List.Combine, List.Zip and runtime list type inference.
+- [x] Preserve the active consumer context when forcing lazy List.Transform, FirstN, Take, Skip and Range results.
+- [x] Verify zero-count LastN does not force input and that budget failures can be retried on the same generator.
+- [ ] Continue auditing context and budget propagation through Record accessors, Table source adapters, grouping, distinct, joins and nested materialization.
+- [ ] Run the complete exact-HEAD race, vet, fuzz and CI acceptance gate.

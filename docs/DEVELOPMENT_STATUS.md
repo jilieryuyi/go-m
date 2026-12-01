@@ -1941,9 +1941,22 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Added an internal context-aware table constructor; the existing public NewTable API remains source-compatible and delegates with a fresh default context.
 - The lazy table validating iterator now normalizes each row with the caller's EvaluationContext. Nested type checks therefore share the traversal's cancellation and byte budget rather than silently receiving an unlimited context.
-- List type validation now obtains dynamic list length with ListLengthWithContext and propagates errors. It no longer calls ListLength, which may complete a generated list using a fresh context.
+- List type validation obtains dynamic list length with ListLengthWithContext and propagates errors. ListLength itself is now non-evaluating for dynamic generators; explicit generation requires the context-aware method.
 - Dynamic list generation now treats ErrEvaluationByteLimit as a transient per-evaluation failure, alongside cancellation/deadline errors. A failed budget attempt is not memoized as a permanent source failure; a later traversal with a larger budget can retry.
 - Added a regression test that triggers byte-budget exhaustion inside a generated nested list during typed table row validation, then retries the same source successfully with a larger budget.
 - This closes one concrete context/budget escape path. It does not complete the broader audit of source production, field forcing, all operators, or nested table/list materialization.
 - Whole-project estimate remains approximately 38% (range 33–43%, low confidence). P7-18 workstream advances provisionally from 50% to approximately 55% (low confidence).
 - Baseline commit e02087fbcd28fbf148722b55ff135ba8f11a4a91 passed its complete GitHub Actions workflow. The new source snapshot at 5b192cfa20456e0f399d803cfe5c79d787b79d3e has a workflow queued/in progress; no validation result is claimed for this exact snapshot yet.
+
+
+### P7-21 follow-up — dynamic list length and consumer-context propagation (2026-12-01)
+
+- Changed ListLength so it reports only statically known lengths and never executes a dynamic generator with an implicit default context. Callers that need the actual length must use ListLengthWithContext, which normalizes and forwards the caller's EvaluationContext.
+- Updated List.LastN to calculate dynamic source length with the caller's context. A zero count returns an empty list without forcing the source.
+- Updated List.Combine and List.Zip to obtain both the outer list length and each inner list length with the caller's context, allowing dynamic outer and inner sources while preserving cancellation and byte limits.
+- Updated runtime value type inference to traverse dynamic list values with ListLengthWithContext and propagate resource/cancellation errors instead of silently inferring an empty/unknown list.
+- Added ListIterator.NextWithContext. Lazy List.Transform, List.FirstN, List.Take, List.Skip and List.Range adapters now use the context of the consumer that forces the result, rather than retaining only the context present when the lazy view was constructed.
+- Regression tests cover non-forcing ListLength, dynamic List.LastN budget failure and same-source retry, zero-count short-circuit, dynamic List.Combine/List.Zip, type inference budget propagation, and consumer-context inheritance across lazy adapters.
+- This is a targeted List-path audit, not a complete audit of every Record/Table source or every operator. Resource accounting across nested structures and all Table operators remains open.
+- Whole-project estimate remains approximately 38% (range 33–43%, low confidence); P7-18 remains approximately 55% (low confidence). No percentage increase is claimed for this hardening batch.
+- Source commit 14810c7523ffb2ed03e184f5a1c6b44a73207783 passed Go formatting, go test ./..., and pinned Unicode verification. Lexer fuzz is still running; vet and race checks have not run yet. Documentation commit is pending publication after the current validation run.
