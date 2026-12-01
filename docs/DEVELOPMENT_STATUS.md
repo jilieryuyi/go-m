@@ -1466,3 +1466,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Migrated retained-state accounting in streaming Group, GroupIncremental, Distinct, and Join. The public byte-budget semantics and existing per-operator counter categories are preserved.
 - Added tests proving successful charges update budget and stats together, failed budget charges update neither, and invalid charges do not mutate the budget.
 - Estimates remain deterministic budget accounting, not heap measurements. Other operators and per-plan-node resource attribution remain future work.
+
+
+## P6-78 — Lazy operator composition (2026-12-01)
+
+- Added `filterProjectTableIterator` for Filter → Project. Predicates continue to observe the full source record; projection occurs only for rows accepted by all predicates. Filter and Project counters remain separately attributable.
+- Added `projectDistinctTableIterator` for Project → Distinct. It hashes the projected record, so rows differing only in removed columns still collapse exactly as `SelectColumns(...).Distinct()` requires. It retains stable first-seen order and emits incrementally.
+- Added tests for projected distinct semantics, incremental source consumption, plan shape, Filter/Project counters, and output schema.
+- These are targeted pipeline fusions, not a general cost-based optimizer. More chains and comparative benchmarks remain open.
