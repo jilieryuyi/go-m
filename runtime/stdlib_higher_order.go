@@ -76,9 +76,9 @@ func listHigherOrderFunctions() []*NativeFunction {
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate initial: %w", err) }
 					initialized = true
 				} else if advance {
-					var err error
-					state, err = invokeMFunction(a[2], []Value{state}, callCtx)
+					nextState, err := invokeMFunction(a[2], []Value{state}, callCtx)
 					if err != nil { return Value{}, false, fmt.Errorf("List.Generate next at item %d: %w", index-1, err) }
+					state = nextState
 					advance = false
 				}
 				var err error
