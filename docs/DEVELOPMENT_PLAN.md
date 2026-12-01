@@ -1466,3 +1466,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Added regressions for metadata-only operations over failing lazy elements and ordered callback/error behavior.
 - Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified; no validation pass is claimed.
 
+
+## P7-13 — Lazy List slicing views
+
+- Added `List.FirstN`, `List.LastN`, `List.Skip`, and `List.Range` with non-negative integer offsets/counts.
+- These functions return lazy list views. Creating a slice does not evaluate source elements; only elements later demanded from the returned list are forced.
+- Numeric-range inputs retain compact range representation, avoiding allocation proportional to potentially very large logical range lengths.
+- Added regressions for skipped prefixes, excluded suffixes, empty/oversized slices, optional List.Range count, and invalid numeric arguments.
+- This implementation currently covers count/offset forms; predicate-based `countOrCondition` overloads remain future compatibility work.
+- Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
+
