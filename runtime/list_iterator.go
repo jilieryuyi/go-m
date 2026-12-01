@@ -4,6 +4,9 @@ import "fmt"
 
 // ListIterator traverses a finite M list in source order without materializing it.
 // Each call to Next forces at most the next item; callers may stop early.
+// A ListIterator cursor is single-consumer and must not be advanced concurrently.
+// Separate iterators over the same immutable list may be used concurrently; for
+// dynamic lists, the shared generator serializes and memoizes indexed production.
 type ListIterator struct {
 	list Value
 	context *EvaluationContext
