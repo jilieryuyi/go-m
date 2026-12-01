@@ -46,8 +46,8 @@ func TestClosureNamedArgumentsCanOmitOptionalMiddleParameter(t *testing.T) {
 }
 
 func TestNativeNamedArgumentsUseSharedBinder(t *testing.T) {
-	got, err := evaluateSource(t, `Text.Start(count = 2, text = "abcd")`)
-	if err != nil || got.String() != `"ab"` {
-		t.Fatalf("named native invocation = %v, %v", got, err)
+	got := evalTypeLibrary(t, `Text.Start(count = 2, text = "abcd")`)
+	if got.String() != `"ab"` {
+		t.Fatalf("named native invocation = %v", got)
 	}
 }
