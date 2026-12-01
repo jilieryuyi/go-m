@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -124,6 +125,7 @@ type fusedFilterTableIterator struct {
 }
 
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Filter", time.Since(started)) }() }
 	for {
 		row, ok, err := it.inner.Next(context)
 		if err != nil || !ok { return Value{}, ok, err }
@@ -160,6 +162,14 @@ type projectFilterTableIterator struct {
 }
 
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.stats != nil {
+		started := time.Now()
+		defer func() {
+			elapsed := time.Since(started)
+			it.stats.addOperatorElapsed("Project", elapsed)
+			it.stats.addOperatorElapsed("Filter", elapsed)
+		}()
+	}
 	for {
 		row, ok, err := it.inner.Next(context)
 		if err != nil || !ok { return Value{}, ok, err }
@@ -206,6 +216,7 @@ type transformTableIterator struct {
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.stats != nil && it.label == "Table.SelectColumns" { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Project", time.Since(started)) }() }
 	row, ok, err := it.inner.Next(context)
 	if err != nil || !ok { return Value{}, ok, err }
 	if it.stats != nil && it.label == "Table.SelectColumns" { it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
