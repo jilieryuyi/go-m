@@ -78,11 +78,12 @@ func listSliceFunctions() []*NativeFunction {
 			if count > length { count = length }
 			return listSliceView(a[0], 0, count), nil
 		}),
-		stdlibFunction("List.LastN", []string{"list", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-			length, ok := a[0].ListLength()
-			if !ok { return Value{}, fmt.Errorf("%w: List.LastN expects a list", ErrTypeMismatch) }
+		stdlibFunction("List.LastN", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.LastN expects a list", ErrTypeMismatch) }
 			count, err := listSliceCount(a[1], "List.LastN count")
 			if err != nil { return Value{}, err }
+			length, err := a[0].ListLengthWithContext(ctx)
+			if err != nil { return Value{}, fmt.Errorf("List.LastN length: %w", err) }
 			if count > length { count = length }
 			return listSliceView(a[0], length-count, count), nil
 		}),
