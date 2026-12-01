@@ -1867,3 +1867,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Both representations integrate with the common list length/item/iterator APIs and can be wrapped by existing lazy views. `List.Combine` can represent a concatenation of two billion-item numeric ranges without expanding the underlying elements.
 - Regression tests added; they have not been executed in this environment. `StandardLibraryVersion` is 11. Exact-HEAD tests, race, vet, gofmt, and CI remain unverified.
 
+
+## P7-17 — Dynamic lazy lists and streaming higher-order combinators
+
+- Added `listGeneratorData`: synchronized append-only cache, demand callback, completion flag, and cached failure. Dynamic indexed access advances the producer only to the requested index.
+- `ListIterator` now streams generator-backed lists without forcing a length calculation. `Value.ListWithContext` also materializes dynamic lists through the iterator rather than pre-counting them.
+- `List.Generate` is demand-driven. `initial`, `condition`, `selector`, and `next` are evaluated as elements are requested, with the existing one-million-item limit preserved.
+- `List.TransformMany` now incrementally consumes the outer list and each transformed collection, then computes result values only when requested.
+- Dynamic streams compose through `List.Transform`, `List.FirstN`, `List.Skip`, and `List.Range`. `List.First` can stop after the first item; `List.Single` checks at most two items; `List.Last` completes the stream because it needs the tail. `List.Count`, `List.LastN`, and `List.Reverse` necessarily complete unknown-length inputs.
+- Added regression tests for laziness, composition, termination, empty/single/multiple values, and error propagation. Tests have not been executed in this environment.
+- `StandardLibraryVersion` is 12. Exact-HEAD tests, race, vet, gofmt, and CI remain unverified.
+
