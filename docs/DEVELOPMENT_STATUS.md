@@ -2346,3 +2346,13 @@ P7-54 — Lazy Group budget retry
 - Added `TestGroupLazyBudgetFailureCanRetryWithFreshContext`, which exhausts the first row budget and then consumes both groups successfully with a larger context.
 - This change is limited to deferred blocking Group initialization. Local streaming Group still needs row/key/aggregation checkpointing; that is a separate follow-up.
 - Exact-HEAD CI is required; no test pass is claimed before the workflow completes.
+
+
+P7-55 — Local Streaming Group checkpointed execution
+
+- Reworked `GroupLocalStreaming` as a resumable state machine with separate active-group and lookahead-candidate checkpoints.
+- Key extraction now resumes at the failed key column; key equality resumes at the failed comparison. A pulled row remains retained until it is charged and committed to either the current group or the next group.
+- Aggregation execution preserves the completed subtable, completed fields and callback cursor. A later callback or output-row budget failure does not rerun earlier successful callbacks.
+- Byte/row budget errors are retryable on the same iterator with a fresh EvaluationContext; cancellation and permanent errors retain terminal cleanup behavior.
+- Added regressions for retained lookahead across budget retry and avoiding repeated completed aggregations.
+- Exact-HEAD CI is required; no pass is claimed until all workflow jobs complete successfully.
