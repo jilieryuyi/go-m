@@ -84,8 +84,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	// hash lookup for every scalar key in the input.
 	unhashableGroups := make([]int, 0)
 	if kind == GroupKindGlobal {
-		if err := context.consumeBytes(64); err != nil { return nil, err }
-		stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:64})
+		if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, 64, 0); err != nil { return nil, err }
 	}
 
 	iterator, err := t.Iterate()
@@ -134,8 +133,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 		if match < 0 {
 			descriptorBytes := int64(64 + len(values)*24 + len(aggregations)*64)
-			if err := context.consumeBytes(descriptorBytes); err != nil { return nil, err }
-			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1, GroupRetainedBytes:uint64(descriptorBytes)})
+			if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupRetained, descriptorBytes, 0); err != nil { return nil, err }
+			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
@@ -146,15 +145,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			if kind == GroupKindGlobal {
 				if canHash {
 					if _, exists := buckets[encoded]; !exists {
-						if err := context.consumeBytes(int64(len(encoded))+88); err != nil { return nil, err }
-						stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:uint64(len(encoded)+88)})
+						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, int64(len(encoded))+88, 0); err != nil { return nil, err }
 					}
-					if err := context.consumeBytes(8); err != nil { return nil, err }
-					stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:8})
+					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, 8, 0); err != nil { return nil, err }
 					buckets[encoded] = append(buckets[encoded], match)
 				} else {
-					if err := context.consumeBytes(8); err != nil { return nil, err }
-					stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:8})
+					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, 8, 0); err != nil { return nil, err }
 					unhashableGroups = append(unhashableGroups, match)
 				}
 			}
@@ -173,9 +169,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				previous := groups[match].accountedAccumulatorBytes[i]
 				if retained > previous {
 					delta := retained-previous
-					if err := context.consumeBytes(delta); err != nil { return nil, err }
+					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupAccumulator, delta, 0); err != nil { return nil, err }
 					groups[match].accountedAccumulatorBytes[i] = retained
-					stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes:uint64(delta)})
 				}
 			}
 		}
