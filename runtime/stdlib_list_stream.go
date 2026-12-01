@@ -8,6 +8,13 @@ func listRemoveNullsValue(list Value, context *EvaluationContext) (Value, error)
 	if list.Kind() != KindList {
 		return Value{}, fmt.Errorf("List.RemoveNulls: %w", ErrTypeMismatch)
 	}
+	if list.listGenerator == nil {
+		items, err := list.ListWithContext(context)
+		if err != nil { return Value{}, err }
+		out := make([]Value, 0, len(items))
+		for _, item := range items { if item.Kind() != KindNull { out = append(out, item) } }
+		return ListValue(out...), nil
+	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.RemoveNulls: %w", err)
@@ -40,6 +47,19 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	}
 	if predicate.Kind() != KindFunction {
 		return Value{}, fmt.Errorf("List.Select predicate: %w", ErrTypeMismatch)
+	}
+	if list.listGenerator == nil {
+		items, err := list.ListWithContext(context)
+		if err != nil { return Value{}, err }
+		out := make([]Value, 0, len(items))
+		for index, item := range items {
+			result, callErr := invokeHostFunction(predicate, []Value{item}, context)
+			if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, callErr) }
+			keep, valid := result.Logical()
+			if !valid { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }
+			if keep { out = append(out, item) }
+		}
+		return ListValue(out...), nil
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
@@ -87,6 +107,25 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	if list.Kind() != KindList {
 		return Value{}, fmt.Errorf("List.Distinct: %w", ErrTypeMismatch)
+	}
+	if list.listGenerator == nil {
+		items, err := list.ListWithContext(context)
+		if err != nil { return Value{}, err }
+		out := make([]Value, 0, len(items))
+		for index, item := range items {
+			duplicate := false
+			for _, existing := range out {
+				equal, compareErr := valuesEqualWithContext(item, existing, context)
+				if compareErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, compareErr) }
+				if equal { duplicate = true; break }
+			}
+			if !duplicate {
+				snapshot, snapshotErr := snapshotDistinctValue(item, context)
+				if snapshotErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, snapshotErr) }
+				out = append(out, snapshot)
+			}
+		}
+		return ListValue(out...), nil
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
