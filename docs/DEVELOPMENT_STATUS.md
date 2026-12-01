@@ -1235,3 +1235,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression coverage for predicate order, short-circuit behavior, source-open count, and the fused plan shape.
 - This is a targeted execution-plan optimization. It does not yet fuse filters across intervening projections or transformations.
 - Exact-HEAD CI and static analysis are pending.
+
+
+## P6-54 — Lazy projection and adjacent projection fusion (2026-12-01)
+
+- Added SelectColumnsLazy to project lazy table rows without materializing the source.
+- Adjacent lazy projections are composed into one projection over the original source while preserving requested column order and schema metadata.
+- Projection construction does not open the source iterator; source traversal begins only when a consumer requests rows.
+- Added tests for laziness, projection composition, column order, and resulting values.
+- Projection fusion is deliberately limited to adjacent projections. It does not move projection across filters or transformations, where doing so could change predicate visibility or evaluation behavior.
+- Exact-HEAD CI is pending.
