@@ -93,3 +93,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-30 GroupIncremental accumulator budget: added deterministic tests for both factory-time retained state and post-Add accumulator growth. The growth case allows the 152-byte group descriptor and first 16-byte accumulator increment (168 bytes total), then rejects the second increment; it verifies the budget/stat counters remain at 168/16, the accumulator mutation is discarded with the failed operation, and the source iterator closes once. The factory-time case rejects a 40-byte initial accumulator footprint after the 152-byte descriptor and verifies the failed charge is not recorded and the source closes once.
+
+
+- P7-31 Table.ToRecords lifecycle correction: aligned the lazy list adapter with Table.Column's close-error contract. Source/EOF errors now preserve cleanup failures; transient retry is allowed only after successful cleanup, and close failure makes the adapter terminal. Added regressions for primary-plus-close error, EOF close error, exactly-once close, and no reopen. This is reliability hardening within the Table/conversion workstream, not a new M compatibility milestone. Overall project estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD validation is pending.
