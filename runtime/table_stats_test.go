@@ -276,7 +276,7 @@ func TestTableIterateWithStatsCapturesDistinctCountersAndIndexBudget(t *testing.
 	iterator, stats, err := distinct.IterateWithStats(); if err != nil { t.Fatal(err) }
 	for { _, ok, nextErr := iterator.Next(NewEvaluationContext()); if nextErr != nil { t.Fatal(nextErr) }; if !ok { break } }
 	got := stats.Snapshot().Operators["Distinct"]
-	if got.RowsIn != 3 || got.RowsOut != 2 { t.Fatalf("distinct counters = %#v",got) }
+	if got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 { t.Fatalf("distinct counters = %#v",got) }
 	if got.DistinctHashIndexBytes <= 64 { t.Fatalf("distinct hash estimate=%d",got.DistinctHashIndexBytes) }
 }
 
@@ -302,7 +302,7 @@ func TestDistinctLazyEmitsIncrementallyAndTracksStats(t *testing.T) {
 	if consumed != 3 { t.Fatalf("consumed=%d want 3",consumed) }
 	for { _, ok, err = iterator.Next(NewEvaluationContext()); if err != nil { t.Fatal(err) }; if !ok { break } }
 	got := stats.Snapshot().Operators["Distinct"]
-	if got.RowsIn != 3 || got.RowsOut != 2 { t.Fatalf("stats=%#v",got) }
+	if got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 { t.Fatalf("stats=%#v",got) }
 	if got.DistinctHashIndexBytes <= 64 { t.Fatalf("hash index estimate=%d",got.DistinctHashIndexBytes) }
 }
 
@@ -346,7 +346,7 @@ func TestTableExplainAnalyzeReturnsPlanAndTraversalStats(t *testing.T) {
 	if report.Plan.Operation!="Distinct" { t.Fatalf("plan operation=%q",report.Plan.Operation) }
 	if report.Stats.RowsReturned!=2 || !report.Stats.Closed { t.Fatalf("execution stats=%#v",report.Stats) }
 	got:=report.Stats.Operators["Distinct"]
-	if got.RowsIn!=3 || got.RowsOut!=2 { t.Fatalf("distinct stats=%#v",got) }
+	if got.RowsIn!=3 || got.RowsOut!=2 || got.RowsRejected!=1 { t.Fatalf("distinct stats=%#v",got) }
 	if node := report.Stats.Nodes["n0"]; node.RowsIn != 3 || node.RowsOut != 2 {
 		t.Fatalf("distinct plan node stats=%#v", node)
 	}
