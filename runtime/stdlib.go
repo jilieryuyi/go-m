@@ -292,9 +292,9 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				_, err := a[0].ListItem(ctx, 0); if err == ErrListIndexOutOfRange { return LogicalValue(true), nil }; if err != nil { return Value{}, err }; return LogicalValue(false), nil
 			}),
-			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
-				length, ok := a[0].ListLength()
-				if !ok { return Value{}, fmt.Errorf("%w: List.Reverse expects a list", ErrTypeMismatch) }
+			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				length, err := a[0].ListLengthWithContext(ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.Reverse: %w", err) }
 				return listReverseView(a[0], length), nil
 			}),
 			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
