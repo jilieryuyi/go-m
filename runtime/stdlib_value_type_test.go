@@ -168,6 +168,8 @@ func TestTypeReflectionRejectsWrongTypeKinds(t *testing.T) {
 		`Type.RecordFields(type number)`,
 		`Type.FunctionParameters(type number)`,
 		`Type.FunctionReturn(type number)`,
+		`Type.IsNullable(1)`,
+		`Type.NonNullable(1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
