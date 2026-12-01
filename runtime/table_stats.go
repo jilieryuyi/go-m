@@ -23,6 +23,9 @@ type TableOperatorStats struct {
 	Groups uint64 `json:"groups,omitempty"`
 	GroupRows uint64 `json:"groupRows,omitempty"`
 	AggregationCalls uint64 `json:"aggregationCalls,omitempty"`
+	// ElapsedNanoseconds is inclusive wall time spent inside this operator's Next calls.
+	// Nested operators therefore overlap; do not sum this field across operator kinds.
+	ElapsedNanoseconds uint64 `json:"elapsedNanoseconds,omitempty"`
 }
 
 type TableExecutionStatsSnapshot struct {
@@ -113,6 +116,16 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.Groups += delta.Groups
 	current.GroupRows += delta.GroupRows
 	current.AggregationCalls += delta.AggregationCalls
+	current.ElapsedNanoseconds += delta.ElapsedNanoseconds
+	s.operators[name] = current
+	s.mu.Unlock()
+}
+
+func (s *TableExecutionStats) addOperatorElapsed(name string, elapsed time.Duration) {
+	if s == nil || elapsed <= 0 { return }
+	s.mu.Lock()
+	current := s.operators[name]
+	current.ElapsedNanoseconds += uint64(elapsed)
 	s.operators[name] = current
 	s.mu.Unlock()
 }
