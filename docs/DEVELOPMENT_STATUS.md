@@ -2304,3 +2304,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Regression test added in `runtime/table_iterator_test.go`: `TestTableIteratorRetainsRowWhenSharedBudgetIsExhausted`.
 - Remaining boundary: fused filter/project/transform iterators may themselves consume a row before a user callback fails transiently. Their per-operator pending-input state and retry guarantees still need a systematic audit.
 - Validation for the exact latest HEAD is pending; no test pass is claimed for this batch until CI completes.
+
+
+## P7-51 — Retry-safe fused table filter chains
+
+- Fused consecutive Table.SelectRows iterators now retain the current source row and the first predicate that has not completed successfully. A transient callback failure no longer advances to the next source row or repeats earlier successful predicates.
+- The fused Project → Filter path retains both the source row and its projected record across transient predicate failures. The projection is not rebuilt when retrying a predicate, and predicates continue to see only the projected columns.
+- Added regression tests for a two-filter chain where the second predicate fails transiently, and for Project → Filter where the predicate fails transiently. Tests assert exact row order, callback counts, and a single source traversal.
+- Scope is deliberately limited: Filter → Project, TransformColumns/AddColumn, Distinct, Group, Join and field-level projection retry state still require their own audit. A callback that returns a permanent error is not made resumable by this change.
+- Exact-HEAD formatting, full tests, Unicode verification, fuzz, vet, race and CI must be checked before acceptance. No validation pass is claimed here.
