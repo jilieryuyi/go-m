@@ -1633,3 +1633,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Preserve original thunks for unselected fields and add targeted lazy-evaluation regression tests.
 - [ ] Audit remaining Record/List/Table conversion and operator boundaries for accidental eager forcing.
 - [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.
+
+
+### P7-21 follow-up — Record/List lazy conversion chain
+
+- [x] Preserve lazy fields through Record.ReorderFields and Record.TransformFields.
+- [x] Return lazy lists from Record.FieldValues and Record.ToList, forcing only the requested field.
+- [x] Preserve readable diagnostic String output for finite lazy records and lazy lists.
+- [x] Add tests for targeted field forcing and lazy conversion behavior.
+- [ ] Audit Record.FromTable validation/materialization and other remaining conversion boundaries.
+- [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.

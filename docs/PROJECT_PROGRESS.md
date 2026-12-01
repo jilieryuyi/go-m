@@ -59,3 +59,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-21 Record transformation follow-up: Record.ReorderFields now rearranges lazy field descriptors without forcing values; Record.TransformFields defers selected input evaluation and transformation until the output field is read. Tests cover lazy construction and targeted access. Overall estimate remains 38%; P7-18 remains 55%.
+
+
+- P7-21 Record/List conversion follow-up: Record.FieldValues and Record.ToList now expose lazy lists backed by field thunks; Record transforms and Record.ToTable retain demand-driven evaluation. Lazy finite Record/List diagnostic formatting preserves existing readable output. Overall estimate remains 38%; P7-18 remains 55%.

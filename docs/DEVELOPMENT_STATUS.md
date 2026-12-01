@@ -1991,3 +1991,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Record.FromTable remains eager at its table traversal boundary because it must validate all names and duplicate keys; revisit only with a streaming validation/cache design that preserves repeatable table semantics and shared budgets.
 - Overall estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
 - Code/test HEAD: 3e4a7e0e79a9397613ca827d91fe8bce27118e6f. CI for this exact source commit is pending; format has passed and unit tests are in progress at documentation time.
+
+
+### P7-21 follow-up — lazy Record/List conversion and formatting (2026-12-01)
+
+- Record.FieldValues and Record.ToList now return a lazy list backed by the source record field thunks. Creating the list evaluates no field; indexing or iterating forces only the requested field and uses the consumer EvaluationContext through the existing ListIterator/Thunk path.
+- Record.ReorderFields and Record.TransformFields preserve field thunks; selected transforms execute on demand. Record.ToTable remains row-lazy. Record.FromTable remains eager because it must validate duplicate names and all rows before constructing a valid Record.
+- Value.String now renders finite lazy records and lazy lists as their diagnostic values by materializing them with a fresh default EvaluationContext; if evaluation fails, it retains the lazy diagnostic marker. This preserves existing test/debug output conventions, but callers needing cancellation/error handling must use explicit context-aware accessors rather than String.
+- Regression tests cover lazy FieldValues/ToList field access, lazy transform/reorder, and lazy Record.ToTable traversal.
+- CI investigation found and fixed the introduced issues: rational test assertions now use RatString; lazy Record and lazy List String formatting preserves the established readable representations. On code HEAD 5fcbef3, format, unit tests and Unicode checks passed; Fuzz was still running and Vet/Race had not started at documentation time.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
