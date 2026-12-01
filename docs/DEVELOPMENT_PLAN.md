@@ -1309,3 +1309,5 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 
 - [x] Extend close-error preservation to `Table.Materialize` and `Table.CountRows` when cancellation, limits, or source errors terminate traversal.
 - [x] Add a regression proving an early materialization limit and source close failure are both discoverable with `errors.Is`.
+
+- [x] Extend the existing text `ExplainAnalyze` formatter with accumulator, retained-state, hash-index, fallback, and inclusive operator timing counters.
