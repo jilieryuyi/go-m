@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestTableSliceRowsLazyConsumesOnlyRequestedWindow(t *testing.T) {
 	rows := []Value{
