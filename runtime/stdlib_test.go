@@ -249,10 +249,10 @@ func TestStandardLibraryRecordFieldOrDefaultIsLazy(t *testing.T) {
 		source string
 		want   string
 	}{
-		{\`Record.FieldOrDefault([a = 7], "a", error "unused default")\`, "7"},
-		{\`Record.FieldOrDefault([a = 7], "missing", 42)\`, "42"},
-		{\`Record.FieldOrDefault([a = 7], "missing")\`, "null"},
-		{\`Record.FieldOrDefault(record = [a = 7], field = "a", defaultValue = error "unused named default")\`, "7"},
+		{`Record.FieldOrDefault([a = 7], "a", error "unused default")`, "7"},
+		{`Record.FieldOrDefault([a = 7], "missing", 42)`, "42"},
+		{`Record.FieldOrDefault([a = 7], "missing")`, "null"},
+		{`Record.FieldOrDefault(record = [a = 7], field = "a", defaultValue = error "unused named default")`, "7"},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
@@ -263,9 +263,9 @@ func TestStandardLibraryRecordFieldOrDefaultIsLazy(t *testing.T) {
 
 func TestStandardLibraryRecordFieldOrDefaultEvaluatesOnlyRequiredArguments(t *testing.T) {
 	for _, source := range []string{
-		\`Record.FieldOrDefault(error "unused record", "a", 1)\`,
-		\`Record.FieldOrDefault([a = 1], error "unused field", 2)\`,
-		\`Record.FieldOrDefault([a = 1], "missing", error "required default")\`,
+		`Record.FieldOrDefault(error "unused record", "a", 1)`,
+		`Record.FieldOrDefault([a = 1], error "unused field", 2)`,
+		`Record.FieldOrDefault([a = 1], "missing", error "required default")`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 {
