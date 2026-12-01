@@ -1,0 +1,101 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func retryTestRow(id int64) Value {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(id)})
+	if err != nil { panic(err) }
+	return row
+}
+
+func retryTestFunction(name string, implementation func([]Value) (Value, error)) Value {
+	return FunctionValue(&NativeFunction{
+		Name: name,
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: implementation,
+	})
+}
+
+func nextRetryTestRow(t *testing.T, iterator TableRowIterator) Value {
+	t.Helper()
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil { t.Fatalf("Next: %v", err) }
+	if !ok { t.Fatal("Next returned EOF, want a row") }
+	return row
+}
+
+func TestFusedFilterResumesAtFailedPredicateWithoutSkippingRow(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2)}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	firstCalls, secondCalls := 0, 0
+	first := retryTestFunction("first", func(args []Value) (Value, error) {
+		firstCalls++
+		return LogicalValue(true), nil
+	})
+	second := retryTestFunction("second", func(args []Value) (Value, error) {
+		secondCalls++
+		if secondCalls == 1 { return Value{}, context.Canceled }
+		return LogicalValue(true), nil
+	})
+	filtered, err := source.SelectRowsLazy(first)
+	if err != nil { t.Fatal(err) }
+	filtered, err = filtered.SelectRowsLazy(second)
+	if err != nil { t.Fatal(err) }
+
+	iterator, err := filtered.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next: ok=%v err=%v, want cancellation", ok, err)
+	}
+	row := nextRetryTestRow(t, iterator)
+	id, _ := row.Field("id")
+	if id.String() != "1" { t.Fatalf("retried row id = %s, want 1", id) }
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("predicate calls first=%d second=%d, want 1 and 2", firstCalls, secondCalls)
+	}
+	if opens != 1 { t.Fatalf("source opened %d times, want 1", opens) }
+}
+
+func TestProjectThenFilterResumesWithoutReprojectingOrSkippingRow(t *testing.T) {
+	rows := []Value{retryTestRow(7), retryTestRow(8)}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+
+	calls := 0
+	predicate := retryTestFunction("retry-once", func(args []Value) (Value, error) {
+		calls++
+		if calls == 1 { return Value{}, context.Canceled }
+		return LogicalValue(true), nil
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	iterator, err := filtered.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next: ok=%v err=%v, want cancellation", ok, err)
+	}
+	row := nextRetryTestRow(t, iterator)
+	id, _ := row.Field("id")
+	if id.String() != "7" { t.Fatalf("retried projected row id = %s, want 7", id) }
+	if calls != 2 { t.Fatalf("predicate calls = %d, want 2", calls) }
+	if opens != 1 { t.Fatalf("source opened %d times, want 1", opens) }
+}
