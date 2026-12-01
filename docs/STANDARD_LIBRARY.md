@@ -218,3 +218,8 @@ The execution plan preserves schema information at each operator boundary. For e
 ### Lazy table row windows (Go host API)
 
 The Go runtime exposes `Table.SliceRowsLazy(offset, limit)`, `Table.TakeRowsLazy(count)`, and `Table.SkipRowsLazy(count)`. These operators preserve the table schema and defer source traversal until consumption. A finite limit stops requesting upstream rows as soon as the requested window has been produced; an empty take does not open the upstream iterator. Each traversal opens a fresh iterator, so the returned window is repeatable when its source factory is repeatable. Negative offsets/counts are rejected; `SliceRowsLazy` uses `limit = -1` for an unbounded remainder. These are host APIs and do not change or claim additional M standard-library signatures.
+
+
+### Adjacent window composition
+
+Chained host calls to `SliceRowsLazy`, `TakeRowsLazy`, and `SkipRowsLazy` are composed into one lazy offset/limit stage. The effective offset is the sum of offsets; the effective limit is the intersection of all finite bounds after accounting for skipped rows. A window that is already exhausted remains empty and does not open its source. The execution-plan diagnostic reports the resulting `Window` node. This optimization applies only to adjacent row windows and does not reorder windows across filters, projections, or transformations.
