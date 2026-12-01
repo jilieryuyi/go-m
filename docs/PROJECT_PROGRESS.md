@@ -114,3 +114,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-37 dynamic-list budget isolation: added a two-consumer regression in which a one-row-budget iterator fails after consuming the first item, while an independent iterator with a larger budget reuses that cached item and produces the remaining suffix. The test asserts the row-budget error and exactly-once source production. This is consumer-context reliability hardening; overall estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD CI and full validation remain pending.
+
+
+- P7-38 `List.TransformMany` retry correctness: fixed a state-loss bug where the outer or inner iterator advanced before its corresponding transform callback succeeded. The adapter now checkpoints consumed values, retries the pending callback at the same output index, and passes the active consumer context to both iterator levels. Added a M-source regression: the second result callback exhausts a one-row budget, then a fresh context retries and receives the expected second inner value instead of silently reaching EOF. This is a runtime correctness improvement but not a broad M compatibility milestone; overall progress remains approximately 38% (33–43%, low confidence). Exact-HEAD CI is pending.
