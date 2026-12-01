@@ -42,7 +42,9 @@ func TestTableDistinctAndWindowOrderAreNotInterchangeable(t *testing.T) {
 		if readErr != nil {
 			t.Fatalf("%s: %v", label, readErr)
 		}
-		rows, ok := value.List()
+		rows, listErr := value.ListWithContext(NewEvaluationContext())
+		if listErr != nil { t.Fatalf("%s: materialize records: %v", label, listErr) }
+		ok := true
 		if !ok {
 			t.Fatalf("%s: result is not a list", label)
 		}
