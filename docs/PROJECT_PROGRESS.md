@@ -74,3 +74,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-24 lazy column budget recovery: `Table.Column` now treats cancellation/deadline/row-budget/byte-budget failures as transient, closes the interrupted iterator, and reopens/replays the cached prefix under a later consumer context. The generic dynamic-list cache now uses the same transient-error classifier as thunks, including row-budget failures. Regression tests cover a shared-context row-budget interruption and successful continuation with a larger budget. Overall estimate remains 38% until exact-HEAD CI confirms the batch; P7-18 remains approximately 55% pending broader composition and conformance work.
+
+
+- P7-25 composition acceptance: added end-to-end `JoinLazy → GroupLocalStreaming → aggregation` tests covering ordered group results, repeatable plan shape, full-consumption cleanup, and early-consumer-close propagation to both join inputs. Unit tests and pinned Unicode table verification passed on commit `f3624dd`; lexer fuzz, static analysis, and race detector are still running. Overall estimate remains approximately 38% (33–43%, low confidence); this is integration coverage, not a broad compatibility milestone.

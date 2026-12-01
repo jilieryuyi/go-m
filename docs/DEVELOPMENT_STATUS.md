@@ -2036,3 +2036,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - `Table.Column` now supports recovery after transient iterator failures by closing the interrupted iterator, reopening the repeatable source, replaying the cached prefix, and continuing under the new consumer context.
 - Permanent errors and close failures remain terminal. Added regression coverage for shared row-budget exhaustion and successful retry.
 - Implementation commits: `5d6756bc17c24779370447e8a4571b95e06a232d` and `2ef8630ea33136380c53f3174ab58eb162e8d242`. Exact-HEAD CI pending; local Go commands were not run in this workflow.
+
+
+## P7-25 — Join → streaming Group → aggregation composition
+
+- Added an integration fixture composing a lazy inner join with contiguous local streaming grouping and a nested-table row-count aggregation.
+- Verified output group order and counts, logical plan ancestry, source iterator closure after complete traversal, and deterministic cleanup when the consumer closes after the first group.
+- CI at implementation commit `f3624dd4e578786ea17ab076839eb5cc7fa0cc9c`: Go formatting, `go test ./...`, and pinned Unicode table verification passed. Lexer fuzz campaign was still running at the time of this status update; static analysis and race detection had not yet started.
+- Overall progress remains approximately 38% (estimated range 33–43%, low confidence). The project still needs broad M specification conformance and differential testing.

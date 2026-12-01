@@ -171,3 +171,10 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Permanent source/field errors still terminate the list. Iterator close failures are joined with the primary error and remain terminal rather than being retried.
 - Added regression tests for row-budget recovery in both the generic dynamic-list cache and the `Table.Column` adapter. The Table.Column test deliberately reuses one EvaluationContext across item requests to exhaust its shared row budget, then retries with a larger context.
 - Commits: `5d6756b` (implementation and tests), `2ef8630` (shared-context test correction). Exact-HEAD CI is running; no test pass is claimed yet.
+
+
+## P7-25 — Join / streaming Group composition acceptance
+
+- Added `runtime/table_join_group_pipeline_test.go` with a complete `JoinLazy → GroupLocalStreaming → aggregation` chain.
+- Coverage asserts stable joined/grouped output, correct per-group aggregation, expected plan ancestry, source close exactly once after full consumption, and propagation of early consumer close through Group and Join to both input iterators.
+- CI for implementation commit `f3624dd`: formatting, unit tests, and pinned Unicode verification passed; lexer fuzz was still running at last inspection. No claim yet for static analysis or race detector.
