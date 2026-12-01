@@ -83,6 +83,7 @@ type streamJoinIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	replayTerminalErr bool
 	stats *TableExecutionStats
 	nodeID string
 }
@@ -175,21 +176,21 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Join", it.nodeID, time.Since(started)) }() }
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
-		return Value{}, false, it.closeErr
+		return Value{}, false, nil
 	}
 	if ctx==nil {ctx=NewEvaluationContext()}
 	// Every terminal failure closes the probe source and drops retained build
 	// state. The public validating iterator also caches the terminal error.
 	defer func() {
 		if resultErr == nil { return }
-		it.terminalErr = resultErr
+		if it.replayTerminalErr { it.terminalErr = resultErr }
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
-			it.terminalErr = resultErr
+			if it.replayTerminalErr { it.terminalErr = resultErr }
 		}
 	}()
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
-	if err:=it.initialize(ctx);err!=nil{return Value{},false,err}
+	if err:=it.initialize(ctx);err!=nil{it.replayTerminalErr = true; return Value{},false,err}
 	for {
 		if it.haveLeft {
 			for it.nextCandidate() {
