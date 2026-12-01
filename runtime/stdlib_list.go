@@ -11,24 +11,15 @@ import (
 func standardListFunctions() []*NativeFunction {
 	return []*NativeFunction{
 		stdlibFunction("List.Contains", []string{"list", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
+			_, found, err := listFindFirst(a[0], a[1], ctx, "List.Contains")
 			if err != nil { return Value{}, err }
-			for i, item := range items {
-				equal, compareErr := valuesEqualWithContext(item, a[1], ctx)
-				if compareErr != nil { return Value{}, fmt.Errorf("List.Contains item %d: %w", i, compareErr) }
-				if equal { return LogicalValue(true), nil }
-			}
-			return LogicalValue(false), nil
+			return LogicalValue(found), nil
 		}),
 		stdlibFunction("List.PositionOf", []string{"list", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
+			index, found, err := listFindFirst(a[0], a[1], ctx, "List.PositionOf")
 			if err != nil { return Value{}, err }
-			for i, item := range items {
-				equal, compareErr := valuesEqualWithContext(item, a[1], ctx)
-				if compareErr != nil { return Value{}, fmt.Errorf("List.PositionOf item %d: %w", i, compareErr) }
-				if equal { return NumberFromInt64(int64(i)), nil }
-			}
-			return NumberFromInt64(-1), nil
+			if !found { return NumberFromInt64(-1), nil }
+			return NumberFromInt64(index), nil
 		}),
 		stdlibFunction("List.Distinct", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			items, err := a[0].ListWithContext(ctx)
@@ -255,5 +246,34 @@ func snapshotDistinctValue(value Value, context *EvaluationContext) (Value, erro
 		return RecordValue(snapshot...)
 	default:
 		return value, nil
+	}
+}
+
+ 
+// listFindFirst performs a demand-driven search. In particular, it does not
+// force elements after the first match and can terminate over an unbounded
+// generated list.
+func listFindFirst(list, target Value, context *EvaluationContext, functionName string) (int64, bool, error) {
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		return 0, false, fmt.Errorf("%s: %w", functionName, err)
+	}
+	var index int64
+	for {
+		item, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil {
+			return 0, false, fmt.Errorf("%s item %d: %w", functionName, index, nextErr)
+		}
+		if !ok {
+			return 0, false, nil
+		}
+		equal, compareErr := valuesEqualWithContext(item, target, context)
+		if compareErr != nil {
+			return 0, false, fmt.Errorf("%s item %d: %w", functionName, index, compareErr)
+		}
+		if equal {
+			return index, true, nil
+		}
+		index++
 	}
 }
