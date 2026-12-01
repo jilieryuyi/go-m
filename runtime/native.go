@@ -172,7 +172,7 @@ func (r *NativeRegistry) Register(function *NativeFunction) error {
 	if r == nil || function == nil || function.Name == "" {
 		return ErrInvalidNativeFunction
 	}
-	if function.Implementation == nil && function.Contextual == nil {
+	if function.Implementation == nil && function.Contextual == nil && function.Lazy == nil {
 		return ErrInvalidNativeFunction
 	}
 	// Validate signature metadata before publishing the function.
