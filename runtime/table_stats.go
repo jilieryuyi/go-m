@@ -48,6 +48,17 @@ type TableOperatorStats struct {
 	ElapsedNanoseconds uint64 `json:"elapsedNanoseconds,omitempty"`
 }
 
+// TablePhysicalNode describes one concrete package-owned iterator in a traversal.
+// LogicalNodeIDs are candidates, not an attribution guarantee: MappingStatus
+// is "exact", "ambiguous", or "unmapped".
+type TablePhysicalNode struct {
+	ID string `json:"id"`
+	Iterator string `json:"iterator"`
+	LogicalOperations []string `json:"logicalOperations,omitempty"`
+	LogicalNodeIDs []string `json:"logicalNodeIds,omitempty"`
+	MappingStatus string `json:"mappingStatus"`
+}
+
 type TableExecutionStatsSnapshot struct {
 	NextCalls uint64 `json:"nextCalls"`
 	RowsReturned uint64 `json:"rowsReturned"`
@@ -59,6 +70,7 @@ type TableExecutionStatsSnapshot struct {
 	Operators map[string]TableOperatorStats `json:"operators,omitempty"`
 	Nodes map[string]TableOperatorStats `json:"nodes,omitempty"`
 	NodeOperations map[string]string `json:"nodeOperations,omitempty"`
+	PhysicalNodes []TablePhysicalNode `json:"physicalNodes,omitempty"`
 	UnattributedOperators []string `json:"unattributedOperators,omitempty"`
 }
 
@@ -77,6 +89,7 @@ type TableExecutionStats struct {
 	operators    map[string]TableOperatorStats
 	nodes map[string]TableOperatorStats
 	nodeOperations map[string]string
+	physicalNodes []TablePhysicalNode
 	nodeByOperator map[string]string
 	ambiguousOperators map[string]bool
 }
@@ -145,6 +158,12 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 	for id, value := range s.nodes { nodes[id] = value }
 	nodeOperations := make(map[string]string, len(s.nodeOperations))
 	for id, operation := range s.nodeOperations { nodeOperations[id] = operation }
+	physicalNodes := make([]TablePhysicalNode, len(s.physicalNodes))
+	for i, node := range s.physicalNodes {
+		physicalNodes[i] = node
+		physicalNodes[i].LogicalOperations = append([]string(nil), node.LogicalOperations...)
+		physicalNodes[i].LogicalNodeIDs = append([]string(nil), node.LogicalNodeIDs...)
+	}
 	unattributed := make([]string, 0, len(s.ambiguousOperators))
 	for name := range s.ambiguousOperators { unattributed = append(unattributed, name) }
 	sort.Strings(unattributed)
@@ -152,7 +171,7 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 		NextCalls: s.nextCalls, RowsReturned: s.rowsReturned,
 		NextErrors: s.nextErrors, Closed: s.closed,
 		CloseError: s.closeError, LastError: s.lastError, Elapsed: elapsed,
-		Operators: operators, Nodes: nodes, NodeOperations: nodeOperations, UnattributedOperators: unattributed,
+		Operators: operators, Nodes: nodes, NodeOperations: nodeOperations, PhysicalNodes: physicalNodes, UnattributedOperators: unattributed,
 	}
 }
 
@@ -208,6 +227,73 @@ func (s *TableExecutionStats) finish(closeErr error) {
 			s.lastError = closeErr.Error()
 		}
 	}
+}
+
+func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNode) []TablePhysicalNode {
+	byOperation := make(map[string][]string)
+	var indexPlan func(TablePlanNode)
+	indexPlan = func(node TablePlanNode) {
+		byOperation[node.Operation] = append(byOperation[node.Operation], node.ID)
+		for _, child := range node.Children { indexPlan(child) }
+	}
+	indexPlan(plan)
+	nodes := make([]TablePhysicalNode, 0)
+	var visit func(TableRowIterator, string)
+	visit = func(current TableRowIterator, id string) {
+		if current == nil { return }
+		if wrapper, ok := current.(*validatingTableIterator); ok {
+			visit(wrapper.inner, id)
+			return
+		}
+		iteratorName := ""
+		operations := []string(nil)
+		var children []TableRowIterator
+		switch it := current.(type) {
+		case *fusedFilterTableIterator:
+			iteratorName, operations, children = "FusedFilter", []string{"Filter"}, []TableRowIterator{it.inner}
+		case *projectFilterTableIterator:
+			iteratorName, operations, children = "FusedProjectFilter", []string{"Project", "Filter"}, []TableRowIterator{it.inner}
+		case *filterProjectTableIterator:
+			iteratorName, operations, children = "FusedFilterProject", []string{"Filter", "Project"}, []TableRowIterator{it.inner}
+		case *transformTableIterator:
+			iteratorName, children = "Transform", []TableRowIterator{it.inner}
+			if it.label == "Table.SelectColumns" { operations = []string{"Project"} }
+		case *windowTableIterator:
+			iteratorName, operations, children = "Window", []string{"Window"}, []TableRowIterator{it.inner}
+		case *filterTableIterator:
+			iteratorName, operations, children = "Filter", []string{"Filter"}, []TableRowIterator{it.inner}
+		case *streamJoinIterator:
+			iteratorName, operations, children = "StreamJoin", []string{"Join"}, []TableRowIterator{it.left}
+		case *localGroupStreamingIterator:
+			iteratorName, operations, children = "LocalGroupStreaming", []string{"Group"}, []TableRowIterator{it.inner}
+		case *groupLazyIterator:
+			iteratorName, operations = "GroupLazy", []string{"Group"}
+		case *distinctTableIterator:
+			iteratorName, operations, children = "Distinct", []string{"Distinct"}, []TableRowIterator{it.inner}
+		case *projectDistinctTableIterator:
+			iteratorName, operations, children = "ProjectDistinct", []string{"Project", "Distinct"}, []TableRowIterator{it.inner}
+		case *filterProjectDistinctTableIterator:
+			iteratorName, operations, children = "FilterProjectDistinct", []string{"Filter", "Project", "Distinct"}, []TableRowIterator{it.inner}
+		case *filterThenProjectDistinctTableIterator:
+			iteratorName, operations, children = "FilterThenProjectDistinct", []string{"Filter", "Project", "Distinct"}, []TableRowIterator{it.inner}
+		}
+		if iteratorName == "" { return }
+		node := TablePhysicalNode{ID: id, Iterator: iteratorName, LogicalOperations: append([]string(nil), operations...), MappingStatus: "unmapped"}
+		ambiguous := false
+		for _, operation := range operations {
+			ids := byOperation[operation]
+			if len(ids) > 1 { ambiguous = true }
+			for _, logicalID := range ids { node.LogicalNodeIDs = append(node.LogicalNodeIDs, logicalID) }
+		}
+		if len(node.LogicalNodeIDs) > 0 {
+			node.MappingStatus = "exact"
+			if ambiguous { node.MappingStatus = "ambiguous" }
+		}
+		nodes = append(nodes, node)
+		for i, child := range children { visit(child, fmt.Sprintf("%s.%d", id, i)) }
+	}
+	visit(iterator, "p0")
+	return nodes
 }
 
 // instrumentTableIterator attaches one traversal's observer to supported
@@ -295,8 +381,10 @@ func (t *Table) IterateWithStats() (TableRowIterator, *TableExecutionStats, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	stats := newTableExecutionStats(t.Plan())
+	plan := t.Plan()
+	stats := newTableExecutionStats(plan)
 	instrumentTableIterator(inner, stats)
+	stats.physicalNodes = describePhysicalTableIterators(inner, plan)
 	return &statsTableIterator{inner: inner, stats: stats}, stats, nil
 }
 
