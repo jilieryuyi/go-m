@@ -126,7 +126,9 @@ func valueMatchesTableType(value Value, expectedRow semantic.Type, context *Eval
 			if !field.Optional { return false, nil }
 			continue
 		}
-		if columns[index].Type != nil && !semantic.IsAssignable(*columns[index].Type, field.Type) { return false, nil }
+		columnType := semanticTypeFromName(columns[index].TypeName)
+		if columns[index].Type != nil { columnType = *columns[index].Type }
+		if !semantic.IsAssignable(columnType, field.Type) { return false, nil }
 	}
 	for _, column := range columns {
 		known := false
