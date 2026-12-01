@@ -271,3 +271,12 @@ P7-56 — Local Streaming Group source retry and cleanup
 - The re-charge is atomic and does not duplicate cumulative statistics. Added a regression for a too-small retry context followed by a successful retry.
 - This is a resource-governance/reliability improvement, not additional M syntax or standard-library coverage. Overall estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD CI is pending; the preceding run was interrupted by a runner shutdown signal during runtime tests.
+
+
+## P7-58 — Scalar index for CountDistinctColumnAccumulator
+
+- Scalar distinct values now use the shared equality-safe encoded-key index, changing the common high-cardinality scalar path from repeated linear scans to expected O(1) lookup.
+- Composite List/Record values continue to use context-aware semantic equality; null and M type distinctions are preserved.
+- Added correctness tests and a 10K scalar benchmark. This is a Table runtime performance/reliability improvement, not a broad expansion of M grammar or standard-library coverage.
+- Overall implementation estimate remains approximately 38% (33–43%, low confidence); a full specification-weighted conformance inventory is still needed before materially revising it.
+- Exact-HEAD tests and CI are pending.

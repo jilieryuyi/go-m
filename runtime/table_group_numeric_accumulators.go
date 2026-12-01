@@ -198,7 +198,12 @@ func (a *AverageColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
 // M values may be composite or require evaluation-context-aware comparison.
 type CountDistinctColumnAccumulator struct {
 	Column string
-	values []Value
+
+	// Scalar M values have stable, equality-safe encodings and use an index.
+	// Composite values remain on the context-aware structural comparison path.
+	scalarKeys map[string]struct{}
+	fallback   []Value
+	count      int64
 }
 
 func NewCountDistinctColumnAccumulator(column string) *CountDistinctColumnAccumulator {
@@ -216,7 +221,23 @@ func (a *CountDistinctColumnAccumulator) Add(row Value, context *EvaluationConte
 	if !found {
 		return fmt.Errorf("distinct count row is missing column %q", a.Column)
 	}
-	for _, existing := range a.values {
+	if encoded, hashable, err := tableValuesKey([]Value{value}); err != nil {
+		return err
+	} else if hashable {
+		if _, exists := a.scalarKeys[encoded]; exists {
+			return nil
+		}
+		if a.count == int64(^uint64(0)>>1) {
+			return fmt.Errorf("distinct count cardinality overflow")
+		}
+		if a.scalarKeys == nil {
+			a.scalarKeys = make(map[string]struct{})
+		}
+		a.scalarKeys[encoded] = struct{}{}
+		a.count++
+		return nil
+	}
+	for _, existing := range a.fallback {
 		equal, compareErr := valuesEqualWithContext(existing, value, context)
 		if compareErr != nil {
 			return compareErr
@@ -225,19 +246,27 @@ func (a *CountDistinctColumnAccumulator) Add(row Value, context *EvaluationConte
 			return nil
 		}
 	}
-	if len(a.values) == int(^uint(0)>>1) {
+	if a.count == int64(^uint64(0)>>1) {
 		return fmt.Errorf("distinct count cardinality overflow")
 	}
-	a.values = append(a.values, value)
+	a.fallback = append(a.fallback, value)
+	a.count++
 	return nil
 }
 
 func (a *CountDistinctColumnAccumulator) RetainedBytes() int64 {
-	// A deterministic estimate for the slice header, per-entry descriptor,
-	// and the references retained by the accumulator. It is not a heap metric.
-	return 24 + int64(len(a.values))*24
+	// These deterministic estimates cover the index header/entries and
+	// composite-value descriptors, not Go allocator or map bucket overhead.
+	var bytes int64
+	if len(a.scalarKeys) > 0 {
+		bytes += 64 + int64(len(a.scalarKeys))*48
+	}
+	if len(a.fallback) > 0 {
+		bytes += 24 + int64(len(a.fallback))*24
+	}
+	return bytes
 }
 
 func (a *CountDistinctColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
-	return NumberFromInt64(int64(len(a.values))), nil
+	return NumberFromInt64(a.count), nil
 }

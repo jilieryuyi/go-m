@@ -2056,3 +2056,24 @@ P7-57 — Local Streaming Group retry-context resource accounting
 - [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
 
 Status: implementation and regression committed; exact-HEAD CI pending.
+
+
+## P7-58 — Indexed scalar distinct counting in incremental Group accumulators
+
+Scope:
+- Replace linear scalar distinct scans with the shared exact M scalar-key encoding.
+- Keep structural M equality for composite values and preserve evaluation-context error propagation.
+- Maintain correct mixed-type/null semantics and retained-memory accounting.
+
+Acceptance:
+- [x] Index scalar values (including null) without changing M type separation or exact-number equality.
+- [x] Keep List/Record values on context-aware semantic equality fallback.
+- [x] Preserve distinct cardinality overflow checks.
+- [x] Report retained scalar-index and composite-fallback estimates.
+- [x] Add duplicate, mixed-type, null and composite regression tests.
+- [x] Add a 10K scalar high-cardinality benchmark.
+- [ ] Run gofmt and go test ./... on the exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz on the exact final HEAD.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and tests committed; validation is pending.

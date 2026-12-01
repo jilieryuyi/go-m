@@ -223,3 +223,8 @@ The Go runtime exposes `Table.SliceRowsLazy(offset, limit)`, `Table.TakeRowsLazy
 ### Adjacent window composition
 
 Chained host calls to `SliceRowsLazy`, `TakeRowsLazy`, and `SkipRowsLazy` are composed into one lazy offset/limit stage. The effective offset is the sum of offsets; the effective limit is the intersection of all finite bounds after accounting for skipped rows. A window that is already exhausted remains empty and does not open its source. The execution-plan diagnostic reports the resulting `Window` node. This optimization applies only to adjacent row windows and does not reorder windows across filters, projections, or transformations.
+
+
+### Incremental distinct aggregation
+
+The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key encoding as the Table grouping engine for hashable M scalar values, including null. Composite values such as lists and records continue through evaluation-context-aware M equality rather than an unsafe Go hash. The accumulator reports deterministic retained-state estimates for both the scalar index and composite fallback. This is an implementation detail of the incremental grouping host API; it does not add or imply a new M standard-library function signature.

@@ -2372,3 +2372,13 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Retry-context recharges do not inflate cumulative retained-byte statistics; those statistics continue to describe the iterator's retained state rather than the sum of repeated budget reservations.
 - Added TestGroupLocalStreamingRechargesRetainedRowsForFreshContext, covering an active group plus a charged lookahead row, a too-small retry context, and a successful later retry without repeating a completed aggregation.
 - Exact-HEAD CI is required. The preceding run reached the runtime package tests but the runner received a shutdown signal (exit 143); it did not establish a passing or failing assertion result for that package.
+
+
+## P7-58 — Indexed scalar distinct counting in incremental Group accumulators
+
+- Replaced the quadratic all-values scan in `CountDistinctColumnAccumulator` with an equality-safe scalar-key index using the same exact M-value key encoding as table grouping.
+- Kept List/Record and other non-hashable values on the existing evaluation-context-aware structural equality path; scalar and composite values remain type-distinct.
+- Preserved null as a distinct value and added cardinality overflow checks on both insertion paths.
+- Updated retained-memory estimates to account for the scalar index and composite fallback descriptors. Estimates remain deterministic governance estimates, not heap measurements.
+- Added coverage for duplicate and unique text/number/null values, repeated composite lists, mixed scalar/composite values, and a 10K scalar high-cardinality benchmark.
+- Validation: source and test changes are committed, but this environment did not execute Go commands. Exact-HEAD GitHub Actions is the acceptance gate; report its outcome separately.
