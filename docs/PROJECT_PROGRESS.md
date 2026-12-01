@@ -263,3 +263,11 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added coverage for a source iterator returning a transient budget error before producing its first row; the same Group iterator can retry and return the group without losing data.
 - Extended Close cleanup to release retained source/schema/key/aggregation and checkpoint references.
 - This remains execution reliability work; overall implementation estimate stays around 38% (33–43%, low confidence). Exact-HEAD CI is required.
+
+
+## P7-57 — Local Streaming Group retry-context accounting
+
+- Fixed a budget-boundary gap: active group rows and a retained lookahead row are re-accounted when the same iterator resumes under a fresh EvaluationContext.
+- The re-charge is atomic and does not duplicate cumulative statistics. Added a regression for a too-small retry context followed by a successful retry.
+- This is a resource-governance/reliability improvement, not additional M syntax or standard-library coverage. Overall estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD CI is pending; the preceding run was interrupted by a runner shutdown signal during runtime tests.
