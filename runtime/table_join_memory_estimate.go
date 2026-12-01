@@ -25,6 +25,7 @@ type JoinBuildMemoryEstimate struct {
 	HashIndexBase       int64
 	HashKeyStorage      int64
 	HashBucketEntries   int64
+	CompositeFallbackRows int64
 	Hashable            bool
 	CompositeFallbackAt int // -1 when every build key is hashable
 }
@@ -40,7 +41,7 @@ func (e JoinBuildMemoryEstimate) TotalBytes() int64 {
 // retained references in the build snapshot but is not currently charged by
 // JoinLazy; callers must not subtract it from an execution budget.
 func (e JoinBuildMemoryEstimate) BudgetBytes() int64 {
-	return e.RightMatchTracking + e.HashIndexBase + e.HashKeyStorage + e.HashBucketEntries
+	return e.RightMatchTracking + e.HashIndexBase + e.HashKeyStorage + e.HashBucketEntries + e.CompositeFallbackRows
 }
 
 // FitsBudget reports whether the currently budget-accounted estimate fits
@@ -66,8 +67,8 @@ func (e JoinBuildMemoryEstimate) CheckBudget(availableBytes int64) error {
 // EstimateJoinBuildMemory estimates the build-side state for JoinLazy without
 // consuming a lazy table. The right table must already be materialized because
 // its row count and key values are required. The estimate mirrors the current
-// streaming join's accounting constants and stops hash-index estimates at the
-// first composite key, where execution switches to semantic scan fallback.
+// streaming join's accounting constants: hashable keys share the hash index,
+// while composite keys use a separate list of row indexes.
 func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (JoinBuildMemoryEstimate, error) {
 	var estimate JoinBuildMemoryEstimate
 	if right == nil {
@@ -105,17 +106,18 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 			return JoinBuildMemoryEstimate{}, fmt.Errorf("build row %d: %w", index, err)
 		}
 		if !ok {
-			estimate.Hashable = false
-			estimate.CompositeFallbackAt = index
-			break
+			if estimate.CompositeFallbackAt < 0 { estimate.CompositeFallbackAt = index }
+			estimate.CompositeFallbackRows += 8
+			continue
 		}
 		// The production join charges a key once per distinct bucket and one
-		// eight-byte row index for every build row.
+		// eight-byte row index for every hashable build row.
 		if _, exists := estimateKeys[key]; !exists {
 			estimate.HashKeyStorage += int64(len(key) + 88)
 			estimateKeys[key] = struct{}{}
 		}
 		estimate.HashBucketEntries += 8
 	}
+	estimate.Hashable = estimate.CompositeFallbackAt < 0
 	return estimate, nil
 }
