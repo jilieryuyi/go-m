@@ -1558,3 +1558,5 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 ### Delivery and progress reporting rule
 - Every development batch must include a whole-project progress estimate, current workstream progress, capability-area breakdown, remaining work, exact validation state, and latest commit.
 - See docs/DEVELOPMENT_RULES.md and docs/PROJECT_PROGRESS.md. Whole-project progress must be acceptance-criteria based, not inferred from commits or changed lines.
+
+- Follow-up: dynamic list cancellation is transient and is no longer memoized as a permanent generator failure; add retry regression coverage before the P7-18 validation gate.
