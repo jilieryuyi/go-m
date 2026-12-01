@@ -196,8 +196,11 @@ func (v Value) List() ([]Value, bool) {
 // only when requested, and the supplied context preserves cycle detection.
 func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	if v.kind != KindList { return nil, ErrTypeMismatch }
-	length, _ := v.ListLength()
-	if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+	length := int64(0)
+	if v.listGenerator == nil {
+		length, _ = v.ListLength()
+		if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+	}
 	iterator, err := NewListIterator(v, context)
 	if err != nil { return nil, err }
 	result := make([]Value, 0, int(length))
@@ -217,7 +220,7 @@ func (v Value) ListLength() (int64, bool) {
 	if v.listView != nil { return v.listView.length, true }
 	if v.listConcat != nil { return v.listConcat.length, true }
 	if v.listZip != nil { return v.listZip.length, true }
-	if v.listGenerator != nil { return v.listGenerator.length() }
+	if v.listGenerator != nil { return v.listGenerator.lengthWithContext(NewEvaluationContext()) }
 	if v.lazyList != nil { return int64(len(v.lazyList)), true }
 	return int64(len(v.list)), true
 }
@@ -300,9 +303,9 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 	return Value{}, ErrListIndexOutOfRange
 }
 
-func (g *listGeneratorData) length() (int64, bool) {
+func (g *listGeneratorData) lengthWithContext(ctx *EvaluationContext) (int64, bool) {
 	for index := int64(0); ; index++ {
-		_, err := g.item(NewEvaluationContext(), index)
+		_, err := g.item(ctx, index)
 		if err == ErrListIndexOutOfRange { return index, true }
 		if err != nil { return 0, false }
 	}
