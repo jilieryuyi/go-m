@@ -274,8 +274,8 @@ func TestDynamicListConcurrentIndexedConsumersShareOrderedCache(t *testing.T) {
 	for err := range errs { t.Error(err) }
 	callsMu.Lock()
 	defer callsMu.Unlock()
-	if calls != size+1 {
-		t.Fatalf("generator calls = %d, want %d (including EOF)", calls, size+1)
+	if calls != size {
+		t.Fatalf("generator calls = %d, want %d (one production per requested item)", calls, size)
 	}
 }
 
