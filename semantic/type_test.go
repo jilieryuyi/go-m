@@ -108,3 +108,39 @@ func TestIsAssignableStructuralCompatibilityMatrix(t *testing.T) {
 	}
 	for _, tc := range cases { t.Run(tc.name, func(t *testing.T) { if got := IsAssignable(tc.source, tc.target); got != tc.want { t.Fatalf("IsAssignable(%s, %s) = %v, want %v", tc.source.String(), tc.target.String(), got, tc.want) } }) }
 }
+
+
+func TestIsAssignableRejectsOptionalUnknownFieldsForClosedRecord(t *testing.T) {
+	source := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Name", Type: primitive("text")},
+		{Name: "Extra", Type: primitive("number"), Optional: true},
+	}}
+	target := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Name", Type: primitive("text")},
+	}}
+	if IsAssignable(source, target) {
+		t.Fatal("a source that may contain an undeclared optional field cannot satisfy a closed record")
+	}
+	openTarget := Type{Kind: TypeRecord, Open: true, Fields: target.Fields}
+	if !IsAssignable(source, openTarget) {
+		t.Fatal("an open target should accept an optional additional source field")
+	}
+}
+
+func TestIsAssignableTreatsMissingNestedTypesAsUnknown(t *testing.T) {
+	unknownList := Type{Kind: TypeList}
+	numberList := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	if !IsAssignable(unknownList, numberList) || !IsAssignable(numberList, unknownList) {
+		t.Fatal("missing list item type should follow the permissive unknown-type rule")
+	}
+	unknownTable := Type{Kind: TypeTable}
+	numberTable := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{Name: "N", Type: primitive("number")}}})}
+	if !IsAssignable(unknownTable, numberTable) || !IsAssignable(numberTable, unknownTable) {
+		t.Fatal("missing table row type should follow the permissive unknown-type rule")
+	}
+	unknownReturn := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}}}
+	numberReturn := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}}, Return: typePointer(primitive("number"))}
+	if !IsAssignable(unknownReturn, numberReturn) || !IsAssignable(numberReturn, unknownReturn) {
+		t.Fatal("missing function return type should follow the permissive unknown-type rule")
+	}
+}
