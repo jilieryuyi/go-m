@@ -194,3 +194,12 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Updated legacy Combine/Zip tests to materialize lazy results when asserting complete output, and corrected set-operation fixtures to match stable set semantics and nested composite values.
 - Kept the Combine count fixture bounded because List.Count over the current generator-backed Combine path enumerates its output. Demand-driven skipping without forcing discarded items in a generated Combine pipeline remains an explicit compatibility/performance follow-up.
 - The exact latest HEAD has a GitHub Actions run queued; earlier runs exposed issues that were fixed in subsequent commits. No full-suite pass is claimed until the final run completes.
+
+## P7-49 — Known-length List.Combine segments
+
+- Added an indexed concatenation representation when the outer Combine argument is a strict host-provided list and every segment is a finite list with known length.
+- The fast path stores cumulative segment boundaries and delegates indexed access to the relevant segment. It does not force segment elements at construction.
+- `List.Count(List.Combine(...))` can now use known length metadata, and `List.Skip` over the concatenation returns a view that jumps directly to the requested segment/index rather than evaluating discarded values.
+- Generated segments with unknown lengths and lazy/dynamic outer lists retain the prior generator-backed streaming path; no speculative length scan is performed.
+- Added tests for non-forcing skip across a deferred error, count without element evaluation, and fallback behavior for unknown-length generated segments.
+- Overall estimate remains approximately 38% (33–43%, low confidence). This is a targeted lazy-list execution improvement, not a language-wide compatibility milestone.
