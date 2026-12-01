@@ -2338,3 +2338,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Byte- and row-budget failures in the Join build/probe path remain retryable with a fresh EvaluationContext. Cancellation/deadline and permanent source errors retain terminal cleanup behavior.
 - Added regression coverage for build-budget retry with lazy left/right sources and candidate-comparison retry with a transient right-key thunk. Tests assert source close counts, candidate cursor position, thunk call count and emitted row.
 - Exact-HEAD CI is required before acceptance; earlier runs were cancelled by subsequent commits or failed on the superseded terminal-budget expectation. No full validation pass is claimed yet.
+
+P7-54 — Lazy Group budget retry
+
+- `groupLazyIterator.initialize` no longer permanently caches evaluation byte/row budget exhaustion as a terminal initialization error. It resets initialization state so the same iterator can retry with a fresh EvaluationContext.
+- The source iterator created by `groupWithStats` is closed on failure; retry opens a fresh traversal from the repeatable Table source. Non-budget errors remain stable initialization failures.
+- Added `TestGroupLazyBudgetFailureCanRetryWithFreshContext`, which exhausts the first row budget and then consumes both groups successfully with a larger context.
+- This change is limited to deferred blocking Group initialization. Local streaming Group still needs row/key/aggregation checkpointing; that is a separate follow-up.
+- Exact-HEAD CI is required; no test pass is claimed before the workflow completes.
