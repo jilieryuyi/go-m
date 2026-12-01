@@ -28,6 +28,11 @@ type TableOperatorStats struct {
 	// GroupRetainedBytes is a deterministic accounting estimate for group bucket state, not heap profiling.
 	GroupRetainedBytes uint64 `json:"groupRetainedBytes,omitempty"`
 	// GroupHashIndexBytes accounts for hash-key entries and group-index slots.
+	JoinHashIndexBytes uint64 `json:"joinHashIndexBytes,omitempty"`
+	// JoinMatchTrackingBytes accounts for right-side match flags and their fixed descriptor estimate.
+	JoinMatchTrackingBytes uint64 `json:"joinMatchTrackingBytes,omitempty"`
+	// JoinFallbackIndexBytes accounts for retained row indexes with non-hashable composite keys.
+	JoinFallbackIndexBytes uint64 `json:"joinFallbackIndexBytes,omitempty"`
 	GroupHashIndexBytes uint64 `json:"groupHashIndexBytes,omitempty"`
 	// ElapsedNanoseconds is inclusive wall time spent inside this operator's Next calls.
 	// Nested operators therefore overlap; do not sum this field across operator kinds.
@@ -125,6 +130,9 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.GroupRetainedRows += delta.GroupRetainedRows
 	current.GroupRetainedBytes += delta.GroupRetainedBytes
 	current.GroupHashIndexBytes += delta.GroupHashIndexBytes
+	current.JoinHashIndexBytes += delta.JoinHashIndexBytes
+	current.JoinMatchTrackingBytes += delta.JoinMatchTrackingBytes
+	current.JoinFallbackIndexBytes += delta.JoinFallbackIndexBytes
 	current.ElapsedNanoseconds += delta.ElapsedNanoseconds
 	s.operators[name] = current
 	s.mu.Unlock()
