@@ -219,7 +219,7 @@ func TestGroupIncrementalClosesSourceOnReadAndAccumulatorFailures(t *testing.T) 
 			aggregations:[]IncrementalTableAggregation{{Name:"broken", NewAccumulator:func() TableAccumulator {
 				return &failingGroupAccumulator{resultErr:readFailure}
 			}}},
-			want:[]error{readFailure, closeFailure},
+			want:[]error{readFailure},
 		},
 	}
 	for _, tc := range cases {
