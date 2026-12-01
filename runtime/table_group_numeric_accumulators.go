@@ -127,3 +127,66 @@ func rationalRetainedBytes(value *big.Rat) int64 {
 	denominator := int64((value.Denom().BitLen()+7)/8)
 	return 32 + numerator + denominator
 }
+
+
+// CountNonNullColumnAccumulator counts non-null values in a column. Missing
+// fields are errors, while explicit nulls are ignored.
+type CountNonNullColumnAccumulator struct {
+	Column string
+	count int64
+}
+
+func NewCountNonNullColumnAccumulator(column string) *CountNonNullColumnAccumulator {
+	return &CountNonNullColumnAccumulator{Column: column}
+}
+
+func (a *CountNonNullColumnAccumulator) Add(row Value, context *EvaluationContext) error {
+	if a.Column == "" { return fmt.Errorf("count column must not be empty") }
+	value, found, err := row.FieldWithContext(a.Column, context)
+	if err != nil { return err }
+	if !found { return fmt.Errorf("count row is missing column %q", a.Column) }
+	if value.Kind() == KindNull { return nil }
+	if a.count == int64(^uint64(0)>>1) { return fmt.Errorf("non-null count overflow") }
+	a.count++
+	return nil
+}
+
+func (a *CountNonNullColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
+	return NumberFromInt64(a.count), nil
+}
+
+// AverageColumnAccumulator computes an exact arithmetic mean. Null values are
+// ignored; empty and all-null groups produce null.
+type AverageColumnAccumulator struct {
+	Column string
+	sum *big.Rat
+	count int64
+}
+
+func NewAverageColumnAccumulator(column string) *AverageColumnAccumulator {
+	return &AverageColumnAccumulator{Column: column, sum: new(big.Rat)}
+}
+
+func (a *AverageColumnAccumulator) Add(row Value, context *EvaluationContext) error {
+	if a.Column == "" { return fmt.Errorf("average column must not be empty") }
+	value, found, err := row.FieldWithContext(a.Column, context)
+	if err != nil { return err }
+	if !found { return fmt.Errorf("average row is missing column %q", a.Column) }
+	if value.Kind() == KindNull { return nil }
+	number, ok := value.Number()
+	if !ok { return fmt.Errorf("average column %q: %w: expected number or null, got %v", a.Column, ErrTypeMismatch, value.Kind()) }
+	if a.count == int64(^uint64(0)>>1) { return fmt.Errorf("average count overflow") }
+	a.sum.Add(a.sum, number)
+	a.count++
+	return nil
+}
+
+func (a *AverageColumnAccumulator) RetainedBytes() int64 {
+	if a.count == 0 { return 0 }
+	return rationalRetainedBytes(a.sum) + 8
+}
+
+func (a *AverageColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
+	if a.count == 0 { return NullValue(), nil }
+	return NumberValue(new(big.Rat).Quo(a.sum, new(big.Rat).SetInt64(a.count))), nil
+}
