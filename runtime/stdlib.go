@@ -416,7 +416,14 @@ func NewStandardLibrary() (map[string]Value, error) {
 					default: return Value{}, fmt.Errorf("unsupported GroupKind value %s", number.RatString())
 					}
 				}
-				result, err := table.Group(ctx, keys, aggregations, kind)
+				var result *Table
+				if kind == GroupKindLocal {
+					// Local grouping can stream contiguous runs with bounded
+					// state; global grouping remains a blocking lazy operator.
+					result, err = table.GroupLocalStreaming(keys, aggregations)
+				} else {
+					result, err = table.GroupLazy(keys, aggregations, kind)
+				}
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
