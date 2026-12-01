@@ -104,6 +104,7 @@ func TestStreamJoinCloseIsIdempotentAndStopsIteration(t *testing.T) {
 	if source.closeCalls != 1 {
 		t.Fatalf("underlying Close calls = %d; want 1", source.closeCalls)
 	}
+	if iterator.left != nil { t.Fatal("Join retained probe iterator after Close") }
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("Next after Close: ok=%v err=%v; want exhausted", ok, err)
 	}
