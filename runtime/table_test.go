@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func mustRecord(t *testing.T, fields ...RecordField) Value {
@@ -142,4 +143,37 @@ func TestTableColumnProjectionRenameAndDistinct(t *testing.T) {
 	if err != nil || len(removed.ColumnNames()) != 1 || removed.ColumnNames()[0] != "right" {
 		t.Fatalf("removed columns = %v, %v", removed, err)
 	}
+}
+
+func TestTypedTableColumnsValidateMaterializedRows(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	table, err := NewTable([]TableColumn{{Name: "id", Type: &numberType}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+	})
+	if err != nil { t.Fatal(err) }
+	if got := table.Columns()[0].Type.String(); got != "number" { t.Fatalf("column type = %s", got) }
+	if _, err := NewTable([]TableColumn{{Name: "id", Type: &numberType}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("seven")}),
+	}); err == nil { t.Fatal("expected typed column mismatch") }
+}
+
+func TestTypedTableColumnsValidateLazyRowsOnConsumption(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	lazy, err := NewLazyTable([]TableColumn{{Name: "id", Type: &numberType}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}), mustRecord(t, RecordField{Name: "id", Value: TextValue("bad")})}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	iterator, err := lazy.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok { t.Fatalf("first row: ok=%v err=%v", ok, err) }
+	if _, _, err := iterator.Next(NewEvaluationContext()); err == nil { t.Fatal("expected lazy row type mismatch") }
+}
+
+func TestOptionalTypedTableColumnNormalizesMissingToNull(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	table, err := NewTable([]TableColumn{{Name: "id", Type: &numberType, Optional: true}}, []Value{mustRecord(t)})
+	if err != nil { t.Fatal(err) }
+	value, found := table.rows[0].Field("id")
+	if !found || value.Kind() != KindNull { t.Fatalf("optional missing field = %v, found=%v", value, found) }
 }

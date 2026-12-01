@@ -2,18 +2,32 @@ package runtime
 
 import (
 	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
 	"sort"
 	"strconv"
 	"strings"
 )
 
 // TableColumn describes one column in a table's stable schema. TypeName is
-// descriptive metadata for now; full M table-type enforcement is a separate
-// conformance milestone.
+// retained for compatibility with older callers; Type carries an optional,
+// structurally checked M type annotation.
 type TableColumn struct {
 	Name     string
 	TypeName string
+	Type     *semantic.Type
 	Optional bool
+}
+
+func cloneTableColumns(columns []TableColumn) []TableColumn {
+	result := append([]TableColumn(nil), columns...)
+	for i := range result {
+		if columns[i].Type != nil {
+			copied := cloneType(*columns[i].Type)
+			result[i].Type = &copied
+		}
+	}
+	return result
 }
 
 // Table is an immutable-by-convention table snapshot. It may hold materialized
@@ -29,7 +43,7 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 	if len(columns) == 0 && len(rows) != 0 {
 		return nil, fmt.Errorf("table with rows requires at least one column")
 	}
-	columnCopy := append([]TableColumn(nil), columns...)
+	columnCopy := cloneTableColumns(columns)
 	seen := make(map[string]struct{}, len(columnCopy))
 	for _, column := range columnCopy {
 		if column.Name == "" { return nil, fmt.Errorf("table column name must not be empty") }
@@ -52,7 +66,13 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 			value, exists := values[column.Name]
 			if !exists {
 				if !column.Optional { return nil, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name) }
+				// Optional columns are normalized to null in row records. This
+				// runtime representation treats that synthesized null as absence.
 				value = NullValue()
+			} else if column.Type != nil {
+				matches, typeErr := valueMatchesType(value, *column.Type, NewEvaluationContext())
+				if typeErr != nil { return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, typeErr) }
+				if !matches { return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch) }
 			}
 			ordered = append(ordered, RecordField{Name: column.Name, Value: value})
 		}
@@ -76,12 +96,12 @@ func TableFromRecords(rows []Value) (*Table, error) {
 
 func (t *Table) clone() *Table {
 	if t == nil { return nil }
-	return &Table{columns: append([]TableColumn(nil), t.columns...), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory}
+	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory}
 }
 
 func (t *Table) Columns() []TableColumn {
 	if t == nil { return nil }
-	return append([]TableColumn(nil), t.columns...)
+	return cloneTableColumns(t.columns)
 }
 
 // RowCount reports only materialized rows. Use CountRows to consume lazy tables.

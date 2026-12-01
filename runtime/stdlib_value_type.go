@@ -101,21 +101,32 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		table, _ := value.Table()
 		columns := table.Columns()
 		for _, field := range expected.Row.Fields {
-			found := false
-			for _, column := range columns { if column.Name == field.Name { found = true; break } }
-			if !found && !field.Optional { return false, nil }
+			index := tableColumnIndex(columns, field.Name)
+			if index < 0 {
+				if !field.Optional { return false, nil }
+				continue
+			}
+			if columns[index].Type != nil && !semantic.IsAssignable(*columns[index].Type, field.Type) { return false, nil }
 		}
 		for _, column := range columns {
 			known := false
 			for _, field := range expected.Row.Fields { if field.Name == column.Name { known = true; break } }
 			if !known && !expected.Row.Open { return false, nil }
 		}
-		rows, err := table.Materialize(context, 0)
+		// Validate incrementally: do not materialize the complete table merely
+		// to answer a type predicate. Iterate also enforces typed column schemas.
+		iterator, err := table.Iterate()
 		if err != nil { return false, err }
-		for i, row := range rows.rows {
-			matches, err := valueMatchesType(row, *expected.Row, context)
-			if err != nil { return false, fmt.Errorf("table row %d: %w", i, err) }
+		defer iterator.Close()
+		rowIndex := 0
+		for {
+			row, ok, nextErr := iterator.Next(context)
+			if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
+			if !ok { break }
+			matches, matchErr := valueMatchesType(row, *expected.Row, context)
+			if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
 			if !matches { return false, nil }
+			rowIndex++
 		}
 		return true, nil
 	case semantic.TypeFunction:

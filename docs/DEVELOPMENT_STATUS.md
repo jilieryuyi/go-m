@@ -1143,3 +1143,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a structural compatibility matrix for lists, tables/row records, nullable values, Any, Unknown, and primitive mismatches, plus focused regressions for open records and optional function parameters.
 - Unknown remains permissive in this semantic layer to avoid cascading inference diagnostics; this is an explicit current policy, not a claim that Unknown is equivalent to Any.
 - Exact-HEAD CI validation is pending.
+
+
+## P6-44 — Typed Table column enforcement (2026-12-01)
+
+- Added an optional structured `*semantic.Type` annotation to `TableColumn`; legacy `TypeName` remains available for compatibility.
+- `NewTable` now validates present values against declared column types. Optional missing columns continue to normalize to null; this synthesized null is treated as absence by the current row representation.
+- Lazy table schemas retain deep-copied type annotations, and the existing validating iterator checks each row as it is consumed. Type mismatches therefore surface during iteration rather than forcing full materialization at construction.
+- `Value.Is(value, type table [...])` now checks declared column compatibility and validates rows through an iterator instead of materializing the entire table.
+- Added tests for materialized mismatch rejection, lazy per-row mismatch detection, and optional-column normalization.
+- This does not yet infer types from M table expressions or automatically infer output types for every table transformation; those remain follow-up work.
+- Exact-HEAD CI validation is pending.

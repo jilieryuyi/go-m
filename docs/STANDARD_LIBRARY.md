@@ -158,3 +158,8 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 ### Type.Is compatibility notes
 
 `Type.Is(sourceType, targetType)` follows the runtime's structural assignability relation. Record openness and optional fields affect compatibility; function parameters are contravariant and return types covariant, with optional target parameters requiring the source function to accept omission. `unknown` remains permissive for now to avoid cascading inference failures and is not semantically identical to `any`.
+
+
+### Typed Table columns
+
+Host-created `TableColumn` values may carry a structured `Type` annotation in addition to the legacy descriptive `TypeName` field. Materialized rows are checked at table construction; lazy rows are checked as they are consumed. `Value.Is` validates typed table rows incrementally rather than materializing the complete table. Optional missing columns are normalized to `null` by the current row representation; the synthesized null is treated as an absent optional value. M-expression-driven schema inference and automatic output-type inference across all transformations are not yet implemented.

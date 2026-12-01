@@ -95,7 +95,7 @@ func (it *transformTableIterator) Close() error { return it.inner.Close() }
 func NewLazyTable(columns []TableColumn, factory TableIteratorFactory) (*Table, error) {
 	if factory == nil { return nil, fmt.Errorf("table iterator factory must not be nil") }
 	if _, err := NewTable(columns, nil); err != nil { return nil, err }
-	return &Table{columns: append([]TableColumn(nil), columns...), iteratorFactory: factory}, nil
+	return &Table{columns: cloneTableColumns(columns), iteratorFactory: factory}, nil
 }
 
 // Iterate opens an independent, schema-validating row iterator.
