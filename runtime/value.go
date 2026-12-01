@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/big"
 	"sort"
+	"sync"
 	"strconv"
 	"strings"
 
@@ -43,6 +44,7 @@ type Value struct {
 	listView *listViewData
 	listConcat *listConcatData
 	listZip *listZipData
+	listGenerator *listGeneratorData
 	record   []RecordField
 	function Callable
 	typeInfo semantic.Type
@@ -215,6 +217,7 @@ func (v Value) ListLength() (int64, bool) {
 	if v.listView != nil { return v.listView.length, true }
 	if v.listConcat != nil { return v.listConcat.length, true }
 	if v.listZip != nil { return v.listZip.length, true }
+	if v.listGenerator != nil { return v.listGenerator.length() }
 	if v.lazyList != nil { return int64(len(v.lazyList)), true }
 	return int64(len(v.list)), true
 }
@@ -237,6 +240,7 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 		if segment > 0 { start = v.listConcat.ends[segment-1] }
 		return v.listConcat.segments[segment].ListItem(context, index-start)
 	}
+	if v.listGenerator != nil { return v.listGenerator.item(context, index) }
 	if v.listZip != nil {
 		if index >= v.listZip.length { return Value{}, ErrListIndexOutOfRange }
 		items := make([]Value, len(v.listZip.sources))
@@ -270,6 +274,39 @@ type numericListRange struct { start *big.Int; step *big.Int; length int64 }
 
 type listConcatData struct { segments []Value; ends []int64; length int64 }
 type listZipData struct { sources []Value; length int64 }
+
+type listGeneratorData struct {
+	mu sync.Mutex
+	items []Value
+	done bool
+	err error
+	next func(*EvaluationContext, int64) (Value, bool, error)
+}
+
+func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, error) {
+	if index < 0 { return Value{}, ErrListIndexOutOfRange }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for int64(len(g.items)) <= index && !g.done && g.err == nil {
+		if err := ctx.HostContext().Err(); err != nil { g.err = err; break }
+		value, ok, err := g.next(ctx, int64(len(g.items)))
+		if err != nil { g.err = err; break }
+		if !ok { g.done = true; break }
+		g.items = append(g.items, value)
+	}
+	if index < int64(len(g.items)) { return g.items[index], nil }
+	if g.err != nil { return Value{}, g.err }
+	return Value{}, ErrListIndexOutOfRange
+}
+
+func (g *listGeneratorData) length() (int64, bool) {
+	for index := int64(0); ; index++ {
+		_, err := g.item(NewEvaluationContext(), index)
+		if err == ErrListIndexOutOfRange { return index, true }
+		if err != nil { return 0, false }
+	}
+}
 
 type listViewData struct {
 	source Value
@@ -386,7 +423,7 @@ func (v Value) String() string {
 	case KindList:
 		if v.lazyList != nil { return fmt.Sprintf("<lazy-list:%d>", len(v.lazyList)) }
 		if v.listRange != nil { return fmt.Sprintf("<range-list:%d>", v.listRange.length) }
-		if v.listView != nil || v.listConcat != nil || v.listZip != nil {
+		if v.listView != nil || v.listConcat != nil || v.listZip != nil || v.listGenerator != nil {
 			length, _ := v.ListLength()
 			if length > 1000 { return fmt.Sprintf("<lazy-list:%d>", length) }
 			values, err := v.ListWithContext(NewEvaluationContext())
