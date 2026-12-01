@@ -355,11 +355,23 @@ func NewStandardLibrary() (map[string]Value, error) {
 		"Table": {
 			stdlibFunctionWithOptional("Table.FromRecords", []string{"records", "columns", "missingField"}, []int{1, 2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				if len(a) == 0 || a[0].Kind() != KindList { return Value{}, fmt.Errorf("Table.FromRecords records: %w", ErrTypeMismatch) }
-				var columns []string
+				var columns []TableColumn
 				explicitColumns := false
 				if len(a) > 1 && a[1].Kind() != KindNull {
 					var err error
-					columns, err = textList(a[1], ctx)
+					switch a[1].Kind() {
+					case KindList:
+						var names []string
+						names, err = textList(a[1], ctx)
+						if err == nil {
+							columns = make([]TableColumn, len(names))
+							for i, name := range names { columns[i] = TableColumn{Name: name, TypeName: "any"} }
+						}
+					case KindType:
+						columns, err = tableColumnsFromTypeValue(a[1])
+					default:
+						err = fmt.Errorf("%w: expected a list of column names or a table type", ErrTypeMismatch)
+					}
 					if err != nil { return Value{}, fmt.Errorf("Table.FromRecords columns: %w", err) }
 					explicitColumns = true
 				}
@@ -369,7 +381,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if !ok || !number.IsInt() || !number.Num().IsInt64() { return Value{}, fmt.Errorf("Table.FromRecords missingField must be an integer") }
 					missingField = number.Num().Int64()
 				}
-				table, err := TableFromRecordsValueWithOptions(a[0], columns, explicitColumns, missingField, ctx)
+				table, err := TableFromRecordsValueWithSchema(a[0], columns, explicitColumns, missingField, ctx)
 				if err != nil { return Value{}, err }
 				return TableValue(table), nil
 			}),
