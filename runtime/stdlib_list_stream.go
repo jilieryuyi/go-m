@@ -115,17 +115,16 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 		items, err := list.ListWithContext(context)
 		if err != nil { return Value{}, err }
 		out := make([]Value, 0, len(items))
+		seen := &listValueSet{}
 		for index, item := range items {
-			duplicate := false
-			for _, existing := range out {
-				equal, compareErr := valuesEqualWithContext(item, existing, context)
-				if compareErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, compareErr) }
-				if equal { duplicate = true; break }
-			}
+			cursor := 0
+			duplicate, compareErr := seen.contains(item, context, &cursor)
+			if compareErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, compareErr) }
 			if !duplicate {
 				snapshot, snapshotErr := snapshotDistinctValue(item, context)
 				if snapshotErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, snapshotErr) }
 				out = append(out, snapshot)
+				seen.add(snapshot)
 			}
 		}
 		return ListValue(out...), nil
