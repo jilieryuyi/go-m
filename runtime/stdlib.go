@@ -258,8 +258,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.IsEmpty expects a list", ErrTypeMismatch) }; return LogicalValue(length == 0), nil
 			}),
-			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, len(items)); for i := range items { out[len(items)-1-i] = items[i] }; return ListValue(out...), nil
+			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+				length, ok := a[0].ListLength()
+				if !ok { return Value{}, fmt.Errorf("%w: List.Reverse expects a list", ErrTypeMismatch) }
+				return listReverseView(a[0], length), nil
 			}),
 			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch) }; out := make([]Value, length)
