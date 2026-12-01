@@ -149,3 +149,22 @@ func TestRecordTransformsPreserveLazyFieldEvaluation(t *testing.T) {
 	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("transform forced wrong source fields: %d, %d", firstCalls, secondCalls) }
 }
 
+func TestRecordFieldValuesPreservesLazyFieldEvaluation(t *testing.T) {
+	var firstCalls, secondCalls int
+	record := lazyRecordValue([]LazyRecordField{
+		{Name:"first", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { firstCalls++; return NumberFromInt64(1), nil })},
+		{Name:"second", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { secondCalls++; return NumberFromInt64(2), nil })},
+	})
+	values, err := recordFieldValues([]Value{record}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if firstCalls != 0 || secondCalls != 0 { t.Fatalf("creating FieldValues forced fields: %d, %d", firstCalls, secondCalls) }
+	first, err := values.ListItem(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if number, _ := first.Number(); number.RatString() != "1" { t.Fatalf("first value = %v", first) }
+	if firstCalls != 1 || secondCalls != 0 { t.Fatalf("reading first list item forced wrong fields: %d, %d", firstCalls, secondCalls) }
+	second, err := values.ListItem(NewEvaluationContext(), 1)
+	if err != nil { t.Fatal(err) }
+	if number, _ := second.Number(); number.RatString() != "2" { t.Fatalf("second value = %v", second) }
+	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("reading second list item forced wrong fields: %d, %d", firstCalls, secondCalls) }
+}
+
