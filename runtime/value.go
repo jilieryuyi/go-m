@@ -312,7 +312,7 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 		value, ok, err := g.next(ctx, int64(len(g.items)))
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) { return Value{}, err }
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrEvaluationByteLimit) { return Value{}, err }
 			g.err = err
 			break
 		}
