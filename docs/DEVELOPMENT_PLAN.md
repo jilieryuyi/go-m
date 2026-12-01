@@ -1957,3 +1957,21 @@ Acceptance:
 - [ ] Audit fused Filter, Project, Transform, Distinct, Group, and Join iterators for transient callback/comparison errors after source advancement.
 - [ ] Add end-to-end Table.Column -> List iterator composition tests with row/byte budgets and retry.
 - [ ] Run gofmt, go test ./..., Unicode verification, lexer fuzz, vet, and race detector on the final exact HEAD.
+
+
+## P7-51 — Fused table filter retry safety
+
+### Scope
+
+Make adjacent Filter → Filter and Project → Filter lazy iterator chains resumable when an M/native predicate returns a transient cancellation, deadline, or evaluation-budget error after the source row has been consumed.
+
+### Acceptance criteria
+
+- [x] Retain the current input row until all predicates for that row have completed.
+- [x] Record the first predicate not yet completed; a retry must not re-run earlier successful predicates.
+- [x] For Project → Filter, retain the projected record so retry does not repeat projection work or expose removed source columns.
+- [x] Add tests that inject a transient error, retry with a fresh evaluation context, and assert exact output order, callback counts and one source traversal.
+- [ ] Extend the same checkpoint audit to Filter → Project, AddColumn/TransformColumns, Distinct, Group and Join.
+- [ ] Run gofmt, go test ./..., pinned Unicode verification, configured lexer fuzz, go vet and race detection on the exact final HEAD; inspect the corresponding GitHub Actions run.
+
+Status: implementation and regression fixtures committed; acceptance awaits exact-HEAD validation and the remaining operator audit.
