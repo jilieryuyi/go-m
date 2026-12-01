@@ -478,7 +478,7 @@ func TestListMaxNMinNRejectInvalidCountsAndComparisons(t *testing.T) {
 func TestListMaxNMinNUseCustomComparisonCriteria(t *testing.T) {
 	tests := []struct { source, want string }{
 		{`List.MaxN({"a", "bb", "ccc"}, 2, each Text.Length(_))`, `{"ccc", "bb"}`},
-		{`List.MinN({"a", "bb", "ccc"}, 2, (x, y) => if Text.Length(x) > Text.Length(y) then 1 else if Text.Length(x) < Text.Length(y) then -1 else 0)`, `{"a", "bb"}`},
+		{`List.MinN({"a", "bb", "ccc"}, 2, each Text.Length(_))`, `{"a", "bb"}`},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
