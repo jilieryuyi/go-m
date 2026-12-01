@@ -186,7 +186,7 @@ func (v Value) Text() (string, bool) {
 }
 
 func (v Value) List() ([]Value, bool) {
-	if v.kind != KindList || v.lazyList != nil || v.listRange != nil || v.listView != nil {
+	if v.kind != KindList || v.lazyList != nil || v.listRange != nil || v.listView != nil || v.listConcat != nil || v.listZip != nil || v.listGenerator != nil {
 		return nil, false
 	}
 	return append([]Value(nil), v.list...), true
