@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import ("testing"; "github.com/jilieryuyi/go-m/parser")
 
 type countingRowsIterator struct {
 	rows []Value
@@ -64,4 +64,31 @@ func TestGroupLocalStreamingValidatesArguments(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if _, err := table.GroupLocalStreaming(nil, nil); err == nil { t.Fatal("expected empty keys error") }
 	if _, err := table.GroupLocalStreaming([]string{"missing"}, nil); err == nil { t.Fatal("expected missing key error") }
+}
+
+func TestTableGroupLocalStandardLibraryUsesStreamingOperator(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
+	}
+	source, err := NewTable([]TableColumn{{Name:"key"}}, rows)
+	if err != nil { t.Fatal(err) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`Table.Group(source, "key", {{"count", each Table.RowCount(_) }}, GroupKind.Local)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	grouped, ok := value.Table()
+	if !ok { t.Fatal("Table.Group did not return a table") }
+	materialized, err := grouped.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 2 { t.Fatalf("group count = %d", materialized.RowCount()) }
+	firstCount, _ := materialized.rows[0].Field("count")
+	secondCount, _ := materialized.rows[1].Field("count")
+	if firstCount.String() != "2" || secondCount.String() != "1" {
+		t.Fatalf("group sizes = %s, %s", firstCount, secondCount)
+	}
 }
