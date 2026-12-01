@@ -14,8 +14,9 @@ type ListIterator struct {
 
 // NewListIterator creates an iterator over a list. It does not evaluate elements.
 func NewListIterator(list Value, context *EvaluationContext) (*ListIterator, error) {
-	length, ok := list.ListLength()
 	dynamic := list.listGenerator != nil
+	length, ok := int64(0), true
+	if !dynamic { length, ok = list.ListLength() }
 	if !ok && !dynamic { return nil, fmt.Errorf("%w: iterator expects a list", ErrTypeMismatch) }
 	if context == nil { context = NewEvaluationContext() }
 	return &ListIterator{list:list, context:context, length:length, dynamic:dynamic}, nil
