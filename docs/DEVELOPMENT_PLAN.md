@@ -1922,3 +1922,10 @@ Acceptance:
 - [ ] Run gofmt and go test ./... on the exact final HEAD.
 - [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
 - [ ] Confirm exact-HEAD GitHub Actions completion before acceptance.
+
+## Follow-up — Combine length metadata and non-forcing skip
+
+- [ ] Propagate known total length through List.Combine when the outer segments and their lengths can be established without forcing deferred segment values.
+- [ ] Allow List.Skip to advance over generator-backed Combine segments without forcing values that are discarded.
+- [ ] Add regression tests proving a skipped deferred error is not evaluated and large known-length Combine.Count does not enumerate every item.
+- [ ] Preserve the existing streaming path for dynamic outer lists and generated inner segments; do not eagerly force later segments merely to compute metadata.
