@@ -175,7 +175,7 @@ func TestJoinFilterProjectGroupCancellationClosesBothSources(t *testing.T) {
 }
 
 
-func TestJoinBuildBudgetFailureClosesBothSourcesAndKeepsTerminalError(t *testing.T) {
+func TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext(t *testing.T) {
 	leftCloses, rightCloses := 0, 0
 	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
 	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
@@ -186,31 +186,30 @@ func TestJoinBuildBudgetFailureClosesBothSourcesAndKeepsTerminalError(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer iterator.Close()
 
-	// The right side can be materialized within the row budget, but the
-	// initial 64-byte hash-index reservation cannot fit in this byte budget.
+	// The right side can be materialized, but the initial hash-index header
+	// cannot fit. The completed build snapshot must survive for the retry.
 	ctx := NewEvaluationContextWithLimits(nil, 100, 63)
 	_, ok, firstErr := iterator.Next(ctx)
 	if ok || !errors.Is(firstErr, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next: ok=%v err=%v, want byte budget error", ok, firstErr)
 	}
-	if leftCloses != 1 || rightCloses != 1 {
-		t.Fatalf("budget-failure close counts: left=%d right=%d, want one each", leftCloses, rightCloses)
+	if leftCloses != 0 || rightCloses != 1 {
+		t.Fatalf("after retryable budget failure: left=%d right=%d; want 0 and 1", leftCloses, rightCloses)
 	}
-	_, ok, secondErr := iterator.Next(NewEvaluationContext())
-	if ok || !errors.Is(secondErr, ErrEvaluationByteLimit) {
-		t.Fatalf("terminal Next: ok=%v err=%v, want cached byte budget error", ok, secondErr)
+
+	_, ok, retryErr := iterator.Next(NewEvaluationContextWithLimits(nil, 100, 1<<20))
+	if retryErr != nil || !ok {
+		t.Fatalf("retry Next: ok=%v err=%v, want joined row", ok, retryErr)
 	}
-	if leftCloses != 1 || rightCloses != 1 {
-		t.Fatalf("repeated terminal Next closed sources again: left=%d right=%d", leftCloses, rightCloses)
+	if leftCloses != 0 || rightCloses != 1 {
+		t.Fatalf("after first joined row: left=%d right=%d; want 0 and 1", leftCloses, rightCloses)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatal(err)
 	}
 	if leftCloses != 1 || rightCloses != 1 {
-		t.Fatalf("explicit close repeated source cleanup: left=%d right=%d", leftCloses, rightCloses)
-	}
-	if ctx.BytesConsumed() != 0 {
-		t.Fatalf("failed initial reservation consumed %d bytes, want 0", ctx.BytesConsumed())
+		t.Fatalf("after explicit close: left=%d right=%d; want one each", leftCloses, rightCloses)
 	}
 }
