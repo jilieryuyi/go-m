@@ -85,3 +85,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 
 - Added end-to-end iterator-wrapper tests for both fused Distinct pipeline shapes. They consume the final row, request the next row, and verify the validating wrapper's terminal Close releases the embedded Distinct indexes.
 - The wrapper already funnels EOF, upstream errors, cancellation and row-validation failures through its Close path. The new tests specifically verify EOF cleanup; cancellation/error-path retained-state tests remain in the acceptance list.
+
+
+## Completed follow-up — materialized Group and slice iterator cleanup
+
+- `sliceTableIterator.Close` now drops its own row-slice references and resets its cursor. This matters for materialized operator outputs: a no-op Close previously left the iterator retaining every row until the iterator itself became unreachable.
+- `groupLazyIterator.Close` is now idempotent, caches the close error, stops subsequent reads, closes and detaches its materialized result iterator, and clears source/key/aggregation references.
+- Added regression tests for explicit and repeated Group Close, Next-after-Close, and slice iterator row-reference release.
+- Join already has explicit terminal-error cleanup and releases its right-side build rows, buckets, fallback indexes, match bitmap, candidates and current probe row. Local streaming Group already clears its pending lookahead row and closes its source on terminal errors. These paths remain candidates for broader cross-operator lifecycle acceptance tests.
+- CI must be checked against the latest commit before treating the new tests as passing.
