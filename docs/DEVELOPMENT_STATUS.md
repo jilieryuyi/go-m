@@ -2363,3 +2363,12 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Verified the streaming Group wrapper preserves its checkpoint when the underlying source iterator reports a retryable byte/row budget error; added a source iterator regression that fails once, then resumes and emits the expected group.
 - `Close` now clears schema, key, aggregation, candidate, active-group and completed-result references in addition to closing the source exactly once.
 - The exact-HEAD run for the preceding P7-55 snapshot was superseded/cancelled when later commits arrived; it is not a passing validation. Current changes require a fresh exact-HEAD CI run.
+
+
+## P7-57 — Local Streaming Group retry-context resource accounting
+
+- Retained rows in a checkpointed local Group are now charged against each new EvaluationContext used to resume the same iterator. A fresh context can no longer bypass the byte budget merely because rows were charged in an earlier context.
+- Recharging is atomic through the shared table-resource helper. If the new context cannot cover the complete retained checkpoint, it consumes no partial bytes and the Group iterator remains resumable.
+- Retry-context recharges do not inflate cumulative retained-byte statistics; those statistics continue to describe the iterator's retained state rather than the sum of repeated budget reservations.
+- Added TestGroupLocalStreamingRechargesRetainedRowsForFreshContext, covering an active group plus a charged lookahead row, a too-small retry context, and a successful later retry without repeating a completed aggregation.
+- Exact-HEAD CI is required. The preceding run reached the runtime package tests but the runner received a shutdown signal (exit 143); it did not establish a passing or failing assertion result for that package.
