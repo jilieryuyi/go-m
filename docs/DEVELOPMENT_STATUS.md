@@ -1574,7 +1574,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The physical tree is collected from the concrete iterator graph created by IterateWithStats, not inferred solely from operator counters.
 - Added explicit mappings for fused Filter, Project+Filter, Filter+Project, Project+Distinct, both three-stage Project/Filter/Distinct fusion orders, Window, Distinct, Join, Group and supported transform iterators.
 - Validating wrappers are transparent in the physical tree. Opaque or unsupported host iterators remain omitted rather than being mislabelled as package-owned physical operators.
-- Candidate logical IDs are stable-sorted. A mapping is marked exact only when every represented logical operation has exactly one candidate; repeated same-kind logical nodes produce an ambiguous mapping.
+- Candidate logical IDs are stable-sorted. A mapping is marked exact only for a one-operation/one-node correspondence. Fused physical iterators that represent multiple logical operations are marked candidate even when each operation has a unique candidate; repeated same-kind logical nodes are marked ambiguous.
 - Added tests for fused two-operation mapping, repeated-node ambiguity and deep snapshot detachment.
 - PhysicalNodes are diagnostic topology/candidate metadata; operator counters are not yet split per logical node when one physical iterator represents multiple logical operations. Exact-HEAD CI is pending and no test pass is claimed here.
 
@@ -1596,3 +1596,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Blocking Group and local streaming Group iterators carry a logical node handle. Their elapsed, row, group and aggregation counters are written to the exact node when the plan has one unambiguous Group node; deeper group aggregation internals retain the existing aggregate path, which already attributes unique operation kinds.
 - Extended end-to-end Join and local Group stats tests to assert node-level totals as well as aggregate totals.
 - Exact-HEAD CI is running after the compile fix; do not treat the earlier failed P5-42 run as validation.
+
+
+## P5-44 — Conservative fused-iterator attribution (2026-12-01)
+
+- Tightened the physical/logical mapping contract: a fused physical iterator representing multiple logical operators is now marked `candidate`, not `exact`, even when each operation kind has one candidate node.
+- Reserved `exact` for a one-operation/one-logical-node mapping. Repeated same-kind candidates remain `ambiguous`; unsupported mappings remain `unmapped`.
+- Added regression coverage for fused candidate mappings, exact one-to-one mappings, and repeated-operation ambiguity.
+- This is a diagnostic-contract correction; it does not change query results or operator execution.
+- Exact-HEAD CI is pending.
