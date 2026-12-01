@@ -170,3 +170,10 @@ Host-created `TableColumn` values may carry a structured `Type` annotation in ad
 ### Typed column transformations
 
 The host runtime API exposes `Table.AddColumnTypedLazy` and the `Type` field on `TableColumnTransform`. Declared output types are enforced by the table's normal validating iterator when generated rows are consumed. The M standard-library call signatures for `Table.AddColumn` and `Table.TransformColumns` remain unchanged in this milestone; callers that need explicit annotations can use the typed host APIs.
+
+
+### Table.Group execution strategy
+
+- `GroupKind.Local` is exposed through a streaming iterator. It consumes contiguous equal-key runs and retains only the active run plus one lookahead row; output order follows the first occurrence of each run.
+- `GroupKind.Global` remains a blocking grouping operation. It is deferred until the first output row is requested, but still retains global group state and should not be described as bounded-memory streaming.
+- Both modes invoke aggregation functions with a table containing the rows of the corresponding group. The local streaming path still requires memory proportional to the largest individual run.
