@@ -187,3 +187,6 @@ The Go runtime API `Table.GroupIncremental` accepts host-defined `TableAccumulat
 ### Streaming join execution
 
 The host runtime's `Table.JoinLazy` uses a right/build-side snapshot and probes the left side on demand. Hashable keys are retained in hash buckets; keys containing composite values use a separate semantic-comparison fallback index. The two paths coexist, so a composite key does not disable hash lookup for unrelated scalar keys. Left, right, full outer, and anti join modes preserve duplicate-key multiplicity and the documented unmatched-side behavior. `EstimateJoinBuildMemory` reports the budget-accounted hash and composite fallback indexes separately; it is an estimate of retained execution state, not an exact Go heap measurement. The M `Table.NestedJoin` API remains a distinct operation that produces nested tables and should not be conflated with this flattened host `JoinLazy` operator.
+
+
+`Table.NestedJoin` uses the same mixed-key indexing principle: scalar key rows stay hash-indexed while composite-key rows use a separate semantic fallback list. A composite key no longer disables scalar-key hash lookup in either the nested M operation or the flattened host `Table.JoinLazy` API. `NestedJoin` still returns nested tables; it is not interchangeable with the flat host join.
