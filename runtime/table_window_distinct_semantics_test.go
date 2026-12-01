@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func TestTableDistinctAndWindowOrderAreNotInterchangeable(t *testing.T) {
 	source, err := TableFromRecords([]Value{
@@ -160,4 +164,107 @@ func TestTableDistinctAndWindowOffsetOrderAreNotInterchangeable(t *testing.T) {
 	if len(gotWindowDistinct) != 2 || gotWindowDistinct[0] != "1" || gotWindowDistinct[1] != "2" {
 		t.Fatalf("Slice(1,2) -> Distinct = %v, want [1 2]", gotWindowDistinct)
 	}
+}
+
+
+func TestWindowDistinctPropagatesSourceErrorDuringOffset(t *testing.T) {
+	sourceErr := errors.New("window source failed while skipping")
+	inner := &windowErrorIterator{
+		rows: []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
+		err: sourceErr,
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := source.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, err := distinct.SliceRowsLazy(2, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := window.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ok, gotErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(gotErr, sourceErr) {
+		t.Fatalf("Next: ok=%v err=%v, want source error", ok, gotErr)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("source close calls = %d, want 1", inner.closeCalls)
+	}
+}
+
+func TestWindowDistinctPropagatesCancellationDuringOffset(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := source.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, err := distinct.SliceRowsLazy(1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := window.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, ok, gotErr := iterator.Next(NewEvaluationContextWithContext(ctx))
+	if ok || !errors.Is(gotErr, context.Canceled) {
+		t.Fatalf("Next: ok=%v err=%v, want context.Canceled", ok, gotErr)
+	}
+}
+
+func TestAdjacentWindowCompositionRejectsOffsetOverflow(t *testing.T) {
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	maxInt := int(^uint(0) >> 1)
+	first, err := source.SliceRowsLazy(maxInt, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.SliceRowsLazy(1, -1); err == nil {
+		t.Fatal("expected combined offset overflow")
+	}
+}
+
+type windowErrorIterator struct {
+	rows []Value
+	index int
+	err error
+	closeCalls int
+}
+
+func (it *windowErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index < len(it.rows) {
+		row := it.rows[it.index]
+		it.index++
+		return row, true, nil
+	}
+	return Value{}, false, it.err
+}
+
+func (it *windowErrorIterator) Close() error {
+	it.closeCalls++
+	return nil
 }
