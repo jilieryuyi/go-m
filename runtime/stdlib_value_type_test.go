@@ -343,5 +343,5 @@ func TestRuntimeTypeInferenceUsesContextForDynamicLists(t *testing.T) {
 	inferred, err := inferRuntimeValueType(list, retry, 0)
 	if err != nil { t.Fatalf("type inference retry: %v", err) }
 	if inferred.String() != "list<number>" { t.Fatalf("inferred type = %s, want list<number>", inferred.String()) }
-	if calls != 3 { t.Fatalf("generator calls = %d, want 3 including completion probe", calls) }
+	if calls != 4 { t.Fatalf("generator calls = %d, want 4 including failed attempt and completion probe", calls) }
 }
