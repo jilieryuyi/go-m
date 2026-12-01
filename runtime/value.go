@@ -312,6 +312,9 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
 		value, ok, err := g.next(ctx, int64(len(g.items)))
 		if err != nil {
+			// These failures belong to the current evaluation context, not to the
+			// source itself. Do not memoize them: a later traversal may have a
+			// live context or a larger resource budget.
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrEvaluationByteLimit) { return Value{}, err }
 			g.err = err
 			break
