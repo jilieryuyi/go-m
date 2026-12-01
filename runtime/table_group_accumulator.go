@@ -139,6 +139,16 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
+				// A custom accumulator may allocate retained state in its factory,
+				// before the first Add call. Account for that initial footprint too.
+				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
+					retained := memory.RetainedBytes()
+					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
+					if retained > 0 {
+						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupAccumulator, retained, 0); err != nil { return nil, err }
+						state.accountedAccumulatorBytes[i] = retained
+					}
+				}
 			}
 			match = len(groups)
 			groups = append(groups, state)
