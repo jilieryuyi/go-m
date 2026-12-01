@@ -178,7 +178,8 @@ func TestStreamJoinTerminalErrorClosesAndReleasesBuildState(t *testing.T) {
 		rightMatched: []bool{false},
 		candidates: []int{0},
 		currentLeft: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
-		haveLeft: true,
+		// Leave the probe row unloaded so Next exercises the failing source read.
+		haveLeft: false,
 		trackRight: true,
 	}
 	_, ok, got := iterator.Next(NewEvaluationContext())

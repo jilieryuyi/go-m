@@ -1661,3 +1661,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Cleanup errors are joined with the primary Join error so both causes remain discoverable through errors.Is/errors.As.
 - Added a regression test covering combined probe/close errors, exactly-once source closure and retained-state release.
 - Exact-HEAD CI is the acceptance gate; no full validation result is claimed in this entry.
+
+
+## Join iterator lifecycle regression follow-up (2026-12-01)
+
+- The first CI run for the Join terminal-error cleanup regression failed because its fixture started with `haveLeft=true` and a populated candidate list. That path correctly emitted a match without reading the configured failing probe iterator, so the test was not exercising the failure it claimed to cover.
+- Corrected the fixture to start before loading a probe row. The next call now reaches the injected source read error, allowing the test to assert that both the read and close errors are preserved and retained build/probe references are released.
+- This is a test-fixture correction only; no new runtime behavior is claimed by this follow-up. The exact commit must pass the full CI workflow before validation is considered complete.
