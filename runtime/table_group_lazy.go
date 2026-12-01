@@ -72,3 +72,107 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind}, nil
 	})
 }
+
+ 
+// GroupLocalStreaming returns a bounded-state streaming implementation of
+// contiguous grouping. It buffers only the active group and one lookahead row.
+// Unlike GroupLazy, it can emit the first group before consuming the full input.
+func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregation) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
+	seen := make(map[string]struct{}, len(keys)+len(aggregations))
+	for _, key := range keys {
+		if tableColumnIndex(t.columns, key) < 0 { return nil, fmt.Errorf("unknown group key column %q", key) }
+		if _, ok := seen[key]; ok { return nil, fmt.Errorf("duplicate group key column %q", key) }
+		seen[key] = struct{}{}
+	}
+	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
+	for _, key := range keys { columns = append(columns, t.columns[tableColumnIndex(t.columns, key)]) }
+	for _, aggregation := range aggregations {
+		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
+		if _, ok := seen[aggregation.Name]; ok { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
+		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+		seen[aggregation.Name] = struct{}{}
+		columns = append(columns, TableColumn{Name: aggregation.Name, TypeName: aggregation.TypeName})
+	}
+	keyCopy := append([]string(nil), keys...)
+	aggregationCopy := append([]TableAggregation(nil), aggregations...)
+	return NewLazyTable(columns, func() (TableRowIterator, error) {
+		source, err := t.Iterate()
+		if err != nil { return nil, err }
+		return &localGroupStreamingIterator{inner: source, inputColumns: t.Columns(), keys: keyCopy, aggregations: aggregationCopy}, nil
+	})
+}
+
+type localGroupStreamingIterator struct {
+	inner TableRowIterator
+	inputColumns []TableColumn
+	keys []string
+	aggregations []TableAggregation
+	pending Value
+	hasPending bool
+	done bool
+	groupIndex int
+}
+
+func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationContext) ([]Value, error) {
+	values := make([]Value, len(it.keys))
+	for i, name := range it.keys {
+		value, found, err := row.FieldWithContext(name, context)
+		if err != nil { return nil, err }
+		if !found { return nil, fmt.Errorf("group row missing key %q", name) }
+		values[i] = value
+	}
+	return values, nil
+}
+
+func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if it.done { return Value{}, false, nil }
+	var first Value
+	if it.hasPending {
+		first, it.pending, it.hasPending = it.pending, Value{}, false
+	} else {
+		row, ok, err := it.inner.Next(context)
+		if err != nil { return Value{}, false, err }
+		if !ok { it.done = true; return Value{}, false, nil }
+		first = row
+	}
+	keys, err := it.keyValues(first, context)
+	if err != nil { return Value{}, false, err }
+	rows := []Value{first}
+	if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+	for {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		row, ok, err := it.inner.Next(context)
+		if err != nil { return Value{}, false, err }
+		if !ok { it.done = true; break }
+		nextKeys, err := it.keyValues(row, context)
+		if err != nil { return Value{}, false, err }
+		equal := true
+		for i := range keys {
+			equal, err = valuesEqualWithContext(keys[i], nextKeys[i], context)
+			if err != nil { return Value{}, false, err }
+			if !equal { break }
+		}
+		if !equal { it.pending, it.hasPending = row, true; break }
+		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+		rows = append(rows, row)
+	}
+	subtable, err := NewTable(it.inputColumns, rows)
+	if err != nil { return Value{}, false, err }
+	fields := make([]RecordField, 0, len(it.keys)+len(it.aggregations))
+	for i, name := range it.keys { fields = append(fields, RecordField{Name:name, Value:keys[i]}) }
+	for _, aggregation := range it.aggregations {
+		value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(subtable)}, context)
+		if err != nil { return Value{}, false, fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err) }
+		fields = append(fields, RecordField{Name:aggregation.Name, Value:value})
+	}
+	result, err := RecordValue(fields...)
+	if err != nil { return Value{}, false, err }
+	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
+	it.groupIndex++
+	return result, true, nil
+}
+
+func (it *localGroupStreamingIterator) Close() error { return it.inner.Close() }
