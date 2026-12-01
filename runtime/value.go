@@ -443,7 +443,13 @@ func (v Value) String() string {
 	case KindText:
 		return strconv.Quote(v.text)
 	case KindList:
-		if v.lazyList != nil { return fmt.Sprintf("<lazy-list:%d>", len(v.lazyList)) }
+		if v.lazyList != nil {
+			values, err := v.ListWithContext(NewEvaluationContext())
+			if err != nil { return fmt.Sprintf("<lazy-list:%d>", len(v.lazyList)) }
+			items := make([]string, len(values))
+			for index, item := range values { items[index] = item.String() }
+			return "{" + strings.Join(items, ", ") + "}"
+		}
 		if v.listRange != nil { return fmt.Sprintf("<range-list:%d>", v.listRange.length) }
 		if v.listGenerator != nil { return "<lazy-list:dynamic>" }
 		if v.listView != nil || v.listConcat != nil || v.listZip != nil {
