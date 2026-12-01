@@ -21,8 +21,8 @@ func TestJoinLazySemanticFallbackDoesNotAllocateCandidateIndexes(t *testing.T) {
 	ctx := NewEvaluationContext()
 	first, ok, err := iterator.Next(ctx)
 	if err != nil || !ok { t.Fatalf("first result: ok=%v err=%v", ok, err) }
-	if iterator.hashable { t.Fatal("list key unexpectedly used hash join") }
-	if iterator.candidates != nil { t.Fatal("semantic fallback allocated candidate indexes") }
+	if !iterator.hashable { t.Fatal("composite key disabled scalar hash index") }
+	if len(iterator.candidates) != len(iterator.fallbackRows) { t.Fatal("semantic fallback did not use the dedicated composite index") }
 	value, _ := first.Field("value")
 	if got, _ := value.Text(); got != "first" { t.Fatalf("first match = %s", value) }
 	second, ok, err := iterator.Next(ctx)
@@ -30,4 +30,29 @@ func TestJoinLazySemanticFallbackDoesNotAllocateCandidateIndexes(t *testing.T) {
 	value, _ = second.Field("value")
 	if got, _ := value.Text(); got != "second" { t.Fatalf("second match = %s", value) }
 	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("end: ok=%v err=%v", ok, err) }
+}
+
+
+func TestJoinLazyMixedScalarAndCompositeKeysKeepHashIndex(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name:"key"}, {Name:"tag"}},
+		joinTestNumberRow(t, RecordField{Name:"key",Value:NumberFromInt64(1)},RecordField{Name:"tag",Value:TextValue("scalar")}),
+		joinTestNumberRow(t, RecordField{Name:"key",Value:ListValue(NumberFromInt64(1))},RecordField{Name:"tag",Value:TextValue("composite")}),
+		joinTestNumberRow(t, RecordField{Name:"key",Value:NumberFromInt64(2)},RecordField{Name:"tag",Value:TextValue("scalar-2")}),
+	)
+	right := joinTestTable(t, []TableColumn{{Name:"other"}, {Name:"value"}},
+		joinTestNumberRow(t, RecordField{Name:"other",Value:NumberFromInt64(1)},RecordField{Name:"value",Value:TextValue("one")}),
+		joinTestNumberRow(t, RecordField{Name:"other",Value:ListValue(NumberFromInt64(1))},RecordField{Name:"value",Value:TextValue("list-one")}),
+		joinTestNumberRow(t, RecordField{Name:"other",Value:NumberFromInt64(2)},RecordField{Name:"value",Value:TextValue("two")}),
+	)
+	joined, err := left.JoinLazy(right, []string{"key"}, []string{"other"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	result, err := joined.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if result.RowCount() != 3 { t.Fatalf("joined rows=%d want 3",result.RowCount()) }
+	want := []string{"one","list-one","two"}
+	for i, expected := range want {
+		value, _ := result.rows[i].Field("value")
+		got, _ := value.Text()
+		if got != expected { t.Fatalf("row %d value=%q want %q",i,got,expected) }
+	}
 }
