@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -66,4 +67,33 @@ func TestStandardLibraryListTakeSkipRangeRejectInvalidArguments(t *testing.T) {
 			t.Errorf("%s: expected error", source)
 		}
 	}
+}
+
+func TestListLastNUsesCallerContextForDynamicLength(t *testing.T) {
+	newDynamic := func() Value {
+		generator := &listGeneratorData{}
+		generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+			if index >= 3 { return Value{}, false, nil }
+			if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+			return NumberFromInt64(index + 1), true, nil
+		}
+		return Value{kind: KindList, listGenerator: generator}
+	}
+
+	program, diagnostics := parser.Parse(`List.LastN(dynamic, 2)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("dynamic", newDynamic()); err != nil { t.Fatal(err) }
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 128)
+	if _, err := NewEvaluator().EvaluateWithContext(program.Expression, env, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("low-budget LastN error = %v, want byte limit", err)
+	}
+
+	if err := env.Set("dynamic", newDynamic()); err != nil { t.Fatal(err) }
+	unlimited := NewEvaluationContextWithLimits(nil, 10, 256)
+	got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, unlimited)
+	if err != nil { t.Fatalf("LastN with sufficient budget: %v", err) }
+	if got.String() != "{2, 3}" { t.Fatalf("LastN = %s, want {2, 3}", got) }
 }
