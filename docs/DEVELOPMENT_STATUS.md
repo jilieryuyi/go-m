@@ -1295,3 +1295,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added lifecycle tests for exhaustion, repeated close, early close, cancellation, shared row-budget exhaustion, source errors, and close errors.
 - The lifecycle contract is enforced at the public iterator returned by `Table.Iterate`; internal pipeline wrappers continue to delegate `Close` upstream.
 - Exact-HEAD CI is pending; formatting, unit tests, race checks, and vet have not yet been confirmed for this milestone.
+
+
+## P6-59 — Preserve terminal iterator errors across repeated reads (2026-12-01)
+
+- The public schema-validating table iterator now caches the primary terminal iteration error. Calling `Next` again after a source, cancellation, row-budget, or schema-validation failure returns that terminal error instead of silently reporting clean exhaustion.
+- When closing also fails, the first returned error joins both failures so callers can inspect either with `errors.Is`; the primary iteration error remains the terminal error on subsequent reads.
+- Normal EOF remains a clean terminal state, except that a failure from the upstream `Close` is returned and cached as the close result.
+- Added regression coverage through the streaming Join initialization-error path and a direct primary-error-plus-close-error case.
+- Exact-HEAD CI is pending; no validation pass is claimed until the workflow completes.
