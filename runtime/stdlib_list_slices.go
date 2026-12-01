@@ -82,6 +82,7 @@ func listSliceFunctions() []*NativeFunction {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.LastN expects a list", ErrTypeMismatch) }
 			count, err := listSliceCount(a[1], "List.LastN count")
 			if err != nil { return Value{}, err }
+			if count == 0 { return ListValue(), nil }
 			length, err := a[0].ListLengthWithContext(ctx)
 			if err != nil { return Value{}, fmt.Errorf("List.LastN length: %w", err) }
 			if count > length { count = length }
