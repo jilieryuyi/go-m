@@ -1718,3 +1718,26 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Inference is context-cancellable and bounded by a nesting-depth guard; lazy list and record values are evaluated through the existing EvaluationContext.
 - Added constructor, invalid-descriptor, inference, and reflection round-trip tests. StandardLibraryVersion is now 3.
 - These constructors cover the currently represented runtime value model; full M type semantics (including all native primitive/type extensions and specification edge cases) remain incomplete. Exact-HEAD Go tests, race, vet, and CI must still be verified.
+
+
+## P7-04 — Record and table type construction/validation (2026-12-01)
+
+- Extended Type.ForRecord with its optional open-record flag; null/omitted means closed, logical true permits additional fields, and non-logical values are rejected.
+- Added a shared schema-name normalizer for TableColumn.TypeName, including primitive, any, null, unknown and nullable primitive labels.
+- Type.ForValue now uses the same schema-name normalizer when inferring table row types, avoiding a split between declared Type metadata and textual schema labels.
+- Value.Is / Value.As / Value.ReplaceType table checks now validate textual column schema labels as well as explicit semantic Type metadata before scanning rows. Unknown labels remain permissive rather than producing false incompatibility.
+- Added coverage for open/closed record construction, invalid open flags, nullable table schema inference, and rejecting a table whose declared text column cannot satisfy a numeric row type.
+
+## P7-05 — Unified M invocation argument binding (2026-12-01)
+
+- Added one shared argument binder for native Go functions and interpreted M closures.
+- Positional arguments must precede named arguments; named parameters are resolved by declared name; duplicate, unknown, missing-required and excess arguments are rejected consistently.
+- Omitted optional parameters are represented by M null values, including optional parameters between supplied positional/named arguments.
+- Evaluator invocation now delegates both callable kinds to the same binder, removing duplicated binding logic.
+- Added tests for named optional-parameter omission, native named calls, and invalid positional-after-named ordering.
+- StandardLibraryVersion is now 4 because Type.ForRecord's public signature gained the optional open flag.
+
+## P7-04/P7-05 validation boundary
+
+- Source and regression tests have been committed, but exact-HEAD formatting, Go tests, race tests, vet, and GitHub Actions have not yet been observed for these commits. No passing validation is claimed.
+- The shared binder applies to NativeFunction and Closure; other third-party Callable implementations retain positional-only invocation unless they expose a future named-argument contract.
