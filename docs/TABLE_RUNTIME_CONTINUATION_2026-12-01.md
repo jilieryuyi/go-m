@@ -154,3 +154,11 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added integration tests for lazy construction, null preservation, incremental item access, independent repeat traversal, invalid columns, and close-error propagation.
 - Fixed the earlier GroupIncremental Result-failure test to remove its injected source Close error. The prior test accidentally configured that close error, so the validating iterator correctly surfaced it at EOF before the accumulator Result stage.
 - CI run for the current batch is pending; no pass is claimed until the exact latest HEAD finishes.
+
+
+## CI regression follow-up: GroupIncremental Result error case
+
+- The first CI run after the Table.Column batch exposed a stale expectation in `TestGroupIncrementalClosesSourceOnReadAndAccumulatorFailures`: the Result-failure subcase no longer injects a source Close error, but still expected that error to be present.
+- Corrected the subcase to assert only the accumulator Result error. Source Close propagation remains independently covered by the dedicated source-close test; read and Add failures continue to verify joined read/Add plus Close errors.
+- The new Table.Column tests compiled and passed in that run; the runtime package failed only on this stale GroupIncremental expectation.
+- Re-run the full workflow against the new HEAD before treating the batch as verified.
