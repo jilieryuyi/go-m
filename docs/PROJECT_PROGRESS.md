@@ -62,3 +62,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-21 Record/List conversion follow-up: Record.FieldValues and Record.ToList now expose lazy lists backed by field thunks; Record transforms and Record.ToTable retain demand-driven evaluation. Lazy finite Record/List diagnostic formatting preserves existing readable output. Overall estimate remains 38%; P7-18 remains 55%.
+
+
+- P7-22 Record/List/Table conversion: Record.FromList now creates lazy fields from known-length lists; Record.FromTable now streams through its validated iterator and closes on all paths. Regression coverage includes laziness, duplicate names, and early iterator termination. Overall estimate remains 38%; P7-18 remains 55%.

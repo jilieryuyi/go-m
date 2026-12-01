@@ -1643,3 +1643,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Add tests for targeted field forcing and lazy conversion behavior.
 - [ ] Audit Record.FromTable validation/materialization and other remaining conversion boundaries.
 - [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.
+
+
+### P7-22 — Record/List/Table conversion slice
+
+- [x] Make Record.FromList preserve known-length lazy list elements and validate duplicate names before returning a Record.
+- [x] Stream Record.FromTable directly from its validated iterator; avoid a separate intermediate materialized Table snapshot.
+- [x] Preserve cancellation, row-budget accounting, duplicate detection, and iterator close behavior.
+- [x] Add tests for lazy field access, successful streaming conversion, and duplicate-name early termination.
+- [ ] Review List.FromRecords / Table.FromRecords and conversion semantics against M compatibility cases.
+- [ ] Complete exact-HEAD Fuzz, Vet, and Race acceptance.

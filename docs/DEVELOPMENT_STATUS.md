@@ -2001,3 +2001,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Regression tests cover lazy FieldValues/ToList field access, lazy transform/reorder, and lazy Record.ToTable traversal.
 - CI investigation found and fixed the introduced issues: rational test assertions now use RatString; lazy Record and lazy List String formatting preserves the established readable representations. On code HEAD 5fcbef3, format, unit tests and Unicode checks passed; Fuzz was still running and Vet/Race had not started at documentation time.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
+
+
+### P7-22 — Record/List/Table conversion completion slice (2026-12-01)
+
+- `Record.FromList` now validates the field-name shape and duplicate names without forcing known-length lazy list elements, then returns a lazy Record whose fields retrieve the corresponding list item on demand using the consuming EvaluationContext. Dynamic generator lists still need their length discovered before record construction, so length discovery may consume/cache the generator.
+- `Record.FromTable` now traverses the table iterator directly instead of first materializing a second table snapshot. It validates Name/Value rows, duplicate field names, context cancellation and row budgets while streaming; it closes the iterator on success and all error exits. The resulting Record is materialized because duplicate-name validation must complete before a valid Record can be returned.
+- Added regression tests for lazy Record.FromList field forcing, successful streaming Record.FromTable, and early stop/close on duplicate names.
+- Latest source commit `f4f9d58` passed Go formatting, `go test ./...`, and Unicode-table verification in Actions; Fuzz was still running at documentation time, with Vet and Race pending.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
