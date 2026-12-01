@@ -1290,3 +1290,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Report source rows, groups, accumulator Add/Result calls, group descriptors, global hash-index entries, and accumulator-reported retained bytes.
 - [x] Attribute byte estimates at the same points where the evaluation budget is charged.
 - [x] Add deterministic regression coverage for row/group/call counts and memory categories.
+
+
+### P6-75 — Group iterator lifecycle correctness
+
+- [x] Propagate source iterator close failures from `GroupIncremental` and `GroupIncrementalWithStats`.
+- [x] Preserve the primary execution error while joining a secondary close error.
+- [x] Add a regression for an otherwise-successful empty grouping whose source `Close` fails.
+- [ ] Audit all blocking Table operators for ignored deferred close errors and cancellation cleanup.
