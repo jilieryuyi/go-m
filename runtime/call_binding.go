@@ -1,0 +1,91 @@
+package runtime
+
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
+
+// callParameter is the common signature shape used by both Go-native and
+// interpreted M callables.
+type callParameter struct {
+	name     string
+	optional bool
+}
+
+// bindCallArguments applies M invocation binding rules consistently:
+// positional arguments precede named arguments, names are unique, and
+// omitted optional parameters become null values.
+func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
+	if len(callArguments) != len(values) {
+		return nil, fmt.Errorf("invocation argument/value count mismatch")
+	}
+	ordered := make([]Value, len(parameters))
+	supplied := make([]bool, len(parameters))
+	next := 0
+	namedStarted := false
+	for index, argument := range callArguments {
+		if argument == nil || argument.Value == nil {
+			return nil, fmt.Errorf("invalid invocation argument")
+		}
+		position := -1
+		if argument.Name != nil {
+			namedStarted = true
+			for candidate, parameter := range parameters {
+				if parameter.name == argument.Name.Name {
+					position = candidate
+					break
+				}
+			}
+			if position < 0 {
+				return nil, fmt.Errorf("unknown named argument %q", argument.Name.Name)
+			}
+		} else {
+			if namedStarted {
+				return nil, fmt.Errorf("positional argument cannot follow a named argument")
+			}
+			for next < len(parameters) && supplied[next] {
+				next++
+			}
+			position = next
+			next++
+		}
+		if position < 0 || position >= len(parameters) {
+			return nil, ErrInvalidArity
+		}
+		if supplied[position] {
+			return nil, fmt.Errorf("argument for parameter %q supplied more than once", parameters[position].name)
+		}
+		ordered[position] = values[index]
+		supplied[position] = true
+	}
+	for index, parameter := range parameters {
+		if supplied[index] {
+			continue
+		}
+		if !parameter.optional {
+			return nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.name)
+		}
+		ordered[index] = NullValue()
+	}
+	return ordered, nil
+}
+
+func bindNativeArguments(parameters []NativeParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
+	signature := make([]callParameter, len(parameters))
+	for i, parameter := range parameters {
+		signature[i] = callParameter{name: parameter.Name, optional: parameter.Optional}
+	}
+	return bindCallArguments(signature, callArguments, values)
+}
+
+func bindClosureArguments(parameters []*ast.Parameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
+	signature := make([]callParameter, len(parameters))
+	for i, parameter := range parameters {
+		if parameter == nil || parameter.Name == nil || parameter.Name.Name == "" {
+			return nil, fmt.Errorf("invalid closure parameter at index %d", i)
+		}
+		signature[i] = callParameter{name: parameter.Name.Name, optional: parameter.Optional}
+	}
+	return bindCallArguments(signature, callArguments, values)
+}
