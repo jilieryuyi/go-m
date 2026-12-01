@@ -17,14 +17,10 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.First list: %w", err)
 				}
-				length, ok := list.ListLength()
-				if !ok {
-					return Value{}, fmt.Errorf("%w: List.First expects a list", ErrTypeMismatch)
-				}
-				if length == 0 {
-					return arguments[1].Force(context)
-				}
-				return list.ListItem(context, 0)
+				if list.Kind() != KindList { return Value{}, fmt.Errorf("%w: List.First expects a list", ErrTypeMismatch) }
+				value, itemErr := list.ListItem(context, 0)
+				if itemErr == ErrListIndexOutOfRange { return arguments[1].Force(context) }
+				return value, itemErr
 			},
 		},
 		{
@@ -38,13 +34,9 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.Last list: %w", err)
 				}
-				length, ok := list.ListLength()
-				if !ok {
-					return Value{}, fmt.Errorf("%w: List.Last expects a list", ErrTypeMismatch)
-				}
-				if length == 0 {
-					return arguments[1].Force(context)
-				}
+				length, lengthErr := list.ListLengthWithContext(context)
+				if lengthErr != nil { return Value{}, fmt.Errorf("List.Last: %w", lengthErr) }
+				if length == 0 { return arguments[1].Force(context) }
 				return list.ListItem(context, length-1)
 			},
 		},
@@ -59,18 +51,14 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.Single list: %w", err)
 				}
-				length, ok := list.ListLength()
-				if !ok {
-					return Value{}, fmt.Errorf("%w: List.Single expects a list", ErrTypeMismatch)
-				}
-				switch length {
-				case 0:
-					return arguments[1].Force(context)
-				case 1:
-					return list.ListItem(context, 0)
-				default:
-					return Value{}, fmt.Errorf("List.Single: expected exactly one item, found %d", length)
-				}
+				if list.Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Single expects a list", ErrTypeMismatch) }
+				first, firstErr := list.ListItem(context, 0)
+				if firstErr == ErrListIndexOutOfRange { return arguments[1].Force(context) }
+				if firstErr != nil { return Value{}, firstErr }
+				_, secondErr := list.ListItem(context, 1)
+				if secondErr == ErrListIndexOutOfRange { return first, nil }
+				if secondErr != nil { return Value{}, secondErr }
+				return Value{}, fmt.Errorf("List.Single: expected exactly one item, found at least 2")
 			},
 		},
 	}
