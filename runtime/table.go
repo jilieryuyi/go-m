@@ -670,10 +670,14 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 				key, ok, keyErr := tableValuesKey(values)
 				if keyErr != nil { return nil, keyErr }
 				if ok {
+					hashIndexBytes := int64(8)
 					if _, exists := groupBuckets[key]; !exists {
-						if err := context.consumeBytes(int64(len(key) + 88)); err != nil { return nil, err }
+						entryBytes := int64(len(key) + 88)
+						if err := context.consumeBytes(entryBytes); err != nil { return nil, err }
+						hashIndexBytes += entryBytes
 					}
 					if err := context.consumeBytes(8); err != nil { return nil, err }
+					if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(hashIndexBytes)}) }
 					groupBuckets[key] = append(groupBuckets[key], index)
 				} else { hashableGroups = false }
 			}
