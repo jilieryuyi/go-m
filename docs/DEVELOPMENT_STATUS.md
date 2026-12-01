@@ -2091,3 +2091,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for primary source error plus close error, EOF close error, exactly-once close, and no reopen after terminal failure.
 - Implementation commit: 46903f4; regression-test commits: 2a4f2ca and 84f2079.
 - Exact-HEAD validation has not yet been observed. No Go test, formatting, fuzz, vet, race, or CI pass is claimed in this status entry.
+
+
+## P7-32 — Table.Column lazy-list lifecycle acceptance
+
+- Audited the adjacent conversion implementations before expanding the test surface: `Record.FromTable` already joins iterator-close failures into its returned error; `Record.FieldValues`/`Record.FromList` expose lazy values without owning a Table iterator; `ListIterator` is a value cursor and has no external resource to close. These are materially different ownership models and should not be forced into one generic Close abstraction.
+- Added `runtime/table_column_list_lifecycle_test.go` covering transient cancellation followed by successful retry, terminal behavior when cancellation cleanup fails, and EOF close-error propagation.
+- The tests assert source open/close counts, preserve `errors.Is` discoverability for cancellation and close failures, and ensure no reopen after terminal cleanup failure.
+- Implementation scope this batch is regression/acceptance coverage; no new production API was introduced.
+- Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race results are pending. No CI pass is claimed until the workflow for the resulting HEAD completes.
