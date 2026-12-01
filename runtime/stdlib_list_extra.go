@@ -20,38 +20,6 @@ func listAdditionalFunctions() []*NativeFunction {
 			}
 			return ListValue(items...), nil
 		}),
-		stdlibFunction("List.Zip", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			lists, err := a[0].ListWithContext(ctx)
-			if err != nil {
-				return Value{}, err
-			}
-			if len(lists) == 0 {
-				return ListValue(), nil
-			}
-			columns := make([][]Value, len(lists))
-			rowCount := int64(-1)
-			for i, list := range lists {
-				if list.Kind() != KindList {
-					return Value{}, fmt.Errorf("%w: List.Zip input %d must be a list", ErrTypeMismatch, i)
-				}
-				columns[i], err = list.ListWithContext(ctx)
-				if err != nil {
-					return Value{}, fmt.Errorf("List.Zip input %d: %w", i, err)
-				}
-				if rowCount < 0 || int64(len(columns[i])) < rowCount {
-					rowCount = int64(len(columns[i]))
-				}
-			}
-			rows := make([]Value, int(rowCount))
-			for row := range rows {
-				values := make([]Value, len(columns))
-				for column := range columns {
-					values[column] = columns[column][row]
-				}
-				rows[row] = ListValue(values...)
-			}
-			return ListValue(rows...), nil
-		}),
 	}
 }
 
