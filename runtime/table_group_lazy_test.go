@@ -250,3 +250,43 @@ func TestSliceTableIteratorCloseDropsRowReferences(t *testing.T) {
 		t.Fatalf("slice iterator state after Close: rows=%v index=%d", iterator.rows, iterator.index)
 	}
 }
+
+
+func TestGroupLazyBudgetFailureCanRetryWithFreshContext(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.GroupLazy([]string{"key"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	limited := NewEvaluationContextWithRowLimit(nil, 1)
+	if _, ok, nextErr := iterator.Next(limited); ok || !errors.Is(nextErr, ErrEvaluationRowLimit) {
+		t.Fatalf("limited Next = (ok=%v, err=%v), want row budget error", ok, nextErr)
+	}
+
+	retry := NewEvaluationContextWithRowLimit(nil, 100)
+	first, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry first group = (ok=%v, err=%v)", ok, err)
+	}
+	key, found := first.Field("key")
+	if !found || key.String() != "\"a\"" {
+		t.Fatalf("retry first group key = %v, found=%v; want a", key, found)
+	}
+	second, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry second group = (ok=%v, err=%v)", ok, err)
+	}
+	key, found = second.Field("key")
+	if !found || key.String() != "\"b\"" {
+		t.Fatalf("retry second group key = %v, found=%v; want b", key, found)
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("end after retry = (ok=%v, err=%v)", ok, err)
+	}
+}
