@@ -23,3 +23,32 @@ func TestJoinKindModuleConstants(t *testing.T) {
 	value := evalWithStandardLibrary(t, "JoinKind.FullOuter")
 	if value.String() != "3" { t.Fatalf("JoinKind.FullOuter = %s", value) }
 }
+
+
+func TestTableNestedJoinMixedScalarAndCompositeKeysKeepHashIndex(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key",Value:NumberFromInt64(1)},RecordField{Name:"tag",Value:TextValue("scalar")}),
+		mustRecord(t, RecordField{Name:"key",Value:ListValue(NumberFromInt64(1))},RecordField{Name:"tag",Value:TextValue("composite")}),
+		mustRecord(t, RecordField{Name:"key",Value:NumberFromInt64(2)},RecordField{Name:"tag",Value:TextValue("scalar-2")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"other",Value:NumberFromInt64(1)},RecordField{Name:"value",Value:TextValue("one")}),
+		mustRecord(t, RecordField{Name:"other",Value:ListValue(NumberFromInt64(1))},RecordField{Name:"value",Value:TextValue("list-one")}),
+		mustRecord(t, RecordField{Name:"other",Value:NumberFromInt64(2)},RecordField{Name:"value",Value:TextValue("two")}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.NestedJoin(NewEvaluationContext(),right,[]string{"key"},[]string{"other"},"nested",JoinKindLeftOuter)
+	if err != nil { t.Fatal(err) }
+	if joined.RowCount()!=3 { t.Fatalf("joined rows=%d want 3",joined.RowCount()) }
+	want:=[]string{"one","list-one","two"}
+	for i,expected:=range want {
+		nestedValue,found:=joined.rows[i].Field("nested")
+		if !found { t.Fatalf("row %d missing nested table",i) }
+		nested,ok:=nestedValue.Table()
+		if !ok || nested.RowCount()!=1 { t.Fatalf("row %d nested table=%v rows=%d",i,ok,nested.RowCount()) }
+		value,_:=nested.rows[0].Field("value")
+		got,_:=value.Text()
+		if got!=expected { t.Fatalf("row %d nested value=%q want %q",i,got,expected) }
+	}
+}
