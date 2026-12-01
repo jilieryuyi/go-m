@@ -102,3 +102,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-33 dynamic list slicing retry fix: dynamic `List.Skip` and `List.Range` now checkpoint each successfully skipped source item. A transient cancellation/byte-budget failure no longer causes retry to repeat the full offset and silently drop additional elements. Regression tests cover failure after one skipped item and fresh-context continuation through items 4 and 5. This is runtime correctness hardening; overall estimate remains approximately 38% (33–43%, low confidence) until broader compatibility inventory is re-assessed. Exact-HEAD CI pending.
+
+
+- P7-34 nested cancellation recovery: added M-source integration coverage through Transform → Skip/Range → dynamic generator pipelines. Cancellation occurs after the source yields one item but before the requested offset is complete; retry under a fresh context must return the exact expected suffix. This strengthens retry correctness evidence but does not change the broad compatibility estimate (approximately 38%, 33–43%, low confidence). Exact-HEAD CI pending.
