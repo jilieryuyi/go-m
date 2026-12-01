@@ -312,26 +312,23 @@ func TestListSetFiltersResumeAfterTransientMembershipComparisonFailure(t *testin
 		t.Run(expression, func(t *testing.T) {
 			failed := false
 			membershipGenerator := &listGeneratorData{}
+			membershipValue := NumberFromInt64(7)
+			if expression == "List.Difference(source)" { membershipValue = NumberFromInt64(8) }
 			membershipGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				if index == 0 && !failed {
 					failed = true
 					return Value{}, false, ErrEvaluationRowLimit
 				}
-				if index == 0 { return NumberFromInt64(7), true, nil }
+				if index == 0 { return membershipValue, true, nil }
 				return Value{}, false, nil
 			}
 			candidate := ListValue(NumberFromInt64(7))
-			membership := Value{kind: KindList, listGenerator: membershipGenerator}
+			membership := ListValue(Value{kind: KindList, listGenerator: membershipGenerator})
 			first := &listGeneratorData{}
 			first.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
 				if index == 0 { return candidate, true, nil }
 				if index == 1 { return NumberFromInt64(9), true, nil }
 				return Value{}, false, nil
-			}
-			// Difference must retain 7 because the comparison is against a
-			// different-shaped scalar candidate; Intersect exercises a match.
-			if expression == "List.Difference(source)" {
-				membership = ListValue(NumberFromInt64(9))
 			}
 			source := ListValue(Value{kind: KindList, listGenerator: first}, membership)
 			result := evaluateListExpressionWithSource(t, expression, source)
