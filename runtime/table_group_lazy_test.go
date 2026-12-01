@@ -322,13 +322,13 @@ func TestGroupLocalStreamingRetainsLookaheadAcrossBudgetRetry(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("retry first group: ok=%v err=%v", ok, err) }
 	key, _ := first.Field("key")
 	countValue, _ := first.Field("count")
-	if key.String() != "\\\"a\\\"" || countValue.String() != "2" {
+	if key.String() != "\"a\"" || countValue.String() != "2" {
 		t.Fatalf("first group after retry = %v", first)
 	}
 	second, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 100, 1024))
 	if err != nil || !ok { t.Fatalf("second group: ok=%v err=%v", ok, err) }
 	key, _ = second.Field("key")
-	if key.String() != "\\\"b\\\"" { t.Fatalf("second group key = %s", key) }
+	if key.String() != "\"b\"" { t.Fatalf("second group key = %s", key) }
 }
 
 func TestGroupLocalStreamingDoesNotRepeatCompletedAggregationsOnRetry(t *testing.T) {
