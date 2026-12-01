@@ -108,11 +108,19 @@ func TestDynamicListCancellationDoesNotPoisonTableSource(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := source.ListItem(NewEvaluationContextWithContext(cancelled), 0); !errors.Is(err, context.Canceled) {
-		t.Fatalf("cancelled access error = %v, want context.Canceled", err)
+	if _, err := TableFromRecordsValue(source, NewEvaluationContextWithContext(cancelled)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled table construction error = %v, want context.Canceled", err)
 	}
-	value, err := source.ListItem(NewEvaluationContext(), 0)
+	if calls != 0 { t.Fatalf("generator ran %d times after cancelled construction, want 0", calls) }
+
+	table, err := TableFromRecordsValue(source, NewEvaluationContext())
+	if err != nil { t.Fatalf("retry table construction: %v", err) }
+	iterator, err := table.Iterate()
 	if err != nil { t.Fatal(err) }
-	if value.Kind() != KindRecord { t.Fatalf("value kind = %v, want record", value.Kind()) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first row: ok=%t err=%v", ok, err) }
+	value, found := row.Field("id")
+	if !found || value.String() != "9" { t.Fatalf("row id = %v, found=%t, want 9", value, found) }
 	if calls != 1 { t.Fatalf("generator called %d times, want 1 after retry", calls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
