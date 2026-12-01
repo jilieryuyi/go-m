@@ -1,6 +1,6 @@
 package runtime
 
-import ("fmt"; "testing"; "github.com/jilieryuyi/go-m/parser")
+import ("context"; "errors"; "fmt"; "testing"; "github.com/jilieryuyi/go-m/parser")
 
 type closeTrackingGroupIterator struct {
 	closeCalls int
@@ -169,4 +169,49 @@ func TestGroupLocalStreamingCloseIsIdempotentAndStopsIteration(t *testing.T) {
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("Next after Close: ok=%v err=%v; want exhausted", ok, err)
 	}
+}
+
+
+// failingGroupRowsIterator emits one row and then a deterministic read error.
+type failingGroupRowsIterator struct {
+	row Value
+	calls int
+	closeCalls int
+	readErr error
+	closeErr error
+}
+func (it *failingGroupRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if it.calls == 1 { return it.row, true, nil }
+	return Value{}, false, it.readErr
+}
+func (it *failingGroupRowsIterator) Close() error { it.closeCalls++; return it.closeErr }
+
+func TestGroupLocalStreamingClosesSourceAfterReadFailure(t *testing.T) {
+	readErr := fmt.Errorf("source read failed")
+	closeErr := fmt.Errorf("source close failed")
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
+	source := &failingGroupRowsIterator{row: row, readErr: readErr, closeErr: closeErr}
+	iterator := &localGroupStreamingIterator{inner: source, keys: []string{"key"}}
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("Next = (ok=%v, err=%v); want both read and close errors", ok, err)
+	}
+	if source.closeCalls != 1 { t.Fatalf("Close calls = %d; want 1", source.closeCalls) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("Next after terminal error = (ok=%v, err=%v); want exhausted", ok, nextErr)
+	}
+}
+
+func TestGroupLocalStreamingClosesSourceOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
+	source := &failingGroupRowsIterator{row: row, readErr: fmt.Errorf("unexpected read")}
+	iterator := &localGroupStreamingIterator{inner: source, keys: []string{"key"}}
+	eval := NewEvaluationContext()
+	eval.SetHostContext(ctx)
+	_, ok, err := iterator.Next(eval)
+	if ok || !errors.Is(err, context.Canceled) { t.Fatalf("Next = (ok=%v, err=%v); want context.Canceled", ok, err) }
+	if source.closeCalls != 1 { t.Fatalf("Close calls = %d; want 1", source.closeCalls) }
 }

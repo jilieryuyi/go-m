@@ -1,9 +1,10 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
-	"time"
 	"strings"
+	"time"
 )
 
 // groupLazyIterator defers the blocking grouping operation until the first
@@ -161,7 +162,16 @@ func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationC
 	return values, nil
 }
 
-func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, bool, error) {
+func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
+	// Any terminal failure (including cancellation) must release the source
+	// iterator immediately. Preserve both the execution error and a possible
+	// cleanup error so callers can inspect either with errors.Is/As.
+	defer func() {
+		if resultErr == nil { return }
+		if closeErr := it.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("group iterator close: %w", closeErr))
+		}
+	}()
 	if it.closed { return Value{}, false, nil }
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Group", time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
@@ -228,6 +238,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 func (it *localGroupStreamingIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
+	// Drop lookahead references as soon as the iterator is closed. The
+	// charged resource budget is evaluation-scoped and is intentionally not
+	// refunded, but the retained row itself must become collectible.
+	it.pending = Value{}
+	it.hasPending = false
+	it.pendingCharged = false
 	if it.inner != nil { it.closeErr = it.inner.Close() }
 	return it.closeErr
 }
