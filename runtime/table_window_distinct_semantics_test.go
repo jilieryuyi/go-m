@@ -44,10 +44,6 @@ func TestTableDistinctAndWindowOrderAreNotInterchangeable(t *testing.T) {
 		}
 		rows, listErr := value.ListWithContext(NewEvaluationContext())
 		if listErr != nil { t.Fatalf("%s: materialize records: %v", label, listErr) }
-		ok := true
-		if !ok {
-			t.Fatalf("%s: result is not a list", label)
-		}
 		if len(rows) != len(want) {
 			t.Fatalf("%s: got %d rows, want %d", label, len(rows), len(want))
 		}
@@ -143,10 +139,8 @@ func TestTableDistinctAndWindowOffsetOrderAreNotInterchangeable(t *testing.T) {
 		if readErr != nil {
 			t.Fatal(readErr)
 		}
-		rows, ok := value.List()
-		if !ok {
-			t.Fatal("result is not a list")
-		}
+		rows, listErr := value.ListWithContext(NewEvaluationContext())
+		if listErr != nil { t.Fatalf("materialize records: %v", listErr) }
 		ids := make([]string, len(rows))
 		for i, row := range rows {
 			id, found := row.Field("id")
