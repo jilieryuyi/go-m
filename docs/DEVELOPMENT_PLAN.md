@@ -1514,3 +1514,16 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Bumped `StandardLibraryVersion` from 10 to 11.
 - Exact-HEAD Go tests, race, vet, formatting, and CI remain unverified.
 
+
+## P7-17 — Dynamic lazy lists and streaming higher-order combinators
+
+- Introduce a generator-backed list representation with a synchronized, append-only value cache, terminal state, and cached error. Random indexed access advances only as far as the requested index; repeated reads reuse cached values.
+- Teach `ListIterator` to traverse generator-backed lists without asking for their length first. `Remaining()` reports `-1` for an unknown-length stream.
+- Convert `List.Generate` from eager construction to demand-driven generation. Initial state, condition, selector, and next-state transition execute only as demanded; retain the one-million-item safety bound and cancellation checks.
+- Convert `List.TransformMany` to a streaming flatten/map pipeline. The outer list, each produced collection, and the result transform are consumed incrementally.
+- Extend streaming composition through `List.Transform`, `List.FirstN`, `List.Skip`, and `List.Range`. Make `List.First`, `List.Last`, and `List.Single` work correctly with unknown-length lists; `List.Count` and operations requiring the final length complete the stream.
+- `List.LastN` and `List.Reverse` still require full source completion because their result depends on the tail/total length. They are not claimed to be prefix-lazy.
+- Add tests for unused next-state errors, early termination, generated count/last, TransformMany flattening, dynamic slices, empty/single/multiple-item accessors, and composition with generated inputs.
+- Bump `StandardLibraryVersion` from 11 to 12.
+- Exact-HEAD Go tests, race, vet, formatting, and CI remain unverified.
+
