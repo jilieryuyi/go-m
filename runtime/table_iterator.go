@@ -448,9 +448,8 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed { return Value{}, false, nil }
 	if !it.initialized {
-		if err := context.consumeBytes(64); err != nil { return Value{}, false, err }
+		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, 64, 0); err != nil { return Value{}, false, err }
 		it.initialized = true
-		if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{DistinctHashIndexBytes:64}) }
 	}
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
@@ -464,9 +463,8 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 		if hashable {
 			if _, exists := it.seen[key]; exists { continue }
 			charge := int64(len(key)+96)
-			if err := context.consumeBytes(charge); err != nil { return Value{}, false, err }
+			if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0); err != nil { return Value{}, false, err }
 			it.seen[key] = struct{}{}
-			if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{DistinctHashIndexBytes:uint64(charge)}) }
 		} else {
 			duplicate := false
 			for _, existing := range it.fallback {
@@ -476,9 +474,8 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 			}
 			if duplicate { continue }
 			const charge int64 = 72
-			if err := context.consumeBytes(charge); err != nil { return Value{}, false, err }
+			if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, charge, 0); err != nil { return Value{}, false, err }
 			it.fallback = append(it.fallback, row)
-			if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{DistinctFallbackBytes:uint64(charge)}) }
 		}
 		if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsOut:1}) }
 		return row, true, nil
