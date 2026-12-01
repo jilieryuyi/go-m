@@ -146,3 +146,14 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Added generated-source tests for no-work construction, prefix demand, stable duplicate elimination, and retry after transient source failures.
 - Overall estimate remains approximately 38% (33–43%, low confidence). This is a focused improvement in dynamic List execution, not a compatibility milestone.
 - Exact-HEAD formatting, unit tests, race, vet, fuzz, Unicode verification and CI remain pending until executed/reported for the final commit.
+
+## P7-45 — Generated-input List.Union
+
+- Added a generator-backed List.Union path whenever the outer list or any inner list is dynamically generated; ordinary finite inputs retain the established eager result representation.
+- Union now consumes outer lists and inner items only as output is requested, preserves first-occurrence order, and compares values using the runtime structural equality rules.
+- Pending input lists, current inner cursors, pending values, and equality-comparison positions are retained across transient read/comparison failures so retries do not silently skip source values.
+- Retained composite values are snapshotted before being added to the stable seen set.
+- Added tests for no eager reads at construction, stable union across finite and generated inner inputs, and recovery after a transient inner-source read failure.
+- Intersect and Difference remain eager in this batch; they need a separate semantics/performance pass because membership in later inputs affects whether an earlier candidate may be emitted.
+- Overall estimate remains approximately 38% (33–43%, low confidence). This is a targeted List runtime improvement, not a general compatibility milestone.
+- Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, race, and CI are not yet confirmed.
