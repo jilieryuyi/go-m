@@ -58,8 +58,11 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 	}
 	groups := make([]groupState, 0)
 	buckets := make(map[string][]int)
-	hashable := kind == GroupKindGlobal
-	if hashable {
+	// Composite keys cannot be encoded by tableValuesKey. Keep only those
+	// groups in a separate fallback list so one composite key does not disable
+	// hash lookup for every scalar key in the input.
+	unhashableGroups := make([]int, 0)
+	if kind == GroupKindGlobal {
 		if err := context.consumeBytes(64); err != nil { return nil, err }
 	}
 
@@ -82,19 +85,16 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 
 		match := -1
 		var encoded string
-		if kind == GroupKindGlobal && hashable {
-			var canHash bool
+		canHash := false
+		if kind == GroupKindGlobal {
 			encoded, canHash, err = tableValuesKey(values)
 			if err != nil { return nil, err }
-			if !canHash {
-				hashable = false
-				buckets = nil
-			} else {
-				for _, candidate := range buckets[encoded] {
-					equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, context)
-					if compareErr != nil { return nil, compareErr }
-					if equal { match = candidate; break }
-				}
+			candidates := unhashableGroups
+			if canHash { candidates = buckets[encoded] }
+			for _, candidate := range candidates {
+				equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keys, context)
+				if compareErr != nil { return nil, compareErr }
+				if equal { match = candidate; break }
 			}
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
@@ -103,13 +103,7 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 			if compareErr != nil { return nil, compareErr }
 			if equal { match = last }
 		}
-		if kind == GroupKindGlobal && !hashable {
-			for i := range groups {
-				equal, compareErr := tableGroupKeysEqual(values, groups[i].keys, context)
-				if compareErr != nil { return nil, compareErr }
-				if equal { match = i; break }
-			}
-		}
+
 
 		if match < 0 {
 			if err := context.consumeBytes(64 + int64(len(values))*24 + int64(len(aggregations))*64); err != nil { return nil, err }
@@ -120,12 +114,17 @@ func (t *Table) GroupIncremental(context *EvaluationContext, keys []string, aggr
 			}
 			match = len(groups)
 			groups = append(groups, state)
-			if kind == GroupKindGlobal && hashable {
-				if _, exists := buckets[encoded]; !exists {
-					if err := context.consumeBytes(int64(len(encoded))+88); err != nil { return nil, err }
+			if kind == GroupKindGlobal {
+				if canHash {
+					if _, exists := buckets[encoded]; !exists {
+						if err := context.consumeBytes(int64(len(encoded))+88); err != nil { return nil, err }
+					}
+					if err := context.consumeBytes(8); err != nil { return nil, err }
+					buckets[encoded] = append(buckets[encoded], match)
+				} else {
+					if err := context.consumeBytes(8); err != nil { return nil, err }
+					unhashableGroups = append(unhashableGroups, match)
 				}
-				if err := context.consumeBytes(8); err != nil { return nil, err }
-				buckets[encoded] = append(buckets[encoded], match)
 			}
 		}
 
