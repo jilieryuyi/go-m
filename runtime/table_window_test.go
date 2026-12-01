@@ -212,3 +212,28 @@ func TestTableAdjacentWindowsRespectExhaustedAndUnboundedLimits(t *testing.T) {
 		t.Fatalf("unbounded composition = %#v", tail.Plan())
 	}
 }
+
+
+func TestWindowIteratorCloseIsIdempotentAndDetachesSource(t *testing.T) {
+	closeErr := fmt.Errorf("window source close failed")
+	source := &closeTrackingGroupIterator{closeErr: closeErr}
+	iterator := &windowTableIterator{inner: source}
+	if err := iterator.Close(); err != closeErr { t.Fatalf("first Close = %v; want %v", err, closeErr) }
+	if err := iterator.Close(); err != closeErr { t.Fatalf("second Close = %v; want cached %v", err, closeErr) }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls = %d; want 1", source.closeCalls) }
+	if iterator.inner != nil { t.Fatal("Window retained upstream iterator after Close") }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != closeErr || ok {
+		t.Fatalf("Next after Close = (ok=%v, err=%v); want cached close error", ok, err)
+	}
+}
+
+func TestWindowIteratorClosesSourceOnExhaustion(t *testing.T) {
+	closeErr := fmt.Errorf("window EOF close failed")
+	source := &closeTrackingGroupIterator{closeErr: closeErr}
+	iterator := &windowTableIterator{inner: source}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != closeErr {
+		t.Fatalf("Next at EOF = (ok=%v, err=%v); want close error %v", ok, err, closeErr)
+	}
+	if source.closeCalls != 1 { t.Fatalf("source Close calls = %d; want 1", source.closeCalls) }
+	if iterator.inner != nil { t.Fatal("Window retained upstream iterator after EOF") }
+}
