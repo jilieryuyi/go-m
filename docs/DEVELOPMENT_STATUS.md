@@ -2150,3 +2150,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - [ ] Add budget interruption through nested M-source Transform → dynamic generator composition.
 - [ ] Continue auditing dynamic adapter ownership and verify Zip/Combine behavior under budget failures.
 - [ ] Confirm exact-HEAD GitHub Actions completion before accepting P7-37.
+
+
+## P7-38 — TransformMany transient-failure checkpointing
+
+### Delivered
+- [x] `List.TransformMany` now retains the consumed outer item until collection transformation and inner iterator creation succeed.
+- [x] It retains the consumed inner item until result transformation succeeds, preventing a transient callback failure from dropping an output.
+- [x] Both outer and inner iterator reads use the active consumer EvaluationContext.
+- [x] Added a regression that exhausts a one-row budget on the second result callback, then retries the same lazy output index with a fresh context and expects the second inner value rather than EOF.
+
+### Acceptance
+- [ ] Exact-HEAD formatting, full unit tests, Unicode verification, fuzz, vet, and race workflow must complete.
+- [ ] Add collection-transform failure/retry and nested TransformMany composition coverage.
+- [ ] Continue Zip/Combine audit; no claim of their completion in this batch.
