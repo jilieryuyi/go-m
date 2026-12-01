@@ -77,11 +77,23 @@ func (c *Closure) Invoke(arguments []Value) (Value, error) {
 	return c.InvokeWithContext(arguments, NewEvaluationContext())
 }
 
-// InvokeWithContext binds arguments in a child scope and preserves the caller's
+// InvokeWithContext binds already evaluated values and preserves the caller's
 // thunk dependency chain while evaluating the function body.
 func (c *Closure) InvokeWithContext(arguments []Value, context *EvaluationContext) (Value, error) {
+	thunks := make([]*Thunk, len(arguments))
+	for i, argument := range arguments {
+		value := argument
+		thunks[i] = NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })
+	}
+	return c.InvokeWithThunks(thunks, context)
+}
+
+// InvokeWithThunks binds delayed argument expressions. An argument is evaluated
+// at most once, and only if the function body reads its parameter.
+func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContext) (Value, error) {
 	if c == nil || c.function == nil || c.captured == nil { return Value{}, ErrInvalidClosure }
 	if c.evaluator == nil { return Value{}, ErrMissingBodyEvaluator }
+	if context == nil { context = NewEvaluationContext() }
 	parameters := c.function.Parameters
 	required := 0
 	for _, parameter := range parameters { if !parameter.Optional { required++ } }
@@ -90,9 +102,12 @@ func (c *Closure) InvokeWithContext(arguments []Value, context *EvaluationContex
 	}
 	callEnvironment := c.captured.Child()
 	for index, parameter := range parameters {
-		value := NullValue()
-		if index < len(arguments) { value = arguments[index] }
-		if err := callEnvironment.Define(parameter.Name.Name, value); err != nil { return Value{}, err }
+		thunk := NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+		if index < len(arguments) {
+			if arguments[index] == nil { return Value{}, fmt.Errorf("%w: nil argument thunk", ErrInvalidClosure) }
+			thunk = arguments[index]
+		}
+		if err := callEnvironment.DefineThunk(parameter.Name.Name, thunk); err != nil { return Value{}, err }
 	}
 	if contextual, ok := c.evaluator.(ContextualExpressionEvaluator); ok {
 		return contextual.EvaluateWithContext(c.function.Body, callEnvironment, context)
