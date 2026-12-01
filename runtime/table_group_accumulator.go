@@ -91,7 +91,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	iterator, err := t.Iterate()
 	if err != nil { return nil, err }
 	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil {
+		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental source iterator close: %w", closeErr))
 		}
 	}()
