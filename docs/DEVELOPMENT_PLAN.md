@@ -11,6 +11,8 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 - Design explicit M values and types rather than mapping everything directly to Go primitives.
 - Treat lazy evaluation, error propagation, and table streaming as core runtime semantics.
 - Every task has an identifier, scope, acceptance criteria, tests, status, and follow-up notes.
+- Development proceeds in cohesive end-to-end feature chains; each batch includes implementation, regression coverage, and documentation where applicable.
+- Every completed batch updates project progress/status and reports an overall completion estimate with uncertainty plus exact-HEAD validation status. Do not claim CI checks passed until the exact HEAD has completed them.
 - Do not label a subsystem complete based only on compilation or a small smoke test.
 
 ## Milestones
