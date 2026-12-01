@@ -20,6 +20,9 @@ type TableOperatorStats struct {
 	Matches               uint64
 	UnmatchedLeft         uint64
 	UnmatchedRight        uint64
+	Groups                uint64
+	GroupRows             uint64
+	AggregationCalls      uint64
 }
 
 type TableExecutionStatsSnapshot struct {
@@ -107,6 +110,9 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.Matches += delta.Matches
 	current.UnmatchedLeft += delta.UnmatchedLeft
 	current.UnmatchedRight += delta.UnmatchedRight
+	current.Groups += delta.Groups
+	current.GroupRows += delta.GroupRows
+	current.AggregationCalls += delta.AggregationCalls
 	s.operators[name] = current
 	s.mu.Unlock()
 }
