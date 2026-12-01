@@ -285,3 +285,117 @@ func TestSelectColumnsLazyIsLazyAndComposesAdjacentProjections(t *testing.T) {
 	if c.String()!="3" || a.String()!="1" { t.Fatalf("projected values c=%s a=%s",c,a) }
 	if opens != 1 { t.Fatalf("source opens=%d, want 1",opens) }
 }
+
+
+type lifecycleTestIterator struct {
+	rows []Value
+	index int
+	nextErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *lifecycleTestIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.nextErr != nil {
+		return Value{}, false, it.nextErr
+	}
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *lifecycleTestIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableIteratorClosesExactlyOnceOnExhaustion(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	inner := &lifecycleTestIterator{rows: []Value{row}}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next: ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("exhaustion Next: ok=%v err=%v", ok, err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("close calls after exhaustion = %d, want 1", inner.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("close calls after repeated Close = %d, want 1", inner.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next after close: ok=%v err=%v, want clean exhaustion", ok, err)
+	}
+}
+
+func TestTableIteratorClosesOnCancellationBudgetAndSourceError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	t.Run("cancellation", func(t *testing.T) {
+		inner := &lifecycleTestIterator{rows: []Value{row}}
+		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
+		iterator, err := table.Iterate()
+		if err != nil { t.Fatal(err) }
+		cancelled, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelled))
+		if ok || !errors.Is(err, context.Canceled) { t.Fatalf("Next: ok=%v err=%v", ok, err) }
+		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+	})
+
+	t.Run("row budget", func(t *testing.T) {
+		inner := &lifecycleTestIterator{rows: []Value{row}}
+		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
+		iterator, err := table.Iterate()
+		if err != nil { t.Fatal(err) }
+		_, ok, err := iterator.Next(NewEvaluationContextWithRowLimit(context.Background(), 0))
+		if !ok || err != nil { t.Fatalf("unlimited row budget: ok=%v err=%v", ok, err) }
+		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+	})
+
+	t.Run("source error", func(t *testing.T) {
+		sourceErr := errors.New("source failed")
+		inner := &lifecycleTestIterator{nextErr: sourceErr}
+		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
+		iterator, err := table.Iterate()
+		if err != nil { t.Fatal(err) }
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, sourceErr) { t.Fatalf("Next: ok=%v err=%v", ok, err) }
+		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+	})
+}
+
+func TestTableIteratorReturnsCloseErrorAtEndOfStream(t *testing.T) {
+	closeErr := errors.New("close failed")
+	inner := &lifecycleTestIterator{closeErr: closeErr}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, closeErr) {
+		t.Fatalf("end-of-stream: ok=%v err=%v", ok, err)
+	}
+	if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("repeated Close error = %v, want %v", err, closeErr)
+	}
+	if inner.closeCalls != 1 { t.Fatalf("close calls after repeated Close = %d, want 1", inner.closeCalls) }
+}
