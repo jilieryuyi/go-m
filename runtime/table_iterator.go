@@ -422,6 +422,15 @@ func (t *Table) ToRecordsWithContext(context *EvaluationContext) (Value, error) 
 func (t *Table) DistinctLazy() (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		if t.projectionSource != nil {
+			source, openErr := t.projectionSource.Iterate()
+			if openErr != nil { return nil, openErr }
+			return &projectDistinctTableIterator{
+				inner: source,
+				names: append([]string(nil), t.projectionNames...),
+				distinct: distinctTableIterator{keyNames: tableColumnNames(t.Columns()), seen: make(map[string]struct{})},
+			}, nil
+		}
 		source, openErr := t.Iterate()
 		if openErr != nil { return nil, openErr }
 		return &distinctTableIterator{inner:source, keyNames:tableColumnNames(t.Columns()), seen:make(map[string]struct{})}, nil
@@ -447,39 +456,100 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	defer func() { if it.stats != nil { it.stats.addOperatorElapsed("Distinct", time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed { return Value{}, false, nil }
-	if !it.initialized {
-		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, 64, 0); err != nil { return Value{}, false, err }
-		it.initialized = true
-	}
+	if err := it.initialize(context); err != nil { return Value{}, false, err }
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row, ok, err := it.inner.Next(context)
 		if err != nil { return Value{}, false, err }
 		if !ok { return Value{}, false, nil }
-		it.index++
-		if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsIn:1}) }
-		key, hashable, err := tableRowKey(row, it.keyNames, context)
-		if err != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, err) }
-		if hashable {
-			if _, exists := it.seen[key]; exists { continue }
-			charge := int64(len(key)+96)
-			if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0); err != nil { return Value{}, false, err }
-			it.seen[key] = struct{}{}
-		} else {
-			duplicate := false
-			for _, existing := range it.fallback {
-				equal, compareErr := valuesEqualWithContext(row, existing, context)
-				if compareErr != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, compareErr) }
-				if equal { duplicate = true; break }
-			}
-			if duplicate { continue }
-			const charge int64 = 72
-			if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, charge, 0); err != nil { return Value{}, false, err }
-			it.fallback = append(it.fallback, row)
-		}
-		if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsOut:1}) }
-		return row, true, nil
+		keep, err := it.accept(row, context)
+		if err != nil { return Value{}, false, err }
+		if keep { return row, true, nil }
 	}
+}
+
+func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
+	if it.initialized { return nil }
+	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, 64, 0); err != nil { return err }
+	it.initialized = true
+	return nil
+}
+
+func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (bool, error) {
+	it.index++
+	if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsIn:1}) }
+	key, hashable, err := tableRowKey(row, it.keyNames, context)
+	if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, err) }
+	if hashable {
+		if _, exists := it.seen[key]; exists { return false, nil }
+		charge := int64(len(key)+96)
+		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0); err != nil { return false, err }
+		it.seen[key] = struct{}{}
+	} else {
+		for _, existing := range it.fallback {
+			equal, compareErr := valuesEqualWithContext(row, existing, context)
+			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, compareErr) }
+			if equal { return false, nil }
+		}
+		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0); err != nil { return false, err }
+		it.fallback = append(it.fallback, row)
+	}
+	if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsOut:1}) }
+	return true, nil
+}
+
+// projectDistinctTableIterator fuses a projection directly into Distinct.
+// It constructs only the projected record needed for the output and hashes
+// that record, preserving the semantics of Project(...).Distinct().
+type projectDistinctTableIterator struct {
+	inner TableRowIterator
+	names []string
+	distinct distinctTableIterator
+	stats *TableExecutionStats
+	index int
+	closed bool
+}
+
+func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if it.closed { return Value{}, false, nil }
+	started := time.Now()
+	defer func() {
+		if it.stats != nil {
+			elapsed := time.Since(started)
+			it.stats.addOperatorElapsed("Project", elapsed)
+			it.stats.addOperatorElapsed("Distinct", elapsed)
+		}
+	}()
+	if err := it.distinct.initialize(context); err != nil { return Value{}, false, err }
+	for {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		row, ok, err := it.inner.Next(context)
+		if err != nil || !ok { return Value{}, ok, err }
+		if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsIn:1}) }
+		fields := make([]RecordField, len(it.names))
+		for i, name := range it.names {
+			value, found, fieldErr := row.FieldWithContext(name, context)
+			if fieldErr != nil { return Value{}, false, fieldErr }
+			if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+			fields[i] = RecordField{Name:name, Value:value}
+		}
+		projected, err := RecordValue(fields...)
+		if err != nil { return Value{}, false, err }
+		if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsOut:1}) }
+		keep, err := it.distinct.accept(projected, context)
+		if err != nil { return Value{}, false, err }
+		if keep { return projected, true, nil }
+		it.index++
+	}
+}
+
+func (it *projectDistinctTableIterator) Close() error {
+	if it.closed { return nil }
+	it.closed = true
+	it.distinct.closed = true
+	if it.inner == nil { return nil }
+	return it.inner.Close()
 }
 
 func (it *distinctTableIterator) Close() error {
