@@ -2109,3 +2109,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `TestDynamicListSkipAndRangeResumePartialOffsetAfterBudgetFailure`, which gives the first evaluation enough budget for one source item only, then retries the same lazy result with a fresh context and verifies the output starts at 4 and continues at 5.
 - Production change: `runtime/stdlib_list_slices.go`; regression test: `runtime/stdlib_list_slice_test.go`.
 - Exact-HEAD validation is pending; do not infer test success from the commit or workflow start.
+
+
+## P7-34 — Nested dynamic-list cancellation recovery tests
+
+- Added M-source tests for nested `List.Transform(List.Skip(dynamic, 3), each _ + 100)` and `List.Transform(List.Range(dynamic, 3, 3), each _ * 10)` pipelines.
+- The source generator cancels the active host context immediately after yielding its first item. The offset phase therefore fails after making real partial progress; the same lazy result is then consumed using a fresh context.
+- The tests assert exact resumed values (`104, 105` and `40, 50`) so both lost-prefix and duplicate-consumption regressions are observable across nested adapters.
+- This batch adds regression coverage only; no additional production behavior was changed beyond P7-33's resumable skip cursor.
+- Exact-HEAD CI is pending. No test or race pass is claimed until the workflow completes.
