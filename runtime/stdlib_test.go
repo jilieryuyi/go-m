@@ -280,3 +280,46 @@ func TestStandardLibraryRecordFieldOrDefaultEvaluatesOnlyRequiredArguments(t *te
 		}
 	}
 }
+
+
+func TestStandardLibraryListFirstAndLastUseLazyDefaults(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`List.First({1, 2, 3}, error "unused first default")`, "1"},
+		{`List.Last({1, 2, 3}, error "unused last default")`, "3"},
+		{`List.First({}, 42)`, "42"},
+		{`List.Last({}, 42)`, "42"},
+		{`List.First({})`, "null"},
+		{`List.Last({})`, "null"},
+		{`List.First(list = {7}, defaultValue = error "unused named default")`, "7"},
+		{`List.Last(list = {}, defaultValue = 9)`, "9"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListFirstAndLastPropagateDemandedErrors(t *testing.T) {
+	for _, source := range []string{
+		`List.First(error "first list", 1)`,
+		`List.Last(error "last list", 1)`,
+		`List.First({}, error "first default")`,
+		`List.Last({}, error "last default")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected demanded argument error", source)
+		}
+	}
+}
