@@ -97,6 +97,17 @@ func TestGroupLazyExecutionStatsIncludeBlockingOutputAndElapsedTime(t *testing.T
 	if got.RowsOut != 2 || got.Groups != 2 {
 		t.Fatalf("blocking Group output stats = %#v", got)
 	}
+	if got.RowsIn != 3 {
+		t.Fatalf("blocking Group source rows = %d, want 3", got.RowsIn)
+	}
+	if got.GroupRetainedRows != 3 {
+		t.Fatalf("blocking Group retained rows = %d, want 3", got.GroupRetainedRows)
+	}
+	// Two one-key group descriptors (136 bytes each) plus one additional
+	// retained row slot (24 bytes): deterministic accounting, not heap size.
+	if got.GroupRetainedBytes != 296 {
+		t.Fatalf("blocking Group retained bytes = %d, want 296", got.GroupRetainedBytes)
+	}
 	if got.ElapsedNanoseconds == 0 {
 		t.Fatalf("blocking Group elapsed time was not recorded: %#v", got)
 	}
