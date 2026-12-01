@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -234,5 +236,67 @@ func TestNestedDynamicListAdaptersResumeAfterPartialCancellation(t *testing.T) {
 				t.Fatalf("resumed nested output = {%s, %s}, want {%s, %s}", first.String(), second.String(), wantFirst, wantSecond)
 			}
 		})
+	}
+}
+
+
+func TestDynamicListConcurrentIndexedConsumersShareOrderedCache(t *testing.T) {
+	const size = 64
+	calls := 0
+	var callsMu sync.Mutex
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		callsMu.Lock()
+		calls++
+		callsMu.Unlock()
+		if index >= size { return Value{}, false, nil }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, size)
+	for index := size - 1; index >= 0; index-- {
+		wg.Add(1)
+		go func(index int64) {
+			defer wg.Done()
+			value, err := list.ListItem(NewEvaluationContext(), index)
+			if err != nil { errs <- err; return }
+			number, ok := value.Number()
+			if !ok || number.Num().Int64() != index+1 {
+				errs <- fmt.Errorf("item %d = %s, want %d", index, value.String(), index+1)
+			}
+		}(int64(index))
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs { t.Error(err) }
+	callsMu.Lock()
+	defer callsMu.Unlock()
+	if calls != size+1 {
+		t.Fatalf("generator calls = %d, want %d (including EOF)", calls, size+1)
+	}
+}
+
+func TestListIteratorDocumentsSingleConsumerContract(t *testing.T) {
+	// Separate iterators may safely read the same memoized dynamic list.
+	// A single ListIterator cursor itself is intentionally single-consumer.
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= 3 { return Value{}, false, nil }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	left, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	right, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	for i := int64(1); i <= 3; i++ {
+		for _, iterator := range []*ListIterator{left, right} {
+			value, ok, nextErr := iterator.Next()
+			if nextErr != nil || !ok || value.String() != fmt.Sprint(i) {
+				t.Fatalf("iterator value = %s, ok=%v, err=%v; want %d", value.String(), ok, nextErr, i)
+			}
+		}
 	}
 }
