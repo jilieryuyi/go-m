@@ -1858,3 +1858,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - `List.Transform` now delays both source-item access and function invocation until downstream code requests that index. Billion-item range count and first-item tests cover the no-materialization path.
 - `StandardLibraryVersion` is 10. Regression tests have been added but not executed in this environment. Exact-HEAD tests, race, vet, gofmt, and CI remain unverified.
 
+
+## P7-16 — Lazy list concatenation and zipping
+
+- `List.Combine` and `List.Zip` are now registered standard-library functions.
+- `List.Combine` stores source segments plus cumulative end offsets; lookup uses binary search and forces only the requested source element.
+- `List.Zip` stores source lists and the minimum input length; each requested result row is built on demand from the corresponding source indexes.
+- Both representations integrate with the common list length/item/iterator APIs and can be wrapped by existing lazy views. `List.Combine` can represent a concatenation of two billion-item numeric ranges without expanding the underlying elements.
+- Regression tests added; they have not been executed in this environment. `StandardLibraryVersion` is 11. Exact-HEAD tests, race, vet, gofmt, and CI remain unverified.
+
