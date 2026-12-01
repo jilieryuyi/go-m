@@ -105,3 +105,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-34 nested cancellation recovery: added M-source integration coverage through Transform → Skip/Range → dynamic generator pipelines. Cancellation occurs after the source yields one item but before the requested offset is complete; retry under a fresh context must return the exact expected suffix. This strengthens retry correctness evidence but does not change the broad compatibility estimate (approximately 38%, 33–43%, low confidence). Exact-HEAD CI pending.
+
+
+- P7-35 concurrent lazy-list contract: the generator cache serializes concurrent indexed reads, while each `ListIterator` cursor is single-consumer. Added a race-oriented test with reverse-order concurrent indexed access and exact-once generator production, plus separate-iterator coverage. The prior exact-HEAD workflow failed at Unit tests after formatting passed; this batch fixes the test imports and adds coverage, but the new workflow must complete before any validation pass is claimed. Overall estimate remains approximately 38% (33–43%, low confidence); concurrency hardening is not a broad M-compatibility milestone.
