@@ -328,12 +328,11 @@ func TestDynamicListCancellationIsIsolatedAcrossIterators(t *testing.T) {
 
 	for want := int64(1); want <= 3; want++ {
 		value, ok, nextErr := healthyIterator.NextWithContext(NewEvaluationContextWithLimits(context.Background(), 10, 1024))
-		if want == 3 {
-			if nextErr != nil || ok { t.Fatalf("healthy iterator EOF = ok:%v err:%v", ok, nextErr) }
-			break
-		}
 		if nextErr != nil || !ok || value.String() != fmt.Sprint(want) {
 			t.Fatalf("healthy iterator item = %s, ok=%v, err=%v; want %d", value.String(), ok, nextErr, want)
 		}
+	}
+	if _, ok, err := healthyIterator.NextWithContext(NewEvaluationContextWithLimits(context.Background(), 10, 1024)); err != nil || ok {
+		t.Fatalf("healthy iterator EOF = ok:%v err:%v", ok, err)
 	}
 }
