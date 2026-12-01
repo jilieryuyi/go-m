@@ -1429,3 +1429,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Preserve named-argument binding and the optional-null default through the shared thunk binder.
 - [x] Add regressions for unused failing defaults, missing-field fallback, omitted defaults, named calls, and demanded argument errors.
 - [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.
+
+
+## P7-09 — Lazy List.First and List.Last fallbacks
+
+- [x] Add optional `defaultValue` parameters to `List.First` and `List.Last` using lazy native invocation.
+- [x] Evaluate the fallback only for an empty list; preserve M null when the optional fallback is omitted.
+- [x] Preserve named/positional argument binding and caller-scoped error/cancellation propagation.
+- [x] Add regressions for non-empty lists with failing unused defaults, empty-list fallback, omitted defaults, named calls, and demanded errors.
+- [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.
