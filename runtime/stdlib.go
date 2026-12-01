@@ -266,18 +266,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				length, ok := a[0].ListLength()
 				if !ok { return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch) }
-				out := make([]*Thunk, int(length))
-				for index := int64(0); index < length; index++ {
-					itemIndex := index
-					out[int(index)] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
-						item, err := a[0].ListItem(ctx, itemIndex)
-						if err != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", itemIndex, err) }
-						result, err := invokeMFunction(a[1], []Value{item}, ctx)
-						if err != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", itemIndex, err) }
-						return result, nil
-					})
-				}
-				return lazyListValue(out), nil
+				return listViewValue(a[0], 0, 1, length, &a[1]), nil
 			}),
 			stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Select expects a list", ErrTypeMismatch) }; out := make([]Value, 0, length)
