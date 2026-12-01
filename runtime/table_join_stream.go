@@ -55,6 +55,7 @@ type streamJoinIterator struct {
 	matched, haveLeft bool
 	closed bool
 	closeErr error
+	stats *TableExecutionStats
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
@@ -69,6 +70,9 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		return err
 	}
 	it.rightRows = right
+	if it.stats != nil {
+		it.stats.addOperator("Join", TableOperatorStats{BuildRows: uint64(len(right.rows))})
+	}
 	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
 	if it.trackRight {
 		if err := ctx.consumeBytes(int64(len(right.rows) + 64)); err != nil {
@@ -123,6 +127,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 	row,ok,err:=it.left.Next(ctx)
 	if err!=nil||!ok{return ok,err}
 	it.currentLeft=row;it.leftIndex++;it.candidateIndex=0;it.matched=false;it.haveLeft=true
+	if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1}) }
 	key,canHash,keyErr:=tableRowKey(row,it.leftKeys,ctx)
 	if keyErr!=nil{return false,fmt.Errorf("Table.Join left row %d: %w",it.leftIndex-1,keyErr)}
 	if canHash {
@@ -147,10 +152,12 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
 				ri:=it.candidates[it.candidateIndex]
 				it.candidateIndex++
 				right:=it.rightRows.rows[ri]
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
 				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
 				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
 				if !equal {continue}
 				it.matched=true
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{Matches: 1}) }
 				if it.trackRight {it.rightMatched[ri]=true}
 				if it.kind==JoinKindLeftAnti||it.kind==JoinKindRightAnti {continue}
 				row,err:=joinRecord(it.currentLeft,right)
@@ -158,6 +165,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
 			}
 			left,matched:=it.currentLeft,it.matched
 			it.haveLeft=false
+			if !matched && it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
 			if !matched&&(it.kind==JoinKindLeftOuter||it.kind==JoinKindFullOuter||it.kind==JoinKindLeftAnti) {
 				row,err:=joinRecordWithNullRight(left,it.rightRows.columns)
 				return row,err==nil,err
@@ -171,6 +179,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
 			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 			i:=it.rightTailIndex;it.rightTailIndex++
 			if it.rightMatched[i] {continue}
+			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i])
 			return row,err==nil,err
 		}
