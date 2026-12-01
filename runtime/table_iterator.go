@@ -594,7 +594,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 			equal, compareErr := valuesEqualWithContext(row, existing, context)
 			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, compareErr) }
 			if equal {
-				if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsRejected: 1}) }
+				if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsRejected: 1}) }
 				return false, nil
 			}
 		}
