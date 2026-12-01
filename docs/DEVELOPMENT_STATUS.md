@@ -1325,3 +1325,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added an integration test for Project -> Filter -> Window, including short-circuit-safe counters and snapshot map isolation.
 - Operator counters are currently implemented for these iterator nodes only; unsupported/opaque host iterators remain visible only through public-boundary statistics.
 - Exact-HEAD CI is pending; no pass is claimed until all jobs complete.
+
+
+## P6-62 — Join and local Group execution counters (2026-12-01)
+
+- Extended per-operator snapshots with Join build/probe rows, candidate pairs, matches, unmatched-left and unmatched-right counts.
+- Join build rows count the materialized right/build input; probe rows count left rows pulled; candidate pairs count pairs actually passed to semantic key comparison after hash/fallback candidate selection.
+- Unmatched-left counts left rows with no matching build row. Unmatched-right is observable only on join kinds that track build-side matches (right/full outer and right anti); other join kinds do not allocate a match bitmap solely for diagnostics.
+- Added counters to contiguous GroupLocalStreaming: source rows consumed, rows assigned to groups, emitted groups, output rows and aggregation invocations.
+- GroupLazy remains a deferred blocking/materializing operation and is not represented as bounded-memory streaming. It is not included in this streaming Group instrumentation.
+- Added integration tests for right-outer Join and local streaming Group counters.
+- Exact-HEAD CI is pending; no full validation claim is made until all jobs complete.
