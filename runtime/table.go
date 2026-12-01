@@ -940,15 +940,36 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		if err != nil { return nil, err }
 		return materialized.Distinct(context)
 	}
+	// Hashable rows use exact type-tagged keys. Composite rows use semantic
+	// equality in a separate fallback set, preserving first-seen order.
+	if err := context.consumeBytes(64); err != nil { return nil, err }
 	unique := make([]Value, 0, len(t.rows))
-	for _, candidate := range t.rows {
+	hashes := make(map[string]struct{}, len(t.rows))
+	fallback := make([]int, 0)
+	for rowIndex, candidate := range t.rows {
+		fields, err := candidate.FieldsWithContext(context)
+		if err != nil { return nil, err }
+		values := make([]Value, len(fields))
+		for i := range fields { values[i] = fields[i].Value }
+		key, hashable, err := tableValuesKey(values)
+		if err != nil { return nil, err }
+		if hashable {
+			if _, exists := hashes[key]; exists { continue }
+			if err := context.consumeBytes(int64(len(key) + 96)); err != nil { return nil, err }
+			hashes[key] = struct{}{}
+			unique = append(unique, candidate)
+			continue
+		}
 		duplicate := false
-		for _, existing := range unique {
-			equal, err := valuesEqualWithContext(candidate, existing, context)
-			if err != nil { return nil, err }
+		for _, existingIndex := range fallback {
+			equal, compareErr := valuesEqualWithContext(candidate, t.rows[existingIndex], context)
+			if compareErr != nil { return nil, compareErr }
 			if equal { duplicate = true; break }
 		}
-		if !duplicate { unique = append(unique, candidate) }
+		if duplicate { continue }
+		if err := context.consumeBytes(72); err != nil { return nil, err }
+		fallback = append(fallback, rowIndex)
+		unique = append(unique, candidate)
 	}
 	return NewTable(t.columns, unique)
 }
