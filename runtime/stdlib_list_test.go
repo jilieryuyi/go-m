@@ -239,3 +239,53 @@ func TestListSearchPropagatesDeferredTailErrorsWhenNoMatchExists(t *testing.T) {
 		t.Fatalf("search error = %v, want deferred tail error", err)
 	}
 }
+
+
+func TestListNumericAggregatesConsumeGeneratedListsIncrementally(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		expression string
+		want string
+	}{
+		{name: "Sum", expression: `List.Sum(source)`, want: "3/4"},
+		{name: "Average", expression: `List.Average(source)`, want: "3/8"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			values := []Value{
+				NumberValue(new(big.Rat).SetFrac64(1, 2)),
+				NullValue(),
+				NumberValue(new(big.Rat).SetFrac64(1, 4)),
+			}
+			calls := 0
+			generator := &listGeneratorData{}
+			generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				calls++
+				if index >= int64(len(values)) {
+					return Value{}, false, nil
+				}
+				return values[index], true, nil
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("source", Value{kind: KindList, listGenerator: generator}); err != nil {
+				t.Fatal(err)
+			}
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+			if err != nil {
+				t.Fatalf("evaluate: %v", err)
+			}
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+			if calls != len(values)+1 {
+				t.Fatalf("generator calls = %d, want %d including EOF probe", calls, len(values)+1)
+			}
+		})
+	}
+}
