@@ -50,3 +50,21 @@ func TestStandardLibrarySchemaTransformsRemainLazy(t *testing.T) {
 		})
 	}
 }
+
+
+func TestStandardLibraryTableFromRecordsConsumesDynamicListsLazily(t *testing.T) {
+	cases := []struct{ expression, want string }{
+		{`Table.RowCount(Table.FromRecords(List.Transform({1, 2, 3}, each [id = _])))`, "3"},
+		{`Table.ColumnNames(Table.FromRecords(List.Transform({1, 2}, each [id = _])))`, `{"id"}`},
+		{`Table.RowCount(Table.SelectRows(Table.FromRecords(List.Transform({1, 2, 3, 4}, each [id = _])), each [id] > 2))`, "2"},
+	}
+	for _, test := range cases {
+		program, diagnostics := parser.Parse(test.expression)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", test.expression, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		value, err := NewEvaluator().Evaluate(program.Expression, environment)
+		if err != nil { t.Fatalf("%s: %v", test.expression, err) }
+		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.expression, got, test.want) }
+	}
+}
