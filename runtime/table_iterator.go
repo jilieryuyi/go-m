@@ -250,9 +250,9 @@ func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 		return &fusedFilterTableIterator{inner: iterator, predicates: append([]Value(nil), predicates...), indexes: make([]int, len(predicates))}, nil
 	})
 	if err != nil { return nil, err }
-	// Keep the projected table as the input to subsequent filter fusion: later
-	// predicates must continue to observe exactly the projected row shape.
-	result.filterSource = t
+	// Retain the original input table so later filters rebuild the complete
+	// ordered predicate chain exactly once over the same projected row shape.
+	result.filterSource = source
 	result.filterPredicates = append([]Value(nil), predicates...)
 	return result, nil
 }
