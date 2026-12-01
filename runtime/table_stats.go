@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 )
@@ -246,4 +248,37 @@ func (t *Table) IterateWithStats() (TableRowIterator, *TableExecutionStats, erro
 	stats := newTableExecutionStats()
 	instrumentTableIterator(inner, stats)
 	return &statsTableIterator{inner: inner, stats: stats}, stats, nil
+}
+
+
+// TableExplainAnalyzeResult combines the deterministic logical plan with
+// measurements from one complete traversal. Operator timings are inclusive;
+// nested operator durations can overlap.
+type TableExplainAnalyzeResult struct {
+	Plan TablePlanNode `json:"plan"`
+	Stats TableExecutionStatsSnapshot `json:"stats"`
+}
+
+// ExplainAnalyze executes the table to completion without retaining its rows,
+// then returns the plan and the measurements from that exact traversal.
+// The report is returned alongside an execution error when partial statistics
+// are available (for example, after cancellation or a row-budget failure).
+func (t *Table) ExplainAnalyze(context *EvaluationContext) (report TableExplainAnalyzeResult, resultErr error) {
+	if t == nil { return report, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
+	report.Plan = t.Plan()
+	iterator, stats, err := t.IterateWithStats()
+	if err != nil { return report, err }
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.ExplainAnalyze iterator close: %w", closeErr))
+		}
+		report.Stats = stats.Snapshot()
+	}()
+	for {
+		if err := context.HostContext().Err(); err != nil { return report, err }
+		_, ok, nextErr := iterator.Next(context)
+		if nextErr != nil { return report, nextErr }
+		if !ok { return report, nil }
+	}
 }
