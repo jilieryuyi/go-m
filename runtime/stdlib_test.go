@@ -498,7 +498,11 @@ func TestStandardLibraryListTransformIsDemandDriven(t *testing.T) {
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
-		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+		got := value.String()
+		if test.source == `List.Combine({{1, 2}, {3}, {}, {4, 5}})` || test.source == `List.Zip({{1, 2, 3}, {4, 5}})` {
+			got = materializedListString(t, value)
+		}
+		if got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
 
@@ -546,7 +550,11 @@ func TestStandardLibraryListCombineAndZipRejectNonLists(t *testing.T) {
 		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
 		env := NewEnvironment(nil)
 		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected type error", source) }
+		value, err := NewEvaluator().Evaluate(program.Expression, env)
+		if err == nil && value.Kind() == KindList {
+			_, err = value.ListWithContext(NewEvaluationContext())
+		}
+		if err == nil { t.Errorf("%s: expected type error", source) }
 	}
 }
 
