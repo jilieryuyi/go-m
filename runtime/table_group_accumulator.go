@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -47,7 +48,7 @@ func (t *Table) GroupIncrementalWithStats(context *EvaluationContext, keys []str
 	return result, stats.Snapshot().Operators["GroupIncremental"], err
 }
 
-func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []string, aggregations []IncrementalTableAggregation, kind GroupKind, stats *TableExecutionStats) (*Table, error) {
+func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []string, aggregations []IncrementalTableAggregation, kind GroupKind, stats *TableExecutionStats) (result *Table, resultErr error) {
 	started := time.Now()
 	defer func() { stats.addOperatorElapsed("GroupIncremental", time.Since(started)) }()
 
@@ -89,7 +90,11 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 	iterator, err := t.Iterate()
 	if err != nil { return nil, err }
-	defer iterator.Close()
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental source iterator close: %w", closeErr))
+		}
+	}()
 	for rowIndex := 0; ; rowIndex++ {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		row, ok, nextErr := iterator.Next(context)
