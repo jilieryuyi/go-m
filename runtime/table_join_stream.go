@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -27,11 +28,16 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 		rightColumns = nullableJoinColumns(rightColumns)
 	}
 	columns := append(leftColumns, rightColumns...)
-	return NewLazyTable(columns, func() (TableRowIterator, error) {
+	joined, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		left, err := t.Iterate()
 		if err != nil { return nil, err }
 		return &streamJoinIterator{left:left, right:right, leftKeys:append([]string(nil),leftKeys...), rightKeys:append([]string(nil),rightKeys...), kind:kind, leftColumns:leftColumns}, nil
 	})
+	if err != nil { return nil, err }
+	joined.planOperation = "Join"
+	joined.planDetails = fmt.Sprintf("kind=%d, keys=%s", kind, strings.Join(leftKeys, ","))
+	joined.planSources = []*Table{t, right}
+	return joined, nil
 }
 
 type streamJoinIterator struct {
