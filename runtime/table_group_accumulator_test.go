@@ -107,3 +107,28 @@ func TestGroupIncrementalMixedScalarAndCompositeKeysKeepSeparateIndexes(t *testi
 		if value.String() != expected { t.Fatalf("group %d count = %s, want %s", i, value, expected) }
 	}
 }
+
+func TestGroupIncrementalWithStatsReportsAccumulatorAndIndexCosts(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key",Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key",Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key",Value:TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, stats, err := source.GroupIncrementalWithStats(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+	}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if result.RowCount()!=2 { t.Fatalf("groups=%d want 2",result.RowCount()) }
+	if stats.RowsIn!=3 || stats.GroupRows!=3 || stats.Groups!=2 || stats.RowsOut!=2 {
+		t.Fatalf("incremental group counters=%#v",stats)
+	}
+	if stats.AccumulatorAdds!=3 || stats.AggregationCalls!=2 {
+		t.Fatalf("accumulator counters=%#v",stats)
+	}
+	if stats.GroupRetainedBytes!=304 || stats.GroupHashIndexBytes<=64 {
+		t.Fatalf("group memory counters=%#v",stats)
+	}
+	if stats.GroupAccumulatorBytes!=0 { t.Fatalf("unexpected accumulator memory=%d",stats.GroupAccumulatorBytes) }
+	if stats.ElapsedNanoseconds==0 { t.Fatal("elapsed time not recorded") }
+}
