@@ -186,3 +186,92 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
 }
+
+// listUnionValue performs stable union incrementally whenever the outer
+// collection or one of its inner lists is generated. The first occurrence of
+// each structurally equal value wins.
+func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
+	if lists.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.Union: %w", ErrTypeMismatch)
+	}
+	outer, err := NewListIterator(lists, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("List.Union: %w", err)
+	}
+	var outerIndex int64
+	var pendingList Value
+	var hasPendingList bool
+	var inner *ListIterator
+	var innerIndex int64
+	var pending Value
+	var hasPending bool
+	var compared int
+	seen := make([]Value, 0)
+	generator := &listGeneratorData{}
+	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
+		for {
+			if inner == nil {
+				if !hasPendingList {
+					candidate, ok, nextErr := outer.NextWithContext(callContext)
+					if nextErr != nil {
+						return Value{}, false, fmt.Errorf("List.Union input %d: %w", outerIndex, nextErr)
+					}
+					if !ok {
+						return Value{}, false, nil
+					}
+					pendingList = candidate
+					hasPendingList = true
+				}
+				var listErr error
+				inner, listErr = NewListIterator(pendingList, callContext)
+				if listErr != nil {
+					return Value{}, false, fmt.Errorf("List.Union input %d: %w", outerIndex, listErr)
+				}
+				pendingList = Value{}
+				hasPendingList = false
+				innerIndex = 0
+				outerIndex++
+			}
+			if !hasPending {
+				item, ok, nextErr := inner.NextWithContext(callContext)
+				if nextErr != nil {
+					return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex, nextErr)
+				}
+				if !ok {
+					inner = nil
+					continue
+				}
+				pending = item
+				hasPending = true
+				compared = 0
+				innerIndex++
+			}
+			duplicate := false
+			for compared < len(seen) {
+				equal, compareErr := valuesEqualWithContext(pending, seen[compared], callContext)
+				if compareErr != nil {
+					return Value{}, false, fmt.Errorf("List.Union input %d item %d comparison %d: %w", outerIndex-1, innerIndex-1, compared, compareErr)
+				}
+				compared++
+				if equal {
+					duplicate = true
+					break
+				}
+			}
+			if duplicate {
+				pending = Value{}
+				hasPending = false
+				continue
+			}
+			snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
+			if snapshotErr != nil {
+				return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
+			}
+			seen = append(seen, snapshot)
+			pending = Value{}
+			hasPending = false
+			return snapshot, true, nil
+		}
+	}
+	return Value{kind: KindList, listGenerator: generator}, nil
+}
