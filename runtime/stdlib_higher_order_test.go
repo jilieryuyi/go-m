@@ -274,15 +274,22 @@ func TestListGenerateRetriesEveryCallbackPhaseWithoutDoubleAdvance(t *testing.T)
 	}
 
 	calls := map[string]int{}
+	failNext := map[string]bool{
+		"Initial":  true,
+		"Condition": true,
+		"Next":     true,
+		"Selector": true,
+	}
 	register := func(name string, parameters []NativeParameter, fn func([]Value) (Value, error)) {
 		t.Helper()
 		native := &NativeFunction{
-			Name: name,
+			Name:       name,
 			Parameters: parameters,
-			Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
+			Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
 				calls[name]++
-				if err := ctx.consumeRows(1); err != nil {
-					return Value{}, err
+				if failNext[name] {
+					failNext[name] = false
+					return Value{}, ErrEvaluationRowLimit
 				}
 				return fn(arguments)
 			},
@@ -315,28 +322,30 @@ func TestListGenerateRetriesEveryCallbackPhaseWithoutDoubleAdvance(t *testing.T)
 		t.Fatalf("evaluate: %v", err)
 	}
 
-	readWithRetry := func(index int64, want string) {
+	readAfterTransientFailures := func(index int64, want string, failures int) {
 		t.Helper()
-		for attempt := 0; attempt < 3; attempt++ {
-			ctx := NewEvaluationContextWithLimits(nil, 1, 1024)
-			got, readErr := value.ListItem(ctx, index)
-			if attempt < 2 {
-				if !errors.Is(readErr, ErrEvaluationRowLimit) {
-					t.Fatalf("item %d attempt %d error = %v, want row budget failure", index, attempt+1, readErr)
-				}
-				continue
-			}
-			if readErr != nil || got.String() != want {
-				t.Fatalf("item %d = %s, err=%v; want %s", index, got.String(), readErr, want)
+		for attempt := 0; attempt < failures; attempt++ {
+			_, readErr := value.ListItem(NewEvaluationContext(), index)
+			if !errors.Is(readErr, ErrEvaluationRowLimit) {
+				t.Fatalf("item %d attempt %d error = %v, want transient callback failure", index, attempt+1, readErr)
 			}
 		}
+		got, readErr := value.ListItem(NewEvaluationContext(), index)
+		if readErr != nil || got.String() != want {
+			t.Fatalf("item %d = %s, err=%v; want %s", index, got.String(), readErr, want)
+		}
 	}
-	readWithRetry(0, "0")
-	if calls["Initial"] != 1 || calls["Condition"] != 2 || calls["Selector"] != 2 {
-		t.Fatalf("first item callback counts = %#v; want initial=1 condition=2 selector=2", calls)
+
+	// The first output retries Initial, Condition, and Selector independently.
+	readAfterTransientFailures(0, "0", 3)
+	if calls["Initial"] != 2 || calls["Condition"] != 2 || calls["Selector"] != 2 || calls["Next"] != 0 {
+		t.Fatalf("first item callback counts = %#v; want initial=2 condition=2 selector=2 next=0", calls)
 	}
-	readWithRetry(1, "1")
-	if calls["Initial"] != 1 || calls["Next"] != 1 || calls["Condition"] != 4 || calls["Selector"] != 4 {
-		t.Fatalf("second item callback counts = %#v; want initial=1 next=1 condition=4 selector=4", calls)
+
+	// The second output retries Next without re-running the completed first
+	// output's initial-state, condition, or selector callbacks.
+	readAfterTransientFailures(1, "1", 1)
+	if calls["Initial"] != 2 || calls["Next"] != 2 || calls["Condition"] != 3 || calls["Selector"] != 3 {
+		t.Fatalf("second item callback counts = %#v; want initial=2 next=2 condition=3 selector=3", calls)
 	}
 }
