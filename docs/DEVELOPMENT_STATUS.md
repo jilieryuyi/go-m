@@ -1566,3 +1566,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added JSON regression coverage for Distinct node totals, aggregate compatibility, node-operation metadata, and ambiguous repeated-operation attribution.
 - Repeated operation kinds remain in the aggregate Operators view and are listed as unattributed until an explicit physical-to-logical mapping exists.
 - Exact-HEAD validation is pending; no test pass or benchmark result is claimed.
+
+
+## P5-41 — Physical iterator tree and logical-plan candidates (2026-12-01)
+
+- Added PhysicalNodes to traversal snapshots. Each package-owned iterator node receives a deterministic per-traversal physical ID (p0, p0.0, ...), iterator-kind label, represented logical operation kinds, candidate logical node IDs, and an explicit mapping status.
+- The physical tree is collected from the concrete iterator graph created by IterateWithStats, not inferred solely from operator counters.
+- Added explicit mappings for fused Filter, Project+Filter, Filter+Project, Project+Distinct, both three-stage Project/Filter/Distinct fusion orders, Window, Distinct, Join, Group and supported transform iterators.
+- Validating wrappers are transparent in the physical tree. Opaque or unsupported host iterators remain omitted rather than being mislabelled as package-owned physical operators.
+- Candidate logical IDs are stable-sorted. A mapping is marked exact only when every represented logical operation has exactly one candidate; repeated same-kind logical nodes produce an ambiguous mapping.
+- Added tests for fused two-operation mapping, repeated-node ambiguity and deep snapshot detachment.
+- PhysicalNodes are diagnostic topology/candidate metadata; operator counters are not yet split per logical node when one physical iterator represents multiple logical operations. Exact-HEAD CI is pending and no test pass is claimed here.
