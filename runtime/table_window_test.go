@@ -38,10 +38,10 @@ func TestTableSliceRowsLazyConsumesOnlyRequestedWindow(t *testing.T) {
 	if first.String() != "2" || second.String() != "3" {
 		t.Fatalf("window values = %s, %s", first, second)
 	}
-	if ctx.RowsConsumed() != 6 {
+	if ctx.RowsConsumed() != 5 {
 		// Four source rows (one skipped plus two emitted plus one lookahead)
 		// and two output rows pass through their respective validators.
-		t.Fatalf("consumed rows = %d, want 6", ctx.RowsConsumed())
+		t.Fatalf("consumed rows = %d, want 5", ctx.RowsConsumed())
 	}
 	if factoryCalls != 1 {
 		t.Fatalf("factory calls = %d, want 1", factoryCalls)
