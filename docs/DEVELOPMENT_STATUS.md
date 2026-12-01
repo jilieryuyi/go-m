@@ -2329,3 +2329,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `TestStreamJoinBuildBudgetFailureCanRetryWithFreshContext`: the initial context can pay the fixed index header but not the first key entry; retrying the same iterator with a larger byte budget returns the first joined row.
 - Probe-side failures retain their separate close/release behavior; initialization failures that are not transient remain stable terminal errors.
 - Exact-HEAD CI is the acceptance gate. Unit tests passed on the previous head; this new commit still requires its own complete workflow, including fuzz, static analysis and race detection.
+
+## P7-53 — Join probe cursor recovery
+
+- The Join iterator now retains the successfully materialized right-side snapshot across transient index-budget failures. This matters because materialization consumes and closes a lazy right source; retrying index construction must reuse that snapshot rather than reopen an exhausted source.
+- Left probe-key extraction is now checkpointed. If forcing a lazy left key hits a transient evaluation budget, the current left row remains retained and the next call resumes key extraction without advancing the left source.
+- Candidate comparison now advances the candidate cursor only after the comparison succeeds. A transient failure while forcing/comparing a right-side lazy key therefore retries the same candidate instead of silently skipping it.
+- Byte- and row-budget failures in the Join build/probe path remain retryable with a fresh EvaluationContext. Cancellation/deadline and permanent source errors retain terminal cleanup behavior.
+- Added regression coverage for build-budget retry with lazy left/right sources and candidate-comparison retry with a transient right-key thunk. Tests assert source close counts, candidate cursor position, thunk call count and emitted row.
+- Exact-HEAD CI is required before acceptance; earlier runs were cancelled by subsequent commits or failed on the superseded terminal-budget expectation. No full validation pass is claimed yet.
