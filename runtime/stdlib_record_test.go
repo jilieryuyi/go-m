@@ -23,7 +23,9 @@ func TestStandardLibraryRecordToTableAndFromTable(t *testing.T) {
 	value := evalWithStandardLibrary(t, `Record.ToTable([a = 1, b = "two"])`)
 	table, ok := value.Table(); if !ok { t.Fatal("Record.ToTable did not return a table") }
 	if got := table.ColumnNames(); len(got) != 2 || got[0] != "Name" || got[1] != "Value" { t.Fatalf("columns = %v", got) }
-	if table.RowCount() != 2 { t.Fatalf("rows = %d, want 2", table.RowCount()) }
+	if count, err := table.CountRows(NewEvaluationContext()); err != nil || count != 2 {
+		t.Fatalf("rows = %d, err=%v; want 2", count, err)
+	}
 	roundTrip := evalWithStandardLibrary(t, `Record.FromTable(Record.ToTable([a = 1, b = "two"]))`)
 	if got := roundTrip.String(); got != `[a = 1, b = "two"]` { t.Fatalf("round trip = %s", got) }
 }
