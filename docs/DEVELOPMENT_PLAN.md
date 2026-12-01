@@ -1302,7 +1302,7 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 
 ### P6-76 — ExplainAnalyze execution report
 
-- [x] Add `Table.ExplainAnalyze` to execute a table without retaining output rows and return the logical plan plus exact-traversal statistics.
+- [x] Add `Table.ExecuteExplainAnalyze` to execute a table without retaining output rows and return the logical plan plus exact-traversal statistics.
 - [x] Preserve partial statistics when execution fails or is cancelled.
 - [x] Propagate iterator close failures while preserving the primary execution error.
 - [x] Add success and cancellation regressions for plan, row counts, and closure state.
