@@ -53,7 +53,6 @@ func listHigherOrderFunctions() []*NativeFunction {
 			advance := false
 			generator := &listGeneratorData{}
 			generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-				if index >= maxGeneratedListItems { return Value{}, false, fmt.Errorf("List.Generate exceeded the %d-item runtime limit", maxGeneratedListItems) }
 				if !initialized {
 					var err error
 					state, err = invokeMFunction(a[0], nil, callCtx)
@@ -70,6 +69,7 @@ func listHigherOrderFunctions() []*NativeFunction {
 				keep, ok := keepValue.Logical()
 				if !ok { return Value{}, false, fmt.Errorf("%w: List.Generate condition must return logical", ErrTypeMismatch) }
 				if !keep { return Value{}, false, nil }
+				if index >= maxGeneratedListItems { return Value{}, false, fmt.Errorf("List.Generate exceeded the %d-item runtime limit", maxGeneratedListItems) }
 				selected := state
 				if len(a) > 3 && a[3].Kind() != KindNull {
 					selected, err = invokeMFunction(a[3], []Value{state}, callCtx)
