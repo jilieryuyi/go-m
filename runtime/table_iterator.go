@@ -50,6 +50,13 @@ type validatingTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+
+	// Keep a source row when a downstream validation/budget step fails
+	// transiently. The inner iterator has already advanced, so dropping this
+	// value would silently skip a row when the caller retries.
+	pendingRow Value
+	hasPendingRow bool
+	chargedContext *EvaluationContext
 }
 
 func (it *validatingTableIterator) finish(err error) error {
@@ -74,21 +81,46 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		return Value{}, false, it.closeErr
 	}
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil {
-		return Value{}, false, it.finish(err)
+	var row Value
+	if it.hasPendingRow {
+		row = it.pendingRow
+	} else {
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, it.finish(err)
+		}
+		var ok bool
+		var err error
+		row, ok, err = it.inner.Next(context)
+		if err != nil || !ok {
+			if err != nil && isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, ok, it.finish(err)
+		}
+		it.pendingRow = row
+		it.hasPendingRow = true
 	}
-	row, ok, err := it.inner.Next(context)
-	if err != nil || !ok {
-		return Value{}, ok, it.finish(err)
-	}
-	if err := context.consumeRows(1); err != nil {
-		return Value{}, false, it.finish(err)
+	if it.chargedContext != context {
+		if err := context.consumeRows(1); err != nil {
+			if isTransientEvaluationError(err) {
+				return Value{}, false, err
+			}
+			return Value{}, false, it.finish(err)
+		}
+		it.chargedContext = context
 	}
 	normalized, err := newTableWithContext(it.columns, []Value{row}, context)
 	if err != nil {
-		return Value{}, false, it.finish(fmt.Errorf("table row %d: %w", it.index, err))
+		wrapped := fmt.Errorf("table row %d: %w", it.index, err)
+		if isTransientEvaluationError(err) {
+			return Value{}, false, wrapped
+		}
+		return Value{}, false, it.finish(wrapped)
 	}
 	it.index++
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.chargedContext = nil
 	return normalized.rows[0], true, nil
 }
 
