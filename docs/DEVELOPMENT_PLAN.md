@@ -1715,3 +1715,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
 - [ ] Extend interruption/retry tests to other dynamic list adapters and nested compositions; verify no adapter loses or duplicates source progress.
 - [ ] Add M-source conformance cases for dynamic list slicing and document the intended retry behavior as a host-runtime guarantee, not a change to M value semantics.
+
+
+## P7-34 — Nested dynamic-list cancellation recovery
+
+### Delivered in this batch
+- [x] Add M-source integration coverage for `List.Transform(List.Skip(dynamic, 3), ...)` and `List.Transform(List.Range(dynamic, 3, 3), ...)`.
+- [x] Interrupt source consumption after one successful source item while the nested offset phase is still in progress.
+- [x] Retry the same lazy result with a fresh host context and verify exact continuation values and ordering (`104, 105` for Skip; `40, 50` for Range+Transform).
+- [x] Exercise cancellation propagation through the composed Transform → Skip/Range → dynamic List generator chain.
+
+### Acceptance still required
+- [ ] Run gofmt and `go test ./...` on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
+- [ ] Add concurrent-consumer tests or explicitly document/enforce single-consumer semantics for stateful iterator-backed adapters.
+- [ ] Expand interruption tests to additional dynamic List operators and nested combinations.
