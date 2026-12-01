@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // windowTableIterator applies a row offset and optional row limit without
 // materializing the source. It retains only counters and the source iterator.
@@ -13,6 +16,7 @@ type windowTableIterator struct {
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Window", time.Since(started)) }() }
 	for it.skip > 0 {
 		_, ok, err := it.inner.Next(context)
 		if err != nil || !ok {
