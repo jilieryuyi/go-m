@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -141,6 +142,7 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 }
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Join", time.Since(started)) }() }
 	if it.closed { return Value{}, false, nil }
 	if ctx==nil {ctx=NewEvaluationContext()}
 	if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
