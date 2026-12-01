@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"math/big"
+	"testing"
+)
 
 type joinGroupLifecycleIterator struct {
 	rows []Value
