@@ -96,3 +96,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-31 Table.ToRecords lifecycle correction: aligned the lazy list adapter with Table.Column's close-error contract. Source/EOF errors now preserve cleanup failures; transient retry is allowed only after successful cleanup, and close failure makes the adapter terminal. Added regressions for primary-plus-close error, EOF close error, exactly-once close, and no reopen. This is reliability hardening within the Table/conversion workstream, not a new M compatibility milestone. Overall project estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD validation is pending.
+
+
+- P7-32 Table.Column lifecycle acceptance: added tests for retry after successful cancellation cleanup, terminal behavior when cleanup itself fails, and EOF close-error propagation. Audited nearby adapters and confirmed `Record.FromTable` already joins close errors, while lazy Record/List value adapters do not own external Table iterators. This strengthens Table conversion lifecycle evidence without increasing the broad M compatibility estimate; overall remains approximately 38% (33–43%, low confidence). Exact-HEAD CI pending.
