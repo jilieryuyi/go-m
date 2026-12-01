@@ -177,3 +177,13 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - These tests exercise the resumable comparison cursors already implemented in P7-46; no new compatibility percentage is claimed.
 - Overall estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD CI is required to confirm the fixtures and implementation; no local Go toolchain execution was performed.
+
+## P7-48 — Scalar indexes for List set operations
+
+- Added a reusable per-operation value set: Null, invalid, logical, text and exact-rational number values use typed scalar keys for average O(1) membership lookup.
+- Lists and records deliberately remain on the context-aware structural comparison path. This avoids unsafe hashes over lazy/generated composites and preserves retryable nested evaluation failures.
+- Applied the index to finite and generated List.Distinct, List.Union, List.Intersect and List.Difference paths. Stable order, first-occurrence semantics and composite snapshots remain unchanged.
+- Added tests for exact numeric normalization (for example, 1.00 and 1), cross-kind separation, null/invalid handling, structural fallback, and cursor retention after a transient nested-list failure. Added a 10K scalar lookup benchmark; it has not yet been executed.
+- Complexity improvement is intentionally scoped: scalar membership no longer scans the accumulated set or membership list linearly; list/record structural comparisons can still be linear and may force nested values.
+- Overall estimate remains approximately 38% (33–43%, low confidence). This is a runtime performance improvement, not a broad M compatibility milestone.
+- Validation: no local Go toolchain execution was performed. Exact-HEAD CI, formatting, unit tests, race, vet, fuzz and Unicode verification remain unconfirmed.
