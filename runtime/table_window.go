@@ -5,22 +5,30 @@ import "fmt"
 // windowTableIterator applies a row offset and optional row limit without
 // materializing the source. It retains only counters and the source iterator.
 type windowTableIterator struct {
-	inner TableRowIterator
-	skip int
+	inner     TableRowIterator
+	skip      int
 	remaining int
-	limited bool
+	limited   bool
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	for it.skip > 0 {
 		_, ok, err := it.inner.Next(context)
-		if err != nil || !ok { return Value{}, ok, err }
+		if err != nil || !ok {
+			return Value{}, ok, err
+		}
 		it.skip--
 	}
-	if it.limited && it.remaining == 0 { return Value{}, false, nil }
+	if it.limited && it.remaining == 0 {
+		return Value{}, false, nil
+	}
 	row, ok, err := it.inner.Next(context)
-	if err != nil || !ok { return Value{}, ok, err }
-	if it.limited { it.remaining-- }
+	if err != nil || !ok {
+		return Value{}, ok, err
+	}
+	if it.limited {
+		it.remaining--
+	}
 	return row, true, nil
 }
 
@@ -31,26 +39,45 @@ func (it *windowTableIterator) Close() error { return it.inner.Close() }
 // exposed. A negative limit means no upper bound. No source rows are consumed
 // until the returned table is iterated.
 func (t *Table) SliceRowsLazy(offset, limit int) (*Table, error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
-	if offset < 0 { return nil, fmt.Errorf("table row offset must not be negative") }
-	if limit < -1 { return nil, fmt.Errorf("table row limit must be -1 or non-negative") }
+	if t == nil {
+		return nil, fmt.Errorf("nil table")
+	}
+	if offset < 0 {
+		return nil, fmt.Errorf("table row offset must not be negative")
+	}
+	if limit < -1 {
+		return nil, fmt.Errorf("table row limit must be -1 or non-negative")
+	}
 	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		// Avoid opening an upstream source for an empty window.
-		if limit == 0 { return &sliceTableIterator{}, nil }
+		if limit == 0 {
+			return &sliceTableIterator{}, nil
+		}
 		inner, err := t.Iterate()
-		if err != nil { return nil, err }
-		return &windowTableIterator{inner: inner, skip: offset, remaining: limit, limited: limit >= 0}, nil
+		if err != nil {
+			return nil, err
+		}
+		return &windowTableIterator{
+			inner:     inner,
+			skip:      offset,
+			remaining: limit,
+			limited:   limit >= 0,
+		}, nil
 	})
 }
 
 // TakeRowsLazy exposes at most count rows without consuming the remainder.
 func (t *Table) TakeRowsLazy(count int) (*Table, error) {
-	if count < 0 { return nil, fmt.Errorf("table row count must not be negative") }
+	if count < 0 {
+		return nil, fmt.Errorf("table row count must not be negative")
+	}
 	return t.SliceRowsLazy(0, count)
 }
 
 // SkipRowsLazy discards count rows on demand and then exposes the remainder.
 func (t *Table) SkipRowsLazy(count int) (*Table, error) {
-	if count < 0 { return nil, fmt.Errorf("table row count must not be negative") }
+	if count < 0 {
+		return nil, fmt.Errorf("table row count must not be negative")
+	}
 	return t.SliceRowsLazy(count, -1)
 }
