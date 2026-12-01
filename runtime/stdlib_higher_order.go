@@ -18,30 +18,46 @@ func listHigherOrderFunctions() []*NativeFunction {
 			var inner *ListIterator
 			var outerIndex int64
 			var innerIndex int64
+			var pendingCollection bool
+			var pendingInner bool
+			var pendingInnerValue Value
 			generator := &listGeneratorData{}
 			generator.next = func(callCtx *EvaluationContext, outputIndex int64) (Value, bool, error) {
 				for {
+					// Keep consumed inputs until their corresponding callback succeeds.
+					// A transient callback error must not silently drop an outer or
+					// inner item when the same lazy output index is retried.
+					if pendingInner {
+						result, callErr := invokeMFunction(a[2], []Value{currentItem, pendingInnerValue}, callCtx)
+						if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany result item %d/%d: %w", outerIndex-1, innerIndex, callErr) }
+						pendingInner = false
+						innerIndex++
+						return result, true, nil
+					}
+					if pendingCollection {
+						collection, callErr := invokeMFunction(a[1], []Value{currentItem}, callCtx)
+						if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex, callErr) }
+						inner, callErr = NewListIterator(collection, callCtx)
+						if callErr != nil { return Value{}, false, fmt.Errorf("%w: List.TransformMany collection transform at item %d must return a list", ErrTypeMismatch, outerIndex) }
+						pendingCollection = false
+						outerIndex++
+						innerIndex = 0
+					}
 					if inner != nil {
-						value, ok, nextErr := inner.Next()
+						value, ok, nextErr := inner.NextWithContext(callCtx)
 						if nextErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex-1, nextErr) }
 						if ok {
-							result, callErr := invokeMFunction(a[2], []Value{currentItem, value}, callCtx)
-							if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany result item %d/%d: %w", outerIndex-1, innerIndex, callErr) }
-							innerIndex++
-							return result, true, nil
+							pendingInnerValue = value
+							pendingInner = true
+							continue
 						}
 						inner = nil
 					}
-					item, ok, nextErr := outer.Next()
+					item, ok, nextErr := outer.NextWithContext(callCtx)
 					if nextErr != nil { return Value{}, false, nextErr }
 					if !ok { return Value{}, false, nil }
 					currentItem = item
-					collection, callErr := invokeMFunction(a[1], []Value{item}, callCtx)
-					if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex, callErr) }
-					inner, callErr = NewListIterator(collection, callCtx)
-					if callErr != nil { return Value{}, false, fmt.Errorf("%w: List.TransformMany collection transform at item %d must return a list", ErrTypeMismatch, outerIndex) }
-					outerIndex++
-					innerIndex = 0
+					pendingCollection = true
 				}
 			}
 			return Value{kind:KindList, listGenerator:generator}, nil
