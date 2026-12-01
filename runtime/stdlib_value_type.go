@@ -161,5 +161,64 @@ func typeOnlyStandardLibraryFunctions() []*NativeFunction {
 			if !ok1 || !ok2 { return Value{}, fmt.Errorf("Type.Is: arguments must be type values") }
 			return LogicalValue(semantic.IsAssignable(first, second)), nil
 		}),
+		stdlibFunction("Type.IsNullable", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Type.IsNullable: argument must be a type value") }
+			return LogicalValue(typeInfo.Kind == semantic.TypeNullable), nil
+		}),
+		stdlibFunction("Type.NonNullable", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Type.NonNullable: argument must be a type value") }
+			if typeInfo.Kind == semantic.TypeNullable {
+				if typeInfo.Item == nil { return TypeValue(semantic.UnknownType()), nil }
+				return TypeValue(*typeInfo.Item), nil
+			}
+			return TypeValue(typeInfo), nil
+		}),
+		stdlibFunction("Type.ListItem", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeList { return Value{}, fmt.Errorf("Type.ListItem: argument must be a list type") }
+			return TypeValue(typeOrUnknown(typeInfo.Item)), nil
+		}),
+		stdlibFunction("Type.TableRow", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeTable { return Value{}, fmt.Errorf("Type.TableRow: argument must be a table type") }
+			return TypeValue(typeOrUnknown(typeInfo.Row)), nil
+		}),
+		stdlibFunction("Type.FunctionReturn", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeFunction { return Value{}, fmt.Errorf("Type.FunctionReturn: argument must be a function type") }
+			return TypeValue(typeOrUnknown(typeInfo.Return)), nil
+		}),
+		stdlibFunction("Type.RecordFields", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeRecord { return Value{}, fmt.Errorf("Type.RecordFields: argument must be a record type") }
+			fields := make([]RecordField, 0, len(typeInfo.Fields))
+			for _, field := range typeInfo.Fields {
+				descriptor, err := RecordValue(
+					RecordField{Name: "Type", Value: TypeValue(field.Type)},
+					RecordField{Name: "Optional", Value: LogicalValue(field.Optional)},
+				)
+				if err != nil { return Value{}, err }
+				fields = append(fields, RecordField{Name: field.Name, Value: descriptor})
+			}
+			return RecordValue(fields...)
+		}),
+		stdlibFunction("Type.FunctionParameters", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[0].TypeInfo()
+			if !ok || typeInfo.Kind != semantic.TypeFunction { return Value{}, fmt.Errorf("Type.FunctionParameters: argument must be a function type") }
+			fields := make([]RecordField, 0, len(typeInfo.Parameters))
+			for i, parameter := range typeInfo.Parameters {
+				name := parameter.Name
+				if name == "" { name = fmt.Sprintf("arg%d", i+1) }
+				descriptor, err := RecordValue(
+					RecordField{Name: "Type", Value: TypeValue(parameter.Type)},
+					RecordField{Name: "Optional", Value: LogicalValue(parameter.Optional)},
+				)
+				if err != nil { return Value{}, err }
+				fields = append(fields, RecordField{Name: name, Value: descriptor})
+			}
+			return RecordValue(fields...)
+		}),
 	}
 }
