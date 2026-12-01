@@ -160,6 +160,7 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		it.stats = stats
 		instrumentTableIterator(it.left, stats)
 	case *localGroupStreamingIterator:
+		it.stats = stats
 		instrumentTableIterator(it.inner, stats)
 	}
 }
