@@ -177,3 +177,8 @@ The host runtime API exposes `Table.AddColumnTypedLazy` and the `Type` field on 
 - `GroupKind.Local` is exposed through a streaming iterator. It consumes contiguous equal-key runs and retains only the active run plus one lookahead row; output order follows the first occurrence of each run.
 - `GroupKind.Global` remains a blocking grouping operation. It is deferred until the first output row is requested, but still retains global group state and should not be described as bounded-memory streaming.
 - Both modes invoke aggregation functions with a table containing the rows of the corresponding group. The local streaming path still requires memory proportional to the largest individual run.
+
+
+### Incremental Table.Group host accumulators
+
+The Go runtime API `Table.GroupIncremental` accepts host-defined `TableAccumulator` factories, allowing aggregation state to be updated one row at a time without materializing each subgroup. Built-in accumulator implementations include `CountRowsAccumulator`, `CountNonNullColumnAccumulator`, `SumColumnAccumulator`, `AverageColumnAccumulator`, `MinNumberColumnAccumulator`, and `MaxNumberColumnAccumulator`. Numeric sum, average, minimum, and maximum use exact rational values; null numeric cells are ignored, and empty/all-null numeric groups return null. `CountNonNullColumnAccumulator` counts any present non-null value, while a missing field is an error. Accumulators with growing retained state can implement `TableAccumulatorMemory` so the evaluation context can enforce its byte budget. This is a Go host API and does not change the M `Table.Group` callback signature or claim that arbitrary M aggregations are automatically rewritten into incremental accumulators.
