@@ -1382,3 +1382,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The byte counter is an execution-budget-oriented estimate, not an exact heap measurement. It does not include all Go map/bucket allocator overhead, slice capacity growth, or transitive memory reachable from M values.
 - Added a regression assertion for a two-group/three-row input: 3 source rows, 3 retained row values, and 296 accounted bytes.
 - Exact-HEAD CI, race checks, vet, and benchmark results remain pending; no validation pass or performance conclusion is claimed.
+
+
+## P6-68/P6-69 — Group hash-index memory diagnostics (2026-12-01)
+
+- Added `GroupHashIndexBytes` to per-operator execution snapshots. It is separate from `GroupRetainedBytes` and accounts for each distinct encoded hash-key entry plus each group-index slot retained in the hash buckets.
+- The metric follows the existing deterministic evaluation-budget accounting model; it is not a Go heap profile and excludes allocator capacity growth and runtime map overhead beyond the documented estimate.
+- Extended the GroupLazy execution-stat regression: two distinct one-character text keys and three input rows account for 208 hash-index bytes (2 × (4-byte encoded key + 88-byte entry estimate) + 3 × 8-byte index slots).
+- Shared memory reservations and early-release semantics are deliberately not introduced until operator ownership and cancellation cleanup can be audited together.
+- Exact-HEAD CI is pending; no validation pass is claimed.
