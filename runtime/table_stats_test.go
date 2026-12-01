@@ -162,3 +162,34 @@ func TestTableIterateWithStatsCapturesOperatorCounters(t *testing.T) {
 		t.Fatal("operator snapshot aliases internal statistics")
 	}
 }
+
+func TestTableIterateWithStatsCapturesJoinBuildProbeAndMatchCounters(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("hit")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3)}, RecordField{Name: "label", Value: TextValue("unmatched")}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindRightOuter)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := joined.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	count := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+		count++
+	}
+	if count != 2 { t.Fatalf("joined rows = %d, want 2", count) }
+	got := stats.Snapshot().Operators["Join"]
+	if got.BuildRows != 2 || got.ProbeRows != 2 || got.CandidatePairs != 1 ||
+		got.Matches != 1 || got.UnmatchedLeft != 1 || got.UnmatchedRight != 1 {
+		t.Fatalf("join counters = %#v", got)
+	}
+}
