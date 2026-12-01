@@ -1206,3 +1206,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added grouped integration tests for exact fractional averages, null-only groups, non-null counts, and type/missing-column behavior.
 - These are host/runtime accumulator APIs; they do not silently replace arbitrary M aggregation callbacks in `Table.Group`.
 - Exact-HEAD formatting, tests, fuzzing and `go vet` remain unverified.
+
+
+## P6-51 — Mixed-key streaming Join indexes (2026-12-01)
+
+- `JoinLazy` now retains hash buckets for hashable build-side keys while storing composite-key rows in a separate fallback row-index list.
+- Hashable probe keys inspect only their matching bucket; composite probe keys inspect only the composite fallback list. A composite key no longer disables the hash path for unrelated scalar keys.
+- Preserved duplicate-key multiplicity, left probe order, right-side unmatched tracking, and semantic equality checks.
+- Extended `JoinBuildMemoryEstimate` and runtime budget accounting to include composite fallback indexes, including composite rows that appear after hashable rows.
+- Added mixed scalar/composite join correctness and memory-estimation regression tests; updated the all-composite fallback test to assert the dedicated index.
+- Exact-HEAD CI is pending; formatting, unit tests, fuzzing, race detector and static analysis must be verified by the workflow.
