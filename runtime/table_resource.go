@@ -1,0 +1,63 @@
+package runtime
+
+import "fmt"
+
+// tableResourceKind identifies a deterministic retained-state estimate.
+// These estimates feed the shared evaluation byte budget; they are not heap
+// measurements and intentionally exclude allocator/runtime overhead.
+type tableResourceKind uint8
+
+const (
+	tableResourceGroupRetained tableResourceKind = iota + 1
+	tableResourceGroupHashIndex
+	tableResourceGroupAccumulator
+	tableResourceDistinctHashIndex
+	tableResourceDistinctFallback
+	tableResourceJoinHashIndex
+	tableResourceJoinMatchTracking
+	tableResourceJoinFallbackIndex
+)
+
+// chargeTableResource atomically applies one operator's resource charge to the
+// evaluation budget and, only after a successful charge, records the same
+// amount in execution statistics. rows is used for retained source-row counts.
+func chargeTableResource(context *EvaluationContext, stats *TableExecutionStats, operator string, kind tableResourceKind, bytes, rows int64) error {
+	if bytes < 0 || rows < 0 {
+		return fmt.Errorf("negative table resource charge: bytes=%d rows=%d", bytes, rows)
+	}
+	if bytes > 0 {
+		if context == nil {
+			return ErrEvaluationByteLimit
+		}
+		if err := context.consumeBytes(bytes); err != nil {
+			return err
+		}
+	}
+	if stats == nil || (bytes == 0 && rows == 0) {
+		return nil
+	}
+	delta := TableOperatorStats{}
+	switch kind {
+	case tableResourceGroupRetained:
+		delta.GroupRetainedBytes = uint64(bytes)
+		delta.GroupRetainedRows = uint64(rows)
+	case tableResourceGroupHashIndex:
+		delta.GroupHashIndexBytes = uint64(bytes)
+	case tableResourceGroupAccumulator:
+		delta.GroupAccumulatorBytes = uint64(bytes)
+	case tableResourceDistinctHashIndex:
+		delta.DistinctHashIndexBytes = uint64(bytes)
+	case tableResourceDistinctFallback:
+		delta.DistinctFallbackBytes = uint64(bytes)
+	case tableResourceJoinHashIndex:
+		delta.JoinHashIndexBytes = uint64(bytes)
+	case tableResourceJoinMatchTracking:
+		delta.JoinMatchTrackingBytes = uint64(bytes)
+	case tableResourceJoinFallbackIndex:
+		delta.JoinFallbackIndexBytes = uint64(bytes)
+	default:
+		return fmt.Errorf("unknown table resource kind %d", kind)
+	}
+	stats.addOperator(operator, delta)
+	return nil
+}
