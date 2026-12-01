@@ -1836,3 +1836,20 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Cover the empty outer list case.
 - [ ] Run formatting and go test ./... on the exact resulting HEAD.
 - [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./... on the exact resulting HEAD.
+
+## P7-44 — Dynamic List filter and distinct streaming
+
+Scope:
+- Convert dynamic-source List.RemoveNulls, List.Select, and List.Distinct from eager materialization to incremental generator-backed execution.
+- Preserve output order and first-occurrence semantics; checkpoint source items and distinct comparison progress across transient consumer failures.
+- Keep finite non-generator behavior unchanged in this batch.
+
+Acceptance:
+- [x] Dynamic list construction does not consume the source.
+- [x] RemoveNulls emits non-null values on demand.
+- [x] Select invokes predicates only when output is requested and retains a pending item until callback success.
+- [x] Distinct emits a stable unique prefix and snapshots retained composite values.
+- [x] Add tests for prefix demand, stable output, predicate type errors and transient source retry.
+- [ ] Run gofmt and go test ./... on the exact final HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
+- [ ] Confirm exact-HEAD GitHub Actions results before marking accepted.
