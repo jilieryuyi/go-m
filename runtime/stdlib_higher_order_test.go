@@ -125,3 +125,94 @@ func TestTransformManyResumesOuterItemAfterCollectionBudgetFailure(t *testing.T)
 		t.Fatalf("second TransformMany item = %s, err=%v; want 21", second.String(), err)
 	}
 }
+
+func TestNestedTransformManyTransformResumesPendingInputAfterBudgetFailure(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	retry := &NativeFunction{
+		Name: "Retry",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
+			if err := ctx.consumeRows(1); err != nil {
+				return Value{}, err
+			}
+			return arguments[0], nil
+		},
+	}
+	if err := env.Define("Retry", FunctionValue(retry)); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`List.Transform(List.TransformMany({1}, each {10, 20}, (x, y) => y), each Retry(_))`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	first, err := value.ListItem(limited, 0)
+	if err != nil || first.String() != "10" {
+		t.Fatalf("first nested item = %s, err=%v; want 10", first.String(), err)
+	}
+	if _, err := value.ListItem(limited, 1); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second nested item error = %v, want row budget failure", err)
+	}
+
+	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	second, err := value.ListItem(healthy, 1)
+	if err != nil || second.String() != "20" {
+		t.Fatalf("retried nested item = %s, err=%v; want 20", second.String(), err)
+	}
+}
+
+func TestListGenerateSelectorRetryDoesNotAdvanceStateTwice(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	retry := &NativeFunction{
+		Name: "Retry",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
+			if err := ctx.consumeRows(1); err != nil {
+				return Value{}, err
+			}
+			return arguments[0], nil
+		},
+	}
+	if err := env.Define("Retry", FunctionValue(retry)); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`List.Generate(() => 1, each _ <= 2, each _ + 1, each Retry(_))`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	first, err := value.ListItem(limited, 0)
+	if err != nil || first.String() != "1" {
+		t.Fatalf("first generated item = %s, err=%v; want 1", first.String(), err)
+	}
+	if _, err := value.ListItem(limited, 1); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second generated item error = %v, want row budget failure", err)
+	}
+
+	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	second, err := value.ListItem(healthy, 1)
+	if err != nil || second.String() != "2" {
+		t.Fatalf("retried generated item = %s, err=%v; want 2", second.String(), err)
+	}
+	if _, err := value.ListItem(healthy, 2); err != ErrListIndexOutOfRange {
+		t.Fatalf("third generated item error = %v, want end of list", err)
+	}
+}
