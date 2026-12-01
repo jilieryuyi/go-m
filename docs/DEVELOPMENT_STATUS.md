@@ -2286,3 +2286,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Updated existing list tests to account for intentionally lazy Combine/Zip results by explicitly materializing only where full output is asserted. Corrected Difference and composite equality retry fixtures.
 - Known remaining limitation: List.Skip over the current generator-backed List.Combine output consumes the skipped value, so a deferred error in that discarded value is still observed. List.Count over generator-backed Combine also walks the output rather than using a known-length fast path. These are not claimed as solved by P7-48.
 - Validation state: GitHub Actions formatting has completed on earlier exact heads; unit-test runs caught issues and the fixes are committed. The latest exact-HEAD workflow run is queued/pending; no final pass is claimed.
+
+## P7-49 — Indexed concatenation for known-length List.Combine
+
+- Added `listConcatValue` to construct a `listConcatData` value when all segments are lists with known finite lengths and the cumulative length fits in int64.
+- `List.Combine` uses this path only when the outer list is already strict (`Value.List()` succeeds). It copies segment descriptors, records cumulative end offsets, and leaves segment contents unevaluated.
+- Existing `Value.ListItem` routing through `listConcatData` and `ListLength` metadata now allow indexed access, `List.Count`, and `List.Skip` views to avoid traversing discarded segment items.
+- If the outer list is lazy/dynamic, any segment has unknown length, a segment is not a list, or length arithmetic would overflow, Combine retains its generator-backed fallback. It does not force dynamic segment lengths merely to optimize.
+- Regression coverage verifies that skipped deferred errors remain unforced, Count does not evaluate segment elements, and unknown-length generated segments still stream.
+- Validation: awaiting exact-HEAD CI; no local Go test execution is claimed.
