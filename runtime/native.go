@@ -121,7 +121,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 }
 
 func (f *NativeFunction) validateSignature() error {
-	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil) {
+	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.Lazy == nil) {
 		return ErrInvalidNativeFunction
 	}
 	seen := make(map[string]struct{}, len(f.Parameters))
