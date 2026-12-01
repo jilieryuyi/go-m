@@ -190,23 +190,18 @@ func (v Value) List() ([]Value, bool) {
 // only when requested, and the supplied context preserves cycle detection.
 func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 	if v.kind != KindList { return nil, ErrTypeMismatch }
-	if context == nil { context = NewEvaluationContext() }
-	if v.listRange != nil {
-		if v.listRange.length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
-		result := make([]Value, int(v.listRange.length))
-		for i := range result {
-			item, err := v.ListItem(context, int64(i)); if err != nil { return nil, err }; result[i] = item
-		}
-		return result, nil
+	length, _ := v.ListLength()
+	if length > int64(int(^uint(0)>>1)) { return nil, ErrListTooLarge }
+	iterator, err := NewListIterator(v, context)
+	if err != nil { return nil, err }
+	result := make([]Value, 0, int(length))
+	for {
+		item, ok, nextErr := iterator.Next()
+		if nextErr != nil { return nil, nextErr }
+		if !ok { break }
+		result = append(result, item)
 	}
-	if v.lazyList != nil {
-		result := make([]Value, len(v.lazyList))
-		for i, thunk := range v.lazyList {
-			item, err := thunk.Force(context); if err != nil { return nil, err }; result[i] = item
-		}
-		return result, nil
-	}
-	return append([]Value(nil), v.list...), nil
+	return result, nil
 }
 
 // ListLength returns the finite list length when representable by int64.
