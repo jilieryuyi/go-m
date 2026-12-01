@@ -155,6 +155,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 	rows := []Value{first}
 	if !it.pendingCharged {
 		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRetainedRows:1, GroupRetainedBytes:24}) }
 	}
 	it.pendingCharged = false
 	for {
@@ -173,10 +174,12 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 		}
 		if !equal {
 			if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+			if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRetainedRows:1, GroupRetainedBytes:24}) }
 			it.pending, it.hasPending, it.pendingCharged = row, true, true
 			break
 		}
 		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
+		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRetainedRows:1, GroupRetainedBytes:24}) }
 		rows = append(rows, row)
 		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRows: 1}) }
 	}
