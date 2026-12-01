@@ -483,3 +483,37 @@ func TestStandardLibraryReverseAndSliceComposeOnNumericRanges(t *testing.T) {
 		}
 	}
 }
+
+func TestStandardLibraryListTransformIsDemandDriven(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.First(List.Transform({error "unused transform tail", 2}, each _ * 2))`, "null"},
+		{`List.Last(List.Transform({1, 2, 3}, each _ * 2))`, "6"},
+		{`List.First(List.FirstN(List.Transform({1, 2, error "unused"}, each _ + 10), 2))`, "11"},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		if test.want == "null" {
+			if value.Kind() != KindNull { t.Errorf("%s = %s, want null", test.source, value.String()) }
+			continue
+		}
+		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+}
+
+func TestListIteratorTraversesOnDemandAndStopsAtEnd(t *testing.T) {
+	source := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(10), nil }),
+		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(20), nil }),
+	})
+	iterator, err := NewListIterator(source, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if iterator.Remaining() != 2 { t.Fatalf("remaining = %d, want 2", iterator.Remaining()) }
+	first, ok, err := iterator.Next()
+	if err != nil || !ok { t.Fatalf("first Next = %v, %v", ok, err) }
+	if got := first.String(); got != "10" { t.Fatalf("first = %s", got) }
+	if iterator.Remaining() != 1 { t.Fatalf("remaining = %d, want 1", iterator.Remaining()) }
+	second, ok, err := iterator.Next()
+	if err != nil || !ok { t.Fatalf("second Next = %v, %v", ok, err) }
+	if got := second.String(); got != "20" { t.Fatalf("second = %s", got) }
+	if _, ok, err := iterator.Next(); err != nil || ok { t.Fatalf("terminal Next = %v, %v; want false, nil", ok, err) }
+}
