@@ -422,27 +422,34 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 		return Value{}, fmt.Errorf("cannot invoke value of kind %d", functionValue.Kind())
 	}
 
-	arguments := make([]Value, len(expression.Arguments))
-	for index, argument := range expression.Arguments {
-		if argument == nil || argument.Value == nil {
-			return Value{}, fmt.Errorf("invalid invocation argument")
+	// Interpreted M functions receive delayed argument expressions. Each
+	// parameter is a memoizing thunk, so unused arguments are never evaluated.
+	if closure, ok := callable.(*Closure); ok {
+		argumentThunks := make([]*Thunk, len(expression.Arguments))
+		for index, argument := range expression.Arguments {
+			if argument == nil || argument.Value == nil { return Value{}, fmt.Errorf("invalid invocation argument") }
+			expr := argument.Value
+			argumentThunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
+				return e.EvaluateWithContext(expr, environment, ctx)
+			})
 		}
-		arguments[index], err = e.EvaluateWithContext(argument.Value, environment, context)
-		if err != nil {
-			return Value{}, err
-		}
+		ordered, err := bindClosureArgumentThunks(closure.Function().Parameters, expression.Arguments, argumentThunks)
+		if err != nil { return Value{}, err }
+		return closure.InvokeWithThunks(ordered, context)
 	}
 
-	// Native functions and language closures share one argument binder.
+	// Host functions retain eager argument evaluation unless their native API
+	// explicitly grows a lazy-parameter contract.
+	arguments := make([]Value, len(expression.Arguments))
+	for index, argument := range expression.Arguments {
+		if argument == nil || argument.Value == nil { return Value{}, fmt.Errorf("invalid invocation argument") }
+		arguments[index], err = e.EvaluateWithContext(argument.Value, environment, context)
+		if err != nil { return Value{}, err }
+	}
 	if native, ok := callable.(*NativeFunction); ok {
 		ordered, err := bindNativeArguments(native.Parameters, expression.Arguments, arguments)
 		if err != nil { return Value{}, err }
 		return native.Invoke(ordered, context)
-	}
-	if closure, ok := callable.(*Closure); ok {
-		ordered, err := bindClosureArguments(closure.Function().Parameters, expression.Arguments, arguments)
-		if err != nil { return Value{}, err }
-		return closure.InvokeWithContext(ordered, context)
 	}
 	for _, argument := range expression.Arguments {
 		if argument.Name != nil { return Value{}, fmt.Errorf("named arguments are not supported by this callable") }
