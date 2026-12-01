@@ -25,6 +25,13 @@ func chargeTableResource(context *EvaluationContext, stats *TableExecutionStats,
 	if bytes < 0 || rows < 0 {
 		return fmt.Errorf("negative table resource charge: bytes=%d rows=%d", bytes, rows)
 	}
+	switch kind {
+	case tableResourceGroupRetained, tableResourceGroupHashIndex, tableResourceGroupAccumulator,
+		tableResourceDistinctHashIndex, tableResourceDistinctFallback, tableResourceJoinHashIndex,
+		tableResourceJoinMatchTracking, tableResourceJoinFallbackIndex:
+	default:
+		return fmt.Errorf("unknown table resource kind %d", kind)
+	}
 	if bytes > 0 {
 		if context == nil {
 			return ErrEvaluationByteLimit
