@@ -1924,6 +1924,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - `recordsTableIterator.Close` is now terminal and idempotent; `Next` after close returns exhaustion. A closed traversal does not affect a newly opened independent traversal.
 - Added direct runtime tests for close/reopen behavior, required/missing fields, UseNull normalization, and lazy selected-column projection; added M-level calls using `MissingField.UseNull` and explicit columns.
 - Bumped `StandardLibraryVersion` from 13 to 14.
-- P7-18 remains incomplete: table-type-valued `columns`, row/byte budget audit, broad Table operator composition, and full specification conformance remain open.
+- P7-18 remains incomplete: row/byte budget audit, broad Table operator composition, and full specification conformance remain open.
 - Whole-project estimate remains approximately 38% (range 33–43%, low confidence); P7-18 workstream estimate advances provisionally to approximately 45% (low confidence).
 - Exact final source commit before this documentation update: `e991b3e23825cae7bc842b359be2edb98f94e15b`. Its GitHub Actions run was queued when last inspected; no formatting, test, race, vet, or CI pass is claimed for this exact source snapshot yet.
+
+
+### P7-20 follow-up — typed table schemas
+
+- Extended the optional `columns` argument to accept a `type table [ ... ]` value as well as a list of column names.
+- Table row record fields now preserve declared semantic types and optional-field metadata; the existing lazy row validator checks values against the declared column types as rows are consumed.
+- Added M-level regression coverage for typed schema construction with `MissingField.UseNull` and rejection of values that violate a declared column type.
+- Remaining P7-18 gaps are resource-budget propagation, broad operator composition, and full conformance; typed table schema input is no longer an outstanding item.

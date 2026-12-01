@@ -1573,7 +1573,9 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Add direct runtime and M source-level regression tests; bump `StandardLibraryVersion` to 14.
 
 ### Remaining acceptance criteria
-- [ ] Accept a table type as the optional `columns` argument, including column types and nullability.
+- [x] Accept a table type as the optional `columns` argument, preserving declared column types and optional-field metadata.
 - [ ] Verify row and byte budget accounting across source generation, field forcing, and validation.
 - [ ] Cover close/error/cancellation interactions at every iterator layer and all supported Table operator compositions.
 - [ ] Add broader M specification-derived and differential fixtures, then pass exact-HEAD formatting, tests, race, vet, fuzz, and CI.
+
+- Follow-up completed: typed `type table [ ... ]` schemas are accepted by the M intrinsic; declared column types are checked lazily as rows are consumed, with M-level positive and negative fixtures.
