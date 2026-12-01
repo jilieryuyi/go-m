@@ -69,6 +69,9 @@ type streamJoinIterator struct {
 	initialized bool
 	initErr error
 	rightRows *Table
+	// materializedRight survives transient index-build failures: the source
+	// iterator has already been consumed and closed by Materialize.
+	materializedRight *Table
 	buckets map[string][]int
 	hashable bool
 	fallbackRows []int
@@ -77,6 +80,7 @@ type streamJoinIterator struct {
 	leftIndex int
 	rightTailIndex int
 	currentLeft Value
+	leftKeyPending bool
 	candidates []int
 	candidateIndex int
 	matched, haveLeft bool
@@ -97,13 +101,20 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	// and key evaluation succeeds. A transient budget/cancellation error can
 	// then be retried with a fresh EvaluationContext without retaining a
 	// partially-built hash index or duplicating operator statistics.
-	right, err := it.right.Materialize(ctx, 0)
-	if err != nil {
+	right := it.materializedRight
+	if right == nil {
+		var err error
+		right, err = it.right.Materialize(ctx, 0)
+		if err != nil {
 		if !isTransientEvaluationError(err) {
 			it.initialized = true
 			it.initErr = err
 		}
-		return err
+			return err
+		}
+		// Retain the completed snapshot before index construction. If a later
+		// index reservation fails, retry must not reopen an exhausted source.
+		it.materializedRight = right
 	}
 
 	trackRight := it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
@@ -180,21 +191,43 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	return nil
 }
 
-func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
-	row,ok,err:=it.left.Next(ctx)
-	if err!=nil||!ok{return ok,err}
-	it.currentLeft=row;it.leftIndex++;it.candidateIndex=0;it.matched=false;it.haveLeft=true
-	if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1}) }
-	key,canHash,keyErr:=tableRowKey(row,it.leftKeys,ctx)
-	if keyErr!=nil{return false,fmt.Errorf("Table.Join left row %d: %w",it.leftIndex-1,keyErr)}
+func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
+	if !it.leftKeyPending {
+		return nil
+	}
+	key, canHash, err := tableRowKey(it.currentLeft, it.leftKeys, ctx)
+	if err != nil {
+		return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, err)
+	}
 	if canHash {
-		it.candidates=it.buckets[key]
+		it.candidates = it.buckets[key]
 	} else {
 		// A composite probe key can only match build rows with the same
 		// composite key shape, which are retained in this fallback index.
-		it.candidates=it.fallbackRows
+		it.candidates = it.fallbackRows
 	}
-	return true,nil
+	it.leftKeyPending = false
+	return nil
+}
+
+func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
+	row, ok, err := it.left.Next(ctx)
+	if err != nil || !ok {
+		return ok, err
+	}
+	it.currentLeft = row
+	it.leftIndex++
+	it.candidateIndex = 0
+	it.matched = false
+	it.haveLeft = true
+	it.leftKeyPending = true
+	if it.stats != nil {
+		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1})
+	}
+	if err := it.prepareLeftKey(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
@@ -221,14 +254,17 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	if err:=it.initialize(ctx);err!=nil{it.replayTerminalErr = true; return Value{},false,err}
 	for {
 		if it.haveLeft {
+			if err := it.prepareLeftKey(ctx); err != nil {
+				return Value{}, false, err
+			}
 			for it.nextCandidate() {
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 				ri:=it.candidates[it.candidateIndex]
-				it.candidateIndex++
 				right:=it.rightRows.rows[ri]
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
 				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
 				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
+				it.candidateIndex++
 				if !equal {continue}
 				it.matched=true
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{Matches: 1}) }
@@ -293,11 +329,13 @@ func (it *streamJoinIterator) Close() error {
 	// Release all retained build/probe references on close, including the
 	// materialized right table, hash buckets, match bitmap and current row.
 	it.rightRows = nil
+	it.materializedRight = nil
 	it.buckets = nil
 	it.fallbackRows = nil
 	it.rightMatched = nil
 	it.candidates = nil
 	it.currentLeft = Value{}
+	it.leftKeyPending = false
 	it.haveLeft = false
 	it.matched = false
 	it.trackRight = false
