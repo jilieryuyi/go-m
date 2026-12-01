@@ -2188,3 +2188,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a `List.Generate` callback-phase matrix covering initial-state, condition, next-state and selector callbacks. Each phase is interrupted by a one-row evaluation budget and resumed through the same lazy list.
 - Callback invocation counts are asserted to detect duplicated initial/next transitions and repeated successful selector work.
 - This batch expands acceptance evidence for lazy runtime retry semantics; it does not increase the whole-project compatibility estimate. Exact-HEAD validation is pending.
+
+
+## P7-40 validation correction
+
+- Exact-HEAD workflow 46664196154 passed Go formatting and compiled/tested the non-runtime packages, but the runtime suite failed in the new List.Generate phase-retry fixture.
+- The failure was caused by the fixture: it applied a one-row limit to every callback, while a successful generated item necessarily executes multiple callbacks (Initial, Condition, Selector). Therefore the test's final retry could never succeed under that same limit.
+- Replaced the budget-shaped fixture with deterministic one-shot transient failures injected independently into Initial, Condition, Next, and Selector. Each failure is retried with a fresh evaluation context; callback counts assert that completed phases are not repeated.
+- This is a test correction, not a production runtime fix. P7-40 remains pending until the corrected exact-HEAD workflow completes all CI checks.
+
+## Development execution requirements
+
+- Advance work in cohesive, end-to-end feature chains rather than isolated micro-patches. Prefer completing implementation, M-source/API tests, lifecycle/error-path coverage, and documentation together.
+- At the end of every development batch, update the progress/status/plan records and report an overall completion percentage with a confidence range, plus exact-HEAD validation status.
+- Never report tests, race checks, fuzzing, or static analysis as passing unless the exact commit has completed those checks successfully. Keep the overall percentage conservative; additional tests or commits alone do not imply broad compatibility progress.
