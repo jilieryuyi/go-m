@@ -30,6 +30,67 @@ func cloneTableColumns(columns []TableColumn) []TableColumn {
 	return result
 }
 
+// TablePlanNode is a read-only description of the operators represented by a
+// Table. It describes the implemented execution pipeline; it is not a promise
+// that arbitrary M expressions have been statically optimized.
+type TablePlanNode struct {
+	Operation string
+	Details string
+	OutputColumns []string
+	Children []TablePlanNode
+}
+
+// Plan returns a detached, deterministic description of the table pipeline.
+// Predicate closures are intentionally opaque: the plan reports their count,
+// never attempts to infer column dependencies from function internals.
+func (t *Table) Plan() TablePlanNode {
+	if t == nil { return TablePlanNode{Operation:"NilTable"} }
+	columns := make([]string, len(t.columns))
+	for i, column := range t.columns { columns[i] = column.Name }
+	if t.filterSource != nil {
+		return TablePlanNode{
+			Operation:"Filter",
+			Details:fmt.Sprintf("predicates=%d", len(t.filterPredicates)),
+			OutputColumns:columns,
+			Children:[]TablePlanNode{t.filterSource.Plan()},
+		}
+	}
+	if t.projectionSource != nil {
+		names := append([]string(nil), t.projectionNames...)
+		return TablePlanNode{
+			Operation:"Project",
+			Details:"columns="+strings.Join(names, ","),
+			OutputColumns:columns,
+			Children:[]TablePlanNode{t.projectionSource.Plan()},
+		}
+	}
+	source := "Materialized"
+	details := fmt.Sprintf("rows=%d", len(t.rows))
+	if t.iteratorFactory != nil {
+		source = "LazySource"
+		details = "repeatable iterator factory"
+	}
+	return TablePlanNode{Operation:source, Details:details, OutputColumns:columns}
+}
+
+// Explain renders Plan as a stable indented tree suitable for logs and tests.
+func (t *Table) Explain() string {
+	var builder strings.Builder
+	var render func(TablePlanNode, int)
+	render = func(node TablePlanNode, depth int) {
+		builder.WriteString(strings.Repeat("  ", depth))
+		builder.WriteString(node.Operation)
+		if node.Details != "" { builder.WriteString(" ("); builder.WriteString(node.Details); builder.WriteByte(')') }
+		if len(node.OutputColumns) > 0 {
+			builder.WriteString(" ["); builder.WriteString(strings.Join(node.OutputColumns, ", ")); builder.WriteByte(']')
+		}
+		builder.WriteByte('\n')
+		for _, child := range node.Children { render(child, depth+1) }
+	}
+	render(t.Plan(), 0)
+	return strings.TrimSuffix(builder.String(), "\n")
+}
+
 // Table is an immutable-by-convention table snapshot. It may hold materialized
 // rows or a repeatable iterator factory; transformations return new snapshots.
 type Table struct {
