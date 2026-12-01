@@ -252,6 +252,40 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 		},
 		"List": {
+			stdlibFunction("List.Combine", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				outer, ok := a[0].ListLength()
+				if !ok { return Value{}, fmt.Errorf("%w: List.Combine expects a list of lists", ErrTypeMismatch) }
+				segments := make([]Value, 0, int(outer))
+				ends := make([]int64, 0, int(outer))
+				var total int64
+				for index := int64(0); index < outer; index++ {
+					segment, err := a[0].ListItem(ctx, index)
+					if err != nil { return Value{}, fmt.Errorf("List.Combine input %d: %w", index, err) }
+					length, valid := segment.ListLength()
+					if !valid { return Value{}, fmt.Errorf("%w: List.Combine input %d is not a list", ErrTypeMismatch, index) }
+					if length > int64(^uint64(0)>>1)-total { return Value{}, fmt.Errorf("List.Combine result is too large") }
+					total += length
+					segments = append(segments, segment)
+					ends = append(ends, total)
+				}
+				return Value{kind:KindList, listConcat:&listConcatData{segments:segments, ends:ends, length:total}}, nil
+			}),
+			stdlibFunction("List.Zip", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				outer, ok := a[0].ListLength()
+				if !ok { return Value{}, fmt.Errorf("%w: List.Zip expects a list of lists", ErrTypeMismatch) }
+				sources := make([]Value, 0, int(outer))
+				length := int64(-1)
+				for index := int64(0); index < outer; index++ {
+					source, err := a[0].ListItem(ctx, index)
+					if err != nil { return Value{}, fmt.Errorf("List.Zip input %d: %w", index, err) }
+					sourceLength, valid := source.ListLength()
+					if !valid { return Value{}, fmt.Errorf("%w: List.Zip input %d is not a list", ErrTypeMismatch, index) }
+					if length < 0 || sourceLength < length { length = sourceLength }
+					sources = append(sources, source)
+				}
+				if length < 0 { length = 0 }
+				return Value{kind:KindList, listZip:&listZipData{sources:sources, length:length}}, nil
+			}),
 			stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, ok := a[0].ListLength(); if !ok { return Value{}, fmt.Errorf("%w: List.Count expects a list", ErrTypeMismatch) }; return NumberFromInt64(int64(length)), nil
 			}),
