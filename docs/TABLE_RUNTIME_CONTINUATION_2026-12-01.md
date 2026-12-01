@@ -79,3 +79,9 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added regression coverage for both fused shapes, including verification that retained indexes are cleared and upstream Close is called exactly once.
 - This closes the explicit-close cleanup gap across all current Distinct iterator shapes. Automatic terminal/error cleanup still needs verification against the outer iterator wrapper and dedicated tests for cancellation, predicate errors, comparison errors and byte-budget failures.
 - Exact-HEAD CI is pending for the latest commit; no local Go test execution was available in this workflow.
+
+
+## Lifecycle verification extension — automatic exhaustion
+
+- Added end-to-end iterator-wrapper tests for both fused Distinct pipeline shapes. They consume the final row, request the next row, and verify the validating wrapper's terminal Close releases the embedded Distinct indexes.
+- The wrapper already funnels EOF, upstream errors, cancellation and row-validation failures through its Close path. The new tests specifically verify EOF cleanup; cancellation/error-path retained-state tests remain in the acceptance list.
