@@ -1339,3 +1339,14 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add per-plan-node execution counters with stable node IDs and clearly documented inclusive timing.
 - [ ] Collect benchmark baselines for both orderings, with and without windows, before asserting performance improvements.
 - [ ] Run formatting, full tests, race tests, vet, Unicode verification and the configured lexer fuzz workflow on the exact final commit.
+
+
+### P5-37 — Both filter/project/distinct orderings
+
+- [x] Fuse Filter -> Project -> Distinct without changing the predicate's source-row visibility.
+- [x] Keep Project -> Filter -> Distinct as a separate path because its predicate sees projected rows.
+- [x] Verify stable projected distinct keys, incremental output, source consumption and operator counters.
+- [ ] Compare fused and unfused reference pipelines for error order and cancellation.
+- [ ] Verify Distinct -> Window and Window -> Distinct semantics and safe short-circuiting.
+- [ ] Add stable plan-node statistics keyed by `TablePlanNode.ID`, preserving aggregate counters.
+- [ ] Run exact-HEAD full tests, race detector, vet, Unicode verification and fuzz workflow.
