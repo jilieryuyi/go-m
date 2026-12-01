@@ -42,13 +42,17 @@ type validatingTableIterator struct {
 	index int
 	closed bool
 	closeErr error
+	terminalErr error
 }
 
 func (it *validatingTableIterator) finish(err error) error {
+	if err != nil {
+		it.terminalErr = err
+	}
 	closeErr := it.Close()
 	if err != nil {
 		if closeErr != nil {
-			return fmt.Errorf("%w (iterator close: %v)", err, closeErr)
+			return errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
 		}
 		return err
 	}
@@ -57,6 +61,9 @@ func (it *validatingTableIterator) finish(err error) error {
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if it.closed {
+		if it.terminalErr != nil {
+			return Value{}, false, it.terminalErr
+		}
 		return Value{}, false, it.closeErr
 	}
 	if context == nil { context = NewEvaluationContext() }
