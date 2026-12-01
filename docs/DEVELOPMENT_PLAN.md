@@ -1805,3 +1805,14 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Scope: validate resumable state transitions across nested `List.TransformMany` adapters and every `List.Generate` callback phase.
 - Acceptance: M-source integration tests must interrupt after a non-zero successful prefix, retry under a fresh evaluation context, preserve exact output order, and assert that completed state transitions are not repeated.
 - Status: implementation/acceptance fixtures committed; exact-HEAD CI pending.
+
+
+## P7-41 — Streaming List membership search
+
+- [x] Replace eager materialization in List.Contains and List.PositionOf with iterator-based short-circuit traversal.
+- [x] Preserve context-aware value equality and error propagation.
+- [x] Add M-source/runtime regression tests proving that first-match searches do not force deferred tail items.
+- [x] Verify that no-match searches still surface deferred source errors.
+- [ ] Run formatting and go test ./... on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./... on the exact resulting HEAD.
+- [ ] Continue the List/Record/Table iterator audit and add compatibility fixtures for optional arguments and comparer/equation-criteria behavior before broad M compatibility claims.
