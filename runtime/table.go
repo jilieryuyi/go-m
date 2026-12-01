@@ -96,10 +96,9 @@ func (t *Table) planNode() TablePlanNode {
 	return TablePlanNode{Operation:source, Details:details, OutputColumns:columns}
 }
 
-// ExplainAnalyze renders the static plan together with observed per-operator
-// totals from one traversal. Counters are currently aggregated by operator kind,
-// so this method deliberately does not attribute totals to individual nodes when
-// a plan contains repeated operators of the same kind.
+// ExplainAnalyze renders the static plan, aggregate operator totals, and
+// unambiguous plan-node totals. Repeated operation kinds remain unattributed
+// rather than being assigned to an arbitrary node.
 func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 	var builder strings.Builder
 	builder.WriteString("Execution plan:\n")
@@ -135,6 +134,22 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 			value.GroupHashIndexBytes, value.DistinctHashIndexBytes, value.DistinctFallbackBytes,
 			value.JoinHashIndexBytes, value.JoinMatchTrackingBytes, value.JoinFallbackIndexBytes,
 			value.ElapsedNanoseconds)
+	}
+	if len(snapshot.Nodes) > 0 {
+		builder.WriteString("Observed plan-node totals (unambiguous mappings):\n")
+		ids := make([]string, 0, len(snapshot.Nodes))
+		for id := range snapshot.Nodes { ids = append(ids, id) }
+		sort.Strings(ids)
+		for _, id := range ids {
+			value := snapshot.Nodes[id]
+			fmt.Fprintf(&builder, "  %s: in=%d out=%d rejected=%d skipped=%d predicates=%d elapsed_ns=%d\n",
+				id, value.RowsIn, value.RowsOut, value.RowsRejected, value.RowsSkipped,
+				value.PredicateEvaluations, value.ElapsedNanoseconds)
+		}
+	}
+	if len(snapshot.UnattributedOperators) > 0 {
+		fmt.Fprintf(&builder, "Unattributed operator kinds (multiple matching plan nodes): %s\n",
+			strings.Join(snapshot.UnattributedOperators, ", "))
 	}
 	fmt.Fprintf(&builder, "Traversal: calls=%d rows=%d errors=%d elapsed=%s closed=%t",
 		snapshot.NextCalls, snapshot.RowsReturned, snapshot.NextErrors, snapshot.Elapsed, snapshot.Closed)
