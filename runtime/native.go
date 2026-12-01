@@ -28,6 +28,10 @@ type NativeImplementation func(arguments []Value) (Value, error)
 // evaluation chain and should be preferred for context-aware host functions.
 type ContextualNativeImplementation func(arguments []Value, context *EvaluationContext) (Value, error)
 
+// LazyNativeImplementation receives memoizing argument thunks. It decides
+// which arguments to force and can avoid evaluating unused expressions.
+type LazyNativeImplementation func(arguments []*Thunk, context *EvaluationContext) (Value, error)
+
 // NativeFunction is a Go implementation exposed as an M callable. It keeps
 // the legacy Callable interface while the evaluator detects NativeFunction
 // and uses Invoke to preserve Go errors instead of encoding them as Values.
@@ -36,6 +40,7 @@ type NativeFunction struct {
 	Parameters        []NativeParameter
 	Implementation    NativeImplementation
 	Contextual        ContextualNativeImplementation
+	Lazy              LazyNativeImplementation
 }
 
 func (f *NativeFunction) Call(arguments []Value) Value {
@@ -48,7 +53,7 @@ func (f *NativeFunction) Call(arguments []Value) Value {
 
 // Invoke executes the function after validating its signature and arguments.
 func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (Value, error) {
-	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil) {
+	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.Lazy == nil) {
 		return Value{}, ErrInvalidNativeFunction
 	}
 	if err := f.validateArguments(arguments); err != nil {
@@ -59,7 +64,9 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	}
 	var value Value
 	var err error
-	if f.Contextual != nil {
+	if f.Lazy != nil {
+		return Value{}, fmt.Errorf("%w: %s requires lazy invocation", ErrInvalidNativeFunction, f.Name)
+	} else if f.Contextual != nil {
 		value, err = f.Contextual(arguments, context)
 	} else {
 		value, err = f.Implementation(arguments)
@@ -73,6 +80,43 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	if value.Kind() == KindError {
 		return Value{}, mErrorFromValue(value)
 	}
+	return value, nil
+}
+
+// InvokeWithThunks invokes a native function that explicitly opted into
+// lazy arguments. Parameter validators run when their corresponding thunk is
+// forced, not when the call is bound.
+func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+	if f == nil || f.Name == "" || f.Lazy == nil { return Value{}, ErrInvalidNativeFunction }
+	if err := f.validateSignature(); err != nil { return Value{}, err }
+	if context == nil { context = NewEvaluationContext() }
+	required := requiredNativeArguments(f.Parameters)
+	if len(arguments) < required || len(arguments) > len(f.Parameters) {
+		return Value{}, fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
+	}
+	checked := make([]*Thunk, len(f.Parameters))
+	for i, parameter := range f.Parameters {
+		var source *Thunk
+		if i < len(arguments) { source = arguments[i] }
+		if source == nil {
+			if !parameter.Optional { return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.Name) }
+			checked[i] = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+			continue
+		}
+		param, original := parameter, source
+		checked[i] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			value, err := original.Force(ctx)
+			if err != nil { return Value{}, err }
+			if param.Validate != nil && !(param.Optional && value.Kind() == KindNull) {
+				if err := param.Validate(value); err != nil { return Value{}, fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, param.Name, err) }
+			}
+			return value, nil
+		})
+	}
+	value, err := f.Lazy(checked, context)
+	if err != nil { return Value{}, err }
+	if value.Kind() == KindInvalid { return Value{}, fmt.Errorf("%w: %s returned an invalid value", ErrInvalidNativeFunction, f.Name) }
+	if value.Kind() == KindError { return Value{}, mErrorFromValue(value) }
 	return value, nil
 }
 
