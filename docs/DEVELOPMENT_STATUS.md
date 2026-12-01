@@ -1186,3 +1186,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Routed the M standard-library `Table.Group(..., GroupKind.Local)` path through the streaming implementation. Global grouping continues to use the existing deferred blocking operator; its hash-assisted grouping still requires retaining global group state.
 - Added tests for bounded lookahead consumption, group aggregation results, argument validation, and the M expression-to-runtime standard-library path.
 - This does not make global grouping streaming, nor does it eliminate memory proportional to the largest single local group. Exact-HEAD CI and `go vet` validation are pending.
+
+
+## P6-49 — Preserve scalar hash grouping when composite keys occur (2026-12-01)
+
+- Improved Table.GroupIncremental global grouping: scalar keys continue to use the hash index even when other rows contain composite keys that require semantic equality.
+- Composite-key groups are tracked in a dedicated fallback index. A composite key no longer disables hash lookup for all scalar keys seen before or after it.
+- Preserved first-seen group order and semantic equality checks within each candidate set.
+- Added mixed scalar/list-key regression coverage, including repeated scalar and composite keys.
+- Memory accounting includes the retained index entry for each composite-key group.
+- Exact-HEAD formatting, unit tests, fuzzing and go vet have not yet been confirmed; this change must not be treated as CI-validated.
