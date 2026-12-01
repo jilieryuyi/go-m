@@ -154,8 +154,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 	if err != nil { return Value{}, false, err }
 	rows := []Value{first}
 	if !it.pendingCharged {
-		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
-		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRetainedRows:1, GroupRetainedBytes:24}) }
+		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1); err != nil { return Value{}, false, err }
 	}
 	it.pendingCharged = false
 	for {
@@ -173,13 +172,11 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (Value, 
 			if !equal { break }
 		}
 		if !equal {
-			if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
-			if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRetainedRows:1, GroupRetainedBytes:24}) }
+			if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1); err != nil { return Value{}, false, err }
 			it.pending, it.hasPending, it.pendingCharged = row, true, true
 			break
 		}
-		if err := context.consumeBytes(24); err != nil { return Value{}, false, err }
-		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRetainedRows:1, GroupRetainedBytes:24}) }
+		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1); err != nil { return Value{}, false, err }
 		rows = append(rows, row)
 		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRows: 1}) }
 	}
