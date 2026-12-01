@@ -1211,3 +1211,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 
 - P6-64 machine-readable ExplainAnalyze JSON report: implemented.
 - Next: per-node execution counter attribution, operator timing semantics, blocking-group materialization metrics, and observer overhead benchmarks.
+
+
+### P6-65 — Operator timing and diagnostic schema version
+
+- [x] Collect inclusive `Next` wall time for instrumented Filter, Project, Window, Join, and Group operators.
+- [x] Accumulate elapsed nanoseconds in per-traversal operator snapshots.
+- [x] Version machine-readable ExplainAnalyze output (`schemaVersion: 1`).
+- [ ] Add stable per-node attribution only after each physical iterator can be mapped unambiguously to a plan node, including fused operators.
+- [ ] Add explicit memory accounting for blocking Group and benchmark observer overhead before making performance claims.
