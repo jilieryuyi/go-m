@@ -215,3 +215,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Covered the custom accumulator memory contract at both allocation boundaries: factory-time retained bytes and incremental growth after Add.
 - In the growth scenario, the group descriptor (152 bytes) plus the first 16-byte increment fits; the second 16-byte increment fails. Successful charges remain recorded, the rejected increment is not charged, and the aborted accumulator is not returned to the caller.
 - Verified source iterator closure exactly once in both failure cases. Exact-HEAD CI must pass before acceptance.
+
+
+## P7-51 — Fused iterator retry safety
+
+- Fixed row loss in consecutive fused filters: the iterator retains its current row and predicate cursor when a later predicate fails transiently. Earlier successful predicates are not repeated on retry.
+- Fixed the same row-loss boundary in Project → Filter fusion. The projected record is retained and reused when a predicate must be retried, preserving the rule that predicates cannot observe columns removed by projection.
+- Added runtime/table_iterator_retry_test.go with transient-cancellation fixtures for both chains. Assertions cover callback counts, output row identity/order and source-open count.
+- Not yet covered: Filter → Project, transform callbacks, Distinct equality/hash accounting, Group accumulators, Join build/probe, and lazy Table.Column/list composition. These remain explicit follow-up work rather than implied guarantees.
+- Validation status: exact-HEAD CI and local Go execution have not yet been confirmed. Do not mark P7-51 accepted until formatting, all tests, Unicode generation check, fuzz, vet and race checks complete on the final commit.
