@@ -156,3 +156,55 @@ func TestRecordsTableIteratorCloseIsTerminalAndDoesNotPoisonNewTraversal(t *test
 	if generated != 1 { t.Fatalf("independent traversal regenerated cached first row: %d", generated) }
 	if err := second.Close(); err != nil { t.Fatal(err) }
 }
+
+func TestTableFromRecordsOptionsUseNullAndForceOnlySelectedFields(t *testing.T) {
+	forced := 0
+	first := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			forced++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "ignored", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			t.Fatalf("unselected field was forced")
+			return Value{}, nil
+		})},
+	})
+	missing, err := RecordValue()
+	if err != nil { t.Fatal(err) }
+	table, err := TableFromRecordsValueWithOptions(ListValue(first, missing), []string{"id"}, true, missingFieldUseNull, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if forced != 0 { t.Fatalf("schema creation forced %d field values, want 0", forced) }
+
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first row: ok=%t err=%v", ok, err) }
+	id, found := row.Field("id")
+	if !found || id.String() != "1" { t.Fatalf("first row id=%v found=%t", id, found) }
+	if forced != 1 { t.Fatalf("selected field forced %d times, want 1", forced) }
+
+	row, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second row: ok=%t err=%v", ok, err) }
+	id, found = row.Field("id")
+	if !found || id.Kind() != KindNull { t.Fatalf("missing selected field = %v found=%t, want null", id, found) }
+	if _, ok, err = iterator.Next(NewEvaluationContext()); err != nil || ok { t.Fatalf("end: ok=%t err=%v", ok, err) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestTableFromRecordsOptionsDefaultErrorAndRejectIgnore(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "other", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	source := ListValue(row)
+	table, err := TableFromRecordsValueWithOptions(source, []string{"id"}, true, missingFieldError, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err == nil || ok {
+		t.Fatalf("missing required field should fail, ok=%t err=%v", ok, err)
+	}
+	_ = iterator.Close()
+
+	if _, err := TableFromRecordsValueWithOptions(source, []string{"id"}, true, missingFieldIgnore, NewEvaluationContext()); err == nil {
+		t.Fatal("MissingField.Ignore should be rejected")
+	}
+}
