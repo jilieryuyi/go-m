@@ -1,0 +1,98 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestTableFromRecordsValueIsLazyAndRepeatable(t *testing.T) {
+	generated := 0
+	forced := 0
+	first := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			forced++
+			return NumberFromInt64(1), nil
+		}),
+	}})
+	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generated++
+		if index == 0 { return first, true, nil }
+		return Value{}, false, errors.New("tail must not be evaluated")
+	}
+
+	table, err := TableFromRecordsValue(source, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if got := table.ColumnNames(); len(got) != 1 || got[0] != "id" {
+		t.Fatalf("columns = %v, want [id]", got)
+	}
+	if generated != 1 { t.Fatalf("generated %d records during schema inference, want 1", generated) }
+	if forced != 0 { t.Fatalf("forced %d field values during schema inference, want 0", forced) }
+
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if !ok { t.Fatal("expected first row") }
+	value, found := row.Field("id")
+	if !found || value.String() != "1" { t.Fatalf("first row id = %v, found=%t", value, found) }
+	if forced != 1 { t.Fatalf("forced %d field values after first row, want 1", forced) }
+	if generated != 1 { t.Fatalf("generated %d records after first row, want 1", generated) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+
+	// A new traversal starts at index zero and reuses the generator's cache.
+	second, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, ok, err = second.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("repeat traversal first row: ok=%t err=%v", ok, err) }
+	if generated != 1 { t.Fatalf("repeat traversal regenerated cached prefix: %d", generated) }
+	_ = second.Close()
+}
+
+func TestTableFromRecordsValueStreamsDynamicTailErrors(t *testing.T) {
+	calls := 0
+	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index == 0 {
+			row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(7)})
+			return row, true, err
+		}
+		return Value{}, false, errors.New("tail failure")
+	}
+	table, err := TableFromRecordsValue(source, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if calls != 1 { t.Fatalf("schema inference called producer %d times, want 1", calls) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first row: ok=%t err=%v", ok, err)
+	}
+	if calls != 1 { t.Fatalf("first row traversal called producer %d times, want cached first row", calls) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err == nil || ok {
+		t.Fatalf("second row should surface deferred tail error, ok=%t err=%v", ok, err)
+	}
+	_ = iterator.Close()
+}
+
+func TestTableFromRecordsValueRejectsInvalidRowsWhenConsumed(t *testing.T) {
+	source := ListValue(NumberFromInt64(1))
+	if _, err := TableFromRecordsValue(source, NewEvaluationContext()); err == nil {
+		t.Fatal("expected non-record first row to fail schema inference")
+	}
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	source = ListValue(row, TextValue("not a record"))
+	table, err := TableFromRecordsValue(source, NewEvaluationContext())
+	if err != nil { t.Fatalf("table construction should only inspect first row schema: %v", err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first row: ok=%t err=%v", ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err == nil || ok {
+		t.Fatalf("second non-record row should fail on demand, ok=%t err=%v", ok, err)
+	}
+	_ = iterator.Close()
+}
