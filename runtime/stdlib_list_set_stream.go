@@ -7,7 +7,7 @@ import "fmt"
 // list must be known before a first-input item can be emitted. Output order is
 // stable and duplicate first-input values are suppressed.
 func listSetFilterValue(first Value, remaining []Value, context *EvaluationContext, operation string) (Value, error) {
-	membership := make([][]Value, len(remaining))
+	membership := make([]listValueSet, len(remaining))
 	for listIndex, list := range remaining {
 		if list.Kind() != KindList {
 			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, ErrTypeMismatch)
@@ -16,14 +16,16 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 		if err != nil {
 			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, err)
 		}
-		membership[listIndex] = items
+		for _, item := range items {
+			membership[listIndex].add(item)
+		}
 	}
 
 	iterator, err := NewListIterator(first, context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.%s first input: %w", operation, err)
 	}
-	seen := make([]Value, 0)
+	seen := &listValueSet{}
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
@@ -52,17 +54,9 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 				sourceIndex++
 			}
 
-			duplicate := false
-			for seenIndex < len(seen) {
-				equal, compareErr := valuesEqualWithContext(pending, seen[seenIndex], callContext)
-				if compareErr != nil {
-					return Value{}, false, fmt.Errorf("List.%s first input item %d duplicate comparison %d: %w", operation, sourceIndex-1, seenIndex, compareErr)
-				}
-				seenIndex++
-				if equal {
-					duplicate = true
-					break
-				}
+			duplicate, compareErr := seen.contains(pending, callContext, &seenIndex)
+			if compareErr != nil {
+				return Value{}, false, fmt.Errorf("List.%s first input item %d duplicate comparison %d: %w", operation, sourceIndex-1, seenIndex, compareErr)
 			}
 			if duplicate {
 				pending = Value{}
@@ -73,16 +67,10 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 			keep := true
 			for listIndex < len(membership) {
 				if !foundInList {
-					for itemIndex < len(membership[listIndex]) {
-						equal, compareErr := valuesEqualWithContext(pending, membership[listIndex][itemIndex], callContext)
-						if compareErr != nil {
-							return Value{}, false, fmt.Errorf("List.%s input %d item %d: %w", operation, listIndex+1, itemIndex, compareErr)
-						}
-						itemIndex++
-						if equal {
-							foundInList = true
-							break
-						}
+					var compareErr error
+					foundInList, compareErr = membership[listIndex].contains(pending, callContext, &itemIndex)
+					if compareErr != nil {
+						return Value{}, false, fmt.Errorf("List.%s input %d item comparison %d: %w", operation, listIndex+1, itemIndex, compareErr)
 					}
 				}
 				if operation == "intersect" && !foundInList {
@@ -107,7 +95,7 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 			if snapshotErr != nil {
 				return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
 			}
-			seen = append(seen, snapshot)
+			seen.add(snapshot)
 			pending = Value{}
 			hasPending = false
 			return snapshot, true, nil
