@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"testing"
+	"strconv"
 
 	"github.com/jilieryuyi/go-m/parser"
 )
@@ -57,7 +58,7 @@ func TestDistinctUsesStableHashIndexForScalarRows(t *testing.T) {
 	table, err := TableFromRecords(rows); if err != nil { t.Fatal(err) }
 	result, err := table.Distinct(NewEvaluationContext()); if err != nil { t.Fatal(err) }
 	if result.RowCount() != 100 { t.Fatalf("distinct rows=%d want 100", result.RowCount()) }
-	for i, row := range result.rows { value, ok := row.Field("id"); if !ok { t.Fatalf("row %d missing id", i) }; number, _ := value.Number(); if number.Int64() != int64(i) { t.Fatalf("row %d id=%s want %d", i, number.RatString(), i) } }
+	for i, row := range result.rows { value, ok := row.Field("id"); if !ok { t.Fatalf("row %d missing id", i) }; number, _ := value.Number(); if number.RatString() != strconv.Itoa(i) { t.Fatalf("row %d id=%s want %d", i, number.RatString(), i) } }
 }
 
 func TestDistinctPreservesCompositeFallbackSemantics(t *testing.T) {
