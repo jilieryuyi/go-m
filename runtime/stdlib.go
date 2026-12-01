@@ -344,7 +344,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				return state, nil
 			}),
-			listSliceFunctions()...,
 		},
 
 		"Table": {
