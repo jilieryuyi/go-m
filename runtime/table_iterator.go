@@ -546,6 +546,7 @@ type distinctTableIterator struct {
 	seen map[string]struct{}
 	fallback []Value
 	stats *TableExecutionStats
+	nodeID string
 	initialized bool
 	closed bool
 	index uint64
@@ -570,23 +571,23 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return nil }
-	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, 64, 0); err != nil { return err }
+	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, 64, 0, it.nodeID); err != nil { return err }
 	it.initialized = true
 	return nil
 }
 
 func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (bool, error) {
 	it.index++
-	if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsIn:1}) }
+	if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn:1}) }
 	key, hashable, err := tableRowKey(row, it.keyNames, context)
 	if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, err) }
 	if hashable {
 		if _, exists := it.seen[key]; exists {
-			if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsRejected: 1}) }
+			if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsRejected: 1}) }
 			return false, nil
 		}
 		charge := int64(len(key)+96)
-		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0); err != nil { return false, err }
+		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0, it.nodeID); err != nil { return false, err }
 		it.seen[key] = struct{}{}
 	} else {
 		for _, existing := range it.fallback {
@@ -597,10 +598,10 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 				return false, nil
 			}
 		}
-		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0); err != nil { return false, err }
+		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0, it.nodeID); err != nil { return false, err }
 		it.fallback = append(it.fallback, row)
 	}
-	if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsOut:1}) }
+	if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsOut:1}) }
 	return true, nil
 }
 
