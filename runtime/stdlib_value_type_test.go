@@ -307,3 +307,19 @@ func TestValueIsChecksTableSchemaTypeNames(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if matches { t.Fatal("text schema unexpectedly matched numeric table row type") }
 }
+
+
+func TestTypeForRecordOpenArgumentMustBeLogicalOrNull(t *testing.T) {
+	for _, source := range []string{
+		`Type.ForRecord([Name = type text], "yes")`,
+		`Type.ForRecord([Name = type text], 1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected logical argument validation error", source)
+		}
+	}
+}
