@@ -1,0 +1,130 @@
+package runtime
+
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func valueTypeStandardLibraryFunctions() []*NativeFunction {
+	return []*NativeFunction{
+		stdlibFunction("Value.Is", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[1].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Value.Is: second argument must be a type value") }
+			matches, err := valueMatchesType(args[0], typeInfo, context)
+			if err != nil { return Value{}, err }
+			return LogicalValue(matches), nil
+		}),
+		stdlibFunction("Value.As", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
+			typeInfo, ok := args[1].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Value.As: second argument must be a type value") }
+			matches, err := valueMatchesType(args[0], typeInfo, context)
+			if err != nil { return Value{}, err }
+			if !matches { return Value{}, fmt.Errorf("Value.As: value does not conform to %s", typeInfo.String()) }
+			return args[0], nil
+		}),
+		stdlibFunction("Value.ReplaceType", []string{"value", "type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			if _, ok := args[1].TypeInfo(); !ok { return Value{}, fmt.Errorf("Value.ReplaceType: second argument must be a type value") }
+			// Runtime values are immutable snapshots. Until metadata-preserving
+			// wrappers are introduced, replacement is a validated identity operation.
+			return args[0], nil
+		}),
+		stdlibFunction("Type.Is", []string{"type1", "type2"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			first, ok1 := args[0].TypeInfo()
+			second, ok2 := args[1].TypeInfo()
+			if !ok1 || !ok2 { return Value{}, fmt.Errorf("Type.Is: arguments must be type values") }
+			return LogicalValue(semantic.IsAssignable(first, second)), nil
+		}),
+	}
+}
+
+func valueMatchesType(value Value, expected semantic.Type, context *EvaluationContext) (bool, error) {
+	switch expected.Kind {
+	case semantic.TypeUnknown, semantic.TypeAny:
+		return value.IsValid(), nil
+	case semantic.TypeNull:
+		return value.Kind() == KindNull, nil
+	case semantic.TypeNullable:
+		if value.Kind() == KindNull { return true, nil }
+		if expected.Item == nil { return true, nil }
+		return valueMatchesType(value, *expected.Item, context)
+	case semantic.TypePrimitive:
+		switch expected.Name {
+		case "any": return value.IsValid(), nil
+		case "null": return value.Kind() == KindNull, nil
+		case "logical": return value.Kind() == KindLogical, nil
+		case "number": return value.Kind() == KindNumber, nil
+		case "text": return value.Kind() == KindText, nil
+		case "function": return value.Kind() == KindFunction, nil
+		case "type": return value.Kind() == KindType, nil
+		case "table": return value.Kind() == KindTable, nil
+		case "record": return value.Kind() == KindRecord, nil
+		case "list": return value.Kind() == KindList, nil
+		default: return false, nil
+		}
+	case semantic.TypeList:
+		if value.Kind() != KindList { return false, nil }
+		if expected.Item == nil { return true, nil }
+		length, _ := value.ListLength()
+		for i := int64(0); i < length; i++ {
+			item, err := value.ListItem(context, i)
+			if err != nil { return false, err }
+			matches, err := valueMatchesType(item, *expected.Item, context)
+			if err != nil || !matches { return matches, err }
+		}
+		return true, nil
+	case semantic.TypeRecord:
+		if value.Kind() != KindRecord { return false, nil }
+		for _, field := range expected.Fields {
+			actual, found, err := value.FieldWithContext(field.Name, context)
+			if err != nil { return false, err }
+			if !found {
+				if field.Optional { continue }
+				return false, nil
+			}
+			matches, err := valueMatchesType(actual, field.Type, context)
+			if err != nil || !matches { return matches, err }
+		}
+		if !expected.Open {
+			var names []string
+			if value.lazyFields != nil {
+				names = make([]string, len(value.lazyFields))
+				for i, field := range value.lazyFields { names[i] = field.Name }
+			} else {
+				names = make([]string, len(value.record))
+				for i, field := range value.record { names[i] = field.Name }
+			}
+			allowed := make(map[string]struct{}, len(expected.Fields))
+			for _, field := range expected.Fields { allowed[field.Name] = struct{}{} }
+			for _, name := range names { if _, ok := allowed[name]; !ok { return false, nil } }
+		}
+		return true, nil
+	case semantic.TypeTable:
+		if value.Kind() != KindTable { return false, nil }
+		if expected.Row == nil || expected.Row.Kind != semantic.TypeRecord { return true, nil }
+		table, _ := value.Table()
+		columns := table.Columns()
+		for _, field := range expected.Row.Fields {
+			found := false
+			for _, column := range columns { if column.Name == field.Name { found = true; break } }
+			if !found && !field.Optional { return false, nil }
+		}
+		for _, column := range columns {
+			known := false
+			for _, field := range expected.Row.Fields { if field.Name == column.Name { known = true; break } }
+			if !known && !expected.Row.Open { return false, nil }
+		}
+		rows, err := table.Materialize(context, 0)
+		if err != nil { return false, err }
+		for i, row := range rows.rows {
+			matches, err := valueMatchesType(row, *expected.Row, context)
+			if err != nil { return false, fmt.Errorf("table row %d: %w", i, err) }
+			if !matches { return false, nil }
+		}
+		return true, nil
+	case semantic.TypeFunction:
+		return value.Kind() == KindFunction, nil
+	default:
+		return false, nil
+	}
+}
