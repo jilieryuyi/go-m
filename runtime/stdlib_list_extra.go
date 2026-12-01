@@ -9,6 +9,9 @@ const maxStandardListSize int64 = 10_000_000
 // review.
 func listAdditionalFunctions() []*NativeFunction {
 	return []*NativeFunction{
+		stdlibFunction("List.Buffer", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listBufferValue(a[0], ctx)
+		}),
 		stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listIsEmptyValue(a[0], ctx)
 		}),
@@ -173,4 +176,36 @@ func listIsDistinctValue(list Value, context *EvaluationContext) (Value, error) 
 		seen.add(snapshot)
 		index++
 	}
+}
+
+
+// listBufferValue eagerly consumes the outer list into an independent eager
+// list. Nested list/record values remain shallow, matching List.Buffer's
+// shallow buffering contract.
+func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
+	if list.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.Buffer: %w", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("List.Buffer: %w", err)
+	}
+	items := make([]Value, 0)
+	for index := int64(0); ; index++ {
+		item, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil {
+			return Value{}, fmt.Errorf("List.Buffer item %d: %w", index, nextErr)
+		}
+		if !ok {
+			break
+		}
+		if int64(len(items)) >= maxStandardListSize {
+			return Value{}, fmt.Errorf("List.Buffer exceeds the runtime allocation limit (%d)", maxStandardListSize)
+		}
+		items = append(items, item)
+	}
+	return ListValue(items...), nil
 }

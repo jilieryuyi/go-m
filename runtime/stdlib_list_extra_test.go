@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -203,5 +205,74 @@ func TestListIsDistinctShortCircuitsOnFirstDuplicate(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("generated %d values, want short-circuit after 2", calls)
+	}
+}
+
+
+func TestStandardLibraryListBuffer(t *testing.T) {
+	for _, test := range []struct{ source, want string }{
+		{`List.Buffer({})`, `{}`},
+		{`List.Buffer({1, null, "x"})`, `{1, null, "x"}`},
+	} {
+		value := evalWithStandardLibrary(t, test.source)
+		if got := materializedListString(t, value); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListBufferForcesOuterLazyItemsOnceAndReturnsRepeatableSnapshot(t *testing.T) {
+	calls := 0
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		return NumberFromInt64(42), nil
+	})
+	source := Value{kind: KindList, lazyList: []*Thunk{thunk, thunk}}
+	buffered, err := listBufferValue(source, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if calls != 1 { t.Fatalf("forced shared thunk %d times, want once", calls) }
+	for pass := 0; pass < 2; pass++ {
+		items, readErr := buffered.ListWithContext(NewEvaluationContext())
+		if readErr != nil { t.Fatal(readErr) }
+		if len(items) != 2 || items[0].String() != "42" || items[1].String() != "42" {
+			t.Fatalf("buffered pass %d = %v, want two 42 values", pass, items)
+		}
+	}
+	if calls != 1 { t.Fatalf("reading buffer forced source %d times, want once", calls) }
+}
+
+func TestListBufferConsumesGeneratedSourceExactlyOnce(t *testing.T) {
+	values := []Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)}
+	generated := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generated++
+		if index >= int64(len(values)) { return Value{}, false, nil }
+		return values[index], true, nil
+	}
+	buffered, err := listBufferValue(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if generated != 4 { t.Fatalf("generator called %d times, want 4 including end detection", generated) }
+	if got := materializedListString(t, buffered); got != `{1, 2, 3}` {
+		t.Fatalf("buffered = %s, want {1, 2, 3}", got)
+	}
+	if generated != 4 { t.Fatalf("reading buffer re-entered source; calls = %d", generated) }
+}
+
+func TestListBufferPropagatesSourceErrorsWithIndex(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 { return NumberFromInt64(1), true, nil }
+		return Value{}, false, fmt.Errorf("source failed")
+	}
+	_, err := listBufferValue(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err == nil || !strings.Contains(err.Error(), "item 1") || !strings.Contains(err.Error(), "source failed") {
+		t.Fatalf("expected indexed source error, got %v", err)
+	}
+}
+
+func TestListBufferRejectsNonList(t *testing.T) {
+	if _, err := listBufferValue(NumberFromInt64(1), NewEvaluationContext()); err == nil {
+		t.Fatal("expected non-list argument error")
 	}
 }

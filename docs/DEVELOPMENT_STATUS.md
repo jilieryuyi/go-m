@@ -2402,3 +2402,13 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Added tests for empty/null lists, scalar and composite duplicates, non-list arguments, no-force behavior, and early termination on generated lists.
 - Incremented StandardLibraryVersion from 16 to 17.
 - Exact-HEAD CI remains the acceptance gate.
+
+
+## P7-61 — List.Buffer shallow snapshot
+
+- Added `List.Buffer(list)` to the public List module. It consumes the outer list under the active EvaluationContext and returns an independent eager list snapshot.
+- Buffering is deliberately shallow: nested list and record values are retained as values rather than recursively traversed.
+- The implementation uses the context-aware list iterator, reports source failures with the item index, and enforces the standard-list allocation ceiling.
+- Added source-level and runtime tests for empty/mixed values, lazy thunk forcing, generated-list consumption, repeatable buffered reads, source-error propagation, and non-list rejection.
+- Incremented StandardLibraryVersion from 17 to 18.
+- Exact-HEAD CI is the acceptance gate; no local Go execution is claimed.

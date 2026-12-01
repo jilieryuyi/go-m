@@ -299,3 +299,12 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Distinctness uses the shared indexed set and structural equality fallback, returning immediately at the first duplicate.
 - Regression tests include generated-list short-circuit behavior and nested composite equality.
 - StandardLibraryVersion advanced to 17. Exact-HEAD CI pending; overall completion estimate remains 38% (33–43%, low confidence).
+
+
+## P7-61 — List.Buffer shallow snapshot
+
+- Added a public List.Buffer intrinsic that consumes the outer list once under the active evaluation context and returns a repeatable eager snapshot.
+- The operation is shallow: nested lists and records are not recursively materialized.
+- Added regression coverage for lazy thunk memoization, dynamic generator end detection, repeatable buffered reads, indexed source errors and invalid inputs.
+- StandardLibraryVersion advanced to 18. The overall project estimate remains approximately 38% (33–43%, low confidence); expanding one standard-library feature does not justify a material revision.
+- Exact-HEAD CI pending.

@@ -20,7 +20,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Number | Abs, Sign, Min, Max, FromText, Round, RoundDown, RoundUp, Floor, Ceiling, Mod, IntegerDivide, IsEven, IsOdd, Factorial, Combinations, Permutations |
 | Logical | Not, From, ToText |
 | Text | Length, Upper, Lower, Trim, Contains, StartsWith, EndsWith, Combine, Start, End, Range, Insert, Remove, Replace, PadStart, PadEnd, ToList, Reverse |
-| List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split, Repeat, Zip |
+| List | Buffer, Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split, Repeat, Zip |
 | Record | Field, HasFields, FieldNames, AddField, RemoveFields, SelectFields, RenameFields, Combine |
 | Error | Record, Reason, Message, Detail |
 | Value | Is, As, ReplaceType |
@@ -238,5 +238,6 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 ### List predicates
 
+- `List.Buffer(list)` consumes the outer list and returns an eager, repeatable snapshot. Buffering is shallow: nested list/record values are retained without recursively forcing their contents. Source errors and evaluation-context cancellation/budget failures propagate while the source is consumed.
 - `List.IsEmpty(list)` returns whether the list has no elements. For known-length lists it reads length metadata without evaluating elements; generated lists require at most the first item.
 - `List.IsDistinct(list)` returns true when no two elements are equal under M list/record structural equality. It stops as soon as a duplicate is found.

@@ -2119,3 +2119,24 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; validation pending.
+
+
+## P7-61 — List.Buffer shallow snapshot
+
+Scope:
+- Implement `List.Buffer(list)` as a shallow eager snapshot of the outer list.
+- Consume lazy/generated sources under the caller's EvaluationContext, preserving cancellation, evaluation errors, and resource limits.
+- Return a repeatable eager list without re-entering the source.
+
+Acceptance:
+- [x] Register List.Buffer in the List module.
+- [x] Validate non-list inputs.
+- [x] Force each outer item as it is buffered and preserve nested values shallowly.
+- [x] Propagate indexed source failures and apply the runtime allocation ceiling.
+- [x] Cover empty, mixed, lazy-thunk, generated-source, and repeat-read behavior.
+- [x] Increment StandardLibraryVersion to 18.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run race, vet, pinned Unicode and lexer fuzz checks on exact final HEAD.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; validation pending.
