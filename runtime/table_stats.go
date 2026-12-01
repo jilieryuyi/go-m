@@ -34,6 +34,10 @@ type TableOperatorStats struct {
 	// JoinFallbackIndexBytes accounts for retained row indexes with non-hashable composite keys.
 	JoinFallbackIndexBytes uint64 `json:"joinFallbackIndexBytes,omitempty"`
 	GroupHashIndexBytes uint64 `json:"groupHashIndexBytes,omitempty"`
+	// DistinctHashIndexBytes estimates retained scalar-key hash entries.
+	DistinctHashIndexBytes uint64 `json:"distinctHashIndexBytes,omitempty"`
+	// DistinctFallbackBytes estimates retained composite rows used for semantic comparisons.
+	DistinctFallbackBytes uint64 `json:"distinctFallbackBytes,omitempty"`
 	// ElapsedNanoseconds is inclusive wall time spent inside this operator's Next calls.
 	// Nested operators therefore overlap; do not sum this field across operator kinds.
 	ElapsedNanoseconds uint64 `json:"elapsedNanoseconds,omitempty"`
@@ -130,6 +134,8 @@ func (s *TableExecutionStats) addOperator(name string, delta TableOperatorStats)
 	current.GroupRetainedRows += delta.GroupRetainedRows
 	current.GroupRetainedBytes += delta.GroupRetainedBytes
 	current.GroupHashIndexBytes += delta.GroupHashIndexBytes
+	current.DistinctHashIndexBytes += delta.DistinctHashIndexBytes
+	current.DistinctFallbackBytes += delta.DistinctFallbackBytes
 	current.JoinHashIndexBytes += delta.JoinHashIndexBytes
 	current.JoinMatchTrackingBytes += delta.JoinMatchTrackingBytes
 	current.JoinFallbackIndexBytes += delta.JoinFallbackIndexBytes
@@ -193,6 +199,8 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		it.stats = stats
 		instrumentTableIterator(it.inner, stats)
 	case *groupLazyIterator:
+		it.stats = stats
+	case *distinctLazyIterator:
 		it.stats = stats
 	}
 }
