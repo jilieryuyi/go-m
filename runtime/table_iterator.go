@@ -78,7 +78,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 	if err := context.consumeRows(1); err != nil {
 		return Value{}, false, it.finish(err)
 	}
-	normalized, err := NewTable(it.columns, []Value{row})
+	normalized, err := newTableWithContext(it.columns, []Value{row}, context)
 	if err != nil {
 		return Value{}, false, it.finish(fmt.Errorf("table row %d: %w", it.index, err))
 	}
