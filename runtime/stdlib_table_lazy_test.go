@@ -71,3 +71,14 @@ func TestStandardLibraryTableFromRecordsConsumesDynamicListsLazily(t *testing.T)
 		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.expression, got, test.want) }
 	}
 }
+
+func TestStandardLibraryTableFromRecordsTypedSchemaRejectsInvalidValues(t *testing.T) {
+	expression := `Table.RowCount(Table.FromRecords({[id = "not-a-number"]}, type table [id = number]))`
+	program, diagnostics := parser.Parse(expression)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+		t.Fatal("expected typed Table.FromRecords value validation error")
+	}
+}
