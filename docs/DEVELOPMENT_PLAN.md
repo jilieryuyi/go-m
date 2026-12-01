@@ -1350,3 +1350,15 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Verify Distinct -> Window and Window -> Distinct semantics and safe short-circuiting.
 - [ ] Add stable plan-node statistics keyed by `TablePlanNode.ID`, preserving aggregate counters.
 - [ ] Run exact-HEAD full tests, race detector, vet, Unicode verification and fuzz workflow.
+
+
+### P5-38 — Window/Distinct semantic and lifecycle boundaries
+
+- [x] Verify Distinct -> Take(n) and Take(n) -> Distinct return intentionally different results.
+- [x] Verify non-zero offset composition for both operator orderings.
+- [x] Verify a window above Distinct stops after the requested number of unique outputs.
+- [x] Verify source errors and cancellation propagate while a window consumes skipped rows.
+- [x] Verify adjacent-window offset composition rejects integer overflow.
+- [ ] Add per-plan-node statistics keyed by stable plan IDs without removing operator-kind aggregates.
+- [ ] Add fused/reference error-order and close-error equivalence tests.
+- [ ] Collect duplicate-heavy and mostly-unique benchmarks for both operator orderings.
