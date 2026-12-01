@@ -1708,3 +1708,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Bumped StandardLibraryVersion to 2 because the public intrinsic function surface has expanded.
 - Added expression-level tests for nullable/list/table/record/function introspection and invalid argument kinds.
 - This adds structural type reflection; expression-backed type construction and complete Microsoft M type semantics remain future work. Exact-HEAD tests, race, vet, and CI are not yet verified.
+
+## P7-03 — Structural M type constructors and runtime inference (2026-12-01)
+
+- Added Type.ForNullable, Type.ForList, Type.ForRecord, Type.ForTable, Type.ForFunction, and Type.ForValue.
+- Record/function constructors accept both direct type descriptors and the [Type, Optional] descriptor records returned by reflection APIs, preserving field/parameter order and optionality.
+- Type.ForValue now infers primitive, nested list, record, table-schema, and function types; it preserves explicit metadata attached by Value.ReplaceType.
+- List inference merges compatible element types, represents null-containing lists with nullable item types, and falls back to any for incompatible heterogeneous elements. Empty lists retain an unknown item type.
+- Inference is context-cancellable and bounded by a nesting-depth guard; lazy list and record values are evaluated through the existing EvaluationContext.
+- Added constructor, invalid-descriptor, inference, and reflection round-trip tests. StandardLibraryVersion is now 3.
+- These constructors cover the currently represented runtime value model; full M type semantics (including all native primitive/type extensions and specification edge cases) remain incomplete. Exact-HEAD Go tests, race, vet, and CI must still be verified.
