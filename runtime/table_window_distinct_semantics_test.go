@@ -99,3 +99,65 @@ func TestTableWindowAfterDistinctCanStopAtDistinctOutputBoundary(t *testing.T) {
 		t.Fatalf("source rows consumed = %d, want 3 (duplicate plus two distinct values)", consumed)
 	}
 }
+
+
+func TestTableDistinctAndWindowOffsetOrderAreNotInterchangeable(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	distinct, err := source.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinctWindow, err := distinct.SliceRowsLazy(1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	window, err := source.SliceRowsLazy(1, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	windowDistinct, err := window.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	readIDs := func(table *Table) []string {
+		t.Helper()
+		value, readErr := table.ToRecordsWithContext(NewEvaluationContext())
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		rows, ok := value.List()
+		if !ok {
+			t.Fatal("result is not a list")
+		}
+		ids := make([]string, len(rows))
+		for i, row := range rows {
+			id, found := row.Field("id")
+			if !found {
+				t.Fatalf("row %d has no id", i)
+			}
+			ids[i] = id.String()
+		}
+		return ids
+	}
+
+	gotDistinctWindow := readIDs(distinctWindow)
+	if len(gotDistinctWindow) != 2 || gotDistinctWindow[0] != "2" || gotDistinctWindow[1] != "3" {
+		t.Fatalf("Distinct -> Slice(1,2) = %v, want [2 3]", gotDistinctWindow)
+	}
+	gotWindowDistinct := readIDs(windowDistinct)
+	if len(gotWindowDistinct) != 2 || gotWindowDistinct[0] != "1" || gotWindowDistinct[1] != "2" {
+		t.Fatalf("Slice(1,2) -> Distinct = %v, want [1 2]", gotWindowDistinct)
+	}
+}
