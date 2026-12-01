@@ -1826,3 +1826,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Regression tests cover non-forcing cardinality checks and first-item failures that must prevent later-item evaluation.
 - Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions have not yet been verified.
 
+
+## P7-13 — Lazy List slicing views
+
+- Implemented `List.FirstN`, `List.LastN`, `List.Skip`, and `List.Range` as lazy slice views over existing lists.
+- Source elements are not forced while constructing the view. A downstream consumer forces only the selected indexes it actually reads.
+- Slicing numeric ranges preserves their compact range representation rather than allocating one thunk per element.
+- Current signatures support numeric offset/count arguments. Predicate-based `countOrCondition` behavior is not yet implemented.
+- Regression tests cover lazy selection boundaries and argument validation. Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions remain unverified.
+
