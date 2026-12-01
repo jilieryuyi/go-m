@@ -188,6 +188,9 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 	case *projectFilterTableIterator:
 		it.stats = stats
 		instrumentTableIterator(it.inner, stats)
+	case *filterProjectTableIterator:
+		it.stats = stats
+		instrumentTableIterator(it.inner, stats)
 	case *transformTableIterator:
 		if it.label == "Table.SelectColumns" {
 			it.stats = stats
