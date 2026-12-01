@@ -1798,3 +1798,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for both non-empty and empty paths, named arguments, unused failing defaults, and errors in demanded list/default expressions.
 - Bumped StandardLibraryVersion to 6 for the expanded public signatures.
 - Exact-HEAD formatting, Go tests, race, vet and GitHub Actions are pending; no validation pass is claimed.
+
+
+## P7-10 — Lazy List.Single (2026-12-01)
+
+- Added `List.Single(list, optional defaultValue)` to the lazy List intrinsic family.
+- A one-element list returns its element; an empty list evaluates the optional fallback (or returns M null when omitted); lists containing multiple elements return an explicit cardinality error.
+- The fallback remains unevaluated on the one-element path, including when it contains an error expression. Named and positional calls use the shared thunk binder.
+- Added regression coverage for all cardinality branches, named calls, unused failing defaults, and demanded list/default errors.
+- Bumped StandardLibraryVersion to 7 for the expanded public standard-library surface.
+- Exact-HEAD formatting, Go tests, race, vet and GitHub Actions remain pending; no validation pass is claimed.
