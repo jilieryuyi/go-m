@@ -222,8 +222,8 @@ func TestTableIterateWithStatsCapturesJoinBuildProbeAndMatchCounters(t *testing.
 	if got.JoinHashIndexBytes != 264 || got.JoinMatchTrackingBytes != 66 {
 		t.Fatalf("join memory counters = %#v, want hash=264 match=66", got)
 	}
-	if node := stats.Snapshot().Nodes["n0"]; node.BuildRows != 2 || node.ProbeRows != 2 || node.Matches != 1 {
-		t.Fatalf("join logical node stats = %#v", node)
+	if node := stats.Snapshot().Nodes["n0"]; node.BuildRows != 2 || node.ProbeRows != 2 || node.Matches != 1 || node.JoinHashIndexBytes != got.JoinHashIndexBytes || node.JoinMatchTrackingBytes != got.JoinMatchTrackingBytes {
+		t.Fatalf("join logical node stats = %#v, aggregate = %#v", node, got)
 	}
 }
 
@@ -332,6 +332,8 @@ func TestTableIterateWithStatsCapturesLocalGroupRetainedState(t *testing.T) {
 	got:=stats.Snapshot().Operators["Group"]
 	if got.GroupRetainedRows!=3 || got.GroupRetainedBytes!=72 { t.Fatalf("local retained state=%#v, want rows=3 bytes=72",got) }
 	if got.RowsIn!=3 || got.GroupRows!=3 || got.RowsOut!=2 { t.Fatalf("local group counters=%#v",got) }
+	node:=stats.Snapshot().Nodes["n0"]
+	if node.GroupRetainedRows!=got.GroupRetainedRows || node.GroupRetainedBytes!=got.GroupRetainedBytes || node.RowsIn!=got.RowsIn || node.RowsOut!=got.RowsOut || node.ElapsedNanoseconds==0 { t.Fatalf("local Group node stats=%#v aggregate=%#v",node,got) }
 }
 
 func TestTableExplainAnalyzeReturnsPlanAndTraversalStats(t *testing.T) {
