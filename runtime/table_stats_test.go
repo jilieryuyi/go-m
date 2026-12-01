@@ -222,6 +222,9 @@ func TestTableIterateWithStatsCapturesJoinBuildProbeAndMatchCounters(t *testing.
 	if got.JoinHashIndexBytes != 264 || got.JoinMatchTrackingBytes != 66 {
 		t.Fatalf("join memory counters = %#v, want hash=264 match=66", got)
 	}
+	if node := stats.Snapshot().Nodes["n0"]; node.BuildRows != 2 || node.ProbeRows != 2 || node.Matches != 1 {
+		t.Fatalf("join logical node stats = %#v", node)
+	}
 }
 
 func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) {
@@ -257,6 +260,9 @@ func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) 
 	got := stats.Snapshot().Operators["Group"]
 	if got.RowsIn != 3 || got.GroupRows != 3 || got.Groups != 2 || got.RowsOut != 2 || got.AggregationCalls != 2 {
 		t.Fatalf("group counters = %#v", got)
+	}
+	if node := stats.Snapshot().Nodes["n0"]; node.RowsIn != 3 || node.GroupRows != 3 || node.Groups != 2 || node.RowsOut != 2 {
+		t.Fatalf("group logical node stats = %#v", node)
 	}
 }
 
