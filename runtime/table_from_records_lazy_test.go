@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -95,4 +96,23 @@ func TestTableFromRecordsValueRejectsInvalidRowsWhenConsumed(t *testing.T) {
 		t.Fatalf("second non-record row should fail on demand, ok=%t err=%v", ok, err)
 	}
 	_ = iterator.Close()
+}
+
+func TestDynamicListCancellationDoesNotPoisonTableSource(t *testing.T) {
+	calls := 0
+	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(9)})
+		return row, true, err
+	}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := source.ListItem(NewEvaluationContextWithContext(cancelled), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled access error = %v, want context.Canceled", err)
+	}
+	value, err := source.ListItem(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if value.Kind() != KindRecord { t.Fatalf("value kind = %v, want record", value.Kind()) }
+	if calls != 1 { t.Fatalf("generator called %d times, want 1 after retry", calls) }
 }
