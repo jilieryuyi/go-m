@@ -243,7 +243,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		if resultErr == nil { return }
 		// Initialization can be retried with a fresh context. The build is
 		// transactional, so no iterator state or source cursor was committed.
-		if errors.Is(resultErr, ErrEvaluationByteLimit) { return }
+		if errors.Is(resultErr, ErrEvaluationByteLimit) || errors.Is(resultErr, ErrEvaluationRowLimit) { return }
 		if !it.initialized && isTransientEvaluationError(resultErr) { return }
 		if it.replayTerminalErr { it.terminalErr = resultErr }
 		if closeErr := it.Close(); closeErr != nil {
@@ -262,10 +262,10 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 				ri:=it.candidates[it.candidateIndex]
 				right:=it.rightRows.rows[ri]
-				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
 				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
 				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
 				it.candidateIndex++
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
 				if !equal {continue}
 				it.matched=true
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{Matches: 1}) }
