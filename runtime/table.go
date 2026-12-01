@@ -61,6 +61,7 @@ func (t *Table) planNode() TablePlanNode {
 	if t == nil { return TablePlanNode{Operation:"NilTable"} }
 	columns := make([]string, len(t.columns))
 	for i, column := range t.columns { columns[i] = column.Name }
+	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
 	if t.windowSource != nil {
 		return TablePlanNode{
 			Operation: "Window",
@@ -160,6 +161,7 @@ type Table struct {
 	columns []TableColumn
 	rows    []Value
 	iteratorFactory TableIteratorFactory
+	distinctSource *Table
 	filterSource *Table
 	filterPredicates []Value
 	projectionSource *Table
