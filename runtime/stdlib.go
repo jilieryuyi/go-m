@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 2
+const StandardLibraryVersion = 3
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -640,7 +640,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 	modules["Text"] = append(modules["Text"], textRepeatFunction())
 	modules["Error"] = errorStandardLibraryFunctions()
 	modules["Value"] = valueTypeStandardLibraryFunctions()
-	modules["Type"] = typeOnlyStandardLibraryFunctions()
+	modules["Type"] = append(typeOnlyStandardLibraryFunctions(), typeConstructionStandardLibraryFunctions()...)
 
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range modules {
