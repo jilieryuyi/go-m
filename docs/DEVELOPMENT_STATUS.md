@@ -1899,3 +1899,5 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Every subsequent development batch must report whole-project completion separately from current milestone completion, capability-area estimates, remaining work, exact validation state, and the latest commit.
 
 - Follow-up: transient context cancellation/deadline errors in dynamic list production are returned without being memoized as terminal generator failures, allowing a later traversal with a live context to resume. Added a retry regression test.
+
+- P7-18 workstream progress estimate: approximately 35% (low confidence); the initial lazy Table.FromRecords source adapter and first M-level composition path are in place, while broader operator, budget, lifecycle, and specification validation remain open.
