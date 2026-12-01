@@ -200,3 +200,8 @@ Adjacent host SelectRowsLazy operations are fused into one iterator over the ori
 ### Lazy column projection
 
 The host runtime exposes SelectColumnsLazy for non-materializing projection of lazy tables. Adjacent projections are composed into a single projection while retaining the requested output-column order and column metadata. Projection does not open the source iterator until consumption. The optimizer does not push projections through filters or transformations; such movement requires dependency analysis to preserve predicate inputs, evaluation order, and errors.
+
+
+### Projection followed by row filtering
+
+The lazy table pipeline combines a projection immediately followed by row filtering into one iterator. It first constructs the projected record and then evaluates predicates against that record, so predicates cannot observe columns removed by the projection. Adjacent filters retain their source order and short-circuit behavior. This optimization does not move filters ahead of projections or across arbitrary transformations.
