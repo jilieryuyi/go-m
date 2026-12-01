@@ -1699,3 +1699,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Extracted table row validation into an incremental helper. It checks schema compatibility before reading rows, avoids full materialization, and preserves iterator-close errors instead of silently discarding them.
 - Added semantic compatibility regressions for closed/open records and unknown nested types, plus runtime regressions for cancellation, nil contexts, and table row validation.
 - This begins the M type-system compatibility phase; it does not claim complete Microsoft M type semantics. Exact-HEAD Go tests, race, vet, and CI remain unverified.
+
+## P7-02 — M Type reflection library expansion (2026-12-01)
+
+- Expanded the Type module with Type.IsNullable, Type.NonNullable, Type.ListItem, Type.TableRow, Type.RecordFields, Type.FunctionParameters, and Type.FunctionReturn.
+- Record-field and function-parameter introspection returns descriptor records containing Type and Optional, preserving declared order and parameter names. Unnamed function parameters receive deterministic argN labels.
+- Invalid type values and incompatible type kinds produce explicit errors instead of silently returning empty descriptors.
+- Bumped StandardLibraryVersion to 2 because the public intrinsic function surface has expanded.
+- Added expression-level tests for nullable/list/table/record/function introspection and invalid argument kinds.
+- This adds structural type reflection; expression-backed type construction and complete Microsoft M type semantics remain future work. Exact-HEAD tests, race, vet, and CI are not yet verified.
