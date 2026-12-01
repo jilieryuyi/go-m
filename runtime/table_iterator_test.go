@@ -7,6 +7,7 @@ import (
 	"github.com/jilieryuyi/go-m/parser"
 	"math/big"
 	"testing"
+	"strings"
 )
 
 func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
@@ -217,4 +218,43 @@ func TestEvaluationRowBudgetDefaultAndCancellation(t *testing.T) {
 	bound := NewEvaluationContextWithRowLimit(cancelled, 5)
 	if err := bound.consumeRows(1); !errors.Is(err, context.Canceled) { t.Fatalf("cancelled budget error = %v", err) }
 	if bound.RowsConsumed() != 0 { t.Fatalf("cancelled context consumed %d rows", bound.RowsConsumed()) }
+}
+
+
+func TestConsecutiveLazyFiltersAreFusedAndPreservePredicateOrder(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
+	}
+	sourceOpens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		sourceOpens++
+		return &sliceTableIterator{rows:rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	var firstCalls, secondCalls []string
+	first := FunctionValue(&NativeFunction{Name:"First", Parameters:[]NativeParameter{{Name:"row"}}, Implementation:func(args []Value)(Value,error) {
+		id, _ := args[0].Field("id"); firstCalls = append(firstCalls, id.String())
+		return LogicalValue(id.String() != "1"), nil
+	}})
+	second := FunctionValue(&NativeFunction{Name:"Second", Parameters:[]NativeParameter{{Name:"row"}}, Implementation:func(args []Value)(Value,error) {
+		id, _ := args[0].Field("id"); secondCalls = append(secondCalls, id.String())
+		return LogicalValue(true), nil
+	}})
+	one, err := source.SelectRowsLazy(first)
+	if err != nil { t.Fatal(err) }
+	two, err := one.SelectRowsLazy(second)
+	if err != nil { t.Fatal(err) }
+	if two.filterSource != source || len(two.filterPredicates) != 2 { t.Fatal("filters were not fused") }
+	iterator, err := two.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first result: ok=%v err=%v", ok, err) }
+	id, _ := row.Field("id")
+	if id.String() != "2" { t.Fatalf("first result id = %s", id) }
+	if got := strings.Join(firstCalls, ","); got != "1,2" { t.Fatalf("first predicate calls = %s", got) }
+	if got := strings.Join(secondCalls, ","); got != "2" { t.Fatalf("second predicate calls = %s", got) }
+	if sourceOpens != 1 { t.Fatalf("source opened %d times, want 1", sourceOpens) }
 }
