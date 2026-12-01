@@ -92,65 +92,90 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	if it.initialized {
 		return it.initErr
 	}
-	it.initialized = true
 
+	// Build into local state and publish it only after every resource charge
+	// and key evaluation succeeds. A transient budget/cancellation error can
+	// then be retried with a fresh EvaluationContext without retaining a
+	// partially-built hash index or duplicating operator statistics.
 	right, err := it.right.Materialize(ctx, 0)
 	if err != nil {
-		it.initErr = err
+		if !isTransientEvaluationError(err) {
+			it.initialized = true
+			it.initErr = err
+		}
 		return err
 	}
-	it.rightRows = right
-	if it.stats != nil {
-		it.stats.addOperatorAtNode("Join", it.nodeID, TableOperatorStats{BuildRows: uint64(len(right.rows))})
-	}
-	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
-	if it.trackRight {
-		matchTrackingBytes := uint64(len(right.rows) + 64)
-		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinMatchTracking, int64(matchTrackingBytes), 0, it.nodeID); err != nil {
-			it.initErr = err
+
+	trackRight := it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
+	var rightMatched []bool
+	var buckets map[string][]int
+	var fallbackRows []int
+	hashable := true
+	var matchTrackingBytes, hashIndexBytes, fallbackIndexBytes int64
+
+	if trackRight {
+		matchTrackingBytes = int64(len(right.rows) + 64)
+		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinMatchTracking, matchTrackingBytes, 0, it.nodeID); err != nil {
 			return err
 		}
-		it.rightMatched = make([]bool, len(right.rows))
+		rightMatched = make([]bool, len(right.rows))
 	}
-	if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 64, 0, it.nodeID); err != nil {
-		it.initErr = err
+	if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, 64, 0, it.nodeID); err != nil {
 		return err
 	}
-	it.buckets = make(map[string][]int)
-	it.hashable = true
+	hashIndexBytes = 64
+	buckets = make(map[string][]int)
 	for i, row := range right.rows {
 		if err := ctx.HostContext().Err(); err != nil {
-			it.initErr = err
 			return err
 		}
 		key, ok, err := tableRowKey(row, it.rightKeys, ctx)
 		if err != nil {
-			it.initErr = fmt.Errorf("Table.Join right row %d: %w", i, err)
-			return it.initErr
+			wrapped := fmt.Errorf("Table.Join right row %d: %w", i, err)
+			if isTransientEvaluationError(err) {
+				return wrapped
+			}
+			it.initialized = true
+			it.initErr = wrapped
+			return wrapped
 		}
 		if !ok {
-			// Keep composite-key build rows in a separate semantic fallback
-			// index. Their presence must not disable hash lookup for scalar
-			// keys elsewhere in the same input.
-			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinFallbackIndex, 8, 0, it.nodeID); err != nil {
-				it.initErr = err
+			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, 8, 0, it.nodeID); err != nil {
 				return err
 			}
-			it.fallbackRows = append(it.fallbackRows, i)
+			fallbackIndexBytes += 8
+			fallbackRows = append(fallbackRows, i)
 			continue
 		}
-		if _, exists := it.buckets[key]; !exists {
+		if _, exists := buckets[key]; !exists {
 			entryBytes := int64(len(key) + 88)
-			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, entryBytes, 0, it.nodeID); err != nil {
-				it.initErr = err
+			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, entryBytes, 0, it.nodeID); err != nil {
 				return err
 			}
+			hashIndexBytes += entryBytes
 		}
-		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 8, 0, it.nodeID); err != nil {
-			it.initErr = err
+		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, 8, 0, it.nodeID); err != nil {
 			return err
 		}
-		it.buckets[key] = append(it.buckets[key], i)
+		hashIndexBytes += 8
+		buckets[key] = append(buckets[key], i)
+	}
+
+	it.rightRows = right
+	it.trackRight = trackRight
+	it.rightMatched = rightMatched
+	it.buckets = buckets
+	it.fallbackRows = fallbackRows
+	it.hashable = hashable
+	it.initialized = true
+	if it.stats != nil {
+		delta := TableOperatorStats{
+			BuildRows: uint64(len(right.rows)),
+			JoinMatchTrackingBytes: uint64(matchTrackingBytes),
+			JoinHashIndexBytes: uint64(hashIndexBytes),
+			JoinFallbackIndexBytes: uint64(fallbackIndexBytes),
+		}
+		it.stats.addOperatorAtNode("Join", it.nodeID, delta)
 	}
 	return nil
 }
@@ -183,6 +208,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	// state. The public validating iterator also caches the terminal error.
 	defer func() {
 		if resultErr == nil { return }
+		// Initialization can be retried with a fresh context. The build is
+		// transactional, so no iterator state or source cursor was committed.
+		if !it.initialized && isTransientEvaluationError(resultErr) { return }
 		if it.replayTerminalErr { it.terminalErr = resultErr }
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
