@@ -6,6 +6,19 @@ import (
 	"time"
 )
 
+func TestTableOperatorElapsedTimeIsAccumulatedAndSnapshotIsDetached(t *testing.T) {
+	stats := newTableExecutionStats()
+	stats.addOperatorElapsed("Filter", 17*time.Millisecond)
+	snapshot := stats.Snapshot()
+	if got := snapshot.Operators["Filter"].ElapsedNanoseconds; got != uint64(17*time.Millisecond) {
+		t.Fatalf("filter elapsed nanos = %d", got)
+	}
+	snapshot.Operators["Filter"] = TableOperatorStats{}
+	if got := stats.Snapshot().Operators["Filter"].ElapsedNanoseconds; got != uint64(17*time.Millisecond) {
+		t.Fatalf("snapshot mutation changed live elapsed time: %d", got)
+	}
+}
+
 func TestTableIterateWithStatsMeasuresDeliveredRows(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
