@@ -144,6 +144,8 @@ type localGroupStreamingIterator struct {
 	pendingCharged bool
 	done bool
 	groupIndex int
+	closed bool
+	closeErr error
 	stats *TableExecutionStats
 	nodeID string
 }

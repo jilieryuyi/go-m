@@ -1637,3 +1637,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Next now returns exhaustion after Close and does not pull additional source rows.
 - Added a regression test covering repeated Close calls, error preservation, and Next-after-Close behavior.
 - This aligns the local streaming Group lifecycle with the existing Join iterator contract without changing grouping semantics.
+
+
+## P6-81 — Repair Group iterator lifecycle regression build (2026-12-01)
+
+- Added the missing closed-state and cached-close-error fields to localGroupStreamingIterator.
+- Made the lifecycle regression test self-contained with a dedicated test iterator instead of relying on a helper from another test file.
+- The preceding CI failure was a compile-time regression-test/struct mismatch; this correction addresses both reported causes before further Table Engine work.

@@ -2,6 +2,13 @@ package runtime
 
 import ("fmt"; "testing"; "github.com/jilieryuyi/go-m/parser")
 
+type closeTrackingGroupIterator struct {
+	closeCalls int
+	closeErr error
+}
+func (it *closeTrackingGroupIterator) Next(*EvaluationContext) (Value, bool, error) { return Value{}, false, nil }
+func (it *closeTrackingGroupIterator) Close() error { it.closeCalls++; return it.closeErr }
+
 type countingRowsIterator struct {
 	rows []Value
 	index int
@@ -148,7 +155,7 @@ func TestTableGroupLocalStandardLibraryUsesStreamingOperator(t *testing.T) {
 
 func TestGroupLocalStreamingCloseIsIdempotentAndStopsIteration(t *testing.T) {
 	want := fmt.Errorf("group source close failed")
-	source := &closeTrackingJoinIterator{closeErr: want}
+	source := &closeTrackingGroupIterator{closeErr: want}
 	iterator := &localGroupStreamingIterator{inner: source}
 	if err := iterator.Close(); err != want {
 		t.Fatalf("first Close error = %v; want %v", err, want)
