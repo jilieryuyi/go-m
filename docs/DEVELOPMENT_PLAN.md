@@ -1780,3 +1780,10 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Cover collection-transform failure/retry and nested composition.
 - [ ] Complete Zip/Combine semantics and lifecycle audit.
 - [ ] Complete exact-HEAD validation.
+
+### P7-38 follow-up — collection callback retry
+
+- [x] Add an M-source test where List.TransformMany collectionTransform fails under a constrained row budget after the outer item has been consumed.
+- [x] Retry with a fresh context and verify the same outer item is transformed, with no lost or duplicated inner results.
+- [ ] Add nested TransformMany/Transform composition coverage and audit Transform's callback checkpoint semantics.
+- [ ] Complete exact-HEAD formatting, unit, Unicode, fuzz, vet, and race validation.
