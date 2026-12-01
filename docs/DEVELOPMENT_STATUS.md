@@ -1106,3 +1106,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 ### Compatibility boundaries
 - This slice implements the core structured error record helpers; it does not claim complete parity for all Power Query diagnostics, host exception categories, or culture-specific error formatting.
 - Exact-HEAD CI validation is required before marking this batch verified.
+
+
+## P6-41 — Runtime Value and Type operations (2026-12-01)
+
+### Implemented
+- Added `Value.Is`, `Value.As`, `Value.ReplaceType`, and `Type.Is` to the standard library.
+- Added runtime checks for primitive, nullable, list, structural record, function, and table row types.
+- List elements are validated in index order; record validation reads only declared fields; table validation checks schema and materialized rows.
+- Added parser-to-runtime tests for primitive/nullable/list/record types, optional and open record fields, assignability, successful casts, and invalid type arguments.
+
+### Compatibility boundaries
+- `Value.ReplaceType` is currently a validated identity operation because persistent declared-type metadata is not yet represented in runtime values.
+- Type checks are strict and do not coerce values. Culture-specific and additional M primitive types remain future work.
+- Exact-HEAD CI validation is required before this batch is marked verified.
