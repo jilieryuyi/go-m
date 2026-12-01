@@ -1457,3 +1457,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Ensure Single detects multiple items from list metadata without evaluating any element.
 - [x] Add regressions proving unused list elements are not evaluated and demanded elements still propagate errors.
 - [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.
+
+## P7-12 — Demand-driven List metadata and higher-order iteration
+
+- Reworked `List.Count` and `List.IsEmpty` to use list cardinality metadata rather than materializing every element.
+- Reworked `List.Transform`, `List.Select`, and `List.Accumulate` to fetch and evaluate elements sequentially with `ListItem`.
+- Higher-order callbacks now run immediately after each demanded element; an error or invalid predicate result at an earlier index prevents later elements from being evaluated.
+- Added regressions for metadata-only operations over failing lazy elements and ordered callback/error behavior.
+- Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified; no validation pass is claimed.
+
