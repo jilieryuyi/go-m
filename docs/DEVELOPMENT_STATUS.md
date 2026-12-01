@@ -1755,3 +1755,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The first compile run exposed two package-local helper omissions (typePointer and typeOrUnknown); both helpers are now implemented in runtime.
 - The next unit run reached the new invocation tests and found that the native named-call fixture used an environment without the standard library installed. The fixture now uses the standard-library test harness; this was a test setup issue, not a runtime invocation failure.
 - Full exact-HEAD CI is being rerun after these corrections.
+
+
+## P7-06 — Lazy interpreted function arguments (2026-12-01)
+
+- Interpreted M closures now receive argument expressions as memoizing Thunks instead of eagerly evaluated Values.
+- An unused argument is not evaluated; a demanded argument is evaluated in the caller's lexical environment and shares the caller's EvaluationContext, preserving cycle detection, cancellation and error propagation.
+- Named argument reordering is performed on thunk references, so an unused named argument remains unevaluated.
+- Omitted optional parameters are represented by lazy null thunks.
+- Closure.InvokeWithContext remains source-compatible for callers supplying already-evaluated Values; it adapts those Values to completed thunks. Added InvokeWithThunks for evaluator-level delayed invocation.
+- Native functions intentionally retain eager argument evaluation because their current NativeParameter API has no lazy contract; this avoids silently changing host-function behavior.
+- Added tests for unused/demanded argument errors, named lazy arguments, memoized repeated reads and omitted optional parameters.
+- Exact-HEAD CI is required to validate this batch; no validation result is assumed from an earlier commit.
