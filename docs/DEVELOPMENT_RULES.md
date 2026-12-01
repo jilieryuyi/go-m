@@ -1,0 +1,64 @@
+# Development Rules
+
+These rules govern ongoing implementation work in this repository. They are intended to keep development cumulative, reviewable, and aligned with the project's goal of a broadly compatible, dependency-free Power Query M implementation in Go.
+
+## 1. Deliver complete capability chains
+
+- Organize work around a coherent user-visible capability or subsystem, not around isolated one-line patches or commit count.
+- A feature batch should include the complete path through the relevant layers: language/API registration, runtime representation, execution/iteration behavior, error and cancellation semantics, tests, and documentation.
+- Trace adjacent consumers and producers before changing a representation. Preserve composability with existing List, Record, Table, evaluator, and host APIs.
+- Prefer one cohesive implementation with focused commits over many tiny follow-up commits. Split commits only where it improves review or isolates a meaningful dependency.
+- Do not claim a feature is complete while its normal composition paths, edge cases, or resource lifecycle are still unaddressed. Record explicit limitations.
+
+## 2. Required end-of-batch project update
+
+Every development batch must finish by updating the repository and the user with:
+
+1. **Batch result:** capability chain delivered, important files/interfaces changed, and observable behavior.
+2. **Overall project progress:** estimated whole-project completion percentage, current phase completion, and a concise breakdown by major capability area.
+3. **Remaining work:** highest-impact unfinished acceptance criteria, known compatibility gaps, and risks.
+4. **Validation:** exact commands actually run, their results, and any checks not run. Never infer passing tests from code review, successful commits, or an empty CI status.
+5. **Repository state:** latest commit SHA, documentation updates, and the next cohesive batch.
+
+The progress report is mandatory even when the batch is small, blocked, or contains only a repair. In those cases explain why the overall estimate changed or did not change.
+
+## 3. Progress measurement
+
+- Report two distinct measures: **whole-project completion** and **current workstream/milestone completion**. Never present the latter as the former.
+- Whole-project progress is an engineering estimate against the project's stated end goal, not a count of commits, changed lines, files, or implemented API names.
+- Maintain a capability inventory covering at least: lexer/grammar, AST/parser, semantic analysis, evaluator/value/lazy runtime, standard library, Table/query engine, compatibility/conformance, host integration, and release hardening.
+- Estimate each area against documented acceptance criteria. Weight areas by their importance to the full M implementation and disclose the weighting/assumptions when presenting a baseline or materially revising it.
+- Distinguish implemented foundations from specification-conformant behavior. An API existing does not mean its semantics are complete.
+- Use a range or mark confidence as low when evidence is incomplete. Do not imply a precise measurement where no full conformance inventory exists.
+- Update `docs/PROJECT_PROGRESS.md` whenever a meaningful milestone is completed or the estimate changes materially. Keep `docs/DEVELOPMENT_STATUS.md` as the detailed implementation log.
+
+## 4. Quality and compatibility gates
+
+- Preserve public Go API compatibility unless a breaking change is explicitly approved and documented.
+- Keep the runtime dependency-free: use the Go standard library only; do not embed another language runtime or rely on external parser engines.
+- Test both direct APIs and M source-level integration where applicable.
+- Include positive, negative, boundary, lazy-demand, cancellation, repeatability, and composition tests for execution pipelines.
+- Run `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` when a Go environment is available. Report each command separately; do not state that checks passed unless actually executed on the reported commit.
+- Check the exact final commit's CI status and workflow runs. An empty result means no reported run, not a pass.
+- Update `docs/DEVELOPMENT_PLAN.md`, `docs/DEVELOPMENT_STATUS.md`, and relevant feature/conformance documentation in the same batch.
+
+## 5. Lazy and streaming execution requirements
+
+- Do not force full list/table length merely to construct an iterator or execute a prefix operation.
+- Make eager/materializing boundaries explicit, including operations whose semantics require the tail, total cardinality, global ordering, or whole-input aggregation.
+- Preserve error timing: an unrequested item or field must not fail an operation that does not demand it.
+- Preserve cancellation propagation, repeatable iteration contracts, and iterator close behavior.
+- Treat schema inference, lazy field evaluation, and row validation as separate concerns. Document when schema discovery necessarily demands source data.
+
+## 6. User-facing reporting format
+
+At the end of every development response, provide:
+
+- **本轮交付**
+- **整体开发进度**（percentage or justified range, with estimate confidence）
+- **分领域进度**（major capability areas and what remains）
+- **验证结果**（passed/failed/not run, without ambiguity）
+- **最新提交**
+- **下一完整功能链**
+
+If there is insufficient evidence to revise the percentage, retain the previous estimate and say what evidence is needed. Do not omit the progress report.
