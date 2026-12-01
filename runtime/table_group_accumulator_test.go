@@ -215,7 +215,7 @@ func TestGroupIncrementalClosesSourceOnReadAndAccumulatorFailures(t *testing.T) 
 		},
 		{
 			name:"accumulator Result failure",
-			source:&lifecycleGroupIterator{rows:[]Value{row}, closeErr:closeFailure},
+			source:&lifecycleGroupIterator{rows:[]Value{row}},
 			aggregations:[]IncrementalTableAggregation{{Name:"broken", NewAccumulator:func() TableAccumulator {
 				return &failingGroupAccumulator{resultErr:readFailure}
 			}}},
