@@ -2212,3 +2212,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression tests for both intrinsics: first-item matches must not request the failing second item, while a no-match search must propagate the deferred tail error.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); this is not a broad compatibility milestone.
 - Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race validation remain pending.
+
+
+## P7-42 — Streaming List numeric aggregates
+
+- Reworked List.Sum and List.Average to traverse with ListIterator and accumulate exact rational values incrementally.
+- Preserved null-skipping semantics, exact arithmetic, type errors with item indices, empty Sum = 0, and Average = null when no numeric values remain.
+- Added tests over generated lists containing rational values and nulls, asserting exact Sum/Average results and full source consumption through EOF.
+- This reduces intermediate list materialization; it is not a broad compatibility milestone. Overall estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race validation remain pending.
