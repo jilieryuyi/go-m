@@ -21,6 +21,8 @@ type groupLazyIterator struct {
 	initErr      error
 	stats        *TableExecutionStats
 	nodeID       string
+	closed       bool
+	closeErr     error
 }
 
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
@@ -38,6 +40,7 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
@@ -48,8 +51,18 @@ func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, erro
 }
 
 func (it *groupLazyIterator) Close() error {
-	if it.inner != nil { return it.inner.Close() }
-	return nil
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	// A grouped result is materialized during initialization. Drop the
+	// iterator's source and aggregation references on every terminal path.
+	it.source = nil
+	it.keys = nil
+	it.aggregations = nil
+	return it.closeErr
 }
 
 func groupKindName(kind GroupKind) string {
