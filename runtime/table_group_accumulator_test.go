@@ -137,3 +137,23 @@ type testMemoryAccumulator struct { count int64; retained int64 }
 func (a *testMemoryAccumulator) Add(Value,*EvaluationContext) error { a.count++; a.retained+=16; return nil }
 func (a *testMemoryAccumulator) Result(*EvaluationContext)(Value,error) { return NumberFromInt64(a.count),nil }
 func (a *testMemoryAccumulator) RetainedBytes() int64 { return a.retained }
+
+func TestGroupIncrementalPropagatesSourceCloseError(t *testing.T) {
+	closeFailure := errors.New("source close failed")
+	source, err := NewLazyTable([]TableColumn{{Name:"key"}}, func() (TableRowIterator,error) {
+		return &groupCloseErrorIterator{closeErr:closeFailure}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	_, err = source.GroupIncremental(NewEvaluationContext(), []string{"key"}, nil, GroupKindGlobal)
+	if !errors.Is(err, closeFailure) { t.Fatalf("error=%v, want source close failure",err) }
+}
+
+type groupCloseErrorIterator struct { closed bool; closeErr error }
+func (it *groupCloseErrorIterator) Next(*EvaluationContext)(Value,bool,error) {
+	return Value{},false,nil
+}
+func (it *groupCloseErrorIterator) Close() error {
+	if it.closed { return nil }
+	it.closed=true
+	return it.closeErr
+}
