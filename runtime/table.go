@@ -604,6 +604,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		if err := context.consumeBytes(64); err != nil { return nil, err }
 	}
 	for rowIndex, row := range materialized.rows {
+		if stats != nil { stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		values := make([]Value, len(keys))
 		for i, key := range keys {
@@ -660,8 +661,9 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 			// Account for the retained group descriptor, key-value slice, and
 			// initial row-slice header. This is a deterministic estimate rather
 			// than an exact measurement of Go allocator capacity growth.
-			if err := context.consumeBytes(88 + int64(len(values))*24); err != nil { return nil, err }
-			if err := context.consumeBytes(24); err != nil { return nil, err }
+			retainedBytes := int64(88 + len(values)*24 + 24)
+			if err := context.consumeBytes(retainedBytes); err != nil { return nil, err }
+			if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: uint64(retainedBytes)}) }
 			index := len(groups)
 			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
 			if kind == GroupKindGlobal && hashableGroups {
@@ -679,6 +681,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 			// Each group retains another Value in its row slice until all
 			// aggregations have completed.
 			if err := context.consumeBytes(24); err != nil { return nil, err }
+			if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: 24}) }
 			groups[matchIndex].rows = append(groups[matchIndex].rows, row)
 		}
 	}
