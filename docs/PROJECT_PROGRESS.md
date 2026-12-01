@@ -219,3 +219,10 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Added two regression tests covering predicate call counts, projected-column semantics, source-open count, and exact first output row after retry.
 - This closes only two fused iterator paths; the broader table retry audit remains open. Overall project estimate remains approximately 38% (33–43%, low confidence): the work improves execution reliability but does not materially increase grammar or standard-library coverage.
 - Exact-HEAD validation is pending; no test, fuzz, vet, race or CI pass is claimed until the workflow completes for the final commit.
+
+
+### P7-51 follow-up — M-source and close-path coverage
+
+- Added an integration regression that evaluates an M expression using Table.SelectColumns followed by Table.SelectRows with a host predicate that fails transiently once. Retrying the same iterator returns the original first row and invokes the predicate exactly twice.
+- Fused Filter and Project → Filter Close methods now clear retained row/projection state before closing upstream, preventing an explicitly closed iterator from retaining pending records.
+- The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed.
