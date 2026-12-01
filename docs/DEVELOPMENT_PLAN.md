@@ -1685,3 +1685,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Run Unicode table verification, lexer fuzz campaign, go vet ./..., and go test -race ./....
 - [ ] Extend the same cleanup/retry contract audit to Record/List adapters and all Table operator compositions.
 - [ ] Confirm exact-HEAD GitHub Actions completion before marking this milestone validated.
+
+
+## P7-32 — Table.Column lazy-list retry and cleanup acceptance
+
+### Delivered in this batch
+- [x] Add lifecycle coverage for `Table.Column` list adapter cancellation followed by successful retry under a fresh consumer context.
+- [x] Verify that successful cleanup preserves retryability and reopens the repeatable source exactly once.
+- [x] Verify that a close failure during cancellation is joined with the cancellation error, makes the adapter terminal, and prevents source reopen.
+- [x] Verify that EOF close failures are surfaced and terminal, with exactly-once source cleanup.
+
+### Acceptance still required
+- [ ] Run gofmt and `go test ./...` on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, `go vet ./...`, and `go test -race ./...` on the exact resulting HEAD.
+- [ ] Audit `Record.FromTable`, `Record.FieldValues`, `Record.FromList`, `ListIterator`, and `Table.FromRecords` for resource ownership and retry/memoization semantics; distinguish resource-owning adapters from pure list cursors.
+- [ ] Add M-source integration coverage for conversion retry and terminal failures where the language surface exposes those paths.
