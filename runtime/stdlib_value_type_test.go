@@ -264,7 +264,7 @@ func TestTypeForValueInfersTableSchemaWithoutReadingRows(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	inferred, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0)
 	if err != nil { t.Fatal(err) }
-	if inferred.String() != "table<record{id: number, optional note: unknown}>" {
+	if inferred.String() != "table<record{id: number, optional note: text}>" {
 		t.Fatalf("table schema inference = %s", inferred.String())
 	}
 }
