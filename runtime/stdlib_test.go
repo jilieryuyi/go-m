@@ -333,7 +333,6 @@ func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
 		want   string
 	}{
 		{`List.Single({7}, error "unused single default")`, "7"},
-		{`List.Single({error "single element is demanded"})`, ""},
 
 		{`List.Single({}, 42)`, "42"},
 		{`List.Single({})`, "null"},
@@ -349,6 +348,7 @@ func TestStandardLibraryListSingleUsesLazyDefault(t *testing.T) {
 func TestStandardLibraryListSingleRejectsMultipleItemsAndPropagatesErrors(t *testing.T) {
 	for _, source := range []string{
 		`List.Single({1, 2}, 3)`,
+		`List.Single({error "single element is demanded"})`,
 		`List.Single(error "single list", 1)`,
 		`List.Single({}, error "single default")`,
 	} {
