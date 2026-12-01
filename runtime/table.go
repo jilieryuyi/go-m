@@ -38,6 +38,8 @@ type Table struct {
 	iteratorFactory TableIteratorFactory
 	filterSource *Table
 	filterPredicates []Value
+	projectionSource *Table
+	projectionNames []string
 }
 
 // NewTable validates a table schema and materialized row records.
@@ -98,7 +100,7 @@ func TableFromRecords(rows []Value) (*Table, error) {
 
 func (t *Table) clone() *Table {
 	if t == nil { return nil }
-	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...)}
+	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...)}
 }
 
 func (t *Table) Columns() []TableColumn {
