@@ -37,3 +37,10 @@ The frontend is split into token, lexer, AST, parser, diagnostics, and semantic 
 ## Compatibility
 
 Compatibility claims must be tied to a documented test corpus and named feature coverage. Passing Go compilation is not evidence of M semantic compatibility.
+
+
+## Table execution observability
+
+A caller that needs measurements for one concrete traversal can use `Table.IterateWithStats()`. It returns the same schema-validating iterator contract as `Table.Iterate()` plus a live `TableExecutionStats` handle. Read `Snapshot()` to obtain a race-safe copy of public-boundary Next calls, rows delivered, errors, close state, close error text, and elapsed time.
+
+These counters describe only the iterator returned to the caller. They do not represent source rows scanned or rows rejected inside filters, windows, joins, or other nested operators. Per-operator metrics must be recorded at those operator boundaries; they must never be inferred from the final row count. Statistics are per traversal and are not shared between repeated executions of the same lazy table.
