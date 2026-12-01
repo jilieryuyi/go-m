@@ -225,6 +225,21 @@ func (v Value) ListLength() (int64, bool) {
 	return int64(len(v.list)), true
 }
 
+// ListLengthWithContext returns the finite length, completing a dynamic list only when required.
+func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) {
+	if v.kind != KindList { return 0, ErrTypeMismatch }
+	if v.listGenerator != nil {
+		for index := int64(0); ; index++ {
+			_, err := v.listGenerator.item(context, index)
+			if err == ErrListIndexOutOfRange { return index, nil }
+			if err != nil { return 0, err }
+		}
+	}
+	length, ok := v.ListLength()
+	if !ok { return 0, ErrTypeMismatch }
+	return length, nil
+}
+
 // ListItem retrieves one zero-based list item without forcing other elements.
 func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) {
 	if context == nil { context = NewEvaluationContext() }
@@ -426,7 +441,8 @@ func (v Value) String() string {
 	case KindList:
 		if v.lazyList != nil { return fmt.Sprintf("<lazy-list:%d>", len(v.lazyList)) }
 		if v.listRange != nil { return fmt.Sprintf("<range-list:%d>", v.listRange.length) }
-		if v.listView != nil || v.listConcat != nil || v.listZip != nil || v.listGenerator != nil {
+		if v.listGenerator != nil { return "<lazy-list:dynamic>" }
+		if v.listView != nil || v.listConcat != nil || v.listZip != nil {
 			length, _ := v.ListLength()
 			if length > 1000 { return fmt.Sprintf("<lazy-list:%d>", length) }
 			values, err := v.ListWithContext(NewEvaluationContext())
