@@ -1,9 +1,12 @@
 package runtime
 
 import (
+	"context"
 	"testing"
+	"errors"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func evalTypeLibrary(t *testing.T, source string) Value {
@@ -80,4 +83,24 @@ func TestValueReplaceTypeRejectsNonconformingValues(t *testing.T) {
 	env := NewEnvironment(nil)
 	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected incompatible replacement type to fail") }
+}
+
+
+func TestValueMatchesTypeHonorsCancellationDuringListTraversal(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	evalContext := NewEvaluationContextWithContext(ctx)
+	list := ListValue(NumberFromInt64(1), NumberFromInt64(2))
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	_, err := valueMatchesType(list, semantic.Type{Kind: semantic.TypeList, Item: &number}, evalContext)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled list type check error = %v, want context.Canceled", err)
+	}
+}
+
+func TestValueMatchesTypeAcceptsNilContext(t *testing.T) {
+	matches, err := valueMatchesType(ListValue(NumberFromInt64(1)), semantic.Type{Kind: semantic.TypeList, Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}, nil)
+	if err != nil || !matches {
+		t.Fatalf("nil-context type check = %v, %v; want true, nil", matches, err)
+	}
 }
