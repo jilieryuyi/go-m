@@ -1897,3 +1897,5 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added docs/DEVELOPMENT_RULES.md as the durable development contract: complete capability-chain delivery, no patch fragmentation for its own sake, required quality gates, and mandatory end-of-batch reporting.
 - Added docs/PROJECT_PROGRESS.md with a capability-weighted provisional baseline: approximately 38% whole-project engineering completion (plausible range 33–43%, low confidence). This is explicitly not a claim of 38% M specification compatibility.
 - Every subsequent development batch must report whole-project completion separately from current milestone completion, capability-area estimates, remaining work, exact validation state, and the latest commit.
+
+- Follow-up: transient context cancellation/deadline errors in dynamic list production are returned without being memoized as terminal generator failures, allowing a later traversal with a live context to resume. Added a retry regression test.
