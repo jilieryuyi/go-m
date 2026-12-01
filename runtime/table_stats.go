@@ -312,7 +312,14 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 		}
 		sort.Strings(node.LogicalNodeIDs)
 		if len(node.LogicalNodeIDs) > 0 {
-			node.MappingStatus = "exact"
+			// A physical iterator can fuse several logical operators. Even when
+			// every operation has one candidate node, that is not an exact
+			// one-to-one attribution. Reserve "exact" for a single operation
+			// mapped to a single logical node.
+			node.MappingStatus = "candidate"
+			if len(operations) == 1 && len(node.LogicalNodeIDs) == 1 && !ambiguous {
+				node.MappingStatus = "exact"
+			}
 			if ambiguous { node.MappingStatus = "ambiguous" }
 		}
 		nodes = append(nodes, node)
