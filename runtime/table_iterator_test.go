@@ -499,3 +499,47 @@ func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
 		t.Fatalf("retry consumed %d bytes, want 64", rowContext.BytesConsumed())
 	}
 }
+
+
+func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	closeErr := errors.New("ToRecords source close failed")
+
+	t.Run("source error preserves close error", func(t *testing.T) {
+		sourceErr := errors.New("ToRecords source failed")
+		inner := &lifecycleTestIterator{nextErr: sourceErr, closeErr: closeErr}
+		opens := 0
+		table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+			opens++
+			return inner, nil
+		})
+		if err != nil { t.Fatal(err) }
+		state := &tableRecordsListState{table: table}
+		_, ok, err := state.next(NewEvaluationContext(), 0)
+		if ok || !errors.Is(err, sourceErr) || !errors.Is(err, closeErr) {
+			t.Fatalf("next = (ok=%t, err=%v), want source and close errors", ok, err)
+		}
+		if !state.closed { t.Fatal("adapter must become terminal after close failure") }
+		_, ok, err = state.next(NewEvaluationContext(), 0)
+		if ok || err != nil { t.Fatalf("next after terminal failure = (ok=%t, err=%v)", ok, err) }
+		if opens != 1 { t.Fatalf("source opened %d times after terminal close failure, want 1", opens) }
+		if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
+	})
+
+	t.Run("end of stream close failure is surfaced", func(t *testing.T) {
+		inner := &lifecycleTestIterator{closeErr: closeErr}
+		table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+			return inner, nil
+		})
+		if err != nil { t.Fatal(err) }
+		state := &tableRecordsListState{table: table}
+		_, ok, err := state.next(NewEvaluationContext(), 0)
+		if ok || !errors.Is(err, closeErr) { t.Fatalf("EOF = (ok=%t, err=%v), want close error", ok, err) }
+		if !state.closed { t.Fatal("adapter must become terminal after EOF close failure") }
+		_, ok, err = state.next(NewEvaluationContext(), 0)
+		if ok || err != nil { t.Fatalf("next after terminal EOF = (ok=%t, err=%v)", ok, err) }
+		if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
+	})
+
+	_ = row // Keep a concrete valid row handy for future replay-path extensions.
+}
