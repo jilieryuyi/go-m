@@ -1869,3 +1869,23 @@ Acceptance:
 - [ ] Run gofmt and go test ./... on the exact final HEAD.
 - [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
 - [ ] Confirm exact-HEAD GitHub Actions results before marking accepted.
+
+
+## P7-46 — Generated-first-input Intersect and Difference
+
+Scope:
+- Stream the first input list for Intersect and Difference when it is generator-backed.
+- Materialize later membership lists once, since their contents determine whether each first-input candidate is included.
+- Preserve stable order, structural equality, de-duplication, composite snapshots and retry-safe cursors.
+- Keep all-finite inputs on the existing eager path.
+
+Acceptance:
+- [x] Construction does not consume the generated first input.
+- [x] Intersect and Difference preserve their existing stable set semantics.
+- [x] Transient first-input read failures can be retried without skipping a candidate.
+- [x] Later membership lists are materialized once per invocation.
+- [ ] Add transient equality-comparison failure coverage for both seen-set and membership scans.
+- [ ] Audit dynamic outer lists and generated later membership lists; current implementation still materializes these.
+- [ ] Run gofmt and go test ./... on the exact final HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
+- [ ] Confirm exact-HEAD GitHub Actions results before marking accepted.
