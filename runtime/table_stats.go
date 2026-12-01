@@ -263,7 +263,7 @@ type TableExplainAnalyzeResult struct {
 // then returns the plan and the measurements from that exact traversal.
 // The report is returned alongside an execution error when partial statistics
 // are available (for example, after cancellation or a row-budget failure).
-func (t *Table) ExplainAnalyze(context *EvaluationContext) (report TableExplainAnalyzeResult, resultErr error) {
+func (t *Table) ExecuteExplainAnalyze(context *EvaluationContext) (report TableExplainAnalyzeResult, resultErr error) {
 	if t == nil { return report, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	report.Plan = t.Plan()
