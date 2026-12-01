@@ -196,20 +196,8 @@ func TestNestedDynamicListAdaptersResumeAfterPartialCancellation(t *testing.T) {
 		`List.Transform(List.Range(dynamic, 3, 3), each _ * 10)`,
 	} {
 		t.Run(expression, func(t *testing.T) {
-			calls := 0
-			generator := &listGeneratorData{}
-			generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-				calls++
-				if index >= 6 { return Value{}, false, nil }
-				return NumberFromInt64(index + 1), true, nil
-			}
-			env := NewEnvironment(nil)
-			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
-			if err := env.Define("dynamic", Value{kind:KindList, listGenerator:generator}); err != nil { t.Fatal(err) }
 			program, diagnostics := parser.Parse(expression)
 			if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
-			result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
-			if err != nil { t.Fatalf("construct nested lazy pipeline: %v", err) }
 
 			hostCtx, cancel := context.WithCancel(context.Background())
 			cancelAfterFirst := true
@@ -245,7 +233,6 @@ func TestNestedDynamicListAdaptersResumeAfterPartialCancellation(t *testing.T) {
 			if first.String() != wantFirst || second.String() != wantSecond {
 				t.Fatalf("resumed nested output = {%s, %s}, want {%s, %s}", first.String(), second.String(), wantFirst, wantSecond)
 			}
-			_ = calls // the separate original source remains intentionally unforced
 		})
 	}
 }
