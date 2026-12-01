@@ -1438,3 +1438,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Preserve named/positional argument binding and caller-scoped error/cancellation propagation.
 - [x] Add regressions for non-empty lists with failing unused defaults, empty-list fallback, omitted defaults, named calls, and demanded errors.
 - [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.
+
+
+## P7-10 — Lazy List.Single
+
+- [x] Add `List.Single(list, optional defaultValue)` using lazy native invocation.
+- [x] Return the sole element for a one-item list; evaluate the fallback only for an empty list.
+- [x] Preserve M null when the list is empty and the optional fallback is omitted.
+- [x] Reject lists with more than one item and propagate demanded argument errors.
+- [x] Add tests for single/empty/multiple-item lists, named arguments, unused failing defaults, and demanded errors.
+- [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.
