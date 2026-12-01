@@ -16,6 +16,7 @@ type filterProjectDistinctTableIterator struct {
 	indexes    []int
 	distinct   distinctTableIterator
 	stats      *TableExecutionStats
+	nodeIDs    map[string]string
 	closed     bool
 }
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
