@@ -219,6 +219,10 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		it.stats = stats
 		it.distinct.stats = stats
 		instrumentTableIterator(it.inner, stats)
+	case *filterThenProjectDistinctTableIterator:
+		it.stats = stats
+		it.distinct.stats = stats
+		instrumentTableIterator(it.inner, stats)
 	}
 }
 
