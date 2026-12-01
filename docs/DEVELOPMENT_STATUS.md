@@ -1841,3 +1841,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Current signatures support numeric offset/count arguments. Predicate-based `countOrCondition` behavior is not yet implemented.
 - Regression tests cover lazy selection boundaries and argument validation. Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions remain unverified.
 
+
+## P7-14 — Lazy reverse views and signed numeric ranges
+
+- `List.Reverse` now returns a lazy view and no longer calls `ListWithContext` on the source list.
+- Numeric ranges carry a signed step. Reverse of a range changes the starting value to the former final value and negates the step; list indexing and slicing preserve this direction.
+- Billion-element numeric ranges can be reversed, indexed at either end, counted, and composed with FirstN/LastN/Skip without allocating a billion-element list.
+- `StandardLibraryVersion` is now 9. Regression tests cover laziness and range composition. Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions remain unverified.
+
