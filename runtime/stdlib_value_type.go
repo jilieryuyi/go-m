@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -102,42 +103,53 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 	case semantic.TypeTable:
 		if value.Kind() != KindTable { return false, nil }
 		if expected.Row == nil || expected.Row.Kind != semantic.TypeRecord { return true, nil }
-		table, _ := value.Table()
-		columns := table.Columns()
-		for _, field := range expected.Row.Fields {
-			index := tableColumnIndex(columns, field.Name)
-			if index < 0 {
-				if !field.Optional { return false, nil }
-				continue
-			}
-			if columns[index].Type != nil && !semantic.IsAssignable(*columns[index].Type, field.Type) { return false, nil }
-		}
-		for _, column := range columns {
-			known := false
-			for _, field := range expected.Row.Fields { if field.Name == column.Name { known = true; break } }
-			if !known && !expected.Row.Open { return false, nil }
-		}
-		// Validate incrementally: do not materialize the complete table merely
-		// to answer a type predicate. Iterate also enforces typed column schemas.
-		iterator, err := table.Iterate()
-		if err != nil { return false, err }
-		defer iterator.Close()
-		rowIndex := 0
-		for {
-			if err := context.HostContext().Err(); err != nil { return false, err }
-			row, ok, nextErr := iterator.Next(context)
-			if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
-			if !ok { break }
-			matches, matchErr := valueMatchesType(row, *expected.Row, context)
-			if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
-			if !matches { return false, nil }
-			rowIndex++
-		}
-		return true, nil
+		return valueMatchesTableType(value, *expected.Row, context)
 	case semantic.TypeFunction:
 		return value.Kind() == KindFunction, nil
 	default:
 		return false, nil
+	}
+}
+
+
+// valueMatchesTableType validates the declared row shape and then checks rows
+// incrementally. The iterator is always closed, and cleanup failures are
+// preserved rather than silently turning a failed traversal into a true type
+// predicate.
+func valueMatchesTableType(value Value, expectedRow semantic.Type, context *EvaluationContext) (matches bool, resultErr error) {
+	table, ok := value.Table()
+	if !ok || table == nil { return false, nil }
+	columns := table.Columns()
+	for _, field := range expectedRow.Fields {
+		index := tableColumnIndex(columns, field.Name)
+		if index < 0 {
+			if !field.Optional { return false, nil }
+			continue
+		}
+		if columns[index].Type != nil && !semantic.IsAssignable(*columns[index].Type, field.Type) { return false, nil }
+	}
+	for _, column := range columns {
+		known := false
+		for _, field := range expectedRow.Fields { if field.Name == column.Name { known = true; break } }
+		if !known && !expectedRow.Open { return false, nil }
+	}
+	iterator, err := table.Iterate()
+	if err != nil { return false, err }
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Value.Is table iterator close: %w", closeErr))
+		}
+	}()
+	rowIndex := 0
+	for {
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		row, ok, nextErr := iterator.Next(context)
+		if nextErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, nextErr) }
+		if !ok { return true, nil }
+		rowMatches, matchErr := valueMatchesType(row, expectedRow, context)
+		if matchErr != nil { return false, fmt.Errorf("table row %d: %w", rowIndex, matchErr) }
+		if !rowMatches { return false, nil }
+		rowIndex++
 	}
 }
 
