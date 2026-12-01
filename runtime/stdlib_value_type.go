@@ -64,7 +64,8 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 	case semantic.TypeList:
 		if value.Kind() != KindList { return false, nil }
 		if expected.Item == nil { return true, nil }
-		length, _ := value.ListLength()
+		length, lengthErr := value.ListLengthWithContext(context)
+		if lengthErr != nil { return false, lengthErr }
 		for i := int64(0); i < length; i++ {
 			if err := context.HostContext().Err(); err != nil { return false, err }
 			item, err := value.ListItem(context, i)
