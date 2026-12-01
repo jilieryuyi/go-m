@@ -190,3 +190,54 @@ func (a *AverageColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
 	if a.count == 0 { return NullValue(), nil }
 	return NumberValue(new(big.Rat).Quo(a.sum, new(big.Rat).SetInt64(a.count))), nil
 }
+
+
+// CountDistinctColumnAccumulator counts distinct values in a column using M
+// equality semantics. Null is a value for distinctness and is counted once.
+// The implementation deliberately uses equality rather than Go comparability:
+// M values may be composite or require evaluation-context-aware comparison.
+type CountDistinctColumnAccumulator struct {
+	Column string
+	values []Value
+}
+
+func NewCountDistinctColumnAccumulator(column string) *CountDistinctColumnAccumulator {
+	return &CountDistinctColumnAccumulator{Column: column}
+}
+
+func (a *CountDistinctColumnAccumulator) Add(row Value, context *EvaluationContext) error {
+	if a.Column == "" {
+		return fmt.Errorf("distinct count column must not be empty")
+	}
+	value, found, err := row.FieldWithContext(a.Column, context)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return fmt.Errorf("distinct count row is missing column %q", a.Column)
+	}
+	for _, existing := range a.values {
+		equal, compareErr := valuesEqualWithContext(existing, value, context)
+		if compareErr != nil {
+			return compareErr
+		}
+		if equal {
+			return nil
+		}
+	}
+	if len(a.values) == int(^uint(0)>>1) {
+		return fmt.Errorf("distinct count cardinality overflow")
+	}
+	a.values = append(a.values, value)
+	return nil
+}
+
+func (a *CountDistinctColumnAccumulator) RetainedBytes() int64 {
+	// A deterministic estimate for the slice header, per-entry descriptor,
+	// and the references retained by the accumulator. It is not a heap metric.
+	return 24 + int64(len(a.values))*24
+}
+
+func (a *CountDistinctColumnAccumulator) Result(_ *EvaluationContext) (Value, error) {
+	return NumberFromInt64(int64(len(a.values))), nil
+}
