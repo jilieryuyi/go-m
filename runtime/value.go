@@ -386,10 +386,11 @@ func (v Value) String() string {
 	case KindList:
 		if v.lazyList != nil { return fmt.Sprintf("<lazy-list:%d>", len(v.lazyList)) }
 		if v.listRange != nil { return fmt.Sprintf("<range-list:%d>", v.listRange.length) }
-		if v.listView != nil {
-			if v.listView.length > 1000 { return fmt.Sprintf("<lazy-list-view:%d>", v.listView.length) }
+		if v.listView != nil || v.listConcat != nil || v.listZip != nil {
+			length, _ := v.ListLength()
+			if length > 1000 { return fmt.Sprintf("<lazy-list:%d>", length) }
 			values, err := v.ListWithContext(NewEvaluationContext())
-			if err != nil { return fmt.Sprintf("<lazy-list-view:%d>", v.listView.length) }
+			if err != nil { return fmt.Sprintf("<lazy-list:%d>", length) }
 			items := make([]string, len(values))
 			for index, item := range values { items[index] = item.String() }
 			return "{" + strings.Join(items, ", ") + "}"
