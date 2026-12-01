@@ -1220,3 +1220,14 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Version machine-readable ExplainAnalyze output (`schemaVersion: 1`).
 - [ ] Add stable per-node attribution only after each physical iterator can be mapped unambiguously to a plan node, including fused operators.
 - [ ] Add explicit memory accounting for blocking Group and benchmark observer overhead before making performance claims.
+
+
+### P6-66 — Blocking Group visibility and observer benchmark
+
+- [x] Attach per-traversal statistics to deferred blocking `GroupLazy` iterators.
+- [x] Report emitted groups/output rows and inclusive first-Next build/aggregation time.
+- [x] Add GroupLazy statistics regression test.
+- [x] Add filtered-table benchmark comparing `Iterate()` and `IterateWithStats()` at multiple input sizes.
+- [ ] Add internal source-row and deterministic retained-state accounting to materializing `Table.Group` without presenting estimates as exact heap measurements.
+- [ ] Collect CI benchmark results before drawing observer-overhead conclusions.
+- [ ] Implement per-plan-node attribution after iterator/plan topology mapping is explicit, including fused operators.
