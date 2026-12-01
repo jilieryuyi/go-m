@@ -205,6 +205,12 @@ func TestTableIterateWithStatsCapturesJoinBuildProbeAndMatchCounters(t *testing.
 		got.Matches != 1 || got.UnmatchedLeft != 1 || got.UnmatchedRight != 1 {
 		t.Fatalf("join counters = %#v", got)
 	}
+	// Two distinct numeric keys encode to four bytes each: 64-byte map base,
+	// two (4+88)-byte key entries, two 8-byte row slots, and 66 bytes for
+	// right-side match tracking. These are deterministic budget estimates.
+	if got.JoinHashIndexBytes != 264 || got.JoinMatchTrackingBytes != 66 {
+		t.Fatalf("join memory counters = %#v, want hash=264 match=66", got)
+	}
 }
 
 func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) {
