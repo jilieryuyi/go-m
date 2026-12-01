@@ -120,3 +120,59 @@ func TestValueMatchesTableRowTypeIncrementally(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if matches { t.Fatal("number table unexpectedly matched text row type") }
 }
+
+
+func TestTypeReflectionStandardLibrary(t *testing.T) {
+	if got, ok := evalTypeLibrary(t, `Type.IsNullable(type nullable number)`).Logical(); !ok || !got {
+		t.Fatal("Type.IsNullable did not recognize nullable number")
+	}
+	nonNullable := evalTypeLibrary(t, `Type.NonNullable(type nullable number)`)
+	if info, ok := nonNullable.TypeInfo(); !ok || info.String() != "number" {
+		t.Fatalf("Type.NonNullable = %v, want type number", nonNullable)
+	}
+	listItem := evalTypeLibrary(t, `Type.ListItem(type {number})`)
+	if info, ok := listItem.TypeInfo(); !ok || info.String() != "number" {
+		t.Fatalf("Type.ListItem = %v, want type number", listItem)
+	}
+	tableRow := evalTypeLibrary(t, `Type.TableRow(type table [id = number])`)
+	if info, ok := tableRow.TypeInfo(); !ok || info.String() != "record{id: number}" {
+		t.Fatalf("Type.TableRow = %v", tableRow)
+	}
+	fields := evalTypeLibrary(t, `Type.RecordFields(type [Name = text, optional Age = number])`)
+	nameDescriptor, found := fields.Field("Name")
+	if !found { t.Fatal("Type.RecordFields omitted Name") }
+	nameType, found := nameDescriptor.Field("Type")
+	if !found { t.Fatal("Name descriptor omitted Type") }
+	if info, ok := nameType.TypeInfo(); !ok || info.String() != "text" { t.Fatalf("Name.Type = %v", nameType) }
+	ageDescriptor, found := fields.Field("Age")
+	if !found { t.Fatal("Type.RecordFields omitted Age") }
+	optional, found := ageDescriptor.Field("Optional")
+	if !found { t.Fatal("Age descriptor omitted Optional") }
+	if value, ok := optional.Logical(); !ok || !value { t.Fatal("Age.Optional should be true") }
+
+	parameters := evalTypeLibrary(t, `Type.FunctionParameters(type function (x as number, optional y as text) as logical)`)
+	yDescriptor, found := parameters.Field("y")
+	if !found { t.Fatal("Type.FunctionParameters omitted y") }
+	yOptional, found := yDescriptor.Field("Optional")
+	if value, ok := yOptional.Logical(); !ok || !value { t.Fatal("y.Optional should be true") }
+	functionReturn := evalTypeLibrary(t, `Type.FunctionReturn(type function (x as number) as logical)`)
+	if info, ok := functionReturn.TypeInfo(); !ok || info.String() != "logical" {
+		t.Fatalf("Type.FunctionReturn = %v", functionReturn)
+	}
+}
+
+func TestTypeReflectionRejectsWrongTypeKinds(t *testing.T) {
+	for _, source := range []string{
+		`Type.ListItem(type number)`,
+		`Type.TableRow(type number)`,
+		`Type.RecordFields(type number)`,
+		`Type.FunctionParameters(type number)`,
+		`Type.FunctionReturn(type number)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected type-kind error", source) }
+	}
+}
