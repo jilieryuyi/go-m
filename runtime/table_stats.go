@@ -353,12 +353,15 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		instrumentTableIterator(it.inner, stats)
 	case *streamJoinIterator:
 		it.stats = stats
+		it.nodeID = stats.operatorNodeIDs("Join")["Join"]
 		instrumentTableIterator(it.left, stats)
 	case *localGroupStreamingIterator:
 		it.stats = stats
+		it.nodeID = stats.operatorNodeIDs("Group")["Group"]
 		instrumentTableIterator(it.inner, stats)
 	case *groupLazyIterator:
 		it.stats = stats
+		it.nodeID = stats.operatorNodeIDs("Group")["Group"]
 	case *distinctTableIterator:
 		it.stats = stats
 	case *projectDistinctTableIterator:
