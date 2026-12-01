@@ -1668,3 +1668,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The first CI run for the Join terminal-error cleanup regression failed because its fixture started with `haveLeft=true` and a populated candidate list. That path correctly emitted a match without reading the configured failing probe iterator, so the test was not exercising the failure it claimed to cover.
 - Corrected the fixture to start before loading a probe row. The next call now reaches the injected source read error, allowing the test to assert that both the read and close errors are preserved and retained build/probe references are released.
 - This is a test-fixture correction only; no new runtime behavior is claimed by this follow-up. The exact commit must pass the full CI workflow before validation is considered complete.
+
+
+## P6-84 — Distinct plan-node resource and counter attribution (2026-12-01)
+
+- Extended the shared Table resource charge helper with an optional logical-node target. Existing call sites remain source-compatible and continue to update the aggregate operator view.
+- Distinct iterator statistics now attribute input/output/rejected rows, retained hash/fallback estimates, and inclusive elapsed time to the Distinct logical node when the mapping is unambiguous.
+- Wired the Distinct node handle through standalone Distinct and all three fused projection/filter/distinct iterator paths.
+- Composite-key duplicate rejection now uses the same node-aware counter path as scalar hash duplicates.
+- Extended the Distinct execution-stat regression to assert node-level counters and hash-index estimates match the aggregate operator totals.
+- This change improves observability only; it does not change row order, equality semantics, materialization behavior, or resource budget limits.
+- Exact-HEAD CI, race, vet, and benchmark validation remain pending; no validation pass is claimed.
