@@ -39,6 +39,7 @@ type Value struct {
 	lazyList []*Thunk
 	lazyFields []LazyRecordField
 	listRange *numericListRange
+	listView *listViewData
 	record   []RecordField
 	function Callable
 	typeInfo semantic.Type
@@ -180,7 +181,7 @@ func (v Value) Text() (string, bool) {
 }
 
 func (v Value) List() ([]Value, bool) {
-	if v.kind != KindList || v.lazyList != nil || v.listRange != nil {
+	if v.kind != KindList || v.lazyList != nil || v.listRange != nil || v.listView != nil {
 		return nil, false
 	}
 	return append([]Value(nil), v.list...), true
@@ -208,6 +209,7 @@ func (v Value) ListWithContext(context *EvaluationContext) ([]Value, error) {
 func (v Value) ListLength() (int64, bool) {
 	if v.kind != KindList { return 0, false }
 	if v.listRange != nil { return v.listRange.length, true }
+	if v.listView != nil { return v.listView.length, true }
 	if v.lazyList != nil { return int64(len(v.lazyList)), true }
 	return int64(len(v.list)), true
 }
@@ -222,6 +224,17 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 		n := new(big.Int).Add(v.listRange.start, delta)
 		return NumberValue(new(big.Rat).SetInt(n)), nil
 	}
+	if v.listView != nil {
+		if index >= v.listView.length { return Value{}, ErrListIndexOutOfRange }
+		sourceIndex := v.listView.start + index*v.listView.step
+		item, err := v.listView.source.ListItem(context, sourceIndex)
+		if err != nil { return Value{}, err }
+		if v.listView.transform != nil {
+			item, err = invokeMFunction(*v.listView.transform, []Value{item}, context)
+			if err != nil { return Value{}, fmt.Errorf("List.Transform item %d: %w", index, err) }
+		}
+		return item, nil
+	}
 	if v.lazyList != nil {
 		if index >= int64(len(v.lazyList)) { return Value{}, ErrListIndexOutOfRange }
 		return v.lazyList[index].Force(context)
@@ -231,6 +244,20 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 }
 
 type numericListRange struct { start *big.Int; step *big.Int; length int64 }
+
+type listViewData struct {
+	source Value
+	start int64
+	step int64
+	length int64
+	transform *Value
+}
+
+func listViewValue(source Value, start, step, length int64, transform *Value) Value {
+	view := &listViewData{source:source, start:start, step:step, length:length}
+	if transform != nil { copied := *transform; view.transform = &copied }
+	return Value{kind:KindList, listView:view}
+}
 
 func lazyListValue(items []*Thunk) Value {
 	return Value{kind: KindList, lazyList: append([]*Thunk(nil), items...)}
