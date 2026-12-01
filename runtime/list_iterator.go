@@ -22,11 +22,21 @@ func NewListIterator(list Value, context *EvaluationContext) (*ListIterator, err
 	return &ListIterator{list:list, context:context, length:length, dynamic:dynamic}, nil
 }
 
-// Next returns the next value, false at end, or an evaluation/cancellation error.
+// Next returns the next value using the context supplied at construction.
 func (it *ListIterator) Next() (Value, bool, error) {
+	if it == nil { return Value{}, false, nil }
+	return it.NextWithContext(it.context)
+}
+
+// NextWithContext returns the next value using the active consumer context.
+// This is important for lazy iterator adapters: a list may be constructed in
+// one evaluation and consumed later under a different cancellation/budget scope.
+func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool, error) {
 	if it == nil || (!it.dynamic && it.index >= it.length) { return Value{}, false, nil }
-	if err := it.context.HostContext().Err(); err != nil { return Value{}, false, err }
-	value, err := it.list.ListItem(it.context, it.index)
+	if context == nil { context = it.context }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	value, err := it.list.ListItem(context, it.index)
 	if err == ErrListIndexOutOfRange && it.dynamic { return Value{}, false, nil }
 	if err != nil { return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err) }
 	it.index++
