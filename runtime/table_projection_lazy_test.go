@@ -74,3 +74,33 @@ func TestLazyProjectionThenFilterUsesCombinedPipeline(t *testing.T) {
 	if id.String()!="2" { t.Fatalf("result id=%s",id) }
 	if opens!=1 { t.Fatalf("source opens=%d, want 1",opens) }
 }
+
+func TestFilterThenProjectUsesFusedIterator(t *testing.T) {
+	rows:=[]Value{
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"keep",Value:LogicalValue(false)},RecordField{Name:"label",Value:TextValue("skip")}),
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(2)},RecordField{Name:"keep",Value:LogicalValue(true)},RecordField{Name:"label",Value:TextValue("keep")}),
+	}
+	source,err:=TableFromRecords(rows)
+	if err!=nil{t.Fatal(err)}
+	predicate:=FunctionValue(&NativeFunction{Name:"KeepRows",Parameters:[]NativeParameter{{Name:"row"}},Implementation:func(args []Value)(Value,error){
+		value,ok:=args[0].Field("keep");if !ok{return Value{},ErrTypeMismatch};return value,nil
+	}})
+	filtered,err:=source.SelectRowsLazy(predicate)
+	if err!=nil{t.Fatal(err)}
+	projected,err:=filtered.SelectColumnsLazy([]string{"id","label"})
+	if err!=nil{t.Fatal(err)}
+	iterator,stats,err:=projected.IterateWithStats()
+	if err!=nil{t.Fatal(err)}
+	defer iterator.Close()
+	row,ok,err:=iterator.Next(NewEvaluationContext())
+	if err!=nil||!ok{t.Fatalf("Next ok=%v err=%v",ok,err)}
+	if _,found:=row.Field("keep");found{t.Fatal("projection retained filtered-away column")}
+	if _,ok,err=iterator.Next(NewEvaluationContext());err!=nil||ok{t.Fatalf("EOF ok=%v err=%v",ok,err)}
+	got:=stats.Snapshot().Operators
+	if got["Filter"].RowsIn!=2||got["Filter"].RowsOut!=1||got["Filter"].RowsRejected!=1{
+		t.Fatalf("filter stats=%#v",got["Filter"])
+	}
+	if got["Project"].RowsIn!=1||got["Project"].RowsOut!=1{
+		t.Fatalf("project stats=%#v",got["Project"])
+	}
+}
