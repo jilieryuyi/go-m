@@ -543,3 +543,35 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 	})
 
 }
+
+func TestTableIteratorRetainsRowWhenSharedBudgetIsExhausted(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	firstContext := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok { t.Fatalf("first Next: ok=%v err=%v", ok, err) }
+	id, _ := first.Field("id")
+	if id.String() != "1" { t.Fatalf("first row id=%s, want 1", id) }
+
+	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("budget-limited Next: ok=%v err=%v, want row limit", ok, err)
+	}
+	if firstContext.RowsConsumed() != 1 { t.Fatalf("first context consumed %d rows, want 1", firstContext.RowsConsumed()) }
+
+	retryContext := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%v err=%v", ok, err) }
+	id, _ = second.Field("id")
+	if id.String() != "2" { t.Fatalf("retried row id=%s, want 2 (must not skip pending row)", id) }
+	if retryContext.RowsConsumed() != 1 { t.Fatalf("retry context consumed %d rows, want 1", retryContext.RowsConsumed()) }
+}
