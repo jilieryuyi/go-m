@@ -367,3 +367,69 @@ func tableColumnNames(columns []TableColumn) []string {
 	for i, column := range columns { names[i] = column.Name }
 	return names
 }
+
+
+// SelectColumnsLazy projects rows without materializing a lazy source. Adjacent
+// projections are composed into a single projection over their original source.
+func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	columnsByName := make(map[string]TableColumn, len(t.columns))
+	for _, column := range t.columns { columnsByName[column.Name] = column }
+	columns := make([]TableColumn, len(names))
+	seen := make(map[string]struct{}, len(names))
+	for i, name := range names {
+		column, exists := columnsByName[name]
+		if !exists { return nil, fmt.Errorf("unknown column %q", name) }
+		if _, duplicate := seen[name]; duplicate { return nil, fmt.Errorf("duplicate selected column %q", name) }
+		seen[name] = struct{}{}
+		columns[i] = column
+	}
+	if len(columns) == 0 && (t.iteratorFactory != nil || len(t.rows) > 0) {
+		return nil, fmt.Errorf("cannot select zero columns from a non-empty table")
+	}
+	source := t
+	sourceNames := append([]string(nil), names...)
+	if t.projectionSource != nil {
+		source = t.projectionSource
+		sourceNames = make([]string, len(names))
+		for i, name := range names {
+			index := -1
+			for j, projected := range t.projectionNames { if projected == name { index = j; break } }
+			if index < 0 { return nil, fmt.Errorf("unknown projected column %q", name) }
+			sourceNames[i] = t.projectionNames[index]
+		}
+	}
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		inner, err := source.Iterate()
+		if err != nil { return nil, err }
+		return &projectTableIterator{inner: inner, names: append([]string(nil), sourceNames...)}, nil
+	})
+	if err != nil { return nil, err }
+	result.projectionSource = source
+	result.projectionNames = append([]string(nil), sourceNames...)
+	return result, nil
+}
+
+type projectTableIterator struct {
+	inner TableRowIterator
+	names []string
+	index int
+}
+
+func (it *projectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	row, ok, err := it.inner.Next(context)
+	if err != nil || !ok { return Value{}, ok, err }
+	fields := make([]RecordField, len(it.names))
+	for i, name := range it.names {
+		value, found := row.Field(name)
+		if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row %d: missing column %q", it.index, name) }
+		fields[i] = RecordField{Name:name, Value:value}
+	}
+	projected, err := RecordValue(fields...)
+	if err != nil { return Value{}, false, fmt.Errorf("Table.SelectColumns row %d: %w", it.index, err) }
+	it.index++
+	return projected, true, nil
+}
+
+func (it *projectTableIterator) Close() error { return it.inner.Close() }
+
