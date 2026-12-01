@@ -1,0 +1,67 @@
+package runtime
+
+import "testing"
+
+type countingRowsIterator struct {
+	rows []Value
+	index int
+	read *int
+}
+func (it *countingRowsIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	*it.read = it.index
+	return row, true, nil
+}
+func (it *countingRowsIterator) Close() error { return nil }
+
+func TestGroupLocalStreamingConsumesOnlyCurrentRunAndLookahead(t *testing.T) {
+	row := func(key string, value int64) Value {
+		return mustRecord(t,
+			RecordField{Name:"key", Value:TextValue(key)},
+			RecordField{Name:"value", Value:NumberFromInt64(value)},
+		)
+	}
+	sourceRows := []Value{row("a", 1), row("a", 2), row("b", 3), row("b", 4)}
+	read := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"key"}, {Name:"value"}}, func() (TableRowIterator, error) {
+		return &countingRowsIterator{rows:sourceRows, read:&read}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	countRows := FunctionValue(&NativeFunction{
+		Name:"CountGroup", Parameters:[]NativeParameter{{Name:"group"}},
+		Implementation:func(args []Value) (Value, error) {
+			group, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			count, err := group.CountRows(NewEvaluationContext())
+			if err != nil { return Value{}, err }
+			return NumberFromInt64(count), nil
+		},
+	})
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, []TableAggregation{{Name:"count", Function:countRows, TypeName:"number"}})
+	if err != nil { t.Fatal(err) }
+	if read != 0 { t.Fatalf("source consumed during plan construction: %d", read) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first group: ok=%v err=%v", ok, err) }
+	if read != 3 { t.Fatalf("first group should consume two rows plus one lookahead, got %d", read) }
+	key, _ := first.Field("key")
+	count, _ := first.Field("count")
+	if key.String() != "\"a\"" || count.String() != "2" { t.Fatalf("first group = %v", first) }
+	second, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second group: ok=%v err=%v", ok, err) }
+	key, _ = second.Field("key")
+	count, _ = second.Field("count")
+	if key.String() != "\"b\"" || count.String() != "2" { t.Fatalf("second group = %v", second) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok { t.Fatalf("end: ok=%v err=%v", ok, err) }
+}
+
+func TestGroupLocalStreamingValidatesArguments(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name:"key"}}, nil)
+	if err != nil { t.Fatal(err) }
+	if _, err := table.GroupLocalStreaming(nil, nil); err == nil { t.Fatal("expected empty keys error") }
+	if _, err := table.GroupLocalStreaming([]string{"missing"}, nil); err == nil { t.Fatal("expected missing key error") }
+}
