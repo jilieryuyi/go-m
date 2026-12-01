@@ -566,9 +566,24 @@ func TestStandardLibraryGenerateIsDemandDriven(t *testing.T) {
 func TestStandardLibraryTransformManyIsDemandDriven(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`List.First(List.TransformMany({1, error "unused outer item"}, each {_, _ * 10}, (x, y) => x + y))`, "2"},
-		{`List.FirstN(List.TransformMany({1, 2}, each {_, _ * 10}, (x, y) => x + y), 3)`, "{2, 11, 3}"},
+		{`List.FirstN(List.TransformMany({1, 2}, each {_, _ * 10}, (x, y) => x + y), 3)`, "{2, 11, 4}"},
 		{`List.TransformMany({1, 2}, each {}, (x, y) => x + y)`, "{}"},
 		{`List.First(List.TransformMany(List.Generate(()=>1, each _ <= 1000000, each _ + 1), each {_}, (x, y) => x + y))`, "2"},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+}
+
+
+func TestDynamicListsComposeWithStreamingSlices(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.First(List.Skip(List.Generate(()=>1, each _ <= 10, each _ + 1), 5))`, "6"},
+		{`List.First(List.Range(List.Generate(()=>1, each _ <= 10, each _ + 1), 4, 2))`, "5"},
+		{`List.First(List.FirstN(List.TransformMany({1, 2}, each {_, _ * 10}, (x, y) => x + y), 1))`, "2"},
+		{`List.IsEmpty(List.Generate(()=>1, each false, each _ + 1))`, "true"},
+		{`List.Count(List.Generate(()=>1, each _ <= 3, each _ + 1))`, "3"},
 	}
 	for _, test := range tests {
 		value := evalWithStandardLibrary(t, test.source)
