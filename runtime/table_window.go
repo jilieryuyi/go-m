@@ -9,6 +9,7 @@ type windowTableIterator struct {
 	skip      int
 	remaining int
 	limited   bool
+	stats *TableExecutionStats
 }
 
 func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -17,6 +18,7 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		if err != nil || !ok {
 			return Value{}, ok, err
 		}
+		if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsSkipped: 1}) }
 		it.skip--
 	}
 	if it.limited && it.remaining == 0 {
@@ -26,6 +28,7 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	if err != nil || !ok {
 		return Value{}, ok, err
 	}
+	if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsOut: 1}) }
 	if it.limited {
 		it.remaining--
 	}
