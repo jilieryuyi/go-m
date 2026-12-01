@@ -2,8 +2,8 @@ package runtime
 
 import "fmt"
 
-// listLazyFunctions contains List intrinsics whose optional fallback values
-// are evaluated only when the list has no element to return.
+// listLazyFunctions contains list accessors that preserve demand-driven
+// evaluation of both the list elements and optional fallback expressions.
 func listLazyFunctions() []*NativeFunction {
 	return []*NativeFunction{
 		{
@@ -17,14 +17,14 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.First list: %w", err)
 				}
-				items, err := list.ListWithContext(context)
-				if err != nil {
-					return Value{}, fmt.Errorf("List.First: %w", err)
+				length, ok := list.ListLength()
+				if !ok {
+					return Value{}, fmt.Errorf("%w: List.First expects a list", ErrTypeMismatch)
 				}
-				if len(items) != 0 {
-					return items[0], nil
+				if length == 0 {
+					return arguments[1].Force(context)
 				}
-				return arguments[1].Force(context)
+				return list.ListItem(context, 0)
 			},
 		},
 		{
@@ -38,14 +38,14 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.Last list: %w", err)
 				}
-				items, err := list.ListWithContext(context)
-				if err != nil {
-					return Value{}, fmt.Errorf("List.Last: %w", err)
+				length, ok := list.ListLength()
+				if !ok {
+					return Value{}, fmt.Errorf("%w: List.Last expects a list", ErrTypeMismatch)
 				}
-				if len(items) != 0 {
-					return items[len(items)-1], nil
+				if length == 0 {
+					return arguments[1].Force(context)
 				}
-				return arguments[1].Force(context)
+				return list.ListItem(context, length-1)
 			},
 		},
 		{
@@ -59,17 +59,17 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.Single list: %w", err)
 				}
-				items, err := list.ListWithContext(context)
-				if err != nil {
-					return Value{}, fmt.Errorf("List.Single: %w", err)
+				length, ok := list.ListLength()
+				if !ok {
+					return Value{}, fmt.Errorf("%w: List.Single expects a list", ErrTypeMismatch)
 				}
-				switch len(items) {
+				switch length {
 				case 0:
 					return arguments[1].Force(context)
 				case 1:
-					return items[0], nil
+					return list.ListItem(context, 0)
 				default:
-					return Value{}, fmt.Errorf("List.Single: expected exactly one item, found %d", len(items))
+					return Value{}, fmt.Errorf("List.Single: expected exactly one item, found %d", length)
 				}
 			},
 		},
