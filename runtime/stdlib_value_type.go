@@ -29,12 +29,6 @@ func valueTypeStandardLibraryFunctions() []*NativeFunction {
 			// wrappers are introduced, replacement is a validated identity operation.
 			return args[0], nil
 		}),
-		stdlibFunction("Type.Is", []string{"type1", "type2"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
-			first, ok1 := args[0].TypeInfo()
-			second, ok2 := args[1].TypeInfo()
-			if !ok1 || !ok2 { return Value{}, fmt.Errorf("Type.Is: arguments must be type values") }
-			return LogicalValue(semantic.IsAssignable(first, second)), nil
-		}),
 	}
 }
 
@@ -126,5 +120,16 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		return value.Kind() == KindFunction, nil
 	default:
 		return false, nil
+	}
+}
+
+func typeOnlyStandardLibraryFunctions() []*NativeFunction {
+	return []*NativeFunction{
+		stdlibFunction("Type.Is", []string{"type1", "type2"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			first, ok1 := args[0].TypeInfo()
+			second, ok2 := args[1].TypeInfo()
+			if !ok1 || !ok2 { return Value{}, fmt.Errorf("Type.Is: arguments must be type values") }
+			return LogicalValue(semantic.IsAssignable(first, second)), nil
+		}),
 	}
 }
