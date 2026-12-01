@@ -325,7 +325,7 @@ func TestTableExplainAnalyzeReturnsPlanAndTraversalStats(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	distinct, err := source.DistinctLazy()
 	if err != nil { t.Fatal(err) }
-	report, err := distinct.ExplainAnalyze(NewEvaluationContext())
+	report, err := distinct.ExecuteExplainAnalyze(NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	if report.Plan.Operation!="Distinct" { t.Fatalf("plan operation=%q",report.Plan.Operation) }
 	if report.Stats.RowsReturned!=2 || !report.Stats.Closed { t.Fatalf("execution stats=%#v",report.Stats) }
@@ -339,7 +339,7 @@ func TestTableExplainAnalyzeReturnsPartialStatsOnCancellation(t *testing.T) {
 	eval:=NewEvaluationContextWithContext(ctx)
 	source,err:=TableFromRecords([]Value{mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)})})
 	if err!=nil { t.Fatal(err) }
-	report,err:=source.ExplainAnalyze(eval)
+	report,err:=source.ExecuteExplainAnalyze(eval)
 	if !errors.Is(err,context.Canceled) { t.Fatalf("error=%v, want canceled",err) }
 	if !report.Stats.Closed || report.Stats.NextErrors!=1 { t.Fatalf("partial stats=%#v",report.Stats) }
 }
