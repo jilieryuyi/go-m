@@ -27,9 +27,11 @@ func BenchmarkWindowDistinctOrderings(b *testing.B) {
 	} {
 		records := make([]Value, distribution.rows)
 		for i := range records {
-			records[i] = mustRecord(b, RecordField{
+			record, err := RecordValue(RecordField{
 				Name: "id", Value: NumberFromInt64(distribution.key(i)),
 			})
+			if err != nil { b.Fatal(err) }
+			records[i] = record
 		}
 		source, err := TableFromRecords(records)
 		if err != nil {
@@ -65,9 +67,11 @@ func BenchmarkWindowDistinctOrderings(b *testing.B) {
 func BenchmarkWindowDistinctOffsetOrderings(b *testing.B) {
 	records := make([]Value, 2048)
 	for i := range records {
-		records[i] = mustRecord(b, RecordField{
+		record, err := RecordValue(RecordField{
 			Name: "id", Value: NumberFromInt64(int64(i % 128)),
 		})
+		if err != nil { b.Fatal(err) }
+		records[i] = record
 	}
 	source, err := TableFromRecords(records)
 	if err != nil { b.Fatal(err) }
