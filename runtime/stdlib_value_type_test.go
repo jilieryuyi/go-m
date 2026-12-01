@@ -178,3 +178,67 @@ func TestTypeReflectionRejectsWrongTypeKinds(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected type-kind error", source) }
 	}
 }
+
+func TestTypeConstructionRoundTrips(t *testing.T) {
+	cases := []struct { name, source, want string }{
+		{"nullable", `Type.ForNullable(type number)`, "number?"},
+		{"list", `Type.ForList(type number)`, "list<number>"},
+		{"table", `Type.ForTable(type [id = number, optional note = text])`, "table<record{id: number, optional note: text}>"},
+		{"record", `Type.ForRecord([Name = type text, Age = [Type = type number, Optional = true]])`, "record{Name: text, optional Age: number}"},
+		{"function", `Type.ForFunction([x = type number, y = [Type = type text, Optional = true]], type logical)`, "function(x: number, optional y: text) as logical"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := evalTypeLibrary(t, tc.source)
+			info, ok := got.TypeInfo()
+			if !ok || info.String() != tc.want { t.Fatalf("%s = %v, want type %s", tc.source, got, tc.want) }
+		})
+	}
+}
+
+func TestTypeConstructionReflectionRoundTrip(t *testing.T) {
+	record := evalTypeLibrary(t, `Type.ForRecord(Type.RecordFields(type [Name = text, optional Age = number]))`)
+	recordInfo, ok := record.TypeInfo()
+	if !ok || recordInfo.String() != "record{Name: text, optional Age: number}" { t.Fatalf("record round trip = %v", record) }
+
+	function := evalTypeLibrary(t, `Type.ForFunction(Type.FunctionParameters(type function (x as number, optional y as text) as logical), Type.FunctionReturn(type function (x as number, optional y as text) as logical))`)
+	functionInfo, ok := function.TypeInfo()
+	if !ok || functionInfo.String() != "function(x: number, optional y: text) as logical" { t.Fatalf("function round trip = %v", function) }
+
+	list := evalTypeLibrary(t, `Type.ForList(Type.ListItem(type {number}))`)
+	listInfo, ok := list.TypeInfo()
+	if !ok || listInfo.String() != "list<number>" { t.Fatalf("list round trip = %v", list) }
+}
+
+func TestTypeForValueInfersNestedAndDeclaredTypes(t *testing.T) {
+	cases := []struct { source, want string }{
+		{`Type.ForValue(42)`, "number"},
+		{`Type.ForValue("hello")`, "text"},
+		{`Type.ForValue({1, 2, 3})`, "list<number>"},
+		{`Type.ForValue([Name = "Ada", Age = 37])`, "record{Name: text, Age: number}"},
+		{`Type.ForValue({1, null})`, "list<number?>"},
+		{`Type.ForValue(Value.ReplaceType(42, type nullable number))`, "number?"},
+	}
+	for _, tc := range cases {
+		got := evalTypeLibrary(t, tc.source)
+		info, ok := got.TypeInfo()
+		if !ok || info.String() != tc.want { t.Errorf("%s = %v, want type %s", tc.source, got, tc.want) }
+	}
+}
+
+func TestTypeConstructorsRejectInvalidDescriptors(t *testing.T) {
+	for _, source := range []string{
+		`Type.ForList(1)`,
+		`Type.ForNullable(1)`,
+		`Type.ForTable(type number)`,
+		`Type.ForRecord([x = 1])`,
+		`Type.ForRecord([x = [Type = type number, Optional = "yes"]])`,
+		`Type.ForFunction([x = type number], 1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected validation error", source) }
+	}
+}
