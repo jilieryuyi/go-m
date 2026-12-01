@@ -1298,3 +1298,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Preserve the primary execution error while joining a secondary close error.
 - [x] Add a regression for an otherwise-successful empty grouping whose source `Close` fails.
 - [ ] Audit all blocking Table operators for ignored deferred close errors and cancellation cleanup.
+
+
+### P6-76 — ExplainAnalyze execution report
+
+- [x] Add `Table.ExplainAnalyze` to execute a table without retaining output rows and return the logical plan plus exact-traversal statistics.
+- [x] Preserve partial statistics when execution fails or is cancelled.
+- [x] Propagate iterator close failures while preserving the primary execution error.
+- [x] Add success and cancellation regressions for plan, row counts, and closure state.
