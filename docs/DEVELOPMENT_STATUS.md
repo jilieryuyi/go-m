@@ -2261,3 +2261,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Keeps all-finite input behavior unchanged. Dynamic outer lists and dynamic later membership lists are still materialized by this path; full set-operation streaming remains open.
 - Added tests for no eager first-input reads, stable output and transient first-input retry.
 - Validation: edits committed; local Go tests and formatting were not run. Exact-HEAD CI is pending/unconfirmed.
+
+
+## P7-47 — Set-operation comparison retry coverage
+
+- Added tests for transient generated-list failures during membership equality checks for both Intersect and Difference.
+- Added tests for transient generated-list failures during duplicate comparisons against previously emitted values. On retry, the pending candidate must be re-evaluated and duplicate suppression must remain stable.
+- This strengthens the evidence for P7-46's comparison cursor retention; implementation semantics and remaining materialization limits are unchanged.
+- Validation: repository changes committed; local gofmt/go test were not run. Exact-HEAD GitHub Actions must finish before acceptance.
