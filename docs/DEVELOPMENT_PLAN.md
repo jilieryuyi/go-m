@@ -2021,3 +2021,16 @@ P7-54 — Lazy Group budget recovery
 - [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
 
 Status: implementation and regression committed; exact-HEAD CI pending.
+
+
+P7-55 — Local Streaming Group checkpointing
+
+- [x] Retain the active group and one lookahead row across retryable failures.
+- [x] Resume lazy key extraction at the failed key column.
+- [x] Resume key equality at the failed comparison position.
+- [x] Preserve completed aggregation callback results and resume at the failed callback.
+- [x] Preserve the completed output when output-row budget charging fails.
+- [x] Add regression coverage for retained lookahead and non-repeated completed aggregations.
+- [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
+
+Status: implementation and regression tests committed; exact-HEAD CI is the acceptance gate.
