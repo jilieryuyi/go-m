@@ -16,14 +16,27 @@ type tableColumnListState struct {
 	closed bool
 }
 
-func (s *tableColumnListState) close() error {
-	if s.closed || s.iterator == nil {
-		s.closed = true
+func (s *tableColumnListState) closeIterator() error {
+	if s.iterator == nil {
 		return nil
 	}
-	s.closed = true
 	err := s.iterator.Close()
 	s.iterator = nil
+	return err
+}
+
+func (s *tableColumnListState) fail(err error) error {
+	closeErr := s.closeIterator()
+	if closeErr != nil {
+		s.closed = true
+		return errors.Join(err, closeErr)
+	}
+	if isTransientEvaluationError(err) {
+		// The cached list prefix is still valid. A later consumer context can
+		// reopen the repeatable table and replay that prefix before continuing.
+		return err
+	}
+	s.closed = true
 	return err
 }
 
@@ -40,26 +53,40 @@ func (s *tableColumnListState) next(context *EvaluationContext, requested int64)
 	if s.iterator == nil {
 		iterator, err := s.table.Iterate()
 		if err != nil {
-			return Value{}, false, err
+			return Value{}, false, s.fail(err)
 		}
 		s.iterator = iterator
+		// The list generator caches already-returned values. Recreate the
+		// source cursor and skip that prefix when recovering from a transient
+		// context/budget failure.
+		for replayed := int64(0); replayed < s.index; replayed++ {
+			_, ok, replayErr := s.iterator.Next(context)
+			if replayErr != nil {
+				return Value{}, false, s.fail(replayErr)
+			}
+			if !ok {
+				return Value{}, false, s.fail(fmt.Errorf("Table.Column source ended while replaying cached row %d", replayed))
+			}
+		}
 	}
 	row, ok, err := s.iterator.Next(context)
 	if err != nil {
-		return Value{}, false, errors.Join(err, s.close())
+		return Value{}, false, s.fail(err)
 	}
 	if !ok {
-		if closeErr := s.close(); closeErr != nil {
+		closeErr := s.closeIterator()
+		s.closed = true
+		if closeErr != nil {
 			return Value{}, false, closeErr
 		}
 		return Value{}, false, nil
 	}
 	value, found, err := row.FieldWithContext(s.column, context)
 	if err != nil {
-		return Value{}, false, errors.Join(err, s.close())
+		return Value{}, false, s.fail(err)
 	}
 	if !found {
-		return Value{}, false, errors.Join(fmt.Errorf("Table.Column row %d is missing column %q", s.index, s.column), s.close())
+		return Value{}, false, s.fail(fmt.Errorf("Table.Column row %d is missing column %q", s.index, s.column))
 	}
 	s.index++
 	return value, true, nil

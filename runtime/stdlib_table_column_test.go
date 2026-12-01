@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -120,4 +121,61 @@ func (it *columnCloseErrorIterator) Close() error {
 	}
 	it.closed = true
 	return it.closeErr
+}
+
+
+func TestTableColumnRetriesAfterRowBudgetFailure(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(20)}),
+		mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(30)}),
+	}
+	opened := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "value"}}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	column, err := table.ColumnValues("value")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := column.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 1), 0)
+	if err != nil || first.String() != "10" {
+		t.Fatalf("first item = %v, err = %v", first, err)
+	}
+	if _, err := column.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 1), 1); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second item error = %v, want row budget error", err)
+	}
+	second, err := column.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 8), 1)
+	if err != nil || second.String() != "20" {
+		t.Fatalf("retried second item = %v, err = %v", second, err)
+	}
+	third, err := column.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 8), 2)
+	if err != nil || third.String() != "30" {
+		t.Fatalf("third item = %v, err = %v", third, err)
+	}
+	if opened != 2 {
+		t.Fatalf("source opened %d times, want initial traversal plus one recovery", opened)
+	}
+}
+
+func TestDynamicListGeneratorRetriesAfterRowBudgetFailure(t *testing.T) {
+	retrying := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+			if err := ctx.consumeRows(2); err != nil {
+				return Value{}, false, err
+			}
+			return NumberFromInt64(index + 1), index < 1, nil
+		},
+	}}
+	if _, err := retrying.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 1), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("initial budget error = %v, want row budget error", err)
+	}
+	item, err := retrying.ListItem(NewEvaluationContextWithRowLimit(context.Background(), 8), 0)
+	if err != nil || item.String() != "1" {
+		t.Fatalf("retry item = %v, err = %v", item, err)
+	}
 }
