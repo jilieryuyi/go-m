@@ -1207,3 +1207,7 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - P6-62 Join and contiguous streaming Group counters: implemented.
 - P6-63 deterministic plan-node path IDs and ExplainAnalyze report: implemented.
 - Remaining: per-node counter attribution (rather than kind-level aggregation); separate inclusive/exclusive operator timing; blocking Group materialization metrics; observer-overhead benchmarks and memory accounting.
+
+
+- P6-64 machine-readable ExplainAnalyze JSON report: implemented.
+- Next: per-node execution counter attribution, operator timing semantics, blocking-group materialization metrics, and observer overhead benchmarks.
