@@ -58,8 +58,14 @@ func TestTableGroupMStandardLibraryIntegration(t *testing.T) {
 	result, err := NewEvaluator().Evaluate(program.Expression, env)
 	if err != nil { t.Fatal(err) }
 	grouped, ok := result.Table()
-	if !ok || grouped.RowCount() != 2 { t.Fatalf("group result = %v", result) }
-	rows, _ := grouped.rows[0].Field("Rows")
+	if !ok { t.Fatalf("group result is not a table: %v", result) }
+	// Global Table.Group is a deferred blocking operator. RowCount reports
+	// only already-materialized rows, so consume it explicitly before
+	// asserting the grouped result.
+	materialized, err := grouped.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 2 { t.Fatalf("group result = %v", result) }
+	rows, _ := materialized.rows[0].Field("Rows")
 	if rows.String() != "2" { t.Fatalf("first group count = %s", rows) }
 }
 
