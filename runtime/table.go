@@ -34,6 +34,7 @@ func cloneTableColumns(columns []TableColumn) []TableColumn {
 // Table. It describes the implemented execution pipeline; it is not a promise
 // that arbitrary M expressions have been statically optimized.
 type TablePlanNode struct {
+	ID string
 	Operation string
 	Details string
 	OutputColumns []string
@@ -44,6 +45,19 @@ type TablePlanNode struct {
 // Predicate closures are intentionally opaque: the plan reports their count,
 // never attempts to infer column dependencies from function internals.
 func (t *Table) Plan() TablePlanNode {
+	node := t.planNode()
+	assignTablePlanNodeIDs(&node, "n0")
+	return node
+}
+
+func assignTablePlanNodeIDs(node *TablePlanNode, id string) {
+	node.ID = id
+	for i := range node.Children {
+		assignTablePlanNodeIDs(&node.Children[i], fmt.Sprintf("%s.%d", id, i))
+	}
+}
+
+func (t *Table) planNode() TablePlanNode {
 	if t == nil { return TablePlanNode{Operation:"NilTable"} }
 	columns := make([]string, len(t.columns))
 	for i, column := range t.columns { columns[i] = column.Name }
@@ -52,7 +66,7 @@ func (t *Table) Plan() TablePlanNode {
 			Operation: "Window",
 			Details: fmt.Sprintf("offset=%d, limit=%d", t.windowOffset, t.windowLimit),
 			OutputColumns: columns,
-			Children: []TablePlanNode{t.windowSource.Plan()},
+			Children: []TablePlanNode{t.windowSource.planNode()},
 		}
 	}
 	if t.filterSource != nil {
@@ -60,7 +74,7 @@ func (t *Table) Plan() TablePlanNode {
 			Operation:"Filter",
 			Details:fmt.Sprintf("predicates=%d", len(t.filterPredicates)),
 			OutputColumns:columns,
-			Children:[]TablePlanNode{t.filterSource.Plan()},
+			Children:[]TablePlanNode{t.filterSource.planNode()},
 		}
 	}
 	if t.projectionSource != nil {
@@ -69,7 +83,7 @@ func (t *Table) Plan() TablePlanNode {
 			Operation:"Project",
 			Details:"columns="+strings.Join(names, ","),
 			OutputColumns:columns,
-			Children:[]TablePlanNode{t.projectionSource.Plan()},
+			Children:[]TablePlanNode{t.projectionSource.planNode()},
 		}
 	}
 	source := "Materialized"
@@ -79,6 +93,47 @@ func (t *Table) Plan() TablePlanNode {
 		details = "repeatable iterator factory"
 	}
 	return TablePlanNode{Operation:source, Details:details, OutputColumns:columns}
+}
+
+// ExplainAnalyze renders the static plan together with observed per-operator
+// totals from one traversal. Counters are currently aggregated by operator kind,
+// so this method deliberately does not attribute totals to individual nodes when
+// a plan contains repeated operators of the same kind.
+func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
+	var builder strings.Builder
+	builder.WriteString("Execution plan:\n")
+	var render func(TablePlanNode, int)
+	render = func(node TablePlanNode, depth int) {
+		builder.WriteString(strings.Repeat("  ", depth))
+		fmt.Fprintf(&builder, "%s %s", node.ID, node.Operation)
+		if node.Details != "" { fmt.Fprintf(&builder, " (%s)", node.Details) }
+		if len(node.OutputColumns) > 0 {
+			fmt.Fprintf(&builder, " [%s]", strings.Join(node.OutputColumns, ", "))
+		}
+		builder.WriteByte('\n')
+		for _, child := range node.Children { render(child, depth+1) }
+	}
+	render(t.Plan(), 0)
+	if stats == nil {
+		builder.WriteString("Observed operator totals: unavailable")
+		return strings.TrimSuffix(builder.String(), "\n")
+	}
+	snapshot := stats.Snapshot()
+	builder.WriteString("Observed operator totals (aggregated by kind):\n")
+	names := make([]string, 0, len(snapshot.Operators))
+	for name := range snapshot.Operators { names = append(names, name) }
+	sort.Strings(names)
+	for _, name := range names {
+		value := snapshot.Operators[name]
+		fmt.Fprintf(&builder, "  %s: in=%d out=%d rejected=%d skipped=%d predicates=%d build=%d probe=%d candidates=%d matches=%d unmatched_left=%d unmatched_right=%d groups=%d group_rows=%d aggregations=%d\n",
+			name, value.RowsIn, value.RowsOut, value.RowsRejected, value.RowsSkipped,
+			value.PredicateEvaluations, value.BuildRows, value.ProbeRows, value.CandidatePairs,
+			value.Matches, value.UnmatchedLeft, value.UnmatchedRight, value.Groups,
+			value.GroupRows, value.AggregationCalls)
+	}
+	fmt.Fprintf(&builder, "Traversal: calls=%d rows=%d errors=%d elapsed=%s closed=%t",
+		snapshot.NextCalls, snapshot.RowsReturned, snapshot.NextErrors, snapshot.Elapsed, snapshot.Closed)
+	return strings.TrimSuffix(builder.String(), "\n")
 }
 
 // Explain renders Plan as a stable indented tree suitable for logs and tests.
