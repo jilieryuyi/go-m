@@ -1527,3 +1527,34 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Bump `StandardLibraryVersion` from 11 to 12.
 - Exact-HEAD Go tests, race, vet, formatting, and CI remain unverified.
 
+
+
+## P7-18 — List-to-Table streaming integration
+
+### Scope
+- Connect generator-backed and indexed lazy M lists directly to the existing repeatable Table row-iterator contract.
+- Make Table.FromRecords infer a stable ordered schema without materializing the complete records list or forcing the first record's field values.
+- Materialize and validate one record at a time as the table is consumed.
+- Preserve repeatable traversal, deferred errors, cancellation, and compatibility with existing lazy table operators.
+- Keep the eager Go API TableFromRecords([]Value) available for source compatibility; add a Value-based lazy adapter for the M standard library.
+
+### Initial implementation delivered
+- Added TableFromRecordsValue and recordsTableIterator in runtime/table_from_records_lazy.go.
+- Table.FromRecords now uses the lazy adapter instead of Value.ListWithContext plus eager TableFromRecords.
+- Schema inference reads the first record's field names only. The first row's values remain lazy until row consumption.
+- Each table traversal creates an independent positional iterator over the source list; generator-backed lists reuse their append-only cache.
+- Rows are materialized and validated one at a time by the existing table iterator pipeline.
+- Added direct runtime tests for deferred tail errors, lazy field values, repeatable traversal, and invalid later rows; added M source-level tests through Table.SelectRows and Table.RowCount.
+- StandardLibraryVersion advanced from 12 to 13.
+
+### Remaining acceptance criteria
+- Verify row and byte budget accounting across source list production, record field forcing, and table validation.
+- Audit cancellation and Close behavior on normal exhaustion, deferred source errors, field errors, and early consumer termination.
+- Cover empty lists, lazy first records, heterogeneous field sets, optional/missing fields, duplicate schema names, and infinite sources.
+- Test compositions with all supported Table operators, including joins, grouping, distinct, windows, projections, and materialization boundaries.
+- Compare Table.FromRecords behavior with the published M specification, including optional columns and missing-field behavior before expanding the M signature.
+- Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact acceptance commit; confirm CI before marking the milestone complete.
+
+### Delivery and progress reporting rule
+- Every development batch must include a whole-project progress estimate, current workstream progress, capability-area breakdown, remaining work, exact validation state, and latest commit.
+- See docs/DEVELOPMENT_RULES.md and docs/PROJECT_PROGRESS.md. Whole-project progress must be acceptance-criteria based, not inferred from commits or changed lines.
