@@ -30,6 +30,15 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 	it.initialized = true
 	grouped, err := it.source.groupWithStats(context, it.keys, it.aggregations, it.kind, it.stats)
 	if err != nil {
+		// Evaluation budgets are scoped to the supplied context. Do not turn a
+		// budget exhaustion into a permanent initialization failure: callers may
+		// retry the same lazy table with a fresh, larger context. groupWithStats
+		// closes its source iterator on failure, and Table.Iterate is repeatable.
+		if errors.Is(err, ErrEvaluationByteLimit) || errors.Is(err, ErrEvaluationRowLimit) {
+			it.initialized = false
+			it.initErr = nil
+			return err
+		}
 		it.initErr = err
 		return err
 	}
