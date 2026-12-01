@@ -57,8 +57,8 @@ func TestListStreamingFiltersAreDemandDriven(t *testing.T) {
 	if err != nil || selectedFirst.String() != "2" {
 		t.Fatalf("Select first = %s, err=%v; want 2", selectedFirst.String(), err)
 	}
-	if calls != 5 {
-		t.Fatalf("Select should read through first matching item only; cumulative calls = %d, want 5", calls)
+	if calls != 3 {
+		t.Fatalf("Select should reuse cached prefix and read only the first matching item; cumulative calls = %d, want 3", calls)
 	}
 }
 
@@ -126,7 +126,12 @@ func TestListStreamingFiltersResumeAfterTransientSourceFailure(t *testing.T) {
 }
 
 func TestListSelectRejectsNonLogicalPredicateLazily(t *testing.T) {
-	result := evalWithStandardLibrary(t, `List.Select({1, 2}, each "not logical")`)
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= 1 { return Value{}, false, nil }
+		return NumberFromInt64(1), true, nil
+	}
+	result := evaluateListExpressionWithSource(t, `List.Select(source, each "not logical")`, Value{kind: KindList, listGenerator: generator})
 	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrTypeMismatch) {
 		t.Fatalf("predicate error = %v, want type mismatch", err)
 	}
