@@ -128,3 +128,10 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Negative initial estimates are rejected consistently with negative estimates observed after Add.
 - Added regression tests for factory-time retained memory and invalid negative initial estimates.
 - The estimate remains an opt-in host contract; it is not a Go heap measurement. A custom accumulator that does not implement `TableAccumulatorMemory` is covered only by the fixed per-aggregation descriptor allowance.
+
+
+## CI regression found and corrected — GroupIncremental
+
+- The CI run for `9f9ddb9` exposed three invalid/incorrectly handled cases in the new acceptance tests and implementation: `Result` error shadowed the named return error and was lost when deferred Close ran; cancellation test used Global grouping, whose initial resource charge correctly failed before iterator creation; row-limit test configured zero, which means no local row cap in this API.
+- Fixed the `Result` error shadowing so the aggregation failure remains visible while deferred cleanup still joins a close error. Adjusted lifecycle tests to use Local grouping for cancellation (so iterator creation precedes the cancellation check) and a one-row limit to exercise the output-row budget failure.
+- The original CI run failed; these corrections are now committed and require a fresh exact-HEAD CI run. No green status is claimed yet.
