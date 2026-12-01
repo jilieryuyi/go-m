@@ -40,7 +40,7 @@ func TestGroupIncrementalCompositeKeyFallback(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
-		Name:"count", NewAccumulator:func() TableAccumulator { return &testMemoryAccumulator{} },
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
 	}}, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	if result.RowCount() != 2 { t.Fatalf("groups = %d, want 2", result.RowCount()) }
@@ -60,7 +60,7 @@ func TestGroupIncrementalConsumesLazySourceOnce(t *testing.T) {
 	})
 	if err != nil { t.Fatal(err) }
 	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
-		Name:"count", NewAccumulator:func() TableAccumulator { return &testMemoryAccumulator{} },
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
 	}}, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	if opened != 1 { t.Fatalf("source opened %d times, want 1", opened) }
@@ -116,7 +116,7 @@ func TestGroupIncrementalWithStatsReportsAccumulatorAndIndexCosts(t *testing.T) 
 	})
 	if err != nil { t.Fatal(err) }
 	result, stats, err := source.GroupIncrementalWithStats(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
-		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testMemoryAccumulator{} },
 	}}, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	if result.RowCount()!=2 { t.Fatalf("groups=%d want 2",result.RowCount()) }
