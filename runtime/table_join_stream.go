@@ -251,7 +251,10 @@ func joinRecordWithNullLeft(columns []TableColumn,right Value)(Value,error) {
 func (it *streamJoinIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
-	if it.left != nil { it.closeErr = it.left.Close() }
+	if it.left != nil {
+		it.closeErr = it.left.Close()
+		it.left = nil
+	}
 	// Release all retained build/probe references on close, including the
 	// materialized right table, hash buckets, match bitmap and current row.
 	it.rightRows = nil
