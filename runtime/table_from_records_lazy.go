@@ -2,11 +2,19 @@ package runtime
 
 import "fmt"
 
+const (
+	missingFieldError int64 = iota
+	missingFieldIgnore
+	missingFieldUseNull
+)
+
 // recordsTableIterator adapts an M list of records to the table row protocol.
-// It reads one source item per Next call and materializes only that record's
-// fields, leaving later records and their field thunks untouched.
+// It reads one source item per Next call and forces only fields selected by
+// the table schema. Later records and unselected field thunks remain untouched.
 type recordsTableIterator struct {
 	records Value
+	columns []TableColumn
+	missingField int64
 	index int64
 	closed bool
 }
@@ -21,8 +29,21 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 	if record.Kind() != KindRecord {
 		return Value{}, false, fmt.Errorf("Table.FromRecords item %d: %w: expected record", it.index, ErrTypeMismatch)
 	}
-	fields, err := record.FieldsWithContext(context)
-	if err != nil { return Value{}, false, fmt.Errorf("Table.FromRecords item %d: %w", it.index, err) }
+
+	fields := make([]RecordField, 0, len(it.columns))
+	for _, column := range it.columns {
+		value, found, fieldErr := record.FieldWithContext(column.Name, context)
+		if fieldErr != nil {
+			return Value{}, false, fmt.Errorf("Table.FromRecords item %d field %q: %w", it.index, column.Name, fieldErr)
+		}
+		if !found {
+			if it.missingField != missingFieldUseNull {
+				return Value{}, false, fmt.Errorf("Table.FromRecords item %d: missing required field %q", it.index, column.Name)
+			}
+			value = NullValue()
+		}
+		fields = append(fields, RecordField{Name: column.Name, Value: value})
+	}
 	row, err := RecordValue(fields...)
 	if err != nil { return Value{}, false, fmt.Errorf("Table.FromRecords item %d: %w", it.index, err) }
 	it.index++
@@ -31,31 +52,53 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 
 func (it *recordsTableIterator) Close() error { it.closed = true; return nil }
 
-// TableFromRecordsValue creates a repeatable lazy table over an M list of
-// records. The first record is inspected only for field names so the table
-// schema is available without forcing its values or consuming the remaining
-// list. Every traversal opens a fresh positional iterator over the source.
+// TableFromRecordsValue preserves the original one-argument API and uses the
+// M default MissingField.Error behavior.
 func TableFromRecordsValue(records Value, context *EvaluationContext) (*Table, error) {
+	return TableFromRecordsValueWithOptions(records, nil, false, missingFieldError, context)
+}
+
+// TableFromRecordsValueWithOptions creates a repeatable lazy table. When
+// explicitColumns is false, the first record supplies the ordered schema.
+// With explicit columns, schema creation does not evaluate the records list.
+// MissingField.UseNull synthesizes nulls; MissingField.Ignore is unsupported.
+func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
 	if records.Kind() != KindList { return nil, fmt.Errorf("Table.FromRecords expects a list: %w", ErrTypeMismatch) }
+	if missingField != missingFieldError && missingField != missingFieldUseNull {
+		if missingField == missingFieldIgnore {
+			return nil, fmt.Errorf("Table.FromRecords does not support MissingField.Ignore")
+		}
+		return nil, fmt.Errorf("Table.FromRecords invalid missingField value %d", missingField)
+	}
 	if context == nil { context = NewEvaluationContext() }
 
-	first, err := records.ListItem(context, 0)
-	if err == ErrListIndexOutOfRange {
-		return NewLazyTable(nil, func() (TableRowIterator, error) {
-			return &recordsTableIterator{records: records}, nil
-		})
-	}
-	if err != nil { return nil, fmt.Errorf("Table.FromRecords first record: %w", err) }
-	if first.Kind() != KindRecord { return nil, fmt.Errorf("Table.FromRecords item 0: %w: expected record", ErrTypeMismatch) }
-
 	columns := make([]TableColumn, 0)
-	if first.lazyFields != nil {
-		for _, field := range first.lazyFields { columns = append(columns, TableColumn{Name: field.Name, TypeName: "any"}) }
+	if explicitColumns {
+		columns = make([]TableColumn, len(columnNames))
+		for i, name := range columnNames {
+			columns[i] = TableColumn{Name: name, TypeName: "any", Optional: missingField == missingFieldUseNull}
+		}
 	} else {
-		for _, field := range first.record { columns = append(columns, TableColumn{Name: field.Name, TypeName: "any"}) }
+		first, err := records.ListItem(context, 0)
+		if err == ErrListIndexOutOfRange {
+			return NewLazyTable(nil, func() (TableRowIterator, error) {
+				return &recordsTableIterator{records: records, missingField: missingField}, nil
+			})
+		}
+		if err != nil { return nil, fmt.Errorf("Table.FromRecords first record: %w", err) }
+		if first.Kind() != KindRecord { return nil, fmt.Errorf("Table.FromRecords item 0: %w: expected record", ErrTypeMismatch) }
+		if first.lazyFields != nil {
+			for _, field := range first.lazyFields {
+				columns = append(columns, TableColumn{Name: field.Name, TypeName: "any", Optional: missingField == missingFieldUseNull})
+			}
+		} else {
+			for _, field := range first.record {
+				columns = append(columns, TableColumn{Name: field.Name, TypeName: "any", Optional: missingField == missingFieldUseNull})
+			}
+		}
 	}
-
-	return NewLazyTable(columns, func() (TableRowIterator, error) {
-		return &recordsTableIterator{records: records}, nil
+	columnCopy := cloneTableColumns(columns)
+	return NewLazyTable(columnCopy, func() (TableRowIterator, error) {
+		return &recordsTableIterator{records: records, columns: cloneTableColumns(columnCopy), missingField: missingField}, nil
 	})
 }
