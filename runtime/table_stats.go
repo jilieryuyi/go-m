@@ -331,12 +331,15 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		instrumentTableIterator(it.inner, stats)
 	case *fusedFilterTableIterator:
 		it.stats = stats
+		it.nodeIDs = stats.operatorNodeIDs("Filter")
 		instrumentTableIterator(it.inner, stats)
 	case *projectFilterTableIterator:
 		it.stats = stats
+		it.nodeIDs = stats.operatorNodeIDs("Project", "Filter")
 		instrumentTableIterator(it.inner, stats)
 	case *filterProjectTableIterator:
 		it.stats = stats
+		it.nodeIDs = stats.operatorNodeIDs("Filter", "Project")
 		instrumentTableIterator(it.inner, stats)
 	case *transformTableIterator:
 		if it.label == "Table.SelectColumns" {
@@ -364,10 +367,12 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		instrumentTableIterator(it.inner, stats)
 	case *filterProjectDistinctTableIterator:
 		it.stats = stats
+		it.nodeIDs = stats.operatorNodeIDs("Filter", "Project", "Distinct")
 		it.distinct.stats = stats
 		instrumentTableIterator(it.inner, stats)
 	case *filterThenProjectDistinctTableIterator:
 		it.stats = stats
+		it.nodeIDs = stats.operatorNodeIDs("Filter", "Project", "Distinct")
 		it.distinct.stats = stats
 		instrumentTableIterator(it.inner, stats)
 	}
