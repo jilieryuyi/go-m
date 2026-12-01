@@ -70,15 +70,26 @@ func TestStandardLibraryListTakeSkipRangeRejectInvalidArguments(t *testing.T) {
 }
 
 func TestListLastNUsesCallerContextForDynamicLength(t *testing.T) {
+	calls := 0
 	newDynamic := func() Value {
 		generator := &listGeneratorData{}
 		generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+			calls++
 			if index >= 3 { return Value{}, false, nil }
 			if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
 			return NumberFromInt64(index + 1), true, nil
 		}
 		return Value{kind: KindList, listGenerator: generator}
 	}
+
+	zeroProgram, diagnostics := parser.Parse(`List.LastN(dynamic, 0)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse zero count: %v", diagnostics) }
+	zeroEnv := NewEnvironment(nil)
+	if err := InstallStandardLibrary(zeroEnv); err != nil { t.Fatal(err) }
+	if err := zeroEnv.Define("dynamic", newDynamic()); err != nil { t.Fatal(err) }
+	zero, err := NewEvaluator().EvaluateWithContext(zeroProgram.Expression, zeroEnv, NewEvaluationContextWithLimits(nil, 10, 0))
+	if err != nil || zero.String() != "{}" { t.Fatalf("zero-count LastN = %s, %v", zero.String(), err) }
+	if calls != 0 { t.Fatalf("zero-count LastN forced dynamic source %d times", calls) }
 
 	program, diagnostics := parser.Parse(`List.LastN(dynamic, 2)`)
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
