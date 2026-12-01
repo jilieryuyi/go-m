@@ -104,13 +104,13 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	it.trackRight = it.kind == JoinKindRightOuter || it.kind == JoinKindFullOuter || it.kind == JoinKindRightAnti
 	if it.trackRight {
 		matchTrackingBytes := uint64(len(right.rows) + 64)
-		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinMatchTracking, int64(matchTrackingBytes), 0); err != nil {
+		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinMatchTracking, int64(matchTrackingBytes), 0, it.nodeID); err != nil {
 			it.initErr = err
 			return err
 		}
 		it.rightMatched = make([]bool, len(right.rows))
 	}
-	if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 64, 0); err != nil {
+	if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 64, 0, it.nodeID); err != nil {
 		it.initErr = err
 		return err
 	}
@@ -130,7 +130,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			// Keep composite-key build rows in a separate semantic fallback
 			// index. Their presence must not disable hash lookup for scalar
 			// keys elsewhere in the same input.
-			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinFallbackIndex, 8, 0); err != nil {
+			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinFallbackIndex, 8, 0, it.nodeID); err != nil {
 				it.initErr = err
 				return err
 			}
@@ -139,12 +139,12 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		}
 		if _, exists := it.buckets[key]; !exists {
 			entryBytes := int64(len(key) + 88)
-			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, entryBytes, 0); err != nil {
+			if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, entryBytes, 0, it.nodeID); err != nil {
 				it.initErr = err
 				return err
 			}
 		}
-		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 8, 0); err != nil {
+		if err := chargeTableResource(ctx, it.stats, "Join", tableResourceJoinHashIndex, 8, 0, it.nodeID); err != nil {
 			it.initErr = err
 			return err
 		}
