@@ -83,3 +83,7 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-27 composition acceptance: added `Join → Filter → Project → GroupLocalStreaming → aggregation` integration coverage. The fixture checks logical-plan ancestry, filtered/grouped output, and exactly-once closure of both join inputs. This extends end-to-end Table pipeline validation; it does not establish broader M compatibility. Exact-HEAD CI is pending. Overall estimate remains approximately 38% (33–43%, low confidence).
+
+
+- P7-27 CI correction: exact-HEAD workflow 46654213731 failed during runtime package compilation because the Join/Filter/Project/Group acceptance test retained an unused math/big import. Formatting passed; unit tests did not complete, and downstream Unicode/fuzz/vet/race steps were skipped. The import is removed in the follow-up commit; P7-27 is not considered CI-accepted until the new exact-HEAD workflow passes.
+- P7-28 cancellation lifecycle: extended the Join → Filter → Project → GroupLocalStreaming chain with a cancellation injected by the first row predicate. The regression asserts that cancellation is returned and both Join input iterators close exactly once. This tests cancellation after Join build/probe initialization rather than only cancellation before the first read. Overall estimate remains approximately 38% (33–43%, low confidence) pending full compatibility and exact-HEAD validation.

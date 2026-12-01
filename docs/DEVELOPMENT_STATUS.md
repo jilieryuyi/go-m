@@ -2059,3 +2059,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added an end-to-end pipeline acceptance test that joins two lazy sources, filters joined rows, projects the grouping key, and performs local streaming grouping with a row-count aggregation.
 - The test asserts plan ancestry, exact grouped output, and exactly-once cleanup of both join inputs.
 - Exact-HEAD CI is pending. Earlier runs for the immediately preceding test-only commits were superseded/cancelled by subsequent pushes; do not report those as full green CI.
+
+
+## P7-27 CI failure and P7-28 cancellation regression
+
+- Exact-HEAD workflow 46654213731 for commit b74bd17f2e1104d72f1bc89104eb3dbd76e837e2 completed with failure. The failure was a Go compile error: runtime/table_join_group_pipeline_test.go:4:2: "math/big" imported but not used.
+- The format step passed. The runtime package did not compile, so the complete unit-test suite did not pass; Unicode regeneration, fuzzing, static analysis and race detection were skipped.
+- Removed the unused import and added a cancellation regression for JoinLazy → Filter → Project → GroupLocalStreaming. Cancellation is triggered during the first joined-row predicate; the test checks errors.Is(err, context.Canceled) and exactly-once closure of both input sources.
+- This follow-up is not considered validated until the new exact-HEAD workflow completes. Do not count workflow 46654213731 as green.

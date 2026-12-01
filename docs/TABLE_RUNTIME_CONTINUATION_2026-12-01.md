@@ -193,3 +193,11 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Extended the existing Join/Group lifecycle fixture with a longer composition chain: `JoinLazy → SelectRowsLazy → SelectColumnsLazy → GroupLocalStreaming → aggregation`.
 - The test verifies logical-plan ancestry, the expected filtered aggregation result, and closure of both underlying join sources exactly once.
 - Current exact source commit: `bc510498682f0db27db993549a023f42e29cc01a`. CI run is pending. Previous run `46653869947` was superseded before its completion and must not be treated as a full pass.
+
+
+## P7-27 CI failure analysis and P7-28 cancellation lifecycle
+
+- Workflow 46654213731 for exact HEAD b74bd17f2e1104d72f1bc89104eb3dbd76e837e2 failed at runtime package compilation because math/big was imported but unused in runtime/table_join_group_pipeline_test.go. Formatting passed; unit tests failed to build the runtime package; all later workflow steps were skipped.
+- Removed the unused import in the follow-up and added a deeper cancellation test across JoinLazy → SelectRowsLazy → SelectColumnsLazy → GroupLocalStreaming. The predicate cancels the host context after the first joined row, forcing cancellation during group lookahead after the Join has initialized its build side.
+- Acceptance assertions require the original cancellation error to remain discoverable and both left/probe and right/build source iterators to close exactly once.
+- The new exact-HEAD CI result must be checked before this batch is marked green. This test adds lifecycle coverage only; it does not justify increasing the overall M compatibility estimate.

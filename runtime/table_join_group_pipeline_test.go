@@ -1,7 +1,8 @@
 package runtime
 
 import (
-	"math/big"
+	"context"
+	"errors"
 	"testing"
 )
 
@@ -150,4 +151,25 @@ func TestJoinThenLocalGroupEarlyCloseReleasesBothSources(t *testing.T) {
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("early-close counts: left=%d right=%d, want one each", leftCloses, rightCloses)
 	}
+}
+
+
+func TestJoinFilterProjectGroupCancellationClosesBothSources(t *testing.T) {
+	leftCloses, rightCloses := 0, 0
+	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	predicate := FunctionValue(&NativeFunction{Name: "CancelAfterFirstJoinedRow", Parameters: []NativeParameter{{Name: "row"}}, Contextual: func([]Value, *EvaluationContext) (Value, error) { cancel(); return LogicalValue(true), nil }})
+	filtered, err := joined.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"region", "amount"})
+	if err != nil { t.Fatal(err) }
+	grouped, err := projected.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx))
+	if ok || !errors.Is(nextErr, context.Canceled) { t.Fatalf("Next: ok=%v err=%v, want context.Canceled", ok, nextErr) }
+	if leftCloses != 1 || rightCloses != 1 { t.Fatalf("cancellation close counts: left=%d right=%d, want one each", leftCloses, rightCloses) }
 }
