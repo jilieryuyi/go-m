@@ -58,6 +58,11 @@ func TestLazyProjectionThenFilterUsesCombinedPipeline(t *testing.T) {
 	}})
 	filtered, err := projected.SelectRowsLazy(predicate)
 	if err != nil { t.Fatal(err) }
+	secondPredicate := FunctionValue(&NativeFunction{Name:"KeepAll",Parameters:[]NativeParameter{{Name:"row"}},Implementation:func(args []Value)(Value,error) {
+		return LogicalValue(true),nil
+	}})
+	filtered, err = filtered.SelectRowsLazy(secondPredicate)
+	if err != nil { t.Fatal(err) }
 	if opens != 0 { t.Fatal("combined plan opened source eagerly") }
 	it, err := filtered.Iterate()
 	if err != nil { t.Fatal(err) }
