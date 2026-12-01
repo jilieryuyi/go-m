@@ -1980,3 +1980,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This improves Record-to-Table memory behavior and makes field evaluation demand-driven. Record.FromTable still materializes by design; broader Record/List/Table conversion and all operator paths remain under audit.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
 - Source HEAD during documentation update: 09004fb002992e4b4331b86b885747aa4db69480. Its exact-HEAD workflow is pending; no CI success is claimed yet.
+
+
+### P7-21 follow-up — lazy Record transformations (2026-12-01)
+
+- Added a record-field descriptor helper that exposes names and thunks without forcing values. Materialized fields are adapted to constant thunks.
+- Record.ReorderFields now rearranges field descriptors and returns a lazy record; reordering and MissingField.UseNull construction do not evaluate source field values.
+- Record.TransformFields now validates operation metadata and missing-field policy up front, then defers selected field evaluation and transformation until that output field is read. Unselected fields retain their original thunks. Transform errors are contextualized and follow thunk retry/memoization rules.
+- Added regression coverage for no evaluation during reorder/transform construction, targeted field access, and selected transformation results.
+- Record.FromTable remains eager at its table traversal boundary because it must validate all names and duplicate keys; revisit only with a streaming validation/cache design that preserves repeatable table semantics and shared budgets.
+- Overall estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
+- Code/test HEAD: 3e4a7e0e79a9397613ca827d91fe8bce27118e6f. CI for this exact source commit is pending; format has passed and unit tests are in progress at documentation time.

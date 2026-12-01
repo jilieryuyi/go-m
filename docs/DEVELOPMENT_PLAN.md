@@ -1623,3 +1623,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Verify table construction is non-forcing and row-by-row field demand is preserved.
 - [ ] Audit Record.FromTable and other conversion/materialization boundaries for explicit eagerness, context propagation and budget semantics.
 - [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.
+
+
+### P7-21 follow-up — preserve lazy Record fields across transforms
+
+- [x] Expose record field descriptors without forcing field values.
+- [x] Keep Record.ReorderFields lazy, including synthesized MissingField.UseNull fields.
+- [x] Defer selected Record.TransformFields input evaluation and function invocation until the transformed field is read.
+- [x] Preserve original thunks for unselected fields and add targeted lazy-evaluation regression tests.
+- [ ] Audit remaining Record/List/Table conversion and operator boundaries for accidental eager forcing.
+- [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.
