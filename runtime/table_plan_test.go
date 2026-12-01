@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -74,5 +75,61 @@ func TestTablePlanIsDetachedAndHandlesMaterializedTables(t *testing.T) {
 	}
 	if got := table.Explain(); got != "Materialized (rows=1) [x]" {
 		t.Fatalf("Explain=%q", got)
+	}
+}
+
+func TestTablePlanNodeIDsAreStableAndExplainAnalyzeIncludesObservedTotals(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepEven", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			value, _ := args[0].Field("id")
+			number, _ := value.Number()
+			return LogicalValue(number.Num().Int64()%2 == 0), nil
+		},
+	})
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	windowed, err := filtered.SliceRowsLazy(0, 1)
+	if err != nil { t.Fatal(err) }
+
+	firstPlan := windowed.Plan()
+	secondPlan := windowed.Plan()
+	if firstPlan.ID != "n0" || firstPlan.Children[0].ID != "n0.0" ||
+		firstPlan.Children[0].Children[0].ID != "n0.0.0" {
+		t.Fatalf("unexpected node IDs: %#v", firstPlan)
+	}
+	if firstPlan.Children[0].ID != secondPlan.Children[0].ID {
+		t.Fatal("plan node IDs changed between equivalent plan snapshots")
+	}
+
+	iterator, stats, err := windowed.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || !ok {
+		t.Fatalf("first row: ok=%v err=%v", ok, nextErr)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("end: ok=%v err=%v", ok, nextErr)
+	}
+	explain := windowed.ExplainAnalyze(stats)
+	for _, expected := range []string{
+		"Execution plan:",
+		"n0 Window",
+		"n0.0 Filter",
+		"n0.0.0 Materialized",
+		"Observed operator totals (aggregated by kind):",
+		"Filter: in=3 out=1 rejected=2 predicates=3",
+		"Window: in=1 out=1 rejected=0 skipped=0",
+		"Traversal: calls=2 rows=1 errors=0",
+	} {
+		if !strings.Contains(explain, expected) {
+			t.Fatalf("ExplainAnalyze missing %q:\n%s", expected, explain)
+		}
 	}
 }
