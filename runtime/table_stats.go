@@ -285,6 +285,7 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 			if len(ids) > 1 { ambiguous = true }
 			for _, logicalID := range ids { node.LogicalNodeIDs = append(node.LogicalNodeIDs, logicalID) }
 		}
+		sort.Strings(node.LogicalNodeIDs)
 		if len(node.LogicalNodeIDs) > 0 {
 			node.MappingStatus = "exact"
 			if ambiguous { node.MappingStatus = "ambiguous" }
