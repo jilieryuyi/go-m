@@ -701,14 +701,22 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 func (it *projectDistinctTableIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
-	it.distinct.closed = true
+	it.distinct.releaseState()
 	if it.inner == nil { return nil }
 	return it.inner.Close()
+}
+
+// releaseState drops all memory retained solely for duplicate detection.
+// It is safe to call more than once and does not close the upstream iterator.
+func (it *distinctTableIterator) releaseState() {
+	it.seen = nil
+	it.fallback = nil
 }
 
 func (it *distinctTableIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
+	it.releaseState()
 	if it.inner == nil { return nil }
 	return it.inner.Close()
 }
