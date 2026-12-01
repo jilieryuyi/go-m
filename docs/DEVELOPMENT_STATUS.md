@@ -1354,3 +1354,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added JSON validity and report-content regression coverage.
 - Fixed the prior ExplainAnalyze test expectation to include the explicit `skipped=0` field. The previous CI failure was an assertion-format mismatch; observed counters themselves matched expected values.
 - Exact-HEAD CI is running; validation remains pending.
+
+
+## P6-65 — Operator timing and versioned diagnostics (2026-12-01)
+
+- Added inclusive wall-clock timing for instrumented Filter, Project, Window, Join, and Group iterator `Next` calls. Timings accumulate per traversal and per operator kind in nanoseconds.
+- Timing is inclusive: a parent operator's `Next` may include time spent requesting rows from child iterators. Nested operator timings therefore overlap and must not be summed as disjoint CPU time. No per-node attribution is claimed.
+- Added `schemaVersion: 1` to `TableExplainAnalyzeJSON` so downstream tooling can evolve against an explicit report contract.
+- Added regression coverage for timing accumulation, snapshot isolation, and the JSON schema version.
+- Exact-HEAD CI is pending; no validation pass is claimed until the workflow completes.
