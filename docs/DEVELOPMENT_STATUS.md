@@ -1970,3 +1970,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - This is a shared primitive fix that benefits lazy Record fields and other thunk-backed values. The broader Record/Table nested materialization and operator audit remains open.
 - Overall progress remains approximately 38% (range 33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
 - Exact current source HEAD: 2e37457e66167b069fc2f78637933645eff313fe. CI run 46638262636 was in progress at documentation time; only the exact run's completed steps may be reported as passing.
+
+
+### P7-21 follow-up — lazy Record.ToTable (2026-12-01)
+
+- Changed Record.ToTable from eager field materialization to a repeatable lazy table iterator. Table creation reads only record shape/field names; each row forces only its corresponding field when consumed.
+- The iterator uses the active consumer EvaluationContext for cancellation and field thunk forcing. The standard validating table iterator continues to enforce shared row budgets and closes the source on exhaustion/error.
+- Added regression coverage proving construction forces no field, reading row one forces only field one, and reading row two then forces field two. Updated row-count coverage to use CountRows because RowCount intentionally reports only already-materialized rows.
+- This improves Record-to-Table memory behavior and makes field evaluation demand-driven. Record.FromTable still materializes by design; broader Record/List/Table conversion and all operator paths remain under audit.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
+- Source HEAD during documentation update: 09004fb002992e4b4331b86b885747aa4db69480. Its exact-HEAD workflow is pending; no CI success is claimed yet.

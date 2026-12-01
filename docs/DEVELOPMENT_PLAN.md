@@ -1614,3 +1614,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Add retry and post-retry memoization regression tests.
 - [ ] Continue the end-to-end audit through lazy Record field access, Table source adapters, grouping, distinct, joins and nested materialization.
 - [ ] Complete exact-HEAD formatting, unit, Unicode, fuzz, vet and race acceptance.
+
+
+### P7-21 follow-up — lazy Record.ToTable conversion
+
+- [x] Build Record.ToTable as a repeatable lazy table rather than eagerly forcing every field.
+- [x] Force only the field belonging to the requested row, using the active consumer EvaluationContext.
+- [x] Verify table construction is non-forcing and row-by-row field demand is preserved.
+- [ ] Audit Record.FromTable and other conversion/materialization boundaries for explicit eagerness, context propagation and budget semantics.
+- [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.

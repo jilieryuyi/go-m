@@ -53,3 +53,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-21 Record/thunk follow-up: transient evaluation-context failures (cancellation, deadline, row budget, byte budget) now reset a failed thunk to pending and preserve its evaluator for a later retry. Successful results and permanent source errors remain memoized. Regression tests cover all four transient classes and successful post-retry memoization. Overall estimate remains 38%; P7-18 remains 55%.
+
+
+- P7-21 Record conversion follow-up: Record.ToTable now exposes a repeatable lazy iterator and forces each record field only when its corresponding row is consumed. Regression tests verify no field is forced at construction and that field demand follows row order. Overall estimate remains 38%; P7-18 remains 55%.
