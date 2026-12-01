@@ -308,3 +308,12 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added regression coverage for lazy thunk memoization, dynamic generator end detection, repeatable buffered reads, indexed source errors and invalid inputs.
 - StandardLibraryVersion advanced to 18. The overall project estimate remains approximately 38% (33–43%, low confidence); expanding one standard-library feature does not justify a material revision.
 - Exact-HEAD CI pending.
+
+
+## P7-62 — List.FirstN / List.LastN condition overloads
+
+- Extended FirstN and LastN to accept predicate functions as well as numeric counts.
+- FirstN streams and short-circuits at the first rejected item; LastN scans backward to identify the trailing matching run.
+- Added regression tests for prefix/suffix semantics, early termination, transient budget retry and invalid/erroring predicates.
+- Project-wide estimate remains approximately 38% (33–43%, low confidence); this focused stdlib addition does not justify changing the estimate.
+- Exact-HEAD CI pending.

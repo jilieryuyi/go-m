@@ -2140,3 +2140,23 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; validation pending.
+
+
+## P7-62 — List.FirstN / List.LastN condition overloads
+
+Scope:
+- Support the M count-or-condition argument shape for List.FirstN and List.LastN.
+- Keep numeric count behavior intact.
+- Make FirstN predicate mode lazy and resumable; implement LastN suffix selection by reverse scan.
+
+Acceptance:
+- [x] Preserve numeric overload behavior.
+- [x] Add lazy FirstN predicate path with early termination.
+- [x] Retain pending FirstN source item across transient predicate errors.
+- [x] Add LastN reverse suffix scan and dynamic-length handling.
+- [x] Test empty/all-true/all-false/mixed predicates, laziness, retry, type errors and thrown errors.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run race, vet, Unicode and lexer fuzz checks on exact final HEAD.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; validation pending.

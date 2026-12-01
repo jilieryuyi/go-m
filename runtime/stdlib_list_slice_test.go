@@ -374,3 +374,68 @@ func TestDynamicListBudgetFailureIsIsolatedAcrossIterators(t *testing.T) {
 		t.Fatalf("source production calls = %d, want 3 (cached prefix plus generated suffix)", calls)
 	}
 }
+
+
+func TestListFirstNAndLastNConditionOverloads(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.FirstN({1, 2, 3, 1}, each _ < 3)`, `{1, 2}`},
+		{`List.FirstN({1, 2, 3}, each true)`, `{1, 2, 3}`},
+		{`List.FirstN({1, 2, 3}, each false)`, `{}`},
+		{`List.LastN({1, 2, 3, 2}, each _ > 1)`, `{2, 3, 2}`},
+		{`List.LastN({1, 2, 3}, each true)`, `{1, 2, 3}`},
+		{`List.LastN({1, 2, 3}, each false)`, `{}`},
+		{`List.FirstN({}, each true)`, `{}`},
+		{`List.LastN({}, each true)`, `{}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListFirstNConditionIsLazyAndStopsAtFirstFalse(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 100 { return Value{}, false, nil }
+		return NumberFromInt64(index+1), true, nil
+	}
+	result := evaluateListExpressionWithSource(t, "List.FirstN(source, each _ < 3)", Value{kind:KindList, listGenerator:generator})
+	if calls != 0 { t.Fatalf("FirstN condition consumed source at construction: %d", calls) }
+	for i,want:=int64(0),"1"; i<2; i++ {
+		item,err:=result.ListItem(NewEvaluationContext(),i)
+		if err!=nil || item.String()!=want { t.Fatalf("item %d = %s, %v; want %s",i,item.String(),err,want) }
+		want="2"
+	}
+	if _,err:=result.ListItem(NewEvaluationContext(),2); err!=ErrListIndexOutOfRange { t.Fatalf("third item error = %v, want end of prefix",err) }
+	if calls!=3 { t.Fatalf("source calls = %d, want exactly 3 including first rejected item",calls) }
+}
+
+func TestListFirstNConditionResumesAfterPredicateBudgetFailure(t *testing.T) {
+	program,diagnostics:=parser.Parse("List.FirstN(source, each _ > 0)")
+	if len(diagnostics)!=0 { t.Fatalf("parse: %v",diagnostics) }
+	env:=NewEnvironment(nil)
+	if err:=InstallStandardLibrary(env);err!=nil { t.Fatal(err) }
+	if err:=env.Define("source",ListValue(NumberFromInt64(7),NumberFromInt64(8)));err!=nil { t.Fatal(err) }
+	result,err:=NewEvaluator().EvaluateWithContext(program.Expression,env,NewEvaluationContext())
+	if err!=nil { t.Fatal(err) }
+	if _,err=result.ListItem(NewEvaluationContextWithLimits(nil,0,0),0); err==nil { t.Fatal("expected predicate evaluation budget failure") }
+	item,err:=result.ListItem(NewEvaluationContextWithLimits(nil,100,1024),0)
+	if err!=nil || item.String()!="7" { t.Fatalf("retry item = %s, %v; want 7",item.String(),err) }
+}
+
+func TestListLastNConditionValidatesPredicateResultAndPropagatesErrors(t *testing.T) {
+	for _,source:=range []string{
+		`List.FirstN({1, 2}, each 1)`,
+		`List.LastN({1, 2}, each 1)`,
+		`List.LastN({1, 2}, each error "predicate failed")`,
+	} {
+		program,diagnostics:=parser.Parse(source)
+		if len(diagnostics)!=0 { t.Fatalf("parse %q: %v",source,diagnostics) }
+		env:=NewEnvironment(nil)
+		if err:=InstallStandardLibrary(env);err!=nil { t.Fatal(err) }
+		if _,err:=NewEvaluator().Evaluate(program.Expression,env);err==nil { t.Errorf("%s: expected error",source) }
+	}
+}

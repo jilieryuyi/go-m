@@ -2412,3 +2412,12 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Added source-level and runtime tests for empty/mixed values, lazy thunk forcing, generated-list consumption, repeatable buffered reads, source-error propagation, and non-list rejection.
 - Incremented StandardLibraryVersion from 17 to 18.
 - Exact-HEAD CI is the acceptance gate; no local Go execution is claimed.
+
+
+## P7-62 — List.FirstN / List.LastN condition overloads
+
+- Added condition-function overloads for List.FirstN and List.LastN while retaining their existing numeric-count forms.
+- FirstN predicate mode is demand-driven, stops at the first false result, and retains pending source values across transient predicate/context failures.
+- LastN predicate mode scans backward from the end and returns the trailing consecutive matching suffix; dynamic lists are completed when their end is not known.
+- Added coverage for true/false predicates, boundaries, lazy source consumption, early stop, retry after evaluation-budget failure, invalid predicate results, and predicate errors.
+- Exact-HEAD CI remains the acceptance gate.
