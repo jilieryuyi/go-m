@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -363,5 +364,21 @@ func TestStandardLibraryListSingleRejectsMultipleItemsAndPropagatesErrors(t *tes
 		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
+	}
+}
+
+
+func TestStandardLibraryListSingleChecksCardinalityWithoutForcingItems(t *testing.T) {
+	program, diagnostics := parser.Parse(`List.Single({error "must not force", 2})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err == nil || !strings.Contains(err.Error(), "expected exactly one item") {
+		t.Fatalf("List.Single error = %v, want cardinality error without forcing elements", err)
 	}
 }
