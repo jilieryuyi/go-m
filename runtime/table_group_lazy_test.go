@@ -331,6 +331,56 @@ func TestGroupLocalStreamingRetainsLookaheadAcrossBudgetRetry(t *testing.T) {
 	if key.String() != "\"b\"" { t.Fatalf("second group key = %s", key) }
 }
 
+func TestGroupLocalStreamingRechargesRetainedRowsForFreshContext(t *testing.T) {
+	row := func(key string) Value {
+		return mustRecord(t, RecordField{Name: "key", Value: TextValue(key)})
+	}
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{row("a"), row("a"), row("b")})
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	aggregation := FunctionValue(&NativeFunction{
+		Name: "RetryAggregation",
+		Parameters: []NativeParameter{{Name: "group"}},
+		Implementation: func([]Value) (Value, error) {
+			calls++
+			if calls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return NumberFromInt64(2), nil
+		},
+	})
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, []TableAggregation{{Name: "count", Function: aggregation}})
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 1024)
+	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("initial Next = (ok=%v, err=%v); want aggregation retry error", ok, err)
+	}
+	if firstContext.BytesConsumed() != 72 {
+		t.Fatalf("initial retained-state charge = %d; want 72 bytes for two group rows and lookahead", firstContext.BytesConsumed())
+	}
+
+	limitedRetry := NewEvaluationContextWithLimits(nil, 100, 24)
+	if _, ok, err := iterator.Next(limitedRetry); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited retry = (ok=%v, err=%v); want retained-state budget error", ok, err)
+	}
+	if limitedRetry.BytesConsumed() != 0 {
+		t.Fatalf("failed retained-state re-charge consumed %d bytes; want 0", limitedRetry.BytesConsumed())
+	}
+	if calls != 1 { t.Fatalf("aggregation calls after failed re-charge = %d; want 1", calls) }
+
+	finalContext := NewEvaluationContextWithLimits(nil, 100, 1024)
+	result, ok, err := iterator.Next(finalContext)
+	if err != nil || !ok { t.Fatalf("final retry = (ok=%v, err=%v)", ok, err) }
+	key, _ := result.Field("key")
+	if key.String() != "\"a\"" { t.Fatalf("result key = %s; want a", key) }
+	if finalContext.BytesConsumed() != 72 {
+		t.Fatalf("final retained-state charge = %d; want 72 bytes", finalContext.BytesConsumed())
+	}
+	if calls != 2 { t.Fatalf("aggregation calls = %d; want 2", calls) }
+}
+
 func TestGroupLocalStreamingDoesNotRepeatCompletedAggregationsOnRetry(t *testing.T) {
 	row := mustRecord(t, RecordField{Name:"key", Value:TextValue("a")})
 	rowB := mustRecord(t, RecordField{Name:"key", Value:TextValue("b")})
