@@ -2118,3 +2118,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The tests assert exact resumed values (`104, 105` and `40, 50`) so both lost-prefix and duplicate-consumption regressions are observable across nested adapters.
 - This batch adds regression coverage only; no additional production behavior was changed beyond P7-33's resumable skip cursor.
 - Exact-HEAD CI is pending. No test or race pass is claimed until the workflow completes.
+
+
+## P7-35 — Concurrent lazy-list consumer contract
+
+- Audited the concurrency boundary: `listGeneratorData.item` serializes cache extension and indexed reads under its mutex; a `ListIterator` owns a mutable index with no independent synchronization.
+- Defined `ListIterator` as a single-consumer cursor. Separate iterators over the same dynamic list are supported; concurrent indexed reads share the generator's ordered memoized cache.
+- Added a concurrent indexed-consumer regression that requests indices in reverse goroutine launch order, verifies every returned value, and asserts the generator produces each item exactly once plus one EOF probe.
+- Added a separate-iterator contract test and documented the API-level concurrency limitation.
+- The previous exact-HEAD CI run failed in Unit tests; formatting passed and all downstream checks were skipped. This batch adds missing test imports and new coverage, but acceptance remains pending the new exact-HEAD workflow.
