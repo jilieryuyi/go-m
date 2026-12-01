@@ -2081,3 +2081,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added two failure-path regressions: factory-created accumulator state cannot fit after the group descriptor; and an accumulator that grows by 16 bytes per Add exceeds the budget on its second update.
 - Growth test asserts `BytesConsumed` and `GroupAccumulatorBytes` remain at the successfully charged 168/16 bytes; the accumulator reaches 32 bytes internally but is discarded because the grouping call aborts. Both tests assert exactly-once source closure.
 - These tests verify deterministic accounting and failure cleanup; they do not claim process-heap measurement or compatibility completion. Exact-HEAD CI remains the acceptance gate.
+
+
+## P7-31 — Table.ToRecords close-error propagation
+
+- Found an inconsistency between Table.Column and Table.ToRecords: the latter ignored Close() errors on source failure, replay failure, and EOF, potentially allowing a transient failure to be retried after unsuccessful cleanup.
+- Updated tableRecordsListState to centralize iterator closure and failure classification. A transient execution error is retryable only when iterator cleanup succeeds; a close failure is joined with the primary error and makes the adapter terminal.
+- EOF now checks and surfaces close failures. Repeated close is delegated to the iterator's idempotent lifecycle; the adapter does not reopen after terminal cleanup failure.
+- Added tests for primary source error plus close error, EOF close error, exactly-once close, and no reopen after terminal failure.
+- Implementation commit: 46903f4; regression-test commits: 2a4f2ca and 84f2079.
+- Exact-HEAD validation has not yet been observed. No Go test, formatting, fuzz, vet, race, or CI pass is claimed in this status entry.
