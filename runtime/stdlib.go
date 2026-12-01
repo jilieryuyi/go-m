@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 )
 
-// StandardLibraryVersion identifies the initial intrinsic module inventory.
-const StandardLibraryVersion = 1
+// StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
+const StandardLibraryVersion = 2
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
