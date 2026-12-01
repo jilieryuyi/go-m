@@ -1670,3 +1670,18 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Update callers/tests to explicitly materialize lazy Table.ToRecords lists with `ListWithContext`.
 - [x] Charge row budgets to the consuming EvaluationContext, not the list-construction context.
 - [ ] Confirm exact-HEAD full CI including Fuzz, Vet, and Race.
+
+
+## P7-31 — Table.ToRecords iterator close-error lifecycle
+
+### Delivered in this batch
+- [x] Make the lazy Table.ToRecords adapter check and propagate iterator close failures on source errors and end-of-stream.
+- [x] Treat cleanup failure as terminal even when the original evaluation error is normally retryable.
+- [x] Preserve both the primary execution error and cleanup error through errors.Is/errors.As.
+- [x] Add regressions for source-error-plus-close-error and EOF close-error paths, including exactly-once close and no source reopen after terminal cleanup failure.
+
+### Acceptance still required
+- [ ] Run gofmt and go test ./... on the exact resulting HEAD.
+- [ ] Run Unicode table verification, lexer fuzz campaign, go vet ./..., and go test -race ./....
+- [ ] Extend the same cleanup/retry contract audit to Record/List adapters and all Table operator compositions.
+- [ ] Confirm exact-HEAD GitHub Actions completion before marking this milestone validated.
