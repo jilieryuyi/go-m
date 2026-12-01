@@ -2010,3 +2010,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression tests for lazy Record.FromList field forcing, successful streaming Record.FromTable, and early stop/close on duplicate names.
 - Latest source commit `f4f9d58` passed Go formatting, `go test ./...`, and Unicode-table verification in Actions; Fuzz was still running at documentation time, with Vet and Race pending.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
+
+
+### P7-23 — Lazy Table.ToRecords list adapter (2026-12-01)
+
+- `Table.ToRecords` now returns a lazy M list backed by the table's repeatable row iterator instead of eagerly materializing every row at function invocation.
+- The list generator caches produced rows, so repeated access to an already-read index does not reopen or re-execute the table pipeline. New indexes advance the same iterator.
+- Iterator failures caused by cancellation/deadline or evaluation-byte limits remain retryable: the adapter closes the failed iterator, opens a fresh traversal, and replays the already-cached prefix before continuing. This relies on the existing TableIteratorFactory repeatability contract.
+- Added tests proving construction opens no iterator, first access reads only the requested prefix, cached accesses do not reopen the source, and cancellation can be retried without losing list position.
+- Code/test commits: `e47a458` and `f4c84a2`. The workflow for the code commit was cancelled by the subsequent test commit; the exact latest workflow `46643278765` was pending at documentation time. No CI pass is claimed.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.

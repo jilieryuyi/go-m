@@ -1653,3 +1653,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Add tests for lazy field access, successful streaming conversion, and duplicate-name early termination.
 - [ ] Review List.FromRecords / Table.FromRecords and conversion semantics against M compatibility cases.
 - [ ] Complete exact-HEAD Fuzz, Vet, and Race acceptance.
+
+
+### P7-23 — Lazy Table.ToRecords conversion
+
+- [x] Return a lazy list from `Table.ToRecords` without opening/materializing the source at construction time.
+- [x] Reuse the cached list-generator prefix for repeated index access.
+- [x] Recover from transient cancellation/resource-byte failures by reopening the repeatable table iterator and replaying the cached prefix.
+- [x] Add tests for lazy opening, incremental access, cached reads, and cancellation recovery.
+- [ ] Add full M compatibility coverage for Table.FromRecords columns/missingField/type semantics and Table.ToRecords empty/large/dynamic sources.
+- [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.

@@ -65,3 +65,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-22 Record/List/Table conversion: Record.FromList now creates lazy fields from known-length lists; Record.FromTable now streams through its validated iterator and closes on all paths. Regression coverage includes laziness, duplicate names, and early iterator termination. Overall estimate remains 38%; P7-18 remains 55%.
+
+
+- P7-23: `Table.ToRecords` now exposes a lazy, cached, repeatable list; transient cancellation/resource-byte failures can reopen the source and resume from the cached prefix. Regression tests cover incremental access and cancellation recovery. Overall estimate remains 38%; P7-18 remains 55%.
