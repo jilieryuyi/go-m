@@ -397,7 +397,7 @@ func TestStandardLibraryListMetadataDoesNotForceElements(t *testing.T) {
 
 func TestStandardLibraryListHigherOrderFunctionsEvaluateInOrder(t *testing.T) {
 	tests := []string{
-		`List.Transform({1, error "unused transform tail"}, each error "stop transform")`,
+		`List.First(List.Transform({1, error "unused transform tail"}, each error "stop transform"))`,
 		`List.Select({1, error "unused select tail"}, each "not logical")`,
 		`List.Accumulate({1, error "unused accumulate tail"}, 0, (state, current) => error "stop accumulate")`,
 	}
