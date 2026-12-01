@@ -23,6 +23,8 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | List | Count, IsEmpty, First, Last, Reverse, Transform, Select, Accumulate, Contains, PositionOf, Distinct, RemoveNulls, Sum, Average, FirstN, LastN, InsertRange, RemoveRange, ReplaceRange, Union, Intersect, Difference, Split, Repeat, Zip |
 | Record | Field, HasFields, FieldNames, AddField, RemoveFields, SelectFields, RenameFields, Combine |
 | Error | Record, Reason, Message, Detail |
+| Value | Is, As, ReplaceType |
+| Type | Is |
 | Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Order | Ascending, Descending |
 | JoinKind | Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti |
@@ -137,3 +139,12 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 - `Error.Reason` and `Error.Message` read the required text fields from an error record. `Error.Detail` reads the optional detail field and returns null when it is absent.
 - These accessors evaluate only the requested field of a lazy record. Missing required fields, non-record arguments, and non-text Reason/Message fields produce explicit runtime errors.
 - The `try` expression continues to convert raised M errors and host/runtime failures into the standard `[HasError, Value]` or `[HasError, Error]` result shape; `otherwise` and `catch` remain error-only handlers.
+
+
+## Value and Type modules
+
+- `Value.Is(value, type)` checks a value against primitive, nullable, list, record, function, and table type shapes. List items and table rows are checked in order; lazy record fields are forced only when they are part of the requested type.
+- `Value.As(value, type)` performs the same validation and returns the original value on success; a mismatch raises a runtime error.
+- `Value.ReplaceType(value, type)` currently validates the type argument and returns the immutable value unchanged. Persisting declared-type metadata is not yet implemented, so this function is not advertised as a full metadata replacement.
+- `Type.Is(type1, type2)` reports whether the first normalized type is assignable to the second, using the semantic type compatibility rules.
+- Primitive runtime checks currently cover null, logical, number, text, function, type, table, record, and list. Unsupported primitive names return false rather than being coerced.
