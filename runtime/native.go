@@ -105,7 +105,7 @@ func (f *NativeFunction) validateArguments(arguments []Value) error {
 		return fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
 	}
 	for index, value := range arguments {
-		if index < len(f.Parameters) && f.Parameters[index].Validate != nil {
+		if index < len(f.Parameters) && f.Parameters[index].Validate != nil && !(f.Parameters[index].Optional && value.Kind() == KindNull) {
 			if err := f.Parameters[index].Validate(value); err != nil {
 				return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, f.Parameters[index].Name, err)
 			}
