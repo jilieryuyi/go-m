@@ -1997,3 +1997,16 @@ Scope and acceptance:
 - [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
 
 Status: implementation and regression committed; acceptance awaits exact-HEAD CI.
+
+## P7-53 — Join probe cursor recovery
+
+- [x] Retain the successfully materialized right-side snapshot when a later index-budget charge fails.
+- [x] Retry Join build using the retained snapshot without reopening the consumed right source.
+- [x] Retain the current left row while its lazy key is being forced; resume key extraction after transient budget errors.
+- [x] Advance the right candidate cursor only after candidate comparison completes successfully.
+- [x] Preserve Join state on transient row/byte budget errors and keep terminal cleanup for cancellation/deadline/permanent errors.
+- [x] Add regression coverage for build retry across lazy source lifecycles and candidate comparison retry.
+- [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
+- [ ] Extend the same checkpoint model to AddColumn/TransformColumns and Group aggregate callbacks.
+
+Status: implementation and regression tests committed; exact-HEAD CI remains the acceptance gate.
