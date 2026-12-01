@@ -8,9 +8,11 @@ import "fmt"
 type recordsTableIterator struct {
 	records Value
 	index int64
+	closed bool
 }
 
 func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	record, err := it.records.ListItem(context, it.index)
@@ -27,7 +29,7 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 	return row, true, nil
 }
 
-func (it *recordsTableIterator) Close() error { return nil }
+func (it *recordsTableIterator) Close() error { it.closed = true; return nil }
 
 // TableFromRecordsValue creates a repeatable lazy table over an M list of
 // records. The first record is inspected only for field names so the table
