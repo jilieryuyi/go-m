@@ -1816,3 +1816,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Run formatting and go test ./... on the exact resulting HEAD.
 - [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./... on the exact resulting HEAD.
 - [ ] Continue the List/Record/Table iterator audit and add compatibility fixtures for optional arguments and comparer/equation-criteria behavior before broad M compatibility claims.
+
+
+## P7-42 — Streaming List numeric aggregates
+
+- [x] Implement List.Sum and List.Average as incremental iterator folds.
+- [x] Preserve exact rational arithmetic, null skipping, empty-list behavior, and indexed type errors.
+- [x] Add generated-list tests for fractional results and full iterator consumption.
+- [ ] Run formatting and go test ./... on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./... on the exact resulting HEAD.
