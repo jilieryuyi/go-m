@@ -360,13 +360,13 @@ func TestTableIteratorClosesOnCancellationBudgetAndSourceError(t *testing.T) {
 	})
 
 	t.Run("row budget", func(t *testing.T) {
-		inner := &lifecycleTestIterator{rows: []Value{row}}
+		inner := &lifecycleTestIterator{rows: []Value{row, row}}
 		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
 		iterator, err := table.Iterate()
 		if err != nil { t.Fatal(err) }
-		_, ok, err := iterator.Next(NewEvaluationContextWithRowLimit(context.Background(), 0))
-		if !ok || err != nil { t.Fatalf("unlimited row budget: ok=%v err=%v", ok, err) }
-		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		ctx := NewEvaluationContextWithRowLimit(context.Background(), 1)
+		if _, ok, err := iterator.Next(ctx); !ok || err != nil { t.Fatalf("first Next: ok=%v err=%v", ok, err) }
+		if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("budget Next: ok=%v err=%v", ok, err) }
 		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
 	})
 
@@ -398,4 +398,30 @@ func TestTableIteratorReturnsCloseErrorAtEndOfStream(t *testing.T) {
 		t.Fatalf("repeated Close error = %v, want %v", err, closeErr)
 	}
 	if inner.closeCalls != 1 { t.Fatalf("close calls after repeated Close = %d, want 1", inner.closeCalls) }
+}
+
+
+func TestTableIteratorClosesEarlyAndKeepsPrimaryError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	t.Run("early close", func(t *testing.T) {
+		inner := &lifecycleTestIterator{rows: []Value{row, row}}
+		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
+		iterator, err := table.Iterate()
+		if err != nil { t.Fatal(err) }
+		if _, ok, err := iterator.Next(NewEvaluationContext()); !ok || err != nil { t.Fatalf("Next: ok=%v err=%v", ok, err) }
+		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+	})
+	t.Run("primary source error", func(t *testing.T) {
+		sourceErr := errors.New("primary source error")
+		closeErr := errors.New("secondary close error")
+		inner := &lifecycleTestIterator{nextErr: sourceErr, closeErr: closeErr}
+		table, _ := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) { return inner, nil })
+		iterator, err := table.Iterate()
+		if err != nil { t.Fatal(err) }
+		_, _, err = iterator.Next(NewEvaluationContext())
+		if !errors.Is(err, sourceErr) { t.Fatalf("error = %v, want primary source error", err) }
+		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+	})
 }
