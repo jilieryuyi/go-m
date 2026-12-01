@@ -193,15 +193,15 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		rightMatched = make([]bool, len(rightMaterialized.rows))
 	}
 	buckets := make(map[string][]int)
-	hashable := true
+	compositeRows := make([]int, 0)
 	for ri, row := range rightMaterialized.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		key, ok, keyErr := tableRowKey(row, rightKeys, context)
 		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
 		if !ok {
-			hashable = false
-			buckets = nil
-			break
+			if err := context.consumeBytes(8); err != nil { return nil, err }
+			compositeRows = append(compositeRows, ri)
+			continue
 		}
 		if _, exists := buckets[key]; !exists {
 			if err := context.consumeBytes(int64(len(key) + 88)); err != nil { return nil, err }
@@ -213,15 +213,13 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for li, leftRow := range left.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		matches := make([]Value, 0)
-		candidates := make([]int, 0)
+		var candidates []int
+		key, hashable, keyErr := tableRowKey(leftRow, leftKeys, context)
+		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr) }
 		if hashable {
-			key, ok, keyErr := tableRowKey(leftRow, leftKeys, context)
-			if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr) }
-			if ok { candidates = buckets[key] } else { hashable = false }
-		}
-		if !hashable {
-			candidates = make([]int, len(rightMaterialized.rows))
-			for ri := range rightMaterialized.rows { candidates[ri] = ri }
+			candidates = buckets[key]
+		} else {
+			candidates = compositeRows
 		}
 		for _, ri := range candidates {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
