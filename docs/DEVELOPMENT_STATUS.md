@@ -2171,3 +2171,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Fixed the import block in commit 03543957c06c398179b3e7ea8cdb1d8bda53b565.
 - Added collection-transform retry coverage in commit d02b88c900d8640e44cf1572dfcb025e34ab36fb: a transient row-budget failure after consuming an outer item must retry the collection callback for that same outer item and emit both expected inner results.
 - P7-38 remains unaccepted until the exact latest HEAD completes formatting, unit tests, Unicode verification, fuzzing, vet, and race checks.
+
+## P7-39 — Nested Transform retry and Generate state checkpoints
+
+- [x] Fixed dynamic List.Transform to retain the source item until its transform callback succeeds; transient callback failure no longer loses an input item.
+- [x] Added M-source regression coverage for TransformMany → Transform under row-budget failure and fresh-context retry.
+- [x] Added List.Generate selector retry coverage: after next succeeds, a selector failure must retry the same state and must not advance twice.
+- [ ] Validate collectionTransform retry, nested composition, and Generate state semantics on the exact latest HEAD through the full CI matrix.
+- [ ] Audit cancellation and callback side-effect behavior; retries may re-invoke a callback that failed transiently, so host callbacks should be pure or idempotent where retries are possible.
