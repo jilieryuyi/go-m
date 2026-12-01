@@ -40,20 +40,52 @@ type validatingTableIterator struct {
 	inner TableRowIterator
 	columns []TableColumn
 	index int
+	closed bool
+	closeErr error
+}
+
+func (it *validatingTableIterator) finish(err error) error {
+	closeErr := it.Close()
+	if err != nil {
+		if closeErr != nil {
+			return fmt.Errorf("%w (iterator close: %v)", err, closeErr)
+		}
+		return err
+	}
+	return closeErr
 }
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		return Value{}, false, it.closeErr
+	}
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, it.finish(err)
+	}
 	row, ok, err := it.inner.Next(context)
-	if err != nil || !ok { return Value{}, ok, err }
-	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
+	if err != nil || !ok {
+		return Value{}, ok, it.finish(err)
+	}
+	if err := context.consumeRows(1); err != nil {
+		return Value{}, false, it.finish(err)
+	}
 	normalized, err := NewTable(it.columns, []Value{row})
-	if err != nil { return Value{}, false, fmt.Errorf("table row %d: %w", it.index, err) }
+	if err != nil {
+		return Value{}, false, it.finish(fmt.Errorf("table row %d: %w", it.index, err))
+	}
 	it.index++
 	return normalized.rows[0], true, nil
 }
-func (it *validatingTableIterator) Close() error { return it.inner.Close() }
+
+func (it *validatingTableIterator) Close() error {
+	if it.closed {
+		return it.closeErr
+	}
+	it.closed = true
+	it.closeErr = it.inner.Close()
+	return it.closeErr
+}
 
 type filterTableIterator struct {
 	inner TableRowIterator
