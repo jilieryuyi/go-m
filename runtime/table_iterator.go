@@ -129,6 +129,9 @@ func (it *validatingTableIterator) Close() error {
 		return it.closeErr
 	}
 	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.chargedContext = nil
 	it.closeErr = it.inner.Close()
 	return it.closeErr
 }
