@@ -276,3 +276,56 @@ func TestListBufferRejectsNonList(t *testing.T) {
 		t.Fatal("expected non-list argument error")
 	}
 }
+
+
+func TestStandardLibraryListSortCriteriaForms(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.Sort({3, 1, 2})`, `{1, 2, 3}`},
+		{`List.Sort({3, 1, 2}, Order.Descending)`, `{3, 2, 1}`},
+		{`List.Sort({3, 1, 2}, each -_)`, `{3, 2, 1}`},
+		{`List.Sort({[k=2, id="a"], [k=1, id="b"], [k=2, id="c"]}, {each _[k], Order.Descending})`, `{[k=2, id="a"], [k=2, id="c"], [k=1, id="b"]}`},
+		{`List.Sort({3, 1, 2}, (x, y) => if x < y then -1 else if x > y then 1 else 0)`, `{1, 2, 3}`},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		if got := materializedListString(t, value); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListSortIsStableForEqualKeys(t *testing.T) {
+	value := evalWithStandardLibrary(t, `List.Sort({[k=1, id="first"], [k=1, id="second"], [k=0, id="zero"]}, each _[k])`)
+	want := `{[k=0, id="zero"], [k=1, id="first"], [k=1, id="second"]}`
+	if got := materializedListString(t, value); got != want {
+		t.Fatalf("stable sort = %s, want %s", got, want)
+	}
+}
+
+func TestListSortRejectsInvalidCriteriaAndComparerResults(t *testing.T) {
+	for _, source := range []string{
+		`List.Sort({1, 2}, 1)`,
+		`List.Sort({1, 2}, {each _, 2})`,
+		`List.Sort({1, 2}, (x, y) => true)`,
+		`List.Sort({1, 2}, (x, y) => 7)`,
+		`List.MinN({1, 2})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
+
+func TestListSortPropagatesSelectorErrors(t *testing.T) {
+	program, diagnostics := parser.Parse(`List.Sort({1, 2}, each error "selector failed")`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected key selector error")
+	}
+}

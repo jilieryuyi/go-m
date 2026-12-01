@@ -2203,3 +2203,7 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; validation pending.
+
+
+### P7-65 — List.Sort completion slice
+Implement stable list ordering across default comparisons, key selectors, explicit order pairs and binary three-way comparers. Follow-up compatibility work: culture-sensitive comparison, temporal values, and comparison semantics shared with Table.Sort.

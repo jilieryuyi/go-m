@@ -248,3 +248,8 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 - `List.FirstN(list, countOrCondition)` accepts either a non-negative integer count or a predicate. With a predicate, it returns the initial consecutive items for which the predicate returns true, stopping at the first false result. The predicate form is lazy and preserves retryability after transient evaluation failures.
 - `List.LastN(list, countOrCondition)` accepts either a non-negative integer count or a predicate. With a predicate, it returns the trailing consecutive items for which the predicate returns true, scanning backward from the end. A dynamic source must be completed to establish its end.
+
+
+## List.Sort
+
+`List.Sort(list, optional comparisonCriteria)` performs a stable ascending sort by default. The comparison criteria may be omitted, a one-argument key selector, a two-argument three-way comparer returning exactly -1, 0 or 1, or a pair `{keySelector, Order.Ascending|Order.Descending}`. Key selectors are evaluated once per input item and cached. The current default comparer supports homogeneous number, text, logical and null keys; null sorts before non-null values in ascending order. Sorting is a blocking operation and materializes the source list under the active evaluation context. Unsupported comparison kinds, invalid comparer results, callback errors and cancellation are propagated.

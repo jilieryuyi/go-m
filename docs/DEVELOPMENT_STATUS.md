@@ -2446,3 +2446,10 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Added regression tests for extrema, empty/default/null behavior, selectors, predicate overloads and invalid inputs.
 - Incremented StandardLibraryVersion from 20 to 21.
 - Exact-HEAD CI pending; no local Go test result claimed.
+
+
+### P7-65 — List.Sort
+- Added stable List.Sort with default ascending order, unary key selectors, explicit Order ascending/descending pairs, and binary three-way comparers.
+- Key selectors are evaluated once per source item; sorting uses cached keys and propagates selector/comparer failures and cancellation.
+- The default comparer currently supports homogeneous number, text, logical and null keys. Culture-aware text ordering and additional temporal value kinds remain outside the current value model.
+- StandardLibraryVersion advanced from 21 to 22. Exact-HEAD CI is the acceptance gate.

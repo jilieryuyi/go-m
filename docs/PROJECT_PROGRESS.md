@@ -338,3 +338,12 @@ P7-56 — Local Streaming Group source retry and cleanup
 - StandardLibraryVersion advanced from 20 to 21.
 - Overall estimate remains approximately 38% (33–43%, low confidence); this focused standard-library increment does not materially change parser/runtime completion.
 - Exact-HEAD CI pending.
+
+
+## P7-65 — Stable List.Sort
+- Added public List.Sort with stable ascending/descending ordering.
+- Supports default comparison, one-argument key selectors, {keySelector, Order.Ascending|Order.Descending}, and two-argument comparers returning -1/0/1.
+- Key selectors are evaluated once and cached; comparator errors, invalid return values and cancellation are propagated.
+- StandardLibraryVersion advanced from 21 to 22.
+- Overall project estimate remains approximately 38% (33–43%, low confidence). This adds a List API but does not materially change parser/runtime/Table completion.
+- Exact-HEAD CI pending.
