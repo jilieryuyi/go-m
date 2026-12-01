@@ -71,3 +71,40 @@ func TestIsAssignableFunctionVariance(t *testing.T) {
 	target := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}}, Return: typePointer(AnyType())}
 	if !IsAssignable(source, target) { t.Fatal("function parameters should be contravariant and return type covariant") }
 }
+
+func TestIsAssignableOpenRecordAndFunctionOptionality(t *testing.T) {
+	closed := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Name", Type: primitive("text")}}}
+	openSource := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "Name", Type: primitive("text")}}}
+	if IsAssignable(openSource, closed) { t.Fatal("open source must not satisfy a closed target") }
+	if !IsAssignable(closed, openSource) { t.Fatal("closed source with required known fields should satisfy an open target") }
+
+	// The target contract permits callers to omit x; the source function
+	// must permit the same call. A source accepting optional x can satisfy
+	// a target requiring x because every target call supplies it.
+	optionalSource := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number"), Optional: true}}, Return: typePointer(primitive("number"))}
+	requiredTarget := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}}, Return: typePointer(primitive("number"))}
+	optionalTarget := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number"), Optional: true}}, Return: typePointer(primitive("number"))}
+	requiredSource := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "x", Type: primitive("number")}}, Return: typePointer(primitive("number"))}
+	if !IsAssignable(optionalSource, requiredTarget) { t.Fatal("optional source parameter should accept required target calls") }
+	if IsAssignable(requiredSource, optionalTarget) { t.Fatal("required source parameter cannot satisfy optional target calls") }
+}
+
+func TestIsAssignableStructuralCompatibilityMatrix(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	numberList := Type{Kind: TypeList, Item: typePointer(number)}
+	anyList := Type{Kind: TypeList, Item: typePointer(AnyType())}
+	numberRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "N", Type: number}}}
+	textRow := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "N", Type: text}}}
+	cases := []struct { name string; source, target Type; want bool }{
+		{"list covariance", numberList, anyList, true},
+		{"list mismatch", numberList, Type{Kind: TypeList, Item: typePointer(text)}, false},
+		{"table row covariance", Type{Kind: TypeTable, Row: typePointer(numberRow)}, Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Open: true, Fields: numberRow.Fields})}, true},
+		{"table row mismatch", Type{Kind: TypeTable, Row: typePointer(numberRow)}, Type{Kind: TypeTable, Row: typePointer(textRow)}, false},
+		{"unknown source remains permissive", UnknownType(), number, true},
+		{"unknown target remains permissive", number, UnknownType(), true},
+		{"any source", AnyType(), number, true},
+		{"nullable to nonnullable", Type{Kind: TypeNullable, Item: typePointer(number)}, number, false},
+	}
+	for _, tc := range cases { t.Run(tc.name, func(t *testing.T) { if got := IsAssignable(tc.source, tc.target); got != tc.want { t.Fatalf("IsAssignable(%s, %s) = %v, want %v", tc.source.String(), tc.target.String(), got, tc.want) } }) }
+}

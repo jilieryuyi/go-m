@@ -1134,3 +1134,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for metadata retrieval, defensive copying, value preservation, and incompatible replacements.
 - Metadata propagation through transformations that construct new values, serialization, and full table-column enforcement remain follow-up work; this batch does not claim complete M type-system compatibility.
 - Exact-HEAD CI validation is pending.
+
+
+## P6-43 — Structural type assignability corrections (2026-12-01)
+
+- Corrected record assignability: an open source record can no longer be assigned to a closed target because the source may contain undeclared fields; a closed source with compatible known fields can still satisfy an open target.
+- Corrected function optional-parameter variance: a source function must accept omission whenever the target contract marks a parameter optional; a source accepting an optional parameter can satisfy a target requiring that parameter.
+- Added a structural compatibility matrix for lists, tables/row records, nullable values, Any, Unknown, and primitive mismatches, plus focused regressions for open records and optional function parameters.
+- Unknown remains permissive in this semantic layer to avoid cascading inference diagnostics; this is an explicit current policy, not a claim that Unknown is equivalent to Any.
+- Exact-HEAD CI validation is pending.

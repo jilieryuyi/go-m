@@ -158,6 +158,9 @@ func recordAssignable(source, target Type) bool {
 		if !expected.Optional && actual.Optional { return false }
 		if !IsAssignable(actual.Type, expected.Type) { return false }
 	}
+	// An open source record may contain arbitrary additional fields, so it
+	// cannot satisfy a closed target shape even when its known fields match.
+	if source.Open && !target.Open { return false }
 	if !target.Open {
 		targetNames := make(map[string]struct{}, len(target.Fields))
 		for _, field := range target.Fields { targetNames[field.Name] = struct{}{} }
@@ -173,9 +176,10 @@ func functionAssignable(source, target Type) bool {
 	if len(source.Parameters) != len(target.Parameters) || source.Return == nil || target.Return == nil { return false }
 	for i := range source.Parameters {
 		sp, tp := source.Parameters[i], target.Parameters[i]
-		if sp.Optional != tp.Optional || (sp.Name != "" && tp.Name != "" && sp.Name != tp.Name) {
-			return false
-		}
+		// A caller typed against the target may omit an optional target
+		// parameter. The source function must therefore also accept omission.
+		if tp.Optional && !sp.Optional { return false }
+		if sp.Name != "" && tp.Name != "" && sp.Name != tp.Name { return false }
 		if !IsAssignable(tp.Type, sp.Type) { return false }
 	}
 	return IsAssignable(*source.Return, *target.Return)

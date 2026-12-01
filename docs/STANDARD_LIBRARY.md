@@ -153,3 +153,8 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 ### Value.ReplaceType metadata
 
 `Value.ReplaceType(value, type)` validates that the value conforms to the supplied type and returns the same underlying value with a declared type annotation. The annotation can be inspected by Go hosts through `Value.DeclaredType()`. It does not coerce or rewrite the value. New values produced by subsequent transformations do not automatically inherit this annotation unless the operation explicitly preserves it. Table column value enforcement and complete metadata propagation remain incomplete.
+
+
+### Type.Is compatibility notes
+
+`Type.Is(sourceType, targetType)` follows the runtime's structural assignability relation. Record openness and optional fields affect compatibility; function parameters are contravariant and return types covariant, with optional target parameters requiring the source function to accept omission. `unknown` remains permissive for now to avoid cascading inference failures and is not semantically identical to `any`.
