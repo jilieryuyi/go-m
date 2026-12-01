@@ -1612,3 +1612,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added the missing per-operator logical-node handle field to the fused iterator. This aligns it with the other fused pipeline iterators and keeps counter/timing attribution on the same direct-node path.
 - The failure was a compile-time instrumentation wiring defect; no query semantics or optimizer ordering changed.
 - Exact-HEAD CI must complete successfully before this repair is considered validated.
+ 
+## P5-46 — Join/Group logical plans and node-stat attribution
+
+- Added explicit logical-plan metadata to lazy Table operators so execution diagnostics describe the operators actually executed rather than treating them as generic lazy sources.
+- Join plans now include a Join node with both left and right input subplans. Blocking Group and local streaming Group plans include a Group node and their source subplan; details identify grouping mode, keys and aggregation count.
+- Preserved plan metadata when Table values are cloned. Stable node IDs are therefore assigned consistently by Plan() and consumed by the existing Join/Group iterator instrumentation.
+- This closes the root cause behind the zero-valued Join/Group node statistics seen in CI: those operators previously had no corresponding logical plan nodes, so no node handle could be resolved.
+- Existing end-to-end tests already assert Join and Group node counters; exact-HEAD CI remains the acceptance gate.
