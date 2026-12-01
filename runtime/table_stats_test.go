@@ -432,3 +432,49 @@ func TestTableExecutionStatsSnapshotDetachesPhysicalMappings(t *testing.T) {
 		t.Fatalf("snapshot mutation changed live physical mappings: %#v", got)
 	}
 }
+
+func TestFusedProjectFilterAttributesCountersToEachLogicalNode(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "secret", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "secret", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "secret", Value: TextValue("c")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}, RecordField{Name: "secret", Value: TextValue("d")}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "secret"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	filtered, err := projected.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "GreaterThanTwo", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			id, _ := args[0].Field("id")
+			return LogicalValue(id.String() == "3" || id.String() == "4"), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := filtered.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	count := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+		count++
+	}
+	if count != 2 { t.Fatalf("rows returned = %d, want 2", count) }
+	got := stats.Snapshot()
+	filter := got.Nodes["n0"]
+	if filter.RowsIn != 4 || filter.RowsOut != 2 || filter.RowsRejected != 2 || filter.PredicateEvaluations != 4 {
+		t.Fatalf("filter logical node stats = %#v", filter)
+	}
+	project := got.Nodes["n0.0"]
+	if project.RowsIn != 4 || project.RowsOut != 4 {
+		t.Fatalf("project logical node stats = %#v", project)
+	}
+	if got.Operators["Filter"] != filter || got.Operators["Project"] != project {
+		t.Fatalf("aggregate/node counters diverged: operators=%#v nodes=%#v", got.Operators, got.Nodes)
+	}
+}
