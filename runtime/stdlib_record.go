@@ -247,12 +247,14 @@ func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
 	return NumberFromInt64(int64(count)), nil
 }
 
-func recordFieldValues(args []Value, context *EvaluationContext) (Value, error) {
-	fields, err := args[0].FieldsWithContext(context)
+func recordFieldValues(args []Value, _ *EvaluationContext) (Value, error) {
+	fields, err := recordFieldThunks(args[0])
 	if err != nil { return Value{}, err }
-	values := make([]Value, len(fields))
-	for i, field := range fields { values[i] = field.Value }
-	return ListValue(values...), nil
+	values := make([]*Thunk, len(fields))
+	for i, field := range fields {
+		values[i] = field.Thunk
+	}
+	return Value{kind:KindList, lazyList:values}, nil
 }
 
 func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
