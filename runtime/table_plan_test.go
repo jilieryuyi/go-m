@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -130,6 +131,29 @@ func TestTablePlanNodeIDsAreStableAndExplainAnalyzeIncludesObservedTotals(t *tes
 	} {
 		if !strings.Contains(explain, expected) {
 			t.Fatalf("ExplainAnalyze missing %q:\n%s", expected, explain)
+		}
+	}
+}
+
+func TestTableExplainAnalyzeJSONContainsDetachedPlanAndStats(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
+		mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(9)}),
+	})
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := table.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || !ok {
+		t.Fatalf("row: ok=%v err=%v", ok, nextErr)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); nextErr != nil || ok {
+		t.Fatalf("EOF: ok=%v err=%v", ok, nextErr)
+	}
+	report, err := table.ExplainAnalyzeJSON(stats)
+	if err != nil { t.Fatal(err) }
+	if !json.Valid(report) { t.Fatalf("invalid JSON: %s", report) }
+	for _, expected := range []string{ "`"id": "n0"`", "`"operation": "Materialized"`", "`"rowsReturned": 1`", "`"closed": true`" } {
+		if !strings.Contains(string(report), expected) {
+			t.Fatalf("JSON report missing %s: %s", expected, report)
 		}
 	}
 }
