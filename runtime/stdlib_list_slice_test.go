@@ -182,7 +182,7 @@ func TestDynamicListSkipAndRangeResumePartialOffsetAfterBudgetFailure(t *testing
 			if first.String() != "4" { t.Fatalf("first item after retry = %s, want 4", first.String()) }
 			second, err := result.ListItem(retry, 1)
 			if err != nil { t.Fatalf("retry second item: %v", err) }
-			if expression == `List.Range(dynamic, 3, 2)` && second.String() != "5" {
+			if second.String() != "5" {
 				t.Fatalf("second range item = %s, want 5", second.String())
 			}
 		})
