@@ -1363,3 +1363,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added `schemaVersion: 1` to `TableExplainAnalyzeJSON` so downstream tooling can evolve against an explicit report contract.
 - Added regression coverage for timing accumulation, snapshot isolation, and the JSON schema version.
 - Exact-HEAD CI is pending; no validation pass is claimed until the workflow completes.
+
+
+## P6-66 — Blocking Group visibility and observer benchmarks (2026-12-01)
+
+- Added `GroupLazy` iterator instrumentation for output groups/rows and inclusive elapsed time. The first `Next` timing includes its deferred blocking build and aggregation work.
+- Kept the measurement boundary explicit: current GroupLazy metrics do not claim source-row counts or exact retained heap bytes. Those require instrumentation inside the materializing `Table.Group` implementation.
+- Added regression coverage for GroupLazy output counters and elapsed time.
+- Added `BenchmarkTableExecutionStatsOverhead` comparing ordinary iteration with `IterateWithStats` for filtered tables at two input sizes; the benchmark reports allocations as well as runtime.
+- Exact-HEAD CI is pending; benchmark numbers have not yet been collected or interpreted.
