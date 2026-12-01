@@ -1156,6 +1156,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Exact-HEAD CI validation is pending.
 
 
+## P6-47 — Nullable schema propagation for outer joins
+
+- `Table.JoinLazy` now widens declared column types on the side that can be synthesized as null for left/right/full outer and anti joins.
+- Existing nullable types are preserved without double wrapping; untyped legacy columns remain untyped.
+- This aligns the output schema with the rows produced by the join iterator, preventing valid unmatched rows from failing typed-table validation.
+- Added regression coverage for typed left/right/full outer joins and unchanged inner-join schemas.
+- Exact-HEAD CI is pending.
 ## P6-46 — Lazy Table.TransformColumnTypes
 
 - Added the M standard-library entry point `Table.TransformColumnTypes` with `{ {"Column", type number} }`-style operation parsing and optional culture argument validation.

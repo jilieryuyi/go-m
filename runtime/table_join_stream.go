@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 // JoinLazy buffers the right/build side and streams the left/probe side.
 // The build side is initialized on first Next, not when this plan is created.
@@ -13,11 +17,19 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 		if tableColumnIndex(t.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
 		if tableColumnIndex(right.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
 	}
-	columns := append(t.Columns(), right.Columns()...)
+	leftColumns := t.Columns()
+	rightColumns := right.Columns()
+	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
+		leftColumns = nullableJoinColumns(leftColumns)
+	}
+	if kind == JoinKindLeftOuter || kind == JoinKindFullOuter || kind == JoinKindLeftAnti {
+		rightColumns = nullableJoinColumns(rightColumns)
+	}
+	columns := append(leftColumns, rightColumns...)
 	return NewLazyTable(columns, func() (TableRowIterator, error) {
 		left, err := t.Iterate()
 		if err != nil { return nil, err }
-		return &streamJoinIterator{left:left, right:right, leftKeys:append([]string(nil),leftKeys...), rightKeys:append([]string(nil),rightKeys...), kind:kind, leftColumns:t.Columns()}, nil
+		return &streamJoinIterator{left:left, right:right, leftKeys:append([]string(nil),leftKeys...), rightKeys:append([]string(nil),rightKeys...), kind:kind, leftColumns:leftColumns}, nil
 	})
 }
 
@@ -199,4 +211,18 @@ func (it *streamJoinIterator) nextCandidate() bool {
 		return it.candidateIndex < len(it.candidates)
 	}
 	return it.candidateIndex < len(it.rightRows.rows)
+}
+
+
+// nullableJoinColumns adjusts declared types for columns that may be null
+// because an outer/anti join synthesizes the missing side of a result row.
+func nullableJoinColumns(columns []TableColumn) []TableColumn {
+	result := cloneTableColumns(columns)
+	for i := range result {
+		if result[i].Type == nil || result[i].Type.Kind == semantic.TypeNullable { continue }
+		inner := cloneType(*result[i].Type)
+		wrapped := semantic.Type{Kind: semantic.TypeNullable, Item: &inner}
+		result[i].Type = &wrapped
+	}
+	return result
 }
