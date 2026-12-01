@@ -11,6 +11,8 @@ The repository is in active frontend development. A source-position-aware lexer,
 See:
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
+- [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
+- [Project progress and capability estimates](docs/PROJECT_PROGRESS.md)
 - [Table runtime continuation plan (2026-12-01)](docs/TABLE_RUNTIME_CONTINUATION_2026-12-01.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
@@ -52,4 +54,4 @@ This is an early development snapshot, not a claim of complete M syntax or runti
 Not yet selected.
 
 
-Recent standard-library additions include bounded `List.Generate` and `List.TransformMany`, plus `Text.Repeat`. See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
+Recent standard-library additions include demand-driven `List.Generate` and `List.TransformMany`, lazy list-to-table streaming through `Table.FromRecords`, plus `Text.Repeat`. See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
