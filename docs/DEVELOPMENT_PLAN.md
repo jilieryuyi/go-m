@@ -1504,3 +1504,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - Added iterator and demand-driven Transform regression tests. `StandardLibraryVersion` is now 10.
 - Exact-HEAD Go tests, race, vet, formatting, and CI remain unverified.
 
+
+## P7-16 — Lazy list concatenation and zipping
+
+- Added `List.Combine` using a composite list representation with cumulative segment boundaries. The result stores source lists and metadata; indexed access resolves only the selected segment and element.
+- Added `List.Zip` using a composite zip view. It reports the shortest input length and reads one item from each source only when the corresponding output row is requested.
+- Composite list values participate in `ListLength`, `ListItem`, the common `ListIterator`/materialization path, and bounded diagnostic formatting. They compose with reverse, skip, and transform views.
+- Added tests for empty segments, uneven zip lengths, unused source errors, reverse/skip composition, two-billion-item combined numeric ranges, and invalid inputs.
+- Bumped `StandardLibraryVersion` from 10 to 11.
+- Exact-HEAD Go tests, race, vet, formatting, and CI remain unverified.
+
