@@ -1889,3 +1889,18 @@ Acceptance:
 - [ ] Run gofmt and go test ./... on the exact final HEAD.
 - [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
 - [ ] Confirm exact-HEAD GitHub Actions results before marking accepted.
+
+
+## P7-47 — Set-operation equality retry acceptance
+
+Scope:
+- Verify retry behavior when context-aware structural equality forces a nested generated list and that nested source fails transiently.
+- Cover both membership scans (against later inputs) and duplicate scans (against previously emitted values).
+
+Acceptance:
+- [x] Intersect membership comparison resumes after a transient nested generated-list read failure.
+- [x] Difference membership comparison resumes after a transient nested generated-list read failure.
+- [x] Intersect and Difference duplicate comparisons resume without skipping candidates or emitting duplicates.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run Unicode verification, lexer fuzz, go vet ./..., and go test -race ./....
+- [ ] Confirm exact-HEAD GitHub Actions completion.
