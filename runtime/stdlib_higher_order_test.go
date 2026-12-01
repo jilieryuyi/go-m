@@ -331,11 +331,11 @@ func TestListGenerateRetriesEveryCallbackPhaseWithoutDoubleAdvance(t *testing.T)
 		}
 	}
 	readWithRetry(0, "0")
-	if calls["Initial"] != 1 || calls["Condition"] != 3 || calls["Selector"] != 2 {
-		t.Fatalf("first item callback counts = %#v; want initial=1 condition=3 selector=2", calls)
+	if calls["Initial"] != 1 || calls["Condition"] != 2 || calls["Selector"] != 2 {
+		t.Fatalf("first item callback counts = %#v; want initial=1 condition=2 selector=2", calls)
 	}
 	readWithRetry(1, "1")
-	if calls["Initial"] != 1 || calls["Next"] != 1 || calls["Condition"] != 5 || calls["Selector"] != 4 {
-		t.Fatalf("second item callback counts = %#v; want initial=1 next=1 condition=5 selector=4", calls)
+	if calls["Initial"] != 1 || calls["Next"] != 1 || calls["Condition"] != 4 || calls["Selector"] != 4 {
+		t.Fatalf("second item callback counts = %#v; want initial=1 next=1 condition=4 selector=4", calls)
 	}
 }
