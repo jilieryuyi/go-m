@@ -1524,3 +1524,20 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 2. Test distinct/window order in both directions and retain only transformations proven equivalent.
 3. Introduce node-addressable statistics using stable plan IDs while preserving the aggregate-by-kind compatibility view.
 4. Run full unit, race, vet, fuzz and benchmark checks before claiming performance improvements.
+
+
+## P5-38 — Window/Distinct semantic and lifecycle boundaries (2026-12-01)
+
+- Added regressions proving Distinct -> Take(n) and Take(n) -> Distinct are non-commutative, including non-zero offset composition.
+- Verified a window above Distinct stops after the requested number of distinct outputs, preserving streaming short-circuit behavior.
+- Added source-error propagation while the window is skipping rows, cancellation propagation during offset processing, and close-on-error coverage.
+- Added adjacent-window offset-overflow coverage to protect the composition arithmetic.
+- No optimizer rewrite is introduced: Distinct and Window remain in their declared order unless equivalence can be established.
+- Exact-HEAD GitHub Actions validation is pending; no test pass is claimed until the workflow completes.
+
+### Next implementation batch
+
+1. Add per-plan-node statistics keyed by stable TablePlanNode.ID, while retaining operator-kind aggregates as a compatibility view.
+2. Establish an explicit mapping between logical plan nodes and physical iterators, including fused operators; do not infer attribution from operation names alone.
+3. Compare fused and reference pipelines for error order, cancellation, and close-error behavior.
+4. Run full tests, race, vet, Unicode verification, fuzz and benchmark workflows on the exact final HEAD.
