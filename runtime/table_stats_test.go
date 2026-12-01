@@ -336,8 +336,7 @@ func TestTableExplainAnalyzeReturnsPlanAndTraversalStats(t *testing.T) {
 func TestTableExplainAnalyzeReturnsPartialStatsOnCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	eval:=NewEvaluationContext()
-	eval.SetHostContext(ctx)
+	eval:=NewEvaluationContextWithContext(ctx)
 	source,err:=TableFromRecords([]Value{mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)})})
 	if err!=nil { t.Fatal(err) }
 	report,err:=source.ExplainAnalyze(eval)
