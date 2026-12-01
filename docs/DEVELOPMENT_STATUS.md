@@ -1453,3 +1453,6 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Partial reports remain available with errors such as cancellation and budget exhaustion. Iterator close failures are joined with the primary error.
 - Operator elapsed times are inclusive; nested operator times may overlap and should not be summed as exclusive CPU time.
 - Added successful Distinct analysis and cancelled-execution regressions.
+
+- Extended lifecycle cleanup to `Materialize` and `CountRows`: a primary traversal error and a secondary iterator close error are now joined rather than silently dropping the cleanup failure.
+- Added a regression for early materialization-limit termination with a failing source `Close`; both error identities remain discoverable.
