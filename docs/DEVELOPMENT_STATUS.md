@@ -2422,3 +2422,15 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - LastN predicate mode scans backward from the end and returns the trailing consecutive matching suffix; dynamic lists are completed when their end is not known.
 - Added coverage for true/false predicates, boundaries, lazy source consumption, early stop, retry after evaluation-budget failure, invalid predicate results, and predicate errors.
 - Exact-HEAD CI remains the acceptance gate.
+
+
+## P7-63 — List.MaxN / List.MinN top-N selection
+
+- Added List.MaxN and List.MinN with bounded O(N) selection memory rather than materializing and sorting the full input.
+- Results are ordered greatest-first or least-first; equal values retain source encounter order.
+- Supports default ordering for numbers, text, logical values and null, plus an optional M comparison function returning -1, 0 or 1.
+- Count zero returns immediately without forcing a dynamic source. Input traversal uses the caller EvaluationContext and propagates indexed source/comparison errors.
+- Added regression coverage for top-N ordering, empty/zero counts, nulls, text/logical values, invalid counts, heterogeneous default comparisons, custom criteria and lazy zero-count behavior.
+- Corrected the stale FirstN/LastN predicate-overload note in STANDARD_LIBRARY.md.
+- StandardLibraryVersion remains 19 because this adds public intrinsics and should be incremented in the version bump commit.
+- Exact-HEAD CI pending; no local Go test result claimed.

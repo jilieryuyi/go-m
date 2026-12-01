@@ -9,6 +9,16 @@ const maxStandardListSize int64 = 10_000_000
 // review.
 func listAdditionalFunctions() []*NativeFunction {
 	return []*NativeFunction{
+		stdlibFunctionWithOptional("List.MaxN", []string{"list", "count", "comparisonCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria := NullValue()
+			if len(a) > 2 { criteria = a[2] }
+			return listTopNValue(a[0], a[1], criteria, ctx, true, "List.MaxN")
+		}),
+		stdlibFunctionWithOptional("List.MinN", []string{"list", "count", "comparisonCriteria"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			criteria := NullValue()
+			if len(a) > 2 { criteria = a[2] }
+			return listTopNValue(a[0], a[1], criteria, ctx, false, "List.MinN")
+		}),
 		stdlibFunction("List.Buffer", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listBufferValue(a[0], ctx)
 		}),

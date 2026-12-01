@@ -439,3 +439,62 @@ func TestListLastNConditionValidatesPredicateResultAndPropagatesErrors(t *testin
 		if _,err:=NewEvaluator().Evaluate(program.Expression,env);err==nil { t.Errorf("%s: expected error",source) }
 	}
 }
+
+
+func TestStandardLibraryListMaxNMinN(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`List.MaxN({3, 1, 5, 2, 4}, 3)`, `{5, 4, 3}`},
+		{`List.MinN({3, 1, 5, 2, 4}, 3)`, `{1, 2, 3}`},
+		{`List.MaxN({3, 1, 5}, 0)`, `{}`},
+		{`List.MinN({}, 4)`, `{}`},
+		{`List.MaxN({null, 2, null, 1}, 3)`, `{2, 1, null}`},
+		{`List.MaxN({"b", "a", "c"}, 2)`, `{"c", "b"}`},
+		{`List.MinN({true, false, true}, 2)`, `{false, true}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListMaxNMinNRejectInvalidCountsAndComparisons(t *testing.T) {
+	for _, source := range []string{
+		`List.MaxN({1, 2}, -1)`,
+		`List.MinN({1, 2}, 1.5)`,
+		`List.MaxN({1, "x"}, 1)`,
+		`List.MinN({1, 2}, 1, 42)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected an error", source)
+		}
+	}
+}
+
+func TestListMaxNMinNUseCustomComparisonCriteria(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`List.MaxN({"a", "bb", "ccc"}, 2, (x, y) => if Text.Length(x) > Text.Length(y) then 1 else if Text.Length(x) < Text.Length(y) then -1 else 0)`, `{"ccc", "bb"}`},
+		{`List.MinN({"a", "bb", "ccc"}, 2, (x, y) => if Text.Length(x) > Text.Length(y) then 1 else if Text.Length(x) < Text.Length(y) then -1 else 0)`, `{"a", "bb"}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestListMaxNZeroCountDoesNotForceDynamicInput(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		return NumberFromInt64(index), true, nil
+	}
+	result, err := listTopNValue(Value{kind: KindList, listGenerator: generator}, NumberFromInt64(0), NullValue(), NewEvaluationContext(), true, "List.MaxN")
+	if err != nil { t.Fatal(err) }
+	if result.String() != "{}" || calls != 0 { t.Fatalf("result = %s, source calls = %d; want empty without forcing", result.String(), calls) }
+}

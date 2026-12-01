@@ -2161,3 +2161,24 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; validation pending.
+
+
+## P7-63 — List.MaxN / List.MinN top-N selection
+
+Scope:
+- Add greatest-N and least-N list selection with ordered results.
+- Keep selection memory bounded by requested N rather than input length.
+- Support an optional M comparison function with three-way integer results.
+
+Acceptance:
+- [x] Add List.MaxN and List.MinN registrations.
+- [x] Preserve stable encounter order for ties.
+- [x] Support default numeric/text/logical/null comparison and custom comparison criteria.
+- [x] Return immediately for count zero without forcing a dynamic source.
+- [x] Propagate source and comparator errors with item context.
+- [x] Add top-N, edge-case, invalid-argument, custom-comparator and laziness tests.
+- [ ] Increment StandardLibraryVersion and run gofmt/go test ./... on exact final HEAD.
+- [ ] Run race, vet, Unicode and lexer fuzz checks on exact final HEAD.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; validation pending.

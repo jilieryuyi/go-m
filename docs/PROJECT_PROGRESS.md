@@ -317,3 +317,12 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added regression tests for prefix/suffix semantics, early termination, transient budget retry and invalid/erroring predicates.
 - Project-wide estimate remains approximately 38% (33–43%, low confidence); this focused stdlib addition does not justify changing the estimate.
 - Exact-HEAD CI pending.
+
+
+## P7-63 — List.MaxN / List.MinN top-N selection
+
+- Added stable greatest-N / least-N selection with O(N) selection storage, preserving source order for ties.
+- Supports numeric, text, logical and null default comparisons, and optional M three-way comparison functions.
+- Added zero-count no-force behavior for generated inputs and regression tests for comparator/type/count failures.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); this library increment does not materially change parser/runtime/Table completion.
+- Exact-HEAD CI pending.
