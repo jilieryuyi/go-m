@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"time"
+	"strings"
 )
 
 // groupLazyIterator defers the blocking grouping operation until the first
@@ -76,9 +77,14 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 	}
 	keyCopy := append([]string(nil), keys...)
 	aggregationCopy := append([]TableAggregation(nil), aggregations...)
-	return NewLazyTable(columns, func() (TableRowIterator, error) {
+	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind}, nil
 	})
+	if err != nil { return nil, err }
+	grouped.planOperation = "Group"
+	grouped.planDetails = fmt.Sprintf("kind=%d, keys=%s, aggregations=%d", kind, strings.Join(keyCopy, ","), len(aggregationCopy))
+	grouped.planSources = []*Table{t}
+	return grouped, nil
 }
 
  
@@ -105,11 +111,16 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 	}
 	keyCopy := append([]string(nil), keys...)
 	aggregationCopy := append([]TableAggregation(nil), aggregations...)
-	return NewLazyTable(columns, func() (TableRowIterator, error) {
+	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
 		return &localGroupStreamingIterator{inner: source, inputColumns: t.Columns(), keys: keyCopy, aggregations: aggregationCopy}, nil
 	})
+	if err != nil { return nil, err }
+	grouped.planOperation = "Group"
+	grouped.planDetails = fmt.Sprintf("local-streaming, keys=%s, aggregations=%d", strings.Join(keyCopy, ","), len(aggregationCopy))
+	grouped.planSources = []*Table{t}
+	return grouped, nil
 }
 
 type localGroupStreamingIterator struct {
