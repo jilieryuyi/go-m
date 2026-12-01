@@ -202,3 +202,9 @@ func semanticTypeFromName(name string) semantic.Type {
 		return semantic.UnknownType()
 	}
 }
+
+
+// typePointer creates the pointer-shaped nested semantic type descriptors.
+func typePointer(value semantic.Type) *semantic.Type {
+	return &value
+}
