@@ -22,33 +22,10 @@ func standardListFunctions() []*NativeFunction {
 			return NumberFromInt64(index), nil
 		}),
 		stdlibFunction("List.Distinct", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
-			out := make([]Value, 0, len(items))
-			for i, item := range items {
-				duplicate := false
-				for _, existing := range out {
-					equal, compareErr := valuesEqualWithContext(item, existing, ctx)
-					if compareErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", i, compareErr) }
-					if equal { duplicate = true; break }
-				}
-				if !duplicate {
-					// Keep a stable eager snapshot of composite values retained by
-					// the distinct set. Their lazy field thunks may otherwise remain
-					// tied to the source expression's evaluation environment.
-					snapshot, snapshotErr := snapshotDistinctValue(item, ctx)
-					if snapshotErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", i, snapshotErr) }
-					out = append(out, snapshot)
-				}
-			}
-			return ListValue(out...), nil
+			return listDistinctValue(a[0], ctx)
 		}),
 		stdlibFunction("List.RemoveNulls", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
-			out := make([]Value, 0, len(items))
-			for _, item := range items { if item.Kind() != KindNull { out = append(out, item) } }
-			return ListValue(out...), nil
+			return listRemoveNullsValue(a[0], ctx)
 		}),
 		stdlibFunction("List.Sum", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listNumericAggregate(a[0], ctx, "List.Sum", false)
