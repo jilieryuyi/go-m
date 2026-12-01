@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 	"math/big"
 	"testing"
 	"strings"
@@ -453,4 +454,33 @@ func (it *materializeCloseErrorIterator) Close() error {
 	if it.closed { return nil }
 	it.closed=true
 	return it.closeErr
+}
+
+func TestLazyTableTypeValidationUsesCallerResourceBudget(t *testing.T) {
+	listItemType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	listType := semantic.Type{Kind: semantic.TypeList, Item: &listItemType}
+	nested := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	nested.listGenerator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 { return Value{}, false, nil }
+		if err := ctx.consumeBytes(64); err != nil { return Value{}, false, err }
+		return NumberFromInt64(1), true, nil
+	}
+	row := mustRecord(t, RecordField{Name: "items", Value: nested})
+	table, err := NewLazyTable([]TableColumn{{
+		Name: "items", TypeName: "list", Type: &listType,
+	}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	ctx := NewEvaluationContextWithLimits(nil, 10, 8)
+	if _, ok, err := iterator.Next(ctx); !errors.Is(err, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("Next = ok:%t err:%v, want byte budget error", ok, err)
+	}
+	if ctx.BytesConsumed() != 0 {
+		t.Fatalf("failed nested validation consumed %d bytes, want atomic failure", ctx.BytesConsumed())
+	}
 }
