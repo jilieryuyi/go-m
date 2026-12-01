@@ -1741,3 +1741,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 - Source and regression tests have been committed, but exact-HEAD formatting, Go tests, race tests, vet, and GitHub Actions have not yet been observed for these commits. No passing validation is claimed.
 - The shared binder applies to NativeFunction and Closure; other third-party Callable implementations retain positional-only invocation unless they expose a future named-argument contract.
+
+
+### P7-05 follow-up — Optional native argument validation
+
+- Native parameter validators are skipped for omitted optional arguments materialized as null. This matches the optional-parameter contract: omission must not fail a validator intended for supplied non-null values.
+- Added a regression test for a required-type validator on an optional numeric parameter when omitted.
+- CI initially caught a missing runtime-local semantic type pointer helper in the new type constructor file; the helper was added immediately. The failed run stopped at compilation, before unit tests. A fresh exact-HEAD run is pending.
