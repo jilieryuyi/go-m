@@ -1748,3 +1748,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Native parameter validators are skipped for omitted optional arguments materialized as null. This matches the optional-parameter contract: omission must not fail a validator intended for supplied non-null values.
 - Added a regression test for a required-type validator on an optional numeric parameter when omitted.
 - CI initially caught a missing runtime-local semantic type pointer helper in the new type constructor file; the helper was added immediately. The failed run stopped at compilation, before unit tests. A fresh exact-HEAD run is pending.
+
+
+### P7-05 CI feedback
+
+- The first compile run exposed two package-local helper omissions (typePointer and typeOrUnknown); both helpers are now implemented in runtime.
+- The next unit run reached the new invocation tests and found that the native named-call fixture used an environment without the standard library installed. The fixture now uses the standard-library test harness; this was a test setup issue, not a runtime invocation failure.
+- Full exact-HEAD CI is being rerun after these corrections.
