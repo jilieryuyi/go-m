@@ -1,0 +1,179 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// typeConstructionStandardLibraryFunctions implements the structural Type.For*
+// constructors. Descriptor records use the same [Type, Optional] shape emitted
+// by Type.RecordFields and Type.FunctionParameters.
+func typeConstructionStandardLibraryFunctions() []*NativeFunction {
+	return []*NativeFunction{
+		stdlibFunction("Type.ForNullable", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			inner, ok := args[0].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Type.ForNullable: argument must be a type value") }
+			if inner.Kind == semantic.TypeNullable { return TypeValue(inner), nil }
+			return TypeValue(semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(inner)}), nil
+		}),
+		stdlibFunction("Type.ForList", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			item, ok := args[0].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Type.ForList: argument must be a type value") }
+			return TypeValue(semantic.Type{Kind: semantic.TypeList, Item: typePointer(item)}), nil
+		}),
+		stdlibFunction("Type.ForTable", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			row, ok := args[0].TypeInfo()
+			if !ok || row.Kind != semantic.TypeRecord { return Value{}, fmt.Errorf("Type.ForTable: argument must be a record type") }
+			return TypeValue(semantic.Type{Kind: semantic.TypeTable, Row: typePointer(row)}), nil
+		}),
+		stdlibFunction("Type.ForRecord", []string{"fields"}, nil, func(args []Value, ctx *EvaluationContext) (Value, error) {
+			fields, err := typeDescriptorFields(args[0], ctx, "Type.ForRecord")
+			if err != nil { return Value{}, err }
+			return TypeValue(semantic.Type{Kind: semantic.TypeRecord, Fields: fields}), nil
+		}),
+		stdlibFunction("Type.ForFunction", []string{"parameters", "returnType"}, nil, func(args []Value, ctx *EvaluationContext) (Value, error) {
+			parameters, err := typeDescriptorFields(args[0], ctx, "Type.ForFunction")
+			if err != nil { return Value{}, err }
+			returnType, ok := args[1].TypeInfo()
+			if !ok { return Value{}, fmt.Errorf("Type.ForFunction: returnType must be a type value") }
+			result := semantic.Type{Kind: semantic.TypeFunction, Return: typePointer(returnType)}
+			for _, field := range parameters {
+				result.Parameters = append(result.Parameters, semantic.FunctionTypeParameter{Name: field.Name, Type: field.Type, Optional: field.Optional})
+			}
+			return TypeValue(result), nil
+		}),
+		stdlibFunction("Type.ForValue", []string{"value"}, nil, func(args []Value, ctx *EvaluationContext) (Value, error) {
+			inferred, err := inferRuntimeValueType(args[0], ctx, 0)
+			if err != nil { return Value{}, fmt.Errorf("Type.ForValue: %w", err) }
+			return TypeValue(inferred), nil
+		}),
+	}
+}
+
+// typeDescriptorFields accepts either a bare type value or a descriptor record
+// [Type = type ..., Optional = logical] for each named field.
+func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) ([]semantic.TypeField, error) {
+	if value.Kind() != KindRecord { return nil, fmt.Errorf("%s: argument must be a record", function) }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	fields, err := value.FieldsWithContext(ctx)
+	if err != nil { return nil, err }
+	result := make([]semantic.TypeField, 0, len(fields))
+	seen := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		if _, duplicate := seen[field.Name]; duplicate { return nil, fmt.Errorf("%s: duplicate field %q", function, field.Name) }
+		seen[field.Name] = struct{}{}
+		typeValue := field.Value
+		optional := false
+		if field.Value.Kind() == KindRecord {
+			if descriptorType, found, fieldErr := field.Value.FieldWithContext("Type", ctx); fieldErr != nil {
+				return nil, fmt.Errorf("%s field %q: %w", function, field.Name, fieldErr)
+			} else if found {
+				typeValue = descriptorType
+				if optionalValue, hasOptional, optionalErr := field.Value.FieldWithContext("Optional", ctx); optionalErr != nil {
+					return nil, fmt.Errorf("%s field %q: %w", function, field.Name, optionalErr)
+				} else if hasOptional {
+					var ok bool
+					optional, ok = optionalValue.Logical()
+					if !ok { return nil, fmt.Errorf("%s field %q: Optional must be logical", function, field.Name) }
+				}
+			}
+		}
+		typeInfo, ok := typeValue.TypeInfo()
+		if !ok { return nil, fmt.Errorf("%s field %q: expected a type value or [Type, Optional] descriptor", function, field.Name) }
+		result = append(result, semantic.TypeField{Name: field.Name, Type: typeInfo, Optional: optional})
+	}
+	return result, nil
+}
+
+func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (semantic.Type, error) {
+	if depth > 128 { return semantic.UnknownType(), fmt.Errorf("value type inference exceeded maximum nesting depth") }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
+	if declared, ok := value.DeclaredType(); ok { return declared, nil }
+	switch value.Kind() {
+	case KindInvalid:
+		return semantic.UnknownType(), nil
+	case KindNull:
+		return semantic.Type{Kind: semantic.TypeNull}, nil
+	case KindLogical:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "logical"}, nil
+	case KindNumber:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}, nil
+	case KindText:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}, nil
+	case KindType:
+		return semantic.Type{Kind: semantic.TypePrimitive, Name: "type"}, nil
+	case KindFunction:
+		return semantic.Type{Kind: semantic.TypeFunction}, nil
+	case KindError:
+		return semantic.AnyType(), nil
+	case KindList:
+		length, _ := value.ListLength()
+		itemType := semantic.UnknownType()
+		haveItem := false
+		for i := int64(0); i < length; i++ {
+			if err := ctx.HostContext().Err(); err != nil { return semantic.UnknownType(), err }
+			item, err := value.ListItem(ctx, i)
+			if err != nil { return semantic.UnknownType(), err }
+			current, err := inferRuntimeValueType(item, ctx, depth+1)
+			if err != nil { return semantic.UnknownType(), err }
+			if !haveItem { itemType, haveItem = current, true; continue }
+			itemType = mergeInferredTypes(itemType, current)
+		}
+		if !haveItem { itemType = semantic.UnknownType() }
+		return semantic.Type{Kind: semantic.TypeList, Item: typePointer(itemType)}, nil
+	case KindRecord:
+		fields, err := value.FieldsWithContext(ctx)
+		if err != nil { return semantic.UnknownType(), err }
+		result := semantic.Type{Kind: semantic.TypeRecord}
+		for _, field := range fields {
+			fieldType, typeErr := inferRuntimeValueType(field.Value, ctx, depth+1)
+			if typeErr != nil { return semantic.UnknownType(), fmt.Errorf("field %q: %w", field.Name, typeErr) }
+			result.Fields = append(result.Fields, semantic.TypeField{Name: field.Name, Type: fieldType})
+		}
+		return result, nil
+	case KindTable:
+		table, ok := value.Table()
+		if !ok || table == nil { return semantic.UnknownType(), nil }
+		row := semantic.Type{Kind: semantic.TypeRecord}
+		for _, column := range table.Columns() {
+			columnType := semantic.UnknownType()
+			if column.Type != nil { columnType = *column.Type
+			} else if name := strings.ToLower(strings.TrimSpace(column.TypeName)); name != "" {
+				switch name {
+				case "any": columnType = semantic.AnyType()
+				case "null": columnType = semantic.Type{Kind: semantic.TypeNull}
+				case "logical", "number", "text", "date", "time", "datetime", "datetimezone", "duration", "binary":
+					columnType = semantic.Type{Kind: semantic.TypePrimitive, Name: name}
+				}
+			}
+			row.Fields = append(row.Fields, semantic.TypeField{Name: column.Name, Type: columnType, Optional: column.Optional})
+		}
+		return semantic.Type{Kind: semantic.TypeTable, Row: typePointer(row)}, nil
+	default:
+		return semantic.UnknownType(), nil
+	}
+}
+
+func mergeInferredTypes(left, right semantic.Type) semantic.Type {
+	if left.Kind == semantic.TypeNull {
+		if right.Kind == semantic.TypeNullable { return right }
+		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(right)}
+	}
+	if right.Kind == semantic.TypeNull {
+		if left.Kind == semantic.TypeNullable { return left }
+		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(left)}
+	}
+	if left.Kind == semantic.TypeNullable && left.Item != nil {
+		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(mergeInferredTypes(*left.Item, right))}
+	}
+	if right.Kind == semantic.TypeNullable && right.Item != nil {
+		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(mergeInferredTypes(left, *right.Item))}
+	}
+	if semantic.IsAssignable(left, right) && semantic.IsAssignable(right, left) { return left }
+	if semantic.IsAssignable(left, right) { return right }
+	if semantic.IsAssignable(right, left) { return left }
+	return semantic.AnyType()
+}
