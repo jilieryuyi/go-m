@@ -129,6 +129,13 @@ func TestStandardLibraryListSetAndSplitRejectInvalidArguments(t *testing.T) {
 	}
 }
 
+func mustListItems(t *testing.T, value Value) []Value {
+	t.Helper()
+	items, err := value.ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatalf("materialize list: %v", err) }
+	return items
+}
+
 func TestListCombineAndZipAcceptDynamicOuterAndInnerLists(t *testing.T) {
 	dynamic := func(values ...Value) Value {
 		generator := &listGeneratorData{}
@@ -166,6 +173,9 @@ func TestListCombineAndZipAcceptDynamicOuterAndInnerLists(t *testing.T) {
 			if err := env.Define("source", test.source); err != nil { t.Fatal(err) }
 			got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
 			if err != nil { t.Fatal(err) }
+			if got.Kind() == KindList {
+				got = ListValue(mustListItems(t, got)...)
+			}
 			if got.String() != test.want { t.Fatalf("result = %s, want %s", got, test.want) }
 		})
 	}
