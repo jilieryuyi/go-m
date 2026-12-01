@@ -224,3 +224,12 @@ func typeOnlyStandardLibraryFunctions() []*NativeFunction {
 		}),
 	}
 }
+
+
+// typeOrUnknown normalizes absent nested semantic descriptors to Unknown.
+func typeOrUnknown(value *semantic.Type) semantic.Type {
+	if value == nil {
+		return semantic.UnknownType()
+	}
+	return *value
+}
