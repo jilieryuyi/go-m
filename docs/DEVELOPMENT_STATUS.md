@@ -2100,3 +2100,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The tests assert source open/close counts, preserve `errors.Is` discoverability for cancellation and close failures, and ensure no reopen after terminal cleanup failure.
 - Implementation scope this batch is regression/acceptance coverage; no new production API was introduced.
 - Exact-HEAD formatting, unit tests, Unicode verification, fuzz, vet, and race results are pending. No CI pass is claimed until the workflow for the resulting HEAD completes.
+
+
+## P7-33 — Dynamic List.Skip / List.Range partial-progress retry fix
+
+- Reproduced a state bug in `runtime/stdlib_list_slices.go`: when a dynamic source was partially consumed by the offset/skip loop and a transient cancellation or evaluation-budget error occurred, the retry restarted the loop from zero even though the underlying `ListIterator` had advanced. This silently skipped additional elements.
+- Changed both dynamic adapters to keep an `int64` count of successfully skipped items. The checkpoint advances only after a successful source item and therefore survives transient failure without advancing on the failed read.
+- Added `TestDynamicListSkipAndRangeResumePartialOffsetAfterBudgetFailure`, which gives the first evaluation enough budget for one source item only, then retries the same lazy result with a fresh context and verifies the output starts at 4 and continues at 5.
+- Production change: `runtime/stdlib_list_slices.go`; regression test: `runtime/stdlib_list_slice_test.go`.
+- Exact-HEAD validation is pending; do not infer test success from the commit or workflow start.
