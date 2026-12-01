@@ -210,3 +210,6 @@ The lazy table pipeline combines a projection immediately followed by row filter
 ### Table execution plan diagnostics
 
 The host runtime exposes `Table.Plan()` for a structured operator tree and `Table.Explain()` for a stable indented text representation. Current nodes describe materialized or lazy sources, lazy projections, and fused row-filter stages, including each node's output columns. Predicate functions are opaque host values: the plan reports the number of fused predicates but does not guess which columns their closures access. These diagnostics describe the implemented pipeline and do not imply general dead-column elimination or arbitrary predicate pushdown.
+
+
+The execution plan preserves schema information at each operator boundary. For example, a Project node may expose only `[id]`, while its LazySource child still exposes `[id, name]`; this records the input schema and the projection output separately. The presence of an input-only column on the source node does not mean it is visible to predicates downstream of that projection.
