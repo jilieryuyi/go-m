@@ -201,7 +201,17 @@ func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) 
 		mustRecord(t, RecordField{Name: "category", Value: TextValue("b")}, RecordField{Name: "value", Value: NumberFromInt64(30)}),
 	})
 	if err != nil { t.Fatal(err) }
-	grouped, err := source.GroupLocalStreaming([]string{"category"}, nil)
+	countGroupRows := FunctionValue(&NativeFunction{
+		Name: "CountGroupRows", Parameters: []NativeParameter{{Name: "group"}},
+		Implementation: func(args []Value) (Value, error) {
+			group, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			count, countErr := group.CountRows(NewEvaluationContext())
+			if countErr != nil { return Value{}, countErr }
+			return NumberFromInt64(count), nil
+		},
+	})
+	grouped, err := source.GroupLocalStreaming([]string{"category"}, []TableAggregation{{Name: "count", Function: countGroupRows, TypeName: "number"}})
 	if err != nil { t.Fatal(err) }
 	iterator, stats, err := grouped.IterateWithStats()
 	if err != nil { t.Fatal(err) }
@@ -215,7 +225,7 @@ func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) 
 	}
 	if count != 2 { t.Fatalf("groups returned = %d, want 2", count) }
 	got := stats.Snapshot().Operators["Group"]
-	if got.RowsIn != 3 || got.GroupRows != 3 || got.Groups != 2 || got.RowsOut != 2 || got.AggregationCalls != 0 {
+	if got.RowsIn != 3 || got.GroupRows != 3 || got.Groups != 2 || got.RowsOut != 2 || got.AggregationCalls != 2 {
 		t.Fatalf("group counters = %#v", got)
 	}
 }
