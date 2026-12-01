@@ -417,3 +417,39 @@ func TestStandardLibraryListHigherOrderFunctionsEvaluateInOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestStandardLibraryListSlicesRemainLazy(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`List.First(List.FirstN({1, error "unused firstN tail"}, 1))`, "1"},
+		{`List.Last(List.LastN({error "unused lastN head", 2}, 1))`, "2"},
+		{`List.First(List.Skip({error "skipped prefix", 2, 3}, 1))`, "2"},
+		{`List.First(List.Range({error "skipped range prefix", 2, 3}, 1, 1))`, "2"},
+		{`List.FirstN({1, 2}, 9)`, "{1, 2}"},
+		{`List.LastN({1, 2}, 0)`, "{}"},
+		{`List.Skip({1, 2}, 9)`, "{}"},
+		{`List.Range({1, 2, 3}, 1)`, "{2, 3}"},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListSlicesRejectInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`List.FirstN({1, 2}, -1)`,
+		`List.LastN({1, 2}, 1.5)`,
+		`List.Skip({1, 2}, "1")`,
+		`List.Range({1, 2}, 3)`,
+		`List.Range({1, 2}, -1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
