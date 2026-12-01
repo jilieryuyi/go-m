@@ -1458,3 +1458,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a regression for early materialization-limit termination with a failing source `Close`; both error identities remain discoverable.
 
 - Extended the existing text `ExplainAnalyze` output to show accumulator calls, group retained state, group/distinct/join index estimates, fallback estimates, and inclusive operator elapsed nanoseconds. Added a formatter regression.
+
+
+## P6-77 — Unified Table resource accounting (2026-12-01)
+
+- Added `chargeTableResource`, a shared internal primitive for deterministic retained-state estimates. It validates charge kinds and non-negative values, charges the shared `EvaluationContext` byte budget first, and records operator statistics only after a successful charge.
+- Migrated retained-state accounting in streaming Group, GroupIncremental, Distinct, and Join. The public byte-budget semantics and existing per-operator counter categories are preserved.
+- Added tests proving successful charges update budget and stats together, failed budget charges update neither, and invalid charges do not mutate the budget.
+- Estimates remain deterministic budget accounting, not heap measurements. Other operators and per-plan-node resource attribution remain future work.
