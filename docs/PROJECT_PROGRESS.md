@@ -187,3 +187,10 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Complexity improvement is intentionally scoped: scalar membership no longer scans the accumulated set or membership list linearly; list/record structural comparisons can still be linear and may force nested values.
 - Overall estimate remains approximately 38% (33–43%, low confidence). This is a runtime performance improvement, not a broad M compatibility milestone.
 - Validation: no local Go toolchain execution was performed. Exact-HEAD CI, formatting, unit tests, race, vet, fuzz and Unicode verification remain unconfirmed.
+
+### P7-48 validation follow-up
+
+- Fixed a retry-state defect found while running the complete suite: List.Generate now checkpoints a successful condition callback across selector retries and commits a next-state transition only after the Next callback succeeds.
+- Updated legacy Combine/Zip tests to materialize lazy results when asserting complete output, and corrected set-operation fixtures to match stable set semantics and nested composite values.
+- Kept the Combine count fixture bounded because List.Count over the current generator-backed Combine path enumerates its output. Demand-driven skipping without forcing discarded items in a generated Combine pipeline remains an explicit compatibility/performance follow-up.
+- The exact latest HEAD has a GitHub Actions run queued; earlier runs exposed issues that were fixed in subsequent commits. No full-suite pass is claimed until the final run completes.
