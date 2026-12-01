@@ -109,6 +109,18 @@ func standardListFunctions() []*NativeFunction {
 }
 
 func listSetOperation(listsValue Value, context *EvaluationContext, operation string) (Value, error) {
+	if operation == "union" {
+		if listsValue.listGenerator != nil {
+			return listUnionValue(listsValue, context)
+		}
+		outer, outerErr := listsValue.ListWithContext(context)
+		if outerErr != nil { return Value{}, outerErr }
+		for _, candidate := range outer {
+			if candidate.Kind() == KindList && candidate.listGenerator != nil {
+				return listUnionValue(listsValue, context)
+			}
+		}
+	}
 	lists, err := listsValue.ListWithContext(context)
 	if err != nil { return Value{}, err }
 	materialized := make([][]Value, len(lists))
