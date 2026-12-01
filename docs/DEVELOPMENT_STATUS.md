@@ -1410,3 +1410,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a 2,000-row/100-unique scalar regression and a composite-list equality regression.
 - A dedicated streaming DistinctLazy remains the next step; current lazy Distinct still materializes its source before eager deduplication.
 - Exact-HEAD CI is pending; no test pass is claimed.
+
+
+## P6-72 — Streaming DistinctLazy (2026-12-01)
+
+- Added a repeatable `DistinctLazy` iterator that consumes the source incrementally and returns each first-seen row as soon as it is known to be unique; it no longer materializes the full source before deduplication.
+- Scalar rows use exact type-tagged hash keys. Composite rows retain a semantic-comparison fallback. State grows with distinct cardinality; this is streaming output, not constant-memory deduplication.
+- Added deterministic budget accounting for the hash-index descriptor, unique key entries, and fallback rows.
+- Added `Distinct` plan visibility and per-traversal RowsIn/RowsOut, elapsed-time, and retained-index estimate counters.
+- Added regressions proving the first output is produced after consuming only the first source row, duplicate rows are skipped correctly, and stats report expected counts and budget estimates.
+- Exact-HEAD CI is pending; no validation pass is claimed.
