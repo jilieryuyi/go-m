@@ -399,7 +399,7 @@ func TestTablePhysicalIteratorMapsFusedLogicalOperations(t *testing.T) {
 		t.Fatalf("physical nodes = %#v", nodes)
 	}
 	node := nodes[0]
-	if node.ID != "p0" || node.Iterator != "FusedProjectFilter" || node.MappingStatus != "exact" {
+	if node.ID != "p0" || node.Iterator != "FusedProjectFilter" || node.MappingStatus != "candidate" {
 		t.Fatalf("physical node = %#v", node)
 	}
 	if len(node.LogicalOperations) != 2 || node.LogicalOperations[0] != "Project" || node.LogicalOperations[1] != "Filter" {
@@ -482,5 +482,17 @@ func TestFusedProjectFilterAttributesCountersToEachLogicalNode(t *testing.T) {
 	}
 	if got.Operators["Filter"] != filter || got.Operators["Project"] != project {
 		t.Fatalf("aggregate/node counters diverged: operators=%#v nodes=%#v", got.Operators, got.Nodes)
+	}
+}
+
+
+func TestTablePhysicalIteratorUsesExactOnlyForOneToOneMapping(t *testing.T) {
+	plan := TablePlanNode{ID: "n0", Operation: "Filter"}
+	nodes := describePhysicalTableIterators(&filterTableIterator{inner: &sliceTableIterator{}}, plan)
+	if len(nodes) != 1 {
+		t.Fatalf("physical nodes = %#v", nodes)
+	}
+	if nodes[0].MappingStatus != "exact" || len(nodes[0].LogicalNodeIDs) != 1 || nodes[0].LogicalNodeIDs[0] != "n0" {
+		t.Fatalf("one-to-one physical mapping = %#v", nodes[0])
 	}
 }
