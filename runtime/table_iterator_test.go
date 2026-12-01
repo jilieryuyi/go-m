@@ -45,7 +45,8 @@ func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	sortedRows, err := sorted.ToRecordsWithContext(NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
-	sortedItems, _ := sortedRows.List()
+	sortedItems, err := sortedRows.ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
 	sortedID, _ := sortedItems[0].Field("id")
 	if sortedID.String() != "3" { t.Fatalf("sort over lazy source first id = %s", sortedID) }
 	projected, err := table.SelectColumns([]string{"id"})
@@ -111,7 +112,8 @@ func TestLazyTableAddAndTransformColumns(t *testing.T) {
 	if calls != 0 { t.Fatal("transform ran before row consumption") }
 	records, err := transformed.ToRecordsWithContext(NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
-	items, _ := records.List()
+	items, err := records.ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
 	value, _ := items[0].Field("double")
 	if value.String() != "8" || calls != 1 { t.Fatalf("transformed value=%s calls=%d", value, calls) }
 	if transformed.Columns()[2].TypeName != "number" { t.Fatal("column type metadata was not retained") }
