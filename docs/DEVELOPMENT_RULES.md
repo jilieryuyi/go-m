@@ -100,3 +100,9 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - Row/byte budgets are scoped to each consuming EvaluationContext, not stored as permanent dynamic-source failures.
 - When one iterator exhausts its budget while extending a shared dynamic-list cache, another iterator with a fresh/larger context must reuse the cached prefix and continue from the first unconsumed source item.
 - Assert both the observable error class and exactly-once source production; do not treat a budget failure as EOF or a terminal source error.
+
+
+### Resumable higher-order list adapters
+- A dynamic adapter must checkpoint each source item it has consumed until all callbacks needed to produce that output item succeed.
+- `List.TransformMany` must retain an outer item when its collection transform fails and retain an inner item when its result transform fails; retries must not silently advance either iterator.
+- Iterator reads inside a lazy adapter must use the active consumer EvaluationContext (`NextWithContext`), not the construction-time context.
