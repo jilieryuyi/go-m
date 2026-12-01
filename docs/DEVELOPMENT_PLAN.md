@@ -1787,3 +1787,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Retry with a fresh context and verify the same outer item is transformed, with no lost or duplicated inner results.
 - [ ] Add nested TransformMany/Transform composition coverage and audit Transform's callback checkpoint semantics.
 - [ ] Complete exact-HEAD formatting, unit, Unicode, fuzz, vet, and race validation.
+
+## P7-39 — Nested higher-order retry semantics
+
+- [x] Checkpoint dynamic List.Transform inputs until the transform callback succeeds.
+- [x] Add an end-to-end M expression combining TransformMany and Transform; prove the second item survives a row-budget failure and retry.
+- [x] Verify List.Generate selector retry does not re-run a successful next transition.
+- [ ] Add failed-next and condition-failure state-transition tests, including cancellation/deadline recovery.
+- [ ] Audit callback side effects and document retry/idempotency expectations for host functions.
+- [ ] Complete exact-HEAD formatting, unit, Unicode, fuzz, vet, and race validation.
