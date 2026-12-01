@@ -49,10 +49,13 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 		return Value{}, fmt.Errorf("List.Select predicate: %w", ErrTypeMismatch)
 	}
 	if list.listGenerator == nil {
-		items, err := list.ListWithContext(context)
-		if err != nil { return Value{}, err }
-		out := make([]Value, 0, len(items))
-		for index, item := range items {
+		iterator, err := NewListIterator(list, context)
+		if err != nil { return Value{}, fmt.Errorf("List.Select: %w", err) }
+		out := make([]Value, 0)
+		for index := int64(0); ; index++ {
+			item, ok, nextErr := iterator.NextWithContext(context)
+			if nextErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, nextErr) }
+			if !ok { break }
 			result, callErr := invokeHostFunction(predicate, []Value{item}, context)
 			if callErr != nil { return Value{}, fmt.Errorf("List.Select item %d: %w", index, callErr) }
 			keep, valid := result.Logical()
