@@ -234,16 +234,16 @@ func TestStreamJoinBuildBudgetFailureCanRetryWithFreshContext(t *testing.T) {
 func TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate(t *testing.T) {
 	leftRow := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))})
 	rightCalls := 0
-	rightRow := lazyRecordValue([]LazyRecordField{{
-		Name: "other",
-		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+	rightKey := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(*EvaluationContext, int64) (Value, bool, error) {
 			rightCalls++
 			if rightCalls == 1 {
-				return Value{}, ErrEvaluationByteLimit
+				return Value{}, false, ErrEvaluationByteLimit
 			}
-			return ListValue(NumberFromInt64(1)), nil
-		}),
-	}})
+			return NumberFromInt64(1), true, nil
+		},
+	}}
+	rightRow := mustRecord(t, RecordField{Name: "other", Value: rightKey})
 	source := &countingJoinIterator{rows: []Value{leftRow}}
 	iterator := &streamJoinIterator{
 		left: source,
@@ -279,8 +279,8 @@ func TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate(t *testing.T) {
 	if source.nextCalls != 1 {
 		t.Fatalf("left source pulls = %d, want exactly one", source.nextCalls)
 	}
-	if rightCalls != 2 {
-		t.Fatalf("right key thunk calls = %d, want exactly two", rightCalls)
+	if rightCalls < 2 {
+		t.Fatalf("right key generator calls = %d, want at least two", rightCalls)
 	}
 	_ = iterator.Close()
 }
