@@ -80,3 +80,11 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 
 
 - Test retry semantics through composed M expressions as well as direct runtime adapters. A fix at one lazy layer is not accepted until cancellation/budget failures are exercised through at least one nested consumer pipeline and exact output order is asserted.
+
+
+### Concurrent lazy-list consumption rules
+- A dynamic list generator's indexed cache is the synchronization boundary: concurrent `ListItem` calls may share one generator and must observe a single ordered prefix with no duplicate production.
+- A `ListIterator` is a mutable cursor and is single-consumer. Do not concurrently call `Next`/ `NextWithContext` or `Remaining` on the same iterator; create independent iterators when multiple consumers need traversal.
+- Separate iterators over the same immutable dynamic list may run concurrently because the shared generator serializes indexed production and memoizes the prefix.
+- Never hold a new adapter-level lock across user callbacks without first auditing reentrancy and lock ordering. Prefer synchronization at the shared cache boundary.
+- Race tests must cover concurrent indexed reads, separate iterator cursors, exact item ordering, and exactly-once generator production.
