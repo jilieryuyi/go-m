@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -156,4 +157,117 @@ func (it *groupCloseErrorIterator) Close() error {
 	if it.closed { return nil }
 	it.closed=true
 	return it.closeErr
+}
+
+
+type lifecycleGroupIterator struct {
+	rows []Value
+	index int
+	readErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *lifecycleGroupIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index < len(it.rows) {
+		row := it.rows[it.index]
+		it.index++
+		return row, true, nil
+	}
+	if it.readErr != nil { return Value{}, false, it.readErr }
+	return Value{}, false, nil
+}
+
+func (it *lifecycleGroupIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+type failingGroupAccumulator struct { addErr, resultErr error }
+func (a *failingGroupAccumulator) Add(Value, *EvaluationContext) error { return a.addErr }
+func (a *failingGroupAccumulator) Result(*EvaluationContext) (Value, error) {
+	if a.resultErr != nil { return Value{}, a.resultErr }
+	return NumberFromInt64(1), nil
+}
+
+func TestGroupIncrementalClosesSourceOnReadAndAccumulatorFailures(t *testing.T) {
+	row := mustRecord(t, RecordField{Name:"key", Value:TextValue("x")})
+	readFailure := errors.New("incremental source read failed")
+	closeFailure := errors.New("incremental source close failed")
+	cases := []struct {
+		name string
+		source *lifecycleGroupIterator
+		aggregations []IncrementalTableAggregation
+		want []error
+	}{
+		{
+			name:"source read failure",
+			source:&lifecycleGroupIterator{rows:[]Value{row}, readErr:readFailure, closeErr:closeFailure},
+			want:[]error{readFailure, closeFailure},
+		},
+		{
+			name:"accumulator Add failure",
+			source:&lifecycleGroupIterator{rows:[]Value{row}, closeErr:closeFailure},
+			aggregations:[]IncrementalTableAggregation{{Name:"broken", NewAccumulator:func() TableAccumulator {
+				return &failingGroupAccumulator{addErr:readFailure}
+			}}},
+			want:[]error{readFailure, closeFailure},
+		},
+		{
+			name:"accumulator Result failure",
+			source:&lifecycleGroupIterator{rows:[]Value{row}, closeErr:closeFailure},
+			aggregations:[]IncrementalTableAggregation{{Name:"broken", NewAccumulator:func() TableAccumulator {
+				return &failingGroupAccumulator{resultErr:readFailure}
+			}}},
+			want:[]error{readFailure, closeFailure},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source, err := NewLazyTable([]TableColumn{{Name:"key"}}, func() (TableRowIterator, error) {
+				return tc.source, nil
+			})
+			if err != nil { t.Fatal(err) }
+			_, err = source.GroupIncremental(NewEvaluationContext(), []string{"key"}, tc.aggregations, GroupKindGlobal)
+			for _, want := range tc.want {
+				if !errors.Is(err, want) { t.Fatalf("error %v does not preserve %v", err, want) }
+			}
+			if tc.source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", tc.source.closeCalls) }
+		})
+	}
+}
+
+func TestGroupIncrementalClosesSourceOnCancellationAndBudgetFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name:"key", Value:TextValue("x")})
+	for _, tc := range []struct {
+		name string
+		context func() *EvaluationContext
+		want error
+	}{
+		{
+			name:"cancellation",
+			context:func() *EvaluationContext {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return NewEvaluationContextWithContext(ctx)
+			},
+			want:context.Canceled,
+		},
+		{
+			name:"row budget",
+			context:func() *EvaluationContext { return NewEvaluationContextWithRowLimit(nil, 0) },
+			want:ErrEvaluationRowLimit,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sourceIterator := &lifecycleGroupIterator{rows:[]Value{row}}
+			source, err := NewLazyTable([]TableColumn{{Name:"key"}}, func() (TableRowIterator, error) {
+				return sourceIterator, nil
+			})
+			if err != nil { t.Fatal(err) }
+			_, err = source.GroupIncremental(tc.context(), []string{"key"}, nil, GroupKindGlobal)
+			if !errors.Is(err, tc.want) { t.Fatalf("error=%v, want %v", err, tc.want) }
+			if sourceIterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", sourceIterator.closeCalls) }
+		})
+	}
 }
