@@ -333,7 +333,8 @@ func TestGroupLocalStreamingRetainsLookaheadAcrossBudgetRetry(t *testing.T) {
 
 func TestGroupLocalStreamingDoesNotRepeatCompletedAggregationsOnRetry(t *testing.T) {
 	row := mustRecord(t, RecordField{Name:"key", Value:TextValue("a")})
-	source, err := NewTable([]TableColumn{{Name:"key"}}, []Value{row})
+	rowB := mustRecord(t, RecordField{Name:"key", Value:TextValue("b")})
+	source, err := NewTable([]TableColumn{{Name:"key"}}, []Value{row, rowB})
 	if err != nil { t.Fatal(err) }
 	firstCalls, secondCalls := 0, 0
 	firstAggregation := FunctionValue(&NativeFunction{
@@ -373,4 +374,9 @@ func TestGroupLocalStreamingDoesNotRepeatCompletedAggregationsOnRetry(t *testing
 	if first.String() != "10" || second.String() != "20" {
 		t.Fatalf("aggregation result = %v", result)
 	}
+	next, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("next group after aggregation retry: ok=%v err=%v", ok, err) }
+	nextKey, _ := next.Field("key")
+	if nextKey.String() != "\"b\"" { t.Fatalf("next group key = %s; want b", nextKey) }
+	if firstCalls != 2 || secondCalls != 3 { t.Fatalf("all group aggregation calls = (%d,%d), want (2,3)", firstCalls, secondCalls) }
 }
