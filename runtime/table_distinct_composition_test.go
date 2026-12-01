@@ -77,9 +77,9 @@ func (it *countingDistinctIterator) Close() error { return nil }
 
 func TestProjectDistinctUsesFusedIteratorAndPreservesProjectedSemantics(t *testing.T) {
 	rows:=[]Value{
-		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"label",Value:StringValue("a")}),
-		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"label",Value:StringValue("b")}),
-		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(2)},RecordField{Name:"label",Value:StringValue("c")}),
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"label",Value:TextValue("a")}),
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"label",Value:TextValue("b")}),
+		mustRecord(t,RecordField{Name:"id",Value:NumberFromInt64(2)},RecordField{Name:"label",Value:TextValue("c")}),
 	}
 	consumed:=0
 	source,err:=NewLazyTable([]TableColumn{{Name:"id"},{Name:"label"}},func()(TableRowIterator,error){
