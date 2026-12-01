@@ -162,10 +162,32 @@ type localGroupStreamingIterator struct {
 	inputColumns []TableColumn
 	keys []string
 	aggregations []TableAggregation
-	pending Value
-	hasPending bool
-	pendingCharged bool
+
+	// The active group and the lookahead candidate are separate checkpoints.
+	// A row is never discarded until it has been charged and either appended
+	// to the active group or retained as the next group's first row.
+	active bool
+	activeKeys []Value
+	activeRows []Value
+	candidate Value
+	hasCandidate bool
+	candidateCharged bool
+	candidateKeys []Value
+	candidateKeyIndex int
+	candidateKeysReady bool
+	candidateCompareIndex int
+	sourceDone bool
 	done bool
+
+	// Aggregation callbacks and output charging are also resumable. Successful
+	// callbacks are not invoked again when a later callback or output charge
+	// runs out of budget.
+	aggregationSubtable *Table
+	aggregationFields []RecordField
+	aggregationIndex int
+	completedResult Value
+	resultReady bool
+
 	groupIndex int
 	closed bool
 	closeErr error
@@ -184,87 +206,189 @@ func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationC
 	return values, nil
 }
 
+func isGroupBudgetError(err error) bool {
+	return errors.Is(err, ErrEvaluationByteLimit) || errors.Is(err, ErrEvaluationRowLimit)
+}
+
+// prepareCandidateKeys checkpoints key extraction by column. If a later lazy
+// field fails, already evaluated key fields are retained.
+func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationContext) error {
+	if it.candidateKeysReady { return nil }
+	if it.candidateKeys == nil { it.candidateKeys = make([]Value, len(it.keys)) }
+	for it.candidateKeyIndex < len(it.keys) {
+		name := it.keys[it.candidateKeyIndex]
+		value, found, err := it.candidate.FieldWithContext(name, context)
+		if err != nil { return err }
+		if !found { return fmt.Errorf("group row missing key %q", name) }
+		it.candidateKeys[it.candidateKeyIndex] = value
+		it.candidateKeyIndex++
+	}
+	it.candidateKeysReady = true
+	return nil
+}
+
+func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext) error {
+	if it.hasCandidate || it.sourceDone { return nil }
+	row, ok, err := it.inner.Next(context)
+	if err != nil { return err }
+	if !ok {
+		it.sourceDone = true
+		return nil
+	}
+	it.candidate = row
+	it.hasCandidate = true
+	it.candidateCharged = false
+	it.candidateKeys = nil
+	it.candidateKeyIndex = 0
+	it.candidateKeysReady = false
+	it.candidateCompareIndex = 0
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsIn: 1}) }
+	return nil
+}
+
+func (it *localGroupStreamingIterator) chargeCandidate(context *EvaluationContext) error {
+	if it.candidateCharged { return nil }
+	if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil {
+		return err
+	}
+	it.candidateCharged = true
+	return nil
+}
+
+func (it *localGroupStreamingIterator) activateCandidate(context *EvaluationContext) error {
+	if err := it.prepareCandidateKeys(context); err != nil { return err }
+	if err := it.chargeCandidate(context); err != nil { return err }
+	it.active = true
+	it.activeKeys = append([]Value(nil), it.candidateKeys...)
+	it.activeRows = append(it.activeRows, it.candidate)
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
+	it.candidate = Value{}
+	it.hasCandidate = false
+	it.candidateCharged = false
+	it.candidateKeys = nil
+	it.candidateKeyIndex = 0
+	it.candidateKeysReady = false
+	it.candidateCompareIndex = 0
+	return nil
+}
+
+func (it *localGroupStreamingIterator) clearActiveGroup() {
+	it.active = false
+	it.activeKeys = nil
+	it.activeRows = nil
+	it.aggregationSubtable = nil
+	it.aggregationFields = nil
+	it.aggregationIndex = 0
+	it.completedResult = Value{}
+	it.resultReady = false
+}
+
+func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationContext) error {
+	if it.aggregationSubtable == nil {
+		subtable, err := NewTable(it.inputColumns, it.activeRows)
+		if err != nil { return err }
+		it.aggregationSubtable = subtable
+		it.aggregationFields = make([]RecordField, 0, len(it.keys)+len(it.aggregations))
+		for i, name := range it.keys {
+			it.aggregationFields = append(it.aggregationFields, RecordField{Name:name, Value:it.activeKeys[i]})
+		}
+	}
+	for it.aggregationIndex < len(it.aggregations) {
+		aggregation := it.aggregations[it.aggregationIndex]
+		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
+		value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(it.aggregationSubtable)}, context)
+		if err != nil {
+			return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err)
+		}
+		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:value})
+		it.aggregationIndex++
+	}
+	if !it.resultReady {
+		result, err := RecordValue(it.aggregationFields...)
+		if err != nil { return err }
+		it.completedResult = result
+		it.resultReady = true
+	}
+	return nil
+}
+
 func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if it.closed { return Value{}, false, nil }
-	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }() }
+	if it.stats != nil {
+		started := time.Now()
+		defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }()
+	}
 	if context == nil { context = NewEvaluationContext() }
-	// A terminal error must release the source immediately. Preserve both the
-	// execution failure and a possible cleanup failure for errors.Is/As.
 	defer func() {
-		if resultErr == nil { return }
+		if resultErr == nil || isGroupBudgetError(resultErr) { return }
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("group iterator close: %w", closeErr))
 		}
 	}()
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.done { return Value{}, false, nil }
-	var first Value
-	if it.hasPending {
-		first, it.pending, it.hasPending = it.pending, Value{}, false
-	} else {
-		row, ok, err := it.inner.Next(context)
-		if err != nil { return Value{}, false, err }
-		if !ok { it.done = true; return Value{}, false, nil }
-		first = row
-		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsIn: 1}) }
-	}
-	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
-	keys, err := it.keyValues(first, context)
-	if err != nil { return Value{}, false, err }
-	rows := []Value{first}
-	if !it.pendingCharged {
-		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil { return Value{}, false, err }
-	}
-	it.pendingCharged = false
-	for {
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-		row, ok, err := it.inner.Next(context)
-		if err != nil { return Value{}, false, err }
-		if !ok { it.done = true; break }
-		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
-		nextKeys, err := it.keyValues(row, context)
-		if err != nil { return Value{}, false, err }
-		equal := true
-		for i := range keys {
-			equal, err = valuesEqualWithContext(keys[i], nextKeys[i], context)
-			if err != nil { return Value{}, false, err }
-			if !equal { break }
+
+	if !it.active {
+		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
+		if !it.hasCandidate {
+			it.done = true
+			return Value{}, false, nil
 		}
-		if !equal {
-			if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil { return Value{}, false, err }
-			it.pending, it.hasPending, it.pendingCharged = row, true, true
+		if err := it.activateCandidate(context); err != nil { return Value{}, false, err }
+	}
+
+	// Continue consuming the current contiguous run. Candidate state survives
+	// errors from lazy key extraction, equality evaluation, and resource limits.
+	for !it.sourceDone {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
+		if !it.hasCandidate { break }
+		if err := it.prepareCandidateKeys(context); err != nil { return Value{}, false, err }
+		matched := true
+		for it.candidateCompareIndex < len(it.activeKeys) {
+			index := it.candidateCompareIndex
+			equal, err := valuesEqualWithContext(it.activeKeys[index], it.candidateKeys[index], context)
+			if err != nil { return Value{}, false, err }
+			it.candidateCompareIndex++
+			if !equal { matched = false; break }
+		}
+		if !matched {
+			if err := it.chargeCandidate(context); err != nil { return Value{}, false, err }
 			break
 		}
-		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil { return Value{}, false, err }
-		rows = append(rows, row)
-		if it.stats != nil { it.stats.addOperator("Group", TableOperatorStats{GroupRows: 1}) }
+		if err := it.chargeCandidate(context); err != nil { return Value{}, false, err }
+		it.activeRows = append(it.activeRows, it.candidate)
+		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{GroupRows: 1}) }
+		it.candidate = Value{}
+		it.hasCandidate = false
+		it.candidateCharged = false
+		it.candidateKeys = nil
+		it.candidateKeyIndex = 0
+		it.candidateKeysReady = false
+		it.candidateCompareIndex = 0
 	}
-	subtable, err := NewTable(it.inputColumns, rows)
-	if err != nil { return Value{}, false, err }
-	fields := make([]RecordField, 0, len(it.keys)+len(it.aggregations))
-	for i, name := range it.keys { fields = append(fields, RecordField{Name:name, Value:keys[i]}) }
-	for _, aggregation := range it.aggregations {
-		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
-		value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(subtable)}, context)
-		if err != nil { return Value{}, false, fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err) }
-		fields = append(fields, RecordField{Name:aggregation.Name, Value:value})
-	}
-	result, err := RecordValue(fields...)
-	if err != nil { return Value{}, false, err }
+
+	if err := it.prepareGroupResult(context); err != nil { return Value{}, false, err }
 	if err := context.consumeRows(1); err != nil { return Value{}, false, err }
+	result := it.completedResult
 	it.groupIndex++
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{Groups: 1, RowsOut: 1}) }
+	it.clearActiveGroup()
+	if it.sourceDone && !it.hasCandidate { it.done = true }
 	return result, true, nil
 }
 
 func (it *localGroupStreamingIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
-	// Release the lookahead row immediately; resource charges remain scoped to
-	// the evaluation and are intentionally not refunded.
-	it.pending = Value{}
-	it.hasPending = false
-	it.pendingCharged = false
+	it.candidate = Value{}
+	it.hasCandidate = false
+	it.candidateKeys = nil
+	it.activeKeys = nil
+	it.activeRows = nil
+	it.aggregationSubtable = nil
+	it.aggregationFields = nil
+	it.completedResult = Value{}
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
