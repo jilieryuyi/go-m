@@ -104,7 +104,6 @@ func listSliceFunctions() []*NativeFunction {
 				generator := &listGeneratorData{}
 				skipped := false
 				generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-					if hasCount && index >= count { return Value{}, false, nil }
 					if !skipped {
 						for i := int64(0); i < offset; i++ {
 							_, ok, nextErr := iterator.Next()
@@ -113,6 +112,7 @@ func listSliceFunctions() []*NativeFunction {
 						}
 						skipped = true
 					}
+					if hasCount && index >= count { return Value{}, false, nil }
 					return iterator.Next()
 				}
 				return Value{kind:KindList, listGenerator:generator}, nil
