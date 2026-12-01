@@ -1508,3 +1508,19 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 2. Extend window composition tests across Filter/Project/Distinct boundaries; only push down a window when row-order and predicate semantics prove it safe.
 3. Add plan-node-addressable statistics without duplicating aggregate counters or attributing inclusive elapsed time as exclusive cost.
 4. Benchmark all pipeline orderings and collect real `ns/op`, `B/op`, and `allocs/op` before making optimization claims.
+
+
+## P5-37 — Both filter/project/distinct orderings (2026-12-01)
+
+- Added a second fused iterator for Filter -> Project -> Distinct. Its predicate receives the complete source record, while projection and stable first-seen distinct operate on the selected output columns.
+- Wired the new path into `DistinctLazy` when the projection directly follows a filtered table. The existing Project -> Filter -> Distinct path remains separate because moving a predicate across projection changes which fields it can observe.
+- Added instrumentation for the new fused iterator and a regression test that verifies hidden source-column visibility, projected distinct keys, streaming first output, source consumption, plan shape, and per-operator counters.
+- The two orderings now have separate execution paths with explicit semantic boundaries. Window pushdown remains deliberately disabled across filters: `Filter -> Take(n)` and `Take(n) -> Filter` are not generally equivalent.
+- Validation is pending for this exact commit until the GitHub Actions workflow completes.
+
+### Next implementation batch
+
+1. Compare both fused orderings against explicitly composed reference pipelines, including predicate errors and cancellation.
+2. Test distinct/window order in both directions and retain only transformations proven equivalent.
+3. Introduce node-addressable statistics using stable plan IDs while preserving the aggregate-by-kind compatibility view.
+4. Run full unit, race, vet, fuzz and benchmark checks before claiming performance improvements.
