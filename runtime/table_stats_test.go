@@ -170,6 +170,16 @@ func TestTableIterateWithStatsCapturesOperatorCounters(t *testing.T) {
 		t.Fatalf("window stats = %#v", window)
 	}
 	if got.RowsReturned != 1 { t.Fatalf("public rows returned = %d, want 1", got.RowsReturned) }
+	// Each unique operator kind is attributed to its stable logical plan node.
+	if got.Nodes["n0"].RowsIn != 2 || got.Nodes["n0"].RowsOut != 1 {
+		t.Fatalf("window node stats = %#v", got.Nodes["n0"])
+	}
+	if got.Nodes["n0.0"].RowsIn != 4 || got.Nodes["n0.0"].RowsOut != 2 {
+		t.Fatalf("filter node stats = %#v", got.Nodes["n0.0"])
+	}
+	if got.Nodes["n0.0.0"].RowsIn != 4 || got.Nodes["n0.0.0"].RowsOut != 4 {
+		t.Fatalf("project node stats = %#v", got.Nodes["n0.0.0"])
+	}
 	// Snapshot maps are detached: caller mutation must not affect live stats.
 	project.RowsIn = 999
 	if stats.Snapshot().Operators["Project"].RowsIn != 4 {
@@ -342,4 +352,26 @@ func TestTableExplainAnalyzeReturnsPartialStatsOnCancellation(t *testing.T) {
 	report,err:=source.ExecuteExplainAnalyze(eval)
 	if !errors.Is(err,context.Canceled) { t.Fatalf("error=%v, want canceled",err) }
 	if !report.Stats.Closed || report.Stats.NextErrors!=0 { t.Fatalf("partial stats=%#v; cancellation is checked before iterator Next",report.Stats) }
+}
+
+
+func TestTableExecutionStatsMarksRepeatedOperatorKindsUnattributed(t *testing.T) {
+	plan := TablePlanNode{
+		ID: "n0", Operation: "Filter",
+		Children: []TablePlanNode{
+			{ID: "n0.0", Operation: "Filter"},
+		},
+	}
+	stats := newTableExecutionStats(plan)
+	stats.addOperator("Filter", TableOperatorStats{RowsIn: 7, RowsOut: 5})
+	snapshot := stats.Snapshot()
+	if snapshot.Operators["Filter"].RowsIn != 7 {
+		t.Fatalf("aggregate filter stats = %#v", snapshot.Operators["Filter"])
+	}
+	if len(snapshot.Nodes) != 0 {
+		t.Fatalf("ambiguous filter nodes were attributed: %#v", snapshot.Nodes)
+	}
+	if len(snapshot.UnattributedOperators) != 1 || snapshot.UnattributedOperators[0] != "Filter" {
+		t.Fatalf("unattributed operators = %#v", snapshot.UnattributedOperators)
+	}
 }
