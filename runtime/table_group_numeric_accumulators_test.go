@@ -128,3 +128,43 @@ func TestAverageAndCountNonNullRejectInvalidValues(t *testing.T) {
 		t.Fatal("expected empty average column error")
 	}
 }
+
+
+func TestCountDistinctColumnAccumulatorMEqualityAndNull(t *testing.T) {
+	acc := NewCountDistinctColumnAccumulator("value")
+	ctx := NewEvaluationContext()
+	values := []Value{
+		NumberFromInt64(1),
+		NumberFromStringMust(t, "1/1"),
+		NullValue(),
+		NullValue(),
+		ListValue(NumberFromInt64(1)),
+		ListValue(NumberFromInt64(1)),
+	}
+	for _, value := range values {
+		row := mustRecord(t, RecordField{Name: "value", Value: value})
+		if err := acc.Add(row, ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	result, err := acc.Result(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := result.String(); got != "3" {
+		t.Fatalf("distinct count = %s, want 3", got)
+	}
+	if got := acc.RetainedBytes(); got != 96 {
+		t.Fatalf("retained estimate = %d, want 96", got)
+	}
+}
+
+func TestCountDistinctColumnAccumulatorMissingAndEmptyColumn(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "other", Value: NumberFromInt64(1)})
+	if err := NewCountDistinctColumnAccumulator("value").Add(row, NewEvaluationContext()); err == nil {
+		t.Fatal("expected missing-column error")
+	}
+	if err := NewCountDistinctColumnAccumulator("").Add(row, NewEvaluationContext()); err == nil {
+		t.Fatal("expected empty-column error")
+	}
+}
