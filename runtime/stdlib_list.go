@@ -87,22 +87,6 @@ func standardListFunctions() []*NativeFunction {
 			return NumberValue(sum.Quo(sum, new(big.Rat).SetInt64(count))), nil
 		}),
 
-		stdlibFunction("List.FirstN", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
-			count, err := listCountArgument(a[1], "List.FirstN")
-			if err != nil { return Value{}, err }
-			if count > int64(len(items)) { count = int64(len(items)) }
-			return ListValue(items[:int(count)]...), nil
-		}),
-		stdlibFunction("List.LastN", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			items, err := a[0].ListWithContext(ctx)
-			if err != nil { return Value{}, err }
-			count, err := listCountArgument(a[1], "List.LastN")
-			if err != nil { return Value{}, err }
-			if count > int64(len(items)) { count = int64(len(items)) }
-			return ListValue(items[len(items)-int(count):]...), nil
-		}),
 		stdlibFunction("List.InsertRange", []string{"list", "index", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
