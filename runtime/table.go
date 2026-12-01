@@ -142,8 +142,10 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 		sort.Strings(ids)
 		for _, id := range ids {
 			value := snapshot.Nodes[id]
-			fmt.Fprintf(&builder, "  %s: in=%d out=%d rejected=%d skipped=%d predicates=%d elapsed_ns=%d\n",
-				id, value.RowsIn, value.RowsOut, value.RowsRejected, value.RowsSkipped,
+			operation := snapshot.NodeOperations[id]
+			if operation == "" { operation = "Unknown" }
+			fmt.Fprintf(&builder, "  %s %s: in=%d out=%d rejected=%d skipped=%d predicates=%d elapsed_ns=%d\n",
+				id, operation, value.RowsIn, value.RowsOut, value.RowsRejected, value.RowsSkipped,
 				value.PredicateEvaluations, value.ElapsedNanoseconds)
 		}
 	}
