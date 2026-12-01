@@ -164,7 +164,7 @@ func (it *localGroupStreamingIterator) keyValues(row Value, context *EvaluationC
 
 func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
 	if it.closed { return Value{}, false, nil }
-	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Group", time.Since(started)) }() }
+	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
 	// A terminal error must release the source immediately. Preserve both the
 	// execution failure and a possible cleanup failure for errors.Is/As.
@@ -191,7 +191,7 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	if err != nil { return Value{}, false, err }
 	rows := []Value{first}
 	if !it.pendingCharged {
-		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1); err != nil { return Value{}, false, err }
+		if err := chargeTableResource(context, it.stats, "Group", tableResourceGroupRetained, 24, 1, it.nodeID); err != nil { return Value{}, false, err }
 	}
 	it.pendingCharged = false
 	for {
