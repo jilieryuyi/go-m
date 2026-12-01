@@ -70,3 +70,25 @@ func TestDistinctPreservesCompositeFallbackSemantics(t *testing.T) {
 	result, err := table.Distinct(NewEvaluationContext()); if err != nil { t.Fatal(err) }
 	if result.RowCount() != 2 { t.Fatalf("distinct rows=%d want 2", result.RowCount()) }
 }
+
+func TestDistinctLazyCompositeFallbackDoesNotDisableScalarHashing(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"value",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"value",Value:ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name:"value",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"value",Value:ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name:"value",Value:NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	lazy, err := source.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	result, err := lazy.Materialize(NewEvaluationContext(),0)
+	if err != nil { t.Fatal(err) }
+	if result.RowCount()!=3 { t.Fatalf("distinct rows=%d want 3",result.RowCount()) }
+	first,_:=result.rows[0].Field("value")
+	second,_:=result.rows[1].Field("value")
+	third,_:=result.rows[2].Field("value")
+	if first.String()!="1" || second.Kind()!=KindList || third.String()!="2" {
+		t.Fatalf("unexpected stable mixed scalar/composite order: %v, %v, %v",first,second,third)
+	}
+}
