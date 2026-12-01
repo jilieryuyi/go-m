@@ -1817,3 +1817,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - For multi-item Single inputs, the cardinality error is returned without evaluating any list element. This prevents unrelated element errors and avoids unnecessary materialization.
 - Added regression tests for skipped head/tail elements, demanded single elements, and cardinality checks that must not force list contents.
 - Validation remains pending for the exact HEAD; no formatting/test/race/vet/CI pass is claimed.
+
+## P7-12 — Demand-driven List metadata and higher-order iteration
+
+- `List.Count` and `List.IsEmpty` now read list length without forcing element thunks.
+- `List.Transform`, `List.Select`, and `List.Accumulate` no longer call `ListWithContext` up front. They demand one item at a time, invoke the callback, then proceed to the next item.
+- This preserves left-to-right error ordering and avoids evaluating the unvisited suffix when a callback or demanded element fails.
+- Regression tests cover non-forcing cardinality checks and first-item failures that must prevent later-item evaluation.
+- Exact-HEAD Go tests, race, vet, formatting, and GitHub Actions have not yet been verified.
+
