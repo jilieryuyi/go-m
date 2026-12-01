@@ -1314,3 +1314,14 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Statistics intentionally do not claim to measure internal rows scanned or rejected by filters, windows, joins, or other operators. Such per-operator counters require instrumentation at each operator boundary and will be added separately rather than inferred from final output counts.
 - Added tests for successful exhaustion, live snapshots, early close, primary iteration errors, and close errors.
 - Exact-HEAD CI is pending; no pass is claimed until all workflow jobs complete.
+
+
+## P6-61 — Operator-level execution counters (2026-12-01)
+
+- Extended per-traversal statistics with detached, race-safe operator snapshots keyed by operator name.
+- Instrumented fused Filter, Project+Filter, standalone SelectColumns projection, and lazy Window iterators.
+- Filter reports rows entering/leaving the operator, rejected rows, and actual predicate invocations (including short-circuit behavior). Project reports rows read and projected. Window reports rows consumed, skipped, and delivered.
+- The observer is attached to the concrete iterator chain created for one traversal. It does not modify the reusable Table plan or share counters across traversals.
+- Added an integration test for Project -> Filter -> Window, including short-circuit-safe counters and snapshot map isolation.
+- Operator counters are currently implemented for these iterator nodes only; unsupported/opaque host iterators remain visible only through public-boundary statistics.
+- Exact-HEAD CI is pending; no pass is claimed until all jobs complete.
