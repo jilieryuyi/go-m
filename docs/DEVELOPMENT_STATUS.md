@@ -2382,3 +2382,13 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Updated retained-memory estimates to account for the scalar index and composite fallback descriptors. Estimates remain deterministic governance estimates, not heap measurements.
 - Added coverage for duplicate and unique text/number/null values, repeated composite lists, mixed scalar/composite values, and a 10K scalar high-cardinality benchmark.
 - Validation: source and test changes are committed, but this environment did not execute Go commands. Exact-HEAD GitHub Actions is the acceptance gate; report its outcome separately.
+
+
+## P7-59 — List.Count and List.NonNullCount
+
+- Added the M List module functions `List.Count` and `List.NonNullCount` with strict list argument validation.
+- `List.Count` returns a known list length without forcing lazy elements; for dynamically generated lists it walks the iterator and propagates evaluation/cancellation/budget errors with the failing item index.
+- `List.NonNullCount` iterates values and counts every non-null value, preserving null filtering semantics for generated lists as well as eager lists.
+- Added tests for empty, mixed, all-null and generated lists; non-list inputs; and the important laziness guarantee for known-length lists.
+- Incremented `StandardLibraryVersion` from 15 to 16 because the public intrinsic inventory changed.
+- Exact-HEAD CI remains the acceptance gate; no local Go execution is claimed.

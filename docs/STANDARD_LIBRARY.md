@@ -228,3 +228,9 @@ Chained host calls to `SliceRowsLazy`, `TakeRowsLazy`, and `SkipRowsLazy` are co
 ### Incremental distinct aggregation
 
 The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key encoding as the Table grouping engine for hashable M scalar values, including null. Composite values such as lists and records continue through evaluation-context-aware M equality rather than an unsafe Go hash. The accumulator reports deterministic retained-state estimates for both the scalar index and composite fallback. This is an implementation detail of the incremental grouping host API; it does not add or imply a new M standard-library function signature.
+
+
+### List cardinality
+
+- `List.Count(list)` returns the number of elements, including nulls. For lists with known length it reads metadata without forcing elements; dynamically generated lists are consumed through the context-aware list iterator.
+- `List.NonNullCount(list)` counts elements other than null and traverses generated lists lazily through the supplied evaluation context.

@@ -280,3 +280,13 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added correctness tests and a 10K scalar benchmark. This is a Table runtime performance/reliability improvement, not a broad expansion of M grammar or standard-library coverage.
 - Overall implementation estimate remains approximately 38% (33–43%, low confidence); a full specification-weighted conformance inventory is still needed before materially revising it.
 - Exact-HEAD tests and CI are pending.
+
+
+## P7-59 — List.Count and List.NonNullCount
+
+- Expanded actual M standard-library surface with two useful list cardinality functions.
+- `List.Count` uses known length without forcing lazy elements; unknown-length generated lists are traversed through the context-aware iterator.
+- `List.NonNullCount` counts non-null elements and propagates evaluation errors.
+- Added eager, empty, all-null, mixed, generated-list and lazy non-forcing tests.
+- StandardLibraryVersion advanced to 16. This is a small but genuine standard-library compatibility expansion; overall project estimate remains approximately 38% (33–43%, low confidence) pending a spec-weighted inventory.
+- Exact-HEAD CI pending.

@@ -9,6 +9,12 @@ const maxStandardListSize int64 = 10_000_000
 // review.
 func listAdditionalFunctions() []*NativeFunction {
 	return []*NativeFunction{
+		stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listCountValue(a[0], ctx)
+		}),
+		stdlibFunction("List.NonNullCount", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			return listNonNullCountValue(a[0], ctx)
+		}),
 		stdlibFunction("List.Repeat", []string{"item", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			count, err := standardListCount(a[1], "List.Repeat count")
 			if err != nil {
@@ -20,6 +26,69 @@ func listAdditionalFunctions() []*NativeFunction {
 			}
 			return ListValue(items...), nil
 		}),
+	}
+}
+
+func listCountValue(list Value, context *EvaluationContext) (Value, error) {
+	if list.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.Count: %w", ErrTypeMismatch)
+	}
+	// A known length does not require forcing any element, preserving M's
+	// lazy-list behavior for lists whose cardinality is already available.
+	if length, known := list.ListLength(); known {
+		return NumberFromInt64(length), nil
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("List.Count: %w", err)
+	}
+	var count int64
+	for {
+		_, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil {
+			return Value{}, fmt.Errorf("List.Count item %d: %w", count, nextErr)
+		}
+		if !ok {
+			return NumberFromInt64(count), nil
+		}
+		if count == int64(^uint64(0)>>1) {
+			return Value{}, fmt.Errorf("List.Count: count overflow")
+		}
+		count++
+	}
+}
+
+func listNonNullCountValue(list Value, context *EvaluationContext) (Value, error) {
+	if list.Kind() != KindList {
+		return Value{}, fmt.Errorf("List.NonNullCount: %w", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("List.NonNullCount: %w", err)
+	}
+	var count int64
+	var index int64
+	for {
+		item, ok, nextErr := iterator.NextWithContext(context)
+		if nextErr != nil {
+			return Value{}, fmt.Errorf("List.NonNullCount item %d: %w", index, nextErr)
+		}
+		if !ok {
+			return NumberFromInt64(count), nil
+		}
+		if item.Kind() != KindNull {
+			if count == int64(^uint64(0)>>1) {
+				return Value{}, fmt.Errorf("List.NonNullCount: count overflow")
+			}
+			count++
+		}
+		index++
 	}
 }
 

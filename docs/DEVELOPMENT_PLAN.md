@@ -2077,3 +2077,24 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and tests committed; validation is pending.
+
+
+## P7-59 — List cardinality functions
+
+Scope:
+- Add `List.Count(list)` and `List.NonNullCount(list)` to the M standard library.
+- Preserve lazy semantics: known list length must not force elements; generated lists must be traversed under the supplied EvaluationContext.
+- Propagate item-evaluation and resource-budget errors with useful operation/index context.
+
+Acceptance:
+- [x] Register both functions in the List module.
+- [x] Count null values in List.Count and exclude them in List.NonNullCount.
+- [x] Return zero for empty/all-null inputs as appropriate.
+- [x] Avoid forcing elements when List.Count can use known length.
+- [x] Cover dynamically generated lists and invalid non-list arguments.
+- [x] Bump StandardLibraryVersion to 16.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run race, vet, pinned Unicode and lexer fuzz checks on exact final HEAD.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; validation pending.
