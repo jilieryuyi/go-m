@@ -490,36 +490,70 @@ type tableRecordsListState struct {
 	table *Table
 	iterator TableRowIterator
 	index int64
+	closed bool
+}
+
+func (s *tableRecordsListState) closeIterator() error {
+	if s.iterator == nil {
+		return nil
+	}
+	err := s.iterator.Close()
+	s.iterator = nil
+	return err
+}
+
+// fail closes the active traversal before classifying the failure. A
+// transient evaluation error is retryable only when cleanup also succeeded;
+// otherwise the close failure makes the adapter terminal.
+func (s *tableRecordsListState) fail(err error) error {
+	closeErr := s.closeIterator()
+	if closeErr != nil {
+		s.closed = true
+		return errors.Join(err, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr))
+	}
+	if isTransientEvaluationError(err) {
+		return err
+	}
+	s.closed = true
+	return err
 }
 
 func (s *tableRecordsListState) next(context *EvaluationContext, requested int64) (Value, bool, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if requested != s.index {
 		return Value{}, false, fmt.Errorf("Table.ToRecords list cursor mismatch: requested %d, current %d", requested, s.index)
 	}
+	if s.closed {
+		return Value{}, false, nil
+	}
 	if s.iterator == nil {
 		iterator, err := s.table.Iterate()
-		if err != nil { return Value{}, false, err }
+		if err != nil {
+			return Value{}, false, s.fail(err)
+		}
 		s.iterator = iterator
 		for replayed := int64(0); replayed < s.index; replayed++ {
 			_, ok, replayErr := s.iterator.Next(context)
-			if replayErr != nil { _ = s.iterator.Close(); s.iterator = nil; return Value{}, false, replayErr }
+			if replayErr != nil {
+				return Value{}, false, s.fail(replayErr)
+			}
 			if !ok {
-				_ = s.iterator.Close()
-				s.iterator = nil
-				return Value{}, false, fmt.Errorf("Table.ToRecords source ended while replaying cached row %d", replayed)
+				return Value{}, false, s.fail(fmt.Errorf("Table.ToRecords source ended while replaying cached row %d", replayed))
 			}
 		}
 	}
 	row, ok, err := s.iterator.Next(context)
 	if err != nil {
-		_ = s.iterator.Close()
-		s.iterator = nil
-		return Value{}, false, err
+		return Value{}, false, s.fail(err)
 	}
 	if !ok {
-		_ = s.iterator.Close()
-		s.iterator = nil
+		if closeErr := s.closeIterator(); closeErr != nil {
+			s.closed = true
+			return Value{}, false, fmt.Errorf("Table.ToRecords iterator close: %w", closeErr)
+		}
+		s.closed = true
 		return Value{}, false, nil
 	}
 	s.index++
