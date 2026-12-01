@@ -124,3 +124,35 @@ func TestDynamicListCancellationDoesNotPoisonTableSource(t *testing.T) {
 	if calls != 1 { t.Fatalf("generator called %d times, want 1 after retry", calls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+func TestRecordsTableIteratorCloseIsTerminalAndDoesNotPoisonNewTraversal(t *testing.T) {
+	generated := 0
+	source := Value{kind: KindList, listGenerator: &listGeneratorData{}}
+	source.listGenerator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generated++
+		if index > 0 { return Value{}, false, nil }
+		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+		return row, true, err
+	}
+	table, err := TableFromRecordsValue(source, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if generated != 1 { t.Fatalf("schema inference generated %d rows, want 1", generated) }
+
+	first, err := table.iteratorFactory()
+	if err != nil { t.Fatal(err) }
+	if err := first.Close(); err != nil { t.Fatal(err) }
+	if err := first.Close(); err != nil { t.Fatalf("second close: %v", err) }
+	if _, ok, err := first.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("Next after Close: ok=%t err=%v, want exhausted", ok, err)
+	}
+	if generated != 1 { t.Fatalf("closed iterator generated more rows: %d", generated) }
+
+	second, err := table.iteratorFactory()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := second.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("independent traversal: ok=%t err=%v", ok, err) }
+	value, found := row.Field("id")
+	if !found || value.String() != "1" { t.Fatalf("independent traversal row id=%v found=%t", value, found) }
+	if generated != 1 { t.Fatalf("independent traversal regenerated cached first row: %d", generated) }
+	if err := second.Close(); err != nil { t.Fatal(err) }
+}
