@@ -1361,4 +1361,5 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Verify adjacent-window offset composition rejects integer overflow.
 - [ ] Add per-plan-node statistics keyed by stable plan IDs without removing operator-kind aggregates.
 - [ ] Add fused/reference error-order and close-error equivalence tests.
-- [ ] Collect duplicate-heavy and mostly-unique benchmarks for both operator orderings.
+- [x] Add allocation-reporting benchmarks for duplicate-heavy and mostly-unique data, including offset-sensitive comparisons.
+- [ ] Collect and record benchmark results on a stable runner before making performance claims.
