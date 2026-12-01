@@ -1275,3 +1275,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Output schema columns are included at each node. A Project node reports its narrowed output schema; its LazySource child correctly reports the source's original schema. This distinction is intentional and is not column leakage.
 - This is execution-plan introspection, not a claim of general expression dependency analysis or automatic dead-column elimination. Closure-based predicate dependencies cannot safely be inferred without explicit expression metadata.
 - CI initially exposed an incorrect test expectation that treated the source node's original schema as projection leakage. The regression now asserts both schemas independently. Exact-HEAD CI must pass before this batch is considered validated.
+
+
+## P6-57 — Adjacent lazy table window fusion (2026-12-01)
+
+- Consecutive host-side `SliceRowsLazy`, `TakeRowsLazy`, and `SkipRowsLazy` windows are now composed into one offset/limit operator over the original source.
+- Composition preserves the intersection of row bounds: offsets accumulate with integer-overflow protection; a prior finite limit is reduced by the later offset; exhausted windows collapse to a zero-row window.
+- `Table.Plan()` and `Table.Explain()` now expose a single `Window` node with its effective offset and limit, rather than a stack of nested window nodes.
+- The fused iterator remains lazy and repeatable; zero-row windows still avoid opening the source.
+- Added regression coverage for chained windows, bounded/unbounded composition, exhausted ranges, plan shape, and source-open count.
+- These are Go host APIs, not new M standard-library function signatures. Exact-HEAD CI, formatting, unit tests, race checks, and static analysis remain pending; no pass is claimed.
