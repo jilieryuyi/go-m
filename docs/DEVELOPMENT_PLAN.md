@@ -2034,3 +2034,14 @@ P7-55 — Local Streaming Group checkpointing
 - [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
 
 Status: implementation and regression tests committed; exact-HEAD CI is the acceptance gate.
+
+
+P7-56 — Local Streaming Group source retry and lifecycle
+
+- [x] Preserve Group state when the wrapped source iterator returns a retryable budget error.
+- [x] Verify retry emits the row and subsequent EOF without skipping source data.
+- [x] Release source, schema, keys, aggregations and checkpoint references on Close.
+- [x] Add regression coverage for source retry and cleanup.
+- [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
+
+Status: implementation and regression committed; exact-HEAD CI pending.
