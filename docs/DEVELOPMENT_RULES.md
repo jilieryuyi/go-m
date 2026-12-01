@@ -88,3 +88,9 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - Separate iterators over the same immutable dynamic list may run concurrently because the shared generator serializes indexed production and memoizes the prefix.
 - Never hold a new adapter-level lock across user callbacks without first auditing reentrancy and lock ordering. Prefer synchronization at the shared cache boundary.
 - Race tests must cover concurrent indexed reads, separate iterator cursors, exact item ordering, and exactly-once generator production.
+
+
+### Consumer context isolation
+- Cancellation, deadline, and evaluation-budget failures belong to the consuming evaluation context and must not be memoized as permanent source failures.
+- A failed consumer must not poison another independent iterator over the same dynamic list. Verify that a healthy consumer can reuse already cached prefix items and continue generating the suffix.
+- Test context isolation at the iterator boundary, not only by constructing a fresh pipeline; preserve the same underlying lazy source across consumers.
