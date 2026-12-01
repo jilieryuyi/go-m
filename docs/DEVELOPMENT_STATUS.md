@@ -2164,3 +2164,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - [ ] Exact-HEAD formatting, full unit tests, Unicode verification, fuzz, vet, and race workflow must complete.
 - [ ] Add collection-transform failure/retry and nested TransformMany composition coverage.
 - [ ] Continue Zip/Combine audit; no claim of their completion in this batch.
+
+## P7-38 CI correction and follow-up
+
+- The first exact-HEAD workflow failed at Format Go sources: runtime/stdlib_higher_order_test.go contained literal escaped newline/tab characters in the import block. Unit tests and all later checks were skipped; this was a test-source generation defect, not a runtime test failure.
+- Fixed the import block in commit 03543957c06c398179b3e7ea8cdb1d8bda53b565.
+- Added collection-transform retry coverage in commit d02b88c900d8640e44cf1572dfcb025e34ab36fb: a transient row-budget failure after consuming an outer item must retry the collection callback for that same outer item and emit both expected inner results.
+- P7-38 remains unaccepted until the exact latest HEAD completes formatting, unit tests, Unicode verification, fuzzing, vet, and race checks.
