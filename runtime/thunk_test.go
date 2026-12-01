@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"sync"
 	"sync/atomic"
@@ -114,3 +115,63 @@ func TestThunkRejectsNilEvaluator(t *testing.T) {
 		t.Fatalf("Force() error = %v, want ErrInvalidThunk", err)
 	}
 }
+
+func TestThunkRetriesContextScopedFailures(t *testing.T) {
+	tests := []struct {
+		name string
+		firstContext func() *EvaluationContext
+		charge func(*EvaluationContext) error
+	}{
+		{
+			name: "byte budget",
+			firstContext: func() *EvaluationContext { return NewEvaluationContextWithLimits(nil, 10, 1) },
+			charge: func(ctx *EvaluationContext) error { return ctx.consumeBytes(2) },
+		},
+		{
+			name: "row budget",
+			firstContext: func() *EvaluationContext { return NewEvaluationContextWithLimits(nil, 1, 128) },
+			charge: func(ctx *EvaluationContext) error { return ctx.consumeRows(2) },
+		},
+		{
+			name: "cancellation",
+			firstContext: func() *EvaluationContext {
+				host, cancel := context.WithCancel(context.Background())
+				cancel()
+				return NewEvaluationContextWithContext(host)
+			},
+			charge: func(ctx *EvaluationContext) error { return ctx.HostContext().Err() },
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var calls int32
+			thunk := NewThunk(func(ctx *EvaluationContext) (Value, error) {
+				atomic.AddInt32(&calls, 1)
+				if err := test.charge(ctx); err != nil { return Value{}, err }
+				return NumberFromInt64(42), nil
+			})
+			if _, err := thunk.Force(test.firstContext()); err == nil {
+				t.Fatal("first Force should fail in its restricted context")
+			} else if test.name == "byte budget" && !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("first error = %v, want byte budget", err)
+			} else if test.name == "row budget" && !errors.Is(err, ErrEvaluationRowLimit) {
+				t.Fatalf("first error = %v, want row budget", err)
+			} else if test.name == "cancellation" && !errors.Is(err, context.Canceled) {
+				t.Fatalf("first error = %v, want cancellation", err)
+			}
+			value, err := thunk.Force(NewEvaluationContextWithLimits(nil, 10, 128))
+			if err != nil || value.String() != "42" {
+				t.Fatalf("retry Force() = %v, %v; want 42", value, err)
+			}
+			if got := atomic.LoadInt32(&calls); got != 2 {
+				t.Fatalf("evaluator calls = %d, want 2", got)
+			}
+			// Successful retry is memoized normally.
+			if _, err := thunk.Force(nil); err != nil { t.Fatal(err) }
+			if got := atomic.LoadInt32(&calls); got != 2 {
+				t.Fatalf("memoized evaluator calls = %d, want 2", got)
+			}
+		})
+	}
+}
+
