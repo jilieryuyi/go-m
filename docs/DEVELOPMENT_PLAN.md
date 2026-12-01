@@ -1198,3 +1198,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - P6-61 Filter / Project / Window operator counters: implemented.
 - P6-62 Join and contiguous streaming Group counters: implemented.
 - Remaining: add per-operator elapsed time without introducing misleading nested-time totals; benchmark observer overhead; instrument blocking Group separately with explicit materialization/build metrics; consider plan-node identity so repeated operators of the same kind can be distinguished in future EXPLAIN ANALYZE output.
+
+
+## P6 execution observability follow-up
+
+- P6-60 public traversal statistics: implemented.
+- P6-61 Filter / Project / Window operator counters: implemented.
+- P6-62 Join and contiguous streaming Group counters: implemented.
+- P6-63 deterministic plan-node path IDs and ExplainAnalyze report: implemented.
+- Remaining: per-node counter attribution (rather than kind-level aggregation); separate inclusive/exclusive operator timing; blocking Group materialization metrics; observer-overhead benchmarks and memory accounting.
