@@ -23,7 +23,7 @@ type groupLazyIterator struct {
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return it.initErr }
 	it.initialized = true
-	grouped, err := it.source.Group(context, it.keys, it.aggregations, it.kind)
+	grouped, err := it.source.groupWithStats(context, it.keys, it.aggregations, it.kind, it.stats)
 	if err != nil {
 		it.initErr = err
 		return err
