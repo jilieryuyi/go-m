@@ -111,3 +111,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Local streaming Group and streaming Join now detach their upstream iterators after Close; Join regression coverage asserts the probe source reference is cleared.
 - These changes complement the prior Distinct, blocking Group and Slice cleanup work. They do not claim complete lifecycle coverage: we still need systematic cancellation/budget/error tests across each operator and fused composition, and we must validate behavior under race and full package tests.
 - Latest exact-HEAD CI run is pending/queued; no test success is claimed until it completes.
+
+
+## Completed follow-up — GroupIncremental terminal-path acceptance
+
+- Added end-to-end source-lifecycle tests for GroupIncremental source read errors, accumulator Add errors, accumulator Result errors, cancellation, and row-budget exhaustion.
+- Each case verifies the upstream iterator is closed exactly once. Error cases also verify that the primary execution failure and upstream close failure both remain discoverable through `errors.Is`.
+- Existing coverage already exercises scalar/composite key lookup, global/local grouping, lazy single-pass source consumption, accumulator statistics, deterministic retained-state estimates, and numeric accumulator behavior.
+- This improves terminal-path verification but does not complete GroupIncremental acceptance: custom accumulator memory-reporting edge cases, byte-budget cleanup, overflow boundaries, and broader M-compatible aggregate semantics remain open.
+- No CI success is claimed until the workflow for the latest commit completes.
