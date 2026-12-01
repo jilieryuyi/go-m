@@ -370,7 +370,11 @@ func TestTableIteratorClosesOnCancellationBudgetAndSourceError(t *testing.T) {
 		ctx := NewEvaluationContextWithRowLimit(context.Background(), 1)
 		if _, ok, err := iterator.Next(ctx); !ok || err != nil { t.Fatalf("first Next: ok=%v err=%v", ok, err) }
 		if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("budget Next: ok=%v err=%v", ok, err) }
-		if inner.closeCalls != 1 { t.Fatalf("close calls = %d, want 1", inner.closeCalls) }
+		// A row-budget limit is retryable with a fresh evaluation context.
+		// The iterator must retain its pending row and keep the source alive.
+		if inner.closeCalls != 0 { t.Fatalf("close calls after retryable budget error = %d, want 0", inner.closeCalls) }
+		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if inner.closeCalls != 1 { t.Fatalf("close calls after explicit cleanup = %d, want 1", inner.closeCalls) }
 	})
 
 	t.Run("source error", func(t *testing.T) {
