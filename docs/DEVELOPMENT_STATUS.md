@@ -2242,3 +2242,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Finite non-generator lists retain their previous eager path to avoid changing existing finite-list result formatting and compatibility behavior. A future finite-lazy-list representation can remove this distinction.
 - Added runtime/stdlib_list_stream_test.go covering dynamic source demand, stable distinct output, type errors and transient source retry.
 - Validation state: GitHub source edits and commits completed; no local Go toolchain/test execution was performed in this workflow. Exact-HEAD CI status still needs checking; do not treat implementation or commit success as test acceptance.
+
+## P7-45 — Generated-input List.Union
+
+- Added listUnionValue in runtime/stdlib_list_stream.go. It traverses the outer list-of-lists and each inner list incrementally, emitting a stable first-occurrence union.
+- Dispatch uses the streaming path when the outer list is generated or a finite outer list contains a generated inner list. All-finite input keeps the existing eager path and string/result representation.
+- The generator retains the current outer-list value, inner iterator, pending element and comparison cursor across transient errors. Structural equality and snapshotDistinctValue preserve existing composite-value semantics.
+- Added generated-input demand tests and transient inner-read retry coverage in runtime/stdlib_list_stream_test.go.
+- Intersect and Difference still materialize their inputs because their membership decisions depend on later collections; this batch does not claim those operations are streaming.
+- Validation: repository edits committed, but no local Go test/format run was performed. Exact-HEAD CI/status has not returned a workflow run or status check; acceptance remains pending.
