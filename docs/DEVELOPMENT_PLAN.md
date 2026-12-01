@@ -1579,3 +1579,19 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add broader M specification-derived and differential fixtures, then pass exact-HEAD formatting, tests, race, vet, fuzz, and CI.
 
 - Follow-up completed: typed `type table [ ... ]` schemas are accepted by the M intrinsic; declared column types are checked lazily as rows are consumed, with M-level positive and negative fixtures.
+
+
+## P7-21 — Shared evaluation context through table type validation
+
+### Delivered
+- [x] Add a context-aware internal table row validator while preserving the public NewTable signature.
+- [x] Pass the traversal context through lazy table row normalization and nested declared-type checks.
+- [x] Use ListLengthWithContext for generated-list type validation.
+- [x] Keep byte-budget exhaustion transient in the dynamic-list cache so a later evaluation with a larger budget can retry.
+- [x] Add a nested-list byte-budget regression and successful retry fixture.
+
+### Remaining acceptance criteria
+- [ ] Audit every List/Record/Table source and nested materialization path for hidden fresh contexts.
+- [ ] Verify row/byte budget accounting across source generation, lazy field forcing, projections, transforms, grouping, distinct and joins.
+- [ ] Cover close/error/cancellation interactions through all operator compositions.
+- [ ] Run exact-HEAD formatting, unit tests, race detector, vet, Unicode regeneration and fuzz campaign.

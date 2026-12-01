@@ -1935,3 +1935,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Table row record fields now preserve declared semantic types and optional-field metadata; the existing lazy row validator checks values against the declared column types as rows are consumed.
 - Added M-level regression coverage for typed schema construction with `MissingField.UseNull` and rejection of values that violate a declared column type.
 - Remaining P7-18 gaps are resource-budget propagation, broad operator composition, and full conformance; typed table schema input is no longer an outstanding item.
+
+
+## P7-21 — Shared evaluation context through table type validation (2026-12-01)
+
+- Added an internal context-aware table constructor; the existing public NewTable API remains source-compatible and delegates with a fresh default context.
+- The lazy table validating iterator now normalizes each row with the caller's EvaluationContext. Nested type checks therefore share the traversal's cancellation and byte budget rather than silently receiving an unlimited context.
+- List type validation now obtains dynamic list length with ListLengthWithContext and propagates errors. It no longer calls ListLength, which may complete a generated list using a fresh context.
+- Dynamic list generation now treats ErrEvaluationByteLimit as a transient per-evaluation failure, alongside cancellation/deadline errors. A failed budget attempt is not memoized as a permanent source failure; a later traversal with a larger budget can retry.
+- Added a regression test that triggers byte-budget exhaustion inside a generated nested list during typed table row validation, then retries the same source successfully with a larger budget.
+- This closes one concrete context/budget escape path. It does not complete the broader audit of source production, field forcing, all operators, or nested table/list materialization.
+- Whole-project estimate remains approximately 38% (range 33–43%, low confidence). P7-18 workstream advances provisionally from 50% to approximately 55% (low confidence).
+- Baseline commit e02087fbcd28fbf148722b55ff135ba8f11a4a91 passed its complete GitHub Actions workflow. The new source snapshot at 5b192cfa20456e0f399d803cfe5c79d787b79d3e has a workflow queued/in progress; no validation result is claimed for this exact snapshot yet.

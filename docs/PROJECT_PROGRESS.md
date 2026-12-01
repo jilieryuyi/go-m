@@ -26,15 +26,15 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 ## Current workstream
 
-**P7-18 — List-to-Table streaming integration: approximately 50% complete (low confidence)**
+**P7-18 — List-to-Table streaming integration: approximately 55% complete (low confidence)**
 
 - Initial lazy source adapter supports generator-backed and indexed M lists without whole-list materialization.
 - Schema inference reads the first record's field names without forcing field values; explicit column-name lists avoid probing the source at construction.
 - Row production projects only selected schema fields, preserves deferred errors, and supports MissingField.Error and MissingField.UseNull. MissingField.Ignore is correctly rejected for this intrinsic.
 - The records-table iterator has terminal, idempotent Close semantics and independent repeat traversals.
 - Direct runtime and M source-level tests cover dynamic list input, schema options, lazy selected-field projection, missing-field handling, and lifecycle behavior.
-- Workstream estimate: approximately 50% (low confidence). The source adapter, explicit name lists, typed table schemas, missing-field behavior, and iterator lifecycle are implemented; resource-budget propagation, broad Table operator composition, and conformance remain open.
-- Remaining: row/byte budget accounting, all Table operator combinations, cancellation/close/error paths, and specification-derived compatibility tests.
+- Workstream estimate: approximately 55% (low confidence). The source adapter, explicit name lists, typed table schemas, missing-field behavior, iterator lifecycle, and one nested-type validation budget path are implemented; broader resource propagation, Table operator composition, and conformance remain open.
+- Remaining: a full row/byte budget audit across all List/Record/Table paths, all Table operator combinations, cancellation/close/error paths, and specification-derived compatibility tests.
 - Exact-HEAD Go tests, race, vet, formatting, fuzz, and CI are not yet confirmed for the current source snapshot.
 
 ## Estimate interpretation
@@ -44,3 +44,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 - Reassess this baseline after a capability inventory and exact-HEAD validation campaign. Do not increase the overall percentage solely because a large code batch was committed.
 
 - Follow-up hardening: transient cancellation/deadline errors no longer poison the shared dynamic-list cache; a retry with a live context can resume. Full table iterator budget and lifecycle audit remains open.
+
+
+- P7-21 follow-up: lazy table row validation now shares the caller's EvaluationContext with nested type checks; generated-list type validation uses ListLengthWithContext; byte-budget failures no longer poison dynamic-list caches. Regression coverage verifies a failed low-budget attempt can be retried with a larger budget. Exact-HEAD CI is pending for the current batch.
