@@ -200,7 +200,7 @@ func instrumentTableIterator(iterator TableRowIterator, stats *TableExecutionSta
 		instrumentTableIterator(it.inner, stats)
 	case *groupLazyIterator:
 		it.stats = stats
-	case *distinctLazyIterator:
+	case *distinctTableIterator:
 		it.stats = stats
 	}
 }
