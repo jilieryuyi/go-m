@@ -1428,3 +1428,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The counters describe charged operator state, not Go heap usage. The current model uses 24 bytes per retained row slot and does not attempt to estimate the retained M-value payload or slice allocator capacity.
 - Added a regression asserting three input rows produce three retained row slots (72 estimated bytes), three scanned/group rows, and two output groups.
 - The prior P6-72 CI run exposed duplicate `DistinctLazy` declarations and an invalid `big.Rat.Int64` test call; both have been corrected in subsequent commits. A fresh exact-HEAD CI run is required before treating the repair as validated.
+
+
+## P6-74 — Incremental Group execution diagnostics (2026-12-01)
+
+- Added `GroupIncrementalWithStats` while preserving the existing `GroupIncremental` signature and behavior.
+- Per-execution statistics now include source rows, groups, output rows, accumulator `Add` and `Result` calls, global group hash-index costs, group descriptor/key costs, and accumulator-reported retained-byte deltas.
+- `GroupAccumulatorBytes` is sourced from the optional `TableAccumulatorMemory` contract. It reports only the accumulator's declared deterministic estimate; accumulators that do not implement that interface report zero.
+- Byte figures are budget estimates, not heap profiles. They exclude allocator overhead and payload not represented by an accumulator's `RetainedBytes` implementation.
+- Added a regression for a three-row/two-group global aggregation, including exact descriptor estimate and operation counts.
