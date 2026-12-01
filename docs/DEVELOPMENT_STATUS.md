@@ -1788,3 +1788,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for present fields with failing unused defaults, missing fields, omitted defaults, named arguments, and errors in each demanded argument.
 - Bumped StandardLibraryVersion to 5 for the public standard-library surface expansion.
 - Exact-HEAD formatting, Go tests, race tests, vet, and GitHub Actions remain to be verified; no validation pass is claimed.
+
+
+## P7-09 — Lazy List.First and List.Last fallbacks (2026-12-01)
+
+- Replaced the eager `List.First(list)` and `List.Last(list)` registrations with lazy-native implementations accepting an optional `defaultValue`.
+- Non-empty lists return the first/last item without evaluating the fallback expression. Empty lists evaluate the supplied fallback; an omitted fallback returns M null.
+- Both functions use the shared lazy argument binder, so positional and named calls retain consistent arity, memoization, cancellation and error semantics.
+- Added tests for both non-empty and empty paths, named arguments, unused failing defaults, and errors in demanded list/default expressions.
+- Bumped StandardLibraryVersion to 6 for the expanded public signatures.
+- Exact-HEAD formatting, Go tests, race, vet and GitHub Actions are pending; no validation pass is claimed.
