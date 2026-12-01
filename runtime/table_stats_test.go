@@ -262,3 +262,36 @@ func TestTableIterateWithStatsCapturesDistinctCountersAndIndexBudget(t *testing.
 	if got.RowsIn != 3 || got.RowsOut != 2 { t.Fatalf("distinct counters = %#v",got) }
 	if got.DistinctHashIndexBytes != 64+2*(4+96) { t.Fatalf("distinct hash estimate=%d",got.DistinctHashIndexBytes) }
 }
+
+func TestDistinctLazyEmitsIncrementallyAndTracksStats(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id",Value:NumberFromInt64(2)}),
+	}
+	consumed := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator,error) {
+		return &countingDistinctRows{rows:rows, consumed:&consumed}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy(); if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats(); if err != nil { t.Fatal(err) }
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next ok=%v err=%v",ok,err) }
+	id,_ := row.Field("id"); if id.String()!="1" { t.Fatalf("first id=%s",id) }
+	if consumed != 1 { t.Fatalf("consumed=%d want 1",consumed) }
+	_, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second Next ok=%v err=%v",ok,err) }
+	if consumed != 3 { t.Fatalf("consumed=%d want 3",consumed) }
+	for { _, ok, err = iterator.Next(NewEvaluationContext()); if err != nil { t.Fatal(err) }; if !ok { break } }
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.RowsIn != 3 || got.RowsOut != 2 { t.Fatalf("stats=%#v",got) }
+	if got.DistinctHashIndexBytes <= 64 { t.Fatalf("hash index estimate=%d",got.DistinctHashIndexBytes) }
+}
+
+type countingDistinctRows struct { rows []Value; index int; consumed *int }
+func (it *countingDistinctRows) Next(ctx *EvaluationContext) (Value,bool,error) {
+	if it.index>=len(it.rows) { return Value{},false,nil }
+	row:=it.rows[it.index]; it.index++; *it.consumed=it.index; return row,true,nil
+}
+func (it *countingDistinctRows) Close() error { return nil }
