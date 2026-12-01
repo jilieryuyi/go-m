@@ -33,6 +33,16 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 		}
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		if source.filterSource != nil {
+			inner, err := source.filterSource.Iterate()
+			if err != nil { return nil, err }
+			return &filterProjectTableIterator{
+				inner: inner,
+				predicates: append([]Value(nil), source.filterPredicates...),
+				indexes: make([]int, len(source.filterPredicates)),
+				names: append([]string(nil), sourceNames...),
+			}, nil
+		}
 		inner, err := source.Iterate()
 		if err != nil { return nil, err }
 		return &transformTableIterator{inner: inner, label: "Table.SelectColumns", transform: func(row Value, ctx *EvaluationContext) (Value, error) {
