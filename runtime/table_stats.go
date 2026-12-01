@@ -270,8 +270,8 @@ func (t *Table) ExecuteExplainAnalyze(context *EvaluationContext) (report TableE
 	iterator, stats, err := t.IterateWithStats()
 	if err != nil { return report, err }
 	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil {
-			resultErr = errors.Join(resultErr, fmt.Errorf("Table.ExplainAnalyze iterator close: %w", closeErr))
+		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Table.ExecuteExplainAnalyze iterator close: %w", closeErr))
 		}
 		report.Stats = stats.Snapshot()
 	}()
