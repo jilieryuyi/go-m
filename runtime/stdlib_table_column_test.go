@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -91,23 +92,26 @@ func TestTableColumnRejectsInvalidColumnAndPropagatesCloseError(t *testing.T) {
 	if _, err := column.ListItem(NewEvaluationContext(), 0); err != nil {
 		t.Fatalf("first row: %v", err)
 	}
-	if _, err := column.ListItem(NewEvaluationContext(), 1); err == nil || !errorsIs(err, closeFailure) {
+	if _, err := column.ListItem(NewEvaluationContext(), 1); err == nil || !errors.Is(err, closeFailure) {
 		t.Fatalf("EOF close error = %v, want %v", err, closeFailure)
 	}
 }
 
-var errColumnClose = errorsNew("column source close failed")
+var errColumnClose = errors.New("column source close failed")
 
 type columnCloseErrorIterator struct {
 	closeErr error
 	closed bool
+	emitted bool
 }
 
 func (it *columnCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
-	if it.closed {
+	if it.emitted {
 		return Value{}, false, nil
 	}
-	return mustRecordNoTest(RecordField{Name: "value", Value: NumberFromInt64(1)}), true, nil
+	it.emitted = true
+	row, err := RecordValue(RecordField{Name: "value", Value: NumberFromInt64(1)})
+	return row, true, err
 }
 
 func (it *columnCloseErrorIterator) Close() error {
