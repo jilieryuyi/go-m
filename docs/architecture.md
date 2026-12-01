@@ -48,7 +48,7 @@ These counters describe only the iterator returned to the caller. They do not re
 
 ### Operator-level execution measurements
 
-The per-traversal statistics snapshot includes an `Operators` map for supported runtime iterator nodes. Filter counters distinguish rows entering/leaving, rejected rows, and actual predicate evaluations; Project counts rows entering and leaving the projection; Window counts consumed, skipped, and emitted rows. These values are collected at operator boundaries on the concrete iterator chain, not inferred from the final output count. The map returned by each snapshot is detached from internal state. Operators without instrumentation and opaque host iterators are not assigned fabricated counters.
+The per-traversal statistics snapshot includes an `Operators` map for supported runtime iterator nodes. Filter counters distinguish rows entering/leaving, rejected rows, and actual predicate evaluations; Project counts rows entering and leaving the projection; Window counts consumed, skipped, and emitted rows. These values are collected at operator boundaries on the concrete iterator chain, not inferred from the final output count. The map returned by each snapshot is detached from internal state. Operators without instrumentation and opaque host iterators are not assigned fabricated counters. Instrumented operators also report inclusive wall-clock nanoseconds spent in their `Next` calls. Inclusive timings include time spent pulling from child iterators, so timings for nested operators overlap and must not be summed across operator kinds.
 
 
 ### Join and streaming Group measurements
@@ -65,4 +65,4 @@ Every `TablePlanNode` in a plan snapshot receives a deterministic path ID (`n0`,
 
 ### Machine-readable diagnostics
 
-`Table.ExplainAnalyzeJSON` serializes a `TableExplainAnalyzeReport` containing a detached static plan and a point-in-time execution-statistics snapshot. It uses only `encoding/json` from the Go standard library. The report preserves the current distinction between structural plan identity and operator-kind aggregate counters; it does not imply per-node execution attribution.
+`Table.ExplainAnalyzeJSON` serializes a `TableExplainAnalyzeReport` containing a detached static plan and a point-in-time execution-statistics snapshot. It uses only `encoding/json` from the Go standard library. The report preserves the current distinction between structural plan identity and operator-kind aggregate counters; it does not imply per-node execution attribution. `schemaVersion` is currently `1`. Operator `elapsedNanoseconds` values are inclusive wall time and can overlap across nested operators.
