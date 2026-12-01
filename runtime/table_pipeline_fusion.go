@@ -18,6 +18,13 @@ type filterProjectDistinctTableIterator struct {
 	stats      *TableExecutionStats
 	closed     bool
 }
+func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
+	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
+}
+func (it *filterProjectDistinctTableIterator) addElapsed(name string, elapsed time.Duration) {
+	if it.stats != nil { it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed) }
+}
+
 
 func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil {
@@ -30,9 +37,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	defer func() {
 		if it.stats != nil {
 			elapsed := time.Since(started)
-			it.stats.addOperatorElapsed("Project", elapsed)
-			it.stats.addOperatorElapsed("Filter", elapsed)
-			it.stats.addOperatorElapsed("Distinct", elapsed)
+			it.addElapsed("Project", elapsed)
+			it.addElapsed("Filter", elapsed)
+			it.addElapsed("Distinct", elapsed)
 		}
 	}()
 	if err := it.distinct.initialize(context); err != nil {
@@ -47,8 +54,8 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			return Value{}, ok, err
 		}
 		if it.stats != nil {
-			it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
-			it.stats.addOperator("Filter", TableOperatorStats{RowsIn: 1})
+			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
+			it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
 		}
 		fields := make([]RecordField, len(it.names))
 		for i, name := range it.names {
@@ -66,13 +73,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			return Value{}, false, err
 		}
 		if it.stats != nil {
-			it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1})
+			it.addOperator("Project", TableOperatorStats{RowsOut: 1})
 		}
 
 		keep := true
 		for i, predicate := range it.predicates {
 			if it.stats != nil {
-				it.stats.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
+				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
 			result, invokeErr := invokeHostFunction(predicate, []Value{projected}, context)
 			if invokeErr != nil {
@@ -90,12 +97,12 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		}
 		if !keep {
 			if it.stats != nil {
-				it.stats.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
+				it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
 			}
 			continue
 		}
 		if it.stats != nil {
-			it.stats.addOperator("Filter", TableOperatorStats{RowsOut: 1})
+			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
 		}
 		unique, err := it.distinct.accept(projected, context)
 		if err != nil {
@@ -129,8 +136,16 @@ type filterThenProjectDistinctTableIterator struct {
 	names []string
 	distinct distinctTableIterator
 	stats *TableExecutionStats
+	nodeIDs map[string]string
 	closed bool
 }
+func (it *filterThenProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
+	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
+}
+func (it *filterThenProjectDistinctTableIterator) addElapsed(name string, elapsed time.Duration) {
+	if it.stats != nil { it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed) }
+}
+
 
 func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
@@ -139,9 +154,9 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	defer func() {
 		if it.stats != nil {
 			elapsed := time.Since(started)
-			it.stats.addOperatorElapsed("Filter", elapsed)
-			it.stats.addOperatorElapsed("Project", elapsed)
-			it.stats.addOperatorElapsed("Distinct", elapsed)
+			it.addElapsed("Filter", elapsed)
+			it.addElapsed("Project", elapsed)
+			it.addElapsed("Distinct", elapsed)
 		}
 	}()
 	if err := it.distinct.initialize(context); err != nil { return Value{}, false, err }
@@ -149,10 +164,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row, ok, err := it.inner.Next(context)
 		if err != nil || !ok { return Value{}, ok, err }
-		if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
+		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
 		keep := true
 		for i, predicate := range it.predicates {
-			if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
+			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
 			result, invokeErr := invokeHostFunction(predicate, []Value{row}, context)
 			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
 			value, valid := result.Logical()
@@ -161,12 +176,12 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			if !value { keep = false; break }
 		}
 		if !keep {
-			if it.stats != nil { it.stats.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
+			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
 			continue
 		}
 		if it.stats != nil {
-			it.stats.addOperator("Filter", TableOperatorStats{RowsOut: 1})
-			it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
+			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
+			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
 		}
 		fields := make([]RecordField, len(it.names))
 		for i, name := range it.names {
@@ -177,7 +192,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		}
 		projected, err := RecordValue(fields...)
 		if err != nil { return Value{}, false, err }
-		if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
+		if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 		unique, err := it.distinct.accept(projected, context)
 		if err != nil { return Value{}, false, err }
 		if unique { return projected, true, nil }
