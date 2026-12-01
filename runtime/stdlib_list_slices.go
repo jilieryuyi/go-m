@@ -93,18 +93,34 @@ func listSliceFunctions() []*NativeFunction {
 			if count > length { count = length }
 			return listSliceView(a[0], count, length-count), nil
 		}),
-		stdlibFunctionWithOptional("List.Range", []string{"list", "offset", "count"}, []int{2}, func(a []Value, _ *EvaluationContext) (Value, error) {
-			length, ok := a[0].ListLength()
-			if !ok { return Value{}, fmt.Errorf("%w: List.Range expects a list", ErrTypeMismatch) }
+		stdlibFunctionWithOptional("List.Range", []string{"list", "offset", "count"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			offset, err := listSliceCount(a[1], "List.Range offset")
 			if err != nil { return Value{}, err }
-			if offset > length { return Value{}, fmt.Errorf("List.Range offset %d exceeds list length %d", offset, length) }
-			count := length-offset
-			if len(a) > 2 && a[2].Kind() != KindNull {
-				count, err = listSliceCount(a[2], "List.Range count")
-				if err != nil { return Value{}, err }
-				if count > length-offset { count = length-offset }
+			hasCount := len(a) > 2 && a[2].Kind() != KindNull
+			var count int64
+			if hasCount { count, err = listSliceCount(a[2], "List.Range count"); if err != nil { return Value{}, err } }
+			if a[0].listGenerator != nil {
+				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
+				generator := &listGeneratorData{}
+				skipped := false
+				generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+					if hasCount && index >= count { return Value{}, false, nil }
+					if !skipped {
+						for i := int64(0); i < offset; i++ {
+							_, ok, nextErr := iterator.Next()
+							if nextErr != nil { return Value{}, false, nextErr }
+							if !ok { return Value{}, false, fmt.Errorf("List.Range offset %d exceeds list length %d", offset, i) }
+						}
+						skipped = true
+					}
+					return iterator.Next()
+				}
+				return Value{kind:KindList, listGenerator:generator}, nil
 			}
+			length, ok := a[0].ListLength()
+			if !ok { return Value{}, fmt.Errorf("%w: List.Range expects a list", ErrTypeMismatch) }
+			if offset > length { return Value{}, fmt.Errorf("List.Range offset %d exceeds list length %d", offset, length) }
+			if !hasCount { count = length-offset } else if count > length-offset { count = length-offset }
 			return listSliceView(a[0], offset, count), nil
 		}),
 	}
