@@ -505,8 +505,8 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 	closeErr := errors.New("ToRecords source close failed")
 
 	t.Run("source error preserves close error", func(t *testing.T) {
-		sourceErr := errors.New("ToRecords source failed")
-		inner := &lifecycleTestIterator{nextErr: sourceErr, closeErr: closeErr}
+		sourceErr := context.Canceled
+		inner := &lifecycleTestIterator{closeErr: closeErr}
 		opens := 0
 		table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 			opens++
@@ -514,7 +514,9 @@ func TestTableToRecordsCloseFailureIsTerminal(t *testing.T) {
 		})
 		if err != nil { t.Fatal(err) }
 		state := &tableRecordsListState{table: table}
-		_, ok, err := state.next(NewEvaluationContext(), 0)
+		cancelled, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, ok, err := state.next(NewEvaluationContextWithContext(cancelled), 0)
 		if ok || !errors.Is(err, sourceErr) || !errors.Is(err, closeErr) {
 			t.Fatalf("next = (ok=%t, err=%v), want source and close errors", ok, err)
 		}
