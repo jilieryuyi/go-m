@@ -1306,3 +1306,6 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Preserve partial statistics when execution fails or is cancelled.
 - [x] Propagate iterator close failures while preserving the primary execution error.
 - [x] Add success and cancellation regressions for plan, row counts, and closure state.
+
+- [x] Extend close-error preservation to `Table.Materialize` and `Table.CountRows` when cancellation, limits, or source errors terminate traversal.
+- [x] Add a regression proving an early materialization limit and source close failure are both discoverable with `errors.Is`.
