@@ -19,7 +19,9 @@ func listTopNValue(list, countValue, criteria Value, context *EvaluationContext,
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil { return Value{}, fmt.Errorf("%s: %w", functionName, err) }
-	selected := make([]Value, 0, minInt64(count, 1024))
+	capacity := 1024
+	if count < int64(capacity) { capacity = int(count) }
+	selected := make([]Value, 0, capacity)
 	for index := int64(0); ; index++ {
 		item, ok, nextErr := iterator.NextWithContext(context)
 		if nextErr != nil { return Value{}, fmt.Errorf("%s item %d: %w", functionName, index, nextErr) }
@@ -63,7 +65,7 @@ func compareListTopNValues(left, right, criteria Value, context *EvaluationConte
 	}
 	if right.Kind() == KindNull { return 1, nil }
 	if left.Kind() != right.Kind() {
-		return 0, fmt.Errorf("%s cannot compare %s with %s", functionName, left.Kind(), right.Kind())
+		return 0, fmt.Errorf("%s cannot compare %v with %v", functionName, left.Kind(), right.Kind())
 	}
 	switch left.Kind() {
 	case KindNumber:
@@ -81,11 +83,7 @@ func compareListTopNValues(left, right, criteria Value, context *EvaluationConte
 		if !a { return -1, nil }
 		return 1, nil
 	default:
-		return 0, fmt.Errorf("%s cannot order values of kind %s without comparisonCriteria", functionName, left.Kind())
+		return 0, fmt.Errorf("%s cannot order values of kind %v without comparisonCriteria", functionName, left.Kind())
 	}
 }
 
-func minInt64(value, maximum int64) int {
-	if value < maximum { return int(value) }
-	return int(maximum)
-}

@@ -2432,5 +2432,5 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Count zero returns immediately without forcing a dynamic source. Input traversal uses the caller EvaluationContext and propagates indexed source/comparison errors.
 - Added regression coverage for top-N ordering, empty/zero counts, nulls, text/logical values, invalid counts, heterogeneous default comparisons, custom criteria and lazy zero-count behavior.
 - Corrected the stale FirstN/LastN predicate-overload note in STANDARD_LIBRARY.md.
-- StandardLibraryVersion remains 19 because this adds public intrinsics and should be incremented in the version bump commit.
+- Incremented StandardLibraryVersion from 19 to 20 for the two new public List intrinsics.
 - Exact-HEAD CI pending; no local Go test result claimed.

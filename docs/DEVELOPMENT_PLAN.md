@@ -2157,6 +2157,7 @@ Acceptance:
 - [x] Test empty/all-true/all-false/mixed predicates, laziness, retry, type errors and thrown errors.
 - [x] Increment StandardLibraryVersion from 18 to 19.
 - [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
 - [ ] Run race, vet, Unicode and lexer fuzz checks on exact final HEAD.
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
@@ -2177,7 +2178,7 @@ Acceptance:
 - [x] Return immediately for count zero without forcing a dynamic source.
 - [x] Propagate source and comparator errors with item context.
 - [x] Add top-N, edge-case, invalid-argument, custom-comparator and laziness tests.
-- [ ] Increment StandardLibraryVersion and run gofmt/go test ./... on exact final HEAD.
+- [x] Increment StandardLibraryVersion from 19 to 20.
 - [ ] Run race, vet, Unicode and lexer fuzz checks on exact final HEAD.
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 

@@ -289,6 +289,7 @@ P7-56 — Local Streaming Group source retry and cleanup
 - `List.NonNullCount` counts non-null elements and propagates evaluation errors.
 - Added eager, empty, all-null, mixed, generated-list and lazy non-forcing tests.
 - StandardLibraryVersion advanced to 16. This is a small but genuine standard-library compatibility expansion; overall project estimate remains approximately 38% (33–43%, low confidence) pending a spec-weighted inventory.
+- StandardLibraryVersion advanced from 19 to 20.
 - Exact-HEAD CI pending.
 
 
