@@ -205,3 +205,8 @@ The host runtime exposes SelectColumnsLazy for non-materializing projection of l
 ### Projection followed by row filtering
 
 The lazy table pipeline combines a projection immediately followed by row filtering into one iterator. It first constructs the projected record and then evaluates predicates against that record, so predicates cannot observe columns removed by the projection. Adjacent filters retain their source order and short-circuit behavior. This optimization does not move filters ahead of projections or across arbitrary transformations.
+
+
+### Table execution plan diagnostics
+
+The host runtime exposes `Table.Plan()` for a structured operator tree and `Table.Explain()` for a stable indented text representation. Current nodes describe materialized or lazy sources, lazy projections, and fused row-filter stages, including each node's output columns. Predicate functions are opaque host values: the plan reports the number of fused predicates but does not guess which columns their closures access. These diagnostics describe the implemented pipeline and do not imply general dead-column elimination or arbitrary predicate pushdown.
