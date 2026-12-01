@@ -51,3 +51,23 @@ func TestNativeNamedArgumentsUseSharedBinder(t *testing.T) {
 		t.Fatalf("named native invocation = %v", got)
 	}
 }
+
+
+func TestBindClosureArgumentThunksKeepsOptionalParameterLazy(t *testing.T) {
+	parameters := []*ast.Parameter{
+		{Name: &ast.Identifier{Name: "first"}},
+		{Name: &ast.Identifier{Name: "middle"}, Optional: true},
+		{Name: &ast.Identifier{Name: "last"}},
+	}
+	first := NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })
+	last := NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(3), nil })
+	arguments := []*ast.Argument{
+		{Name: &ast.Identifier{Name: "first"}, Value: &ast.Literal{}},
+		{Name: &ast.Identifier{Name: "last"}, Value: &ast.Literal{}},
+	}
+	ordered, err := bindClosureArgumentThunks(parameters, arguments, []*Thunk{first, last})
+	if err != nil { t.Fatal(err) }
+	if len(ordered) != 3 { t.Fatalf("thunk count = %d", len(ordered)) }
+	middle, err := ordered[1].Force(NewEvaluationContext())
+	if err != nil || middle.Kind() != KindNull { t.Fatalf("omitted optional = %v, %v", middle, err) }
+}
