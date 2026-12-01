@@ -1663,3 +1663,10 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Add tests for lazy opening, incremental access, cached reads, and cancellation recovery.
 - [ ] Add full M compatibility coverage for Table.FromRecords columns/missingField/type semantics and Table.ToRecords empty/large/dynamic sources.
 - [ ] Complete exact-HEAD format, unit, Unicode, fuzz, vet and race acceptance.
+
+
+### P7-23 compatibility follow-up
+
+- [x] Update callers/tests to explicitly materialize lazy Table.ToRecords lists with `ListWithContext`.
+- [x] Charge row budgets to the consuming EvaluationContext, not the list-construction context.
+- [ ] Confirm exact-HEAD full CI including Fuzz, Vet, and Race.

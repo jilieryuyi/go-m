@@ -2020,3 +2020,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests proving construction opens no iterator, first access reads only the requested prefix, cached accesses do not reopen the source, and cancellation can be retried without losing list position.
 - Code/test commits: `e47a458` and `f4c84a2`. The workflow for the code commit was cancelled by the subsequent test commit; the exact latest workflow `46643278765` was pending at documentation time. No CI pass is claimed.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); P7-18 remains approximately 55%. No overall percentage increase is claimed.
+
+
+### P7-23 verification follow-up — lazy Table.ToRecords compatibility (2026-12-01)
+
+- The first CI run after switching `Table.ToRecords` to a lazy list exposed callers/tests that used `Value.List()` (materialized-list-only accessor) and expected eager row-budget charging at list construction. These were updated to use `ListWithContext` at the consumption boundary and to pass the consuming EvaluationContext, which is required for lazy evaluation and correct shared budget accounting.
+- Updated coverage includes table iterator sort/transform consumers, Distinct/Take and window slicing, plus lazy ToRecords-specific tests.
+- Exact latest code/test commit `93dc748` was queued/running in Actions at the time of this update; previous exact code/test run `87c9355` failed on the context-accounting assertion in `TestTableSliceRowsLazyConsumesOnlyRequestedWindow`, now corrected. No green CI claim is made until the latest exact commit completes.
+- `Table.ToRecords` remains lazy by design; callers requiring a concrete Go slice must explicitly call `ListWithContext` with the active evaluation context.
