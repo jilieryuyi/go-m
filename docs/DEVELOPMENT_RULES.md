@@ -112,3 +112,9 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - Never treat a test as delivered until the exact committed file has passed gofmt and the Go parser; escaped source fragments such as literal `\\n` or `\\t` in import blocks are not valid Go formatting.
 - After writing tests through an API or generated patch, inspect the committed file's first lines and run the formatting/unit-test workflow before extending the same test file.
 - When CI fails before Unit tests, record the failed stage and do not infer anything about runtime behavior from that run.
+
+## Resumable higher-order list adapters
+
+- Any dynamic higher-order adapter that reads an iterator and then invokes a user callback must retain the consumed input until the callback succeeds. This applies to List.Transform as well as TransformMany; retries must not advance the source cursor twice.
+- State-machine generators must make callback commit points explicit. For List.Generate, a successful next callback advances state once; a later condition/selector retry must reuse that state rather than rerun next. A failed next callback must leave the previous state pending for retry.
+- Add nested M-source tests across adapter boundaries, not only isolated adapter unit tests.
