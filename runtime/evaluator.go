@@ -422,6 +422,22 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 		return Value{}, fmt.Errorf("cannot invoke value of kind %d", functionValue.Kind())
 	}
 
+	// Opt-in lazy native functions receive the same delayed argument
+	// representation as interpreted closures.
+	if native, ok := callable.(*NativeFunction); ok && native.Lazy != nil {
+		argumentThunks := make([]*Thunk, len(expression.Arguments))
+		for index, argument := range expression.Arguments {
+			if argument == nil || argument.Value == nil { return Value{}, fmt.Errorf("invalid invocation argument") }
+			expr := argument.Value
+			argumentThunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
+				return e.EvaluateWithContext(expr, environment, ctx)
+			})
+		}
+		ordered, err := bindNativeArgumentThunks(native.Parameters, expression.Arguments, argumentThunks)
+		if err != nil { return Value{}, err }
+		return native.InvokeWithThunks(ordered, context)
+	}
+
 	// Interpreted M functions receive delayed argument expressions. Each
 	// parameter is a memoizing thunk, so unused arguments are never evaluated.
 	if closure, ok := callable.(*Closure); ok {
