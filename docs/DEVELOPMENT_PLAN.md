@@ -1448,3 +1448,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Reject lists with more than one item and propagate demanded argument errors.
 - [x] Add tests for single/empty/multiple-item lists, named arguments, unused failing defaults, and demanded errors.
 - [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.
+
+
+## P7-11 — Demand-driven List element access
+
+- [x] Refactor `List.First`, `List.Last`, and `List.Single` to use `ListLength` and `ListItem` rather than materializing the entire list.
+- [x] Ensure First forces only index 0, Last forces only the final index, and Single forces index 0 only when cardinality is exactly one.
+- [x] Ensure Single detects multiple items from list metadata without evaluating any element.
+- [x] Add regressions proving unused list elements are not evaluated and demanded elements still propagate errors.
+- [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.
