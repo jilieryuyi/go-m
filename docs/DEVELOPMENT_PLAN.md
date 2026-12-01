@@ -1420,3 +1420,12 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Expose Join build-side table and probe-side iterator as explicit physical input edges.
 - [ ] Split Group key extraction, aggregation calls, accumulator updates and retained state by logical node.
 - [ ] Add per-instance identity for repeated same-kind operators.
+
+
+## P7-08 — Lazy Record.FieldOrDefault
+
+- [x] Add `Record.FieldOrDefault(record, field, optional defaultValue)` as an opt-in lazy native intrinsic.
+- [x] Force the record and field name only when the function executes; evaluate the default expression only when the field is absent.
+- [x] Preserve named-argument binding and the optional-null default through the shared thunk binder.
+- [x] Add regressions for unused failing defaults, missing-field fallback, omitted defaults, named calls, and demanded argument errors.
+- [ ] Run formatting, full Go tests, race tests, vet, and exact-HEAD GitHub Actions before marking validation complete.

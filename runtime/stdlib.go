@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 4
+const StandardLibraryVersion = 5
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -625,7 +625,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 	}
 
 	modules["List"] = append(modules["List"], standardListFunctions()...)
-	modules["Record"] = append(modules["Record"], recordAdvancedFunctions()...)
+	modules["Record"] = append(modules["Record"], recordAdvancedFunctions()...)\n\tmodules["Record"] = append(modules["Record"], recordLazyFunctions()...)
 
 	orderModule, err := RecordValue(
 		RecordField{Name: "Ascending", Value: NumberFromInt64(0)},

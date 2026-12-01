@@ -1778,3 +1778,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for unused failing expressions, named lazy arguments, demand-time type validation and error propagation.
 - API boundary: the legacy `Callable.Call([]Value)` path cannot represent lazy expressions; lazy native functions must be invoked through the evaluator or `InvokeWithThunks`.
 - Exact-HEAD CI status is tracked separately; no success is assumed before the workflow finishes.
+
+
+## P7-08 — Lazy Record.FieldOrDefault (2026-12-01)
+
+- Added `Record.FieldOrDefault(record, field, optional defaultValue)` using the opt-in lazy-native function contract introduced in P7-07.
+- The record and field-name expressions are evaluated only when demanded. The default expression is evaluated only when the requested field is absent; an omitted default produces M null.
+- Named and positional arguments share the common thunk binder, and memoization/cancellation/error propagation remain governed by the caller's EvaluationContext.
+- Added tests for present fields with failing unused defaults, missing fields, omitted defaults, named arguments, and errors in each demanded argument.
+- Bumped StandardLibraryVersion to 5 for the public standard-library surface expansion.
+- Exact-HEAD formatting, Go tests, race tests, vet, and GitHub Actions remain to be verified; no validation pass is claimed.
