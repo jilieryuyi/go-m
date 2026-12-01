@@ -77,3 +77,6 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 
 - P7-25 composition acceptance: added end-to-end `JoinLazy → GroupLocalStreaming → aggregation` tests covering ordered group results, repeatable plan shape, full-consumption cleanup, and early-consumer-close propagation to both join inputs. Unit tests and pinned Unicode table verification passed on commit `f3624dd`; lexer fuzz, static analysis, and race detector are still running. Overall estimate remains approximately 38% (33–43%, low confidence); this is integration coverage, not a broad compatibility milestone.
+
+
+- P7-26 pipeline composition acceptance: added an additional `Window → Filter → Project → Distinct` integration chain, asserting logical plan ancestry, demand-free construction, stable distinct output, and exactly-once source cleanup. Added cancellation propagation coverage through `Window → Filter`, including source closure. CI validation is queued for the implementation commit; overall estimate remains approximately 38% (33–43%, low confidence), with no compatibility-percentage increase claimed.

@@ -2044,3 +2044,11 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Verified output group order and counts, logical plan ancestry, source iterator closure after complete traversal, and deterministic cleanup when the consumer closes after the first group.
 - CI at implementation commit `f3624dd4e578786ea17ab076839eb5cc7fa0cc9c`: Go formatting, `go test ./...`, and pinned Unicode table verification passed. Lexer fuzz campaign was still running at the time of this status update; static analysis and race detection had not yet started.
 - Overall progress remains approximately 38% (estimated range 33–43%, low confidence). The project still needs broad M specification conformance and differential testing.
+
+
+## P7-26 — Window / Filter / Project / Distinct composition acceptance
+
+- Added `runtime/table_pipeline_composition_acceptance_test.go` to validate a multi-operator lazy pipeline from row window through predicate filtering, projection, and distinct elimination.
+- Assertions cover logical plan ancestry, no source consumption during pipeline construction, stable output values, and exactly-once source closure after full traversal.
+- Added a cancellation regression through `Window → Filter` to verify the cancellation error reaches the consumer and the upstream iterator is closed.
+- This is composition and lifecycle coverage, not a new M-language compatibility milestone. Exact-HEAD CI is pending; no pass is claimed until the workflow completes.

@@ -178,3 +178,11 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Added `runtime/table_join_group_pipeline_test.go` with a complete `JoinLazy → GroupLocalStreaming → aggregation` chain.
 - Coverage asserts stable joined/grouped output, correct per-group aggregation, expected plan ancestry, source close exactly once after full consumption, and propagation of early consumer close through Group and Join to both input iterators.
 - CI for implementation commit `f3624dd`: formatting, unit tests, and pinned Unicode verification passed; lexer fuzz was still running at last inspection. No claim yet for static analysis or race detector.
+
+
+## P7-26 — Window / Filter / Project / Distinct composition acceptance
+
+- Added an end-to-end lazy pipeline test for `Window → Filter → Project → Distinct`, including output ordering, plan ancestry, demand-free construction, and exactly-once upstream cleanup.
+- Added cancellation propagation coverage across `Window → Filter`; the test asserts the original context cancellation is returned and the source iterator is closed.
+- The prior P7-25 workflow `46652690443` completed as **cancelled** after formatting, unit tests, and pinned Unicode verification had succeeded; fuzz was cancelled and static analysis/race were skipped. This must not be reported as a fully green CI run.
+- Exact-HEAD workflow for this batch is pending.
