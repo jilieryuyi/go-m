@@ -2313,3 +2313,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added regression tests for a two-filter chain where the second predicate fails transiently, and for Project → Filter where the predicate fails transiently. Tests assert exact row order, callback counts, and a single source traversal.
 - Scope is deliberately limited: Filter → Project, TransformColumns/AddColumn, Distinct, Group, Join and field-level projection retry state still require their own audit. A callback that returns a permanent error is not made resumable by this change.
 - Exact-HEAD formatting, full tests, Unicode verification, fuzz, vet, race and CI must be checked before acceptance. No validation pass is claimed here.
+
+
+### P7-51 follow-up — M-source and close-path coverage
+
+- Added an integration regression that evaluates an M expression using Table.SelectColumns followed by Table.SelectRows with a host predicate that fails transiently once. Retrying the same iterator returns the original first row and invokes the predicate exactly twice.
+- Fused Filter and Project → Filter Close methods now clear retained row/projection state before closing upstream, preventing an explicitly closed iterator from retaining pending records.
+- The M-source test extends the evidence beyond direct Go adapter tests. Exact-HEAD CI remains the acceptance gate; no local test execution is claimed.
