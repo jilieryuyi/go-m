@@ -1249,3 +1249,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Report distinct encoded hash-key entries and per-group index slots through `GroupHashIndexBytes`.
 - [x] Add a deterministic regression expectation for two distinct one-character text keys and three rows.
 - [ ] Audit budget charging and release semantics across blocking operators before introducing shared reservation abstractions.
+
+
+### P6-70 — Join build-state diagnostics
+
+- [x] Expose hash-index, composite-key fallback-index, and right-match-tracking byte estimates in per-operator execution statistics.
+- [x] Instrument the lazy streaming join at the exact points where its evaluation byte budget is charged.
+- [x] Add deterministic right-outer join regression coverage for hash-index and match-tracking estimates.
+- [ ] Extend the same accounting vocabulary to Distinct and incremental Group without conflating estimated state with Go heap measurements.
