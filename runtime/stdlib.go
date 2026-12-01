@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 5
+const StandardLibraryVersion = 6
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -257,12 +257,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; return LogicalValue(len(items) == 0), nil
-			}),
-			stdlibFunction("List.First", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; if len(items) == 0 { return Value{}, fmt.Errorf("List.First: empty list") }; return items[0], nil
-			}),
-			stdlibFunction("List.Last", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; if len(items) == 0 { return Value{}, fmt.Errorf("List.Last: empty list") }; return items[len(items)-1], nil
 			}),
 			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				items, err := a[0].ListWithContext(ctx); if err != nil { return Value{}, err }; out := make([]Value, len(items)); for i := range items { out[len(items)-1-i] = items[i] }; return ListValue(out...), nil
@@ -636,6 +630,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 
 	modules["Number"] = append(modules["Number"], numberIntegerFunctions()...)
 	modules["List"] = append(modules["List"], listAdditionalFunctions()...)
+	modules["List"] = append(modules["List"], listLazyFunctions()...)
 	modules["List"] = append(modules["List"], listSliceFunctions()...)
 	modules["List"] = append(modules["List"], listHigherOrderFunctions()...)
 	modules["Text"] = append(modules["Text"], textRepeatFunction())
