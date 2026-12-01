@@ -2135,3 +2135,18 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added a cancellation-isolation regression using two independent iterators over the same dynamic source. One iterator's context is canceled after its first successful item; its next read returns cancellation, while the other iterator reuses the cached first item and continues through the remaining values to EOF.
 - This test validates that consumer cancellation is not stored as a permanent generator error and that independent cursors remain usable.
 - Exact-HEAD CI for the corrected tests is pending; no race or full-suite pass is claimed.
+
+
+## P7-37 — Dynamic-list evaluation-budget isolation
+
+### Delivered in this batch
+- [x] Add a same-source, two-iterator regression where the first consumer exhausts its row budget after one cached item.
+- [x] Verify the limited consumer receives ErrEvaluationRowLimit, while a second iterator with a larger budget reuses the cached prefix and generates the remaining suffix.
+- [x] Assert exactly one source production per item and normal EOF for the healthy consumer.
+
+### Acceptance still required
+- [ ] Run formatting and go test ./... on the exact resulting HEAD.
+- [ ] Run pinned Unicode verification, lexer fuzz, go vet ./..., and go test -race ./... on the exact resulting HEAD.
+- [ ] Add budget interruption through nested M-source Transform → dynamic generator composition.
+- [ ] Continue auditing dynamic adapter ownership and verify Zip/Combine behavior under budget failures.
+- [ ] Confirm exact-HEAD GitHub Actions completion before accepting P7-37.
