@@ -61,3 +61,12 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Do not claim exact heap usage from deterministic accounting estimates.
 - A milestone is complete only after tests and `go vet ./...` pass on the exact commit. A historical CI success does not validate later commits.
 - Continue to distinguish M-language standard-library behavior from Go host APIs.
+
+
+## Completed follow-up — Distinct retained-state cleanup
+
+- `distinctTableIterator.Close` now drops the scalar hash index and composite semantic-equality fallback slice before closing its upstream iterator.
+- `projectDistinctTableIterator.Close` uses the same idempotent state-release path, so fused Project → Distinct traversal does not retain duplicate-detection state after an early close.
+- Added a regression test that verifies both retained structures are released and upstream Close is invoked exactly once across repeated Close calls.
+- This change addresses explicit-close cleanup only. Terminal exhaustion, cancellation, callback/equality failure, and budget-failure cleanup still depend on the outer validating iterator's close contract and require dedicated lifecycle tests before the full P6-71 acceptance criteria can be marked complete.
+- Exact-HEAD tests, race, vet, and CI must be checked after this commit; this environment did not execute Go commands.
