@@ -416,67 +416,81 @@ func (t *Table) ToRecordsWithContext(context *EvaluationContext) (Value, error) 
 }
 
 
-// DistinctLazy returns a lazy first-occurrence-preserving distinct pipeline.
-// Scalar rows use canonical hash keys; composite values fall back to semantic
-// equality checks. Only distinct rows are retained as iterator state.
+// DistinctLazy returns a repeatable, incremental first-occurrence-preserving
+// distinct pipeline. Scalar rows use a hash index; composite rows use a
+// separate semantic-equality fallback so they do not disable scalar hashing.
 func (t *Table) DistinctLazy() (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
-	return NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
-		source, err := t.Iterate()
-		if err != nil { return nil, err }
-		columns := t.Columns()
-		return &distinctTableIterator{inner:source, columns:columns, keyNames:tableColumnNames(columns), hashable:true, seen:make(map[string]struct{})}, nil
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		source, openErr := t.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &distinctTableIterator{inner:source, keyNames:tableColumnNames(t.Columns()), seen:make(map[string]struct{})}, nil
 	})
+	if err != nil { return nil, err }
+	result.distinctSource = t
+	return result, nil
 }
 
 type distinctTableIterator struct {
 	inner TableRowIterator
-	columns []TableColumn
 	keyNames []string
-	unique []Value
 	seen map[string]struct{}
-	hashable bool
-	index int
+	fallback []Value
+	stats *TableExecutionStats
+	initialized bool
+	closed bool
+	index uint64
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	started := time.Now()
+	defer func() { if it.stats != nil { it.stats.addOperatorElapsed("Distinct", time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
+	if it.closed { return Value{}, false, nil }
+	if !it.initialized {
+		if err := context.consumeBytes(64); err != nil { return Value{}, false, err }
+		it.initialized = true
+		if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{DistinctHashIndexBytes:64}) }
+	}
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row, ok, err := it.inner.Next(context)
-		if err != nil || !ok { return Value{}, ok, err }
-		duplicate := false
-		var key string
-		if it.hashable {
-			key, ok, err = tableRowKey(row, it.keyNames, context)
-			if err != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index, err) }
-			if !ok {
-				it.hashable = false
-				it.seen = nil
-			} else if _, exists := it.seen[key]; exists {
-				duplicate = true
-			}
-		}
-		if !it.hashable {
-			for _, existing := range it.unique {
+		if err != nil { return Value{}, false, err }
+		if !ok { return Value{}, false, nil }
+		it.index++
+		if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsIn:1}) }
+		key, hashable, err := tableRowKey(row, it.keyNames, context)
+		if err != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, err) }
+		if hashable {
+			if _, exists := it.seen[key]; exists { continue }
+			charge := int64(len(key)+96)
+			if err := context.consumeBytes(charge); err != nil { return Value{}, false, err }
+			it.seen[key] = struct{}{}
+			if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{DistinctHashIndexBytes:uint64(charge)}) }
+		} else {
+			duplicate := false
+			for _, existing := range it.fallback {
 				equal, compareErr := valuesEqualWithContext(row, existing, context)
-				if compareErr != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index, compareErr) }
+				if compareErr != nil { return Value{}, false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, compareErr) }
 				if equal { duplicate = true; break }
 			}
+			if duplicate { continue }
+			const charge int64 = 72
+			if err := context.consumeBytes(charge); err != nil { return Value{}, false, err }
+			it.fallback = append(it.fallback, row)
+			if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{DistinctFallbackBytes:uint64(charge)}) }
 		}
-		it.index++
-		if duplicate { continue }
-		if err := context.consumeBytes(64 + int64(len(it.columns))*24); err != nil { return Value{}, false, err }
-		if it.hashable {
-			if err := context.consumeBytes(int64(len(key))+16); err != nil { return Value{}, false, err }
-			it.seen[key] = struct{}{}
-		}
-		it.unique = append(it.unique, row)
+		if it.stats != nil { it.stats.addOperator("Distinct", TableOperatorStats{RowsOut:1}) }
 		return row, true, nil
 	}
 }
 
-func (it *distinctTableIterator) Close() error { return it.inner.Close() }
+func (it *distinctTableIterator) Close() error {
+	if it.closed { return nil }
+	it.closed = true
+	if it.inner == nil { return nil }
+	return it.inner.Close()
+}
 
 func tableColumnNames(columns []TableColumn) []string {
 	names := make([]string, len(columns))
