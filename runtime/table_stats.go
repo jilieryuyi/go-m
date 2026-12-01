@@ -3,8 +3,8 @@ package runtime
 import (
 	"errors"
 	"fmt"
-	"sync"
 	"sort"
+	"sync"
 	"time"
 )
 
