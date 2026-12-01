@@ -1947,3 +1947,13 @@ Acceptance:
 - [x] Add regression tests for all above behaviors.
 - [ ] Confirm gofmt and go test ./... on exact final HEAD.
 - [ ] Confirm Unicode verification, lexer fuzz, vet, and race checks on exact final HEAD.
+
+## P7-50 — Table iterator retry guarantees
+
+- [x] Retain a source row when the shared row budget rejects it after the inner iterator has advanced.
+- [x] Preserve the pending row across transient schema-normalization errors.
+- [x] Avoid charging the same pending row twice when retrying under the same EvaluationContext.
+- [x] Add a retry regression test that verifies the row is not skipped when a fresh context is supplied.
+- [ ] Audit fused Filter, Project, Transform, Distinct, Group, and Join iterators for transient callback/comparison errors after source advancement.
+- [ ] Add end-to-end Table.Column -> List iterator composition tests with row/byte budgets and retry.
+- [ ] Run gofmt, go test ./..., Unicode verification, lexer fuzz, vet, and race detector on the final exact HEAD.
