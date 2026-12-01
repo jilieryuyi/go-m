@@ -201,3 +201,10 @@ Before broadening fusion or pushdown, add equivalence fixtures that compare opti
 - Removed the unused import in the follow-up and added a deeper cancellation test across JoinLazy → SelectRowsLazy → SelectColumnsLazy → GroupLocalStreaming. The predicate cancels the host context after the first joined row, forcing cancellation during group lookahead after the Join has initialized its build side.
 - Acceptance assertions require the original cancellation error to remain discoverable and both left/probe and right/build source iterators to close exactly once.
 - The new exact-HEAD CI result must be checked before this batch is marked green. This test adds lifecycle coverage only; it does not justify increasing the overall M compatibility estimate.
+
+
+## P7-29 Join build-budget failure and cleanup
+
+- New test exercises a failure after the Join build input has been materialized but before the hash index can be allocated: the budget is 63 bytes and the initial reservation is 64 bytes.
+- The terminal error must remain visible on later Next calls, both source iterators must close once, repeated explicit Close must be harmless, and the failed charge must not increment BytesConsumed.
+- This complements P7-28 cancellation coverage with a deterministic resource-budget failure path. Do not mark it accepted until exact-HEAD CI completes.

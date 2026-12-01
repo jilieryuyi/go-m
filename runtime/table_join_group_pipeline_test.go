@@ -173,3 +173,44 @@ func TestJoinFilterProjectGroupCancellationClosesBothSources(t *testing.T) {
 	if ok || !errors.Is(nextErr, context.Canceled) { t.Fatalf("Next: ok=%v err=%v, want context.Canceled", ok, nextErr) }
 	if leftCloses != 1 || rightCloses != 1 { t.Fatalf("cancellation close counts: left=%d right=%d, want one each", leftCloses, rightCloses) }
 }
+
+
+func TestJoinBuildBudgetFailureClosesBothSourcesAndKeepsTerminalError(t *testing.T) {
+	leftCloses, rightCloses := 0, 0
+	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := joined.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The right side can be materialized within the row budget, but the
+	// initial 64-byte hash-index reservation cannot fit in this byte budget.
+	ctx := NewEvaluationContextWithLimits(nil, 100, 63)
+	_, ok, firstErr := iterator.Next(ctx)
+	if ok || !errors.Is(firstErr, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%v err=%v, want byte budget error", ok, firstErr)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("budget-failure close counts: left=%d right=%d, want one each", leftCloses, rightCloses)
+	}
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, ErrEvaluationByteLimit) {
+		t.Fatalf("terminal Next: ok=%v err=%v, want cached byte budget error", ok, secondErr)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("repeated terminal Next closed sources again: left=%d right=%d", leftCloses, rightCloses)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("explicit close repeated source cleanup: left=%d right=%d", leftCloses, rightCloses)
+	}
+	if ctx.BytesConsumed() != 0 {
+		t.Fatalf("failed initial reservation consumed %d bytes, want 0", ctx.BytesConsumed())
+	}
+}

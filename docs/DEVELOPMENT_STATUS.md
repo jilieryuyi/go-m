@@ -2067,3 +2067,10 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - The format step passed. The runtime package did not compile, so the complete unit-test suite did not pass; Unicode regeneration, fuzzing, static analysis and race detection were skipped.
 - Removed the unused import and added a cancellation regression for JoinLazy → Filter → Project → GroupLocalStreaming. Cancellation is triggered during the first joined-row predicate; the test checks errors.Is(err, context.Canceled) and exactly-once closure of both input sources.
 - This follow-up is not considered validated until the new exact-HEAD workflow completes. Do not count workflow 46654213731 as green.
+
+
+## P7-29 Join build-budget failure lifecycle
+
+- Added a regression for a 63-byte evaluation budget: right/build materialization succeeds, but the initial 64-byte hash-index reservation fails with ErrEvaluationByteLimit.
+- Asserted both build and probe source iterators close exactly once; the terminal budget error remains discoverable on repeated Next; explicit Close does not repeat cleanup; failed reservation leaves BytesConsumed unchanged.
+- CI status must be taken from the workflow attached to the resulting exact HEAD. This is not marked green until the full workflow completes.
