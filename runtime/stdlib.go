@@ -253,38 +253,46 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 		"List": {
 			stdlibFunction("List.Combine", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				outer, err := a[0].ListLengthWithContext(ctx)
-				if err != nil { return Value{}, fmt.Errorf("List.Combine input list: %w", err) }
-				segments := make([]Value, 0)
-				ends := make([]int64, 0)
-				var total int64
-				for index := int64(0); index < outer; index++ {
-					segment, err := a[0].ListItem(ctx, index)
-					if err != nil { return Value{}, fmt.Errorf("List.Combine input %d: %w", index, err) }
-					length, lengthErr := segment.ListLengthWithContext(ctx)
-					if lengthErr != nil { return Value{}, fmt.Errorf("List.Combine input %d: %w", index, lengthErr) }
-					if length > int64(^uint64(0)>>1)-total { return Value{}, fmt.Errorf("List.Combine result is too large") }
-					total += length
-					segments = append(segments, segment)
-					ends = append(ends, total)
+				outer, err := NewListIterator(a[0], ctx)
+					if err != nil { return Value{}, fmt.Errorf("List.Combine input list: %w", err) }
+				var inner *ListIterator
+				var outerIndex int64
+				generator := &listGeneratorData{}
+				generator.next = func(callCtx *EvaluationContext, _ int64) (Value, bool, error) {
+					for {
+						if inner != nil {
+							item, ok, nextErr := inner.NextWithContext(callCtx)
+							if nextErr != nil { return Value{}, false, fmt.Errorf("List.Combine input %d: %w", outerIndex-1, nextErr) }
+							if ok { return item, true, nil }
+							inner = nil
+						}
+						segment, ok, nextErr := outer.NextWithContext(callCtx)
+						if nextErr != nil { return Value{}, false, fmt.Errorf("List.Combine input %d: %w", outerIndex, nextErr) }
+						if !ok { return Value{}, false, nil }
+						segmentIterator, iteratorErr := NewListIterator(segment, callCtx)
+						if iteratorErr != nil { return Value{}, false, fmt.Errorf("List.Combine input %d must be a list: %w", outerIndex, iteratorErr) }
+						outerIndex++
+						inner = segmentIterator
+					}
 				}
-				return Value{kind:KindList, listConcat:&listConcatData{segments:segments, ends:ends, length:total}}, nil
+				return Value{kind:KindList, listGenerator:generator}, nil
 			}),
 			stdlibFunction("List.Zip", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				outer, err := a[0].ListLengthWithContext(ctx)
+				sources, err := a[0].ListWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.Zip input list: %w", err) }
-				sources := make([]Value, 0)
-				length := int64(-1)
-				for index := int64(0); index < outer; index++ {
-					source, err := a[0].ListItem(ctx, index)
-					if err != nil { return Value{}, fmt.Errorf("List.Zip input %d: %w", index, err) }
-					sourceLength, lengthErr := source.ListLengthWithContext(ctx)
-					if lengthErr != nil { return Value{}, fmt.Errorf("List.Zip input %d: %w", index, lengthErr) }
-					if length < 0 || sourceLength < length { length = sourceLength }
-					sources = append(sources, source)
+				if len(sources) == 0 { return ListValue(), nil }
+				generator := &listGeneratorData{}
+				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
+					items := make([]Value, len(sources))
+					for sourceIndex, source := range sources {
+						item, itemErr := source.ListItem(callCtx, index)
+						if itemErr == ErrListIndexOutOfRange { return Value{}, false, nil }
+						if itemErr != nil { return Value{}, false, fmt.Errorf("List.Zip input %d item %d: %w", sourceIndex, index, itemErr) }
+						items[sourceIndex] = item
+					}
+					return ListValue(items...), true, nil
 				}
-				if length < 0 { length = 0 }
-				return Value{kind:KindList, listZip:&listZipData{sources:sources, length:length}}, nil
+				return Value{kind:KindList, listGenerator:generator}, nil
 			}),
 			stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx); if err != nil { return Value{}, fmt.Errorf("List.Count: %w", err) }; return NumberFromInt64(length), nil
