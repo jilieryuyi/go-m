@@ -188,3 +188,64 @@ func TestDynamicListSkipAndRangeResumePartialOffsetAfterBudgetFailure(t *testing
 		})
 	}
 }
+
+
+func TestNestedDynamicListAdaptersResumeAfterPartialCancellation(t *testing.T) {
+	for _, expression := range []string{
+		`List.Transform(List.Skip(dynamic, 3), each _ + 100)`,
+		`List.Transform(List.Range(dynamic, 3, 3), each _ * 10)`,
+	} {
+		t.Run(expression, func(t *testing.T) {
+			calls := 0
+			generator := &listGeneratorData{}
+			generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				calls++
+				if index >= 6 { return Value{}, false, nil }
+				return NumberFromInt64(index + 1), true, nil
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if err := env.Define("dynamic", Value{kind:KindList, listGenerator:generator}); err != nil { t.Fatal(err) }
+			program, diagnostics := parser.Parse(expression)
+			if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+			result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+			if err != nil { t.Fatalf("construct nested lazy pipeline: %v", err) }
+
+			hostCtx, cancel := context.WithCancel(context.Background())
+			cancelAfterFirst := true
+			interruptingSource := &listGeneratorData{}
+			interruptingSource.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				if index >= 6 { return Value{}, false, nil }
+				if cancelAfterFirst {
+					cancelAfterFirst = false
+					cancel()
+				}
+				return NumberFromInt64(index + 1), true, nil
+			}
+			// Rebind the same source name before constructing a fresh pipeline;
+			// this makes the interruption happen after one successful source item.
+			cancelEnv := NewEnvironment(nil)
+			if err := InstallStandardLibrary(cancelEnv); err != nil { t.Fatal(err) }
+			if err := cancelEnv.Define("dynamic", Value{kind:KindList, listGenerator:interruptingSource}); err != nil { t.Fatal(err) }
+			cancelResult, err := NewEvaluator().EvaluateWithContext(program.Expression, cancelEnv, NewEvaluationContext())
+			if err != nil { t.Fatalf("construct cancellation pipeline: %v", err) }
+			if _, err := cancelResult.ListItem(NewEvaluationContextWithLimits(hostCtx, 10, 1024), 0); !errors.Is(err, context.Canceled) {
+				t.Fatalf("interrupted first item error = %v, want context cancellation", err)
+			}
+			cancel()
+			resume := NewEvaluationContextWithLimits(context.Background(), 10, 4096)
+			first, err := cancelResult.ListItem(resume, 0)
+			if err != nil { t.Fatalf("resume first item: %v", err) }
+			second, err := cancelResult.ListItem(resume, 1)
+			if err != nil { t.Fatalf("resume second item: %v", err) }
+			wantFirst, wantSecond := "104", "105"
+			if expression == `List.Transform(List.Range(dynamic, 3, 3), each _ * 10)` {
+				wantFirst, wantSecond = "40", "50"
+			}
+			if first.String() != wantFirst || second.String() != wantSecond {
+				t.Fatalf("resumed nested output = {%s, %s}, want {%s, %s}", first.String(), second.String(), wantFirst, wantSecond)
+			}
+			_ = calls // the separate original source remains intentionally unforced
+		})
+	}
+}
