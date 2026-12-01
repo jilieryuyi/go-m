@@ -213,7 +213,12 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	}
 }
 
-func (it *fusedFilterTableIterator) Close() error { return it.inner.Close() }
+func (it *fusedFilterTableIterator) Close() error {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.predicateCursor = 0
+	return it.inner.Close()
+}
 
 // projectFilterTableIterator combines a projection immediately followed by
 // row filters. Predicates receive the projected record, never hidden source
@@ -303,7 +308,14 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 }
 
 
-func (it *projectFilterTableIterator) Close() error { return it.inner.Close() }
+func (it *projectFilterTableIterator) Close() error {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.pendingProjected = Value{}
+	it.hasPendingProjected = false
+	it.predicateCursor = 0
+	return it.inner.Close()
+}
 
 // filterProjectTableIterator fuses source-row filtering followed by projection.
 // Predicates see the complete input row; only surviving rows are projected.
