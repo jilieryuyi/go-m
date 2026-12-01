@@ -209,8 +209,7 @@ func TestGroupLocalStreamingClosesSourceOnCancellation(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
 	source := &failingGroupRowsIterator{row: row, readErr: fmt.Errorf("unexpected read")}
 	iterator := &localGroupStreamingIterator{inner: source, keys: []string{"key"}}
-	eval := NewEvaluationContext()
-	eval.SetHostContext(ctx)
+	eval := NewEvaluationContextWithContext(ctx)
 	_, ok, err := iterator.Next(eval)
 	if ok || !errors.Is(err, context.Canceled) { t.Fatalf("Next = (ok=%v, err=%v); want context.Canceled", ok, err) }
 	if source.closeCalls != 1 { t.Fatalf("Close calls = %d; want 1", source.closeCalls) }
