@@ -2045,3 +2045,14 @@ P7-56 — Local Streaming Group source retry and lifecycle
 - [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
 
 Status: implementation and regression committed; exact-HEAD CI pending.
+
+
+P7-57 — Local Streaming Group retry-context resource accounting
+
+- [x] Track the EvaluationContext associated with the retained Group checkpoint.
+- [x] Re-charge active rows and charged lookahead state when resuming with a fresh context.
+- [x] Keep failed re-charges atomic and avoid double-counting cumulative retained-byte statistics.
+- [x] Add regression coverage for insufficient and sufficient retry contexts.
+- [ ] Confirm formatting, full unit tests, Unicode verification, lexer fuzz, static analysis and race detection on the exact final HEAD.
+
+Status: implementation and regression committed; exact-HEAD CI pending.
