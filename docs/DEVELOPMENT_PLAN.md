@@ -1386,3 +1386,15 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Verify repeated operation kinds remain explicitly unattributed.
 - [ ] Instrument physical iterator instances with explicit logical node IDs.
 - [ ] Attribute repeated same-kind nodes and multi-node fused iterators independently.
+
+
+### P5-41 — Physical iterator tree and logical-plan candidates
+
+- [x] Capture package-owned physical iterator topology for each measured traversal.
+- [x] Assign deterministic per-traversal physical IDs.
+- [x] Describe fused iterator kinds and the logical operation kinds they implement.
+- [x] Include candidate logical node IDs and exact/ambiguous/unmapped status.
+- [x] Preserve detached snapshot semantics for nested physical metadata.
+- [ ] Add per-operation counter handles to fused iterators so Project, Filter and Distinct counters are attributable independently even within one physical node.
+- [ ] Bind repeated same-kind physical instances to exact logical IDs at iterator construction time.
+- [ ] Extend physical build-side visibility for blocking Join and Group operators.
