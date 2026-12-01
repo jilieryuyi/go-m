@@ -110,3 +110,39 @@ func TestListLastNUsesCallerContextForDynamicLength(t *testing.T) {
 	if err != nil { t.Fatalf("LastN with sufficient budget: %v", err) }
 	if got.String() != "{2, 3}" { t.Fatalf("LastN = %s, want {2, 3}", got) }
 }
+
+func TestLazyListAdaptersUseConsumerEvaluationContext(t *testing.T) {
+	tests := []struct { expression string; want string }{
+		{`List.Take(dynamic, 1)`, "1"},
+		{`List.FirstN(dynamic, 1)`, "1"},
+		{`List.Skip(dynamic, 1)`, "2"},
+		{`List.Range(dynamic, 1, 1)`, "2"},
+		{`List.Transform(dynamic, each _ + 10)`, "11"},
+	}
+	for _, test := range tests {
+		t.Run(test.expression, func(t *testing.T) {
+			calls := 0
+			generator := &listGeneratorData{}
+			generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				calls++
+				if index >= 3 { return Value{}, false, nil }
+				return NumberFromInt64(index + 1), true, nil
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+			if err := env.Define("dynamic", Value{kind: KindList, listGenerator: generator}); err != nil { t.Fatal(err) }
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+
+			constructionContext := NewEvaluationContextWithLimits(nil, 10, 0)
+			result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, constructionContext)
+			if err != nil { t.Fatalf("construct lazy list: %v", err) }
+			if calls != 0 { t.Fatalf("lazy construction forced source %d times", calls) }
+
+			consumerContext := NewEvaluationContextWithLimits(nil, 10, 512)
+			first, err := result.ListItem(consumerContext, 0)
+			if err != nil { t.Fatalf("consume lazy list: %v", err) }
+			if first.String() != test.want { t.Fatalf("first item = %s, want %s", first.String(), test.want) }
+		})
+	}
+}
