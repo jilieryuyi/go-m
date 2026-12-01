@@ -1913,3 +1913,17 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - No public standard-library inventory expansion was made in this repair batch; StandardLibraryVersion remains 13.
 - Whole-project estimate remains approximately 38% (low confidence); P7-18 remains approximately 35% pending its broader budget, lifecycle, operator-composition, and M-conformance acceptance.
 - Validation on source commit a2fb09fab0c9f19cb99e3eac45df8d3849a59f8c: GitHub Actions run #1478 has passed formatting, go test ./..., and pinned Unicode table regeneration. The five-minute lexer fuzz campaign is still running; go vet ./... and go test -race ./... have not yet run. These results do not apply to subsequent documentation-only commits until their exact-HEAD workflow completes.
+
+
+## P7-20 — Table.FromRecords schema options and iterator lifecycle (2026-12-01)
+
+- Added optional M parameters `columns` and `missingField` to `Table.FromRecords`; the original public Go helper remains source-compatible and delegates to the default behavior.
+- Implemented explicit column-name lists, default `MissingField.Error`, and `MissingField.UseNull`; `MissingField.Ignore` is rejected as required by the published M contract. Typed table-value columns are not implemented yet.
+- Explicit columns establish the table schema without probing the source list. Row production selects only schema columns through `FieldWithContext`, so unselected lazy field thunks are not forced and extra fields are ignored.
+- Missing selected fields fail on demand by default or become null under `MissingField.UseNull`. Schema columns are marked optional only for that mode.
+- `recordsTableIterator.Close` is now terminal and idempotent; `Next` after close returns exhaustion. A closed traversal does not affect a newly opened independent traversal.
+- Added direct runtime tests for close/reopen behavior, required/missing fields, UseNull normalization, and lazy selected-column projection; added M-level calls using `MissingField.UseNull` and explicit columns.
+- Bumped `StandardLibraryVersion` from 13 to 14.
+- P7-18 remains incomplete: table-type-valued `columns`, row/byte budget audit, broad Table operator composition, and full specification conformance remain open.
+- Whole-project estimate remains approximately 38% (range 33–43%, low confidence); P7-18 workstream estimate advances provisionally to approximately 45% (low confidence).
+- Exact final source commit before this documentation update: `e991b3e23825cae7bc842b359be2edb98f94e15b`. Its GitHub Actions run was queued when last inspected; no formatting, test, race, vet, or CI pass is claimed for this exact source snapshot yet.

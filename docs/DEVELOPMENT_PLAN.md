@@ -1560,3 +1560,20 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - See docs/DEVELOPMENT_RULES.md and docs/PROJECT_PROGRESS.md. Whole-project progress must be acceptance-criteria based, not inferred from commits or changed lines.
 
 - Follow-up: dynamic list cancellation is transient and is no longer memoized as a permanent generator failure; covered by a retry regression test; verify it in the P7-18 validation gate.
+
+
+## P7-20 — Table.FromRecords schema options and iterator lifecycle
+
+### Delivered in this batch
+- [x] Expose optional `columns` and `missingField` parameters on the M intrinsic while preserving the original Go API.
+- [x] Support an explicit list of column names without forcing source records during schema construction.
+- [x] Implement `MissingField.Error` and `MissingField.UseNull`; reject `MissingField.Ignore` for this intrinsic.
+- [x] Project each consumed record to selected schema fields and avoid forcing unselected lazy fields.
+- [x] Make records-table iterator close terminal and idempotent; verify independent repeat traversals.
+- [x] Add direct runtime and M source-level regression tests; bump `StandardLibraryVersion` to 14.
+
+### Remaining acceptance criteria
+- [ ] Accept a table type as the optional `columns` argument, including column types and nullability.
+- [ ] Verify row and byte budget accounting across source generation, field forcing, and validation.
+- [ ] Cover close/error/cancellation interactions at every iterator layer and all supported Table operator compositions.
+- [ ] Add broader M specification-derived and differential fixtures, then pass exact-HEAD formatting, tests, race, vet, fuzz, and CI.

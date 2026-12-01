@@ -26,16 +26,16 @@ The table's weighted arithmetic is approximately 41%; the headline 38% applies a
 
 ## Current workstream
 
-**P7-18 — List-to-Table streaming integration: approximately 35% complete**
+**P7-18 — List-to-Table streaming integration: approximately 45% complete (low confidence)**
 
-- Initial vertical slice implemented: Table.FromRecords now accepts an M list without materializing the entire list.
-- Schema discovery reads the first record's field names only; it does not force that record's field values.
-- recordsTableIterator reads and materializes one record at a time and adapts the source to the existing repeatable TableRowIterator contract.
-- The resulting table composes with existing lazy table operators such as Table.SelectRows; row counting consumes the stream.
-- Added direct runtime tests for lazy schema inference, deferred tail errors, repeatable traversal, and row-level validation; added source-level integration tests.
-- Workstream estimate: approximately 35% (low confidence), because the initial lazy source adapter and first composition path are implemented but broad Table operator, resource, and conformance validation remains.
-- Remaining: validate full operator composition, context/budget propagation, empty and heterogeneous records, missing-field options, cancellation/close semantics, and compatibility against the M specification.
-- Exact-HEAD Go tests, race, vet, formatting, and CI have not been run/confirmed in this environment.
+- Initial lazy source adapter supports generator-backed and indexed M lists without whole-list materialization.
+- Schema inference reads the first record's field names without forcing field values; explicit column-name lists avoid probing the source at construction.
+- Row production projects only selected schema fields, preserves deferred errors, and supports MissingField.Error and MissingField.UseNull. MissingField.Ignore is correctly rejected for this intrinsic.
+- The records-table iterator has terminal, idempotent Close semantics and independent repeat traversals.
+- Direct runtime and M source-level tests cover dynamic list input, schema options, lazy selected-field projection, missing-field handling, and lifecycle behavior.
+- Workstream estimate: approximately 45% (low confidence). The source adapter and a useful schema-option path are implemented, but type-valued columns, resource-budget propagation, broad Table operator composition, and conformance remain open.
+- Remaining: table-type-valued columns, row/byte budget accounting, all Table operator combinations, cancellation/close/error paths, and specification-derived compatibility tests.
+- Exact-HEAD Go tests, race, vet, formatting, fuzz, and CI are not yet confirmed for the current source snapshot.
 
 ## Estimate interpretation
 
