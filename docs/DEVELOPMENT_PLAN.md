@@ -1770,3 +1770,13 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Exercise the same budget interruption through nested M-source Transform composition.
 - [ ] Complete Zip/Combine and dynamic adapter budget/cancellation audit.
 - [ ] Complete exact-HEAD validation and CI before acceptance.
+
+
+## P7-38 — TransformMany resumable callback state
+
+- [x] Checkpoint outer and inner values until the callback producing the next output succeeds.
+- [x] Use the active consumer context for both iterator levels.
+- [x] Cover result-transform row-budget failure and retry at the same output index.
+- [ ] Cover collection-transform failure/retry and nested composition.
+- [ ] Complete Zip/Combine semantics and lifecycle audit.
+- [ ] Complete exact-HEAD validation.
