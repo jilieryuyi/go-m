@@ -361,7 +361,14 @@ func (v Value) String() string {
 	case KindList:
 		if v.lazyList != nil { return fmt.Sprintf("<lazy-list:%d>", len(v.lazyList)) }
 		if v.listRange != nil { return fmt.Sprintf("<range-list:%d>", v.listRange.length) }
-		if v.listView != nil { return fmt.Sprintf("<lazy-list-view:%d>", v.listView.length) }
+		if v.listView != nil {
+			if v.listView.length > 1000 { return fmt.Sprintf("<lazy-list-view:%d>", v.listView.length) }
+			values, err := v.ListWithContext(NewEvaluationContext())
+			if err != nil { return fmt.Sprintf("<lazy-list-view:%d>", v.listView.length) }
+			items := make([]string, len(values))
+			for index, item := range values { items[index] = item.String() }
+			return "{" + strings.Join(items, ", ") + "}"
+		}
 		items := make([]string, len(v.list))
 		for index, item := range v.list { items[index] = item.String() }
 		return "{" + strings.Join(items, ", ") + "}"
