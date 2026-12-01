@@ -253,6 +253,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 		"List": {
 			stdlibFunction("List.Combine", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				if segments, ok := a[0].List(); ok {
+					if combined, known := listConcatValue(segments); known {
+						return combined, nil
+					}
+				}
 				outer, err := NewListIterator(a[0], ctx)
 					if err != nil { return Value{}, fmt.Errorf("List.Combine input list: %w", err) }
 				var inner *ListIterator
