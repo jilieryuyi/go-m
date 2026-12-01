@@ -193,3 +193,29 @@ func TestTableIterateWithStatsCapturesJoinBuildProbeAndMatchCounters(t *testing.
 		t.Fatalf("join counters = %#v", got)
 	}
 }
+
+func TestTableIterateWithStatsCapturesLocalStreamingGroupCounters(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "category", Value: TextValue("a")}, RecordField{Name: "value", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "category", Value: TextValue("a")}, RecordField{Name: "value", Value: NumberFromInt64(20)}),
+		mustRecord(t, RecordField{Name: "category", Value: TextValue("b")}, RecordField{Name: "value", Value: NumberFromInt64(30)}),
+	})
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.GroupLocalStreaming([]string{"category"}, nil)
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := grouped.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	count := 0
+	for {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil { t.Fatal(nextErr) }
+		if !ok { break }
+		count++
+	}
+	if count != 2 { t.Fatalf("groups returned = %d, want 2", count) }
+	got := stats.Snapshot().Operators["Group"]
+	if got.RowsIn != 3 || got.GroupRows != 3 || got.Groups != 2 || got.RowsOut != 2 || got.AggregationCalls != 0 {
+		t.Fatalf("group counters = %#v", got)
+	}
+}
