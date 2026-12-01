@@ -1311,3 +1311,11 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [x] Add a regression proving an early materialization limit and source close failure are both discoverable with `errors.Is`.
 
 - [x] Extend the existing text `ExplainAnalyze` formatter with accumulator, retained-state, hash-index, fallback, and inclusive operator timing counters.
+
+
+### P6-77 — Unified Table resource accounting
+
+- [x] Add a shared resource-charge primitive that updates the evaluation byte budget and operator diagnostics as one operation.
+- [x] Migrate Group, GroupIncremental, Distinct, and Join retained-state accounting to the shared primitive.
+- [x] Add regression tests for successful charges, budget failures, invalid charge kinds, and group retained-row counters.
+- [ ] Extend the same accounting contract to remaining Table operators and expose per-plan-node attribution.
