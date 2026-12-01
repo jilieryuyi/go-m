@@ -30,13 +30,17 @@ func TestErrorStandardLibraryRecordAndAccessors(t *testing.T) {
 	}{
 		{`Error.Reason(Error.Record("DataFormat.Error", "invalid value", 42))`, `"DataFormat.Error"`},
 		{`Error.Message(Error.Record("DataFormat.Error", "invalid value"))`, `"invalid value"`},
-		{`Error.Detail(Error.Record("DataFormat.Error", "invalid value", [row = 7]))`, `<lazy-record:1>`},
 		{`Error.Detail(Error.Record("DataFormat.Error", "invalid value"))`, `null`},
 	}
 	for _, test := range tests {
 		if got := evalErrorLibrary(t, test.source).String(); got != test.want {
 			t.Errorf("%s = %s, want %s", test.source, got, test.want)
 		}
+	}
+	detail := evalErrorLibrary(t, `Error.Detail(Error.Record("DataFormat.Error", "invalid value", [row = 7]))`)
+	row, found, err := detail.FieldWithContext("row", NewEvaluationContext())
+	if err != nil || !found || row.String() != "7" {
+		t.Fatalf("Error.Detail record field row = %v, %v, %v", row, found, err)
 	}
 }
 
