@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -212,28 +213,38 @@ func recordToTable(args []Value, _ *EvaluationContext) (Value, error) {
 	return TableValue(table), nil
 }
 
-func recordFromTable(args []Value, context *EvaluationContext) (Value, error) {
+func recordFromTable(args []Value, context *EvaluationContext) (result Value, resultErr error) {
 	table, ok := args[0].Table()
 	if !ok { return Value{}, ErrTypeMismatch }
 	if table == nil { return Value{}, fmt.Errorf("Record.FromTable: nil table") }
 	if tableColumnIndex(table.columns, "Name") < 0 || tableColumnIndex(table.columns, "Value") < 0 {
 		return Value{}, fmt.Errorf("Record.FromTable requires Name and Value columns")
 	}
-	materialized, err := table.Materialize(context, 0)
-	if err != nil { return Value{}, err }
-	fields := make([]RecordField, 0, len(materialized.rows))
-	seen := make(map[string]struct{}, len(materialized.rows))
-	for i, row := range materialized.rows {
+	if context == nil { context = NewEvaluationContext() }
+	iterator, err := table.Iterate()
+	if err != nil { return Value{}, fmt.Errorf("Record.FromTable iterator: %w", err) }
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			resultErr = errors.Join(resultErr, fmt.Errorf("Record.FromTable iterator close: %w", closeErr))
+		}
+	}()
+	fields := make([]RecordField, 0)
+	seen := make(map[string]struct{})
+	for rowIndex := 0; ; rowIndex++ {
+		if err := context.HostContext().Err(); err != nil { return Value{}, err }
+		row, more, nextErr := iterator.Next(context)
+		if nextErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d: %w", rowIndex, nextErr) }
+		if !more { break }
 		nameValue, found, fieldErr := row.FieldWithContext("Name", context)
-		if fieldErr != nil { return Value{}, fieldErr }
-		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Name", i) }
+		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Name: %w", rowIndex, fieldErr) }
+		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Name", rowIndex) }
 		name, ok := nameValue.Text()
-		if !ok { return Value{}, fmt.Errorf("Record.FromTable row %d Name must be text", i) }
+		if !ok { return Value{}, fmt.Errorf("Record.FromTable row %d Name must be text", rowIndex) }
 		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.FromTable duplicate field name %q", name) }
 		seen[name] = struct{}{}
 		value, found, fieldErr := row.FieldWithContext("Value", context)
-		if fieldErr != nil { return Value{}, fieldErr }
-		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", i) }
+		if fieldErr != nil { return Value{}, fmt.Errorf("Record.FromTable row %d Value: %w", rowIndex, fieldErr) }
+		if !found { return Value{}, fmt.Errorf("Record.FromTable row %d is missing Value", rowIndex) }
 		fields = append(fields, RecordField{Name:name, Value:value})
 	}
 	return RecordValue(fields...)
@@ -258,10 +269,10 @@ func recordFieldValues(args []Value, _ *EvaluationContext) (Value, error) {
 }
 
 func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
-	values, err := args[0].ListWithContext(context)
-	if err != nil { return Value{}, fmt.Errorf("Record.FromList list: %w", err) }
-
+	list := args[0]
+	if list.Kind() != KindList { return Value{}, fmt.Errorf("Record.FromList list: %w", ErrTypeMismatch) }
 	var names []string
+	var err error
 	switch args[1].Kind() {
 	case KindList:
 		names, err = textList(args[1], context)
@@ -276,10 +287,22 @@ func recordFromList(args []Value, context *EvaluationContext) (Value, error) {
 	default:
 		return Value{}, fmt.Errorf("Record.FromList fields must be a list of text or a record type")
 	}
-	if len(values) != len(names) {
-		return Value{}, fmt.Errorf("Record.FromList: value count %d does not match field count %d", len(values), len(names))
+	if context == nil { context = NewEvaluationContext() }
+	length, err := list.ListLengthWithContext(context)
+	if err != nil { return Value{}, fmt.Errorf("Record.FromList list length: %w", err) }
+	if length != int64(len(names)) {
+		return Value{}, fmt.Errorf("Record.FromList: value count %d does not match field count %d", length, len(names))
 	}
-	fields := make([]RecordField, len(names))
-	for i, name := range names { fields[i] = RecordField{Name:name, Value:values[i]} }
-	return RecordValue(fields...)
+	seen := make(map[string]struct{}, len(names))
+	fields := make([]LazyRecordField, len(names))
+	for i, name := range names {
+		if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.FromList duplicate field name %q", name) }
+		seen[name] = struct{}{}
+		index := int64(i)
+		source := list
+		fields[i] = LazyRecordField{Name:name, Thunk:NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			return source.ListItem(ctx, index)
+		})}
+	}
+	return lazyRecordValue(fields), nil
 }
