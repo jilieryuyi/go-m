@@ -229,3 +229,58 @@ func TestStreamJoinBuildBudgetFailureCanRetryWithFreshContext(t *testing.T) {
 		t.Fatalf("retry row id = %v, found=%v; want 1", id, found)
 	}
 }
+
+
+func TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate(t *testing.T) {
+	leftRow := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))})
+	rightCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{{
+		Name: "other",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			rightCalls++
+			if rightCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
+			return ListValue(NumberFromInt64(1)), nil
+		}),
+	}})
+	source := &countingJoinIterator{rows: []Value{leftRow}}
+	iterator := &streamJoinIterator{
+		left: source,
+		leftKeys: []string{"key"},
+		rightKeys: []string{"other"},
+		kind: JoinKindInner,
+		initialized: true,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "other"}},
+			rows: []Value{rightRow},
+		},
+		fallbackRows: []int{0},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%v err=%v, want retryable byte-budget error", ok, err)
+	}
+	if iterator.closed {
+		t.Fatal("Join closed after retryable candidate comparison error")
+	}
+	if iterator.candidateIndex != 0 {
+		t.Fatalf("candidate cursor advanced to %d after failed comparison, want 0", iterator.candidateIndex)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%v err=%v, want matching row", ok, err)
+	}
+	key, found := row.Field("key")
+	if !found || key.String() != "{1}" {
+		t.Fatalf("retried joined key = %v, found=%v; want {1}", key, found)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("left source pulls = %d, want exactly one", source.nextCalls)
+	}
+	if rightCalls != 2 {
+		t.Fatalf("right key thunk calls = %d, want exactly two", rightCalls)
+	}
+	_ = iterator.Close()
+}
