@@ -116,7 +116,8 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	case KindError:
 		return semantic.AnyType(), nil
 	case KindList:
-		length, _ := value.ListLength()
+		length, lengthErr := value.ListLengthWithContext(ctx)
+		if lengthErr != nil { return semantic.UnknownType(), lengthErr }
 		itemType := semantic.UnknownType()
 		haveItem := false
 		for i := int64(0); i < length; i++ {
