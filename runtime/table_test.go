@@ -186,3 +186,48 @@ func TestOptionalTypedTableColumnNormalizesMissingToNull(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if materialized.RowCount() != 1 { t.Fatalf("materialized rows = %d", materialized.RowCount()) }
 }
+
+
+func TestTypedAddColumnAndTransformColumns(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	source, err := NewTable([]TableColumn{{Name: "id", Type: &numberType}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	badAdded, err := source.AddColumnTypedLazy("label", &numberType, FunctionValue(&NativeFunction{
+		Name: "wrong-type", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return TextValue("not-number"), nil },
+	}))
+	if err != nil { t.Fatal(err) }
+	if _, err := badAdded.Materialize(NewEvaluationContext(), 0); err == nil { t.Fatal("expected AddColumn type mismatch") }
+
+	goodAdded, err := source.AddColumnTypedLazy("label", &textType, FunctionValue(&NativeFunction{
+		Name: "label", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return TextValue("one"), nil },
+	}))
+	if err != nil { t.Fatal(err) }
+	if _, err := goodAdded.Materialize(NewEvaluationContext(), 0); err != nil { t.Fatalf("typed AddColumn: %v", err) }
+	if got := goodAdded.Columns()[1].Type.String(); got != "text" { t.Fatalf("added column type = %s", got) }
+
+	transformed, err := source.TransformColumnsLazy([]TableColumnTransform{{
+		Column: "id", Type: &textType,
+		Function: FunctionValue(&NativeFunction{
+			Name: "format-id", Parameters: []NativeParameter{{Name: "value"}},
+			Implementation: func([]Value) (Value, error) { return TextValue("one"), nil },
+		}),
+	}}, Value{})
+	if err != nil { t.Fatal(err) }
+	if _, err := transformed.Materialize(NewEvaluationContext(), 0); err != nil { t.Fatalf("typed TransformColumns: %v", err) }
+	if got := transformed.Columns()[0].Type.String(); got != "text" { t.Fatalf("transformed column type = %s", got) }
+
+	invalid, err := source.TransformColumnsLazy([]TableColumnTransform{{
+		Column: "id", Type: &numberType,
+		Function: FunctionValue(&NativeFunction{
+			Name: "wrong-id", Parameters: []NativeParameter{{Name: "value"}},
+			Implementation: func([]Value) (Value, error) { return TextValue("bad"), nil },
+		}),
+	}}, Value{})
+	if err != nil { t.Fatal(err) }
+	if _, err := invalid.Materialize(NewEvaluationContext(), 0); err == nil { t.Fatal("expected TransformColumns type mismatch") }
+}

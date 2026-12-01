@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 var ErrTableMaterializationLimit = errors.New("table materialization limit exceeded")
@@ -175,10 +177,19 @@ func (t *Table) SelectRowsLazy(predicate Value) (*Table, error) {
 // AddColumnLazy appends a computed column without evaluating the generator
 // until a consumer requests the corresponding row.
 func (t *Table) AddColumnLazy(name string, generator Value) (*Table, error) {
+	return t.AddColumnTypedLazy(name, nil, generator)
+}
+
+// AddColumnTypedLazy appends a computed column with an optional structured
+// output type. The schema validator checks each generated value on consumption.
+func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, generator Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if name == "" { return nil, fmt.Errorf("column name must not be empty") }
+	if generator.Kind() != KindFunction { return nil, ErrTypeMismatch }
 	for _, column := range t.columns { if column.Name == name { return nil, fmt.Errorf("duplicate table column %q", name) } }
-	columns := append(t.Columns(), TableColumn{Name: name, TypeName: "any"})
+	column := TableColumn{Name: name, TypeName: "any"}
+	if columnType != nil { copied := cloneType(*columnType); column.Type = &copied }
+	columns := append(t.Columns(), column)
 	return NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
@@ -198,6 +209,7 @@ type TableColumnTransform struct {
 	Column string
 	Function Value
 	TypeName string
+	Type *semantic.Type
 }
 
 // TransformColumnsLazy lazily transforms selected cells. A non-null default
@@ -215,6 +227,7 @@ func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultT
 			if columns[i].Name == operation.Column {
 				found = true
 				if operation.TypeName != "" { columns[i].TypeName = operation.TypeName }
+				if operation.Type != nil { copied := cloneType(*operation.Type); columns[i].Type = &copied }
 				break
 			}
 		}

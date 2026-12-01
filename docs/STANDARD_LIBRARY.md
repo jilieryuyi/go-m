@@ -163,3 +163,8 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 ### Typed Table columns
 
 Host-created `TableColumn` values may carry a structured `Type` annotation in addition to the legacy descriptive `TypeName` field. Materialized rows are checked at table construction; lazy rows are checked as they are consumed. `Value.Is` validates typed table rows incrementally rather than materializing the complete table. Optional missing columns are normalized to `null` by the current row representation; the synthesized null is treated as an absent optional value. M-expression-driven schema inference and automatic output-type inference across all transformations are not yet implemented.
+
+
+### Typed column transformations
+
+The host runtime API exposes `Table.AddColumnTypedLazy` and the `Type` field on `TableColumnTransform`. Declared output types are enforced by the table's normal validating iterator when generated rows are consumed. The M standard-library call signatures for `Table.AddColumn` and `Table.TransformColumns` remain unchanged in this milestone; callers that need explicit annotations can use the typed host APIs.

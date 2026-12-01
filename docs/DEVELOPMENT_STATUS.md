@@ -1154,3 +1154,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added tests for materialized mismatch rejection, lazy per-row mismatch detection, and optional-column normalization.
 - This does not yet infer types from M table expressions or automatically infer output types for every table transformation; those remain follow-up work.
 - Exact-HEAD CI validation is pending.
+
+
+## P6-45 — Typed column transformation propagation (2026-12-01)
+
+- Added `Table.AddColumnTypedLazy` for host-side computed columns with structured output types; generated values are validated by the normal lazy table schema iterator.
+- Extended `TableColumnTransform` with a structured `*semantic.Type` output annotation. `TransformColumnsLazy` now propagates that annotation and validates transformed cells when consumed.
+- Existing untyped `AddColumnLazy` remains source-compatible and delegates to the typed implementation without an annotation.
+- Added tests for successful typed add/transform operations and rejection of generated values that violate their declared types.
+- M-language `Table.AddColumn` and `Table.TransformColumns` syntax has not yet been extended to accept type arguments; this batch adds the runtime API surface first.
