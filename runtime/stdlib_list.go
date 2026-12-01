@@ -123,6 +123,9 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 	}
 	lists, err := listsValue.ListWithContext(context)
 	if err != nil { return Value{}, err }
+	if operation != "union" && len(lists) > 0 && lists[0].Kind() == KindList && lists[0].listGenerator != nil {
+		return listSetFilterValue(lists[0], lists[1:], context, operation)
+	}
 	materialized := make([][]Value, len(lists))
 	for i, list := range lists {
 		materialized[i], err = list.ListWithContext(context)
