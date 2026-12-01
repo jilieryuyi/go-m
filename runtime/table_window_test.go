@@ -126,3 +126,87 @@ func TestTableSliceRowsLazyValidationAndRepeatability(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableAdjacentWindowsFuseAndPreserveBounds(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(5)}),
+	}
+	factoryCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := source.SliceRowsLazy(1, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := first.SliceRowsLazy(1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if factoryCalls != 0 {
+		t.Fatal("constructing adjacent windows opened the source")
+	}
+	plan := second.Plan()
+	if plan.Operation != "Window" || plan.Details != "offset=2, limit=1" {
+		t.Fatalf("fused window plan = %#v", plan)
+	}
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "LazySource" {
+		t.Fatalf("adjacent windows were not fused: %#v", plan.Children)
+	}
+
+	materialized, err := second.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if materialized.RowCount() != 1 {
+		t.Fatalf("fused window row count = %d", materialized.RowCount())
+	}
+	id, _ := materialized.Rows()[0].Field("id")
+	if id.String() != "3" {
+		t.Fatalf("fused window value = %s, want 3", id)
+	}
+	if factoryCalls != 1 {
+		t.Fatalf("source factory calls = %d, want 1", factoryCalls)
+	}
+}
+
+func TestTableAdjacentWindowsRespectExhaustedAndUnboundedLimits(t *testing.T) {
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bounded, err := source.SliceRowsLazy(0, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exhausted, err := bounded.SliceRowsLazy(2, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if exhausted.Plan().Details != "offset=2, limit=0" {
+		t.Fatalf("exhausted plan = %#v", exhausted.Plan())
+	}
+	unbounded, err := source.SliceRowsLazy(2, -1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tail, err := unbounded.SliceRowsLazy(3, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tail.Plan().Details != "offset=5, limit=4" {
+		t.Fatalf("unbounded composition = %#v", tail.Plan())
+	}
+}
