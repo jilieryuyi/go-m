@@ -2179,3 +2179,12 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - [x] Added List.Generate selector retry coverage: after next succeeds, a selector failure must retry the same state and must not advance twice.
 - [ ] Validate collectionTransform retry, nested composition, and Generate state semantics on the exact latest HEAD through the full CI matrix.
 - [ ] Audit cancellation and callback side-effect behavior; retries may re-invoke a callback that failed transiently, so host callbacks should be pure or idempotent where retries are possible.
+
+
+## P7-40 — Nested higher-order retry acceptance (2026-12-01)
+
+- Added end-to-end M-source coverage for nested `List.TransformMany → List.TransformMany` composition.
+- The regression forces a transient row-budget failure in the outer result transform, then retries the same output index with a fresh context. It verifies the pending inner value is not lost and later output order remains exact.
+- Added a `List.Generate` callback-phase matrix covering initial-state, condition, next-state and selector callbacks. Each phase is interrupted by a one-row evaluation budget and resumed through the same lazy list.
+- Callback invocation counts are asserted to detect duplicated initial/next transitions and repeated successful selector work.
+- This batch expands acceptance evidence for lazy runtime retry semantics; it does not increase the whole-project compatibility estimate. Exact-HEAD validation is pending.

@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"errors"
+	"errors"\n\t"math/big"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -214,5 +214,128 @@ func TestListGenerateSelectorRetryDoesNotAdvanceStateTwice(t *testing.T) {
 	}
 	if _, err := value.ListItem(healthy, 2); err != ErrListIndexOutOfRange {
 		t.Fatalf("third generated item error = %v, want end of list", err)
+	}
+}
+
+
+func TestNestedTransformManyResumesAcrossBothAdapters(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	retry := &NativeFunction{
+		Name: "Retry",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
+			if err := ctx.consumeRows(1); err != nil {
+				return Value{}, err
+			}
+			return arguments[0], nil
+		},
+	}
+	if err := env.Define("Retry", FunctionValue(retry)); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`List.TransformMany(List.TransformMany({1}, each {10, 20}, (x, y) => y), each {_, _ + 100}, (x, y) => Retry(y))`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	first, err := value.ListItem(limited, 0)
+	if err != nil || first.String() != "10" {
+		t.Fatalf("first nested TransformMany item = %s, err=%v; want 10", first.String(), err)
+	}
+	if _, err := value.ListItem(limited, 1); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("second nested TransformMany item error = %v, want row budget failure", err)
+	}
+
+	healthy := NewEvaluationContextWithLimits(nil, 10, 1024)
+	second, err := value.ListItem(healthy, 1)
+	if err != nil || second.String() != "110" {
+		t.Fatalf("retried nested TransformMany item = %s, err=%v; want 110", second.String(), err)
+	}
+	third, err := value.ListItem(healthy, 2)
+	if err != nil || third.String() != "20" {
+		t.Fatalf("third nested TransformMany item = %s, err=%v; want 20", third.String(), err)
+	}
+}
+
+func TestListGenerateRetriesEveryCallbackPhaseWithoutDoubleAdvance(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+
+	calls := map[string]int{}
+	register := func(name string, parameters []NativeParameter, fn func([]Value) (Value, error)) {
+		t.Helper()
+		native := &NativeFunction{
+			Name: name,
+			Parameters: parameters,
+			Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
+				calls[name]++
+				if err := ctx.consumeRows(1); err != nil {
+					return Value{}, err
+				}
+				return fn(arguments)
+			},
+		}
+		if err := env.Define(name, FunctionValue(native)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register("Initial", nil, func([]Value) (Value, error) {
+		return NumberFromInt64(0), nil
+	})
+	register("Condition", []NativeParameter{{Name: "state"}}, func(arguments []Value) (Value, error) {
+		number, _ := arguments[0].Number()
+		return LogicalValue(number.Cmp(new(big.Rat).SetInt64(2)) < 0), nil
+	})
+	register("Next", []NativeParameter{{Name: "state"}}, func(arguments []Value) (Value, error) {
+		number, _ := arguments[0].Number()
+		return NumberValue(new(big.Rat).Add(number, new(big.Rat).SetInt64(1))), nil
+	})
+	register("Selector", []NativeParameter{{Name: "state"}}, func(arguments []Value) (Value, error) {
+		return arguments[0], nil
+	})
+
+	program, diagnostics := parser.Parse(`List.Generate(() => Initial(), each Condition(_), each Next(_), each Selector(_))`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	readWithRetry := func(index int64, want string) {
+		t.Helper()
+		for attempt := 0; attempt < 3; attempt++ {
+			ctx := NewEvaluationContextWithLimits(nil, 1, 1024)
+			got, readErr := value.ListItem(ctx, index)
+			if attempt < 2 {
+				if !errors.Is(readErr, ErrEvaluationRowLimit) {
+					t.Fatalf("item %d attempt %d error = %v, want row budget failure", index, attempt+1, readErr)
+				}
+				continue
+			}
+			if readErr != nil || got.String() != want {
+				t.Fatalf("item %d = %s, err=%v; want %s", index, got.String(), readErr, want)
+			}
+		}
+	}
+	readWithRetry(0, "0")
+	if calls["Initial"] != 1 || calls["Condition"] != 3 || calls["Selector"] != 2 {
+		t.Fatalf("first item callback counts = %#v; want initial=1 condition=3 selector=2", calls)
+	}
+	readWithRetry(1, "1")
+	if calls["Initial"] != 1 || calls["Next"] != 1 || calls["Condition"] != 5 || calls["Selector"] != 4 {
+		t.Fatalf("second item callback counts = %#v; want initial=1 next=1 condition=5 selector=4", calls)
 	}
 }

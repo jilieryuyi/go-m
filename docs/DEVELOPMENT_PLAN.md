@@ -1796,3 +1796,10 @@ Implemented slice: flat left-plus-right schema, retained right key columns, dupl
 - [ ] Add failed-next and condition-failure state-transition tests, including cancellation/deadline recovery.
 - [ ] Audit callback side effects and document retry/idempotency expectations for host functions.
 - [ ] Complete exact-HEAD formatting, unit, Unicode, fuzz, vet, and race validation.
+
+
+## P7-40 — Higher-order lazy retry acceptance
+
+- Scope: validate resumable state transitions across nested `List.TransformMany` adapters and every `List.Generate` callback phase.
+- Acceptance: M-source integration tests must interrupt after a non-zero successful prefix, retry under a fresh evaluation context, preserve exact output order, and assert that completed state transitions are not repeated.
+- Status: implementation/acceptance fixtures committed; exact-HEAD CI pending.
