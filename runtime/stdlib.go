@@ -308,11 +308,19 @@ func NewStandardLibrary() (map[string]Value, error) {
 					iterator, err := NewListIterator(a[0], ctx)
 					if err != nil { return Value{}, err }
 					generator := &listGeneratorData{}
+					var pendingItem Value
+					var hasPendingItem bool
 					generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-						item, ok, nextErr := iterator.NextWithContext(callCtx)
-						if nextErr != nil || !ok { return Value{}, ok, nextErr }
-						result, callErr := invokeHostFunction(a[1], []Value{item}, callCtx)
+						if !hasPendingItem {
+							item, ok, nextErr := iterator.NextWithContext(callCtx)
+							if nextErr != nil || !ok { return Value{}, ok, nextErr }
+							pendingItem = item
+							hasPendingItem = true
+						}
+						result, callErr := invokeHostFunction(a[1], []Value{pendingItem}, callCtx)
 						if callErr != nil { return Value{}, false, fmt.Errorf("List.Transform item %d: %w", index, callErr) }
+						hasPendingItem = false
+						pendingItem = Value{}
 						return result, true, nil
 					}
 					return Value{kind:KindList, listGenerator:generator}, nil
