@@ -44,6 +44,7 @@ type streamJoinIterator struct {
 	rightRows *Table
 	buckets map[string][]int
 	hashable bool
+	fallbackRows []int
 	rightMatched []bool
 	trackRight bool
 	leftIndex int
@@ -93,9 +94,15 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			return it.initErr
 		}
 		if !ok {
-			it.hashable = false
-			it.buckets = nil
-			break
+			// Keep composite-key build rows in a separate semantic fallback
+			// index. Their presence must not disable hash lookup for scalar
+			// keys elsewhere in the same input.
+			if err := ctx.consumeBytes(8); err != nil {
+				it.initErr = err
+				return err
+			}
+			it.fallbackRows = append(it.fallbackRows, i)
+			continue
 		}
 		if _, exists := it.buckets[key]; !exists {
 			if err := ctx.consumeBytes(int64(len(key) + 88)); err != nil {
@@ -116,15 +123,14 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool,error) {
 	row,ok,err:=it.left.Next(ctx)
 	if err!=nil||!ok{return ok,err}
 	it.currentLeft=row;it.leftIndex++;it.candidateIndex=0;it.matched=false;it.haveLeft=true
-	if it.hashable {
-		key,canHash,keyErr:=tableRowKey(row,it.leftKeys,ctx)
-		if keyErr!=nil{return false,fmt.Errorf("Table.Join left row %d: %w",it.leftIndex-1,keyErr)}
-		if canHash {it.candidates=it.buckets[key]} else {it.hashable=false;it.buckets=nil}
-	}
-	// When a key cannot be encoded for hashing, fall back to an index-based
-	// scan. Do not allocate a second O(right rows) candidate slice.
-	if !it.hashable {
-		it.candidates = nil
+	key,canHash,keyErr:=tableRowKey(row,it.leftKeys,ctx)
+	if keyErr!=nil{return false,fmt.Errorf("Table.Join left row %d: %w",it.leftIndex-1,keyErr)}
+	if canHash {
+		it.candidates=it.buckets[key]
+	} else {
+		// A composite probe key can only match build rows with the same
+		// composite key shape, which are retained in this fallback index.
+		it.candidates=it.fallbackRows
 	}
 	return true,nil
 }
@@ -138,8 +144,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (Value,bool,error) {
 		if it.haveLeft {
 			for it.nextCandidate() {
 				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
-				ri:=it.candidateIndex
-				if it.hashable { ri = it.candidates[it.candidateIndex] }
+				ri:=it.candidates[it.candidateIndex]
 				it.candidateIndex++
 				right:=it.rightRows.rows[ri]
 				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
@@ -207,10 +212,7 @@ func (it *streamJoinIterator) Close() error {
 // candidate. Hashed joins traverse the bucket; semantic fallback scans the
 // already-buffered right rows by index without allocating candidate storage.
 func (it *streamJoinIterator) nextCandidate() bool {
-	if it.hashable {
-		return it.candidateIndex < len(it.candidates)
-	}
-	return it.candidateIndex < len(it.rightRows.rows)
+	return it.candidateIndex < len(it.candidates)
 }
 
 
