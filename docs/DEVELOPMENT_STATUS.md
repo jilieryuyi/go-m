@@ -2482,3 +2482,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Non-logical values fail only when demanded, and source/cancellation/budget failures retain the item index in the error.
 - Added source-level tests for empty/all-true/mixed/all-false cases, generated-list short-circuiting, and non-logical values.
 - Exact-HEAD formatting, full tests, race, vet, Unicode/fuzz checks and CI remain to be verified; no local Go execution is claimed.
+
+
+## P7-69 — Table.FromList baseline conversion
+
+- Added the M `Table.FromList` intrinsic for the no-splitter path, including the default `Column1` name and explicit single-column names.
+- Preserves null cells, empty inputs, source evaluation errors and evaluation-context resource limits by consuming through `ListWithContext` and constructing rows with the shared table validator.
+- Explicitly rejects custom splitters and multiple output columns rather than silently applying incorrect splitting semantics.
+- Added M-source tests for default/custom names, nulls, empty lists, invalid source types, unsupported splitter arguments and invalid schemas.
+- Advanced StandardLibraryVersion from 24 to 25.
+- Exact-HEAD CI is pending; no local Go execution is claimed.

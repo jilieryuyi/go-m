@@ -369,3 +369,11 @@ P7-56 — Local Streaming Group source retry and cleanup
 
 
 - P7-68 List logical aggregation: added incremental `List.AllTrue` / `List.AnyTrue` with short-circuit semantics, active-context propagation, empty-list identities, and source-level regression coverage. Overall project estimate remains approximately 38% (historical baseline, low confidence); this small standard-library increment does not justify increasing the whole-project estimate. Exact-HEAD validation remains pending.
+
+
+## P7-69 — Table.FromList baseline conversion
+- Added the no-splitter M Table.FromList conversion path with default/explicit single-column schema, null preservation and empty-list handling.
+- The finite list is consumed through the active EvaluationContext and normalized by the shared table constructor; unsupported splitter and multi-column forms fail explicitly.
+- StandardLibraryVersion advanced from 24 to 25.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); this focused table conversion does not materially change parser, evaluator, or broader standard-library completeness.
+- Exact-HEAD CI pending.

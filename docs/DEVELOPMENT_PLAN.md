@@ -2236,3 +2236,23 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; validation pending.
+
+
+## P7-69 — Table.FromList baseline conversion
+
+Scope:
+- Add the no-splitter Table.FromList path, preserving each list item as one row value.
+- Support default and explicit single-column names, null cells, empty inputs, and active evaluation-context errors/budgets.
+- Reject unsupported custom splitters and multi-column schemas explicitly until the Splitter module and full splitting contract exist.
+
+Acceptance:
+- [x] Register Table.FromList with its optional argument shape.
+- [x] Convert finite list items into validated one-column table rows.
+- [x] Preserve nulls and support default Column1 plus explicit single-column names.
+- [x] Cover empty input, wrong input type, invalid column declarations and unsupported splitter behavior.
+- [x] Increment StandardLibraryVersion to 25.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; exact-HEAD validation pending.

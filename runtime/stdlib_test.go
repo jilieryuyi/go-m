@@ -621,3 +621,36 @@ func TestDynamicListAccessorsPreserveDemandAndErrors(t *testing.T) {
 		t.Fatal("List.Single over two generated items should fail")
 	}
 }
+
+
+func TestStandardLibraryTableFromList(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`Table.ToRecords(Table.FromList({1, 2, 3}))`, `{[Column1 = 1], [Column1 = 2], [Column1 = 3]}`},
+		{`Table.ToRecords(Table.FromList({1, null, 3}, null, "value"))`, `{[value = 1], [value = null], [value = 3]}`},
+		{`Table.ColumnNames(Table.FromList({1}, null, {"item"}))`, `{"item"}`},
+		{`Table.RowCount(Table.FromList({}))`, `0`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTableFromListRejectsUnsupportedShapes(t *testing.T) {
+	for _, source := range []string{
+		`Table.FromList("not a list")`,
+		`Table.FromList({1, 2}, each {_})`,
+		`Table.FromList({1, 2}, null, {"a", "b"})`,
+		`Table.FromList({1}, null, "")`,
+		`Table.FromList({1}, null, 42)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
