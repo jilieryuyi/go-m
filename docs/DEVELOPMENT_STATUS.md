@@ -3066,3 +3066,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 
 - CI observation for commit `216662292567caa9ae01bcaf28feb974480604a0`: GitHub Actions reported the workflow as failed before any job steps were recorded (runner ID 0; no step summaries or retrievable job logs). This is an infrastructure/startup failure signal, not evidence that the Go tests passed or failed. A fresh push will provide a new run to inspect.
+
+
+## P7-118 — Distinct retry safety and fused projection checkpoints (2026-12-02)
+
+- `distinctTableIterator` now retains the current source row if key evaluation or hash/fallback-index resource reservation fails transiently. A retry with a fresh evaluation context resumes that row instead of advancing the source and silently dropping it.
+- Distinct row indexes and RowsIn/RowsOut/RowsRejected statistics are committed only after the duplicate decision and any required resource reservation succeed. Retried budget failures therefore do not inflate row counts or operator statistics.
+- `projectDistinctTableIterator` now retains its input row and projected fields across transient projection or distinct-index failures, with a field cursor and deterministic cleanup on close.
+- The Project → Filter → Distinct and Filter → Project → Distinct fused iterators now checkpoint projected fields individually. Filter RowsOut is recorded only after Distinct accepts/rejects the projected row successfully, avoiding retry double-counting.
+- Added regression tests for direct Distinct and Project → Distinct: the first context can allocate the base index but fails reserving the first key; a fresh context retries and emits the same row exactly once with consistent source consumption and statistics.
+- Validation: tests have been added but not yet executed locally. GitHub Actions status is pending inspection for the latest commit.
