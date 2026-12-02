@@ -2393,3 +2393,17 @@ Acceptance:
 - [x] Default fallback for non-positive limits
 - [x] Recursive M closure integration test proving the budget is shared across calls
 - [ ] Run unit, race, vet, fuzz, and Unicode verification on a functioning CI runner
+
+
+### P4 list iterator execution-budget propagation
+
+Scope:
+- Apply the shared row budget consistently to finite, lazy, and dynamically generated list traversal.
+- Preserve list cursor state when the active context rejects a row so callers can retry with a fresh context.
+
+Acceptance:
+- [x] Charge one row for each successfully delivered list item.
+- [x] Reject traversal at the configured shared row limit.
+- [x] Keep the iterator index unchanged on budget failure and allow retry with a new context.
+- [x] Add regression tests for budget exhaustion and retry behavior.
+- [ ] Run `go test ./...`, race, vet, fuzz, and Unicode checks on a functioning runner.
