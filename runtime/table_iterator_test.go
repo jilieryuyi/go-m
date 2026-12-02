@@ -847,3 +847,32 @@ func closeCounts(iterators []*lifecycleTestIterator) []int {
 	for i, iterator := range iterators { counts[i] = iterator.closeCalls }
 	return counts
 }
+
+
+func TestLazyOperatorPropagatesUpstreamCloseFailure(t *testing.T) {
+	closeErr := errors.New("upstream close failed")
+	row := mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})
+	inner := &lifecycleTestIterator{rows:[]Value{row}, closeErr:closeErr}
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	predicate := FunctionValue(&NativeFunction{
+		Name:"KeepRow",
+		Parameters:[]NativeParameter{{Name:"row"}},
+		Implementation:func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	iterator, err := filtered.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next: ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("exhaustion Next: ok=%v err=%v, want upstream close error", ok, err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream close calls=%d, want exactly once", inner.closeCalls)
+	}
+}
