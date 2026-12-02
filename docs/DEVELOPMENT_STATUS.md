@@ -2799,3 +2799,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added budget-exhaustion regression coverage for all four operations.
 - The byte model is a deterministic estimate for Value slice backing storage, not an exact Go heap measurement.
 - Exact-HEAD CI is still unverified where GitHub Actions fails before assigning a runner.
+
+
+## P4-xx — List output copy accounting refinement (2026-12-02)
+
+- Refined List range/split byte estimates to include both intermediate slices and the copies made by ListValue.
+- List.InsertRange, List.RemoveRange, and List.ReplaceRange account for two Value backing slices.
+- List.Split accounts for copied page elements plus both the intermediate and final outer page slices.
+- Regression thresholds were updated to prove that the second copy is included in the budget.
