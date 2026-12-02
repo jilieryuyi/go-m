@@ -431,3 +431,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.Transpose(table, optional columns)` swaps rows and columns and intentionally discards the input column headers. By default, output columns are named `Column1`, `Column2`, and so on.
 - The optional `columns` argument accepts a non-negative output column count, a list of output column names, or a closed table type. Counts and name/type field counts must match the number of rows in the input. Table-type field types and optionality are retained and validated against the transposed values.
 - Transpose is a materializing operation because its output schema depends on the input row count. It consumes the source through the active evaluation context and charges output rows and estimated retained bytes to the same resource budget. Empty input produces an empty zero-column table.
+### Table row range selection
+
+- `Table.Range(table, offset, optional count)` returns rows beginning at the zero-based offset. When count is omitted or null, all remaining rows are exposed; offsets beyond the end produce an empty table.
+- Range is implemented on the shared lazy row-window operator. It preserves the input schema, composes with adjacent row windows, and stops upstream traversal as soon as a finite count has been emitted.
+- `Table.AlternateRows(table, offset, count, repeatInterval)` skips the initial offset, emits up to count rows, skips repeatInterval rows, and repeats that pattern until the source ends.
+- AlternateRows is a repeatable streaming operator with constant per-iterator state; it does not buffer the source. The offset and repeat interval must be non-negative and count must be positive.
+- Both operations preserve source errors and cancellation and close their upstream iterator when exhausted or explicitly closed.
+
