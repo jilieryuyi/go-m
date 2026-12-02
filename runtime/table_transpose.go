@@ -94,6 +94,9 @@ func tableTranspose(args []Value, context *EvaluationContext) (Value, error) {
 		return TableValue(result), nil
 	}
 
+	if err := context.consumeBytes(64 + int64(len(materialized.rows))*128); err != nil {
+		return Value{}, err
+	}
 	if outputColumns == nil {
 		outputColumns = make([]TableColumn, len(materialized.rows))
 		for i := range outputColumns {
@@ -107,6 +110,9 @@ func tableTranspose(args []Value, context *EvaluationContext) (Value, error) {
 		return Value{}, fmt.Errorf("Table.Transpose output schema: %w", err)
 	}
 
+	if err := context.consumeBytes(24 + int64(len(materialized.columns))*24); err != nil {
+		return Value{}, err
+	}
 	outputRows := make([]Value, len(materialized.columns))
 	for sourceColumnIndex, sourceColumn := range materialized.columns {
 		if err := context.HostContext().Err(); err != nil {
@@ -115,7 +121,7 @@ func tableTranspose(args []Value, context *EvaluationContext) (Value, error) {
 		if err := context.consumeRows(1); err != nil {
 			return Value{}, err
 		}
-		retainedBytes := int64(64 + len(outputColumns)*32)
+		retainedBytes := int64(64) + int64(len(outputColumns))*32
 		if err := context.consumeBytes(retainedBytes); err != nil {
 			return Value{}, err
 		}
