@@ -463,3 +463,5 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added M-source tests for Unicode, all occurrence modes, missing matches and invalid inputs.
 - StandardLibraryVersion: 45.
 - Comparer-aware matching is not yet implemented; acceptance remains pending exact-HEAD CI and compatibility fixtures.
+
+- Exposed `Occurrence.First`, `Occurrence.Last`, and `Occurrence.All` constants for named invocation modes.
