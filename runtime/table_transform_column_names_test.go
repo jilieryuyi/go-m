@@ -53,12 +53,35 @@ func TestTableTransformColumnNamesRejectsInvalidNamesAndOptions(t *testing.T) {
 		`Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each 1)`,
 		`Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each "")`,
 		`Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"id", "name"}), each "same")`,
-		`Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each _, [MaxLength = 10])`,
+		`Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each _, [MaxLength = 0])`,
+		`Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each _, [Comparer = 1])`,
+		`Table.TransformColumnNames(Table.FromRows({{1}}, {"id"}), each _, [Unknown = 1])`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
 		env := NewEnvironment(nil)
 		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected validation error", source) }
+	}
+}
+
+func TestTableTransformColumnNamesOptions(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{ `Table.ColumnNames(Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"Name", "name"}), each _, [Comparer = Comparer.Ordinal]))`, `{"Name", "name"}` },
+		{ `Table.ColumnNames(Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"猫咪", "狗狗"}), each _, [MaxLength = 1]))`, `{"猫", "狗"}` },
+		{ `Table.ColumnNames(Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"Name", "name"}), each _, [MaxLength = 4]))`, `{"Name", "name"}` },
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+	for _, source := range []string{
+		`Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"Name", "name"}), each _, [Comparer = Comparer.OrdinalIgnoreCase])`,
+		`Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"猫咪", "猫头"}), each _, [MaxLength = 1])`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected duplicate-name error", source) }
 	}
 }
