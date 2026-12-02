@@ -68,6 +68,21 @@ func (it *removeLastNTableIterator) Close() error {
 	return it.closeErr
 }
 
+// RemoveLastNRows preserves the eager Go API style used by the other
+// row-window methods. M's standard library uses RemoveLastNRowsLazy directly.
+func (t *Table) RemoveLastNRows(context *EvaluationContext, count int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.RemoveLastNRowsLazy(count)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "RemoveLastN"
+	result.planDetails = fmt.Sprintf("count=%d; bounded look-behind buffer", count)
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
 // RemoveLastNRowsLazy returns all rows except the final count rows. It is
 // streaming with a bounded look-behind buffer and preserves source order.
 func (t *Table) RemoveLastNRowsLazy(count int) (*Table, error) {
