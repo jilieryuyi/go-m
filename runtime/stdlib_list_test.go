@@ -410,3 +410,56 @@ func TestListZipEmptyOuterListReturnsEmptyList(t *testing.T) {
 		t.Fatalf("List.Zip({}) = %s, want {}", got.String())
 	}
 }
+
+
+func TestStandardLibraryListBooleanAggregates(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{ `List.AllTrue({})`, "true" },
+		{ `List.AllTrue({true, true, true})`, "true" },
+		{ `List.AllTrue({true, false, true})`, "false" },
+		{ `List.AnyTrue({})`, "false" },
+		{ `List.AnyTrue({false, false})`, "false" },
+		{ `List.AnyTrue({false, true, false})`, "true" },
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryListBooleanAggregatesShortCircuitGeneratedLists(t *testing.T) {
+	for _, test := range []struct { expression, want string }{
+		{ `List.AllTrue(source)`, "false" },
+		{ `List.AnyTrue(source)`, "true" },
+	} {
+		calls := 0
+		generator := &listGeneratorData{}
+		generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+			calls++
+			if index == 0 { return LogicalValue(test.want == "true"), true, nil }
+			return Value{}, false, ErrEvaluationRowLimit
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := env.Define("source", Value{kind: KindList, listGenerator: generator}); err != nil { t.Fatal(err) }
+		program, diagnostics := parser.Parse(test.expression)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", test.expression, diagnostics) }
+		got, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+		if err != nil { t.Fatalf("%s: %v", test.expression, err) }
+		if got.String() != test.want { t.Errorf("%s = %s, want %s", test.expression, got, test.want) }
+		if calls != 1 { t.Errorf("%s generator calls = %d, want 1", test.expression, calls) }
+	}
+}
+
+func TestStandardLibraryListBooleanAggregatesRejectNonLogicalItems(t *testing.T) {
+	for _, source := range []string{ `List.AllTrue({true, 1})`, `List.AnyTrue({false, null})` } {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected type error", source)
+		}
+	}
+}
