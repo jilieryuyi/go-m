@@ -46,11 +46,15 @@ func listAdditionalFunctions() []*NativeFunction {
 		stdlibFunction("List.NonNullCount", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			return listNonNullCountValue(a[0], ctx)
 		}),
-		stdlibFunction("List.Repeat", []string{"item", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+		stdlibFunction("List.Repeat", []string{"item", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			count, err := standardListCount(a[1], "List.Repeat count")
 			if err != nil {
 				return Value{}, err
 			}
+			if ctx == nil { ctx = NewEvaluationContext() }
+			// Reserve logical items and a conservative backing-slice estimate before allocation.
+			if err := ctx.consumeRows(count); err != nil { return Value{}, fmt.Errorf("List.Repeat: %w", err) }
+			if err := ctx.consumeBytes(count * 24); err != nil { return Value{}, fmt.Errorf("List.Repeat: %w", err) }
 			items := make([]Value, int(count))
 			for i := range items {
 				items[i] = a[0]
