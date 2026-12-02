@@ -1183,6 +1183,6 @@ func TestTableIsEmptyShortCircuitsAndClosesIterator(t *testing.T) {
 		t.Fatal("non-empty lazy table reported empty")
 	}
 	if probe == nil || probe.nextCalls != 1 || probe.closeCalls != 1 {
-		t.Fatalf("iterator calls = next:%v close:%v, want next:1 close:1", probe, probe.closeCalls)
+		t.Fatalf("iterator calls = next:%d close:%d, want next:1 close:1", probe.nextCalls, probe.closeCalls)
 	}
 }
