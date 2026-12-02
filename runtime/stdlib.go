@@ -8,11 +8,11 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 35
+const StandardLibraryVersion = 36
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "QuoteStyle", "ExtraValues", "MissingField", "Combiner"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -397,6 +397,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 		"Combiner": {
 			stdlibFunctionWithOptional("Combiner.CombineTextByDelimiter", []string{"delimiter", "quoteStyle"}, []int{1}, combinerTextByDelimiter),
 		},
+		"Replacer": {
+			stdlibFunction("Replacer.ReplaceValue", []string{"value", "old", "new"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) { if mValuesEqual(a[0], a[1]) { return a[2], nil }; return a[0], nil }),
+			stdlibFunction("Replacer.ReplaceText", []string{"text", "old", "new"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) { source, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; old, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; replacement, ok := a[2].Text(); if !ok { return Value{}, ErrTypeMismatch }; return TextValue(strings.ReplaceAll(source, old, replacement)), nil }),
+		},
 		"Table": {
 			stdlibFunction("Table.ToRows", []string{"table"}, tableUnary, tableToRows),
 			stdlibFunction("Table.ToColumns", []string{"table"}, tableUnary, tableToColumns),
@@ -479,6 +483,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return TableValue(result), nil
 			}, true),
 			stdlibFunctionWithOptional("Table.TransformColumns", []string{"table", "transformOperations", "defaultTransformation", "missingField"}, []int{2, 3}, tableTransformColumns),
+			stdlibFunction("Table.ReplaceValue", []string{"table", "oldValue", "newValue", "replacer", "columnsToSearch"}, nil, tableReplaceValue),
 			stdlibFunction("Table.AggregateTableColumn", []string{"table", "column", "aggregations"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				column, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }
