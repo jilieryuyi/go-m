@@ -2657,3 +2657,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added M-source regression coverage for control characters, non-ASCII text, empty character sets and invalid arguments.
 - StandardLibraryVersion advanced from 41 to 42. This expands the public standard-library surface but remains a focused Text slice; whole-project progress is not revised until a spec-weighted inventory is completed.
 - Exact-HEAD Go tests, race checks and CI remain unverified in this execution.
+
+
+## P7-87 — Unicode-aware text range editing
+
+- Added `Text.RemoveRange(text, offset, optional count)` and `Text.ReplaceRange(text, offset, count, newText)`.
+- Offsets and lengths are measured in Unicode code points, consistent with the existing Text.Start/End/Range/Insert implementation rather than UTF-8 byte offsets.
+- Both functions validate integer/non-negative offsets and reject offsets beyond the source length. Counts extending beyond the remaining text are clipped to the available suffix.
+- Added regression coverage for multi-byte Unicode, omitted counts, zero-length replacement, oversized counts and invalid arguments.
+- StandardLibraryVersion advanced to 43. Exact-HEAD tests, race checks and CI still require confirmation.
