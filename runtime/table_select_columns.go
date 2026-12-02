@@ -45,7 +45,7 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			case 1:
 				continue
 			case 2:
-				column = TableColumn{Name: name, TypeName: "any"}
+				column = TableColumn{Name: name, TypeName: "any", Optional: true}
 				missing[name] = struct{}{}
 			}
 		}
