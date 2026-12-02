@@ -375,3 +375,10 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.ExpandListColumn(table, column)` expands each list value in the selected column into multiple rows. Other columns are repeated for each resulting row, and the expanded column remains at its original position.
 - Empty lists produce zero rows for that source row. A null cell produces one row containing null. A non-null cell that is not a list is an error.
 - The operator is lazy and repeatable. It uses an incremental list iterator and retains pending source rows and list items across transient failures so retries do not skip output values.
+
+
+### Table.FillUp
+
+- `Table.FillUp(table, columns)` fills null cells in selected columns with the next following non-null value in that column. Each selected column is independent; leading nulls are filled and trailing nulls remain null.
+- Since future values are needed, the operator buffers each traversal on first demand, then processes rows backwards and emits them in original order. Constructing the result does not open the source.
+- Buffering consumes the evaluation row budget and reserves estimated retained bytes. The operator retains a pending row when a byte-budget reservation fails, allowing a later evaluation context to retry without skipping source data.
