@@ -2606,3 +2606,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added M-source tests for order, all missing-field modes, synthesized nulls, invalid requests, repeatable traversal, and execution-plan metadata.
 - Standard library inventory version advanced from 33 to 34.
 - Exact-HEAD CI validation remains pending; no local Go test run is claimed.
+
+
+## P7-82 — Table.ReplaceValue and Replacer functions
+
+- Added lazy `Table.ReplaceValue(table, oldValue, newValue, replacer, columnsToSearch)` with schema/order/type metadata preservation, selected-column validation, repeatable row traversal, column-specific errors, and execution-plan metadata.
+- Added `Replacer.ReplaceValue` for scalar equality replacement and `Replacer.ReplaceText` for literal text substitution. Custom three-argument replacer functions are supported.
+- Added parser-to-runtime tests for scalar replacement, text replacement, custom replacers, selected-column isolation, repeatability, plan metadata, and invalid arguments.
+- StandardLibraryVersion advanced from 35 to 36 for the new public intrinsics.
+- Exact-HEAD CI validation is pending; no local Go test run is claimed.
