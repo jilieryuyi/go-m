@@ -2416,3 +2416,12 @@ Acceptance:
 - [x] Preserve generated-item memoization when a row-budget charge fails and allow retry under a fresh context.
 - [x] Cover exact row accounting, exhaustion, retry, and generator call counts.
 - [ ] Validate with full exact-HEAD unit, race, vet, fuzz, and Unicode CI.
+
+
+### P4 repeat-constructor execution-budget enforcement
+
+- [x] Make List.Repeat reserve logical rows and an estimated backing-slice byte cost before allocation.
+- [x] Make Text.Repeat reserve its exact UTF-8 output byte count before allocation.
+- [x] Preserve M intrinsic signatures and wrap shared budget errors with function context.
+- [x] Add row-limit, byte-limit, exact-accounting, and zero-output regression tests.
+- [ ] Validate exact HEAD with go test ./..., race, vet, fuzz, and Unicode checks on a functioning runner.
