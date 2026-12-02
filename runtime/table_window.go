@@ -352,6 +352,20 @@ func (t *Table) conditionRowsLazy(predicate Value, takeWhile bool, operation str
 	return result, nil
 }
 
+// LastNRows is the eager Go API counterpart to LastNRowsLazy.
+func (t *Table) LastNRows(context *EvaluationContext, count int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.LastNRowsLazy(count)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "LastN"
+	result.planDetails = fmt.Sprintf("count=%d; bounded ring buffer", count)
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
 // LastNRowsLazy returns the final count rows. The source is consumed only
 // when the result is first iterated; a ring buffer retains at most count rows.
 func (t *Table) LastNRowsLazy(count int) (*Table, error) {
