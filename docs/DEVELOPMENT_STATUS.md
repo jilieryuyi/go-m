@@ -2724,4 +2724,20 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Syntax diagnostics are returned as errors; section documents are rejected because this entry point currently evaluates expressions only.
 - Culture identifiers are validated against the current limited set (`en`, `en-US`, `iv`, `invariant`); culture-specific lexical rules are not implemented.
 - Tests cover arithmetic, let expressions, records, lists, standard-library calls, invalid source, invalid culture and section input.
+- Hard-limits source text to 64 KiB before parsing and charges accepted source bytes against the caller's shared evaluation byte budget. Cancellation is checked before parser entry.
+- StandardLibraryVersion: 50.
+
+### P7-95 — Value.FromText parser resource accounting
+
+- Added a 64 KiB per-call source-size ceiling to bound parser input and reduce pathological nesting/oversized-source exposure.
+- Charges source bytes to the existing `EvaluationContext` byte budget before invoking the parser; nested `Value.FromText` calls share the same cumulative budget.
+- Rejects oversized input before parsing and preserves `context.Canceled` / byte-budget errors through the standard runtime error path.
+- Added regression tests for budget exhaustion, non-consuming failed charges, oversized input and cancellation.
+- No public M intrinsic signature changed; StandardLibraryVersion remains 50. Exact-HEAD CI must still be green before acceptance.
+
+- Added `Value.FromText(text, optional culture)`: parses one M expression with the existing parser and evaluates it with the standard library installed.
+- Reuses the caller's `EvaluationContext`, preserving cancellation and evaluation budgets across nested calls.
+- Syntax diagnostics are returned as errors; section documents are rejected because this entry point currently evaluates expressions only.
+- Culture identifiers are validated against the current limited set (`en`, `en-US`, `iv`, `invariant`); culture-specific lexical rules are not implemented.
+- Tests cover arithmetic, let expressions, records, lists, standard-library calls, invalid source, invalid culture and section input.
 - StandardLibraryVersion: 50.
