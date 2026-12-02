@@ -2571,3 +2571,12 @@ Acceptance:
 - [x] Release pending row state on successful emission and iterator close.
 - [ ] Add an executable transient lazy-record failure/retry regression once a deterministic test fixture for recoverable record-field evaluation is available.
 - [ ] Validate exact HEAD with Go tests, race, vet and fuzzing on a functioning runner.
+
+
+### P7-105 Table.Combine explicit table-type schema
+
+- [x] Accept either a column-name list or a semantic table type as the optional columns argument.
+- [x] Preserve declared schema order and semantic field types.
+- [x] Mark fields optional when any input table omits them; retain null-fill behavior.
+- [x] Add tests for explicit schema projection and metadata.
+- [ ] Validate exact HEAD with go test ./..., race, vet and fuzzing on a functioning runner.
