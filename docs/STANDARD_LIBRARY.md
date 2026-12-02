@@ -455,3 +455,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.ReverseRows(table)` returns the rows in reverse source order while preserving the declared schema and row values.
 - Reversal is a blocking operation: the source must be fully consumed before the first output row can be returned. Materialization uses the caller's evaluation context, so cancellation and row/byte limits remain active.
 - The input table is not mutated. The result exposes a `ReverseRows` plan node; repeated use of the source remains independent.
+
+
+### Table.InsertRows and Table.ReplaceRows
+
+- `Table.InsertRows(table, offset, rows)` inserts a list of record rows at the zero-based offset. `Table.ReplaceRows(table, offset, count, rows)` replaces up to count rows beginning at that offset with the supplied records.
+- Both operations validate inserted records against the existing table schema, including required/optional columns and declared column types. Unknown fields and non-record list items are rejected.
+- Both are blocking operations because the output is materialized. Source traversal and output row accounting use the caller's evaluation context; schema metadata is preserved and the input table is not mutated.
+- Offsets must be between zero and the source row count. ReplaceRows truncates the replacement count at the source end, allowing replacement through the final row.
