@@ -2741,3 +2741,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Culture identifiers are validated against the current limited set (`en`, `en-US`, `iv`, `invariant`); culture-specific lexical rules are not implemented.
 - Tests cover arithmetic, let expressions, records, lists, standard-library calls, invalid source, invalid culture and section input.
 - StandardLibraryVersion: 50.
+
+## P2-03 — Parser recursion safety (2026-12-02)
+
+- Added a shared recursive nesting counter for expression and type parsing.
+- Parsing stops descending at `MaxParseDepth` (256) and emits a source-positioned diagnostic instead of continuing unbounded recursion.
+- Added regression tests for deeply nested parenthesized expressions, deeply nested nullable types, and ordinary nesting below the limit.
+- This is a defensive parser bound, not a grammar restriction on valid ordinary M programs. Exact-HEAD test and CI results remain pending.
