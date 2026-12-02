@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 38
+const StandardLibraryVersion = 39
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -615,6 +615,30 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunctionWithOptional("Table.AddIndexColumn", []string{"table", "newColumnName", "initialValue", "increment"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok || table == nil { return Value{}, fmt.Errorf("Table.AddIndexColumn table: %w", ErrTypeMismatch) }
+				name, ok := a[1].Text()
+				if !ok { return Value{}, fmt.Errorf("Table.AddIndexColumn newColumnName must be text") }
+				initial, increment := int64(0), int64(1)
+				if len(a) > 2 && a[2].Kind() != KindNull {
+					number, numberOK := a[2].Number()
+					if !numberOK || !number.IsInt() || !number.Num().IsInt64() {
+						return Value{}, fmt.Errorf("Table.AddIndexColumn initialValue must be an integer in int64 range")
+					}
+					initial = number.Num().Int64()
+				}
+				if len(a) > 3 && a[3].Kind() != KindNull {
+					number, numberOK := a[3].Number()
+					if !numberOK || !number.IsInt() || !number.Num().IsInt64() {
+						return Value{}, fmt.Errorf("Table.AddIndexColumn increment must be an integer in int64 range")
+					}
+					increment = number.Num().Int64()
+				}
+				result, err := table.AddIndexColumn(ctx, name, initial, increment)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
 			stdlibFunctionWithOptional("Table.SelectColumns", []string{"table", "columns", "missingField"}, []int{2}, tableSelectColumns),
 			stdlibFunctionWithOptional("Table.RemoveColumns", []string{"table", "columns", "missingField"}, []int{2}, tableRemoveColumns),
 			stdlibFunctionWithOptional("Table.RenameColumns", []string{"table", "renames", "missingField"}, []int{2}, tableRenameColumns),
