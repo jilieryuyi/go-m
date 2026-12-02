@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 // tableExpandRecordColumn replaces one record-valued column with the selected
 // record fields. The source remains lazy; null records expand to null cells.
@@ -51,8 +55,23 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 			if err := appendColumn(column); err != nil { return Value{}, err }
 			continue
 		}
-		for _, name := range newNames {
-			if err := appendColumn(TableColumn{Name:name, TypeName:"any", Optional:true}); err != nil { return Value{}, err }
+		for i, name := range newNames {
+			column := TableColumn{Name:name, TypeName:"any", Optional:true}
+			if table.columns[sourceIndex].Type != nil {
+				recordType := *table.columns[sourceIndex].Type
+				if recordType.Kind == semantic.TypeNullable && recordType.Item != nil { recordType = *recordType.Item }
+				if recordType.Kind == semantic.TypeRecord {
+					for _, field := range recordType.Fields {
+						if field.Name != fields[i] { continue }
+						item := cloneType(field.Type)
+						nullable := semantic.Type{Kind:semantic.TypeNullable, Item:&item}
+						column.Type = &nullable
+						column.TypeName = nullable.String()
+						break
+					}
+				}
+			}
+			if err := appendColumn(column); err != nil { return Value{}, err }
 		}
 	}
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
