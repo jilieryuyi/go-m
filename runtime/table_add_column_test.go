@@ -31,7 +31,7 @@ func TestTableAddColumnOptionalTypeFromM(t *testing.T) {
 	if len(columns) != 2 || columns[1].Name != "label" || columns[1].Type == nil || columns[1].Type.Name != "text" {
 		t.Fatalf("typed schema = %#v", columns)
 	}
-	if result.PlanOperation() != "AddColumn" { t.Fatalf("plan operation = %q", result.PlanOperation()) }
+	if result.Plan().Operation != "AddColumn" { t.Fatalf("plan operation = %q", result.Plan().Operation) }
 	materialized, err := result.Materialize(NewEvaluationContext(), 0)
 	if err != nil { t.Fatal(err) }
 	if opened != 1 { t.Fatalf("source opened %d times, want 1", opened) }
