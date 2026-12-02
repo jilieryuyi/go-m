@@ -145,3 +145,8 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - All constructed rows must pass through the shared context-aware table constructor; do not bypass schema validation in conversion helpers.
 - Optional fields may be normalized to null according to the runtime's table representation, but non-optional typed columns must not silently accept incompatible nulls or values.
 - Keep regression coverage for empty typed tables, typed value mismatch, ragged column padding and optional columns.
+
+
+## CI interruption handling
+
+A workflow job exit code 143 accompanied by an explicit runner shutdown signal is recorded as an interrupted validation attempt, not as a test assertion failure and not as a passing run. Retry the exact commit where possible. If a retry produces a deterministic test/build failure, inspect the job log and fix that failure before broadening the next implementation batch. Report formatting, unit tests, fuzz, vet/static analysis and race status independently.

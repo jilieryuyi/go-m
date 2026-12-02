@@ -2355,3 +2355,8 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: source and regression tests prepared; exact-HEAD validation pending.
+
+
+## P7-75 — Table schema inspection
+
+Implement and validate schema-only metadata operations. Acceptance includes typed and untyped columns, missing names, exact type matching, empty tables, lazy source non-consumption, stable metadata shape, and runtime documentation. Provider-specific precision/length metadata remains deferred until connector metadata is represented in the table schema model.

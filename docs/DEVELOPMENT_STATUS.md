@@ -2542,3 +2542,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Previous exact-HEAD CI run 46787802242 failed deterministically at Runtime compilation (stdlib_table_rows_columns.go:100:9, :100:12, :102:9, :104:19). AST, Lexer, Parser, Semantic and genunicode passed; remaining stages were skipped. This was a compile error, not a runner interruption.
 - StandardLibraryVersion remains 29 because no public intrinsic was added or changed.
 - Exact-HEAD validation for the repair and added tests is pending.
+
+
+## P7-75 — Table schema inspection
+
+- Added schema-only `Table.HasColumns`, `Table.ColumnsOfType`, and `Table.Schema` intrinsics.
+- The functions inspect declared schema only and do not open lazy table iterators. `ColumnsOfType` uses exact declared-type matching; untyped columns are not guessed from row values.
+- `Table.Schema` emits core column metadata. Precision, maximum length, variable-length and native type metadata remain null because the current table model has no provider metadata contract.
+- StandardLibraryVersion is now 30.
+- Exact-HEAD CI status must be checked separately; this entry records implementation scope, not a claim of green validation.

@@ -26,7 +26,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Value | Is, As, ReplaceType |
 | Type | Is |
 | Combiner | CombineTextByDelimiter |
-| Table | FromList, ToList, FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Table | FromList, ToList, FromRecords, RowCount, Buffer, ColumnNames, HasColumns, ColumnsOfType, Schema, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
 | Splitter | SplitByNothing, SplitByDelimiter, SplitTextByDelimiter |
 | QuoteStyle | Csv, None |
 | ExtraValues | List, Error, Ignore |
@@ -334,3 +334,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.FromRows(rows, type table [...])` and `Table.FromColumns(columns, type table [...])` retain the declared column types and optional-field metadata.
 - Constructed values are checked against the declared schema by the shared table constructor. Invalid values, missing required fields, and incompatible synthesized nulls in non-nullable required columns fail rather than being silently coerced.
 - Optional typed columns may be absent; this runtime's table row representation normalizes absent optional fields to null.
+
+
+## Table schema inspection
+
+- `Table.HasColumns(table, columns)` checks one or more names against the declared schema without opening the row iterator.
+- `Table.ColumnsOfType(table, listOfTypes)` returns names whose declared type exactly matches one of the supplied M type values. It does not infer types by scanning rows.
+- `Table.Schema(table)` returns one metadata row per declared column, including name, zero-based position, type name, kind and nullability. Precision, length and native-provider metadata remain null until a source connector can supply them.
+- These operations are schema-only and preserve lazy source behavior.

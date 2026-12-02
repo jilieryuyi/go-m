@@ -418,3 +418,8 @@ P7-56 — Local Streaming Group source retry and cleanup
 - No new public intrinsic was added; StandardLibraryVersion remains 29.
 - Overall project estimate remains approximately 38% (33–43%, low confidence).
 - Previous CI failure was a deterministic Runtime compile error; the new exact-HEAD run is pending.
+
+
+## P7-75 update — schema metadata APIs
+
+Added `Table.HasColumns`, `Table.ColumnsOfType`, and `Table.Schema` as schema-only operations. This is a bounded standard-library/table metadata increment; it does not materially change the overall completion estimate. The current estimate remains approximately 38% (plausible range 33–43%, low confidence). Culture-aware temporal conversion and broader type-conversion compatibility remain open.
