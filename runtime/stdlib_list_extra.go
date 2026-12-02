@@ -53,8 +53,7 @@ func listAdditionalFunctions() []*NativeFunction {
 			}
 			if ctx == nil { ctx = NewEvaluationContext() }
 			// Reserve logical items and a conservative backing-slice estimate before allocation.
-			if err := ctx.consumeRows(count); err != nil { return Value{}, fmt.Errorf("List.Repeat: %w", err) }
-			if err := ctx.consumeBytes(count * 24); err != nil { return Value{}, fmt.Errorf("List.Repeat: %w", err) }
+			if err := ctx.consumeResources(count, count*24); err != nil { return Value{}, fmt.Errorf("List.Repeat: %w", err) }
 			items := make([]Value, int(count))
 			for i := range items {
 				items[i] = a[0]
