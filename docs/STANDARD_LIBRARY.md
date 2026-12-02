@@ -409,3 +409,9 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - When the source record column declares a semantic record type, expanded fields retain their declared types. Each expanded field is represented as nullable because a null parent record expands to null cells.
 
 - Header adapters retain pending rows when downstream row transformation fails transiently, so a retry does not silently skip a source row.
+
+
+### Table.Combine execution guarantees
+
+- Inputs are traversed sequentially and lazily. The output schema uses the stable union of input column names unless an explicit column list is supplied; absent fields are represented by null.
+- Each yielded source row remains pending until it has been normalized to the combined output schema. If lazy field access or output record construction fails transiently, a subsequent iterator retry can retry that same row instead of silently advancing.
