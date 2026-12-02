@@ -2885,3 +2885,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Reverse transformation commits each completed row and carry-forward state atomically, retaining reverse progress across transient failures.
 - Added M-source, laziness, repeatability, and invalid-column tests. StandardLibraryVersion advanced from 54 to 55.
 - Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
+
+
+## P7-102 — TransformColumnNames options and comparer module
+
+- Implemented the optional options record for `Table.TransformColumnNames`: `MaxLength` (positive integer, truncation by Unicode code point) and `Comparer` (two-text function returning a numeric comparison result).
+- Duplicate-name validation now uses the supplied comparer and runs after MaxLength truncation. Default behavior remains ordinal, case-sensitive exact comparison.
+- Added `Comparer.Ordinal` and `Comparer.OrdinalIgnoreCase` standard-library functions and exposed the Comparer module.
+- Added option validation, Unicode truncation, comparer collision, and composed table-pipeline regression coverage. StandardLibraryVersion advanced to 56.
+- Corrected the FillUp expectation to assert next-following-value semantics for an interior null.
+- Exact-HEAD tests remain unverified because the hosted runner is failing before runner allocation.
