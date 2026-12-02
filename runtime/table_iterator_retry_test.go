@@ -93,6 +93,31 @@ func TestConditionWindowResumesPredicateAfterTransientError(t *testing.T) {
 	if calls != 2 { t.Fatalf("predicate calls = %d, want 2", calls) }
 }
 
+func TestConditionWindowResumesAfterTransientSourceRead(t *testing.T) {
+	rows := []Value{retryTestRow(11), retryTestRow(12)}
+	var sourceIterator *retryOnceTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		sourceIterator = &retryOnceTableIterator{rows:rows}
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	predicate := retryTestFunction("always-true", func(args []Value) (Value, error) {
+		return LogicalValue(true), nil
+	})
+	window, err := source.FirstNRowsByConditionLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	iterator, err := window.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first condition source read: ok=%v err=%v, want cancellation", ok, err)
+	}
+	row := nextRetryTestRow(t, iterator)
+	value, _ := row.Field("id")
+	if value.String() != "11" { t.Fatalf("retried condition source row = %s, want 11", value) }
+	if sourceIterator.closed { t.Fatal("condition window closed source after transient read error") }
+}
+
 func TestFusedFilterResumesAtFailedPredicateWithoutSkippingRow(t *testing.T) {
 	rows := []Value{retryTestRow(1), retryTestRow(2)}
 	opens := 0
