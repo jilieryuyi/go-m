@@ -515,3 +515,12 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - StandardLibraryVersion: 61. Overall completion estimate remains approximately 38% (33–43%, low confidence); this feature increment does not establish broad M compatibility.
 - Exact-HEAD test and CI results remain pending.
 
+
+
+## P7-108 — Streaming table unpivot
+
+- Added `Table.Unpivot` and `Table.UnpivotOtherColumns` to the standard library.
+- Both use a shared streaming iterator, preserve key-column type metadata and omit null unpivot values.
+- Added runtime regression coverage for output ordering, null omission, no retained columns, invalid arguments and repeatability.
+- StandardLibraryVersion: 62. Overall completion estimate remains approximately 38% (33–43%, low confidence); this increment does not establish broad M compatibility.
+- Exact-HEAD test and CI results remain pending.
