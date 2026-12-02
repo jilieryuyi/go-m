@@ -1,0 +1,140 @@
+package runtime
+
+import (
+	"fmt"
+)
+
+// Pivot rotates attribute/value pairs into columns. The implementation is
+// deliberately blocking: it must see all rows to assemble key groups and
+// resolve duplicate cells.
+func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attributeColumn, valueColumn string, aggregation Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("Table.Pivot requires a table") }
+	if context == nil { context = NewEvaluationContext() }
+	if attributeColumn == "" || valueColumn == "" || attributeColumn == valueColumn {
+		return nil, fmt.Errorf("Table.Pivot attributeColumn and valueColumn must be non-empty and distinct")
+	}
+	attributeIndex := tableColumnIndex(t.columns, attributeColumn)
+	valueIndex := tableColumnIndex(t.columns, valueColumn)
+	if attributeIndex < 0 { return nil, fmt.Errorf("Table.Pivot attribute column %q does not exist", attributeColumn) }
+	if valueIndex < 0 { return nil, fmt.Errorf("Table.Pivot value column %q does not exist", valueColumn) }
+
+	pivotNames := make([]string, len(pivotValues))
+	pivotSeen := make(map[string]struct{}, len(pivotValues))
+	for i, value := range pivotValues {
+		name, ok := value.Text()
+		if !ok || name == "" { return nil, fmt.Errorf("Table.Pivot pivotValues[%d] must be non-empty text", i) }
+		if _, exists := pivotSeen[name]; exists { return nil, fmt.Errorf("Table.Pivot pivot value %q is duplicated", name) }
+		pivotSeen[name] = struct{}{}
+		pivotNames[i] = name
+	}
+	if aggregation.Kind() != KindNull && aggregation.Kind() != KindFunction {
+		return nil, fmt.Errorf("Table.Pivot aggregationFunction must be a function or null: %w", ErrTypeMismatch)
+	}
+
+	keyColumns := make([]TableColumn, 0, len(t.columns)-2)
+	for _, column := range t.columns {
+		if column.Name != attributeColumn && column.Name != valueColumn { keyColumns = append(keyColumns, column) }
+	}
+	for _, name := range pivotNames {
+		if tableColumnIndex(keyColumns, name) >= 0 {
+			return nil, fmt.Errorf("Table.Pivot output column %q conflicts with an existing key column", name)
+		}
+	}
+	outputColumns := cloneTableColumns(keyColumns)
+	for _, name := range pivotNames { outputColumns = append(outputColumns, TableColumn{Name:name, TypeName:"any"}) }
+
+	source, err := t.Materialize(context, 0)
+	if err != nil { return nil, fmt.Errorf("Table.Pivot source: %w", err) }
+
+	type pivotGroup struct {
+		keys []Value
+		cells [][]Value
+	}
+	groups := make([]pivotGroup, 0)
+	for rowIndex, row := range source.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
+		attribute, found, err := row.FieldWithContext(attributeColumn, context)
+		if err != nil { return nil, err }
+		if !found { return nil, fmt.Errorf("Table.Pivot row %d is missing attribute column %q", rowIndex, attributeColumn) }
+		attributeName, ok := attribute.Text()
+		if !ok { return nil, fmt.Errorf("Table.Pivot row %d attribute value must be text", rowIndex) }
+		pivotIndex := -1
+		for i, name := range pivotNames { if name == attributeName { pivotIndex = i; break } }
+		if pivotIndex < 0 {
+			return nil, fmt.Errorf("Table.Pivot row %d has attribute %q not present in pivotValues", rowIndex, attributeName)
+		}
+		cell, found, err := row.FieldWithContext(valueColumn, context)
+		if err != nil { return nil, err }
+		if !found { return nil, fmt.Errorf("Table.Pivot row %d is missing value column %q", rowIndex, valueColumn) }
+
+		keys := make([]Value, len(keyColumns))
+		for i, column := range keyColumns {
+			keys[i], found, err = row.FieldWithContext(column.Name, context)
+			if err != nil { return nil, err }
+			if !found { return nil, fmt.Errorf("Table.Pivot row %d is missing key column %q", rowIndex, column.Name) }
+		}
+		groupIndex := -1
+		for i := range groups {
+			equal, compareErr := tableGroupKeysEqual(keys, groups[i].keys, context)
+			if compareErr != nil { return nil, compareErr }
+			if equal { groupIndex = i; break }
+		}
+		if groupIndex < 0 {
+			if err := context.consumeBytes(int64(96 + len(keys)*24 + len(pivotNames)*24)); err != nil { return nil, err }
+			cells := make([][]Value, len(pivotNames))
+			groups = append(groups, pivotGroup{keys:keys, cells:cells})
+			groupIndex = len(groups)-1
+		}
+		if err := context.consumeBytes(24); err != nil { return nil, err }
+		groups[groupIndex].cells[pivotIndex] = append(groups[groupIndex].cells[pivotIndex], cell)
+	}
+
+	resultRows := make([]Value, 0, len(groups))
+	for groupIndex, group := range groups {
+		fields := make([]RecordField, 0, len(outputColumns))
+		for i, column := range keyColumns { fields = append(fields, RecordField{Name:column.Name, Value:group.keys[i]}) }
+		for i, name := range pivotNames {
+			values := group.cells[i]
+			value := NullValue()
+			switch len(values) {
+			case 0:
+				// Missing attribute/key combinations are represented by null.
+			case 1:
+				value = values[0]
+			default:
+				if aggregation.Kind() != KindFunction {
+					return nil, fmt.Errorf("Table.Pivot group %d has multiple values for attribute %q; provide aggregationFunction", groupIndex, name)
+				}
+				value, err = invokeHostFunction(aggregation, []Value{ListValue(values...)}, context)
+				if err != nil { return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err) }
+			}
+			fields = append(fields, RecordField{Name:name, Value:value})
+		}
+		row, rowErr := RecordValue(fields...)
+		if rowErr != nil { return nil, rowErr }
+		resultRows = append(resultRows, row)
+	}
+	result, err := newTableWithContext(outputColumns, resultRows, context)
+	if err != nil { return nil, err }
+	result.planOperation = "Pivot"
+	result.planDetails = fmt.Sprintf("attribute=%s, value=%s, pivotValues=%d, groups=%d", attributeColumn, valueColumn, len(pivotNames), len(groups))
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
+func tablePivot(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) < 4 || len(args) > 5 { return Value{}, fmt.Errorf("Table.Pivot expects 4 or 5 arguments") }
+	table, ok := args[0].Table()
+	if !ok || table == nil { return Value{}, ErrTypeMismatch }
+	pivotValues, err := args[1].ListWithContext(context)
+	if err != nil { return Value{}, fmt.Errorf("Table.Pivot pivotValues: %w", err) }
+	attribute, ok := args[2].Text()
+	if !ok { return Value{}, fmt.Errorf("Table.Pivot attributeColumn must be text") }
+	value, ok := args[3].Text()
+	if !ok { return Value{}, fmt.Errorf("Table.Pivot valueColumn must be text") }
+	aggregation := NullValue()
+	if len(args) == 5 { aggregation = args[4] }
+	result, err := table.Pivot(context, pivotValues, attribute, value, aggregation)
+	if err != nil { return Value{}, err }
+	return TableValue(result), nil
+}
