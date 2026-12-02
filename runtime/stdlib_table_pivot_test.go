@@ -207,7 +207,7 @@ func TestTablePivotHonorsCancellationDuringOutputAssembly(t *testing.T) {
 		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(1)}),
 	})
 	if err != nil { t.Fatal(err) }
-	_, err = source.Pivot(NewEvaluationContextWithHostContext(ctx), []Value{TextValue("a")}, "attribute", "value", NullValue())
+	_, err = source.Pivot(NewEvaluationContextWithContext(ctx), []Value{TextValue("a")}, "attribute", "value", NullValue())
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("pivot cancellation error = %v, want context.Canceled", err)
 	}
@@ -222,10 +222,10 @@ func TestTablePivotChargesAggregationArgumentBeforeCallback(t *testing.T) {
 	called := false
 	aggregation := FunctionValue(&NativeFunction{
 		Name: "aggregate",
-		Parameters: []Parameter{{Name:"values"}},
-		Body: func(args []Value, _ *EvaluationContext) (Value, error) { called = true; return args[0], nil },
+		Parameters: []NativeParameter{{Name:"values"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) { called = true; return args[0], nil },
 	})
-	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 280)
 	_, err = source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", aggregation)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("aggregation argument budget error = %v, want byte limit", err)
