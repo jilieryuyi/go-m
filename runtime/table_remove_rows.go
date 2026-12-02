@@ -1,71 +1,117 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
-// RemoveRows removes count rows beginning at the zero-based offset. A nil
-// count is interpreted by the standard-library wrapper as one row. The
-// operation is blocking and preserves the source schema.
+// RemoveRows removes count rows beginning at the zero-based offset. The Go
+// API remains eager for compatibility; M's standard-library wrapper uses the
+// lazy variant below.
 func (t *Table) RemoveRows(context *EvaluationContext, offset, count int) (*Table, error) {
-	if t == nil {
-		return nil, fmt.Errorf("Table.RemoveRows requires a table")
-	}
-	if offset < 0 {
-		return nil, fmt.Errorf("Table.RemoveRows offset must be non-negative")
-	}
-	if count < 0 {
-		return nil, fmt.Errorf("Table.RemoveRows count must be non-negative")
-	}
-	if context == nil {
-		context = NewEvaluationContext()
-	}
-	source, err := t.Materialize(context, 0)
-	if err != nil {
-		return nil, err
-	}
-	if offset > len(source.rows) {
-		offset = len(source.rows)
-	}
-	if count > len(source.rows)-offset {
-		count = len(source.rows)-offset
-	}
-	rows := make([]Value, 0, len(source.rows)-count)
-	rows = append(rows, source.rows[:offset]...)
-	rows = append(rows, source.rows[offset+count:]...)
-	if err := context.consumeRows(int64(len(rows))); err != nil {
-		return nil, err
-	}
-	result, err := newTableWithContext(source.columns, rows, context)
-	if err != nil {
-		return nil, fmt.Errorf("Table.RemoveRows: %w", err)
-	}
+	if t == nil { return nil, fmt.Errorf("Table.RemoveRows requires a table") }
+	lazy, err := t.RemoveRowsLazy(offset, count)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
 	result.planOperation = "RemoveRows"
-	result.planDetails = fmt.Sprintf("offset=%d, removed=%d", offset, count)
+	result.planDetails = fmt.Sprintf("offset=%d, count=%d", offset, count)
 	result.planSources = []*Table{t}
 	return result, nil
 }
 
-func tableRemoveRows(args []Value, context *EvaluationContext) (Value, error) {
-	if len(args) != 2 && len(args) != 3 {
-		return Value{}, fmt.Errorf("Table.RemoveRows expects 2 or 3 arguments")
+type removeRowsTableIterator struct {
+	inner TableRowIterator
+	offset int
+	count int
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *removeRowsTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	closeErr := it.Close()
+	if err != nil && closeErr != nil { return errors.Join(err, fmt.Errorf("Table.RemoveRows source close: %w", closeErr)) }
+	if err != nil { return err }
+	return closeErr
+}
+
+func (it *removeRowsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
 	}
-	table, ok := args[0].Table()
-	if !ok || table == nil {
-		return Value{}, ErrTypeMismatch
+	for it.offset > 0 {
+		_, ok, err := it.inner.Next(context)
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok { return Value{}, false, it.finish(nil) }
+		it.offset--
 	}
-	offset, err := tableWindowCount(args[1], "Table.RemoveRows offset")
+	for it.count > 0 {
+		_, ok, err := it.inner.Next(context)
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok { return Value{}, false, it.finish(nil) }
+		it.count--
+	}
+	row, ok, err := it.inner.Next(context)
 	if err != nil {
-		return Value{}, err
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
 	}
+	if !ok { return Value{}, false, it.finish(nil) }
+	return row, true, nil
+}
+
+func (it *removeRowsTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
+// RemoveRowsLazy returns a repeatable pipeline that skips offset rows,
+// discards count rows, and streams the remaining rows in source order.
+func (t *Table) RemoveRowsLazy(offset, count int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("Table.RemoveRows requires a table") }
+	if offset < 0 { return nil, fmt.Errorf("Table.RemoveRows offset must be non-negative") }
+	if count < 0 { return nil, fmt.Errorf("Table.RemoveRows count must be non-negative") }
+	source := t
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		if offset == 0 && count == 0 { return source.Iterate() }
+		inner, openErr := source.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &removeRowsTableIterator{inner: inner, offset: offset, count: count}, nil
+	})
+	if err != nil { return nil, err }
+	result.planOperation = "RemoveRows"
+	result.planDetails = fmt.Sprintf("offset=%d, count=%d", offset, count)
+	result.planSources = []*Table{source}
+	return result, nil
+}
+
+func tableRemoveRows(args []Value, context *EvaluationContext) (Value, error) {
+	if len(args) != 2 && len(args) != 3 { return Value{}, fmt.Errorf("Table.RemoveRows expects 2 or 3 arguments") }
+	table, ok := args[0].Table()
+	if !ok || table == nil { return Value{}, ErrTypeMismatch }
+	offset, err := tableWindowCount(args[1], "Table.RemoveRows offset")
+	if err != nil { return Value{}, err }
 	count := 1
 	if len(args) == 3 && args[2].Kind() != KindNull {
 		count, err = tableWindowCount(args[2], "Table.RemoveRows count")
-		if err != nil {
-			return Value{}, err
-		}
+		if err != nil { return Value{}, err }
 	}
-	result, err := table.RemoveRows(context, offset, count)
-	if err != nil {
-		return Value{}, err
-	}
+	result, err := table.RemoveRowsLazy(offset, count)
+	if err != nil { return Value{}, err }
 	return TableValue(result), nil
 }
