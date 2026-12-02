@@ -77,10 +77,32 @@ func NewEvaluationContextWithRowLimit(hostContext context.Context, maxRows int64
 // NewEvaluationContextWithLimits creates an evaluation context with shared row and byte budgets.
 // Non-positive limits select their respective safe defaults.
 func NewEvaluationContextWithLimits(hostContext context.Context, maxRows, maxBytes int64) *EvaluationContext {
-	if hostContext == nil { hostContext = context.Background() }
-	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
-	if maxBytes <= 0 { maxBytes = DefaultEvaluationByteLimit }
-	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext, maxRows: maxRows, maxBytes: maxBytes, maxDepth: DefaultEvaluationDepthLimit}
+	return NewEvaluationContextWithExecutionLimits(hostContext, maxRows, maxBytes, DefaultEvaluationDepthLimit)
+}
+
+// NewEvaluationContextWithExecutionLimits creates an evaluation context with
+// shared row, byte, and nested-evaluation budgets. Non-positive limits select
+// their respective safe defaults.
+func NewEvaluationContextWithExecutionLimits(hostContext context.Context, maxRows, maxBytes int64, maxDepth int) *EvaluationContext {
+	if hostContext == nil {
+		hostContext = context.Background()
+	}
+	if maxRows <= 0 {
+		maxRows = DefaultEvaluationRowLimit
+	}
+	if maxBytes <= 0 {
+		maxBytes = DefaultEvaluationByteLimit
+	}
+	if maxDepth <= 0 {
+		maxDepth = DefaultEvaluationDepthLimit
+	}
+	return &EvaluationContext{
+		active:      make(map[*Thunk]bool),
+		hostContext: hostContext,
+		maxRows:     maxRows,
+		maxBytes:    maxBytes,
+		maxDepth:    maxDepth,
+	}
 }
 
 // ByteLimit reports the maximum number of bytes this evaluation may account for.
