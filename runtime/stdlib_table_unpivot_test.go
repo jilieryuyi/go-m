@@ -61,7 +61,7 @@ func TestTableUnpivotIsLazyAndRepeatable(t *testing.T) {
 	source, err := NewTable(
 		[]TableColumn{{Name: "key"}, {Name: "a"}, {Name: "b"}},
 		[]Value{
-			mustRecordValue(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "a", Value: NumberValueFromInt64(1)}, RecordField{Name: "b", Value: NumberValueFromInt64(2)}),
+			mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "a", Value: NumberFromInt64(1)}, RecordField{Name: "b", Value: NumberValueFromInt64(2)}),
 		},
 	)
 	if err != nil {
@@ -72,12 +72,12 @@ func TestTableUnpivotIsLazyAndRepeatable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for pass := 0; pass < 2; pass++ {
-		rows, collectErr := result.ToRecords()
+		materialized, collectErr := result.Materialize(NewEvaluationContext(), 0)
 		if collectErr != nil {
 			t.Fatal(collectErr)
 		}
-		if len(rows) != 2 {
-			t.Fatalf("pass %d returned %d rows, want 2", pass, len(rows))
+		if materialized.RowCount() != 2 {
+			t.Fatalf("pass %d returned %d rows, want 2", pass, materialized.RowCount())
 		}
 	}
 }
