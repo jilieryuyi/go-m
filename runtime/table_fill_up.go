@@ -7,11 +7,11 @@ import "fmt"
 // Materialize; the buffered rows remain private to this traversal.
 type fillUpTableIterator struct {
 	source *Table
-	columns []TableColumn
 	selected map[string]struct{}
 	rows []Value
 	nextReverse int
 	previous map[string]Value
+	buffered bool
 	initialized bool
 	output []Value
 	outputIndex int
@@ -19,11 +19,14 @@ type fillUpTableIterator struct {
 
 func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 	if it.initialized { return nil }
-	buffered, err := it.source.Materialize(ctx, 0)
-	if err != nil { return err }
-	it.rows = buffered.Rows()
-	it.nextReverse = len(it.rows)-1
-	it.previous = make(map[string]Value, len(it.selected))
+	if !it.buffered {
+		buffered, err := it.source.Materialize(ctx, 0)
+		if err != nil { return err }
+		it.rows = buffered.Rows()
+		it.nextReverse = len(it.rows)-1
+		it.previous = make(map[string]Value, len(it.selected))
+		it.buffered = true
+	}
 	return it.fillReverse(ctx)
 }
 
@@ -92,7 +95,7 @@ func tableFillUp(args []Value, ctx *EvaluationContext) (Value, error) {
 		if _, ok := available[name]; !ok { return Value{}, fmt.Errorf("Table.FillUp: column %q not found", name) }
 	}
 	result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
-		return &fillUpTableIterator{source:table, columns:table.Columns(), selected:selected}, nil
+		return &fillUpTableIterator{source:table, selected:selected}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "FillUp"
