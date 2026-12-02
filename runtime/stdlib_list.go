@@ -5,6 +5,21 @@ import (
 	"math/big"
 )
 
+
+// reserveListOutputBytes accounts for a newly allocated Value backing slice.
+// The estimate is intentionally conservative and checked before allocation.
+func reserveListOutputBytes(context *EvaluationContext, count int64, function string) error {
+	if count <= 0 { return nil }
+	const valueSize int64 = 24
+	maxInt64 := int64(^uint64(0) >> 1)
+	if count > maxInt64/valueSize { return fmt.Errorf("%s output size overflow", function) }
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.consumeBytes(count * valueSize); err != nil {
+		return fmt.Errorf("%s output allocation: %w", function, err)
+	}
+	return nil
+}
+
 // standardListFunctions returns additional list intrinsics whose semantics
 // are implemented in terms of the runtime's structural equality and exact
 // rational number model.
@@ -42,6 +57,7 @@ func standardListFunctions() []*NativeFunction {
 			if index > int64(len(items)) { return Value{}, fmt.Errorf("List.InsertRange: index %d exceeds list length %d", index, len(items)) }
 			values, err := a[2].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
+			if err := reserveListOutputBytes(ctx, int64(len(items))+int64(len(values)), "List.InsertRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, len(items)+len(values))
 			out = append(out, items[:int(index)]...)
 			out = append(out, values...)
@@ -56,6 +72,7 @@ func standardListFunctions() []*NativeFunction {
 			count, err := listCountArgument(a[2], "List.RemoveRange count")
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.RemoveRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
+			if err := reserveListOutputBytes(ctx, int64(len(items))-count, "List.RemoveRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, len(items)-int(count))
 			out = append(out, items[:int(index)]...)
 			out = append(out, items[int(index+count):]...)
@@ -71,7 +88,9 @@ func standardListFunctions() []*NativeFunction {
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.ReplaceRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
 			replacement, err := a[3].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
-			out := make([]Value, 0, len(items)-int(count)+len(replacement))
+			outputCount := int64(len(items))-count+int64(len(replacement))
+			if err := reserveListOutputBytes(ctx, outputCount, "List.ReplaceRange"); err != nil { return Value{}, err }
+			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
 			out = append(out, replacement...)
 			out = append(out, items[int(index+count):]...)
@@ -96,7 +115,10 @@ func standardListFunctions() []*NativeFunction {
 			if len(items) == 0 { return ListValue(), nil }
 			if pageSize > int64(len(items)) { pageSize = int64(len(items)) }
 			size := int(pageSize)
-			pages := make([]Value, 0, 1+(len(items)-1)/size)
+			pageCount := 1 + (len(items)-1)/size
+			// Split copies every item into a page and allocates an outer page slice.
+			if err := reserveListOutputBytes(ctx, int64(len(items))+int64(pageCount), "List.Split"); err != nil { return Value{}, err }
+			pages := make([]Value, 0, pageCount)
 			for start := 0; start < len(items); {
 				end := len(items)
 				if size < len(items)-start { end = start + size }
