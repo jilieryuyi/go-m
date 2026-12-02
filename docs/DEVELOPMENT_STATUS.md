@@ -2748,3 +2748,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Parsing stops descending at `MaxParseDepth` (256) and emits a source-positioned diagnostic instead of continuing unbounded recursion.
 - Added regression tests for deeply nested parenthesized expressions, deeply nested nullable types, and ordinary nesting below the limit.
 - This is a defensive parser bound, not a grammar restriction on valid ordinary M programs. Exact-HEAD test and CI results remain pending.
+
+
+## P4-xx — Shared evaluator depth budget (2026-12-02)
+
+- Added a shared nested-evaluation depth counter to `EvaluationContext` with a conservative default limit of 512 frames.
+- Every `EvaluateWithContext` frame reserves and releases one slot, so nested expressions and recursive closure evaluation share the same budget across thunk boundaries.
+- Exceeding the limit returns `ErrEvaluationDepthLimit`; host cancellation is checked before entering a frame.
+- Added tests for over-limit ASTs, ordinary nesting, and ensuring the counter is restored after success or failure.
+- Exact-HEAD Go test results are pending CI; no passing result is claimed.
