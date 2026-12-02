@@ -2709,3 +2709,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Supports the same initial culture identifiers as `Text.From` and `Number.ToText` (`en`, `en-US`, `iv`, `invariant`).
 - Parsing remains based on the runtime's exact rational invariant syntax; localized grouping and decimal separators are not implemented. For example, `1,25` is not interpreted as `1.25`.
 - StandardLibraryVersion: 48. Exact-HEAD CI and compatibility fixtures remain pending.
+
+### P7-93 — Number.From scalar conversions
+
+- Added `Number.From(value, optional culture)` for the runtime's scalar value kinds: numbers pass through unchanged, logical values map to 1/0, text uses the exact invariant number parser, and null propagates.
+- Collection, record, table, date/time, and duration conversions are not implemented.
+- Culture identifiers are validated against the current limited set (`en`, `en-US`, `iv`, `invariant`); localized separators are not interpreted.
+- StandardLibraryVersion: 49. Exact-HEAD CI remains pending.
