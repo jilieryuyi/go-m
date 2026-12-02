@@ -14,7 +14,7 @@ func TestStandardLibraryTableRemoveRows(t *testing.T) {
 		{ `Table.ToRecords(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2], [id = 3]}), 1))`, `{[id = 1], [id = 3]}` },
 		{ `Table.ToRecords(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2], [id = 3]}), 1, 2))`, `{[id = 1]}` },
 		{ `Table.ToRecords(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2]}), 0, 0))`, `{[id = 1], [id = 2]}` },
-		{ `Table.ToRecords(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2]}), 9, 2))`, `{}` },
+		{ `Table.ToRecords(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2]}), 9, 2))`, `{[id = 1], [id = 2]}` },
 		{ `Table.ToRecords(Table.RemoveRows(Table.FromRecords({[id = 1], [id = 2]}), 9, 0))`, `{[id = 1], [id = 2]}` },
 	}
 	for _, test := range tests {
