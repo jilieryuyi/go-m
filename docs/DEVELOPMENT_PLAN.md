@@ -2385,3 +2385,11 @@ Acceptance:
 - [x] Deterministic depth-limit error and cancellation check at evaluator entry
 - [x] Regression coverage for deep ASTs and depth-counter cleanup
 - [ ] Validate the complete repository test suite on a functioning GitHub Actions runner
+
+
+### P4 runtime execution-budget API
+
+- [x] Public constructor for configuring shared row, byte, and depth limits
+- [x] Default fallback for non-positive limits
+- [x] Recursive M closure integration test proving the budget is shared across calls
+- [ ] Run unit, race, vet, fuzz, and Unicode verification on a functioning CI runner
