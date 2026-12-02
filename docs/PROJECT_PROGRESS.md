@@ -473,4 +473,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added scalar `Text.From` conversions for text, logical, number, and null; number formatting reuses the shared `Number.ToText` formatter.
 - Culture support remains limited to invariant/English identifiers. Date/time types and collection serialization are explicitly not claimed.
-- StandardLibraryVersion advanced to 47; acceptance awaits exact-HEAD CI.
+- StandardLibraryVersion advanced to 48 after the Number.FromText extension; acceptance awaits exact-HEAD CI.
+
+- Extended `Number.FromText` with an optional culture argument, shared supported-culture validation, and explicit invariant parsing behavior.
+- Localized decimal/group separators remain unsupported; culture names are not claimed as full locale formatting/parsing support.
+- StandardLibraryVersion advanced to 48; exact-HEAD CI remains pending.
