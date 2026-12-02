@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
 
 func TestStandardLibraryTableMembership(t *testing.T) {
 	tests := []struct{ source, want string }{
@@ -22,7 +26,11 @@ func TestStandardLibraryTableMembership(t *testing.T) {
 
 func TestTableMembershipRejectsUnknownCriteriaColumn(t *testing.T) {
 	source := `Table.Contains(Table.FromRecords({[id = 1]}), [missing = 1], "missing")`
-	if _, err := evalMWithStandardLibraryError(t, source); err == nil {
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 		t.Fatal("expected unknown criteria column error")
 	}
 }
