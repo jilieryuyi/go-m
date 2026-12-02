@@ -3076,3 +3076,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The Project → Filter → Distinct and Filter → Project → Distinct fused iterators now checkpoint projected fields individually. Filter RowsOut is recorded only after Distinct accepts/rejects the projected row successfully, avoiding retry double-counting.
 - Added regression tests for direct Distinct and Project → Distinct: the first context can allocate the base index but fails reserving the first key; a fresh context retries and emits the same row exactly once with consistent source consumption and statistics.
 - Validation: tests have been added but not yet executed locally. GitHub Actions status is pending inspection for the latest commit.
+
+- Extended the retry acceptance coverage to the Project → Filter → Distinct fusion path. It verifies a Distinct index budget failure does not re-run the predicate, re-read the source row, or double-count Project/Filter/Distinct operator statistics.
