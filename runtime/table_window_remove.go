@@ -106,6 +106,20 @@ func (t *Table) RemoveLastNRowsLazy(count int) (*Table, error) {
 	return result, nil
 }
 
+// RemoveFirstNRows is the eager Go API counterpart to RemoveFirstNRowsLazy.
+func (t *Table) RemoveFirstNRows(context *EvaluationContext, count int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.RemoveFirstNRowsLazy(count)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "RemoveFirstN"
+	result.planDetails = fmt.Sprintf("count=%d", count)
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
 // RemoveFirstNRowsLazy is equivalent to skipping count leading rows.
 func (t *Table) RemoveFirstNRowsLazy(count int) (*Table, error) {
 	return t.SkipRowsLazy(count)
