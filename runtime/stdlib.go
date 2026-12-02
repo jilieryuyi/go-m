@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 37
+const StandardLibraryVersion = 38
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -451,12 +451,22 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.AddColumn", []string{"table", "newColumnName", "columnGenerator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				name, ok := a[1].Text()
+			stdlibFunctionWithOptional("Table.AddColumn", []string{"table", "newColumnName", "columnGenerator", "columnType"}, []int{3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
 				if !ok { return Value{}, ErrTypeMismatch }
-				result, err := table.AddColumnLazy(name, a[2])
+				name, ok := a[1].Text()
+				if !ok { return Value{}, fmt.Errorf("Table.AddColumn newColumnName must be text") }
+				var columnType *semantic.Type
+				if len(a) > 3 && a[3].Kind() != KindNull {
+					typeInfo, typeOK := a[3].TypeInfo()
+					if !typeOK { return Value{}, fmt.Errorf("Table.AddColumn columnType must be a type value or null") }
+					columnType = &typeInfo
+				}
+				result, err := table.AddColumnTypedLazy(name, columnType, a[2])
 				if err != nil { return Value{}, err }
+				result.planOperation = "AddColumn"
+				result.planDetails = name
+				result.planSources = []*Table{table}
 				return TableValue(result), nil
 			}),
 			stdlibFunction("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
