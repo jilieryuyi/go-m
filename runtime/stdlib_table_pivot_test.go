@@ -155,3 +155,13 @@ func TestTablePivotHonorsEvaluationRowBudget(t *testing.T) {
 	_, err = source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", NullValue())
 	if !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("Pivot row budget error = %v", err) }
 }
+
+
+func TestStandardLibraryTablePivotPropagatesAggregationErrors(t *testing.T) {
+	source := `Table.Pivot(Table.FromRecords({[key = "x", attribute = "a", value = 1], [key = "x", attribute = "a", value = 2]}), {"a"}, "attribute", "value", each error "aggregate failed")`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected aggregation callback error to propagate") }
+}
