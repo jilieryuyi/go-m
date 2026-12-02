@@ -960,27 +960,32 @@ func (t *Table) RemoveColumns(names []string) (*Table, error) {
 		remove[name] = struct{}{}
 	}
 	columns := make([]TableColumn, 0, len(t.columns))
+	found := make(map[string]struct{}, len(remove))
 	for _, column := range t.columns {
-		if _, drop := remove[column.Name]; !drop { columns = append(columns, column) }
-		delete(remove, column.Name)
+		if _, drop := remove[column.Name]; drop {
+			found[column.Name] = struct{}{}
+			continue
+		}
+		columns = append(columns, column)
 	}
-	if len(remove) > 0 { for name := range remove { return nil, fmt.Errorf("unknown column %q", name) } }
+	if len(found) != len(remove) {
+		for name := range remove {
+			if _, exists := found[name]; !exists { return nil, fmt.Errorf("unknown column %q", name) }
+		}
+	}
 	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot remove every column from a non-empty table") }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
 		fields, _ := row.Fields()
 		kept := make([]RecordField, 0, len(columns))
-		for _, field := range fields { if !containsColumnName(names, field.Name) { kept = append(kept, field) } }
+		for _, field := range fields {
+			if _, drop := remove[field.Name]; !drop { kept = append(kept, field) }
+		}
 		var err error
 		rows[i], err = RecordValue(kept...)
 		if err != nil { return nil, err }
 	}
 	return NewTable(columns, rows)
-}
-
-func containsColumnName(names []string, candidate string) bool {
-	for _, name := range names { if name == candidate { return true } }
-	return false
 }
 
 // SelectColumns projects columns in the caller-specified order.
