@@ -326,6 +326,12 @@ type filterProjectTableIterator struct {
 	names []string
 	stats *TableExecutionStats
 	nodeIDs map[string]string
+
+	// Retain the source row across transient predicate/projection failures.
+	// The source cursor has already advanced when Next returns such an error.
+	pendingRow Value
+	hasPendingRow bool
+	predicateCursor int
 }
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -336,38 +342,99 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 
 
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	started:=time.Now()
-	defer func(){if it.stats!=nil{elapsed:=time.Since(started);it.addElapsed("Filter",elapsed);it.addElapsed("Project",elapsed)}}()
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	started := time.Now()
+	defer func() {
+		if it.stats != nil {
+			elapsed := time.Since(started)
+			it.addElapsed("Filter", elapsed)
+			it.addElapsed("Project", elapsed)
+		}
+	}()
 	for {
-		row,ok,err:=it.inner.Next(context)
-		if err!=nil||!ok{return Value{},ok,err}
-		if it.stats!=nil{it.addOperator("Filter",TableOperatorStats{RowsIn:1})}
-		keep:=true
-		for i,predicate:=range it.predicates {
-			if it.stats!=nil{it.addOperator("Filter",TableOperatorStats{PredicateEvaluations:1})}
-			result,invokeErr:=invokeHostFunction(predicate,[]Value{row},context)
-			if invokeErr!=nil{return Value{},false,fmt.Errorf("Table.SelectRows row %d: %w",it.indexes[i],invokeErr)}
-			value,valid:=result.Logical()
-			if !valid{return Value{},false,fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical",it.indexes[i],ErrTypeMismatch)}
+		if !it.hasPendingRow {
+			row, ok, err := it.inner.Next(context)
+			if err != nil || !ok {
+				return Value{}, ok, err
+			}
+			it.pendingRow = row
+			it.hasPendingRow = true
+			it.predicateCursor = 0
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
+			}
+		}
+
+		row := it.pendingRow
+		keep := true
+		for i := it.predicateCursor; i < len(it.predicates); i++ {
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
+			}
+			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{row}, context)
+			if invokeErr != nil {
+				return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
+			}
+			value, valid := result.Logical()
+			if !valid {
+				return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)
+			}
 			it.indexes[i]++
-			if !value{keep=false;break}
+			it.predicateCursor = i + 1
+			if !value {
+				keep = false
+				break
+			}
 		}
-		if !keep{if it.stats!=nil{it.addOperator("Filter",TableOperatorStats{RowsRejected:1})};continue}
-		if it.stats!=nil{it.addOperator("Filter",TableOperatorStats{RowsOut:1});it.addOperator("Project",TableOperatorStats{RowsIn:1})}
-		fields:=make([]RecordField,len(it.names))
-		for i,name:=range it.names{
-			value,found,fieldErr:=row.FieldWithContext(name,context)
-			if fieldErr!=nil{return Value{},false,fieldErr}
-			if !found{return Value{},false,fmt.Errorf("Table.SelectColumns row: missing column %q",name)}
-			fields[i]=RecordField{Name:name,Value:value}
+		if !keep {
+			if it.stats != nil {
+				it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
+			}
+			it.pendingRow = Value{}
+			it.hasPendingRow = false
+			it.predicateCursor = 0
+			continue
 		}
-		projected,err:=RecordValue(fields...)
-		if err!=nil{return Value{},false,err}
-		if it.stats!=nil{it.addOperator("Project",TableOperatorStats{RowsOut:1})}
-		return projected,true,nil
+
+		if it.stats != nil {
+			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
+			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
+		}
+		fields := make([]RecordField, len(it.names))
+		for i, name := range it.names {
+			value, found, fieldErr := row.FieldWithContext(name, context)
+			if fieldErr != nil {
+				return Value{}, false, fieldErr
+			}
+			if !found {
+				return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name)
+			}
+			fields[i] = RecordField{Name: name, Value: value}
+		}
+		projected, err := RecordValue(fields...)
+		if err != nil {
+			return Value{}, false, err
+		}
+		if it.stats != nil {
+			it.addOperator("Project", TableOperatorStats{RowsOut: 1})
+		}
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.predicateCursor = 0
+		return projected, true, nil
 	}
 }
-func (it *filterProjectTableIterator) Close() error{return it.inner.Close()}
+func (it *filterProjectTableIterator) Close() error {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.predicateCursor = 0
+	if it.inner == nil {
+		return nil
+	}
+	return it.inner.Close()
+}
 
 type transformTableIterator struct {
 	inner TableRowIterator
