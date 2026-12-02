@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 39
+const StandardLibraryVersion = 40
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -615,6 +615,33 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunction("Table.FirstN", []string{"table", "countOrCondition"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok || table == nil { return Value{}, ErrTypeMismatch }
+				count, err := tableWindowCount(a[1], "Table.FirstN")
+				if err != nil { return Value{}, err }
+				result, err := table.TakeRowsLazy(count)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.Skip", []string{"table", "countOrCondition"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok || table == nil { return Value{}, ErrTypeMismatch }
+				count, err := tableWindowCount(a[1], "Table.Skip")
+				if err != nil { return Value{}, err }
+				result, err := table.SkipRowsLazy(count)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.LastN", []string{"table", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok || table == nil { return Value{}, ErrTypeMismatch }
+				count, err := tableWindowCount(a[1], "Table.LastN")
+				if err != nil { return Value{}, err }
+				result, err := table.LastNRowsLazy(count)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
 			stdlibFunctionWithOptional("Table.AddIndexColumn", []string{"table", "newColumnName", "initialValue", "increment"}, []int{2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil { return Value{}, fmt.Errorf("Table.AddIndexColumn table: %w", ErrTypeMismatch) }
