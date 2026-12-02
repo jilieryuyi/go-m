@@ -483,3 +483,16 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - Both operations validate inserted records against the existing table schema, including required/optional columns and declared column types. Unknown fields and non-record list items are rejected.
 - Both are blocking operations because the output is materialized. Source traversal and output row accounting use the caller's evaluation context; schema metadata is preserved and the input table is not mutated.
 - Offsets must be between zero and the source row count. ReplaceRows truncates the replacement count at the source end, allowing replacement through the final row.
+
+
+### Table.Pivot
+
+- `Table.Pivot(table, pivotValues, attributeColumn, valueColumn, optional aggregationFunction)` converts the selected text values in an attribute column into output column names. All remaining columns define the row keys; key groups retain first-seen order.
+- Missing key/attribute combinations are filled with null. A cell with one value is copied directly. Multiple values for one key/attribute pair require an aggregation function, which receives the list of cell values; without one, evaluation returns an error.
+- This is a blocking operation and uses the caller's evaluation context. Current compatibility boundary: pivot values and attribute cells must be text; unlisted attribute values are errors; comparer-based/custom header naming and preservation of inferred pivot-column types are not yet implemented.
+
+### Table.Contains, Table.ContainsAny and Table.ContainsAll
+
+- `Table.Contains(table, record, optional equationCriteria)` checks whether a record occurs in the table. `Table.ContainsAny` and `Table.ContainsAll` perform the corresponding any/all checks for a list of records.
+- Without explicit criteria, the fields present in each lookup record define the comparison key. A text column name or list of column names may be supplied explicitly. Empty lookup lists return false for ContainsAny and true for ContainsAll.
+- These operations materialize the source using the caller's evaluation context. Function-based selectors and custom comparer functions are not yet supported.
