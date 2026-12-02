@@ -264,3 +264,10 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 ## Value.Compare
 
 `Value.Compare(value1, value2)` returns the three-way ordering result `-1`, `0`, or `1` for the scalar sort domain shared by `List.Sort`, `List.Min/Max`, and `Table.Sort`. Null sorts before every non-null value; numbers compare exactly, text uses ordinal lexicographic ordering, and logical values order false before true. Heterogeneous non-null kinds and unsupported structured/temporal values return a type error. This deliberately exposes the runtime's current common scalar ordering; culture-sensitive text and temporal comparison remain compatibility work.
+
+
+### List logical aggregation
+
+- `List.AllTrue(list)` returns true for an empty list and otherwise requires every consumed item to be logical true. It stops at the first false value.
+- `List.AnyTrue(list)` returns false for an empty list and stops at the first true value.
+- Both functions consume generated lists incrementally under the active EvaluationContext, preserve item-indexed source errors, and reject non-logical items when those items are demanded.
