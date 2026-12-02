@@ -131,3 +131,30 @@ func TestStandardLibraryTableFirstAndSkipNPredicateForms(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableLastNRowsEagerCompatibilityAndPlan(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id", Optional:true}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(4)}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.LastNRows(nil, 2)
+	if err != nil { t.Fatal(err) }
+	if result.Plan().Operation != "LastN" || result.Plan().Details != "count=2; bounded ring buffer" {
+		t.Fatalf("unexpected plan: %#v", result.Plan())
+	}
+	if len(result.Columns()) != 1 || !result.Columns()[0].Optional {
+		t.Fatalf("optional schema metadata was not preserved: %#v", result.Columns())
+	}
+	rows := result.Rows()
+	if len(rows) != 2 { t.Fatalf("rows = %d, want 2", len(rows)) }
+	for i, want := range []int64{3,4} {
+		value, _ := rows[i].Field("id")
+		number, _ := value.Number()
+		if number.Num().Int64() != want { t.Fatalf("row %d = %s, want %d", i, number.RatString(), want) }
+	}
+	if _, err := source.LastNRows(nil, -1); err == nil { t.Fatal("negative count should fail") }
+}
