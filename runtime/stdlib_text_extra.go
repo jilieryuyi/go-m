@@ -81,6 +81,31 @@ func textAdditionalFunctions() []*NativeFunction {
 			result = append(result, runes[offset+count:]...)
 			return TextValue(string(result)), nil
 		}),
+		stdlibFunctionWithOptional("Text.PositionOf", []string{"text", "substring", "occurrence"}, []int{2}, func(a []Value, _ *EvaluationContext) (Value, error) {
+			source, ok := a[0].Text()
+			if !ok { return Value{}, fmt.Errorf("Text.PositionOf text: %w", ErrTypeMismatch) }
+			substring, ok := a[1].Text()
+			if !ok { return Value{}, fmt.Errorf("Text.PositionOf substring: %w", ErrTypeMismatch) }
+			occurrence, err := textPositionOccurrence(a)
+			if err != nil { return Value{}, err }
+			positions := textFindPositions(source, substring)
+			return textPositionResult(positions, occurrence), nil
+		}),
+		stdlibFunctionWithOptional("Text.PositionOfAny", []string{"text", "characters", "occurrence"}, []int{2}, func(a []Value, _ *EvaluationContext) (Value, error) {
+			source, ok := a[0].Text()
+			if !ok { return Value{}, fmt.Errorf("Text.PositionOfAny text: %w", ErrTypeMismatch) }
+			characters, ok := a[1].Text()
+			if !ok { return Value{}, fmt.Errorf("Text.PositionOfAny characters: %w", ErrTypeMismatch) }
+			occurrence, err := textPositionOccurrence(a)
+			if err != nil { return Value{}, err }
+			set := make(map[rune]struct{}, utf8.RuneCountInString(characters))
+			for _, r := range characters { set[r] = struct{}{} }
+			positions := make([]int, 0)
+			for index, r := range source {
+				if _, found := set[r]; found { positions = append(positions, utf8.RuneCountInString(source[:index])) }
+			}
+			return textPositionResult(positions, occurrence), nil
+		}),
 		stdlibFunction("Text.SplitAny", []string{"text", "separators"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 			source, ok := a[0].Text()
 			if !ok {
@@ -149,4 +174,40 @@ func textAdditionalFunctions() []*NativeFunction {
 			return TextValue(result.String()), nil
 		}),
 	}
+}
+
+
+// Text position occurrence values follow M's Occurrence enum:
+// 0 = First, 1 = Last, 2 = All.
+func textPositionOccurrence(args []Value) (int, error) {
+	if len(args) < 3 || args[2].Kind() == KindNull { return 0, nil }
+	n, ok := args[2].Number()
+	if !ok || !n.IsInt() || !n.Num().IsInt64() { return 0, fmt.Errorf("text occurrence must be an integer (0=First, 1=Last, 2=All)") }
+	value := n.Num().Int64()
+	if value < 0 || value > 2 { return 0, fmt.Errorf("unsupported text occurrence %d", value) }
+	return int(value), nil
+}
+
+func textFindPositions(source, substring string) []int {
+	if substring == "" { return []int{0} }
+	positions := make([]int, 0)
+	for offset := 0; offset <= len(source); {
+		found := strings.Index(source[offset:], substring)
+		if found < 0 { break }
+		offset += found
+		positions = append(positions, utf8.RuneCountInString(source[:offset]))
+		offset += len(substring)
+	}
+	return positions
+}
+
+func textPositionResult(positions []int, occurrence int) Value {
+	if occurrence == 2 {
+		values := make([]Value, len(positions))
+		for i, position := range positions { values[i] = NumberFromInt64(int64(position)) }
+		return ListValue(values...)
+	}
+	if len(positions) == 0 { return NumberFromInt64(-1) }
+	if occurrence == 1 { return NumberFromInt64(int64(positions[len(positions)-1])) }
+	return NumberFromInt64(int64(positions[0]))
 }
