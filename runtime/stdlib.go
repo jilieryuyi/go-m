@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 51
+const StandardLibraryVersion = 52
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -529,6 +529,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}, true),
 			stdlibFunctionWithOptional("Table.TransformColumns", []string{"table", "transformOperations", "defaultTransformation", "missingField"}, []int{2, 3}, tableTransformColumns),
 			stdlibFunctionWithOptional("Table.TransformColumnNames", []string{"table", "nameGenerator", "options"}, []int{2}, tableTransformColumnNames),
+			stdlibFunction("Table.FillDown", []string{"table", "columns"}, nil, tableFillDown),
 			stdlibFunction("Table.ReplaceValue", []string{"table", "oldValue", "newValue", "replacer", "columnsToSearch"}, nil, tableReplaceValue),
 			stdlibFunction("Table.AggregateTableColumn", []string{"table", "column", "aggregations"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
