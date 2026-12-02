@@ -68,6 +68,7 @@ type lastNTableIterator struct {
 	count int
 	rows []Value
 	cursor int
+	emit int
 	loaded bool
 	closed bool
 	closeErr error
@@ -122,8 +123,8 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		return Value{}, false, it.closeErr
 	}
 	if err := it.load(context); err != nil { return Value{}, false, it.finish(err) }
-	if it.cursor >= len(it.rows) { return Value{}, false, it.finish(nil) }
-	index := it.cursor
+	if it.emit >= len(it.rows) { return Value{}, false, it.finish(nil) }
+	index := it.emit
 	if len(it.rows) == it.count && it.count > 0 {
 		// When the ring wrapped, cursor identifies its oldest element.
 		index = (it.cursor + it.emit) % len(it.rows)
@@ -228,4 +229,24 @@ func (t *Table) SkipRowsLazy(count int) (*Table, error) {
 		return nil, fmt.Errorf("table row count must not be negative")
 	}
 	return t.SliceRowsLazy(count, -1)
+}
+
+
+// LastNRowsLazy returns the final count rows. The source is consumed only
+// when the result is first iterated; a ring buffer retains at most count rows.
+func (t *Table) LastNRowsLazy(count int) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if count < 0 { return nil, fmt.Errorf("table row count must not be negative") }
+	source := t
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		if count == 0 { return &sliceTableIterator{}, nil }
+		inner, openErr := source.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &lastNTableIterator{inner: inner, count: count}, nil
+	})
+	if err != nil { return nil, err }
+	result.planOperation = "LastN"
+	result.planDetails = fmt.Sprintf("count=%d; bounded ring buffer", count)
+	result.planSources = []*Table{source}
+	return result, nil
 }
