@@ -26,7 +26,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Value | Is, As, ReplaceType |
 | Type | Is |
 | Combiner | CombineTextByDelimiter |
-| Table | FromList, ToList, FromRecords, RowCount, ColumnCount, IsEmpty, Buffer, ColumnNames, HasColumns, ColumnsOfType, Schema, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct, Transpose, InsertRows, ReplaceRows, RemoveRows |
+| Table | FromList, ToList, FromRecords, RowCount, ColumnCount, IsEmpty, Buffer, ColumnNames, HasColumns, ColumnsOfType, Schema, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct, Transpose, InsertRows, ReplaceRows, RemoveRows, SplitAt |
 | Splitter | SplitByNothing, SplitByDelimiter, SplitTextByDelimiter |
 | QuoteStyle | Csv, None |
 | ExtraValues | List, Error, Ignore |
@@ -455,6 +455,12 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.ReverseRows(table)` returns the rows in reverse source order while preserving the declared schema and row values.
 - Reversal is a blocking operation: the source must be fully consumed before the first output row can be returned. Materialization uses the caller's evaluation context, so cancellation and row/byte limits remain active.
 - The input table is not mutated. The result exposes a `ReverseRows` plan node; repeated use of the source remains independent.
+
+
+### Table.SplitAt
+
+- `Table.SplitAt(table, count)` returns a record with `Before` and `After` table fields, splitting at the zero-based row position.
+- Both outputs are lazy row windows over the same source; creating the split does not eagerly materialize either side. Counts must be non-negative integers; positions beyond the end yield the full source in `Before` and an empty `After`.
 
 
 ### Table.RemoveRows
