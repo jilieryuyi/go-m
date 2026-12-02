@@ -64,3 +64,61 @@ func TestTableTransformColumnTypesRejectsUnsupportedAndUnknown(t *testing.T) {
 		t.Fatal("expected unsupported type error")
 	}
 }
+
+
+func TestTableTransformColumnTypesCultureAwareNumbers(t *testing.T) {
+	cases := []struct { culture, input, want string }{
+		{"en-US", "1,234.50", "2469/2"},
+		{"de-DE", "1.234,50", "2469/2"},
+		{"fr-FR", "1\u202f234,50", "2469/2"},
+		{"", "1234.50", "2469/2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.culture+"/"+tc.input, func(t *testing.T) {
+			table, err := NewTable([]TableColumn{{Name:"amount"}}, []Value{
+				mustRecord(t, RecordField{Name:"amount", Value:TextValue(tc.input)}),
+			})
+			if err != nil { t.Fatal(err) }
+			typed, err := table.TransformColumnTypesWithCultureLazy([]TableColumnTypeTransform{{
+				Column:"amount", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"},
+			}}, tc.culture)
+			if err != nil { t.Fatal(err) }
+			result, err := typed.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatal(err) }
+			got, _, _ := result.rows[0].FieldWithContext("amount", NewEvaluationContext())
+			if got.String() != tc.want { t.Fatalf("number = %s, want %s", got, tc.want) }
+		})
+	}
+}
+
+func TestTableTransformColumnTypesCultureFromMAndLazy(t *testing.T) {
+	opened := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"amount"}}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{rows:[]Value{mustRecord(t, RecordField{Name:"amount", Value:TextValue("1.234,50")})}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`Table.TransformColumnTypes(source, {{"amount", type number}}, "de-DE")`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	if opened != 0 { t.Fatalf("planning opened source %d times", opened) }
+	result, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if opened != 1 { t.Fatalf("source opened %d times", opened) }
+	got, _, _ := result.rows[0].FieldWithContext("amount", NewEvaluationContext())
+	if got.String() != "2469/2" { t.Fatalf("amount = %s", got) }
+}
+
+func TestTableTransformColumnTypesRejectsUnknownCultureAndBadGrouping(t *testing.T) {
+	table, _ := NewTable([]TableColumn{{Name:"amount"}}, nil)
+	op := []TableColumnTypeTransform{{Column:"amount", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}}}
+	if _, err := table.TransformColumnTypesWithCultureLazy(op, "xx-XX"); err == nil { t.Fatal("expected unsupported culture error") }
+	for _, input := range []string{"12,34.5", "1,23,456", "1.2.3"} {
+		if _, err := parseCultureNumber(input, '.', ','); err == nil { t.Fatalf("expected invalid grouping for %q", input) }
+	}
+}

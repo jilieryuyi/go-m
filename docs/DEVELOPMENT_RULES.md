@@ -150,3 +150,10 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 ## CI interruption handling
 
 A workflow job exit code 143 accompanied by an explicit runner shutdown signal is recorded as an interrupted validation attempt, not as a test assertion failure and not as a passing run. Retry the exact commit where possible. If a retry produces a deterministic test/build failure, inspect the job log and fix that failure before broadening the next implementation batch. Report formatting, unit tests, fuzz, vet/static analysis and race status independently.
+
+
+### Culture-sensitive conversion rules
+- Never silently ignore a non-empty Culture argument. Either apply a documented culture or reject it before opening a lazy source.
+- Validate grouping separators rather than deleting all punctuation indiscriminately; malformed groups must not turn into plausible but incorrect numbers.
+- Preserve exact numeric values through the rational representation.
+- Do not claim date/time support by changing only schema labels. Temporal conversions require dedicated runtime value semantics, formatting, equality, ordering and serialization coverage.

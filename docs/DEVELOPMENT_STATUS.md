@@ -2551,3 +2551,14 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - `Table.Schema` emits core column metadata. Precision, maximum length, variable-length and native type metadata remain null because the current table model has no provider metadata contract.
 - StandardLibraryVersion is now 30.
 - Exact-HEAD CI status must be checked separately; this entry records implementation scope, not a claim of green validation.
+
+
+## P7-76 — Culture-aware numeric type conversion
+
+- Replaced the previous unconditional rejection of non-empty Culture with an explicit culture-to-separator map for common decimal-dot and decimal-comma locales.
+- Text-to-number conversion now normalizes decimal/group separators and validates three-digit grouping before constructing an exact rational number. French narrow/non-breaking space grouping is supported.
+- Culture validation occurs while building the lazy plan; it does not open the source iterator. Row conversion remains lazy and errors retain the row/column context supplied by the table transform iterator.
+- Added M-source coverage for `de-DE`, direct tests for `en-US`, `fr-FR`, invariant parsing, invalid cultures and malformed grouping.
+- Date/time/datetime conversion remains intentionally unsupported pending dedicated runtime temporal values; no false type-tag-only support was added.
+- StandardLibraryVersion remains 30; no public intrinsic was added.
+- Exact-HEAD CI status is pending and must be reported independently.

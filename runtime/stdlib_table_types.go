@@ -17,6 +17,14 @@ type TableColumnTypeTransform struct {
 // TransformColumnTypesLazy converts selected columns while preserving lazy row
 // consumption. The resulting schema carries the requested structured types.
 func (t *Table) TransformColumnTypesLazy(operations []TableColumnTypeTransform) (*Table, error) {
+	return t.TransformColumnTypesWithCultureLazy(operations, "")
+}
+
+// TransformColumnTypesWithCultureLazy applies the requested culture when parsing
+// textual numeric values. Culture is validated before any source iterator opens.
+func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnTypeTransform, culture string) (*Table, error) {
+	decimalSeparator, groupingSeparator, err := numberCultureSeparators(culture)
+	if err != nil { return nil, err }
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	columns := t.Columns()
 	targets := make(map[string]semantic.Type, len(operations))
@@ -40,7 +48,7 @@ func (t *Table) TransformColumnTypesLazy(operations []TableColumnTypeTransform) 
 			for i := range fields {
 				target, selected := targets[fields[i].Name]
 				if !selected { continue }
-				converted, convertErr := convertColumnValue(fields[i].Value, target)
+				converted, convertErr := convertColumnValueWithCulture(fields[i].Value, target, decimalSeparator, groupingSeparator)
 				if convertErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, convertErr) }
 				fields[i].Value = converted
 			}
@@ -57,9 +65,13 @@ func supportedColumnConversionType(target semantic.Type) bool {
 }
 
 func convertColumnValue(value Value, target semantic.Type) (Value, error) {
+	return convertColumnValueWithCulture(value, target, '.', ',')
+}
+
+func convertColumnValueWithCulture(value Value, target semantic.Type, decimalSeparator, groupingSeparator rune) (Value, error) {
 	if target.Kind == semantic.TypeNullable {
 		if value.Kind() == KindNull { return value, nil }
-		return convertColumnValue(value, *target.Item)
+		return convertColumnValueWithCulture(value, *target.Item, decimalSeparator, groupingSeparator)
 	}
 	if value.Kind() == KindNull { return value, nil }
 	switch target.Name {
@@ -67,8 +79,8 @@ func convertColumnValue(value Value, target semantic.Type) (Value, error) {
 		if value.Kind() == KindNumber { return value, nil }
 		if value.Kind() != KindText { return Value{}, fmt.Errorf("cannot convert %v to number: %w", value.Kind(), ErrTypeMismatch) }
 		text, _ := value.Text()
-		parsed, ok := new(big.Rat).SetString(strings.TrimSpace(text))
-		if !ok { return Value{}, fmt.Errorf("cannot parse %q as a culture-invariant number", text) }
+		parsed, parseErr := parseCultureNumber(text, decimalSeparator, groupingSeparator)
+		if parseErr != nil { return Value{}, parseErr }
 		return NumberValue(parsed), nil
 	case "text":
 		if value.Kind() == KindText { return value, nil }
@@ -92,4 +104,59 @@ func convertColumnValue(value Value, target semantic.Type) (Value, error) {
 	default:
 		return Value{}, fmt.Errorf("unsupported target type %s", target.String())
 	}
+}
+
+
+// numberCultureSeparators maps a deliberately supported subset of common
+// cultures to their decimal and grouping separators. Unknown cultures fail
+// explicitly rather than silently parsing with the wrong locale.
+func numberCultureSeparators(culture string) (rune, rune, error) {
+	culture = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(culture, "_", "-")))
+	if culture == "" || culture == "iv" || culture == "invariant" || culture == "en-us" || culture == "en-gb" || culture == "en-au" || culture == "en-ca" || culture == "zh-cn" || culture == "zh-tw" || culture == "ja-jp" || culture == "ko-kr" || culture == "hi-in" {
+		return '.', ',', nil
+	}
+	switch culture {
+	case "de", "de-de", "es", "es-es", "it", "it-it", "pt", "pt-pt", "nl", "nl-nl", "ru", "ru-ru", "tr", "tr-tr", "da", "da-dk", "fi", "fi-fi", "sv", "sv-se", "pl", "pl-pl", "cs", "cs-cz", "fr", "fr-fr", "fr-ca":
+		if strings.HasPrefix(culture, "fr") { return ',', '\u202f', nil }
+		return ',', '.', nil
+	default:
+		return 0, 0, fmt.Errorf("Table.TransformColumnTypes: unsupported culture %q", culture)
+	}
+}
+
+func parseCultureNumber(input string, decimalSeparator, groupingSeparator rune) (*big.Rat, error) {
+	text := strings.TrimSpace(input)
+	if groupingSeparator == '\u202f' { text = strings.ReplaceAll(text, "\u00a0", "\u202f") }
+	if text == "" { return nil, fmt.Errorf("cannot parse an empty string as number") }
+	// Accept a leading sign, but do not accept signs embedded in the magnitude.
+	sign := ""
+	if text[0] == '+' || text[0] == '-' { sign, text = text[:1], text[1:] }
+	if text == "" { return nil, fmt.Errorf("invalid numeric value %q", input) }
+	parts := strings.Split(text, string(decimalSeparator))
+	if len(parts) > 2 { return nil, fmt.Errorf("invalid decimal separator placement in %q", input) }
+	integerPart := parts[0]
+	fractionPart := ""
+	if len(parts) == 2 { fractionPart = parts[1] }
+	if integerPart == "" { integerPart = "0" }
+	if strings.ContainsRune(integerPart, groupingSeparator) {
+		groups := strings.Split(integerPart, string(groupingSeparator))
+		if len(groups) < 2 || len(groups[0]) < 1 || len(groups[0]) > 3 {
+			return nil, fmt.Errorf("invalid digit grouping in %q", input)
+		}
+		for i := 1; i < len(groups); i++ {
+			if len(groups[i]) != 3 { return nil, fmt.Errorf("invalid digit grouping in %q", input) }
+		}
+		integerPart = strings.Join(groups, "")
+	}
+	if strings.ContainsAny(integerPart, " +-") || strings.ContainsAny(fractionPart, " +-") {
+		return nil, fmt.Errorf("invalid numeric value %q", input)
+	}
+	for _, r := range integerPart + fractionPart {
+		if r < '0' || r > '9' { return nil, fmt.Errorf("invalid numeric value %q", input) }
+	}
+	normalized := sign + integerPart
+	if len(parts) == 2 { normalized += "." + fractionPart }
+	parsed, ok := new(big.Rat).SetString(normalized)
+	if !ok { return nil, fmt.Errorf("cannot parse %q as number", input) }
+	return parsed, nil
 }

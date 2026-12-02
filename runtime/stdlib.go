@@ -454,10 +454,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok { return Value{}, ErrTypeMismatch }
+				culture := ""
 				if len(a) > 2 && a[2].Kind() != KindNull {
-					culture, ok := a[2].Text()
+					var ok bool
+					culture, ok = a[2].Text()
 					if !ok { return Value{}, fmt.Errorf("Table.TransformColumnTypes culture must be text or null") }
-					if culture != "" { return Value{}, fmt.Errorf("Table.TransformColumnTypes: culture-specific conversion is not implemented") }
 				}
 				items, err := a[1].ListWithContext(ctx)
 				if err != nil { return Value{}, err }
@@ -470,7 +471,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if !nameOK || !typeOK { return Value{}, fmt.Errorf("Table.TransformColumnTypes operation %d requires a text column name and type value", i) }
 					operations[i] = TableColumnTypeTransform{Column:name, Type:typeInfo}
 				}
-				result, err := table.TransformColumnTypesLazy(operations)
+				result, err := table.TransformColumnTypesWithCultureLazy(operations, culture)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),

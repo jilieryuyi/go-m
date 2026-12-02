@@ -2360,3 +2360,19 @@ Status: source and regression tests prepared; exact-HEAD validation pending.
 ## P7-75 — Table schema inspection
 
 Implement and validate schema-only metadata operations. Acceptance includes typed and untyped columns, missing names, exact type matching, empty tables, lazy source non-consumption, stable metadata shape, and runtime documentation. Provider-specific precision/length metadata remains deferred until connector metadata is represented in the table schema model.
+
+
+## P7-76 — Culture-aware numeric conversion
+
+Scope:
+- Implement culture-sensitive text-to-number conversion in the existing lazy Table.TransformColumnTypes pipeline.
+- Validate supported culture identifiers and grouping separators before opening source iterators.
+- Preserve exact rational numeric values and row/column error context.
+- Keep temporal types explicitly deferred until the runtime has proper date/time/datetime/datetimezone/duration value representations.
+
+Acceptance:
+- [x] Culture-aware decimal-dot and decimal-comma numeric parsing.
+- [x] Grouping validation and unsupported-culture errors.
+- [x] M-source integration test with a lazy source and de-DE.
+- [x] Verify planning does not open the source and materialization opens it once.
+- [ ] Full exact-HEAD CI, race, vet, fuzz and Unicode checks.

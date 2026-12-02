@@ -423,3 +423,8 @@ P7-56 — Local Streaming Group source retry and cleanup
 ## P7-75 update — schema metadata APIs
 
 Added `Table.HasColumns`, `Table.ColumnsOfType`, and `Table.Schema` as schema-only operations. This is a bounded standard-library/table metadata increment; it does not materially change the overall completion estimate. The current estimate remains approximately 38% (plausible range 33–43%, low confidence). Culture-aware temporal conversion and broader type-conversion compatibility remain open.
+
+
+## P7-76 — Culture-aware numeric conversion
+
+Added culture-aware text-to-number conversion to Table.TransformColumnTypes for a documented subset of common locales. Decimal and grouping separators are normalized into exact rational numbers; malformed grouping and unknown cultures fail explicitly. The culture is validated before lazy source traversal, and row conversion remains deferred until materialization. Date/time/datetime conversions remain deferred until the runtime value model can represent them correctly. StandardLibraryVersion remains 30. Overall completion estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD CI pending.

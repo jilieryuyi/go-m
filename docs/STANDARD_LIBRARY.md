@@ -342,3 +342,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.ColumnsOfType(table, listOfTypes)` returns names whose declared type exactly matches one of the supplied M type values. It does not infer types by scanning rows.
 - `Table.Schema(table)` returns one metadata row per declared column, including name, zero-based position, type name, kind and nullability. Precision, length and native-provider metadata remain null until a source connector can supply them.
 - These operations are schema-only and preserve lazy source behavior.
+
+
+### Culture-aware table type conversion
+
+- `Table.TransformColumnTypes(table, operations, optional culture)` now applies a culture when parsing text into `type number`.
+- The initial supported culture set includes invariant / English-style decimal-dot formats and common decimal-comma formats (German, French, Spanish, Italian, Portuguese, Dutch, Russian, Turkish, Nordic, Polish, Czech). Grouping is validated in three-digit groups; malformed grouping is rejected.
+- Culture affects textual numeric parsing only in this increment. Date/time/datetime values are not claimed as supported until dedicated temporal runtime value kinds and parsing semantics are implemented.
+- Unknown culture identifiers fail during query planning, before the lazy source is opened.
