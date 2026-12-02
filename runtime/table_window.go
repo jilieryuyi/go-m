@@ -326,6 +326,34 @@ func (it *conditionTableIterator) Close() error {
 	return it.closeErr
 }
 
+// FirstNRowsByCondition is the eager Go API counterpart to FirstNRowsByConditionLazy.
+func (t *Table) FirstNRowsByCondition(context *EvaluationContext, predicate Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.FirstNRowsByConditionLazy(predicate)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "FirstNByCondition"
+	result.planDetails = "predicate boundary; materialized"
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
+// SkipRowsByCondition is the eager Go API counterpart to SkipRowsByConditionLazy.
+func (t *Table) SkipRowsByCondition(context *EvaluationContext, predicate Value) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	lazy, err := t.SkipRowsByConditionLazy(predicate)
+	if err != nil { return nil, err }
+	if context == nil { context = NewEvaluationContext() }
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation = "SkipByCondition"
+	result.planDetails = "predicate boundary; materialized"
+	result.planSources = []*Table{t}
+	return result, nil
+}
+
 // FirstNRowsByConditionLazy returns the leading rows for which predicate is true.
 func (t *Table) FirstNRowsByConditionLazy(predicate Value) (*Table, error) {
 	return t.conditionRowsLazy(predicate, true, "FirstN")
