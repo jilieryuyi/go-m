@@ -832,13 +832,9 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 				}
 			}
 
-			for i, expected := range originalRows {
-				gotID, _ := originalRows[i].Field("id")
-				wantID, _ := expected.Field("id")
-				gotLabel, _ := originalRows[i].Field("label")
-				wantLabel, _ := expected.Field("label")
-				if gotID.String() != wantID.String() || gotLabel.String() != wantLabel.String() {
-					t.Fatalf("source row %d changed during pipeline consumption: %v", i, originalRows[i])
+			for i, sourceRow := range originalRows {
+				if got := sourceRow.String(); got != originalSnapshots[i] {
+					t.Fatalf("source row %d changed during pipeline consumption: %s, want %s", i, got, originalSnapshots[i])
 				}
 			}
 		})
