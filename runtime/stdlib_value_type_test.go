@@ -363,3 +363,38 @@ func TestValueCompareRejectsUnsupportedAndHeterogeneousValues(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected comparison error", source) }
 	}
 }
+
+
+func TestValueFromTextParsesAndEvaluatesMExpressions(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`Value.FromText("1 + 2")`, `3`},
+		{`Value.FromText("let x = 4, y = 5 in x * y")`, `20`},
+		{`Value.FromText("[Name = ""Ada"", Age = 37]")`, `[Name = "Ada", Age = 37]`},
+		{`Value.FromText("Number.Abs(-12)", "en-US")`, `12`},
+		{`Value.FromText("{1, 2, 3}")`, `{1, 2, 3}`},
+	}
+	for _, test := range tests {
+		got := evalTypeLibrary(t, test.source)
+		if got.String() != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got.String(), test.want)
+		}
+	}
+}
+
+func TestValueFromTextRejectsInvalidSourceAndArguments(t *testing.T) {
+	for _, source := range []string{
+		`Value.FromText(1)`,
+		`Value.FromText("1", 42)`,
+		`Value.FromText("1", "fr-FR")`,
+		`Value.FromText("let x = in x")`,
+		`Value.FromText("section Test; shared x = 1;")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected parse/argument error", source)
+		}
+	}
+}
