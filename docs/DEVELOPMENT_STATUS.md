@@ -2908,3 +2908,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 
 - Follow-up hardening: header row skipping now occurs inside each traversal's evaluation context, and both header adapters retain pending source rows if field access or record reconstruction fails transiently. Added a combined PromoteHeaders → TransformColumnTypes culture pipeline test and repeated DemoteHeaders traversal coverage.
+
+
+## P7-104 — Table.Combine retry safety
+
+- Hardened the streaming `Table.Combine` iterator: once an input iterator yields a row, the row is retained until its fields have been read and the normalized output record has been constructed successfully.
+- A transient failure while reading a lazy record or constructing the combined output no longer advances to the next source row on retry. Pending row references are released after successful emission or iterator close.
+- Preserved sequential input traversal, stable union-column order, missing-column null fill, and existing compatible-schema propagation. StandardLibraryVersion advanced to 58.
+- Hosted Actions still fails before runner allocation; this change has not yet been verified by an actual Go test run.
