@@ -796,3 +796,48 @@ func TestStandardLibraryTextSelectRejectsInvalidCharacterLists(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibraryTextRangeEditing(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`Text.RemoveRange("abcdef", 2, 2)`, `"abef"`},
+		{`Text.RemoveRange("aé🙂z", 1, 2)`, `"az"`},
+		{`Text.RemoveRange("abcdef", 3)`, `"abc"`},
+		{`Text.RemoveRange("abcdef", 6, 10)`, `"abcdef"`},
+		{`Text.ReplaceRange("abcdef", 2, 2, "XY")`, `"abXYef"`},
+		{`Text.ReplaceRange("aé🙂z", 1, 2, "界")`, `"a界z"`},
+		{`Text.ReplaceRange("abcdef", 6, 0, "!")`, `"abcdef!"`},
+		{`Text.ReplaceRange("abcdef", 2, 20, "!")`, `"ab!"`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTextRangeEditingRejectsInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`Text.RemoveRange("abc", -1)`,
+		`Text.RemoveRange("abc", 4)`,
+		`Text.RemoveRange("abc", 1, -1)`,
+		`Text.ReplaceRange("abc", 4, 0, "x")`,
+		`Text.ReplaceRange("abc", 1, 1.5, "x")`,
+		`Text.ReplaceRange("abc", 1, 1, 2)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
