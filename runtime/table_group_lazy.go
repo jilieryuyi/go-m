@@ -348,7 +348,10 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if err := it.rechargeRetainedRows(context); err != nil { return Value{}, false, err }
 	}
 	defer func() {
-		if resultErr == nil || isGroupBudgetError(resultErr) { return }
+		// All context-scoped failures preserve the active group, lookahead row,
+		// comparison cursor, and completed aggregation checkpoints. A caller may
+		// retry with a fresh context after depth exhaustion or cancellation too.
+		if resultErr == nil || isTransientEvaluationError(resultErr) { return }
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("group iterator close: %w", closeErr))
 		}
