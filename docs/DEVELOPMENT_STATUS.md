@@ -3144,3 +3144,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The iterator preserves its skip/discard counters across transient evaluation errors, closes the upstream iterator on exhaustion/error/downstream close, and retains source schema metadata in the lazy table plan.
 - Added tests for deferred source opening, streaming behavior, optional schema preservation, zero-count pass-through, eager API compatibility, and invalid negative arguments.
 - Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
+
+
+## P7-125 — Deferred Table.ReverseRows (2026-12-02)
+
+- Added `Table.ReverseRowsLazy`. Reverse remains inherently blocking because the final source row is the first output row, but the source scan is now deferred until the first iterator read instead of occurring when the M builtin is evaluated.
+- The reverse iterator retains its buffered prefix and upstream iterator across transient evaluation errors, then emits rows from last to first after EOF. It closes the source iterator after loading and on downstream close.
+- M's `Table.ReverseRows` builtin now returns the lazy pipeline. The existing Go `ReverseRows(context)` API remains eager and materializes the lazy result for compatibility.
+- Added tests for deferred source scan, reverse ordering, source iterator cleanup, schema metadata, and plan metadata. Existing standard-library tests cover M-visible ordering and source immutability.
+- Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
