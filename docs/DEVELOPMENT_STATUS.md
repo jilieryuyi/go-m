@@ -2501,3 +2501,14 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added tests for SplitByNothing, lambda splitters, inferred/explicit columns, nulls, empty input, invalid splitter return values, width mismatches and duplicate names.
 - StandardLibraryVersion advanced from 25 to 26.
 - Exact-HEAD CI and full Go validation remain pending.
+
+
+## P7-71 — Delimiter splitters and CI compile repair
+
+- Fixed both invalid `ListValue([]Value{...})` calls in the P7-70 implementation; `ListValue` accepts variadic `Value` arguments. This repairs the concrete Runtime compile errors reported by exact-HEAD CI.
+- Added `Splitter.SplitByDelimiter` and `Splitter.SplitTextByDelimiter` as callable factories that integrate with the existing `Table.FromList` callback contract.
+- Added `QuoteStyle.Csv` / `QuoteStyle.None`; CSV mode supports quoted fields and doubled quote escapes, while None uses literal splitting.
+- Preserves empty, adjacent and trailing fields; validates non-empty delimiters, quote-style values, text inputs and unterminated quoted fields.
+- Added source-level tests for multi-character delimiters, CSV quotes, quote escaping, empty fields, invalid inputs and Table.FromList integration.
+- StandardLibraryVersion advanced from 26 to 27.
+- The preceding exact-HEAD CI failed at Runtime compilation due to the two ListValue argument mismatches; AST, Lexer, Parser, Semantic and genunicode tests passed. This batch requires a fresh exact-HEAD workflow. No local Go test run is claimed.

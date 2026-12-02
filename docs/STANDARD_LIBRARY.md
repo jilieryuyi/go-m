@@ -25,8 +25,8 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Error | Record, Reason, Message, Detail |
 | Value | Is, As, ReplaceType |
 | Type | Is |
-| Table | FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
-| Order | Ascending, Descending |
+| Table | FromList, FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Splitter | SplitByNothing, SplitByDelimiter, SplitTextByDelimiter |\n| QuoteStyle | Csv, None |\n| Order | Ascending, Descending |
 | JoinKind | Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti |
 | GroupKind | Global, Local |
 
@@ -278,7 +278,7 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.FromList(list)` converts each list item into one row and exposes the item in a single column named `Column1`.
 - The optional `columns` argument accepts a one-item list of text names when no splitter is supplied. Null items are preserved as cell values.
 - This initial implementation eagerly consumes the finite input list under the active `EvaluationContext`; source errors and resource-budget failures propagate.
-- A non-null custom splitter is rejected explicitly until the `Splitter` module and its callback contract are implemented. Multiple output columns are therefore not claimed as supported.
+- Custom splitters are ordinary M functions; delimiter splitter variants are documented below. Multiple output columns are supported when the splitter returns a list with the matching width.
 
 
 ### Splitter
@@ -291,4 +291,12 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.FromList(list, splitter, columns)` invokes the supplied splitter once per source item and requires a list result.
 - When `columns` is omitted, names are generated as `Column1`, `Column2`, and so on from the first split row. An explicit columns list must match every row's split width.
 - Rows with inconsistent widths, non-list splitter results, duplicate/empty names, callback errors, and evaluation-context failures are reported with row context.
-- The current implementation eagerly materializes the finite source list and split rows. Delimiter/CSV splitter variants and missing-value padding remain future compatibility work.
+- The current implementation eagerly materializes the finite source list and split rows. Missing-value padding and full CSV quote-style conformance remain future compatibility work.
+
+
+### Splitter delimiter functions
+
+- `Splitter.SplitByDelimiter(delimiter, optional quoteStyle)` and `Splitter.SplitTextByDelimiter` return M functions suitable for `Table.FromList`.
+- The delimiter must be non-empty text and may contain multiple characters. The default quote style is `QuoteStyle.Csv`; CSV mode recognizes quoted fields and doubled quote escapes. `QuoteStyle.None` performs literal splitting without quote processing.
+- Empty fields, adjacent delimiters and trailing delimiters are preserved. An unterminated quoted field, invalid quote style or non-text input is an error.
+- This is a focused CSV/delimiter implementation; full Power Query quote-style edge-case conformance remains open.

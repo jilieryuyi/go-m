@@ -689,3 +689,40 @@ func TestStandardLibraryTableFromListRejectsInvalidSplitters(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibrarySplitterByDelimiter(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Splitter.SplitByDelimiter(",")("a,b,c")`, `{"a", "b", "c"}`},
+		{`Splitter.SplitByDelimiter("--")("a----b--")`, `{"a", "", "b", ""}`},
+		{`Splitter.SplitByDelimiter(",")("a,""b,c"",d")`, `{"a", "b,c", "d"}`},
+		{`Splitter.SplitByDelimiter(",")("a,""b""""c"",d")`, `{"a", "b\"c", "d"}`},
+		{`Splitter.SplitTextByDelimiter("|", QuoteStyle.None)("a||b|")`, `{"a", "", "b", ""}`},
+		{`Splitter.SplitByDelimiter(",")("")`, `{""}`},
+	}
+	for _, test := range tests {
+		value := evalWithStandardLibrary(t, test.source)
+		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+}
+
+func TestStandardLibrarySplitterByDelimiterErrors(t *testing.T) {
+	for _, source := range []string{
+		`Splitter.SplitByDelimiter("")`,
+		`Splitter.SplitByDelimiter(",", 9)`,
+		`Splitter.SplitByDelimiter(",")("a,""unterminated")`,
+		`Splitter.SplitByDelimiter(",")(42)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
+	}
+}
+
+func TestStandardLibrarySplitterIntegratesWithTableFromList(t *testing.T) {
+	got := evalWithStandardLibrary(t, `Table.ToRecords(Table.FromList({"a,b", "c,d"}, Splitter.SplitByDelimiter(","), {"left", "right"}))`).String()
+	want := `{[left = "a", right = "b"], [left = "c", right = "d"]}`
+	if got != want { t.Fatalf("Table.FromList with delimiter splitter = %s, want %s", got, want) }
+}

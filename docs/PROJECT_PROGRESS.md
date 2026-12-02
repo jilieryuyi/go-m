@@ -384,3 +384,11 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added multi-column row construction, ColumnN inference, explicit column lists and strict width validation.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); this is a focused standard-library compatibility increment.
 - Exact-HEAD CI pending.
+
+
+## P7-71 — Delimiter splitter feature chain
+- Added CSV-aware and literal delimiter splitter factories, including QuoteStyle constants, multi-character delimiters, quote escaping and preservation of empty fields.
+- Repaired the two ListValue call-site compile errors detected by the prior CI run.
+- Added M-source regression coverage and Table.FromList integration coverage.
+- Overall estimate remains approximately 38% (33–43%, low confidence); this is a narrow standard-library addition and does not materially change whole-project compatibility.
+- Exact-HEAD CI is required; the previous exact-HEAD workflow failed during Runtime compilation, and no local Go execution is claimed.

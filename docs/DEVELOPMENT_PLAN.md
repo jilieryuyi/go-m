@@ -2276,3 +2276,22 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and source-level tests committed; exact-HEAD validation pending.
+
+
+## P7-71 — Delimiter splitter feature chain
+
+Scope:
+- Repair the two Runtime compile errors found in the P7-70 exact-HEAD CI run.
+- Implement delimiter-based splitter factories and integrate them through the existing Table.FromList callback contract.
+- Support CSV quoting, doubled quote escapes, QuoteStyle.None, multi-character delimiters and empty-field preservation.
+
+Acceptance:
+- [x] Repair invalid ListValue calls in SplitByNothing and Table.FromList.
+- [x] Register Splitter.SplitByDelimiter and Splitter.SplitTextByDelimiter.
+- [x] Register QuoteStyle.Csv and QuoteStyle.None.
+- [x] Add M-source tests for quoted fields, escaped quotes, adjacent/trailing empty fields, multi-character delimiters, errors and Table.FromList integration.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression fixtures committed; exact-HEAD validation pending.

@@ -8,11 +8,11 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 26
+const StandardLibraryVersion = 27
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "MissingField"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "QuoteStyle", "MissingField"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -387,9 +387,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 		"Splitter": {
 			stdlibFunction("Splitter.SplitByNothing", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
 				return FunctionValue(stdlibFunction("Splitter.SplitByNothing.result", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
-					return ListValue([]Value{a[0]}), nil
+					return ListValue(a[0]), nil
 					})), nil
 			}),
+			stdlibFunctionWithOptional("Splitter.SplitByDelimiter", []string{"delimiter", "quoteStyle"}, []int{1}, splitterByDelimiter),
+			stdlibFunctionWithOptional("Splitter.SplitTextByDelimiter", []string{"delimiter", "quoteStyle"}, []int{1}, splitterByDelimiter),
 		},
 
 		"Table": {
@@ -417,7 +419,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 						split, err = invokeHostFunction(splitter, []Value{item}, ctx)
 						if err != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, err) }
 					} else {
-						split = ListValue([]Value{item})
+						split = ListValue(item)
 					}
 					values, splitErr := split.ListWithContext(ctx)
 					if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, splitErr) }
@@ -871,6 +873,12 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 	result["RelativePosition"] = relativePositionModule
+	quoteStyleModule, err := RecordValue(
+		RecordField{Name:"Csv", Value:NumberFromInt64(1)},
+		RecordField{Name:"None", Value:NumberFromInt64(0)},
+	)
+	if err != nil { return nil, err }
+	result["QuoteStyle"] = quoteStyleModule
 	missingFieldModule, err := RecordValue(
 		RecordField{Name:"Error", Value:NumberFromInt64(0)},
 		RecordField{Name:"Ignore", Value:NumberFromInt64(1)},
