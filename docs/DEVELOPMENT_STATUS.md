@@ -2685,3 +2685,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Exact-HEAD CI and broader M compatibility acceptance remain pending.
 
 - Added the `Occurrence` constants record (`First`, `Last`, `All`) so M expressions can use named modes instead of numeric literals.
+
+
+### P7-90 — Number.ToText initial formatting support
+
+- Added `Number.ToText(number, optional format, optional culture)` to the Number module.
+- Terminating rational values are rendered as exact decimal strings; recurring rationals use a bounded 15-significant-digit general representation.
+- Initial accepted formats are `G` and `R`; accepted culture identifiers are `en`, `en-US`, `iv`, and `invariant`. Other format strings and cultures fail explicitly rather than silently producing misleading output.
+- StandardLibraryVersion: 46.
+- This is an initial invariant-format implementation, not full .NET/M numeric format-string or locale support. Exact-HEAD CI and compatibility fixtures remain pending.
