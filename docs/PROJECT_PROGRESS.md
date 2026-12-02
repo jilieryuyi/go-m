@@ -468,5 +468,5 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 
 - Added initial `Number.ToText` support for exact terminating decimals and bounded general formatting of recurring rationals.
-- Explicitly limits format tokens to `G`/`R` and cultures to invariant/English identifiers; localized formatting and other format strings remain unimplemented.
+- Explicitly limits format token to `G` and cultures to invariant/English identifiers; localized formatting and other format strings remain unimplemented.
 - StandardLibraryVersion advanced to 46. Acceptance awaits exact-HEAD CI and compatibility fixtures.
