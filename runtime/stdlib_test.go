@@ -841,3 +841,38 @@ func TestStandardLibraryTextRangeEditingRejectsInvalidArguments(t *testing.T) {
 		}
 	}
 }
+
+
+
+func TestStandardLibraryTextSplitAny(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`Text.SplitAny("a,b;c", ",;")`, `{"a", "b", "c"}`},
+		{`Text.SplitAny("a,,b;", ",;")`, `{"a", "", "b", ""}`},
+		{`Text.SplitAny("é🙂界", "🙂")`, `{"é", "界"}`},
+		{`Text.SplitAny("", ",;")`, `{""}`},
+		{`Text.SplitAny("unchanged", "")`, `{"unchanged"}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTextSplitAnyRejectsNonTextArguments(t *testing.T) {
+	for _, source := range []string{
+		`Text.SplitAny(1, ",")`,
+		`Text.SplitAny("abc", 1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
