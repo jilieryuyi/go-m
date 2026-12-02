@@ -123,7 +123,10 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, it.closeErr
 	}
-	if err := it.load(context); err != nil { return Value{}, false, it.finish(err) }
+	if err := it.load(context); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
 	if it.emit >= len(it.rows) { return Value{}, false, it.finish(nil) }
 	index := it.emit
 	if len(it.rows) == it.count && it.count > 0 {
@@ -268,7 +271,11 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 			var ok bool
 			var err error
 			row, ok, err = it.inner.Next(context)
-			if err != nil || !ok { return Value{}, ok, it.finish(err) }
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(err)
+			}
+			if !ok { return Value{}, false, it.finish(nil) }
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
