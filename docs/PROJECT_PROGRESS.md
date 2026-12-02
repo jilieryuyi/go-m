@@ -505,3 +505,13 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added parser-to-runtime regression coverage for transpose output, schema variants, invalid schemas, empty input, and table shape inspection.
 - StandardLibraryVersion: 60.
 - This is a focused table-library compatibility increment; the overall completion estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD tests and CI are pending.
+
+
+## P7-107 — Lazy table row range operators
+
+- Added `Table.Range` and `Table.AlternateRows` to the standard library.
+- Range reuses the composable lazy offset/limit pipeline; AlternateRows streams repeating take/skip blocks without materializing input.
+- Added M-source regression tests for normal, boundary and invalid-argument cases.
+- StandardLibraryVersion: 61. Overall completion estimate remains approximately 38% (33–43%, low confidence); this feature increment does not establish broad M compatibility.
+- Exact-HEAD test and CI results remain pending.
+
