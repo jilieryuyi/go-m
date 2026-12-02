@@ -1,0 +1,181 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+)
+
+func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) == 0 || args[0].Kind() != KindList {
+		return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch)
+	}
+	var splitter Value
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.FromList splitter: %w", ErrTypeMismatch) }
+		splitter = args[1]
+	}
+	var columnNames []string
+	columnCount := 0
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		if count, ok := args[2].Number(); ok {
+			if !count.IsInt() || !count.Num().IsInt64() || count.Sign() <= 0 || count.Num().Int64() > int64(int(^uint(0)>>1)) {
+				return Value{}, fmt.Errorf("Table.FromList columns must be a positive integer or list of names")
+			}
+			columnCount = int(count.Num().Int64())
+			columnNames = make([]string, columnCount)
+			for i := range columnNames { columnNames[i] = fmt.Sprintf("Column%d", i+1) }
+		} else if args[2].Kind() == KindList {
+			var err error
+			columnNames, err = textList(args[2], ctx)
+			if err != nil { return Value{}, fmt.Errorf("Table.FromList columns: %w", err) }
+			if len(columnNames) == 0 { return Value{}, fmt.Errorf("Table.FromList columns must not be empty") }
+			columnCount = len(columnNames)
+		} else {
+			return Value{}, fmt.Errorf("Table.FromList columns must be a positive integer or list of names")
+		}
+	}
+	defaultValue := NullValue()
+	if len(args) > 3 { defaultValue = args[3] }
+	extraMode := int64(1) // ExtraValues.Error
+	if len(args) > 4 && args[4].Kind() != KindNull {
+		n, ok := args[4].Number()
+		if !ok || !n.IsInt() || !n.Num().IsInt64() { return Value{}, fmt.Errorf("Table.FromList extraValues must be an ExtraValues value") }
+		extraMode = n.Num().Int64()
+	}
+	if extraMode < 0 || extraMode > 2 { return Value{}, fmt.Errorf("Table.FromList extraValues must be ExtraValues.List, Error or Ignore") }
+
+	items, err := args[0].ListWithContext(ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
+	rows := make([]Value, 0, len(items))
+	for index, item := range items {
+		var split Value
+		if splitter.Kind() == KindFunction {
+			split, err = invokeHostFunction(splitter, []Value{item}, ctx)
+			if err != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, err) }
+		} else if text, ok := item.Text(); ok {
+			parts, splitErr := splitDelimitedCSV(text, ",")
+			if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, splitErr) }
+			values := make([]Value, len(parts))
+			for i, part := range parts { values[i] = TextValue(part) }
+			split = ListValue(values...)
+		} else {
+			split = ListValue(item)
+		}
+		values, splitErr := split.ListWithContext(ctx)
+		if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, splitErr) }
+		if columnCount == 0 {
+			columnCount = len(values)
+			if columnCount == 0 { return Value{}, fmt.Errorf("Table.FromList splitter item %d returned no columns", index) }
+			columnNames = make([]string, columnCount)
+			for i := range columnNames { columnNames[i] = fmt.Sprintf("Column%d", i+1) }
+		}
+		if len(values) > columnCount {
+			switch extraMode {
+			case 1:
+				return Value{}, fmt.Errorf("Table.FromList splitter item %d returned %d values for %d columns", index, len(values), columnCount)
+			case 2:
+				values = values[:columnCount]
+			case 0:
+				combined := append([]Value(nil), values[:columnCount-1]...)
+				combined = append(combined, ListValue(values[columnCount-1:]...))
+				values = combined
+			}
+		}
+		if len(values) < columnCount {
+			padded := make([]Value, columnCount)
+			copy(padded, values)
+			for i := len(values); i < columnCount; i++ { padded[i] = defaultValue }
+			values = padded
+		}
+		fields := make([]RecordField, columnCount)
+		for i, value := range values { fields[i] = RecordField{Name: columnNames[i], Value: value} }
+		row, rowErr := RecordValue(fields...)
+		if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr) }
+		rows = append(rows, row)
+	}
+	if columnCount == 0 { columnCount = 1; columnNames = []string{"Column1"} }
+	columns := make([]TableColumn, columnCount)
+	for i, name := range columnNames { columns[i] = TableColumn{Name: name, TypeName: "any"} }
+	table, err := newTableWithContext(columns, rows, ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
+	return TableValue(table), nil
+}
+
+func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
+	if len(args) == 0 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ToList table: %w", ErrTypeMismatch) }
+	table, _ := args[0].Table()
+	var combiner Value
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.ToList combiner: %w", ErrTypeMismatch) }
+		combiner = args[1]
+	}
+	iterator, err := table.Iterate()
+	if err != nil { return Value{}, err }
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			if resultErr == nil { resultErr = fmt.Errorf("Table.ToList iterator close: %w", closeErr) } else { resultErr = fmt.Errorf("%w; Table.ToList iterator close: %v", resultErr, closeErr) }
+		}
+	}()
+	out := make([]Value, 0)
+	columns := table.Columns()
+	for rowIndex := 0; ; rowIndex++ {
+		if ctx != nil {
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
+		}
+		row, ok, nextErr := iterator.Next(ctx)
+		if nextErr != nil { return Value{}, nextErr }
+		if !ok { break }
+		fields, fieldErr := row.FieldsWithContext(ctx)
+		if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToList row %d: %w", rowIndex, fieldErr) }
+		byName := make(map[string]Value, len(fields))
+		for _, field := range fields { byName[field.Name] = field.Value }
+		values := make([]Value, len(columns))
+		for i, column := range columns {
+			value, exists := byName[column.Name]
+			if !exists { return Value{}, fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name) }
+			values[i] = value
+		}
+		if combiner.Kind() == KindFunction {
+			value, callErr := invokeHostFunction(combiner, []Value{ListValue(values...)}, ctx)
+			if callErr != nil { return Value{}, fmt.Errorf("Table.ToList combiner row %d: %w", rowIndex, callErr) }
+			out = append(out, value)
+		} else {
+			combined, combineErr := combineTextValues(values, ",", 1)
+			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
+			out = append(out, TextValue(combined))
+		}
+	}
+	return ListValue(out...), nil
+}
+
+func combinerTextByDelimiter(args []Value, _ *EvaluationContext) (Value, error) {
+	delimiter, ok := args[0].Text()
+	if !ok { return Value{}, fmt.Errorf("Combiner.CombineTextByDelimiter delimiter: %w", ErrTypeMismatch) }
+	quoteStyle := int64(1)
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		n, valid := args[1].Number()
+		if !valid || !n.IsInt() || !n.Num().IsInt64() { return Value{}, fmt.Errorf("Combiner quoteStyle must be QuoteStyle.Csv or QuoteStyle.None") }
+		quoteStyle = n.Num().Int64()
+	}
+	if quoteStyle != 0 && quoteStyle != 1 { return Value{}, fmt.Errorf("Combiner quoteStyle must be QuoteStyle.Csv or QuoteStyle.None") }
+	return FunctionValue(stdlibFunction("Combiner.CombineTextByDelimiter.result", []string{"values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+		values, err := a[0].ListWithContext(ctx)
+		if err != nil { return Value{}, err }
+		combined, err := combineTextValues(values, delimiter, quoteStyle)
+		if err != nil { return Value{}, err }
+		return TextValue(combined), nil
+	})), nil
+}
+
+func combineTextValues(values []Value, delimiter string, quoteStyle int64) (string, error) {
+	parts := make([]string, len(values))
+	for i, value := range values {
+		text, ok := value.Text()
+		if !ok { return "", fmt.Errorf("cannot convert row value at index %d to text: %w", i, ErrTypeMismatch) }
+		if quoteStyle == 1 && (strings.Contains(text, delimiter) || strings.ContainsAny(text, "\"\r\n")) {
+			text = "\"" + strings.ReplaceAll(text, "\"", "\"\"") + "\""
+		}
+		parts[i] = text
+	}
+	return strings.Join(parts, delimiter), nil
+}

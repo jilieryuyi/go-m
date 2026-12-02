@@ -8,11 +8,11 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 27
+const StandardLibraryVersion = 28
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "QuoteStyle", "MissingField"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "QuoteStyle", "ExtraValues", "MissingField", "Combiner"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -394,86 +394,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Splitter.SplitTextByDelimiter", []string{"delimiter", "quoteStyle"}, []int{1}, splitterByDelimiter),
 		},
 
+		"Combiner": {
+			stdlibFunctionWithOptional("Combiner.CombineTextByDelimiter", []string{"delimiter", "quoteStyle"}, []int{1}, combinerTextByDelimiter),
+		},
 		"Table": {
-			stdlibFunctionWithOptional("Table.FromList", []string{"list", "splitter", "columns", "default"}, []int{1, 2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				if a[0].Kind() != KindList { return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch) }
-				var splitter Value
-				if len(a) > 1 && a[1].Kind() != KindNull {
-					if a[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.FromList splitter: %w", ErrTypeMismatch) }
-					splitter = a[1]
-				}
-				var columnNames []string
-				if len(a) > 2 && a[2].Kind() != KindNull {
-					if a[2].Kind() != KindList { return Value{}, fmt.Errorf("Table.FromList columns: %w", ErrTypeMismatch) }
-					var err error
-					columnNames, err = textList(a[2], ctx)
-					if err != nil { return Value{}, fmt.Errorf("Table.FromList columns: %w", err) }
-					if len(columnNames) == 0 { return Value{}, fmt.Errorf("Table.FromList columns must not be empty") }
-				}
-				items, err := a[0].ListWithContext(ctx)
-				if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
-				rows := make([]Value, 0, len(items))
-				for index, item := range items {
-					var split Value
-					if splitter.Kind() == KindFunction {
-						split, err = invokeHostFunction(splitter, []Value{item}, ctx)
-						if err != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, err) }
-					} else {
-						split = ListValue(item)
-					}
-					values, splitErr := split.ListWithContext(ctx)
-					if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, splitErr) }
-					if len(columnNames) == 0 {
-						columnNames = make([]string, len(values))
-						for column := range columnNames { columnNames[column] = fmt.Sprintf("Column%d", column+1) }
-						if len(columnNames) == 0 { return Value{}, fmt.Errorf("Table.FromList splitter item %d returned no columns", index) }
-					}
-					if len(values) != len(columnNames) { return Value{}, fmt.Errorf("Table.FromList splitter item %d returned %d values for %d columns", index, len(values), len(columnNames)) }
-					fields := make([]RecordField, len(values))
-					for column, value := range values { fields[column] = RecordField{Name: columnNames[column], Value: value} }
-					row, rowErr := RecordValue(fields...)
-					if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr) }
-					rows = append(rows, row)
-				}
-				if len(columnNames) == 0 { columnNames = []string{"Column1"} }
-				columns := make([]TableColumn, len(columnNames))
-				for index, name := range columnNames { columns[index] = TableColumn{Name: name, TypeName: "any"} }
-				table, err := newTableWithContext(columns, rows, ctx)
-				if err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
-				return TableValue(table), nil
-			}),
-			stdlibFunctionWithOptional("Table.FromRecords", []string{"records", "columns", "missingField"}, []int{1, 2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				if len(a) == 0 || a[0].Kind() != KindList { return Value{}, fmt.Errorf("Table.FromRecords records: %w", ErrTypeMismatch) }
-				var columns []TableColumn
-				explicitColumns := false
-				if len(a) > 1 && a[1].Kind() != KindNull {
-					var err error
-					switch a[1].Kind() {
-					case KindList:
-						var names []string
-						names, err = textList(a[1], ctx)
-						if err == nil {
-							columns = make([]TableColumn, len(names))
-							for i, name := range names { columns[i] = TableColumn{Name: name, TypeName: "any"} }
-						}
-					case KindType:
-						columns, err = tableColumnsFromTypeValue(a[1])
-					default:
-						err = fmt.Errorf("%w: expected a list of column names or a table type", ErrTypeMismatch)
-					}
-					if err != nil { return Value{}, fmt.Errorf("Table.FromRecords columns: %w", err) }
-					explicitColumns = true
-				}
-				missingField := missingFieldError
-				if len(a) > 2 && a[2].Kind() != KindNull {
-					number, ok := a[2].Number()
-					if !ok || !number.IsInt() || !number.Num().IsInt64() { return Value{}, fmt.Errorf("Table.FromRecords missingField must be an integer") }
-					missingField = number.Num().Int64()
-				}
-				table, err := TableFromRecordsValueWithSchema(a[0], columns, explicitColumns, missingField, ctx)
-				if err != nil { return Value{}, err }
-				return TableValue(table), nil
-			}),
+			stdlibFunctionWithOptional("Table.FromList", []string{"list", "splitter", "columns", "default", "extraValues"}, []int{1, 2, 3, 4}, tableFromList),
 			stdlibFunction("Table.RowCount", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				count, err := table.CountRows(ctx)
@@ -504,6 +429,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				table, _ := a[0].Table()
 				return table.ToRecordsWithContext(ctx)
 			}),
+			stdlibFunctionWithOptional("Table.ToList", []string{"table", "combiner"}, []int{1}, tableToList),
 			stdlibFunction("Table.SelectRows", []string{"table", "condition"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				result, err := table.SelectRowsLazy(a[1])
@@ -879,6 +805,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 	result["QuoteStyle"] = quoteStyleModule
+	extraValuesModule, err := RecordValue(
+		RecordField{Name:"List", Value:NumberFromInt64(0)},
+		RecordField{Name:"Error", Value:NumberFromInt64(1)},
+		RecordField{Name:"Ignore", Value:NumberFromInt64(2)},
+	)
+	if err != nil { return nil, err }
+	result["ExtraValues"] = extraValuesModule
 	missingFieldModule, err := RecordValue(
 		RecordField{Name:"Error", Value:NumberFromInt64(0)},
 		RecordField{Name:"Ignore", Value:NumberFromInt64(1)},

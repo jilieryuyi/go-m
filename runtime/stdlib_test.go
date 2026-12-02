@@ -640,8 +640,6 @@ func TestStandardLibraryTableFromList(t *testing.T) {
 func TestStandardLibraryTableFromListRejectsUnsupportedShapes(t *testing.T) {
 	for _, source := range []string{
 		`Table.FromList("not a list")`,
-		`Table.FromList({1, 2}, each {_})`,
-		`Table.FromList({1, 2}, null, {"a", "b"})`,
 		`Table.FromList({1}, null, "")`,
 			`Table.FromList({1}, null, 42)`,
 			`Table.FromList({1}, null, "value")`,
@@ -676,7 +674,6 @@ func TestStandardLibraryTableFromListRejectsInvalidSplitters(t *testing.T) {
 	for _, source := range []string{
 		`Table.FromList({1}, 42)`,
 		`Table.FromList({1}, each 42)`,
-		`Table.FromList({1, 2}, each {_}, {"a", "b"})`,
 		`Table.FromList({1}, each {_, _}, {"same", "same"})`,
 		`Table.FromList({1}, each {_, _}, {"a"})`,
 	} {
@@ -725,4 +722,39 @@ func TestStandardLibrarySplitterIntegratesWithTableFromList(t *testing.T) {
 	got := evalWithStandardLibrary(t, `Table.ToRecords(Table.FromList({"a,b", "c,d"}, Splitter.SplitByDelimiter(","), {"left", "right"}))`).String()
 	want := `{[left = "a", right = "b"], [left = "c", right = "d"]}`
 	if got != want { t.Fatalf("Table.FromList with delimiter splitter = %s, want %s", got, want) }
+}
+
+
+func TestStandardLibraryTableFromListDefaultsAndExtraValues(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Table.ToRecords(Table.FromList({"a,apple", "b,ball"}, null, {"letter", "word"}))`, `{[letter = "a", word = "apple"], [letter = "b", word = "ball"]}`},
+		{`Table.ToRecords(Table.FromList({"a,b", "c"}, null, {"x", "y"}, "missing"))`, `{[x = "a", y = "b"], [x = "c", y = "missing"]}`},
+		{`Table.ToRecords(Table.FromList({"a,b,c"}, null, {"x", "y"}, null, ExtraValues.Ignore))`, `{[x = "a", y = "b"]}`},
+		{`Table.ToRecords(Table.FromList({"a,b,c"}, null, {"x", "y"}, null, ExtraValues.List))`, `{[x = "a", y = {"b", "c"}]}`},
+		{`Table.ToRecords(Table.FromList({"a,b"}, null, 2))`, `{[Column1 = "a", Column2 = "b"]}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+}
+
+func TestStandardLibraryTableToListAndCombiner(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Table.ToList(Table.FromList({"a,b", "c,d"}, null, {"x", "y"}))`, `{"a,b", "c,d"}`},
+		{`Table.ToList(Table.FromList({"a,b", "c,d"}, null, {"x", "y"}), Combiner.CombineTextByDelimiter("|"))`, `{"a|b", "c|d"}`},
+		{`Table.ToList(Table.FromList({"a,b", "c,d"}, null, {"x", "y"}), each Text.Combine(_, "-"))`, `{"a-b", "c-d"}`},
+		{`Table.ToList(Table.FromList({}))`, `{}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+}
+
+func TestStandardLibraryTableToListRejectsNonTextDefaultCombiner(t *testing.T) {
+	source := `Table.ToList(Table.FromList({1, 2}))`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected default text combiner to reject numbers") }
 }

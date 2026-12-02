@@ -25,8 +25,12 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Error | Record, Reason, Message, Detail |
 | Value | Is, As, ReplaceType |
 | Type | Is |
-| Table | FromList, FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
-| Splitter | SplitByNothing, SplitByDelimiter, SplitTextByDelimiter |\n| QuoteStyle | Csv, None |\n| Order | Ascending, Descending |
+| Combiner | CombineTextByDelimiter |
+| Table | FromList, ToList, FromRecords, RowCount, Buffer, ColumnNames, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Splitter | SplitByNothing, SplitByDelimiter, SplitTextByDelimiter |
+| QuoteStyle | Csv, None |
+| ExtraValues | List, Error, Ignore |
+| Order | Ascending, Descending |
 | JoinKind | Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, RightAnti |
 | GroupKind | Global, Local |
 
@@ -244,7 +248,13 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `List.IsDistinct(list)` returns true when no two elements are equal under M list/record structural equality. It stops as soon as a duplicate is found.
 
 
-### List ordering and extrema\n\n- `List.Max` and `List.Min` return the greatest/least item, or the supplied default when no eligible item exists. Their optional comparison criteria is a one-argument key selector; `includeNulls` defaults to true.\n- `List.MaxN` and `List.MinN` accept a count, a predicate, or null (one item). Numeric counts return up to N values in descending/ascending order. Predicate mode sorts candidates and returns the initial consecutive values satisfying the predicate. Comparison criteria is a one-argument key selector; `includeNulls` defaults to true.\n- Default ordering currently supports homogeneous numbers, text, logical values and null. Date/time and duration values are not yet represented by the runtime value model.\n\n### List prefix and suffix selection
+### List ordering and extrema
+
+- `List.Max` and `List.Min` return the greatest/least item, or the supplied default when no eligible item exists. Their optional comparison criteria is a one-argument key selector; `includeNulls` defaults to true.
+- `List.MaxN` and `List.MinN` accept a count, a predicate, or null (one item). Numeric counts return up to N values in descending/ascending order. Predicate mode sorts candidates and returns the initial consecutive values satisfying the predicate. Comparison criteria is a one-argument key selector; `includeNulls` defaults to true.
+- Default ordering currently supports homogeneous numbers, text, logical values and null. Date/time and duration values are not yet represented by the runtime value model.
+
+### List prefix and suffix selection
 
 - `List.FirstN(list, countOrCondition)` accepts either a non-negative integer count or a predicate. With a predicate, it returns the initial consecutive items for which the predicate returns true, stopping at the first false result. The predicate form is lazy and preserves retryability after transient evaluation failures.
 - `List.LastN(list, countOrCondition)` accepts either a non-negative integer count or a predicate. With a predicate, it returns the trailing consecutive items for which the predicate returns true, scanning backward from the end. A dynamic source must be completed to establish its end.
@@ -275,8 +285,8 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 ### Table.FromList
 
-- `Table.FromList(list)` converts each list item into one row and exposes the item in a single column named `Column1`.
-- The optional `columns` argument accepts a one-item list of text names when no splitter is supplied. Null items are preserved as cell values.
+- `Table.FromList(list)` converts text items by splitting on commas (CSV quote handling); non-text items become one-column rows named `Column1`.
+- The optional `columns` argument accepts a positive column count or a list of text names. Short split rows are padded with `default` (null when omitted); excess values follow `ExtraValues.Error`, `ExtraValues.Ignore`, or `ExtraValues.List`. Null items are preserved as cell values.
 - This initial implementation eagerly consumes the finite input list under the active `EvaluationContext`; source errors and resource-budget failures propagate.
 - Custom splitters are ordinary M functions; delimiter splitter variants are documented below. Multiple output columns are supported when the splitter returns a list with the matching width.
 
@@ -291,7 +301,7 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.FromList(list, splitter, columns)` invokes the supplied splitter once per source item and requires a list result.
 - When `columns` is omitted, names are generated as `Column1`, `Column2`, and so on from the first split row. An explicit columns list must match every row's split width.
 - Rows with inconsistent widths, non-list splitter results, duplicate/empty names, callback errors, and evaluation-context failures are reported with row context.
-- The current implementation eagerly materializes the finite source list and split rows. Missing-value padding and full CSV quote-style conformance remain future compatibility work.
+- The current implementation eagerly materializes the finite source list and split rows. `columns` accepts a positive count or a list of names. Short rows are padded with `default` (null when omitted); `ExtraValues.Error`, `Ignore`, and `List` control excess splitter output.
 
 
 ### Splitter delimiter functions
@@ -300,3 +310,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - The delimiter must be non-empty text and may contain multiple characters. The default quote style is `QuoteStyle.Csv`; CSV mode recognizes quoted fields and doubled quote escapes. `QuoteStyle.None` performs literal splitting without quote processing.
 - Empty fields, adjacent delimiters and trailing delimiters are preserved. An unterminated quoted field, invalid quote style or non-text input is an error.
 - This is a focused CSV/delimiter implementation; full Power Query quote-style edge-case conformance remains open.
+
+
+### Table.ToList and Combiner
+
+- `Table.ToList(table, optional combiner)` traverses rows in schema order and returns one list item per row.
+- A supplied combiner receives the row's values as a list. Errors are annotated with the row index; iterator close errors are propagated.
+- Without a combiner, the current implementation joins text values with commas and applies CSV quoting to values containing the delimiter, quotes or line breaks. Non-text values return a type error.
+- `Combiner.CombineTextByDelimiter(delimiter, optional quoteStyle)` creates a combiner for text lists; `QuoteStyle.Csv` quotes/escapes fields and `QuoteStyle.None` joins literally.

@@ -2512,3 +2512,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added source-level tests for multi-character delimiters, CSV quotes, quote escaping, empty fields, invalid inputs and Table.FromList integration.
 - StandardLibraryVersion advanced from 26 to 27.
 - The preceding exact-HEAD CI failed at Runtime compilation due to the two ListValue argument mismatches; AST, Lexer, Parser, Semantic and genunicode tests passed. This batch requires a fresh exact-HEAD workflow. No local Go test run is claimed.
+
+
+## P7-72 — Table list conversion and row-shape policies
+
+- Added `Table.ToList(table, optional combiner)`, using the table's schema order and repeatable row iterator; callback and iterator errors retain row context.
+- Added `Combiner.CombineTextByDelimiter` with CSV and literal quote styles.
+- Completed core `Table.FromList` options: default comma/CSV splitter for text items, integer or named columns, default-value padding, and `ExtraValues.List/Error/Ignore`.
+- Added regression cases for default splitting, uneven row widths, excess-value policies, custom combiner callbacks, CSV default joining, and non-text default-combiner errors.
+- StandardLibraryVersion advanced from 27 to 28.
+- Exact-HEAD CI validation remains pending. The preceding workflow's Runtime tests were interrupted by runner shutdown (exit 143), not a reported Go test assertion.

@@ -125,3 +125,8 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - Prefer a complete vertical slice that includes public registration, execution semantics, edge cases, source-level tests, standard-library versioning, and synchronized plan/status/conformance documentation.
 - Avoid stopping after a narrow implementation fragment when adjacent acceptance criteria can be completed safely in the same batch.
 - Every user-facing continuation must report the exact resulting HEAD, current workstream status, whole-project estimate (without inflating it for API count), and the actual validation/CI state.
+
+
+### CI runner interruption handling
+- A workflow exit code 143 accompanied by a runner shutdown signal is an interrupted run, not a Go test failure. Record completed package/step results and leave later test stages explicitly unverified.
+- Do not repeatedly push commits while a long-running test job is active merely to poll progress; inspect the exact run and logs before deciding whether to retry.

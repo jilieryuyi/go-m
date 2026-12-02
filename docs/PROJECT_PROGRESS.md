@@ -392,3 +392,11 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added M-source regression coverage and Table.FromList integration coverage.
 - Overall estimate remains approximately 38% (33–43%, low confidence); this is a narrow standard-library addition and does not materially change whole-project compatibility.
 - Exact-HEAD CI is required; the previous exact-HEAD workflow failed during Runtime compilation, and no local Go execution is claimed.
+
+
+## P7-72 — Table/list conversion and row-shape compatibility
+- Added Table.ToList with custom combiner callbacks and schema-ordered row values.
+- Added Combiner.CombineTextByDelimiter with CSV and literal joining.
+- Expanded Table.FromList with default comma splitting, integer column counts, default padding, and ExtraValues policies.
+- Overall estimate remains approximately 38% (33–43%, low confidence); this is a bounded table-library slice rather than a broad language-completeness milestone.
+- Exact-HEAD CI pending; previous CI run ended during unit tests after a runner shutdown signal (143).

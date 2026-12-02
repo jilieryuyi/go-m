@@ -2295,3 +2295,24 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression fixtures committed; exact-HEAD validation pending.
+
+
+## P7-72 — Table/list conversion and row-shape compatibility
+
+Scope:
+- Implement Table.ToList with optional row combiner and iterator-safe traversal.
+- Add Combiner.CombineTextByDelimiter and CSV/literal quote-style behavior.
+- Complete Table.FromList default splitter, column count, missing-value padding and ExtraValues handling.
+
+Acceptance:
+- [x] Register Table.ToList and preserve schema column order.
+- [x] Support custom M combiner functions and default comma/CSV text combination.
+- [x] Register Combiner.CombineTextByDelimiter with QuoteStyle.Csv/None.
+- [x] Implement Table.FromList default comma splitter for text items.
+- [x] Support integer column count, default padding and ExtraValues.List/Error/Ignore.
+- [x] Add M-source regression tests for round trips, custom callbacks, defaults and error cases.
+- [ ] Run go test ./... to completion on exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and source-level tests committed; full validation pending.
