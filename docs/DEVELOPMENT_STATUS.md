@@ -3171,3 +3171,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The eager result retains the `LastN` plan node and its bounded-buffer details, while preserving source schema metadata.
 - Added regression coverage for output ordering, optional-column schema, plan metadata, and negative-count validation.
 - The M standard-library `Table.LastN` path remains lazy. Exact-HEAD tests, vet, and CI have not been executed in this editing session.
+
+
+## P7-128 — Eager Go APIs for predicate row windows (2026-12-03)
+
+- Added `Table.FirstNRowsByCondition(context, predicate)` and `Table.SkipRowsByCondition(context, predicate)` as eager Go counterparts to the existing lazy APIs.
+- Both methods delegate to the lazy streaming implementations and materialize with the caller's evaluation context; M standard-library execution remains lazy.
+- Eager results retain explicit `FirstNByCondition` / `SkipByCondition` plan nodes and source links, and preserve the source schema including optional-column metadata.
+- Added regression coverage for predicate boundary semantics, output ordering, optional schema, plan metadata, invalid predicate values, and nil receiver handling.
+- Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
