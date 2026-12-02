@@ -73,3 +73,22 @@ func TestMatchingRowsPreserveSchemaAndSource(t *testing.T) {
 	if len(result.Columns()) != 2 || !result.Columns()[1].Optional { t.Fatalf("schema metadata lost: %#v", result.Columns()) }
 	if result.Plan().Operation != "RemoveMatchingRows" { t.Fatalf("plan operation = %q", result.Plan().Operation) }
 }
+
+func TestStandardLibraryMatchingRowsWithComparer(t *testing.T) {
+	remove := `Table.ToRecords(Table.RemoveMatchingRows(
+		Table.FromRecords({[id = 1, label = "a"], [id = 2, label = "b"], [id = 3, label = "c"]}),
+		{[id = 2]},
+		(x, y) => x[id] = y[id]
+	))`
+	if got, want := evalWithStandardLibrary(t, remove).String(), `{[id = 1, label = "a"], [id = 3, label = "c"]}`; got != want {
+		t.Fatalf("remove with comparer = %s, want %s", got, want)
+	}
+	replace := `Table.ToRecords(Table.ReplaceMatchingRows(
+		Table.FromRecords({[id = 1, label = "a"], [id = 2, label = "b"]}),
+		{{[id = 2], [id = 20, label = "changed"]}},
+		(x, y) => x[id] = y[id]
+	))`
+	if got, want := evalWithStandardLibrary(t, replace).String(), `{[id = 1, label = "a"], [id = 20, label = "changed"]}`; got != want {
+		t.Fatalf("replace with comparer = %s, want %s", got, want)
+	}
+}
