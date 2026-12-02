@@ -82,7 +82,7 @@ func (t *Table) RemoveLastNRowsLazy(count int) (*Table, error) {
 		}
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &removeLastNTableIterator{inner: inner, count: count, rows: make([]Value, 0, count)}, nil
+		return &removeLastNTableIterator{inner: inner, count: count}, nil
 	})
 	if err != nil { return nil, err }
 	result.planOperation = "RemoveLastN"
