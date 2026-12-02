@@ -3004,3 +3004,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added `Table.Contains`, `Table.ContainsAny` and `Table.ContainsAll` with partial-record matching and explicit text/list column criteria.
 - Added regression cases for basic and aggregated pivots, duplicate-cell errors, keyless pivots, membership truth tables, and invalid criteria. StandardLibraryVersion advanced to 68.
 - Known limits: pivot headers/attribute values are text-only; unlisted attribute values fail; function-based equation criteria and custom comparers remain unsupported. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
+
+
+## Latest continuation plan (2026-12-02)
+
+- Added `docs/TABLE_RUNTIME_CONTINUATION_2026-12-02.md` from the current main-branch baseline (standard-library version 68). The next implementation batch is P7-115: complete equation-criteria semantics for table membership and matching-row operations, with callback/error/resource-lifecycle tests. Follow-on acceptance work covers Pivot conformance, iterator lifecycle matrices, schema/type propagation, and differential M fixtures.
+- This is a roadmap update only; it does not claim that P7-115 or the follow-on items are implemented or validated. The current exact-HEAD Go test, race, vet, fuzz, and CI status must be checked independently.
