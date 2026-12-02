@@ -112,13 +112,14 @@ func convertColumnValueWithCulture(value Value, target semantic.Type, decimalSep
 // explicitly rather than silently parsing with the wrong locale.
 func numberCultureSeparators(culture string) (rune, rune, error) {
 	culture = strings.ToLower(strings.TrimSpace(strings.ReplaceAll(culture, "_", "-")))
-	if culture == "" || culture == "iv" || culture == "invariant" || culture == "en-us" || culture == "en-gb" || culture == "en-au" || culture == "en-ca" || culture == "zh-cn" || culture == "zh-tw" || culture == "ja-jp" || culture == "ko-kr" || culture == "hi-in" {
+	if culture == "" || culture == "iv" || culture == "invariant" || culture == "en-us" || culture == "en-gb" || culture == "en-au" || culture == "en-ca" || culture == "en-ie" || culture == "en-za" || culture == "zh-cn" || culture == "zh-tw" || culture == "ja-jp" || culture == "ko-kr" {
 		return '.', ',', nil
 	}
 	switch culture {
-	case "de", "de-de", "es", "es-es", "it", "it-it", "pt", "pt-pt", "nl", "nl-nl", "ru", "ru-ru", "tr", "tr-tr", "da", "da-dk", "fi", "fi-fi", "sv", "sv-se", "pl", "pl-pl", "cs", "cs-cz", "fr", "fr-fr", "fr-ca":
-		if strings.HasPrefix(culture, "fr") { return ',', '\u202f', nil }
+	case "de", "de-de", "es", "es-es", "it", "it-it", "pt", "pt-pt", "pt-br", "nl", "nl-nl", "tr", "tr-tr", "da", "da-dk", "pl", "pl-pl", "cs", "cs-cz":
 		return ',', '.', nil
+	case "ru", "ru-ru", "fi", "fi-fi", "sv", "sv-se", "fr", "fr-fr", "fr-ca":
+		return ',', '\u202f', nil
 	default:
 		return 0, 0, fmt.Errorf("Table.TransformColumnTypes: unsupported culture %q", culture)
 	}
