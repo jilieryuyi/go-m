@@ -1,0 +1,107 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func TestTableLastNRowsLazyUsesBoundedRepeatableRing(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(4)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(5)}),
+	}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows:rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	last, err := source.LastNRowsLazy(3)
+	if err != nil { t.Fatal(err) }
+	if opens != 0 { t.Fatal("LastN opened source during planning") }
+	if last.Plan().Operation != "LastN" { t.Fatalf("plan = %#v", last.Plan()) }
+	for pass := 0; pass < 2; pass++ {
+		materialized, materializeErr := last.Materialize(NewEvaluationContext(), 0)
+		if materializeErr != nil { t.Fatal(materializeErr) }
+		got := materialized.Rows()
+		if len(got) != 3 { t.Fatalf("pass %d row count = %d", pass, len(got)) }
+		for i, want := range []int64{3,4,5} {
+			value, _ := got[i].Field("id")
+			number, _ := value.Number()
+			if number.Num().Int64() != want { t.Fatalf("pass %d row %d = %s, want %d", pass, i, number.RatString(), want) }
+		}
+	}
+	if opens != 2 { t.Fatalf("source opened %d times, want 2", opens) }
+}
+
+func TestTableLastNRowsLazyHandlesEmptyAndZero(t *testing.T) {
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	zero, err := source.LastNRowsLazy(0)
+	if err != nil { t.Fatal(err) }
+	if count, err := zero.CountRows(NewEvaluationContext()); err != nil || count != 0 { t.Fatalf("zero LastN = %d, %v", count, err) }
+	if opens != 0 { t.Fatal("zero LastN opened source") }
+	all, err := source.LastNRowsLazy(4)
+	if err != nil { t.Fatal(err) }
+	if count, err := all.CountRows(NewEvaluationContext()); err != nil || count != 0 { t.Fatalf("empty LastN = %d, %v", count, err) }
+	if opens != 1 { t.Fatalf("source opened %d times, want 1", opens) }
+	if _, err := source.LastNRowsLazy(-1); err == nil { t.Fatal("negative LastN count should fail") }
+}
+
+func TestStandardLibraryTableFirstSkipAndLastN(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(4)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(5)}),
+	})
+	if err != nil { t.Fatal(err) }
+	for _, tc := range []struct{ expression string; want []int64 }{
+		{`Table.FirstN(source, 2)`, []int64{1,2}},
+		{`Table.Skip(source, 3)`, []int64{4,5}},
+		{`Table.LastN(source, 2)`, []int64{4,5}},
+		{`Table.LastN(source, 0)`, []int64{}},
+	} {
+		result := evaluateTableExpression(t, tc.expression, source)
+		materialized, materializeErr := result.Materialize(NewEvaluationContext(), 0)
+		if materializeErr != nil { t.Fatalf("%s: %v", tc.expression, materializeErr) }
+		got := materialized.Rows()
+		if len(got) != len(tc.want) { t.Fatalf("%s rows=%d want=%d", tc.expression, len(got), len(tc.want)) }
+		for i, want := range tc.want {
+			value, _ := got[i].Field("id")
+			number, _ := value.Number()
+			if number.Num().Int64() != want { t.Errorf("%s row %d=%s want=%d", tc.expression, i, number.RatString(), want) }
+		}
+	}
+}
+
+func TestStandardLibraryTableWindowRejectsInvalidCounts(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	for _, expression := range []string{
+		`Table.FirstN(source, -1)`,
+		`Table.Skip(source, 1.5)`,
+		`Table.LastN(source, "2")`,
+		`Table.LastN(source, 9223372036854775808)`,
+	} {
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+		program, diagnostics := parser.Parse(expression)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", expression, diagnostics) }
+		if _, evalErr := NewEvaluator().Evaluate(program.Expression, env); evalErr == nil {
+			t.Errorf("%s: expected validation error", expression)
+		}
+	}
+}
