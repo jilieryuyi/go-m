@@ -2996,3 +2996,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Both operators preserve source order, schema metadata and source immutability; evaluation uses caller-context materialization and exposes an execution-plan node.
 - Added M-level positive/negative cases and direct schema/source checks. Function key selectors and custom comparer functions remain unsupported and are documented as compatibility gaps.
 - StandardLibraryVersion advanced from 66 to 67. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
+
+
+## P7-114 — Pivot and table membership
+
+- Added `Table.Pivot` with stable key grouping, dynamic text pivot columns, null fill for absent cells, and optional M aggregation functions for duplicate cells.
+- Added `Table.Contains`, `Table.ContainsAny` and `Table.ContainsAll` with partial-record matching and explicit text/list column criteria.
+- Added regression cases for basic and aggregated pivots, duplicate-cell errors, keyless pivots, membership truth tables, and invalid criteria. StandardLibraryVersion advanced to 68.
+- Known limits: pivot headers/attribute values are text-only; unlisted attribute values fail; function-based equation criteria and custom comparers remain unsupported. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
