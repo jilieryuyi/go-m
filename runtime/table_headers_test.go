@@ -51,3 +51,25 @@ func TestTableHeaderTransformsRejectInvalidInputs(t *testing.T) {
 	if _, err := tablePromoteHeaders([]Value{TableValue(table), mustRecord(t, RecordField{Name:"PromoteAllScalars", Value:TextValue("yes")})}, NewEvaluationContext()); err == nil { t.Fatal("expected option value error") }
 	if _, err := tableDemoteHeaders([]Value{TextValue("not table")}, NewEvaluationContext()); err == nil { t.Fatal("expected table type error") }
 }
+
+func TestStandardLibraryHeaderAndTypeConversionPipeline(t *testing.T) {
+	source := `Table.ToRows(Table.TransformColumnTypes(Table.PromoteHeaders(Table.FromRows({{"amount", "active"}, {"1.234,50", "true"}}, {"Column1", "Column2"})), {{"amount", type number}, {"active", type logical}}, "de-DE"))`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{2469/2, true}}`
+	if got != want { t.Fatalf("header/type pipeline = %s, want %s", got, want) }
+}
+
+func TestTableDemoteHeadersEmitsHeaderOnEachTraversal(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"x"}, {Name:"y"}}, []Value{
+		mustRecord(t, RecordField{Name:"x", Value:NumberFromInt64(1)}, RecordField{Name:"y", Value:NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableDemoteHeaders([]Value{TableValue(source)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	for pass := 0; pass < 2; pass++ {
+		result, readErr := table.Materialize(NewEvaluationContext(), 0)
+		if readErr != nil { t.Fatal(readErr) }
+		if got := result.Rows()[0].String(); got != `[Column1 = "x", Column2 = "y"]` { t.Fatalf("pass %d header = %s", pass, got) }
+	}
+}
