@@ -465,3 +465,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Comparer-aware matching is not yet implemented; acceptance remains pending exact-HEAD CI and compatibility fixtures.
 
 - Exposed `Occurrence.First`, `Occurrence.Last`, and `Occurrence.All` constants for named invocation modes.
+
+
+- Added initial `Number.ToText` support for exact terminating decimals and bounded general formatting of recurring rationals.
+- Explicitly limits format tokens to `G`/`R` and cultures to invariant/English identifiers; localized formatting and other format strings remain unimplemented.
+- StandardLibraryVersion advanced to 46. Acceptance awaits exact-HEAD CI and compatibility fixtures.
