@@ -7,7 +7,8 @@ import "fmt"
 type alternateRowsTableIterator struct {
 	inner TableRowIterator
 	skip int
-	take int
+	takeRemaining int
+	taking bool
 	repeatSkip int
 	closed bool
 	closeErr error
@@ -28,15 +29,18 @@ func (it *alternateRowsTableIterator) Next(ctx *EvaluationContext) (Value, bool,
 		return Value{}, false, it.closeErr
 	}
 	for {
-		if it.skip > 0 {
-			_, ok, err := it.inner.Next(ctx)
-			if err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
-				return Value{}, false, it.finish(err)
+		if !it.taking {
+			for it.skip > 0 {
+				_, ok, err := it.inner.Next(ctx)
+				if err != nil {
+					if isTransientEvaluationError(err) { return Value{}, false, err }
+					return Value{}, false, it.finish(err)
+				}
+				if !ok { return Value{}, false, it.finish(nil) }
+				it.skip--
 			}
-			if !ok { return Value{}, false, it.finish(nil) }
-			it.skip--
-			continue
+			it.taking = true
+			it.takeRemaining = it.take
 		}
 		row, ok, err := it.inner.Next(ctx)
 		if err != nil {
@@ -44,17 +48,10 @@ func (it *alternateRowsTableIterator) Next(ctx *EvaluationContext) (Value, bool,
 			return Value{}, false, it.finish(err)
 		}
 		if !ok { return Value{}, false, it.finish(nil) }
-		it.take--
-		if it.take == 0 {
+		it.takeRemaining--
+		if it.takeRemaining == 0 {
+			it.taking = false
 			it.skip = it.repeatSkip
-			it.take = -1
-		}
-		if it.take == -1 {
-			// The current row belongs to the selected block. Re-arm the
-			// next block only after returning this row.
-			it.take = -2
-		} else if it.take == -2 {
-			it.take = 0
 		}
 		return row, true, nil
 	}
@@ -88,7 +85,7 @@ func (t *Table) AlternateRowsLazy(offset, count, repeatInterval int) (*Table, er
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &alternateRowsTableIterator{inner: inner, skip: offset, take: count, repeatSkip: repeatInterval}, nil
+		return &alternateRowsTableIterator{inner: inner, skip: offset, takeRemaining: count, repeatSkip: repeatInterval}, nil
 	})
 	if err != nil { return nil, err }
 	result.planOperation = "AlternateRows"
