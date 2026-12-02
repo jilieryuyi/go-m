@@ -876,3 +876,40 @@ func TestStandardLibraryTextSplitAnyRejectsNonTextArguments(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibraryTextPositionSearch(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`Text.PositionOf("bananas", "na")`, `2`},
+		{`Text.PositionOf("bananas", "na", 1)`, `4`},
+		{`Text.PositionOf("bananas", "na", 2)`, `{2, 4}`},
+		{`Text.PositionOf("bananas", "missing")`, `-1`},
+		{`Text.PositionOf("aé🙂aé", "é", 2)`, `{2, 5}`},
+		{`Text.PositionOfAny("abcde", "xzdc", 2)`, `{2, 3}`},
+		{`Text.PositionOfAny("aé🙂z", "🙂é")`, `1`},
+		{`Text.PositionOfAny("abcdef", "xz", 1)`, `-1`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTextPositionSearchRejectsInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`Text.PositionOf(1, "a")`,
+		`Text.PositionOf("abc", 1)`,
+		`Text.PositionOf("abc", "a", 3)`,
+		`Text.PositionOfAny("abc", 1)`,
+		`Text.PositionOfAny("abc", "a", -1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
