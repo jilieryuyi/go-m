@@ -368,3 +368,10 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - When `newColumnNames` is omitted, the requested record field names are used. A supplied name list must have the same length as `fieldNames`; output names must not collide with remaining table columns or one another.
 - Null record values expand to null in every selected output field. Other values must be records, and each requested field must exist in every non-null record.
 - The operator is lazy and repeatable; schema validation happens before source traversal, and each traversal opens an independent source iterator.
+
+
+### Table.ExpandListColumn
+
+- `Table.ExpandListColumn(table, column)` expands each list value in the selected column into multiple rows. Other columns are repeated for each resulting row, and the expanded column remains at its original position.
+- Empty lists produce zero rows for that source row. A null cell produces one row containing null. A non-null cell that is not a list is an error.
+- The operator is lazy and repeatable. It uses an incremental list iterator and retains pending source rows and list items across transient failures so retries do not skip output values.
