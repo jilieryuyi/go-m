@@ -121,3 +121,26 @@ func TestRemoveLastNRowsEagerCompatibilityAndPlan(t *testing.T) {
 		t.Fatal("negative count should fail")
 	}
 }
+
+
+func TestRemoveFirstNRowsEagerCompatibilityAndPlan(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}}, []Value{
+		retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.RemoveFirstNRows(nil, 2)
+	if err != nil { t.Fatal(err) }
+	if result.Plan().Operation != "RemoveFirstN" || result.Plan().Details != "count=2" {
+		t.Fatalf("unexpected plan: %#v", result.Plan())
+	}
+	rows := result.Rows()
+	if len(rows) != 2 { t.Fatalf("rows = %d, want 2", len(rows)) }
+	for i, want := range []int64{3,4} {
+		value, _ := rows[i].Field("id")
+		number, _ := value.Number()
+		if number.Num().Int64() != want { t.Fatalf("row %d = %s, want %d", i, number.RatString(), want) }
+	}
+	if _, err := source.RemoveFirstNRows(nil, -1); err == nil {
+		t.Fatal("negative count should fail")
+	}
+}
