@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"fmt"
-	"strings"
 )
 
 // tableTransformColumnNames applies the M name-generator function to the
@@ -24,7 +23,7 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 		if err != nil { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: %w", oldName, err) }
 		newName, ok := generated.Text()
 		if !ok { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: %w: name generator must return text", oldName, ErrTypeMismatch) }
-		if strings.TrimSpace(newName) == "" { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: generated name must not be empty", oldName) }
+		if newName == "" { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: generated name must not be empty", oldName) }
 		if previous, duplicate := outputNames[newName]; duplicate { return Value{}, fmt.Errorf("Table.TransformColumnNames: columns %q and %q both generate %q", previous, oldName, newName) }
 		renames[oldName] = newName
 		outputNames[newName] = oldName

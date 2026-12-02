@@ -18,9 +18,11 @@ func TestStandardLibraryTableTransformColumnNames(t *testing.T) {
 
 func TestTableTransformColumnNamesIsLazyRepeatableAndPreservesTypes(t *testing.T) {
 	opens := 0
+	row, rowErr := RecordValue(RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"label", Value:TextValue("one")})
+	if rowErr != nil { t.Fatal(rowErr) }
 	source, err := NewLazyTable([]TableColumn{{Name:"id", TypeName:"number"}, {Name:"label", TypeName:"text"}}, func() (TableRowIterator, error) {
 		opens++
-		return &sliceTableIterator{rows: []Value{RecordValueMust(RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"label", Value:TextValue("one")})}}, nil
+		return &sliceTableIterator{rows: []Value{row}}, nil
 	})
 	if err != nil { t.Fatal(err) }
 	env := NewEnvironment(nil)
