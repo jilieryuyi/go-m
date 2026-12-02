@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 63
+const StandardLibraryVersion = 64
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -440,6 +440,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Replacer.ReplaceText", []string{"text", "old", "new"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) { source, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; old, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; replacement, ok := a[2].Text(); if !ok { return Value{}, ErrTypeMismatch }; return TextValue(strings.ReplaceAll(source, old, replacement)), nil }),
 		},
 		"Table": {
+			stdlibFunction("Table.InsertRows", []string{"table", "offset", "rows"}, nil, tableInsertRows),
+			stdlibFunction("Table.ReplaceRows", []string{"table", "offset", "count", "rows"}, nil, tableReplaceRows),
 			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
 			stdlibFunction("Table.ColumnCount", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) { table, _ := a[0].Table(); return NumberFromInt64(int64(table.ColumnCount())), nil }),
 			stdlibFunction("Table.IsEmpty", []string{"table"}, tableUnary, tableIsEmpty),
