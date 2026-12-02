@@ -13,16 +13,21 @@ func tableContainsRecords(table *Table, records []Value, criteria Value, require
 		if err != nil { return false, fmt.Errorf("membership record %d must be a record: %w", recordIndex, err) }
 		fallback := make([]string, len(fields))
 		for i, field := range fields { fallback[i] = field.Name }
+		isComparer := criteria.Kind() == KindFunction
 		selected, err := matchingCriteria(criteria, fallback, context, "Table membership")
 		if err != nil { return false, err }
-		if len(selected) == 0 { return false, fmt.Errorf("membership record %d has no comparison fields", recordIndex) }
-		for _, name := range selected {
-			if tableColumnIndex(source.columns, name) < 0 { return false, fmt.Errorf("Table membership comparison column %q does not exist", name) }
+		if !isComparer && len(selected) == 0 { return false, fmt.Errorf("membership record %d has no comparison fields", recordIndex) }
+		if !isComparer {
+			for _, name := range selected {
+				if tableColumnIndex(source.columns, name) < 0 { return false, fmt.Errorf("Table membership comparison column %q does not exist", name) }
+			}
+			if err := validateMatchingRow(record, selected, context, "Table membership"); err != nil { return false, err }
+		} else if _, ok := criteria.Function(); !ok {
+			return false, fmt.Errorf("Table membership equationCriteria must be callable")
 		}
-		if err := validateMatchingRow(record, selected, context, "Table membership"); err != nil { return false, err }
 		found := false
 		for rowIndex, row := range source.rows {
-			equal, err := matchingRowEqual(row, record, selected, context)
+			equal, err := matchingRowEqualWithComparer(row, record, selected, criteria, context)
 			if err != nil { return false, fmt.Errorf("source row %d: %w", rowIndex, err) }
 			if equal { found = true; break }
 		}
