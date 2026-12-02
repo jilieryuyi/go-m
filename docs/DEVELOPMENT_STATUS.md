@@ -3211,3 +3211,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added regression cases for pivot metadata budget exhaustion, cancellation, and aggregation-argument budget failure.
 - StandardLibraryVersion remains 68. This is resource-safety hardening, not a new intrinsic or a material increase in whole-project compatibility.
 - Exact-HEAD Go tests, race, vet and CI remain pending until executed on this commit.
+
+
+## P7-117 — Lazy Table operator lifecycle matrix (2026-12-03)
+
+- Added a shared lifecycle regression matrix across SelectRows, AddColumn, TransformColumns and Distinct lazy pipelines.
+- Each case verifies lazy source opening, early consumer close, exactly-once upstream close, a fresh independent second traversal, complete second-traversal results, and unchanged source row values.
+- Added a composed SelectRows pipeline case proving upstream iterator close failures survive wrapper layers and are surfaced at exhaustion without duplicate Close calls.
+- Existing retry tests remain the evidence for pending-row preservation across transient byte/row budget and lazy-field failures; this matrix complements rather than replaces those focused tests.
+- No public intrinsic changed; StandardLibraryVersion remains 68.
+- Acceptance is pending exact-HEAD gofmt, full tests, race, vet, fuzz and CI. GitHub Actions run #2334 failed twice; job log retrieval returned no artifact, so the cause is currently unknown. Do not treat the retry as validation.
