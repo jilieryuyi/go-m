@@ -28,6 +28,7 @@ func TestListRepeatEnforcesSharedExecutionBudgets(t *testing.T) {
         _, err := evaluateWithContextAndStandardLibrary(t, "List.Repeat(7, 3)", ctx)
         if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte limit", err) }
         if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed = %d, want 0", got) }
+		if got := ctx.RowsConsumed(); got != 0 { t.Fatalf("rows consumed = %d, want 0 after atomic rejection", got) }
     })
     t.Run("exact reservation", func(t *testing.T) {
         ctx := NewEvaluationContextWithLimits(nil, 3, 72)
