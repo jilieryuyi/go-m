@@ -3080,3 +3080,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Extended the retry acceptance coverage to the Project → Filter → Distinct fusion path. It verifies a Distinct index budget failure does not re-run the predicate, re-read the source row, or double-count Project/Filter/Distinct operator statistics.
 
 - CI follow-up for commit `3988e060b5b93ce10786e8a1c632d82d6cfcd358`: workflow run `46886744317` failed before runner allocation completed; its only job has `runner_id=0`, no runner name, and an empty steps list. Multiple consecutive pushes show the same infrastructure-level failure. No Go test result is available from GitHub Actions for this batch.
+
+
+## P7-119 — GroupLazy retries all context-scoped failures (2026-12-02)
+
+- Fixed `groupLazyIterator.initialize` to use the shared `isTransientEvaluationError` classification instead of recognizing only row- and byte-budget exhaustion.
+- Lazy grouping now resets its initialization state after depth-limit exhaustion, host cancellation, and deadline expiration as well as row/byte budget errors. A repeatable source can therefore be evaluated again using a fresh EvaluationContext instead of permanently caching a context-scoped failure.
+- Added a regression test with a lazy group-key thunk that returns `ErrEvaluationDepthLimit` once and succeeds on the next force. The test verifies the same GroupLazy iterator can be retried and produce its group.
+- Validation: regression test added; local execution unavailable in this environment. GitHub Actions status must be checked separately; recent workflow runs have failed before runner allocation and have not produced test results.
