@@ -770,7 +770,7 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 					Parameters:[]NativeParameter{{Name:"row"}},
 					Implementation:func(args []Value) (Value, error) {
 						value, found := args[0].Field("id")
-						if !found { return Value{}, fmt.Errorf("missing id") }
+						if !found { return Value{}, errors.New("missing id") }
 						return value, nil
 					},
 				})
