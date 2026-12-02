@@ -366,3 +366,6 @@ P7-56 — Local Streaming Group source retry and cleanup
 - StandardLibraryVersion advanced from 22 to 23.
 - Overall completion remains approximately 38% (33–43%, low confidence): this closes an API interoperability gap but does not complete temporal/culture-aware comparisons or broad standard-library coverage.
 - Exact-HEAD CI pending.
+
+
+- P7-68 List logical aggregation: added incremental `List.AllTrue` / `List.AnyTrue` with short-circuit semantics, active-context propagation, empty-list identities, and source-level regression coverage. Overall project estimate remains approximately 38% (historical baseline, low confidence); this small standard-library increment does not justify increasing the whole-project estimate. Exact-HEAD validation remains pending.
