@@ -3180,3 +3180,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Eager results retain explicit `FirstNByCondition` / `SkipByCondition` plan nodes and source links, and preserve the source schema including optional-column metadata.
 - Added regression coverage for predicate boundary semantics, output ordering, optional schema, plan metadata, invalid predicate values, and nil receiver handling.
 - Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
+
+
+## P7-129 — Optimize Table.Pivot key lookup (2026-12-03)
+
+- Replaced the linear scan over all pivot attribute names with a precomputed name-to-index map.
+- Added hash-bucket lookup for hashable pivot group keys, preserving first-seen group order and semantic equality checks within collision buckets.
+- Kept a separate fallback list for unhashable composite keys so those values retain the existing structural-equality behavior without disabling indexed lookup for scalar keys.
+- The operation remains blocking because it must assemble all key/attribute cells and resolve duplicate cells before producing output.
+- Regression suite and CI status for this exact revision remain pending.
