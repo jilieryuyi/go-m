@@ -525,6 +525,9 @@ type TableColumnTransform struct {
 	Column string
 	Function Value
 	TypeName string
+	Type *semantic.Type
+}
+
 // TransformColumnsLazy preserves the original MissingField.Error behavior.
 func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultTransform Value) (*Table, error) {
 	return t.TransformColumnsWithMissingFieldLazy(operations, defaultTransform, 0)
@@ -588,9 +591,6 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 	result.planDetails = fmt.Sprintf("operations=%d, missingField=%d", len(byName), missingMode)
 	result.planSources = []*Table{t}
 	return result, nil
-}
-		}}, nil
-	})
 }
 
 // tableRecordsListState adapts a repeatable table iterator to the cached,
