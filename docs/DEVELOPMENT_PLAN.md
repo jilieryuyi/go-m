@@ -2509,3 +2509,13 @@ Acceptance:
 - [x] Preserve table schema and expose the FillDown execution-plan node.
 - [x] Add M-source, invalid-input, laziness and repeated-traversal tests.
 - [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz and Unicode checks on a functioning runner.
+
+
+### P7-99 Table.ExpandRecordColumn
+
+- [x] Register `Table.ExpandRecordColumn(table, column, fieldNames, optional newColumnNames)`.
+- [x] Expand selected record fields in place while preserving unaffected column order.
+- [x] Support null records, custom output names and collision/missing-field validation.
+- [x] Keep row production lazy and repeatable; expose execution-plan metadata.
+- [x] Add M-source, invalid-input, null-value and lazy traversal regression tests.
+- [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz and Unicode checks on a functioning runner.
