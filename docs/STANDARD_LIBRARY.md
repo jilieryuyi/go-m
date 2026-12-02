@@ -26,7 +26,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Value | Is, As, ReplaceType |
 | Type | Is |
 | Combiner | CombineTextByDelimiter |
-| Table | FromList, ToList, FromRecords, RowCount, Buffer, ColumnNames, HasColumns, ColumnsOfType, Schema, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct |
+| Table | FromList, ToList, FromRecords, RowCount, ColumnCount, IsEmpty, Buffer, ColumnNames, HasColumns, ColumnsOfType, Schema, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct, Transpose |
 | Splitter | SplitByNothing, SplitByDelimiter, SplitTextByDelimiter |
 | QuoteStyle | Csv, None |
 | ExtraValues | List, Error, Ignore |
@@ -422,3 +422,12 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - The optional second argument accepts either a list of column names or a semantic type table value.
 - When a table type is supplied, its field order and declared field types define the output schema; source columns not present in that schema are omitted.
 - If an input table lacks a declared output column, the corresponding row value is null and the output field is marked optional.
+
+
+### Table transpose and schema inspection
+
+- `Table.ColumnCount(table)` returns the declared schema width without opening a row iterator.
+- `Table.IsEmpty(table)` consumes at most the first row and closes the iterator immediately; it does not materialize the full table.
+- `Table.Transpose(table, optional columns)` swaps rows and columns and intentionally discards the input column headers. By default, output columns are named `Column1`, `Column2`, and so on.
+- The optional `columns` argument accepts a non-negative output column count, a list of output column names, or a closed table type. Counts and name/type field counts must match the number of rows in the input. Table-type field types and optionality are retained and validated against the transposed values.
+- Transpose is a materializing operation because its output schema depends on the input row count. It consumes the source through the active evaluation context and charges output rows and estimated retained bytes to the same resource budget. Empty input produces an empty zero-column table.
