@@ -2499,3 +2499,13 @@ Acceptance:
 - [x] Add integration tests for M callbacks, schema, laziness, repeated traversal and invalid outputs.
 - [ ] Implement comparer and MaxLength option semantics.
 - [ ] Validate exact HEAD with unit, race, vet, fuzz and Unicode checks on a functioning runner.
+
+
+### P7-98 Table.FillDown
+
+- [x] Register `Table.FillDown(table, columns)` in the standard library.
+- [x] Validate non-empty, unique, existing selected columns.
+- [x] Implement per-iterator fill state with lazy, repeatable row traversal.
+- [x] Preserve table schema and expose the FillDown execution-plan node.
+- [x] Add M-source, invalid-input, laziness and repeated-traversal tests.
+- [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz and Unicode checks on a functioning runner.
