@@ -253,6 +253,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 				for i, j := 0, len(runes)-1; i < j; i, j = i+1, j-1 { runes[i], runes[j] = runes[j], runes[i] }
 				return TextValue(string(runes)), nil
 			}),
+
+			stdlibFunctionWithOptional("Text.From", []string{"value", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				return textFromValue(a)
+			}),
 		},
 		"List": {
 			stdlibFunction("List.Combine", []string{"lists"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
