@@ -2473,3 +2473,12 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - [ ] Confirm the full GitHub Actions run for the exact commit.
 
 Status: implementation and regression tests committed; exact-HEAD validation pending.
+
+
+## P7-68 — List logical aggregation
+
+- Added `List.AllTrue` and `List.AnyTrue` to the List module, advancing StandardLibraryVersion from 23 to 24.
+- Both functions use the context-aware list iterator and short-circuit at the first decisive value; empty-list identities are true for AllTrue and false for AnyTrue.
+- Non-logical values fail only when demanded, and source/cancellation/budget failures retain the item index in the error.
+- Added source-level tests for empty/all-true/mixed/all-false cases, generated-list short-circuiting, and non-logical values.
+- Exact-HEAD formatting, full tests, race, vet, Unicode/fuzz checks and CI remain to be verified; no local Go execution is claimed.
