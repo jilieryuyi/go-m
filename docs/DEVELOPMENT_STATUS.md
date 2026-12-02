@@ -2785,8 +2785,8 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 ## P4-xx — Repeat constructor budget enforcement (2026-12-02)
 
-- List.Repeat reserves its logical item count and a conservative 24-byte-per-Value backing-slice estimate before allocation.
-- Text.Repeat reserves the exact UTF-8 output byte count before calling strings.Repeat.
+- List.Repeat atomically reserves its logical item count and a conservative 24-byte-per-Value backing-slice estimate before allocation.
+- Text.Repeat atomically reserves the exact UTF-8 output byte count before calling strings.Repeat.
 - Both constructors preserve their public M signatures and surface shared row/byte budget errors with function context.
 - Regression tests cover row and byte rejection, exact accounting, and zero-length output.
 - Exact-HEAD CI remains unverified when Actions fails before runner allocation; no test-pass claim is made.
