@@ -525,47 +525,70 @@ type TableColumnTransform struct {
 	Column string
 	Function Value
 	TypeName string
-	Type *semantic.Type
+// TransformColumnsLazy preserves the original MissingField.Error behavior.
+func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultTransform Value) (*Table, error) {
+	return t.TransformColumnsWithMissingFieldLazy(operations, defaultTransform, 0)
 }
 
-// TransformColumnsLazy lazily transforms selected cells. A non-null default
-// transform is applied to columns not explicitly listed.
-func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultTransform Value) (*Table, error) {
+// TransformColumnsWithMissingFieldLazy applies cell transformations without
+// opening the source iterator. MissingField.Ignore skips absent operations;
+// MissingField.UseNull appends optional null-valued columns before transforming.
+func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTransform, defaultTransform Value, missingMode int64) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if missingMode < 0 || missingMode > 2 { return nil, fmt.Errorf("Table.TransformColumns: invalid missing-field mode %d", missingMode) }
+	if defaultTransform.Kind() != KindInvalid && defaultTransform.Kind() != KindNull && defaultTransform.Kind() != KindFunction { return nil, ErrTypeMismatch }
 	byName := make(map[string]TableColumnTransform, len(operations))
 	columns := t.Columns()
+	columnIndex := make(map[string]int, len(columns))
+	for i, column := range columns { columnIndex[column.Name] = i }
+	missingNames := make([]string, 0)
 	for _, operation := range operations {
 		if operation.Column == "" { return nil, fmt.Errorf("transform column name must not be empty") }
 		if operation.Function.Kind() != KindFunction { return nil, ErrTypeMismatch }
 		if _, exists := byName[operation.Column]; exists { return nil, fmt.Errorf("duplicate transform column %q", operation.Column) }
-		found := false
-		for i := range columns {
-			if columns[i].Name == operation.Column {
-				found = true
-				if operation.TypeName != "" { columns[i].TypeName = operation.TypeName }
-				if operation.Type != nil { copied := cloneType(*operation.Type); columns[i].Type = &copied }
-				break
+		index, found := columnIndex[operation.Column]
+		if !found {
+			switch missingMode {
+			case 0: return nil, fmt.Errorf("unknown transform column %q", operation.Column)
+			case 1: continue
+			case 2:
+				column := TableColumn{Name: operation.Column, TypeName: "any", Optional: true}
+				if operation.TypeName != "" { column.TypeName = operation.TypeName }
+				if operation.Type != nil { copied := cloneType(*operation.Type); column.Type = &copied }
+				columnIndex[operation.Column] = len(columns)
+				columns = append(columns, column)
+				missingNames = append(missingNames, operation.Column)
 			}
+		} else {
+			if operation.TypeName != "" { columns[index].TypeName = operation.TypeName }
+			if operation.Type != nil { copied := cloneType(*operation.Type); columns[index].Type = &copied }
 		}
-		if !found { return nil, fmt.Errorf("unknown transform column %q", operation.Column) }
 		byName[operation.Column] = operation
 	}
-	if defaultTransform.Kind() != KindInvalid && defaultTransform.Kind() != KindNull && defaultTransform.Kind() != KindFunction { return nil, ErrTypeMismatch }
-	return NewLazyTable(columns, func() (TableRowIterator, error) {
-		source, err := t.Iterate()
-		if err != nil { return nil, err }
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+		source, openErr := t.Iterate()
+		if openErr != nil { return nil, openErr }
 		return &transformTableIterator{inner: source, label: "Table.TransformColumns", transform: func(row Value, context *EvaluationContext) (Value, error) {
-			fields, err := row.FieldsWithContext(context)
-			if err != nil { return Value{}, err }
+			fields, fieldErr := row.FieldsWithContext(context)
+			if fieldErr != nil { return Value{}, fieldErr }
+			for _, name := range missingNames { fields = append(fields, RecordField{Name: name, Value: NullValue()}) }
 			for i := range fields {
 				operation, selected := byName[fields[i].Name]
 				transform := defaultTransform
 				if selected { transform = operation.Function }
 				if transform.Kind() == KindInvalid || transform.Kind() == KindNull { continue }
-				fields[i].Value, err = invokeHostFunction(transform, []Value{fields[i].Value}, context)
-				if err != nil { return Value{}, err }
+				fields[i].Value, fieldErr = invokeHostFunction(transform, []Value{fields[i].Value}, context)
+				if fieldErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, fieldErr) }
 			}
 			return RecordValue(fields...)
+		}}, nil
+	})
+	if err != nil { return nil, err }
+	result.planOperation = "TransformColumns"
+	result.planDetails = fmt.Sprintf("operations=%d, missingField=%d", len(byName), missingMode)
+	result.planSources = []*Table{t}
+	return result, nil
+}
 		}}, nil
 	})
 }
