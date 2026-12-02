@@ -38,7 +38,11 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Window", time.Since(started)) }() }
 	for it.skip > 0 {
 		_, ok, err := it.inner.Next(context)
-		if err != nil || !ok { return Value{}, false, it.finish(err) }
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok { return Value{}, false, it.finish(nil) }
 		if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsSkipped: 1}) }
 		it.skip--
 	}
@@ -46,7 +50,11 @@ func (it *windowTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		return Value{}, false, it.finish(nil)
 	}
 	row, ok, err := it.inner.Next(context)
-	if err != nil || !ok { return Value{}, false, it.finish(err) }
+	if err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
+	if !ok { return Value{}, false, it.finish(nil) }
 	if it.stats != nil { it.stats.addOperator("Window", TableOperatorStats{RowsIn: 1, RowsOut: 1}) }
 	if it.limited { it.remaining-- }
 	return row, true, nil
