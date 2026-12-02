@@ -3161,3 +3161,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The wrapper delegates to the bounded look-behind lazy pipeline, materializes with the caller's `EvaluationContext`, and restores the `RemoveLastN` plan node and details on the eager result.
 - Added regression coverage for row ordering, optional-column schema metadata, plan metadata, and negative-count validation.
 - M's standard-library path remains lazy; this addition is for Go callers that expect eager table methods. Exact-HEAD tests, vet, and CI remain unverified.
+
+- Also added eager `Table.RemoveFirstNRows(context, count)` over `SkipRowsLazy`, with matching `RemoveFirstN` plan metadata and tests for order, validation, and plan output.
