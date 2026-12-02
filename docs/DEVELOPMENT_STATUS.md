@@ -2589,6 +2589,15 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Detailed scope: [P7-79 Table column operations](P7-79_TABLE_COLUMN_OPERATIONS.md).
 
 
+## P7-81 — Table.TransformColumns missing-field semantics
+
+- Extended the M intrinsic signature with optional `missingField` while retaining the optional default transformation.
+- Implemented Error, Ignore and UseNull policies. Ignore drops transformations targeting absent columns; UseNull adds optional `any` columns initialized to null and applies the requested transformation to those values.
+- Preserved declared output type annotations, lazy repeatable row traversal, column-specific row errors, and execution-plan metadata.
+- Added parser-to-runtime coverage for all policies, default transformation, typed operation tuples, repeat traversal, and invalid inputs.
+- StandardLibraryVersion advanced from 34 to 35.
+- Exact-HEAD CI validation is pending; no local Go test run is claimed.
+
 ## P7-80 — Table.SelectColumns missing-field semantics
 
 - Extended the intrinsic signature to accept the optional third `missingField` argument.
