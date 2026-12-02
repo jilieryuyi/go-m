@@ -232,6 +232,87 @@ func (t *Table) SkipRowsLazy(count int) (*Table, error) {
 }
 
 
+
+type conditionTableIterator struct {
+	inner TableRowIterator
+	predicate Value
+	takeWhile bool
+	passed bool
+	index int
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *conditionTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	closeErr := it.Close()
+	if err != nil && closeErr != nil { return errors.Join(err, fmt.Errorf("table condition iterator close: %w", closeErr)) }
+	if err != nil { return err }
+	return closeErr
+}
+
+func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	for {
+		row, ok, err := it.inner.Next(context)
+		if err != nil || !ok { return Value{}, ok, it.finish(err) }
+		if it.passed { return row, true, nil }
+		result, invokeErr := invokeHostFunction(it.predicate, []Value{row}, context)
+		if invokeErr != nil { return Value{}, false, it.finish(fmt.Errorf("table condition row %d: %w", it.index, invokeErr)) }
+		keep, valid := result.Logical()
+		if !valid { return Value{}, false, it.finish(fmt.Errorf("table condition row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
+		it.index++
+		if it.takeWhile {
+			if !keep { return Value{}, false, it.finish(nil) }
+			return row, true, nil
+		}
+		if !keep {
+			it.passed = true
+			return row, true, nil
+		}
+	}
+}
+
+func (it *conditionTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
+// FirstNRowsByConditionLazy returns the leading rows for which predicate is true.
+func (t *Table) FirstNRowsByConditionLazy(predicate Value) (*Table, error) {
+	return t.conditionRowsLazy(predicate, true, "FirstN")
+}
+
+// SkipRowsByConditionLazy discards leading rows while predicate is true.
+func (t *Table) SkipRowsByConditionLazy(predicate Value) (*Table, error) {
+	return t.conditionRowsLazy(predicate, false, "Skip")
+}
+
+func (t *Table) conditionRowsLazy(predicate Value, takeWhile bool, operation string) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if predicate.Kind() != KindFunction { return nil, fmt.Errorf("%s condition must be a function", operation) }
+	source := t
+	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
+		inner, openErr := source.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &conditionTableIterator{inner:inner, predicate:predicate, takeWhile:takeWhile}, nil
+	})
+	if err != nil { return nil, err }
+	result.planOperation = operation + "ByCondition"
+	result.planDetails = "lazy predicate boundary"
+	result.planSources = []*Table{source}
+	return result, nil
+}
+
 // LastNRowsLazy returns the final count rows. The source is consumed only
 // when the result is first iterated; a ring buffer retains at most count rows.
 func (t *Table) LastNRowsLazy(count int) (*Table, error) {
