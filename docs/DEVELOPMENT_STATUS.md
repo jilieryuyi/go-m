@@ -2925,3 +2925,14 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Missing fields across inputs still become null, and output fields are marked optional when any input table lacks them.
 - Added M-source regression coverage for declared schema order, type metadata and projection.
 - StandardLibraryVersion advanced to 59. Exact-HEAD Go tests remain unverified until a runner is available.
+
+
+## P7-106 — Table.Transpose and table shape inspection
+
+- Added `Table.Transpose(table, optional columns)` with the three principal schema forms: output column count, explicit column-name list, and closed table type.
+- Transpose drops original column headers, generates `Column1...` names by default, validates output-name uniqueness and schema width, and preserves declared field types/optionality when a table type is supplied.
+- The operation materializes through the caller's evaluation context because the transposed schema depends on source row count; output rows and estimated retained bytes are charged to the same resource budget. Empty input yields an empty zero-column table.
+- Added `Table.ColumnCount` as a schema-only operation and `Table.IsEmpty` as a first-row short-circuit operation that closes its iterator without full materialization.
+- Added M-source tests for default, numeric, named and typed transpose schemas, invalid schemas/type mismatches, empty input, and table shape inspection.
+- StandardLibraryVersion advanced from 59 to 60.
+- Exact-HEAD Go tests, race detection, vet and CI remain unverified until a functioning runner executes this snapshot.
