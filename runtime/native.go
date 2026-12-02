@@ -56,11 +56,17 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.Lazy == nil) {
 		return Value{}, ErrInvalidNativeFunction
 	}
-	if err := f.validateArguments(arguments); err != nil {
+	if err := f.validateSignature(); err != nil {
 		return Value{}, err
 	}
 	if context == nil {
 		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, err
+	}
+	if err := f.validateArguments(arguments); err != nil {
+		return Value{}, err
 	}
 	var value Value
 	var err error
@@ -90,6 +96,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	if f == nil || f.Name == "" || f.Lazy == nil { return Value{}, ErrInvalidNativeFunction }
 	if err := f.validateSignature(); err != nil { return Value{}, err }
 	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
 	required := requiredNativeArguments(f.Parameters)
 	if len(arguments) < required || len(arguments) > len(f.Parameters) {
 		return Value{}, fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
