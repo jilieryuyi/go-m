@@ -2757,3 +2757,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Exceeding the limit returns `ErrEvaluationDepthLimit`; host cancellation is checked before entering a frame.
 - Added tests for over-limit ASTs, ordinary nesting, and ensuring the counter is restored after success or failure.
 - Exact-HEAD Go test results are pending CI; no passing result is claimed.
+
+
+## P4-xx — Configurable execution-depth budget (2026-12-02)
+
+- Added `NewEvaluationContextWithExecutionLimits` so embedders can configure the shared row, byte, and nested-evaluation limits together; non-positive values select safe defaults.
+- Added regression tests for custom limits, defaulting behavior, ordinary expression nesting, and actual recursive M closure calls (`@loop`).
+- Recursive closure calls preserve the same `EvaluationContext` and therefore consume one shared depth budget instead of resetting the limit on each invocation.
+- Exact-HEAD CI is still pending; runner startup failures have prevented test execution. No test-pass claim is made.
