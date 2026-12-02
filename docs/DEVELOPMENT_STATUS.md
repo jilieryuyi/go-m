@@ -3044,3 +3044,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - If cleanup also fails, the returned error preserves both the factory failure and the close failure through `errors.Join`, so callers can inspect either with `errors.Is`.
 - Added regression tests for partial iterator cleanup, combined initialization/cleanup errors, and factory errors that return no iterator.
 - This closes one lifecycle gap only; the broader P7-117 operator matrix remains open. Tests have not been run locally in this environment.
+
+
+## P7-117 — Fused Filter → Project retry safety (2026-12-02)
+
+- The fused source-row Filter → Project iterator now retains the current source row and a predicate cursor when a callback or projection step returns a transient evaluation error.
+- A retry resumes at the first uncommitted predicate; predicates that already succeeded are not re-executed, and the upstream source is not advanced until the retained row is emitted or rejected.
+- Closing the fused iterator clears its pending row and cursor before closing the upstream iterator.
+- Added a regression test that injects a transient byte-budget error on the first predicate attempt and verifies the same row is emitted on retry without advancing the source twice.
+- Moved fused operator row counters to successful projection completion to prevent retry attempts from double-counting emitted rows.
+- Validation: not run locally; exact-HEAD Go tests and CI remain pending.
