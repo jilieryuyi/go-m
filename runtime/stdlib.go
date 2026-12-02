@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 23
+const StandardLibraryVersion = 24
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -310,6 +310,30 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err == ErrListIndexOutOfRange { return LogicalValue(true), nil }
 				if err != nil { return Value{}, err }
 				return LogicalValue(false), nil
+			}),
+			stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				iterator, err := NewListIterator(a[0], ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.AllTrue: %w", err) }
+				for index := int64(0); ; index++ {
+					item, ok, nextErr := iterator.NextWithContext(ctx)
+					if nextErr != nil { return Value{}, fmt.Errorf("List.AllTrue item %d: %w", index, nextErr) }
+					if !ok { return LogicalValue(true), nil }
+					value, logical := item.Logical()
+					if !logical { return Value{}, fmt.Errorf("List.AllTrue item %d: %w: expected logical value", index, ErrTypeMismatch) }
+					if !value { return LogicalValue(false), nil }
+				}
+			}),
+			stdlibFunction("List.AnyTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				iterator, err := NewListIterator(a[0], ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.AnyTrue: %w", err) }
+				for index := int64(0); ; index++ {
+					item, ok, nextErr := iterator.NextWithContext(ctx)
+					if nextErr != nil { return Value{}, fmt.Errorf("List.AnyTrue item %d: %w", index, nextErr) }
+					if !ok { return LogicalValue(false), nil }
+					value, logical := item.Logical()
+					if !logical { return Value{}, fmt.Errorf("List.AnyTrue item %d: %w: expected logical value", index, ErrTypeMismatch) }
+					if value { return LogicalValue(true), nil }
+				}
 			}),
 			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx)
