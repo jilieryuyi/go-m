@@ -2845,3 +2845,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Explicitly rejects non-null options until comparer and MaxLength semantics are implemented; it does not silently ignore unsupported options.
 - Added M-source tests for callback behavior, schema/type preservation, lazy source opening, repeatable traversal and invalid outputs.
 - StandardLibraryVersion advanced from 50 to 51. Exact-HEAD CI and local Go test execution remain pending.
+
+
+## P7-98 — Table.FillDown
+
+- Added the M intrinsic `Table.FillDown(table, columns)` for carrying the previous non-null value downward independently in each selected column.
+- Validates selected names, rejects empty/duplicate/missing columns, and preserves the source schema and column metadata.
+- Uses a per-traversal stateful lazy iterator; source rows are not opened during planning and repeated traversals start with fresh fill state.
+- Commits fill state only after a complete output record has been constructed, avoiding partial state updates when row transformation fails.
+- Adds M-source, invalid-column, laziness, execution-plan and repeated-traversal regression coverage.
+- StandardLibraryVersion advanced from 51 to 52. Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
