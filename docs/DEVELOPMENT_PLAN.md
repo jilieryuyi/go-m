@@ -2451,3 +2451,13 @@ Acceptance:
 - [x] Check host cancellation before lazy native callbacks.
 - [x] Preserve the legacy NativeImplementation signature and add canceled-context regression tests.
 - [ ] Validate exact HEAD with `go test ./...` and race tests on a functioning runner.
+
+
+### P4 list range/split allocation budgets
+
+- [x] Reserve output backing storage before List.InsertRange allocation.
+- [x] Reserve output backing storage before List.RemoveRange allocation.
+- [x] Reserve output backing storage before List.ReplaceRange allocation.
+- [x] Account for copied page elements and the outer slice in List.Split.
+- [x] Add byte-budget exhaustion regression tests.
+- [ ] Validate exact HEAD with go test ./..., race, vet, fuzz, and Unicode checks on a functioning runner.
