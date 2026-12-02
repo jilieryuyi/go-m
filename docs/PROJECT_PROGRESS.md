@@ -496,3 +496,12 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added pre-allocation byte-budget checks for List range replacement/insertion/removal and List.Split.
 - Recovered the development status document from the last intact revision after a documentation update accidentally replaced its content with runtime source. This was a documentation integrity issue, not a runtime feature.
 - Exact-HEAD CI remains unverified until a runner executes the workflow steps.
+
+
+## P7-106 — Table transpose and table shape inspection
+
+- Implemented `Table.Transpose` with default generated names, numeric output-width validation, explicit output-name lists, and closed table-type schemas that retain type and optional-field metadata.
+- Added `Table.ColumnCount` (schema-only) and `Table.IsEmpty` (one-row short-circuit, prompt iterator close).
+- Added parser-to-runtime regression coverage for transpose output, schema variants, invalid schemas, empty input, and table shape inspection.
+- StandardLibraryVersion: 60.
+- This is a focused table-library compatibility increment; the overall completion estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD tests and CI are pending.
