@@ -1139,3 +1139,50 @@ func TestStandardLibraryTableColumnCountAndIsEmpty(t *testing.T) {
 		}
 	}
 }
+
+
+type tableIsEmptyProbeIterator struct {
+	row       Value
+	hasRow    bool
+	nextCalls int
+	closeCalls int
+}
+
+func (it *tableIsEmptyProbeIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if !it.hasRow {
+		return Value{}, false, nil
+	}
+	it.hasRow = false
+	return it.row, true, nil
+}
+
+func (it *tableIsEmptyProbeIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableIsEmptyShortCircuitsAndClosesIterator(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "Value", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var probe *tableIsEmptyProbeIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "Value"}}, func() (TableRowIterator, error) {
+		probe = &tableIsEmptyProbeIterator{row: row, hasRow: true}
+		return probe, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, err := table.IsEmpty(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if empty {
+		t.Fatal("non-empty lazy table reported empty")
+	}
+	if probe == nil || probe.nextCalls != 1 || probe.closeCalls != 1 {
+		t.Fatalf("iterator calls = next:%v close:%v, want next:1 close:1", probe, probe.closeCalls)
+	}
+}
