@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -274,4 +275,20 @@ func TestLazyNativeFunctionValidatorRunsWhenArgumentIsForced(t *testing.T) {
 	if _, err := evalWithNative(t, `lazyNumber("wrong")`, registry); !errors.Is(err, ErrNativeArgumentType) {
 		t.Fatalf("lazy argument validation error = %v", err)
 	}
+}
+
+func TestNativeInvocationHonorsCanceledEvaluationContext(t *testing.T) {
+    hostContext, cancel := context.WithCancel(context.Background())
+    cancel()
+    evaluationContext := NewEvaluationContext(hostContext)
+    called := false
+    legacy := &NativeFunction{Name: "legacy", Implementation: func([]Value) (Value, error) { called = true; return NumberFromInt64(1), nil }}
+    if _, err := legacy.Invoke(nil, evaluationContext); !errors.Is(err, context.Canceled) { t.Fatalf("legacy invoke error = %v, want context.Canceled", err) }
+    if called { t.Fatal("legacy implementation ran after cancellation") }
+    contextual := &NativeFunction{Name: "contextual", Contextual: func([]Value, *EvaluationContext) (Value, error) { called = true; return NumberFromInt64(1), nil }}
+    if _, err := contextual.Invoke(nil, evaluationContext); !errors.Is(err, context.Canceled) { t.Fatalf("contextual invoke error = %v, want context.Canceled", err) }
+    if called { t.Fatal("contextual implementation ran after cancellation") }
+    lazy := &NativeFunction{Name: "lazy", Parameters: []NativeParameter{{Name: "value"}}, Lazy: func([]*Thunk, *EvaluationContext) (Value, error) { called = true; return NumberFromInt64(1), nil }}
+    if _, err := lazy.InvokeWithThunks([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}, evaluationContext); !errors.Is(err, context.Canceled) { t.Fatalf("lazy invoke error = %v, want context.Canceled", err) }
+    if called { t.Fatal("lazy implementation ran after cancellation") }
 }
