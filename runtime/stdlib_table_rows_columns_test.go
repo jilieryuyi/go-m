@@ -69,3 +69,49 @@ func TestStandardLibraryTableRowsAndColumnsRejectInvalidShapes(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibraryTableConstructorsApplyTableType(t *testing.T) {
+	valid := evalWithStandardLibrary(t, `Table.FromRows({{1, "Ada"}}, type table [id = number, name = text])`)
+	table, ok := valid.Table()
+	if !ok { t.Fatalf("FromRows result kind = %v", valid.Kind()) }
+	columns := table.Columns()
+	if len(columns) != 2 || columns[0].Type == nil || columns[0].Type.String() != "number" || columns[1].Type == nil || columns[1].Type.String() != "text" {
+		t.Fatalf("typed FromRows schema = %#v", columns)
+	}
+
+	validColumns := evalWithStandardLibrary(t, `Table.FromColumns({{1, 2}, {"a"}}, type table [id = number, optional name = text])`)
+	typedColumns, ok := validColumns.Table()
+	if !ok { t.Fatalf("typed FromColumns result kind = %v", validColumns.Kind()) }
+	if got := typedColumns.Columns()[1].Optional; !got { t.Fatal("optional table field was not retained") }
+	if got := evalWithStandardLibrary(t, `Table.ToRows(Table.FromColumns({{1, 2}, {"a"}}, type table [id = number, optional name = text]))`).String(); got != `{{1, "a"}, {2, null}}` {
+		t.Fatalf("typed FromColumns rows = %s", got)
+	}
+}
+
+func TestStandardLibraryTableConstructorsRejectTypedSchemaViolations(t *testing.T) {
+	for _, source := range []string{
+		`Table.FromRows({{"not-number"}}, type table [id = number])`,
+		`Table.FromRows({{1, "extra"}}, type table [id = number])`,
+		`Table.FromColumns({{"not-number"}}, type table [id = number])`,
+		`Table.FromColumns({{1}, {"x"}}, type table [id = number])`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected typed schema validation error", source)
+		}
+	}
+}
+
+func TestStandardLibraryTableFromRowsRetainsTypedSchemaForEmptyInput(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.FromRows({}, type table [id = number, name = text])`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("empty typed FromRows result kind = %v", value.Kind()) }
+	columns := table.Columns()
+	if len(columns) != 2 || columns[0].Type == nil || columns[1].Type == nil {
+		t.Fatalf("empty typed schema was lost: %#v", columns)
+	}
+}

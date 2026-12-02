@@ -138,3 +138,10 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - FromColumns must preserve column order and row order. When source columns have unequal lengths, pad missing cells with null; validate explicit typed schemas against those synthesized values rather than silently coercing them.
 - Round-trip tests must cover both row-list and column-list directions, empty tables, empty columns, ragged inputs, and schema/type failures.
 - Table traversal helpers must close iterators and surface close failures alongside any primary traversal error.
+
+
+### Typed table construction regression rules
+- FromRows and FromColumns must preserve table-type column types and optional-field metadata.
+- All constructed rows must pass through the shared context-aware table constructor; do not bypass schema validation in conversion helpers.
+- Optional fields may be normalized to null according to the runtime's table representation, but non-optional typed columns must not silently accept incompatible nulls or values.
+- Keep regression coverage for empty typed tables, typed value mismatch, ragged column padding and optional columns.

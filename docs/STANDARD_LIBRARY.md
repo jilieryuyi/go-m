@@ -327,3 +327,10 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.FromRows(rows, optional columns)` accepts a list of row lists and an optional list of column names or table type. Without a schema, names are inferred as `Column1`, `Column2`, and so on from the first row.
 - `Table.FromColumns(columns, optional tableType)` accepts a list of column lists and an optional list of names or table type. Unequal column lengths are padded with null; inferred/name-list schemas allow the synthesized nulls, while an explicit typed schema is validated.
 - The current conversions materialize finite nested lists under the active EvaluationContext. Row-width mismatches, invalid row/column shapes, schema-width mismatches, duplicate names, type violations, cancellation, and iterator errors are surfaced rather than silently discarded.
+
+
+#### Typed table construction
+
+- `Table.FromRows(rows, type table [...])` and `Table.FromColumns(columns, type table [...])` retain the declared column types and optional-field metadata.
+- Constructed values are checked against the declared schema by the shared table constructor. Invalid values, missing required fields, and incompatible synthesized nulls in non-nullable required columns fail rather than being silently coerced.
+- Optional typed columns may be absent; this runtime's table row representation normalizes absent optional fields to null.

@@ -410,3 +410,11 @@ P7-56 — Local Streaming Group source retry and cleanup
 - StandardLibraryVersion advanced from 28 to 29.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); this focused conversion chain does not materially change whole-project completeness.
 - Exact-HEAD validation pending. The previous workflow's Unit tests step ended after AST/Lexer/Parser passed, with exit 143 and an explicit Runner shutdown signal; Runtime completion and later CI stages remain unverified.
+
+
+## P7-74 — Typed table constructor validation and CI repair
+- Fixed the Table.ToColumns compile failure reported by the preceding exact-HEAD CI.
+- Added typed-schema tests for FromRows / FromColumns, including optional fields, null padding, empty typed tables and rejected type mismatches.
+- No new public intrinsic was added; StandardLibraryVersion remains 29.
+- Overall project estimate remains approximately 38% (33–43%, low confidence).
+- Previous CI failure was a deterministic Runtime compile error; the new exact-HEAD run is pending.

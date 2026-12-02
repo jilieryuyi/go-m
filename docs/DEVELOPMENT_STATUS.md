@@ -2532,3 +2532,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added parser-to-runtime round-trip, empty-shape, ragged-column, invalid-shape, and schema-width regression coverage.
 - StandardLibraryVersion advanced from 28 to 29.
 - Exact-HEAD CI remains pending. The previous run's Unit tests step ended with exit 143 and an explicit runner shutdown signal after AST, Lexer, and Parser packages completed; no assertion failure was reported, but Runtime completion remains unverified.
+
+
+## P7-74 — Typed table constructor validation and CI repair
+
+- Fixed the compile failure in Table.ToColumns: a local slice named result shadowed the named Value return parameter. The replacement uses columnLists.
+- Added typed-schema regression tests for Table.FromRows and Table.FromColumns, including retained column types, optional-field metadata, nullable padding behavior, empty typed tables, and incompatible values.
+- Existing constructors already route rows through newTableWithContext; this batch strengthens conformance tests around that shared schema validation rather than adding a parallel validation path.
+- Previous exact-HEAD CI run 46787802242 failed deterministically at Runtime compilation (stdlib_table_rows_columns.go:100:9, :100:12, :102:9, :104:19). AST, Lexer, Parser, Semantic and genunicode passed; remaining stages were skipped. This was a compile error, not a runner interruption.
+- StandardLibraryVersion remains 29 because no public intrinsic was added or changed.
+- Exact-HEAD validation for the repair and added tests is pending.

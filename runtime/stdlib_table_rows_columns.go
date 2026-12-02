@@ -57,9 +57,9 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 			values[i] = append(values[i], value)
 		}
 	}
-	result := make([]Value, len(columns))
-	for i := range columns { result[i] = ListValue(values[i]...) }
-	return ListValue(result...), nil
+	columnLists := make([]Value, len(columns))
+	for i := range columns { columnLists[i] = ListValue(values[i]...) }
+	return ListValue(columnLists...), nil
 }
 
 func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {

@@ -2337,3 +2337,21 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and source-level regression tests committed; full validation pending.
+
+
+## P7-74 — Typed table constructor validation and CI repair
+
+Scope:
+- Repair the exact-HEAD Table.ToColumns compilation failure detected by CI.
+- Verify that FromRows and FromColumns preserve structural table types, field optionality, and declared column constraints.
+- Ensure empty typed tables retain schema metadata and invalid values fail at construction.
+
+Acceptance:
+- [x] Rename the shadowing Table.ToColumns local variable.
+- [x] Add typed FromRows and FromColumns source-level tests.
+- [x] Cover optional fields, padded nulls, empty typed tables, and invalid typed values.
+- [ ] Run gofmt and go test ./... to completion on exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: source and regression tests prepared; exact-HEAD validation pending.
