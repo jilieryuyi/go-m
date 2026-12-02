@@ -158,3 +158,45 @@ func TestTableLastNRowsEagerCompatibilityAndPlan(t *testing.T) {
 	}
 	if _, err := source.LastNRows(nil, -1); err == nil { t.Fatal("negative count should fail") }
 }
+
+
+func TestTableConditionWindowEagerCompatibilityAndPlan(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id", Optional:true}}, []Value{
+		retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4), retryTestRow(5),
+	})
+	if err != nil { t.Fatal(err) }
+	predicate := MustFunction("id below 3", func(args []Value, _ *EvaluationContext) (Value, error) {
+		id, ok := args[0].Field("id")
+		if !ok { return Value{}, fmt.Errorf("missing id") }
+		n, ok := id.Number()
+		if !ok { return Value{}, fmt.Errorf("id is not numeric") }
+		return LogicalValue(n.Num().Int64() < 3), nil
+	})
+	for _, tc := range []struct {
+		name string
+		call func() (*Table, error)
+		operation string
+		want []int64
+	}{
+		{"FirstNByCondition", func() (*Table,error) { return source.FirstNRowsByCondition(nil,predicate) }, "FirstNByCondition", []int64{1,2}},
+		{"SkipByCondition", func() (*Table,error) { return source.SkipRowsByCondition(nil,predicate) }, "SkipByCondition", []int64{3,4,5}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, callErr := tc.call()
+			if callErr != nil { t.Fatal(callErr) }
+			if result.Plan().Operation != tc.operation || result.Plan().Details != "predicate boundary; materialized" {
+				t.Fatalf("unexpected plan: %#v", result.Plan())
+			}
+			if len(result.Columns()) != 1 || !result.Columns()[0].Optional { t.Fatalf("optional schema lost: %#v", result.Columns()) }
+			rows := result.Rows()
+			if len(rows) != len(tc.want) { t.Fatalf("rows=%d want=%d", len(rows),len(tc.want)) }
+			for i,want := range tc.want {
+				id,_ := rows[i].Field("id")
+				n,_ := id.Number()
+				if n.Num().Int64()!=want { t.Fatalf("row %d=%s want=%d",i,n.RatString(),want) }
+			}
+		})
+	}
+	if _, err := source.FirstNRowsByCondition(nil, NumberFromInt64(1)); err == nil { t.Fatal("non-function predicate should fail") }
+	if _, err := (*Table)(nil).SkipRowsByCondition(nil, predicate); err == nil { t.Fatal("nil table should fail") }
+}
