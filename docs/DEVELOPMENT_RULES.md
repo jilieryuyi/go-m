@@ -118,3 +118,10 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 - Any dynamic higher-order adapter that reads an iterator and then invokes a user callback must retain the consumed input until the callback succeeds. This applies to List.Transform as well as TransformMany; retries must not advance the source cursor twice.
 - State-machine generators must make callback commit points explicit. For List.Generate, a successful next callback advances state once; a later condition/selector retry must reuse that state rather than rerun next. A failed next callback must leave the previous state pending for retry.
 - Add nested M-source tests across adapter boundaries, not only isolated adapter unit tests.
+
+
+### Batch sizing and progress synchronization (mandatory)
+- Continue work directly on `main` unless the user explicitly requests another branch strategy.
+- Prefer a complete vertical slice that includes public registration, execution semantics, edge cases, source-level tests, standard-library versioning, and synchronized plan/status/conformance documentation.
+- Avoid stopping after a narrow implementation fragment when adjacent acceptance criteria can be completed safely in the same batch.
+- Every user-facing continuation must report the exact resulting HEAD, current workstream status, whole-project estimate (without inflating it for API count), and the actual validation/CI state.
