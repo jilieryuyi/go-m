@@ -20,6 +20,8 @@ type filterProjectDistinctTableIterator struct {
 	hasPendingRow bool
 	pendingProjected Value
 	hasProjected bool
+	pendingProjectionFields []RecordField
+	projectionCursor int
 	predicateCursor int
 }
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -33,6 +35,8 @@ func (it *filterProjectDistinctTableIterator) resetPending() {
 	it.hasPendingRow = false
 	it.pendingProjected = Value{}
 	it.hasProjected = false
+	it.pendingProjectionFields = nil
+	it.projectionCursor = 0
 	it.predicateCursor = 0
 }
 func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -61,14 +65,19 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			}
 		}
 		if !it.hasProjected {
-			fields := make([]RecordField, len(it.names))
-			for i, name := range it.names {
+			if it.pendingProjectionFields == nil {
+				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+				it.projectionCursor = 0
+			}
+			for it.projectionCursor < len(it.names) {
+				name := it.names[it.projectionCursor]
 				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
 				if fieldErr != nil { return Value{}, false, fieldErr }
 				if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
-				fields[i] = RecordField{Name: name, Value: value}
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+				it.projectionCursor++
 			}
-			projected, err := RecordValue(fields...)
+			projected, err := RecordValue(it.pendingProjectionFields...)
 			if err != nil { return Value{}, false, err }
 			it.pendingProjected = projected
 			it.hasProjected = true
@@ -90,9 +99,9 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			it.resetPending()
 			continue
 		}
-		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
 		unique, err := it.distinct.accept(it.pendingProjected, context)
 		if err != nil { return Value{}, false, err }
+		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
 		projected := it.pendingProjected
 		it.resetPending()
 		if unique { return projected, true, nil }
@@ -178,22 +187,27 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		}
 		if !it.hasProjected {
 			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
-			fields := make([]RecordField, len(it.names))
-			for i, name := range it.names {
+			if it.pendingProjectionFields == nil {
+				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+				it.projectionCursor = 0
+			}
+			for it.projectionCursor < len(it.names) {
+				name := it.names[it.projectionCursor]
 				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
 				if fieldErr != nil { return Value{}, false, fieldErr }
 				if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
-				fields[i] = RecordField{Name: name, Value: value}
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+				it.projectionCursor++
 			}
-			projected, err := RecordValue(fields...)
+			projected, err := RecordValue(it.pendingProjectionFields...)
 			if err != nil { return Value{}, false, err }
 			it.pendingProjected = projected
 			it.hasProjected = true
 			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 		}
-		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
 		unique, err := it.distinct.accept(it.pendingProjected, context)
 		if err != nil { return Value{}, false, err }
+		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
 		projected := it.pendingProjected
 		it.resetPending()
 		if unique { return projected, true, nil }
