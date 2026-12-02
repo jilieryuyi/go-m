@@ -230,6 +230,11 @@ func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
 		if int64(len(items)) >= maxStandardListSize {
 			return Value{}, fmt.Errorf("List.Buffer exceeds the runtime allocation limit (%d)", maxStandardListSize)
 		}
+		// Buffer creates a second backing store in addition to the source.
+		// Charge before append so a failed reservation never grows the buffer.
+		if err := context.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("List.Buffer item %d: %w", index, err)
+		}
 		items = append(items, item)
 	}
 	return ListValue(items...), nil
