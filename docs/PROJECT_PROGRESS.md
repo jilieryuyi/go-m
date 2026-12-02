@@ -436,3 +436,8 @@ Added culture-aware text-to-number conversion to Table.TransformColumnTypes for 
 - Successful transformation is the commit point for clearing the checkpoint and incrementing the row index; iterator close releases retained state.
 - This is a reliability/conformance correction, not a new public M intrinsic. Whole-project progress remains approximately 38% (33–43%, low confidence); no increase is justified by this isolated correctness improvement.
 - Exact-HEAD tests, race detection and CI are pending. No local Go toolchain execution is claimed.
+
+
+## P7-86 — Text standard-library expansion
+
+Implemented `Text.Clean` and `Text.Select` with Unicode code-point iteration, control-character filtering, list/text character-set inputs, source-order preservation and M-source regression cases. StandardLibraryVersion is now 42. This is a bounded compatibility increment; the project-wide estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD unit tests, race checks and CI are not yet verified.
