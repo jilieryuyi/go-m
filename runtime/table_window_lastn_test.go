@@ -105,3 +105,29 @@ func TestStandardLibraryTableWindowRejectsInvalidCounts(t *testing.T) {
 		}
 	}
 }
+
+func TestStandardLibraryTableFirstAndSkipNPredicateForms(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(4)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(5)}),
+	})
+	if err != nil { t.Fatal(err) }
+	for _, tc := range []struct{ expression string; want []int64 }{
+		{`Table.FirstN(source, each [id] < 4)`, []int64{1,2,3}},
+		{`Table.Skip(source, each [id] < 3)`, []int64{3,4,5}},
+	} {
+		result := evaluateTableExpression(t, tc.expression, source)
+		materialized, materializeErr := result.Materialize(NewEvaluationContext(), 0)
+		if materializeErr != nil { t.Fatalf("%s: %v", tc.expression, materializeErr) }
+		got := materialized.Rows()
+		if len(got) != len(tc.want) { t.Fatalf("%s rows=%d want=%d", tc.expression, len(got), len(tc.want)) }
+		for i, want := range tc.want {
+			value, _ := got[i].Field("id")
+			number, _ := value.Number()
+			if number.Num().Int64() != want { t.Errorf("%s row %d=%s want=%d", tc.expression, i, number.RatString(), want) }
+		}
+	}
+}
