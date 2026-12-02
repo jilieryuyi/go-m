@@ -2647,3 +2647,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - A successful callback commits the row and advances the output index exactly once. `Close` releases the retained row and closes the upstream iterator.
 - This change does not broaden the M intrinsic inventory; it strengthens correctness for `Table.SelectColumns`, `Table.ReplaceValue`, and other operations built on the shared transform adapter.
 - Regression tests and exact-HEAD CI are pending. No local Go execution is claimed; do not mark this milestone accepted until transient retry, cleanup, race, and full CI checks are confirmed.
+
+
+## P7-86 — Text cleaning and character selection
+
+- Added the M text intrinsics `Text.Clean` and `Text.Select`.
+- `Text.Clean` removes Unicode control code points while preserving ordinary whitespace and printable Unicode characters.
+- `Text.Select` accepts a text character set or a list of text fragments, preserves source order and duplicate occurrences, and reports invalid list members with their index.
+- Added M-source regression coverage for control characters, non-ASCII text, empty character sets and invalid arguments.
+- StandardLibraryVersion advanced from 41 to 42. This expands the public standard-library surface but remains a focused Text slice; whole-project progress is not revised until a spec-weighted inventory is completed.
+- Exact-HEAD Go tests, race checks and CI remain unverified in this execution.
