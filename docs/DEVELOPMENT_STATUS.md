@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ## Overall
 
@@ -3189,3 +3189,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Kept a separate fallback list for unhashable composite keys so those values retain the existing structural-equality behavior without disabling indexed lookup for scalar keys.
 - The operation remains blocking because it must assemble all key/attribute cells and resolve duplicate cells before producing output.
 - Regression suite and CI status for this exact revision remain pending.
+
+## P7-115 — Table equation-criteria function semantics (2026-12-03)
+
+- Implemented explicit unary key-selector and binary logical-comparer dispatch for function-valued `equationCriteria`.
+- Unary selectors are invoked for each compared source/lookup row pair and their returned values are compared through `valuesEqualWithContext`; callback failures remain errors.
+- Binary comparers continue to receive two row records and must return a logical value.
+- Function signatures outside arity one or two are rejected before row iteration.
+- Added M-source tests for Contains, ContainsAny, ContainsAll, RemoveMatchingRows and ReplaceMatchingRows with unary selectors, binary Contains comparison, and unsupported arities.
+- StandardLibraryVersion remains 68 because no public intrinsic was added.
+- Exact-HEAD tests, race, vet and CI have not yet been run; acceptance is pending.
