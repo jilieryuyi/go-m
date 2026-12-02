@@ -41,7 +41,7 @@ func TestRemoveMatchingRowsLazyDefersSourceAndStreams(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("first result row: ok=%t err=%v", ok, err) }
 	value, found, err := row.FieldWithContext("id", NewEvaluationContext())
 	if err != nil || !found { t.Fatalf("result id lookup: found=%t err=%v", found, err) }
-	if number, valid := value.Number(); !valid || number != 2 {
+	if number, valid := value.Number(); !valid || number.RatString() != "2" {
 		t.Fatalf("result id = %v; want 2", value)
 	}
 	if inner.index != 2 { t.Fatalf("source rows consumed = %d; want 2", inner.index) }
@@ -71,7 +71,7 @@ func TestReplaceMatchingRowsLazyUsesFirstMatchingRule(t *testing.T) {
 	if err != nil || !ok { t.Fatalf("replacement row: ok=%t err=%v", ok, err) }
 	value, found, err := row.FieldWithContext("id", NewEvaluationContext())
 	if err != nil || !found { t.Fatalf("replacement id lookup: found=%t err=%v", found, err) }
-	if number, valid := value.Number(); !valid || number != 10 {
+	if number, valid := value.Number(); !valid || number.RatString() != "10" {
 		t.Fatalf("replacement id = %v; want first rule's value 10", value)
 	}
 	if inner.index != 1 { t.Fatalf("source rows consumed = %d; want 1", inner.index) }
