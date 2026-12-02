@@ -196,3 +196,36 @@ func numberFromTextValue(args []Value) (Value, error) {
 	}
 	return value, nil
 }
+
+
+// numberFromValue implements the scalar Number.From conversions supported by
+// the current runtime value model. Null propagates, numbers are preserved,
+// logical values map to 1/0, and text uses the exact invariant parser.
+func numberFromValue(args []Value) (Value, error) {
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		culture, ok := args[1].Text()
+		if !ok {
+			return Value{}, fmt.Errorf("Number.From: culture must be text or null")
+		}
+		if !strings.EqualFold(culture, "en-US") &&
+			!strings.EqualFold(culture, "en") &&
+			!strings.EqualFold(culture, "iv") &&
+			!strings.EqualFold(culture, "invariant") {
+			return Value{}, fmt.Errorf("Number.From: culture %q is not supported yet", culture)
+		}
+	}
+	switch args[0].Kind() {
+	case KindNull:
+		return NullValue(), nil
+	case KindNumber:
+		return args[0], nil
+	case KindLogical:
+		value, _ := args[0].Logical()
+		if value { return NumberFromInt64(1), nil }
+		return NumberFromInt64(0), nil
+	case KindText:
+		return numberFromTextValue([]Value{args[0]})
+	default:
+		return Value{}, fmt.Errorf("Number.From: conversion from %v is not supported", args[0].Kind())
+	}
+}
