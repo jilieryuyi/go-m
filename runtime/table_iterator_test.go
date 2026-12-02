@@ -672,3 +672,68 @@ func TestFusedFilterProjectRetainsRowAcrossTransientPredicateFailure(t *testing.
 		t.Fatalf("source advanced to %d, want exactly one row", source.index)
 	}
 }
+
+
+func TestFusedProjectionResumesAfterTransientFieldFailure(t *testing.T) {
+	for _, mode := range []string{"project-filter", "filter-project"} {
+		t.Run(mode, func(t *testing.T) {
+			firstCalls := 0
+			secondCalls := 0
+			secondFailure := true
+			row := Value{kind: KindRecord, lazyFields: []LazyRecordField{
+				{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					firstCalls++
+					return NumberFromInt64(1), nil
+				})},
+				{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					secondCalls++
+					if secondFailure {
+						secondFailure = false
+						return Value{}, ErrEvaluationByteLimit
+					}
+					return NumberFromInt64(2), nil
+				})},
+			}}
+			source := &lifecycleTestIterator{rows: []Value{row}}
+			var iterator TableRowIterator
+			if mode == "project-filter" {
+				iterator = &projectFilterTableIterator{
+					inner: source,
+					names: []string{"first", "second"},
+				}
+			} else {
+				iterator = &filterProjectTableIterator{
+					inner: source,
+					names: []string{"first", "second"},
+				}
+			}
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("first Next = (ok=%t, err=%v), want transient field error", ok, err)
+			}
+			projected, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !ok {
+				t.Fatalf("retry Next = (ok=%t, err=%v), want projected row", ok, err)
+			}
+			first, found := projected.Field("first")
+			if !found || first.String() != "1" {
+				t.Fatalf("first projected field = %v, want 1", first)
+			}
+			second, found := projected.Field("second")
+			if !found || second.String() != "2" {
+				t.Fatalf("second projected field = %v, want 2", second)
+			}
+			if firstCalls != 1 {
+				t.Fatalf("first field evaluated %d times, want 1", firstCalls)
+			}
+			if secondCalls != 2 {
+				t.Fatalf("second field evaluated %d times, want 2", secondCalls)
+			}
+			if source.index != 1 {
+				t.Fatalf("source advanced %d times, want 1", source.index)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
