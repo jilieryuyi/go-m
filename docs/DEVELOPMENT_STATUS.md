@@ -2701,4 +2701,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Number conversion shares the exact terminating-decimal / bounded recurring-decimal formatter used by `Number.ToText`.
 - The initial culture subset is `en`, `en-US`, `iv`, and `invariant`; unsupported cultures and non-scalar conversions fail explicitly.
 - Date/time/duration values, locale-specific formatting, and list/record/table serialization remain unsupported because the runtime does not yet model those conversions.
-- StandardLibraryVersion: 47. Exact-HEAD CI and M compatibility fixtures remain pending.
+- StandardLibraryVersion: 48 (after the subsequent Number.FromText extension). Exact-HEAD CI and M compatibility fixtures remain pending.
+
+### P7-92 — Number.FromText culture-aware signature
+
+- Extended `Number.FromText` with an optional culture argument and centralized parsing/validation.
+- Supports the same initial culture identifiers as `Text.From` and `Number.ToText` (`en`, `en-US`, `iv`, `invariant`).
+- Parsing remains based on the runtime's exact rational invariant syntax; localized grouping and decimal separators are not implemented. For example, `1,25` is not interpreted as `1.25`.
+- StandardLibraryVersion: 48. Exact-HEAD CI and compatibility fixtures remain pending.
