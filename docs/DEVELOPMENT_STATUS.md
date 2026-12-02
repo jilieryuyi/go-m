@@ -2716,3 +2716,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Collection, record, table, date/time, and duration conversions are not implemented.
 - Culture identifiers are validated against the current limited set (`en`, `en-US`, `iv`, `invariant`); localized separators are not interpreted.
 - StandardLibraryVersion: 49. Exact-HEAD CI remains pending.
+
+### P7-94 — Value.FromText expression evaluation
+
+- Added `Value.FromText(text, optional culture)`: parses one M expression with the existing parser and evaluates it with the standard library installed.
+- Reuses the caller's `EvaluationContext`, preserving cancellation and evaluation budgets across nested calls.
+- Syntax diagnostics are returned as errors; section documents are rejected because this entry point currently evaluates expressions only.
+- Culture identifiers are validated against the current limited set (`en`, `en-US`, `iv`, `invariant`); culture-specific lexical rules are not implemented.
+- Tests cover arithmetic, let expressions, records, lists, standard-library calls, invalid source, invalid culture and section input.
+- StandardLibraryVersion: 50.
