@@ -3036,3 +3036,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added tests for typed output columns, missing pivot cells, empty input with declared output schema, row-budget exhaustion while reading a lazy source, and aggregation callback error propagation.
 - The implementation still requires broader conformance work for exact Microsoft type semantics, aggregation callback error/cancellation behavior, and retained-byte accounting.
 - Validation: not run locally; exact-HEAD CI remains pending.
+
+
+## P7-117 — Iterator factory partial-initialization cleanup (2026-12-02)
+
+- Hardened `Table.Iterate`: when an iterator factory returns both a non-nil partially initialized iterator and an error, the runtime now closes that iterator before returning.
+- If cleanup also fails, the returned error preserves both the factory failure and the close failure through `errors.Join`, so callers can inspect either with `errors.Is`.
+- Added regression tests for partial iterator cleanup, combined initialization/cleanup errors, and factory errors that return no iterator.
+- This closes one lifecycle gap only; the broader P7-117 operator matrix remains open. Tests have not been run locally in this environment.
