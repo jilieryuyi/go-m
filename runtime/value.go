@@ -231,10 +231,15 @@ func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) 
 	if context == nil { context = NewEvaluationContext() }
 	if v.kind != KindList { return 0, ErrTypeMismatch }
 	if v.listGenerator != nil {
-		for index := int64(0); ; index++ {
-			_, err := v.listGenerator.item(context, index)
-			if err == ErrListIndexOutOfRange { return index, nil }
-			if err != nil { return 0, err }
+		iterator, err := NewListIterator(v, context)
+		if err != nil { return 0, err }
+		var length int64
+		for {
+			_, ok, nextErr := iterator.Next()
+			if nextErr != nil { return 0, nextErr }
+			if !ok { return length, nil }
+			if length == int64(^uint64(0)>>1) { return 0, ErrListTooLarge }
+			length++
 		}
 	}
 	length, ok := v.ListLength()
