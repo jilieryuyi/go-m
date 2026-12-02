@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 31
+const StandardLibraryVersion = 32
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -404,6 +404,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.FromColumns", []string{"columns", "tableType"}, []int{1}, tableFromColumns),
 			stdlibFunctionWithOptional("Table.FromList", []string{"list", "splitter", "columns", "default", "extraValues"}, []int{1, 2, 3, 4}, tableFromList),
 			stdlibFunctionWithOptional("Table.SplitColumn", []string{"table", "sourceColumn", "splitter", "columnNames", "default", "extraValues"}, []int{3, 4, 5}, tableSplitColumn),
+			stdlibFunctionWithOptional("Table.ReorderColumns", []string{"table", "columnOrder", "missingField"}, []int{2}, tableReorderColumns),
 			stdlibFunction("Table.RowCount", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				count, err := table.CountRows(ctx)
