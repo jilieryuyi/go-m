@@ -208,3 +208,13 @@ func combineTextValues(values []Value, delimiter string, quoteStyle int64) (stri
 - The estimate is intentionally conservative and deterministic (64 bytes of row overhead plus 24 bytes per field); it is a runtime budget estimate, not an allocator-exact measurement.
 - Regression tests cover byte-budget exhaustion and verify atomic reservation behavior for table conversions.
 - Exact-HEAD CI remains unverified; Actions runner startup failures have prevented Go tests from executing.
+
+
+## P4-xx — Table conversion output budgets (2026-12-02)
+
+- Corrected runtime/stdlib_table_conversion.go so its package declaration precedes imports and declarations; source review caught this before considering the work complete.
+- Table.FromRows and Table.FromColumns reserve estimated row/field storage before allocating output records.
+- Table.ToRows, Table.ToColumns, and Table.ToList reserve output storage incrementally per row before building results.
+- Regression coverage verifies all three Table.To paths reject output allocations when the byte budget is insufficient.
+- Estimates are deterministic conservative accounting, not exact Go heap measurements.
+- CI remains unverified until a runner actually executes the workflow; runner allocation failures are not test results.
