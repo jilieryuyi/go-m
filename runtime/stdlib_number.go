@@ -168,3 +168,31 @@ func numberToTextValue(args []Value) (Value, error) {
 	}
 	return TextValue(numberToText(number)), nil
 }
+
+
+// numberFromTextValue parses the invariant numeric syntax supported by the
+// exact rational value model. Culture is validated explicitly; localized
+// grouping and decimal separators are not yet interpreted.
+func numberFromTextValue(args []Value) (Value, error) {
+	text, ok := args[0].Text()
+	if !ok {
+		return Value{}, fmt.Errorf("Number.FromText: text: %w", ErrTypeMismatch)
+	}
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		culture, ok := args[1].Text()
+		if !ok {
+			return Value{}, fmt.Errorf("Number.FromText: culture must be text or null")
+		}
+		if !strings.EqualFold(culture, "en-US") &&
+			!strings.EqualFold(culture, "en") &&
+			!strings.EqualFold(culture, "iv") &&
+			!strings.EqualFold(culture, "invariant") {
+			return Value{}, fmt.Errorf("Number.FromText: culture %q is not supported yet", culture)
+		}
+	}
+	value, err := NumberFromString(strings.TrimSpace(text))
+	if err != nil {
+		return Value{}, fmt.Errorf("Number.FromText: %w", err)
+	}
+	return value, nil
+}
