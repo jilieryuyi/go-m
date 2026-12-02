@@ -26,7 +26,7 @@ func TestStandardLibraryTableSplitColumnIsLazyAndRepeatable(t *testing.T) {
 	if !ok { t.Fatalf("result kind = %v", value.Kind()) }
 	if table.Plan().Operation != "SplitColumn" { t.Fatalf("plan = %#v", table.Plan()) }
 	for i := 0; i < 2; i++ {
-		got, err := table.ToRecords()
+		got, err := table.ToRecords().ListWithContext(NewEvaluationContext())
 		if err != nil { t.Fatal(err) }
 		if len(got) != 2 { t.Fatalf("pass %d rows = %d", i, len(got)) }
 	}
