@@ -1,0 +1,83 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func TestStandardLibraryTableUnpivot(t *testing.T) {
+	tests := []struct {
+		source string
+		want string
+	}{
+		{
+			source: `Table.ToRecords(Table.Unpivot(Table.FromRecords({[key = "x", a = 1, b = null, c = 3], [key = "y", a = 2, b = 4, c = null]}), {"a", "b", "c"}, "attribute", "value"))`,
+			want: `{[key = "x", attribute = "a", value = 1], [key = "x", attribute = "c", value = 3], [key = "y", attribute = "a", value = 2], [key = "y", attribute = "b", value = 4]}`,
+		},
+		{
+			source: `Table.ToRecords(Table.UnpivotOtherColumns(Table.FromRecords({[key = "k1", a = 1, b = 2], [key = "k2", a = 3, b = 4]}), {"key"}, "name", "amount"))`,
+			want: `{[key = "k1", name = "a", amount = 1], [key = "k1", name = "b", amount = 2], [key = "k2", name = "a", amount = 3], [key = "k2", name = "b", amount = 4]}`,
+		},
+		{
+			source: `Table.ToRecords(Table.UnpivotOtherColumns(Table.FromRecords({[a = 1, b = 2]}), {}, "attribute", "value"))`,
+			want: `{[attribute = "a", value = 1], [attribute = "b", value = 2]}`,
+		},
+		{
+			source: `Table.ToRecords(Table.Unpivot(Table.FromRecords({[key = "x", a = null, b = null]}), {"a", "b"}, "attribute", "value"))`,
+			want: `{}`,
+		},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTableUnpivotRejectsInvalidArguments(t *testing.T) {
+	for _, source := range []string{
+		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"missing"}, "attribute", "value")`,
+		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"a", "a"}, "attribute", "value")`,
+		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"a"}, "a", "value")`,
+		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"a"}, "attribute", "attribute")`,
+		`Table.UnpivotOtherColumns(Table.FromRecords({[a = 1]}), {"missing"}, "attribute", "value")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected argument error", source)
+		}
+	}
+}
+
+func TestTableUnpivotIsLazyAndRepeatable(t *testing.T) {
+	source, err := NewTable(
+		[]TableColumn{{Name: "key"}, {Name: "a"}, {Name: "b"}},
+		[]Value{
+			mustRecordValue(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "a", Value: NumberValueFromInt64(1)}, RecordField{Name: "b", Value: NumberValueFromInt64(2)}),
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := source.UnpivotLazy([]string{"a", "b"}, "attribute", "value", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pass := 0; pass < 2; pass++ {
+		rows, collectErr := result.ToRecords()
+		if collectErr != nil {
+			t.Fatal(collectErr)
+		}
+		if len(rows) != 2 {
+			t.Fatalf("pass %d returned %d rows, want 2", pass, len(rows))
+		}
+	}
+}
