@@ -14,7 +14,7 @@ const StandardLibraryVersion = 45
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -865,6 +865,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 	)
 	if err != nil { return nil, err }
 	result["RelativePosition"] = relativePositionModule
+	occurrenceModule, err := RecordValue(
+		RecordField{Name: "First", Value: NumberFromInt64(0)},
+		RecordField{Name: "Last", Value: NumberFromInt64(1)},
+		RecordField{Name: "All", Value: NumberFromInt64(2)},
+	)
+	if err != nil { return nil, err }
+	result["Occurrence"] = occurrenceModule
 	quoteStyleModule, err := RecordValue(
 		RecordField{Name:"Csv", Value:NumberFromInt64(1)},
 		RecordField{Name:"None", Value:NumberFromInt64(0)},
