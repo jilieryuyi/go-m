@@ -161,7 +161,10 @@ func (it *matchingRowsIterator) Close() error {
 func (t *Table) RemoveMatchingRows(context *EvaluationContext, rows []Value, criteria Value) (*Table, error) {
 	lazy, err := t.RemoveMatchingRowsLazy(context, rows, criteria)
 	if err != nil { return nil, err }
-	return lazy.Materialize(context, 0)
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation, result.planDetails, result.planSources = lazy.planOperation, lazy.planDetails, lazy.planSources
+	return result, nil
 }
 
 func (t *Table) RemoveMatchingRowsLazy(context *EvaluationContext, rows []Value, criteria Value) (*Table, error) {
@@ -171,7 +174,10 @@ func (t *Table) RemoveMatchingRowsLazy(context *EvaluationContext, rows []Value,
 func (t *Table) ReplaceMatchingRows(context *EvaluationContext, replacements []Value, criteria Value) (*Table, error) {
 	lazy, err := t.ReplaceMatchingRowsLazy(context, replacements, criteria)
 	if err != nil { return nil, err }
-	return lazy.Materialize(context, 0)
+	result, err := lazy.Materialize(context, 0)
+	if err != nil { return nil, err }
+	result.planOperation, result.planDetails, result.planSources = lazy.planOperation, lazy.planDetails, lazy.planSources
+	return result, nil
 }
 
 func (t *Table) ReplaceMatchingRowsLazy(context *EvaluationContext, replacements []Value, criteria Value) (*Table, error) {
