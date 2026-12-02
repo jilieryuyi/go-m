@@ -60,3 +60,21 @@ func TestTableToConversionsChargeOutputStorage(t *testing.T) {
         })
     }
 }
+
+func TestListRangeAndSplitChargeOutputStorage(t *testing.T) {
+	tests := []struct { name, source string; limit int64 }{
+		{"insert", "List.InsertRange({1, 2}, 1, {3})", 71},
+		{"remove", "List.RemoveRange({1, 2, 3}, 1, 1)", 47},
+		{"replace", "List.ReplaceRange({1, 2, 3}, 1, 1, {4, 5})", 119},
+		{"split", "List.Split({1, 2}, 1)", 95},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, test.limit)
+			_, err := evalBudgetedM(t, test.source, ctx)
+			if !errors.Is(err, ErrEvaluationByteLimit) {
+				t.Fatalf("error = %v, want byte budget error", err)
+			}
+		})
+	}
+}
