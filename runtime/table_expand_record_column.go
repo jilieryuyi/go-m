@@ -1,0 +1,100 @@
+package runtime
+
+import "fmt"
+
+// tableExpandRecordColumn replaces one record-valued column with the selected
+// record fields. The source remains lazy; null records expand to null cells.
+func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) < 3 || len(args) > 4 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.ExpandRecordColumn: %w", ErrTypeMismatch)
+	}
+	table, _ := args[0].Table()
+	columnName, ok := args[1].Text()
+	if !ok || columnName == "" {
+		return Value{}, fmt.Errorf("Table.ExpandRecordColumn column must be non-empty text")
+	}
+	fields, err := textListOrSingle(args[2], ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.ExpandRecordColumn fieldNames: %w", err) }
+	if len(fields) == 0 { return Value{}, fmt.Errorf("Table.ExpandRecordColumn requires at least one field") }
+	newNames := append([]string(nil), fields...)
+	if len(args) == 4 && args[3].Kind() != KindNull {
+		newNames, err = textListOrSingle(args[3], ctx)
+		if err != nil { return Value{}, fmt.Errorf("Table.ExpandRecordColumn newColumnNames: %w", err) }
+		if len(newNames) != len(fields) {
+			return Value{}, fmt.Errorf("Table.ExpandRecordColumn newColumnNames length %d does not match fieldNames length %d", len(newNames), len(fields))
+		}
+	}
+	sourceIndex := -1
+	for i, column := range table.columns {
+		if column.Name == columnName { sourceIndex = i; break }
+	}
+	if sourceIndex < 0 { return Value{}, fmt.Errorf("Table.ExpandRecordColumn: column %q not found", columnName) }
+	seenFields := make(map[string]struct{}, len(fields))
+	for _, name := range fields {
+		if name == "" { return Value{}, fmt.Errorf("Table.ExpandRecordColumn field name must not be empty") }
+		if _, duplicate := seenFields[name]; duplicate { return Value{}, fmt.Errorf("Table.ExpandRecordColumn duplicate field %q", name) }
+		seenFields[name] = struct{}{}
+	}
+	outputColumns := make([]TableColumn, 0, len(table.columns)-1+len(newNames))
+	outputNames := make([]string, 0, cap(outputColumns))
+	seenOutput := make(map[string]struct{}, cap(outputColumns))
+	appendColumn := func(column TableColumn) error {
+		if column.Name == "" { return fmt.Errorf("Table.ExpandRecordColumn output name must not be empty") }
+		if _, duplicate := seenOutput[column.Name]; duplicate { return fmt.Errorf("Table.ExpandRecordColumn output column %q is duplicated", column.Name) }
+		seenOutput[column.Name] = struct{}{}
+		outputColumns = append(outputColumns, column)
+		outputNames = append(outputNames, column.Name)
+		return nil
+	}
+	for i, column := range table.columns {
+		if i != sourceIndex {
+			if err := appendColumn(column); err != nil { return Value{}, err }
+			continue
+		}
+		for _, name := range newNames {
+			if err := appendColumn(TableColumn{Name:name, TypeName:"any", Optional:true}); err != nil { return Value{}, err }
+		}
+	}
+	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
+		inner, openErr := table.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &transformTableIterator{
+			inner: inner,
+			label: "Table.ExpandRecordColumn",
+			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+				source, found, fieldErr := row.FieldWithContext(columnName, rowContext)
+				if fieldErr != nil { return Value{}, fieldErr }
+				if !found { return Value{}, fmt.Errorf("source row is missing column %q", columnName) }
+				expanded := make([]Value, len(fields))
+				if source.Kind() == KindNull {
+					for i := range expanded { expanded[i] = NullValue() }
+				} else {
+					if source.Kind() != KindRecord { return Value{}, fmt.Errorf("column %q must contain records or null", columnName) }
+					for i, field := range fields {
+						value, exists, valueErr := source.FieldWithContext(field, rowContext)
+						if valueErr != nil { return Value{}, valueErr }
+						if !exists { return Value{}, fmt.Errorf("record column %q is missing field %q", columnName, field) }
+						expanded[i] = value
+					}
+				}
+				out := make([]RecordField, 0, len(outputNames))
+				for _, name := range outputNames {
+					if name == columnName {
+						for i, newName := range newNames { out = append(out, RecordField{Name:newName, Value:expanded[i]}) }
+						continue
+					}
+					value, exists, valueErr := row.FieldWithContext(name, rowContext)
+					if valueErr != nil { return Value{}, valueErr }
+					if !exists { return Value{}, fmt.Errorf("source row is missing column %q", name) }
+					out = append(out, RecordField{Name:name, Value:value})
+				}
+				return RecordValue(out...)
+			},
+		}, nil
+	})
+	if err != nil { return Value{}, err }
+	result.planOperation = "ExpandRecordColumn"
+	result.planDetails = fmt.Sprintf("column=%s fields=%v", columnName, fields)
+	result.planSources = []*Table{table}
+	return TableValue(result), nil
+}
