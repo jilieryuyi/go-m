@@ -496,3 +496,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.Contains(table, record, optional equationCriteria)` checks whether a record occurs in the table. `Table.ContainsAny` and `Table.ContainsAll` perform the corresponding any/all checks for a list of records.
 - Without explicit criteria, the fields present in each lookup record define the comparison key. A text column name or list of column names may be supplied explicitly. Empty lookup lists return false for ContainsAny and true for ContainsAll.
 - These operations materialize the source using the caller's evaluation context. Function-based selectors and custom comparer functions are not yet supported.
+
+
+### Table membership and matching-row comparers
+
+- `Table.Contains`, `Table.ContainsAny`, `Table.ContainsAll`, `Table.RemoveMatchingRows`, and `Table.ReplaceMatchingRows` accept a binary row-comparer function as `equationCriteria`. The function receives the source row first and the lookup/replacement key second, and must return a logical value.
+- Native functions and interpreted M closures are invoked with the caller's `EvaluationContext`, preserving cancellation, lazy evaluation dependencies, and Go error propagation. A non-logical comparer result is an explicit error.
+- Text and list-of-column-name criteria retain their existing behavior. Function-based comparers are distinct from column-name selectors; they are not converted into hash keys.
+- This implementation remains an initial compatibility slice. Exact Microsoft behavior for all comparer edge cases and all supported M function forms still requires specification-derived fixtures and validation.
