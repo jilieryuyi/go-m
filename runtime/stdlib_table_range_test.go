@@ -31,9 +31,13 @@ func TestStandardLibraryTableRangeAndAlternateRowsRejectInvalidArguments(t *test
 		`Table.AlternateRows(Table.FromRows({{1}}), 0, 1, -1)`,
 	} {
 		program, diagnostics := parser.Parse(source)
-		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
 		env := NewEnvironment(nil)
-		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected argument error", source)
 		}
