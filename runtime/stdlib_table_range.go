@@ -7,6 +7,7 @@ import "fmt"
 type alternateRowsTableIterator struct {
 	inner TableRowIterator
 	skip int
+	take int
 	takeRemaining int
 	taking bool
 	repeatSkip int
@@ -85,7 +86,7 @@ func (t *Table) AlternateRowsLazy(offset, count, repeatInterval int) (*Table, er
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &alternateRowsTableIterator{inner: inner, skip: offset, takeRemaining: count, repeatSkip: repeatInterval}, nil
+		return &alternateRowsTableIterator{inner: inner, skip: offset, take: count, takeRemaining: count, repeatSkip: repeatInterval}, nil
 	})
 	if err != nil { return nil, err }
 	result.planOperation = "AlternateRows"
