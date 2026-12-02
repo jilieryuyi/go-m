@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/token"
 )
 
@@ -63,5 +64,20 @@ func TestEvaluationDepthLimitDefaultsForNonPositiveValue(t *testing.T) {
 		if got := ctx.DepthLimit(); got != DefaultEvaluationDepthLimit {
 			t.Fatalf("DepthLimit() with %d = %d, want %d", limit, got, DefaultEvaluationDepthLimit)
 		}
+	}
+}
+
+func TestRecursiveClosureSharesEvaluationDepthBudget(t *testing.T) {
+	program, diagnostics := parser.Parse("let loop = (n) => if n = 0 then 0 else @loop(n - 1) in loop(600)")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse recursive closure: %v", diagnostics)
+	}
+	ctx := NewEvaluationContext()
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, NewEnvironment(nil), ctx)
+	if !errors.Is(err, ErrEvaluationDepthLimit) {
+		t.Fatalf("recursive closure error = %v, want depth limit", err)
+	}
+	if got := ctx.DepthConsumed(); got != 0 {
+		t.Fatalf("recursive closure leaked depth frames: %d", got)
 	}
 }
