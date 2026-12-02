@@ -155,8 +155,8 @@ func numberToTextValue(args []Value) (Value, error) {
 	if len(args) > 1 && args[1].Kind() != KindNull {
 		format, ok := args[1].Text()
 		if !ok { return Value{}, fmt.Errorf("Number.ToText: format must be text or null") }
-		if !strings.EqualFold(format, "G") && !strings.EqualFold(format, "R") {
-			return Value{}, fmt.Errorf("Number.ToText: unsupported format %q; only G and R are currently supported", format)
+		if !strings.EqualFold(format, "G") {
+			return Value{}, fmt.Errorf("Number.ToText: unsupported format %q; only G is currently supported", format)
 		}
 	}
 	if len(args) > 2 && args[2].Kind() != KindNull {
