@@ -2587,3 +2587,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - StandardLibraryVersion advanced from 32 to 33.
 - Exact-HEAD validation is pending; this session has not executed the Go toolchain locally.
 - Detailed scope: [P7-79 Table column operations](P7-79_TABLE_COLUMN_OPERATIONS.md).
+
+
+## P7-80 — Table.SelectColumns missing-field semantics
+
+- Extended the intrinsic signature to accept the optional third `missingField` argument.
+- Implemented `MissingField.Error`, `MissingField.Ignore`, and `MissingField.UseNull` behavior; the output schema follows the requested column order and Ignore omits absent names.
+- UseNull creates nullable `any` columns and synthesizes null values lazily per row; existing column type metadata is preserved.
+- Added M-source tests for order, all missing-field modes, synthesized nulls, invalid requests, repeatable traversal, and execution-plan metadata.
+- Standard library inventory version advanced from 33 to 34.
+- Exact-HEAD CI validation remains pending; no local Go test run is claimed.
