@@ -276,6 +276,6 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 ### Table.FromList
 
 - `Table.FromList(list)` converts each list item into one row and exposes the item in a single column named `Column1`.
-- The optional `columns` argument accepts one text name or a one-item list of text names when no splitter is supplied. Null items are preserved as cell values.
+- The optional `columns` argument accepts a one-item list of text names when no splitter is supplied. Null items are preserved as cell values.
 - This initial implementation eagerly consumes the finite input list under the active `EvaluationContext`; source errors and resource-budget failures propagate.
 - A non-null custom splitter is rejected explicitly until the `Splitter` module and its callback contract are implemented. Multiple output columns are therefore not claimed as supported.

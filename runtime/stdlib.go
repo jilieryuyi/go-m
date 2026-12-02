@@ -397,8 +397,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 				columnName := "Column1"
 				if len(a) > 2 && a[2].Kind() != KindNull {
 					switch a[2].Kind() {
-					case KindText:
-						columnName, _ = a[2].Text()
 					case KindList:
 						names, err := textList(a[2], ctx)
 						if err != nil { return Value{}, fmt.Errorf("Table.FromList columns: %w", err) }
