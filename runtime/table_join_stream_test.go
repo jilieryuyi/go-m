@@ -284,3 +284,61 @@ func TestStreamJoinProbeCandidateRetriesWithoutSkippingCandidate(t *testing.T) {
 	}
 	_ = iterator.Close()
 }
+
+
+func TestStreamJoinProbeDepthFailureCanRetryWithoutClosing(t *testing.T) {
+	leftCalls := 0
+	leftKey := Value{kind: KindList, listGenerator: &listGeneratorData{
+		next: func(*EvaluationContext, int64) (Value, bool, error) {
+			leftCalls++
+			if leftCalls == 1 {
+				return Value{}, false, ErrEvaluationDepthLimit
+			}
+			if leftCalls == 2 {
+				return NumberFromInt64(1), true, nil
+			}
+			return Value{}, false, nil
+		},
+	}}
+	leftRow := mustRecord(t, RecordField{Name: "key", Value: leftKey})
+	rightRow := mustRecord(t, RecordField{Name: "other", Value: ListValue(NumberFromInt64(1))})
+	source := &countingJoinIterator{rows: []Value{leftRow}}
+	iterator := &streamJoinIterator{
+		left: source,
+		leftKeys: []string{"key"},
+		rightKeys: []string{"other"},
+		kind: JoinKindInner,
+		initialized: true,
+		rightRows: &Table{
+			columns: []TableColumn{{Name: "other"}},
+			rows: []Value{rightRow},
+		},
+		fallbackRows: []int{0},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationDepthLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient depth failure", ok, err)
+	}
+	if iterator.closed {
+		t.Fatal("Join closed after transient probe comparison failure")
+	}
+	if !iterator.haveLeft || iterator.candidateIndex != 0 {
+		t.Fatalf("probe state after failure: haveLeft=%t candidateIndex=%d; want retained row and candidate 0", iterator.haveLeft, iterator.candidateIndex)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want joined row", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("left source pulls = %d, want 1", source.nextCalls)
+	}
+	if leftCalls < 2 {
+		t.Fatalf("left list generator calls = %d, want retry", leftCalls)
+	}
+	key, found := row.Field("key")
+	if !found || key.Kind() != KindList {
+		t.Fatalf("joined key = %v, found=%t; want list", key, found)
+	}
+	_ = iterator.Close()
+}
