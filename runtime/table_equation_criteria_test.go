@@ -97,3 +97,39 @@ func TestTableEquationCriteriaRejectsUnsupportedFunctionArity(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableEquationCriteriaPropagatesSelectorErrors(t *testing.T) {
+	source := `Table.Contains(Table.FromRecords({[A=1]}), [A=1], each error "selector failed")`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err == nil || !strings.Contains(err.Error(), "selector failed") {
+		t.Fatalf("evaluation error = %v, want selector failure to propagate", err)
+	}
+}
+
+func TestTableEquationCriteriaValidatesColumnLists(t *testing.T) {
+	for _, source := range []string{
+		`Table.Contains(Table.FromRecords({[A=1]}), [A=1], {"Missing"})`,
+		`Table.Contains(Table.FromRecords({[A=1]}), [A=1], {"A", "A"})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected criteria validation error", source)
+		}
+	}
+}
