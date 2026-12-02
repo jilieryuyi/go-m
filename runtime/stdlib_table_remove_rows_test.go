@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
 
 func TestStandardLibraryTableRemoveRows(t *testing.T) {
 	tests := []struct {
@@ -43,7 +47,11 @@ func TestStandardLibraryTableRemoveRowsRejectsInvalidArguments(t *testing.T) {
 		`Table.RemoveRows(Table.FromRecords({[id = 1]}), 0, -1)`,
 		`Table.RemoveRows(Table.FromRecords({[id = 1]}), "0")`,
 	} {
-		if _, err := parseAndEvaluateWithStandardLibrary(source); err == nil {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected argument error", source)
 		}
 	}
