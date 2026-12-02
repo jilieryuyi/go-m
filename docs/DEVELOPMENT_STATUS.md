@@ -3153,3 +3153,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - M's `Table.ReverseRows` builtin now returns the lazy pipeline. The existing Go `ReverseRows(context)` API remains eager and materializes the lazy result for compatibility.
 - Added tests for deferred source scan, reverse ordering, source iterator cleanup, schema metadata, and plan metadata. Existing standard-library tests cover M-visible ordering and source immutability.
 - Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
+
+
+## P7-126 — Eager Go API for Table.RemoveLastN (2026-12-03)
+
+- Added `Table.RemoveLastNRows(context, count)` as the eager Go counterpart to `RemoveLastNRowsLazy`, matching the compatibility pattern used by `RemoveRows` and `ReverseRows`.
+- The wrapper delegates to the bounded look-behind lazy pipeline, materializes with the caller's `EvaluationContext`, and restores the `RemoveLastN` plan node and details on the eager result.
+- Added regression coverage for row ordering, optional-column schema metadata, plan metadata, and negative-count validation.
+- M's standard-library path remains lazy; this addition is for Go callers that expect eager table methods. Exact-HEAD tests, vet, and CI remain unverified.
