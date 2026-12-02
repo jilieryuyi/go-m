@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 func TestStandardLibraryTableExpandRecordColumn(t *testing.T) {
 	source := `Table.ToRows(Table.ExpandRecordColumn(Table.FromRecords({[id=1, info=[name="Ada", age=30]], [id=2, info=null]}), "info", {"name", "age"}, {"person", "years"}))`
@@ -50,5 +54,27 @@ func TestTableExpandRecordColumnRejectsInvalidArguments(t *testing.T) {
 	}
 	for _, args := range tests {
 		if _, err := tableExpandRecordColumn(args, NewEvaluationContext()); err == nil { t.Errorf("args %v: expected validation error", args) }
+	}
+}
+
+func TestTableExpandRecordColumnPreservesNestedFieldTypes(t *testing.T) {
+	recordType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"name", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}},
+		{Name:"age", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}},
+	}}
+	table, err := NewTable([]TableColumn{
+		{Name:"id", TypeName:"number"},
+		{Name:"profile", TypeName:recordType.String(), Type:&recordType},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandRecordColumn([]Value{TableValue(table), TextValue("profile"), ListValue(TextValue("name"), TextValue("age"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	columns := expanded.Columns()
+	if len(columns) != 3 { t.Fatalf("columns = %#v", columns) }
+	for i, want := range []string{"text?", "number?"} {
+		if columns[i+1].Type == nil || columns[i+1].Type.String() != want {
+			t.Errorf("column %q type = %#v, want %s", columns[i+1].Name, columns[i+1].Type, want)
+		}
 	}
 }
