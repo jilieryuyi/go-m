@@ -312,5 +312,6 @@ func isTransientEvaluationError(err error) bool {
 	return errors.Is(err, context.Canceled) ||
 		errors.Is(err, context.DeadlineExceeded) ||
 		errors.Is(err, ErrEvaluationRowLimit) ||
-		errors.Is(err, ErrEvaluationByteLimit)
+		errors.Is(err, ErrEvaluationByteLimit) ||
+		errors.Is(err, ErrEvaluationDepthLimit)
 }
