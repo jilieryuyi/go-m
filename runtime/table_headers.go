@@ -71,10 +71,7 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
 		if openErr != nil { return nil, openErr }
-		_, ok, skipErr := inner.Next(ctx)
-		if skipErr != nil { _ = inner.Close(); return nil, skipErr }
-		if !ok { _ = inner.Close(); return nil, fmt.Errorf("Table.PromoteHeaders source changed between schema inspection and traversal") }
-		return &renameTableRowsIterator{inner:inner, oldNames:source.ColumnNames(), newNames:names}, nil
+		return &renameTableRowsIterator{inner:inner, oldNames:source.ColumnNames(), newNames:names, skipHeader:true}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "PromoteHeaders"
@@ -115,9 +112,16 @@ type renameTableRowsIterator struct {
 	inner TableRowIterator
 	oldNames []string
 	newNames []string
+	skipHeader bool
 }
 
 func (it *renameTableRowsIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if it.skipHeader {
+		_, ok, err := it.inner.Next(ctx)
+		if err != nil { return Value{}, false, err }
+		if !ok { return Value{}, false, fmt.Errorf("Table.PromoteHeaders source changed between schema inspection and traversal") }
+		it.skipHeader = false
+	}
 	row, ok, err := it.inner.Next(ctx)
 	if err != nil || !ok { return Value{}, ok, err }
 	fields := make([]RecordField, len(it.oldNames))
