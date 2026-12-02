@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
 
 func TestStandardLibraryTableSelectColumnsMissingFieldModes(t *testing.T) {
 	tests := []struct {
@@ -36,9 +40,9 @@ func TestStandardLibraryTableSelectColumnsMissingFieldIsLazyAndRepeatable(t *tes
 		if len(rows) != 2 {
 			t.Fatalf("pass %d rows = %d, want 2", pass, len(rows))
 		}
-		first, found, err := rows[0].Field("missing")
-		if err != nil || !found || first.Kind() != KindNull {
-			t.Fatalf("pass %d synthesized value = %v, found=%v, err=%v", pass, first, found, err)
+		first, found := rows[0].Field("missing")
+		if !found || first.Kind() != KindNull {
+			t.Fatalf("pass %d synthesized value = %v, found=%v", pass, first, found)
 		}
 	}
 }
@@ -49,7 +53,15 @@ func TestStandardLibraryTableSelectColumnsRejectsInvalidRequests(t *testing.T) {
 		`Table.SelectColumns(Table.FromRows({{1}}, {"id"}), {"id", "id"})`,
 		`Table.SelectColumns(Table.FromRows({{1}}, {"id"}), {"id"}, 99)`,
 	} {
-		if _, err := evalStandardLibraryError(source); err == nil {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
 	}
