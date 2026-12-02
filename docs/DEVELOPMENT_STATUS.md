@@ -3125,3 +3125,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added regression coverage for first-match short-circuiting, multi-record matches on one row, ContainsAll early completion, source error propagation, and close-error propagation.
 - Commits: `02e5a2f` (streaming implementation), `6a176a9` (multi-record row semantics correction), `ec024f6` (streaming regression tests), `e3705a4` (cleanup-error test).
 - Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
+
+## P7-123 — Lazy matching-row operators (2026-12-02)
+
+- Added `RemoveMatchingRowsLazy` and `ReplaceMatchingRowsLazy`; both return repeatable lazy table pipelines and do not open/materialize the source during operator construction.
+- Standard-library `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows` now return lazy tables. Existing Go eager methods remain eager wrappers and preserve plan metadata/schema behavior.
+- Added a streaming iterator that retains the current row and rule cursor when a comparer returns a transient error, preserves ordered first-match replacement semantics, and closes its source iterator on downstream close.
+- Added tests for deferred source opening, streamed removal, first-rule-wins replacement, and empty-rule pass-through. Existing standard-library tests cover comparer, schema, and validation behavior.
+- Commits: `da73e11` (lazy operators), `d9ebc15` (tests), `a21a84c` (exact numeric assertions), `ca0e799` (eager plan metadata preservation).
+- Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
