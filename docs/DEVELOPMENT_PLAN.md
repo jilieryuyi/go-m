@@ -2215,3 +2215,24 @@ Unify List and Table default sort/extrema comparison for supported scalar values
 
 ### P7-67 — Value.Compare interoperability
 Expose the runtime's common scalar ordering as `Value.Compare` so M programs can supply a compatible three-way comparer to sorting functions. Preserve strict separation from relational operators. Follow-up: temporal types, culture-sensitive text comparison, and full Table.Sort comparison-criteria conformance.
+
+
+## P7-68 — List logical aggregation
+
+Scope:
+- Implement M List.AllTrue and List.AnyTrue as incremental, short-circuiting consumers.
+- Preserve empty-list identity, item-level type validation, and active EvaluationContext propagation.
+
+Acceptance:
+- [x] Register both functions in the List module.
+- [x] Return true for empty AllTrue and false for empty AnyTrue.
+- [x] Stop at the first false for AllTrue and first true for AnyTrue.
+- [x] Propagate generated-source errors with item context.
+- [x] Reject non-logical values when demanded.
+- [x] Add source-level and generated-list short-circuit regression tests.
+- [x] Increment StandardLibraryVersion to 24.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and regression tests committed; validation pending.
