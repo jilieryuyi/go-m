@@ -512,3 +512,6 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - A single null cell remains a present null value; it is distinct from a missing key/attribute combination, which is also represented as null in the output but has no source cell.
 - Attribute values must be text and must occur in the explicit `pivotValues` list. Null and non-text attributes are rejected by the current implementation.
 - The output pivot columns follow the supplied `pivotValues` order. Broader Microsoft conformance for type inference and null/duplicate edge cases remains under P7-116.
+
+- Pivot output columns now inherit the source value column's `TypeName` and structural M type. They are marked optional in the table schema because key/attribute combinations can be absent and are represented as null.
+- Empty input retains the declared key and pivot output schema while producing zero rows. Resource-budget exhaustion during source materialization is propagated rather than returning a partial pivot.
