@@ -616,3 +616,59 @@ func TestTableIterateFactoryErrorWithoutPartialIterator(t *testing.T) {
 		t.Fatalf("Iterate = (%v, %v), want nil iterator and factory error", iterator, err)
 	}
 }
+
+
+func TestFusedFilterProjectRetainsRowAcrossTransientPredicateFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
+	source := &lifecycleTestIterator{rows: []Value{row}}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return source, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "RetryOnce",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			calls++
+			if calls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := table.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := projected.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want retryable byte-budget error", ok, err)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want retained row", ok, err)
+	}
+	id, found := result.Field("id")
+	if !found || id.String() != "7" {
+		t.Fatalf("retried row id = %v, want 7", id)
+	}
+	if calls != 2 {
+		t.Fatalf("predicate calls = %d, want 2 (one failed attempt and one retry)", calls)
+	}
+	if source.index != 1 {
+		t.Fatalf("source advanced to %d, want exactly one row", source.index)
+	}
+}
