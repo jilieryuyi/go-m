@@ -2936,3 +2936,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added M-source tests for default, numeric, named and typed transpose schemas, invalid schemas/type mismatches, empty input, and table shape inspection.
 - StandardLibraryVersion advanced from 59 to 60.
 - Exact-HEAD Go tests, race detection, vet and CI remain unverified until a functioning runner executes this snapshot.
+
+
+## P7-107 — Lazy table row range operators
+
+- Added `Table.Range(table, offset, optional count)` on the existing composable lazy window pipeline. Omitted/null count means the remainder of the source; out-of-range offsets yield an empty result.
+- Added `Table.AlternateRows(table, offset, count, repeatInterval)` as a repeatable streaming take/skip iterator with constant retained state.
+- Both operators preserve schema and defer source traversal until consumption; iterator close and source errors propagate.
+- Added parser-to-runtime coverage for bounded/unbounded ranges, offsets beyond the end, alternating blocks, zero repeat interval and invalid arguments.
+- StandardLibraryVersion advanced from 60 to 61. Exact-HEAD Go tests, race, vet and CI are not yet confirmed.
+
