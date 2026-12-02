@@ -380,7 +380,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, fmt.Errorf("%w: List.Accumulate expects a list", ErrTypeMismatch) }
 				state := a[1]
 				for index := int64(0); ; index++ {
-					item, ok, nextErr := iterator.Next()
+					item, ok, nextErr := iterator.NextWithContext(ctx)
 					if nextErr != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", index, nextErr) }
 					if !ok { break }
 					state, err = invokeHostFunction(a[2], []Value{state, item}, ctx)
@@ -388,6 +388,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				return state, nil
 			}),
+			stdlibFunctionWithOptional("List.Generate", []string{"initial", "condition", "next", "selector"}, []int{3}, listGenerate),
 		},
 
 		"Splitter": {
