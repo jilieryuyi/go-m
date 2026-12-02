@@ -185,3 +185,50 @@ func TestTablePivotUsesSemanticFallbackForCompositeKeys(t *testing.T) {
 	third, _ := result.rows[1].Field("a")
 	if n, _ := third.Number(); n.RatString() != "30" { t.Fatalf("second group a = %s, want 30", n.RatString()) }
 }
+
+
+func TestTablePivotChargesPivotValueIndexBeforeAllocation(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"key"}, {Name:"attribute"}, {Name:"value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 32)
+	_, err = source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", NullValue())
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("pivot metadata budget error = %v, want byte limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("failed pivot metadata reservation consumed %d bytes, want 0", got)
+	}
+}
+
+func TestTablePivotHonorsCancellationDuringOutputAssembly(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	source, err := NewTable([]TableColumn{{Name:"key"}, {Name:"attribute"}, {Name:"value"}}, []Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	_, err = source.Pivot(NewEvaluationContextWithHostContext(ctx), []Value{TextValue("a")}, "attribute", "value", NullValue())
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("pivot cancellation error = %v, want context.Canceled", err)
+	}
+}
+
+func TestTablePivotChargesAggregationArgumentBeforeCallback(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"key"}, {Name:"attribute"}, {Name:"value"}}, []Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	called := false
+	aggregation := FunctionValue(&NativeFunction{
+		Name: "aggregate",
+		Parameters: []Parameter{{Name:"values"}},
+		Body: func(args []Value, _ *EvaluationContext) (Value, error) { called = true; return args[0], nil },
+	})
+	ctx := NewEvaluationContextWithLimits(nil, 100, 300)
+	_, err = source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", aggregation)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("aggregation argument budget error = %v, want byte limit", err)
+	}
+	if called { t.Fatal("aggregation callback ran before its argument was budgeted") }
+}
