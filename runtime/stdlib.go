@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 33
+const StandardLibraryVersion = 34
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -618,14 +618,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
-			stdlibFunction("Table.SelectColumns", []string{"table", "columns"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				names, err := textListOrSingle(a[1], ctx)
-				if err != nil { return Value{}, err }
-				result, err := table.SelectColumnsLazy(names)
-				if err != nil { return Value{}, err }
-				return TableValue(result), nil
-			}),
+			stdlibFunctionWithOptional("Table.SelectColumns", []string{"table", "columns", "missingField"}, []int{2}, tableSelectColumns),
 			stdlibFunctionWithOptional("Table.RemoveColumns", []string{"table", "columns", "missingField"}, []int{2}, tableRemoveColumns),
 			stdlibFunctionWithOptional("Table.RenameColumns", []string{"table", "renames", "missingField"}, []int{2}, tableRenameColumns),
 			stdlibFunction("Table.Distinct", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
