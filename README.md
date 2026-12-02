@@ -54,4 +54,4 @@ This is an early development snapshot, not a claim of complete M syntax or runti
 Not yet selected.
 
 
-Recent standard-library additions include demand-driven `List.Generate` and `List.TransformMany`, lazy list-to-table streaming through `Table.FromRecords`, `Text.Repeat`, table transpose/schema inspection operations (`Table.Transpose`, `Table.ColumnCount`, and `Table.IsEmpty`), and lazy row selection through `Table.Range` and `Table.AlternateRows`. See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
+Recent standard-library additions include demand-driven `List.Generate` and `List.TransformMany`, lazy list-to-table streaming through `Table.FromRecords`, `Text.Repeat`, table transpose/schema inspection operations (`Table.Transpose`, `Table.ColumnCount`, and `Table.IsEmpty`), lazy row selection through `Table.Range` and `Table.AlternateRows`, and streaming unpivot operations through `Table.Unpivot` and `Table.UnpivotOtherColumns`. See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
