@@ -20,6 +20,32 @@ func TestStandardLibraryTableReorderColumns(t *testing.T) {
 	}
 }
 
+func TestStandardLibraryTableReorderColumnsUseNullMarksSynthesizedColumnOptional(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ReorderColumns(Table.FromRows({{1}}, {"id"}), {"missing", "id"}, MissingField.UseNull)`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v", value.Kind()) }
+	columns := table.Columns()
+	if len(columns) != 2 { t.Fatalf("columns = %#v", columns) }
+	if columns[0].Name != "missing" || !columns[0].Optional {
+		t.Fatalf("synthesized column metadata = %#v; want Optional=true", columns[0])
+	}
+	if columns[1].Name != "id" || columns[1].Optional {
+		t.Fatalf("existing column metadata changed: %#v", columns[1])
+	}
+	schemaValue := evalWithStandardLibrary(t, `Table.Schema(Table.ReorderColumns(Table.FromRows({{1}}, {"id"}), {"missing", "id"}, MissingField.UseNull))`)
+	schema, ok := schemaValue.Table()
+	if !ok { t.Fatalf("schema kind = %v", schemaValue.Kind()) }
+	rows, err := schema.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	items, err := rows.ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	nullable, found, err := items[0].FieldWithContext("IsNullable", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("IsNullable field: found=%v err=%v", found, err) }
+	if got, valid := nullable.Logical(); !valid || !got {
+		t.Fatalf("synthesized column IsNullable = %v; want true", nullable)
+	}
+}
+
 func TestStandardLibraryTableReorderColumnsIsLazyAndRepeatable(t *testing.T) {
 	value := evalWithStandardLibrary(t, `Table.ReorderColumns(Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"}), {"name", "id"})`)
 	table, ok := value.Table()
