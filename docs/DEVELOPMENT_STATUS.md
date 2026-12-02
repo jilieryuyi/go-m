@@ -3132,5 +3132,6 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Standard-library `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows` now return lazy tables. Existing Go eager methods remain eager wrappers and preserve plan metadata/schema behavior.
 - Added a streaming iterator that retains the current row and rule cursor when a comparer returns a transient error, preserves ordered first-match replacement semantics, and closes its source iterator on downstream close.
 - Added tests for deferred source opening, streamed removal, first-rule-wins replacement, and empty-rule pass-through. Existing standard-library tests cover comparer, schema, and validation behavior.
-- Commits: `da73e11` (lazy operators), `d9ebc15` (tests), `a21a84c` (exact numeric assertions), `ca0e799` (eager plan metadata preservation).
+- Added an eager replacement regression test to ensure the compatibility wrapper retains `ReplaceMatchingRows` plan metadata and optional-column schema.
+- Commits: `da73e11` (lazy operators), `d9ebc15` (streaming tests), `a21a84c` (exact numeric assertions), `ca0e799` (eager plan metadata preservation), `325ed1f` (replacement plan/schema test).
 - Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
