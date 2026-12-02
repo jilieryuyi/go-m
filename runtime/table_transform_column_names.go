@@ -3,7 +3,6 @@ package runtime
 import (
 	"fmt"
 	"strings"
-	"unicode/utf8"
 )
 
 func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value, error) {
@@ -102,4 +101,3 @@ func comparerFunction(name string, foldCase bool) *NativeFunction {
 	})
 }
 
-var _ = utf8.RuneCountInString
