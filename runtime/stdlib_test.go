@@ -758,3 +758,41 @@ func TestStandardLibraryTableToListRejectsNonTextDefaultCombiner(t *testing.T) {
 	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected default text combiner to reject numbers") }
 }
+
+
+func TestStandardLibraryTextCleanAndSelect(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`Text.Clean("#(0009,0041,001F,1F642)")`, `"A🙂"`},
+		{`Text.Clean("plain text")`, `"plain text"`},
+		{`Text.Select("abracadabra", "abc")`, `"abacaba"`},
+		{`Text.Select("#(0061,00E9,0001F642,007A)", {"é", "🙂"})`, `"é🙂"`},
+		{`Text.Select("anything", {})`, `""`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTextSelectRejectsInvalidCharacterLists(t *testing.T) {
+	for _, source := range []string{
+		`Text.Select("abc", 1)`,
+		`Text.Select("abc", {"a", 1})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
