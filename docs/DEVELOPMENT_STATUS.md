@@ -3054,3 +3054,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a regression test that injects a transient byte-budget error on the first predicate attempt and verifies the same row is emitted on retry without advancing the source twice.
 - Moved fused operator row counters to successful projection completion to prevent retry attempts from double-counting emitted rows.
 - Validation: not run locally; exact-HEAD Go tests and CI remain pending.
+
+
+## P7-117 — Fused projection field-level retry (2026-12-02)
+
+- Extended both Project → Filter and Filter → Project fused iterators with a projection-field cursor and retained field buffer.
+- If evaluating a later lazy record field fails with a transient evaluation error, a retry resumes at that field instead of re-reading earlier projected fields.
+- Successful projected field values are retained only for the pending row; they are cleared when the row is emitted, rejected, or the iterator is closed.
+- Added regression coverage for both fusion orders. The test forces the second lazy field to fail once, then verifies the first field is not evaluated again, the second field is retried, and the upstream row is not consumed twice.
+- Validation: not run locally; exact-HEAD Go tests and CI remain pending.
