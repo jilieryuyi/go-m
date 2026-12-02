@@ -42,6 +42,11 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	value, err := it.list.ListItem(context, it.index)
 	if err == ErrListIndexOutOfRange && it.dynamic { return Value{}, false, nil }
 	if err != nil { return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err) }
+	// Charge only after the item is available. If the budget rejects it, keep
+	// the cursor unchanged so a later evaluation context can retry this item.
+	if err := context.consumeRows(1); err != nil {
+		return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
+	}
 	it.index++
 	return value, true, nil
 }
