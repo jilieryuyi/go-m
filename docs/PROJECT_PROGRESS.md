@@ -524,3 +524,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added runtime regression coverage for output ordering, null omission, no retained columns, invalid arguments and repeatability.
 - StandardLibraryVersion: 62. Overall completion estimate remains approximately 38% (33–43%, low confidence); this increment does not establish broad M compatibility.
 - Exact-HEAD test and CI results remain pending.
+
+
+## P7-109 — Table.ReverseRows
+
+- Added `Table.ReverseRows` to the standard library. It preserves schema and reverses row order without mutating the source.
+- This operator is intentionally blocking because reverse order cannot be emitted before source exhaustion; source consumption uses the caller's evaluation context and its resource limits.
+- StandardLibraryVersion: 63. Overall completion estimate remains approximately 38% (33–43%, low confidence); this incremental operator does not establish broad M compatibility.
+- Exact-HEAD tests and CI remain pending. The latest hosted job is marked failed, but the job-step and log endpoints currently return no usable diagnostics.
