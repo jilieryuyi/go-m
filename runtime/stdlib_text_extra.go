@@ -211,3 +211,40 @@ func textPositionResult(positions []int, occurrence int) Value {
 	if occurrence == 1 { return NumberFromInt64(int64(positions[len(positions)-1])) }
 	return NumberFromInt64(int64(positions[0]))
 }
+
+
+// textFromValue implements the scalar portion of M's Text.From conversion.
+// Date/time and culture-specific formatting are deliberately rejected until
+// those runtime types and culture data are represented natively.
+func textFromValue(args []Value) (Value, error) {
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		culture, ok := args[1].Text()
+		if !ok {
+			return Value{}, fmt.Errorf("Text.From: culture must be text or null")
+		}
+		if !strings.EqualFold(culture, "en-US") &&
+			!strings.EqualFold(culture, "en") &&
+			!strings.EqualFold(culture, "iv") &&
+			!strings.EqualFold(culture, "invariant") {
+			return Value{}, fmt.Errorf("Text.From: culture %q is not supported yet", culture)
+		}
+	}
+	value := args[0]
+	switch value.Kind() {
+	case KindNull:
+		return NullValue(), nil
+	case KindText:
+		return value, nil
+	case KindLogical:
+		logical, _ := value.Logical()
+		if logical {
+			return TextValue("true"), nil
+		}
+		return TextValue("false"), nil
+	case KindNumber:
+		number, _ := value.Number()
+		return TextValue(numberToText(number)), nil
+	default:
+		return Value{}, fmt.Errorf("Text.From: conversion from %v is not supported", value.Kind())
+	}
+}
