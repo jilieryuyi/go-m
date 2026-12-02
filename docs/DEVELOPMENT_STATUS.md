@@ -3106,3 +3106,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The iterator now keeps its state for every error recognized by `isTransientEvaluationError`; non-transient failures still close upstream resources and release retained state.
 - Added a regression test that injects a one-shot depth-limit failure while evaluating a lazy group key, then retries the same iterator and verifies the row is emitted without losing the candidate checkpoint.
 - Validation: regression test committed but not executed locally. GitHub Actions runner allocation has repeatedly failed before test steps; exact-HEAD Go test status remains unverified.
+
+## P7-115 — Empty membership-set short-circuit (2026-12-02)
+
+- `Table.ContainsAny(table, {})` now returns `false` and `Table.ContainsAll(table, {})` returns `true` before materializing or opening the source table.
+- This preserves the empty-set truth table while avoiding unnecessary evaluation, source I/O, and unrelated upstream errors for lazy tables.
+- Added a regression test asserting both results and proving the lazy iterator factory is never invoked.
+- Commits: `1cb2d7e` (implementation), `82a606f` (regression test).
+- Exact-HEAD CI and local Go test/vet execution have not been run in this editing session; validation is pending.
+
