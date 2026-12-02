@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -165,12 +166,16 @@ func TestTableConditionWindowEagerCompatibilityAndPlan(t *testing.T) {
 		retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4), retryTestRow(5),
 	})
 	if err != nil { t.Fatal(err) }
-	predicate := MustFunction("id below 3", func(args []Value, _ *EvaluationContext) (Value, error) {
-		id, ok := args[0].Field("id")
-		if !ok { return Value{}, fmt.Errorf("missing id") }
-		n, ok := id.Number()
-		if !ok { return Value{}, fmt.Errorf("id is not numeric") }
-		return LogicalValue(n.Num().Int64() < 3), nil
+	predicate := FunctionValue(&NativeFunction{
+		Name: "idBelow3",
+		Parameters: []NativeParameter{{Name:"row"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			id, ok := args[0].Field("id")
+			if !ok { return Value{}, fmt.Errorf("missing id") }
+			n, ok := id.Number()
+			if !ok { return Value{}, fmt.Errorf("id is not numeric") }
+			return LogicalValue(n.Num().Int64() < 3), nil
+		},
 	})
 	for _, tc := range []struct {
 		name string
