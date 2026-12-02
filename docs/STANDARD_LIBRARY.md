@@ -459,7 +459,7 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 ### Table.SplitAt
 
-- `Table.SplitAt(table, count)` returns a record with `Before` and `After` table fields, splitting at the zero-based row position.
+- `Table.SplitAt(table, count)` returns a two-item list: item 0 is the first `count` rows and item 1 is the remaining rows, splitting at the zero-based row position.
 - Both outputs are lazy row windows over the same source; creating the split does not eagerly materialize either side. Counts must be non-negative integers; positions beyond the end yield the full source in `Before` and an empty `After`.
 
 
