@@ -3019,3 +3019,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Existing omitted/text/list-of-column-name criteria remain on the established structural-equality path. Comparers are not treated as hash keys.
 - Added M-source regression cases for membership, removal, replacement, and invalid comparer return values.
 - This is a focused implementation batch, not completion of the full equation-criteria specification. Exact-HEAD formatting, Go tests, race, vet, fuzz, and CI must be checked before acceptance; no validation pass is claimed here.
+
+
+## P7-116 — Pivot conformance hardening (initial test slice, 2026-12-02)
+
+- Added regression tests proving duplicate cell values reach aggregation functions in source encounter order (`List.First` and `List.Last`).
+- Added coverage for a present null cell and explicit rejection of null/non-text attribute values.
+- Corrected the standard-library reference so it no longer claims that comparer functions are unsupported for membership and matching-row operations.
+- This is test/documentation hardening, not full P7-116 acceptance. Empty-input behavior, budget-failure coverage, aggregation error behavior, and typed pivot-column policy remain open.
+- Validation: not run in this environment; exact-HEAD CI is required.
