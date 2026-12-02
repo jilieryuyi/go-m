@@ -8,11 +8,11 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 25
+const StandardLibraryVersion = 26
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "MissingField"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "MissingField"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -384,38 +384,59 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 		},
 
+		"Splitter": {
+			stdlibFunction("Splitter.SplitByNothing", nil, nil, func(_ []Value, _ *EvaluationContext) (Value, error) {
+				return FunctionValue(stdlibFunction("Splitter.SplitByNothing.result", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+					return ListValue([]Value{a[0]}), nil
+					})), nil
+			}),
+		},
+
 		"Table": {
 			stdlibFunctionWithOptional("Table.FromList", []string{"list", "splitter", "columns", "default"}, []int{1, 2, 3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				if len(a) == 0 || a[0].Kind() != KindList {
-					return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch)
-				}
-				// Splitter functions are a separate standard-library surface. Until
-				// Splitter is implemented, accept only the documented no-split default.
+				if a[0].Kind() != KindList { return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch) }
+				var splitter Value
 				if len(a) > 1 && a[1].Kind() != KindNull {
-					return Value{}, fmt.Errorf("Table.FromList splitter: custom splitters are not supported yet")
+					if a[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.FromList splitter: %w", ErrTypeMismatch) }
+					splitter = a[1]
 				}
-				columnName := "Column1"
+				var columnNames []string
 				if len(a) > 2 && a[2].Kind() != KindNull {
-					switch a[2].Kind() {
-					case KindList:
-						names, err := textList(a[2], ctx)
-						if err != nil { return Value{}, fmt.Errorf("Table.FromList columns: %w", err) }
-						if len(names) != 1 { return Value{}, fmt.Errorf("Table.FromList without a splitter requires exactly one column name") }
-						columnName = names[0]
-					default:
-						return Value{}, fmt.Errorf("Table.FromList columns: %w", ErrTypeMismatch)
-					}
+					if a[2].Kind() != KindList { return Value{}, fmt.Errorf("Table.FromList columns: %w", ErrTypeMismatch) }
+					var err error
+					columnNames, err = textList(a[2], ctx)
+					if err != nil { return Value{}, fmt.Errorf("Table.FromList columns: %w", err) }
+					if len(columnNames) == 0 { return Value{}, fmt.Errorf("Table.FromList columns must not be empty") }
 				}
-				if columnName == "" { return Value{}, fmt.Errorf("Table.FromList column name must not be empty") }
 				items, err := a[0].ListWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
-				rows := make([]Value, len(items))
-				for i, item := range items {
-					row, rowErr := RecordValue(RecordField{Name: columnName, Value: item})
-					if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", i, rowErr) }
-					rows[i] = row
+				rows := make([]Value, 0, len(items))
+				for index, item := range items {
+					var split Value
+					if splitter.Kind() == KindFunction {
+						split, err = invokeHostFunction(splitter, []Value{item}, ctx)
+						if err != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, err) }
+					} else {
+						split = ListValue([]Value{item})
+					}
+					values, splitErr := split.ListWithContext(ctx)
+					if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, splitErr) }
+					if len(columnNames) == 0 {
+						columnNames = make([]string, len(values))
+						for column := range columnNames { columnNames[column] = fmt.Sprintf("Column%d", column+1) }
+						if len(columnNames) == 0 { return Value{}, fmt.Errorf("Table.FromList splitter item %d returned no columns", index) }
+					}
+					if len(values) != len(columnNames) { return Value{}, fmt.Errorf("Table.FromList splitter item %d returned %d values for %d columns", index, len(values), len(columnNames)) }
+					fields := make([]RecordField, len(values))
+					for column, value := range values { fields[column] = RecordField{Name: columnNames[column], Value: value} }
+					row, rowErr := RecordValue(fields...)
+					if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr) }
+					rows = append(rows, row)
 				}
-				table, err := newTableWithContext([]TableColumn{{Name: columnName, TypeName: "any"}}, rows, ctx)
+				if len(columnNames) == 0 { columnNames = []string{"Column1"} }
+				columns := make([]TableColumn, len(columnNames))
+				for index, name := range columnNames { columns[index] = TableColumn{Name: name, TypeName: "any"} }
+				table, err := newTableWithContext(columns, rows, ctx)
 				if err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
 				return TableValue(table), nil
 			}),

@@ -2492,3 +2492,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added M-source tests for default/custom names, nulls, empty lists, invalid source types, unsupported splitter arguments and invalid schemas.
 - Advanced StandardLibraryVersion from 24 to 25.
 - Exact-HEAD CI is pending; no local Go execution is claimed.
+
+
+## P7-70 — Splitter callback and multi-column Table.FromList
+
+- Added the Splitter module and `Splitter.SplitByNothing()`, returning an ordinary M callable.
+- `Table.FromList` now invokes supplied M splitter functions (including lambdas), consumes their list results, infers ColumnN names or validates explicit column names, and creates multi-column records.
+- Added tests for SplitByNothing, lambda splitters, inferred/explicit columns, nulls, empty input, invalid splitter return values, width mismatches and duplicate names.
+- StandardLibraryVersion advanced from 25 to 26.
+- Exact-HEAD CI and full Go validation remain pending.

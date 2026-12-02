@@ -2256,3 +2256,23 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and regression tests committed; exact-HEAD validation pending.
+
+
+## P7-70 — Splitter callback and multi-column Table.FromList
+
+Scope:
+- Add Splitter.SplitByNothing as a standard-library function returning a one-item-list splitter.
+- Invoke M splitter functions for each Table.FromList source item.
+- Support inferred ColumnN names and explicit multi-column name lists.
+- Validate splitter output kind, row width, names, callback errors and evaluation-context propagation.
+
+Acceptance:
+- [x] Register Splitter module and Splitter.SplitByNothing.
+- [x] Invoke M lambdas and standard-library splitter values from Table.FromList.
+- [x] Infer ColumnN names and support explicit multi-column schemas.
+- [x] Add regression coverage for invalid outputs, width mismatches, duplicate names and null values.
+- [ ] Run gofmt and go test ./... on exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and source-level tests committed; exact-HEAD validation pending.

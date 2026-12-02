@@ -377,3 +377,10 @@ P7-56 — Local Streaming Group source retry and cleanup
 - StandardLibraryVersion advanced from 24 to 25.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); this focused table conversion does not materially change parser, evaluator, or broader standard-library completeness.
 - Exact-HEAD CI pending.
+
+
+## P7-70 — Splitter callback and multi-column Table.FromList
+- Added Splitter.SplitByNothing and connected standard-library splitter functions / M lambdas to Table.FromList.
+- Added multi-column row construction, ColumnN inference, explicit column lists and strict width validation.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); this is a focused standard-library compatibility increment.
+- Exact-HEAD CI pending.

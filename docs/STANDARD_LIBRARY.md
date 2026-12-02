@@ -279,3 +279,16 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - The optional `columns` argument accepts a one-item list of text names when no splitter is supplied. Null items are preserved as cell values.
 - This initial implementation eagerly consumes the finite input list under the active `EvaluationContext`; source errors and resource-budget failures propagate.
 - A non-null custom splitter is rejected explicitly until the `Splitter` module and its callback contract are implemented. Multiple output columns are therefore not claimed as supported.
+
+
+### Splitter
+
+- `Splitter.SplitByNothing()` returns a splitter function that wraps each input value in a one-item list.
+- Splitter values are ordinary M functions and can also be supplied as lambdas to `Table.FromList`.
+
+### Table.FromList — splitter pipeline
+
+- `Table.FromList(list, splitter, columns)` invokes the supplied splitter once per source item and requires a list result.
+- When `columns` is omitted, names are generated as `Column1`, `Column2`, and so on from the first split row. An explicit columns list must match every row's split width.
+- Rows with inconsistent widths, non-list splitter results, duplicate/empty names, callback errors, and evaluation-context failures are reported with row context.
+- The current implementation eagerly materializes the finite source list and split rows. Delimiter/CSV splitter variants and missing-value padding remain future compatibility work.

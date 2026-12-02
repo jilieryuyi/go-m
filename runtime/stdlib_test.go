@@ -655,3 +655,37 @@ func TestStandardLibraryTableFromListRejectsUnsupportedShapes(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibrarySplitterAndTableFromList(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`Table.ToRecords(Table.FromList({1, 2, 3}, Splitter.SplitByNothing()))`, `{[Column1 = 1], [Column1 = 2], [Column1 = 3]}`},
+		{`Table.ToRecords(Table.FromList({1, 2}, each {_, _ * 10}, {"value", "ten"}))`, `{[value = 1, ten = 10], [value = 2, ten = 20]}`},
+		{`Table.ColumnNames(Table.FromList({1}, each {_, _ + 1}))`, `{"Column1", "Column2"}`},
+		{`Table.ToRecords(Table.FromList({1, null}, null, {"item"}))`, `{[item = 1], [item = null]}`},
+		{`Table.RowCount(Table.FromList({}))`, `0`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTableFromListRejectsInvalidSplitters(t *testing.T) {
+	for _, source := range []string{
+		`Table.FromList({1}, 42)`,
+		`Table.FromList({1}, each 42)`,
+		`Table.FromList({1, 2}, each {_}, {"a", "b"})`,
+		`Table.FromList({1}, each {_, _}, {"same", "same"})`,
+		`Table.FromList({1}, each {_, _}, {"a"})`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected error", source)
+		}
+	}
+}
