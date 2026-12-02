@@ -737,3 +737,112 @@ func TestFusedProjectionResumesAfterTransientFieldFailure(t *testing.T) {
 		})
 	}
 }
+
+
+func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
+	row := func(id int64, label string) Value {
+		return mustRecord(t,
+			RecordField{Name:"id", Value:NumberFromInt64(id)},
+			RecordField{Name:"label", Value:TextValue(label)},
+		)
+	}
+	originalRows := []Value{row(1, "one"), row(2, "two")}
+	tests := []struct {
+		name string
+		build func(*Table) (*Table, error)
+	}{
+		{
+			name:"select rows",
+			build:func(source *Table) (*Table, error) {
+				predicate := FunctionValue(&NativeFunction{
+					Name:"KeepAllRows",
+					Parameters:[]NativeParameter{{Name:"row"}},
+					Implementation:func([]Value) (Value, error) { return LogicalValue(true), nil },
+				})
+				return source.SelectRowsLazy(predicate)
+			},
+		},
+		{
+			name:"add column",
+			build:func(source *Table) (*Table, error) {
+				generator := FunctionValue(&NativeFunction{
+					Name:"CopyID",
+					Parameters:[]NativeParameter{{Name:"row"}},
+					Implementation:func(args []Value) (Value, error) { return args[0].Field("id") },
+				})
+				return source.AddColumnLazy("copy", generator)
+			},
+		},
+		{
+			name:"transform columns",
+			build:func(source *Table) (*Table, error) {
+				identity := FunctionValue(&NativeFunction{
+					Name:"Identity",
+					Parameters:[]NativeParameter{{Name:"value"}},
+					Implementation:func(args []Value) (Value, error) { return args[0], nil },
+				})
+				return source.TransformColumnsLazy([]TableColumnTransform{{Column:"label", Function:identity}}, NullValue())
+			},
+		},
+		{
+			name:"distinct",
+			build:func(source *Table) (*Table, error) { return source.DistinctLazy() },
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			opened := make([]*lifecycleTestIterator, 0, 2)
+			source, err := NewLazyTable(
+				[]TableColumn{{Name:"id"}, {Name:"label"}},
+				func() (TableRowIterator, error) {
+					iterator := &lifecycleTestIterator{rows:append([]Value(nil), originalRows...)}
+					opened = append(opened, iterator)
+					return iterator, nil
+				},
+			)
+			if err != nil { t.Fatal(err) }
+			pipeline, err := test.build(source)
+			if err != nil { t.Fatal(err) }
+
+			first, err := pipeline.Iterate()
+			if err != nil { t.Fatal(err) }
+			if _, ok, err := first.Next(NewEvaluationContext()); err != nil || !ok {
+				t.Fatalf("first traversal Next: ok=%v err=%v", ok, err)
+			}
+			if err := first.Close(); err != nil { t.Fatalf("early Close: %v", err) }
+			if len(opened) != 1 || opened[0].closeCalls != 1 {
+				t.Fatalf("early traversal lifecycle: opened=%d closeCalls=%v", len(opened), closeCounts(opened))
+			}
+
+			materialized, err := pipeline.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatalf("second traversal: %v", err) }
+			if materialized.RowCount() != 2 {
+				t.Fatalf("second traversal rows=%d, want 2", materialized.RowCount())
+			}
+			if len(opened) != 2 {
+				t.Fatalf("source factory calls=%d, want 2 independent traversals", len(opened))
+			}
+			for i, iterator := range opened {
+				if iterator.closeCalls != 1 {
+					t.Fatalf("source iterator %d close calls=%d, want exactly once", i, iterator.closeCalls)
+				}
+			}
+
+			for i, expected := range originalRows {
+				gotID, _ := originalRows[i].Field("id")
+				wantID, _ := expected.Field("id")
+				gotLabel, _ := originalRows[i].Field("label")
+				wantLabel, _ := expected.Field("label")
+				if !gotID.Equal(wantID) || !gotLabel.Equal(wantLabel) {
+					t.Fatalf("source row %d changed during pipeline consumption: %v", i, originalRows[i])
+				}
+			}
+		})
+	}
+}
+
+func closeCounts(iterators []*lifecycleTestIterator) []int {
+	counts := make([]int, len(iterators))
+	for i, iterator := range iterators { counts[i] = iterator.closeCalls }
+	return counts
+}
