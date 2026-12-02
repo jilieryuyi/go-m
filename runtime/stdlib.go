@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 51
+const StandardLibraryVersion = 50
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -312,10 +312,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if length, known := a[0].ListLength(); known {
 					return LogicalValue(length == 0), nil
 				}
-				_, err := a[0].ListItem(ctx, 0)
-				if err == ErrListIndexOutOfRange { return LogicalValue(true), nil }
-				if err != nil { return Value{}, err }
-				return LogicalValue(false), nil
+				iterator, err := NewListIterator(a[0], ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.IsEmpty: %w", err) }
+				_, ok, err := iterator.NextWithContext(ctx)
+				if err != nil { return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err) }
+				return LogicalValue(!ok), nil
 			}),
 			stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
@@ -388,7 +389,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				return state, nil
 			}),
-			stdlibFunctionWithOptional("List.Generate", []string{"initial", "condition", "next", "selector"}, []int{3}, listGenerate),
 		},
 
 		"Splitter": {

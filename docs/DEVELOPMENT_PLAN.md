@@ -2469,3 +2469,12 @@ Acceptance:
 - [x] Include page-item copies and both outer page slices in List.Split estimates.
 - [x] Update byte-limit regression thresholds to detect under-accounting.
 - [ ] Run exact-HEAD tests on a functioning CI runner.
+
+
+### P4 List.IsEmpty iterator accounting and standard-library registration integrity
+
+- [x] Keep a single authoritative List.Generate implementation and remove duplicate registration.
+- [x] Keep StandardLibraryVersion aligned with the actual public intrinsic inventory.
+- [x] Route dynamic List.IsEmpty probes through ListIterator.NextWithContext.
+- [x] Add dynamic-list budget, retry, short-circuit and standard-library installation regression tests.
+- [ ] Run go test ./..., go test -race ./..., go vet ./... and exact-HEAD GitHub Actions on an available runner.

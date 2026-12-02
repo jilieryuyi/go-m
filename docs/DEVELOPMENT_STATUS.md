@@ -2816,3 +2816,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - NativeFunction eager and lazy invocation check host cancellation before entering user-provided callbacks.
 - Regression tests cover conversion budget exhaustion and canceled legacy/contextual/lazy native callbacks.
 - These are runtime safety improvements and do not increase the project's M compatibility estimate without broader conformance evidence.
+
+
+## P4 runtime consistency correction — List.IsEmpty and List.Generate registration
+
+- Removed an accidental duplicate registration of `List.Generate`; the established implementation in `listHigherOrderFunctions` remains authoritative, including its generation ceiling and callback-phase retry behavior.
+- Restored `StandardLibraryVersion` to 50 because this correction does not add a new public intrinsic.
+- Routed dynamic `List.IsEmpty` through `ListIterator.NextWithContext`, so the first-item probe obeys the consumer's shared row budget and cancellation context while preserving short-circuit behavior.
+- Added regression tests for duplicate-free standard-library installation and empty/non-empty dynamic lists under row-budget exhaustion and retry.
+- Exact-HEAD CI and local Go test execution remain pending; no test-pass claim is made.
