@@ -768,7 +768,11 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 				generator := FunctionValue(&NativeFunction{
 					Name:"CopyID",
 					Parameters:[]NativeParameter{{Name:"row"}},
-					Implementation:func(args []Value) (Value, error) { return args[0].Field("id") },
+					Implementation:func(args []Value) (Value, error) {
+						value, found := args[0].Field("id")
+						if !found { return Value{}, fmt.Errorf("missing id") }
+						return value, nil
+					},
 				})
 				return source.AddColumnLazy("copy", generator)
 			},
@@ -833,7 +837,7 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 				wantID, _ := expected.Field("id")
 				gotLabel, _ := originalRows[i].Field("label")
 				wantLabel, _ := expected.Field("label")
-				if !gotID.Equal(wantID) || !gotLabel.Equal(wantLabel) {
+				if gotID.String() != wantID.String() || gotLabel.String() != wantLabel.String() {
 					t.Fatalf("source row %d changed during pipeline consumption: %v", i, originalRows[i])
 				}
 			}
