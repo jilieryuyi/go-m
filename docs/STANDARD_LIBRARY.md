@@ -382,3 +382,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `Table.FillUp(table, columns)` fills null cells in selected columns with the next following non-null value in that column. Each selected column is independent; leading nulls are filled and trailing nulls remain null.
 - Since future values are needed, the operator buffers each traversal on first demand, then processes rows backwards and emits them in original order. Constructing the result does not open the source.
 - Buffering consumes the evaluation row budget and reserves estimated retained bytes. The operator retains a pending row when a byte-budget reservation fails, allowing a later evaluation context to retry without skipping source data.
+
+
+### Table.TransformColumnNames options
+
+- The optional third argument accepts a record with `MaxLength` and/or `Comparer`.
+- `MaxLength` must be a positive integer and truncates generated names by Unicode code point before collision checks.
+- `Comparer` must be a function taking two text values and returning a number: negative, zero, or positive for less-than, equal, or greater-than. Duplicate detection treats a zero result as equality. Without a comparer, names use ordinal case-sensitive equality.
+- The standard library exposes `Comparer.Ordinal` and `Comparer.OrdinalIgnoreCase`.
