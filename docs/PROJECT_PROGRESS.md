@@ -486,4 +486,6 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added `Value.FromText(text, optional culture)` to parse and evaluate a single M expression using the existing parser, evaluator and standard library.
 - Shares the calling evaluation context so nested parsing/evaluation does not reset cancellation or resource budgets.
 - Section documents and culture-specific lexical behavior remain unsupported. Tests cover success and rejection cases.
-- StandardLibraryVersion advanced to 50.
+- Added a 64 KiB source-size ceiling and charge each accepted source against the shared byte budget before parsing; nested calls accumulate against the same budget.
+- Added budget exhaustion, oversized input and cancellation tests.
+- StandardLibraryVersion remains 50; this is a runtime safety correction, not a new intrinsic.
