@@ -580,3 +580,13 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - No intrinsic was added or removed; StandardLibraryVersion remains 68.
 - Overall completion remains approximately 38% (33–43%, low confidence). This closes a narrow Table API compatibility gap and does not justify raising the project-wide estimate.
 - Exact-HEAD Go tests, race tests, vet and CI remain pending; no local Go execution is claimed.
+
+
+## P7-116 — Table.Pivot resource and cancellation hardening
+
+- Pivot output metadata now reserves evaluation bytes before allocating output-name/index structures.
+- Cancellation is checked during pivot metadata validation and output assembly, not only while scanning source rows.
+- Duplicate-cell aggregation arguments are charged before their temporary list container is allocated and before user code runs.
+- Added focused budget/cancellation regression tests. StandardLibraryVersion remains 68.
+- Overall estimate remains approximately 38% (33–43%, low confidence). This strengthens execution safety but does not establish broad M/Power Query compatibility.
+- Exact-HEAD tests and CI are pending; no test pass is claimed.
