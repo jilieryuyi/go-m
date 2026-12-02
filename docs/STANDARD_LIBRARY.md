@@ -470,6 +470,13 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - This is a blocking operation. Source materialization and output row accounting use the caller's evaluation context; schema metadata is preserved and the source table is not mutated.
 
 
+### Table.RemoveMatchingRows and Table.ReplaceMatchingRows
+
+- `Table.RemoveMatchingRows(table, rows, optional equationCriteria)` removes every source row matching one of the supplied records. Without criteria, the fields present in each match record form its comparison key; a text column name or list of column names can select the key explicitly.
+- `Table.ReplaceMatchingRows(table, replacements, optional equationCriteria)` accepts `{old, new}` pairs and replaces every matching source row. The first matching replacement rule wins when rules overlap.
+- Both operations preserve source order and schema metadata, leave the input unchanged, and materialize under the caller's evaluation context. Function-based key selectors and custom comparer functions are not yet supported; use column-name criteria for now.
+
+
 ### Table.InsertRows and Table.ReplaceRows
 
 - `Table.InsertRows(table, offset, rows)` inserts a list of record rows at the zero-based offset. `Table.ReplaceRows(table, offset, count, rows)` replaces up to count rows beginning at that offset with the supplied records.
