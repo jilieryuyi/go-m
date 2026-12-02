@@ -579,3 +579,40 @@ func TestTableIteratorRetainsRowWhenSharedBudgetIsExhausted(t *testing.T) {
 	if id.String() != "2" { t.Fatalf("retried row id=%s, want 2 (must not skip pending row)", id) }
 	if retryContext.RowsConsumed() != 1 { t.Fatalf("retry context consumed %d rows, want 1", retryContext.RowsConsumed()) }
 }
+
+
+func TestTableIterateClosesPartiallyInitializedIteratorOnFactoryError(t *testing.T) {
+	factoryErr := errors.New("iterator initialization failed")
+	closeErr := errors.New("partial iterator cleanup failed")
+	inner := &lifecycleTestIterator{closeErr: closeErr}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, factoryErr
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	iterator, err := table.Iterate()
+	if iterator != nil {
+		t.Fatal("Iterate returned an iterator after factory failure")
+	}
+	if !errors.Is(err, factoryErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("Iterate error = %v, want factory and cleanup errors", err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("partial iterator close calls = %d, want exactly 1", inner.closeCalls)
+	}
+}
+
+func TestTableIterateFactoryErrorWithoutPartialIterator(t *testing.T) {
+	factoryErr := errors.New("iterator initialization failed")
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return nil, factoryErr
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if iterator, err := table.Iterate(); iterator != nil || !errors.Is(err, factoryErr) {
+		t.Fatalf("Iterate = (%v, %v), want nil iterator and factory error", iterator, err)
+	}
+}
