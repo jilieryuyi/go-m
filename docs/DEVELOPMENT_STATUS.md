@@ -2964,3 +2964,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The input remains unchanged; the result includes a `ReverseRows` plan node.
 - Added M-level output coverage plus direct runtime checks for schema retention, source immutability, plan metadata, and nil-table rejection.
 - StandardLibraryVersion advanced from 62 to 63. Exact-HEAD tests, race, vet and CI remain unverified; the hosted Actions job currently reports failure without exposing step summaries or logs through the available GitHub API integration.
+
+
+## P7-110 — Table row insertion and replacement
+
+- Added `Table.InsertRows(table, offset, rows)` and `Table.ReplaceRows(table, offset, count, rows)` with record-list inputs, zero-based offsets, schema validation, and caller-context materialization/resource accounting.
+- Inserted rows are checked against the source schema, including optional fields and declared column types; extra fields and non-record items fail explicitly. ReplaceRows clamps count to the remaining source rows.
+- Both operators preserve schema metadata, leave the source table unchanged, and expose plan nodes. Added M-level examples and negative cases plus direct schema/source immutability checks.
+- StandardLibraryVersion advanced from 63 to 64. Exact-HEAD Go tests, race, vet and CI remain unverified; hosted Actions diagnostics are currently unavailable through the job endpoints.
