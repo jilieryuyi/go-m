@@ -470,3 +470,7 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added initial `Number.ToText` support for exact terminating decimals and bounded general formatting of recurring rationals.
 - Explicitly limits format token to `G` and cultures to invariant/English identifiers; localized formatting and other format strings remain unimplemented.
 - StandardLibraryVersion advanced to 46. Acceptance awaits exact-HEAD CI and compatibility fixtures.
+
+- Added scalar `Text.From` conversions for text, logical, number, and null; number formatting reuses the shared `Number.ToText` formatter.
+- Culture support remains limited to invariant/English identifiers. Date/time types and collection serialization are explicitly not claimed.
+- StandardLibraryVersion advanced to 47; acceptance awaits exact-HEAD CI.
