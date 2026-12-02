@@ -2781,3 +2781,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The terminal EOF probe is not charged as a row; each delivered element is charged exactly once per traversal. If the budget rejects an item, generated data remains memoized and a fresh context can retry without re-running the generator.
 - Added regression coverage for row-limit exhaustion, exact accounting, memoized retry, and EOF behavior.
 - Exact-HEAD validation remains pending; recent Actions jobs have failed before runner allocation, so no Go test result is available.
+
+
+## P4-xx — Repeat constructor budget enforcement (2026-12-02)
+
+- List.Repeat reserves its logical item count and a conservative 24-byte-per-Value backing-slice estimate before allocation.
+- Text.Repeat reserves the exact UTF-8 output byte count before calling strings.Repeat.
+- Both constructors preserve their public M signatures and surface shared row/byte budget errors with function context.
+- Regression tests cover row and byte rejection, exact accounting, and zero-length output.
+- Exact-HEAD CI remains unverified when Actions fails before runner allocation; no test-pass claim is made.
