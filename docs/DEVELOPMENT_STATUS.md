@@ -2895,3 +2895,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added option validation, Unicode truncation, comparer collision, and composed table-pipeline regression coverage. StandardLibraryVersion advanced to 56.
 - Corrected the FillUp expectation to assert next-following-value semantics for an interior null.
 - Exact-HEAD tests remain unverified because the hosted runner is failing before runner allocation.
+
+
+## P7-103 — Table.PromoteHeaders / Table.DemoteHeaders and nested field metadata
+
+- Added `Table.PromoteHeaders(table, optional options)` with `PromoteAllScalars` and validated `Culture` options. Text headers are promoted by default; numeric/logical scalars are promoted when requested. Numeric header formatting observes supported culture separators.
+- Header inspection reads only the first source row to establish the result schema. Each result traversal opens an independent source iterator and skips its own header row; the skip is deferred to the traversal context. Empty input preserves its schema.
+- Added `Table.DemoteHeaders(table)`, emitting the original column names as the first row and renaming columns to Column1...ColumnN. Both operations expose plan nodes and repeatable iterators.
+- `Table.ExpandRecordColumn` now carries declared nested record field types into expanded schema as nullable field types, accounting for null parent records.
+- Added M-source, culture, repeatability, duplicate/invalid option, and nested type metadata tests. StandardLibraryVersion advanced to 57.
+- Exact-HEAD Go test execution remains pending due to hosted runner allocation failures.
