@@ -8,7 +8,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 34
+const StandardLibraryVersion = 35
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -478,28 +478,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
-			stdlibFunction("Table.TransformColumns", []string{"table", "transformOperations", "defaultTransformation"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				items, err := a[1].ListWithContext(ctx)
-				if err != nil { return Value{}, err }
-				operations := make([]TableColumnTransform, len(items))
-				for i, item := range items {
-					pair, pairErr := item.ListWithContext(ctx)
-					if pairErr != nil || len(pair) < 2 || len(pair) > 3 { return Value{}, fmt.Errorf("Table.TransformColumns operation %d must contain two or three values", i) }
-					name, nameOK := pair[0].Text()
-					if !nameOK || pair[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.TransformColumns operation %d requires a text column and function", i) }
-					operations[i] = TableColumnTransform{Column: name, Function: pair[1]}
-					if len(pair) == 3 {
-						if pair[2].Kind() != KindType { return Value{}, fmt.Errorf("Table.TransformColumns operation %d output type must be a type value", i) }
-						operations[i].TypeName = pair[2].String()
-					}
-				}
-				defaultTransform := Value{}
-				if len(a) > 2 { defaultTransform = a[2] }
-				result, err := table.TransformColumnsLazy(operations, defaultTransform)
-				if err != nil { return Value{}, err }
-				return TableValue(result), nil
-			}, true),
+			stdlibFunctionWithOptional("Table.TransformColumns", []string{"table", "transformOperations", "defaultTransformation", "missingField"}, []int{2, 3}, tableTransformColumns),
 			stdlibFunction("Table.AggregateTableColumn", []string{"table", "column", "aggregations"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				column, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }
