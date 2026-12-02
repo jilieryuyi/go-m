@@ -43,3 +43,20 @@ func TestTableFromListChargesOutputStorage(t *testing.T) {
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
     if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed = %d, want 0 after rejected reservation", got) }
 }
+
+func TestTableToConversionsChargeOutputStorage(t *testing.T) {
+    input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"})`)
+    for _, function := range []string{"Table.ToRows", "Table.ToColumns", "Table.ToList"} {
+        t.Run(function, func(t *testing.T) {
+            env := NewEnvironment(nil)
+            if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+            if err := env.Define("input", input); err != nil { t.Fatal(err) }
+            program, diagnostics := parser.Parse(function + "(input)")
+            if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+            ctx := NewEvaluationContextWithLimits(nil, 100, 111)
+            _, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+            if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte limit", err) }
+            if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed = %d, want 0 for rejected first row", got) }
+        })
+    }
+}
