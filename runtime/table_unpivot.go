@@ -26,6 +26,10 @@ type unpivotTableIterator struct {
 func (it *unpivotTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.current = nil
+	it.currentByName = nil
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
@@ -121,8 +125,10 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 		if otherColumns { selected = !selected }
 		if selected { unpivot = append(unpivot, column.Name) } else { keep = append(keep, column.Name) }
 	}
-	if tableColumnIndex(t.columns, attributeName) >= 0 || tableColumnIndex(t.columns, valueName) >= 0 {
-		return nil, fmt.Errorf("unpivot output column name conflicts with an existing column")
+	for _, name := range keep {
+		if name == attributeName || name == valueName {
+			return nil, fmt.Errorf("unpivot output column name %q conflicts with a retained column", name)
+		}
 	}
 	outputColumns := make([]TableColumn, 0, len(keep)+2)
 	for _, name := range keep {
@@ -154,7 +160,7 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 func tableUnpivot(args []Value, ctx *EvaluationContext, otherColumns bool) (Value, error) {
 	if len(args) != 4 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.Unpivot: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
-	columns, err := textListOrSingle(args[1], ctx)
+	columns, err := textList(args[1], ctx)
 	if err != nil { return Value{}, err }
 	attributeName, ok := args[2].Text()
 	if !ok { return Value{}, fmt.Errorf("unpivot attributeColumn must be text") }
