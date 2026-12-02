@@ -2407,3 +2407,12 @@ Acceptance:
 - [x] Keep the iterator index unchanged on budget failure and allow retry with a new context.
 - [x] Add regression tests for budget exhaustion and retry behavior.
 - [ ] Run `go test ./...`, race, vet, fuzz, and Unicode checks on a functioning runner.
+
+
+### P4 generated-list length budget enforcement
+
+- [x] Route dynamic `ListLengthWithContext` through the shared `ListIterator` row budget.
+- [x] Avoid charging EOF probes as data rows.
+- [x] Preserve generated-item memoization when a row-budget charge fails and allow retry under a fresh context.
+- [x] Cover exact row accounting, exhaustion, retry, and generator call counts.
+- [ ] Validate with full exact-HEAD unit, race, vet, fuzz, and Unicode CI.
