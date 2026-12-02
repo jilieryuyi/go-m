@@ -482,3 +482,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added scalar `Number.From` conversions for number, logical, text, and null. Logical values map to 1/0; text uses the exact invariant parser.
 - Does not claim collection/record/table or date/time conversions; localized numeric separators remain unsupported.
 - StandardLibraryVersion advanced to 49; exact-HEAD CI remains pending.
+
+- Added `Value.FromText(text, optional culture)` to parse and evaluate a single M expression using the existing parser, evaluator and standard library.
+- Shares the calling evaluation context so nested parsing/evaluation does not reset cancellation or resource budgets.
+- Section documents and culture-specific lexical behavior remain unsupported. Tests cover success and rejection cases.
+- StandardLibraryVersion advanced to 50.
