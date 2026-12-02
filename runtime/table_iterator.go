@@ -235,6 +235,8 @@ type projectFilterTableIterator struct {
 	hasPendingRow bool
 	pendingProjected Value
 	hasPendingProjected bool
+	pendingProjectionFields []RecordField
+	projectionCursor int
 	predicateCursor int
 }
 func (it *projectFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -269,14 +271,19 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 		row := it.pendingRow
 		if !it.hasPendingProjected {
-			fields := make([]RecordField, len(it.names))
-			for i, name := range it.names {
+			if it.pendingProjectionFields == nil {
+				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+				it.projectionCursor = 0
+			}
+			for it.projectionCursor < len(it.names) {
+				name := it.names[it.projectionCursor]
 				value, found, fieldErr := row.FieldWithContext(name, context)
 				if fieldErr != nil { return Value{}, false, fieldErr }
 				if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
-				fields[i] = RecordField{Name:name, Value:value}
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name:name, Value:value})
+				it.projectionCursor++
 			}
-			projected, err := RecordValue(fields...)
+			projected, err := RecordValue(it.pendingProjectionFields...)
 			if err != nil { return Value{}, false, err }
 			it.pendingProjected = projected
 			it.hasPendingProjected = true
@@ -298,6 +305,8 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		it.hasPendingRow = false
 		it.pendingProjected = Value{}
 		it.hasPendingProjected = false
+		it.pendingProjectionFields = nil
+		it.projectionCursor = 0
 		it.predicateCursor = 0
 		if keep {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
@@ -313,6 +322,8 @@ func (it *projectFilterTableIterator) Close() error {
 	it.hasPendingRow = false
 	it.pendingProjected = Value{}
 	it.hasPendingProjected = false
+	it.pendingProjectionFields = nil
+	it.projectionCursor = 0
 	it.predicateCursor = 0
 	return it.inner.Close()
 }
@@ -331,6 +342,8 @@ type filterProjectTableIterator struct {
 	// The source cursor has already advanced when Next returns such an error.
 	pendingRow Value
 	hasPendingRow bool
+	pendingProjectionFields []RecordField
+	projectionCursor int
 	predicateCursor int
 }
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -394,12 +407,18 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.pendingRow = Value{}
 			it.hasPendingRow = false
+			it.pendingProjectionFields = nil
+			it.projectionCursor = 0
 			it.predicateCursor = 0
 			continue
 		}
 
-		fields := make([]RecordField, len(it.names))
-		for i, name := range it.names {
+		if it.pendingProjectionFields == nil {
+			it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+			it.projectionCursor = 0
+		}
+		for it.projectionCursor < len(it.names) {
+			name := it.names[it.projectionCursor]
 			value, found, fieldErr := row.FieldWithContext(name, context)
 			if fieldErr != nil {
 				return Value{}, false, fieldErr
@@ -407,9 +426,10 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			if !found {
 				return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name)
 			}
-			fields[i] = RecordField{Name: name, Value: value}
+			it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+			it.projectionCursor++
 		}
-		projected, err := RecordValue(fields...)
+		projected, err := RecordValue(it.pendingProjectionFields...)
 		if err != nil {
 			return Value{}, false, err
 		}
@@ -420,6 +440,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingProjectionFields = nil
+		it.projectionCursor = 0
 		it.predicateCursor = 0
 		return projected, true, nil
 	}
@@ -427,6 +449,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 func (it *filterProjectTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingProjectionFields = nil
+	it.projectionCursor = 0
 	it.predicateCursor = 0
 	if it.inner == nil {
 		return nil
