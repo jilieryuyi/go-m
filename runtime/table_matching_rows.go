@@ -84,8 +84,7 @@ func validateMatchingRow(row Value, columns []string, context *EvaluationContext
 }
 
 // RemoveMatchingRows removes every source row matching at least one supplied
-// row. Column-name criteria are supported; function comparers are not yet
-// supported by this runtime.
+// row. Column-name criteria and binary row-comparer functions are supported.
 func (t *Table) RemoveMatchingRows(context *EvaluationContext, rows []Value, criteria Value) (*Table, error) {
 	return t.applyMatchingRows(context, rows, criteria, false)
 }
