@@ -241,10 +241,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	// state. The public validating iterator also caches the terminal error.
 	defer func() {
 		if resultErr == nil { return }
-		// Initialization can be retried with a fresh context. The build is
-		// transactional, so no iterator state or source cursor was committed.
-		if errors.Is(resultErr, ErrEvaluationByteLimit) || errors.Is(resultErr, ErrEvaluationRowLimit) { return }
-		if !it.initialized && isTransientEvaluationError(resultErr) { return }
+		// Context-scoped failures are retryable throughout the join, not just
+		// while building the right-side index. Probe-key evaluation and
+		// candidate comparison retain their cursors until the operation commits.
+		// Keep the iterator alive so callers can retry with a fresh context.
+		if isTransientEvaluationError(resultErr) { return }
 		if it.replayTerminalErr { it.terminalErr = resultErr }
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("join iterator close: %w", closeErr))
