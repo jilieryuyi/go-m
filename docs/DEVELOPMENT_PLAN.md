@@ -2316,3 +2316,24 @@ Acceptance:
 - [ ] Confirm exact-HEAD GitHub Actions completion.
 
 Status: implementation and source-level tests committed; full validation pending.
+
+
+## P7-73 — Table row/column conversion chain
+
+Scope:
+- Add the row-oriented and column-oriented table conversion functions as a complete bidirectional feature chain.
+- Preserve schema order, row order, explicit schema validation, null padding, empty table behavior, and iterator/context error propagation.
+- Cover round-trip behavior between nested row lists, nested column lists, and table values.
+
+Acceptance:
+- [x] Register Table.ToRows and Table.ToColumns.
+- [x] Register Table.FromRows and Table.FromColumns.
+- [x] Support inferred ColumnN names and optional name-list/table-type schemas.
+- [x] Pad shorter FromColumns inputs with null and validate explicit schemas.
+- [x] Reject invalid row shapes, inconsistent row widths, and schema-width mismatches.
+- [x] Add round-trip, empty-shape, ragged-column, and invalid-input M-source tests.
+- [ ] Run gofmt and go test ./... to completion on exact final HEAD.
+- [ ] Run go test -race ./..., go vet ./..., pinned Unicode verification and configured lexer fuzz.
+- [ ] Confirm exact-HEAD GitHub Actions completion.
+
+Status: implementation and source-level regression tests committed; full validation pending.

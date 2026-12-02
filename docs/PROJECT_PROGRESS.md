@@ -400,3 +400,13 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Expanded Table.FromList with default comma splitting, integer column counts, default padding, and ExtraValues policies.
 - Overall estimate remains approximately 38% (33–43%, low confidence); this is a bounded table-library slice rather than a broad language-completeness milestone.
 - Exact-HEAD CI pending; previous CI run ended during unit tests after a runner shutdown signal (143).
+
+
+## P7-73 — Table row/column conversion chain
+- Added Table.ToRows / Table.ToColumns and Table.FromRows / Table.FromColumns, including schema-order preservation and round-trip conversion.
+- FromRows supports inferred ColumnN names and optional name-list/table-type schemas; inconsistent row widths and schema mismatches are explicit errors.
+- FromColumns pads shorter input columns with null and validates typed schemas.
+- Added tests for row/column round trips, empty tables, empty columns, ragged columns and invalid shapes.
+- StandardLibraryVersion advanced from 28 to 29.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); this focused conversion chain does not materially change whole-project completeness.
+- Exact-HEAD validation pending. The previous workflow's Unit tests step ended after AST/Lexer/Parser passed, with exit 143 and an explicit Runner shutdown signal; Runtime completion and later CI stages remain unverified.

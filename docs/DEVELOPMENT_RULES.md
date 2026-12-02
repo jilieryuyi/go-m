@@ -130,3 +130,11 @@ If there is insufficient evidence to revise the percentage, retain the previous 
 ### CI runner interruption handling
 - A workflow exit code 143 accompanied by a runner shutdown signal is an interrupted run, not a Go test failure. Record completed package/step results and leave later test stages explicitly unverified.
 - Do not repeatedly push commits while a long-running test job is active merely to poll progress; inspect the exact run and logs before deciding whether to retry.
+
+
+### Table conversion and schema round-trip rules
+- Row and column conversion functions must preserve the table schema's column order; do not derive order from map iteration or incidental record storage.
+- FromRows must validate every row against one stable width and validate explicit schema width before constructing records.
+- FromColumns must preserve column order and row order. When source columns have unequal lengths, pad missing cells with null; validate explicit typed schemas against those synthesized values rather than silently coercing them.
+- Round-trip tests must cover both row-list and column-list directions, empty tables, empty columns, ragged inputs, and schema/type failures.
+- Table traversal helpers must close iterators and surface close failures alongside any primary traversal error.

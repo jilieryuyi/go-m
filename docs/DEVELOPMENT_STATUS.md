@@ -2522,3 +2522,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added regression cases for default splitting, uneven row widths, excess-value policies, custom combiner callbacks, CSV default joining, and non-text default-combiner errors.
 - StandardLibraryVersion advanced from 27 to 28.
 - Exact-HEAD CI validation remains pending. The preceding workflow's Runtime tests were interrupted by runner shutdown (exit 143), not a reported Go test assertion.
+
+
+## P7-73 — Table row/column conversion chain
+
+- Added `Table.ToRows` and `Table.ToColumns`, preserving schema and row order while traversing through the table iterator.
+- Added `Table.FromRows` with inferred ColumnN names and optional name-list or table-type schemas; inconsistent row widths and schema mismatches are rejected.
+- Added `Table.FromColumns` with optional name-list or table-type schemas. Unequal finite column lists are padded with null, and inferred/name-list schemas permit the synthesized values.
+- Added parser-to-runtime round-trip, empty-shape, ragged-column, invalid-shape, and schema-width regression coverage.
+- StandardLibraryVersion advanced from 28 to 29.
+- Exact-HEAD CI remains pending. The previous run's Unit tests step ended with exit 143 and an explicit runner shutdown signal after AST, Lexer, and Parser packages completed; no assertion failure was reported, but Runtime completion remains unverified.

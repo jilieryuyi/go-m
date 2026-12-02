@@ -318,3 +318,12 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - A supplied combiner receives the row's values as a list. Errors are annotated with the row index; iterator close errors are propagated.
 - Without a combiner, the current implementation joins text values with commas and applies CSV quoting to values containing the delimiter, quotes or line breaks. Non-text values return a type error.
 - `Combiner.CombineTextByDelimiter(delimiter, optional quoteStyle)` creates a combiner for text lists; `QuoteStyle.Csv` quotes/escapes fields and `QuoteStyle.None` joins literally.
+
+
+### Table row and column conversions
+
+- `Table.ToRows(table)` returns one list per row, with values in schema column order.
+- `Table.ToColumns(table)` returns one list per column, preserving schema order and row order.
+- `Table.FromRows(rows, optional columns)` accepts a list of row lists and an optional list of column names or table type. Without a schema, names are inferred as `Column1`, `Column2`, and so on from the first row.
+- `Table.FromColumns(columns, optional tableType)` accepts a list of column lists and an optional list of names or table type. Unequal column lengths are padded with null; inferred/name-list schemas allow the synthesized nulls, while an explicit typed schema is validated.
+- The current conversions materialize finite nested lists under the active EvaluationContext. Row-width mismatches, invalid row/column shapes, schema-width mismatches, duplicate names, type violations, cancellation, and iterator errors are surfaced rather than silently discarded.
