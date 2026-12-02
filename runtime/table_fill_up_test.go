@@ -5,7 +5,7 @@ import "testing"
 func TestStandardLibraryTableFillUp(t *testing.T) {
 	source := `Table.ToRows(Table.FillUp(Table.FromRows({{null, "A"}, {null, null}, {2, null}, {null, "B"}, {null, null}}, {"id", "name"}), {"id", "name"}))`
 	got := evalWithStandardLibrary(t, source).String()
-	want := `{{2, "A"}, {2, "A"}, {2, "B"}, {null, "B"}, {null, null}}`
+	want := `{{2, "A"}, {2, "B"}, {2, "B"}, {null, "B"}, {null, null}}`
 	if got != want { t.Fatalf("Table.FillUp = %s, want %s", got, want) }
 }
 
