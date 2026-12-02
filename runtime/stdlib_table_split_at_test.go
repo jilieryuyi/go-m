@@ -2,9 +2,9 @@ package runtime
 
 import (
 	"testing"
+
 	"github.com/jilieryuyi/go-m/parser"
 )
-import "testing"
 
 func TestStandardLibraryTableSplitAt(t *testing.T) {
 	source := `let split = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2], [id = 3]}), 2) in [before = Table.ToRecords(split{0}), after = Table.ToRecords(split{1})]`
@@ -16,7 +16,7 @@ func TestStandardLibraryTableSplitAt(t *testing.T) {
 func TestStandardLibraryTableSplitAtBoundaries(t *testing.T) {
 	tests := []struct{ source, want string }{
 		{`let s = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2]}), 0) in [before = Table.ToRecords(s{0}), after = Table.ToRecords(s{1})]`, `[before = {}, after = {[id = 1], [id = 2]}]`},
-		{`let s = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2]}), 9) in [before = Table.ToRecords(s[Before]), after = Table.ToRecords(s[After])]`, `[before = {[id = 1], [id = 2]}, after = {}]`},
+		{`let s = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2]}), 9) in [before = Table.ToRecords(s{0}), after = Table.ToRecords(s{1})]`, `[before = {[id = 1], [id = 2]}, after = {}]`},
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
