@@ -2694,3 +2694,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Initial accepted format is `G`; accepted culture identifiers are `en`, `en-US`, `iv`, and `invariant`. Other format strings and cultures fail explicitly rather than silently producing misleading output.
 - StandardLibraryVersion: 46.
 - This is an initial invariant-format implementation, not full .NET/M numeric format-string or locale support. Exact-HEAD CI and compatibility fixtures remain pending.
+
+### P7-91 — Text.From scalar conversion
+
+- Added `Text.From(value, optional culture)` for text, logical, number, and null values.
+- Number conversion shares the exact terminating-decimal / bounded recurring-decimal formatter used by `Number.ToText`.
+- The initial culture subset is `en`, `en-US`, `iv`, and `invariant`; unsupported cultures and non-scalar conversions fail explicitly.
+- Date/time/duration values, locale-specific formatting, and list/record/table serialization remain unsupported because the runtime does not yet model those conversions.
+- StandardLibraryVersion: 47. Exact-HEAD CI and M compatibility fixtures remain pending.
