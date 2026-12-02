@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"math"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -109,5 +108,4 @@ func TestStandardLibraryTableAddIndexColumnRejectsInvalidArguments(t *testing.T)
 	if _, err := overflow.Materialize(NewEvaluationContext(), 0); err == nil {
 		t.Fatal("expected int64 overflow while generating index")
 	}
-	_ = math.MaxInt64
 }
