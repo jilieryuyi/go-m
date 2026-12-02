@@ -91,6 +91,8 @@ type tableCombineIterator struct {
 	index int
 	current TableRowIterator
 	closed bool
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -104,11 +106,26 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d: %w", it.index, err) }
 			it.current = iterator
 		}
-		row, ok, err := it.current.Next(context)
-		if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d: %w", it.index, err) }
-		if ok {
+		var row Value
+		if it.hasPendingRow {
+			row = it.pendingRow
+		} else {
+			var ok bool
+			var err error
+			row, ok, err = it.current.Next(context)
+			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d: %w", it.index, err) }
+			if !ok {
+				if err := it.current.Close(); err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d close: %w", it.index, err) }
+				it.current = nil
+				it.index++
+				continue
+			}
+			it.pendingRow = row
+			it.hasPendingRow = true
+		}
+		{
 			fields, err := row.FieldsWithContext(context)
-			if err != nil { return Value{}, false, err }
+			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d row conversion: %w", it.index, err) }
 			byName := make(map[string]Value, len(fields))
 			for _, field := range fields { byName[field.Name] = field.Value }
 			ordered := make([]RecordField, len(it.columns))
@@ -119,11 +136,10 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 			}
 			result, err := RecordValue(ordered...)
 			if err != nil { return Value{}, false, err }
+			it.pendingRow = Value{}
+			it.hasPendingRow = false
 			return result, true, nil
 		}
-		if err := it.current.Close(); err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d close: %w", it.index, err) }
-		it.current = nil
-		it.index++
 	}
 	it.closed = true
 	return Value{}, false, nil
@@ -132,6 +148,8 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 func (it *tableCombineIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	if it.current != nil { return it.current.Close() }
 	return nil
 }
