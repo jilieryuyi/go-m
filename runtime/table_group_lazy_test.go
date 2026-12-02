@@ -465,6 +465,51 @@ func TestGroupLocalStreamingRetriesSourceReadBudgetError(t *testing.T) {
 }
 
 
+func TestGroupLocalStreamingRetriesAfterTransientDepthFailure(t *testing.T) {
+	fieldCalls := 0
+	row := Value{kind: KindRecord, lazyFields: []LazyRecordField{{
+		Name: "key",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 {
+				return Value{}, ErrEvaluationDepthLimit
+			}
+			return TextValue("retryable"), nil
+		}),
+	}}}
+	iterator := &localGroupStreamingIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		inputColumns: []TableColumn{{Name: "key", TypeName: "text"}},
+		keys: []string{"key"},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationDepthLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient depth failure", ok, err)
+	}
+	if iterator.closed {
+		t.Fatal("GroupLocalStreaming closed after transient depth failure")
+	}
+	if !iterator.hasCandidate || iterator.candidateKeyIndex != 0 {
+		t.Fatalf("candidate checkpoint lost: hasCandidate=%t keyIndex=%d", iterator.hasCandidate, iterator.candidateKeyIndex)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want grouped row", ok, err)
+	}
+	key, found := result.Field("key")
+	if !found || key.String() != "\"retryable\"" {
+		t.Fatalf("retry key = %v, found=%t; want retryable", key, found)
+	}
+	if fieldCalls != 2 {
+		t.Fatalf("lazy key thunk calls = %d, want 2", fieldCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+
 func TestGroupLazyRetriesAfterTransientDepthFailure(t *testing.T) {
 	fieldCalls := 0
 	row := Value{kind: KindRecord, lazyFields: []LazyRecordField{{
