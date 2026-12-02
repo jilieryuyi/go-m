@@ -3201,3 +3201,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Expanded tests to cover nested-record, null and exact-rational keys; binary comparers in both matching-row operations; callback-error propagation; missing columns and duplicate criteria.
 - StandardLibraryVersion remains 68 because no public intrinsic was added.
 - Exact-HEAD tests, race, vet and CI have not yet been run; acceptance is pending.
+
+
+## P7-116 — Table.Pivot resource and cancellation hardening (2026-12-03)
+
+- Added pre-allocation byte-budget reservation for the requested pivot output-name/index structures.
+- Added cancellation checks while validating output columns and assembling result rows.
+- Added deterministic byte-budget charging for the temporary list passed to duplicate-cell aggregation callbacks; callbacks are not invoked when the argument reservation fails.
+- Added regression cases for pivot metadata budget exhaustion, cancellation, and aggregation-argument budget failure.
+- StandardLibraryVersion remains 68. This is resource-safety hardening, not a new intrinsic or a material increase in whole-project compatibility.
+- Exact-HEAD Go tests, race, vet and CI remain pending until executed on this commit.
