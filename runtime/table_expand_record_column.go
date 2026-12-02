@@ -78,15 +78,15 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 					}
 				}
 				out := make([]RecordField, 0, len(outputNames))
-				for _, name := range outputNames {
-					if name == columnName {
-						for i, newName := range newNames { out = append(out, RecordField{Name:newName, Value:expanded[i]}) }
+				for i, sourceColumn := range table.columns {
+					if i == sourceIndex {
+						for j, newName := range newNames { out = append(out, RecordField{Name:newName, Value:expanded[j]}) }
 						continue
 					}
-					value, exists, valueErr := row.FieldWithContext(name, rowContext)
+					value, exists, valueErr := row.FieldWithContext(sourceColumn.Name, rowContext)
 					if valueErr != nil { return Value{}, valueErr }
-					if !exists { return Value{}, fmt.Errorf("source row is missing column %q", name) }
-					out = append(out, RecordField{Name:name, Value:value})
+					if !exists { return Value{}, fmt.Errorf("source row is missing column %q", sourceColumn.Name) }
+					out = append(out, RecordField{Name:sourceColumn.Name, Value:value})
 				}
 				return RecordValue(out...)
 			},
