@@ -2683,3 +2683,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added M-source tests for first/last/all, missing matches, Unicode positions, and invalid argument types/occurrence values.
 - The optional comparer argument from the full M signatures is not implemented; culture- and comparer-sensitive matching remains out of scope for this increment.
 - Exact-HEAD CI and broader M compatibility acceptance remain pending.
+
+- Added the `Occurrence` constants record (`First`, `Last`, `All`) so M expressions can use named modes instead of numeric literals.
