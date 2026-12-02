@@ -93,6 +93,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	if width == 0 && len(columns) == 0 && len(rows) > 0 {
 		return Value{}, fmt.Errorf("Table.FromRows does not support rows with zero columns")
 	}
+	if err := reserveTableConversionBytes(ctx, int64(len(rowValues)), int64(len(columns)), "Table.FromRows"); err != nil { return Value{}, err }
 	records := make([]Value, len(rowValues))
 	for i, values := range rowValues {
 		fields := make([]RecordField, len(columns))
@@ -134,6 +135,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		columns = make([]TableColumn, len(columnValues))
 		for i := range columns { columns[i] = TableColumn{Name: fmt.Sprintf("Column%d", i+1), TypeName: "any", Optional: true} }
 	}
+	if err := reserveTableConversionBytes(ctx, int64(rowCount), int64(len(columns)), "Table.FromColumns"); err != nil { return Value{}, err }
 	rows := make([]Value, rowCount)
 	for rowIndex := 0; rowIndex < rowCount; rowIndex++ {
 		fields := make([]RecordField, len(columns))
