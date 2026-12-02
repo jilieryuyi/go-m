@@ -446,3 +446,11 @@ Implemented `Text.Clean` and `Text.Select` with Unicode code-point iteration, co
 ## P7-87 — Text range editing
 
 Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`, including optional removal length, range clipping, boundary validation and M-source regression cases. StandardLibraryVersion is now 43. Overall compatibility estimate remains approximately 38% (33–43%, low confidence); the increment is not sufficient evidence to revise the whole-project estimate. Exact-HEAD tests and CI remain unverified.
+
+
+### P7-88 — Text.SplitAny
+
+- Implemented any-character splitting with Unicode code-point separator matching and stable empty-segment preservation.
+- Added M-source tests for multiple separators, adjacent/leading/trailing separators, Unicode, empty separator sets, empty input, and type errors.
+- StandardLibraryVersion: 44.
+- Acceptance remains pending exact-HEAD CI and compatibility fixtures.
