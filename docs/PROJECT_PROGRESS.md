@@ -489,3 +489,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added a 64 KiB source-size ceiling and charge each accepted source against the shared byte budget before parsing; nested calls accumulate against the same budget.
 - Added budget exhaustion, oversized input and cancellation tests.
 - StandardLibraryVersion remains 50; this is a runtime safety correction, not a new intrinsic.
+
+## 2026-12-02 follow-up
+
+- The capability-weighted baseline remains approximately 38% (33–43%, low confidence); recent resource-hardening commits do not justify a compatibility-percentage increase.
+- Added pre-allocation byte-budget checks for List range replacement/insertion/removal and List.Split.
+- Recovered the development status document from the last intact revision after a documentation update accidentally replaced its content with runtime source. This was a documentation integrity issue, not a runtime feature.
+- Exact-HEAD CI remains unverified until a runner executes the workflow steps.
