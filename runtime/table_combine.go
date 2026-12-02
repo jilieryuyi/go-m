@@ -3,6 +3,8 @@ package runtime
 import (
 	"fmt"
 	"strings"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
@@ -78,7 +80,7 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	return TableValue(result), nil
 }
 
-func sameSemanticType(left, right interface{ String() string }) bool {
+func sameSemanticType(left, right *semantic.Type) bool {
 	if left == nil || right == nil { return left == nil && right == nil }
 	return left.String() == right.String()
 }
