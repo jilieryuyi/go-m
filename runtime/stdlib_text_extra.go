@@ -81,6 +81,35 @@ func textAdditionalFunctions() []*NativeFunction {
 			result = append(result, runes[offset+count:]...)
 			return TextValue(string(result)), nil
 		}),
+		stdlibFunction("Text.SplitAny", []string{"text", "separators"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			source, ok := a[0].Text()
+			if !ok {
+				return Value{}, fmt.Errorf("Text.SplitAny text: %w", ErrTypeMismatch)
+			}
+			separators, ok := a[1].Text()
+			if !ok {
+				return Value{}, fmt.Errorf("Text.SplitAny separators: %w", ErrTypeMismatch)
+			}
+			if separators == "" {
+				return ListValue(TextValue(source)), nil
+			}
+			separatorSet := make(map[rune]struct{})
+			for _, r := range separators {
+				separatorSet[r] = struct{}{}
+			}
+			parts := make([]Value, 0, 1)
+			var part strings.Builder
+			for _, r := range source {
+				if _, split := separatorSet[r]; split {
+					parts = append(parts, TextValue(part.String()))
+					part.Reset()
+					continue
+				}
+				part.WriteRune(r)
+			}
+			parts = append(parts, TextValue(part.String()))
+			return ListValue(parts...), nil
+		}),
 		stdlibFunction("Text.Select", []string{"text", "selectChars"}, nil, func(a []Value, context *EvaluationContext) (Value, error) {
 			source, ok := a[0].Text()
 			if !ok {
