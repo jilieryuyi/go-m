@@ -442,7 +442,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 		"Table": {
 			stdlibFunction("Table.InsertRows", []string{"table", "offset", "rows"}, nil, tableInsertRows),
 			stdlibFunction("Table.ReplaceRows", []string{"table", "offset", "count", "rows"}, nil, tableReplaceRows),
-			stdlibFunction("Table.RemoveRows", []string{"table", "offset", "count"}, nil, tableRemoveRows),
+			stdlibFunctionWithOptional("Table.RemoveRows", []string{"table", "offset", "count"}, []int{2}, tableRemoveRows),
 			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
 			stdlibFunction("Table.ColumnCount", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) { table, _ := a[0].Table(); return NumberFromInt64(int64(table.ColumnCount())), nil }),
 			stdlibFunction("Table.IsEmpty", []string{"table"}, tableUnary, tableIsEmpty),
