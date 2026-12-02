@@ -448,3 +448,10 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - Both operations preserve source column order, emit rows in source-row then source-column order, and omit rows whose unpivoted value is null, matching the documented Power Query examples.
 - Both are lazy, repeatable streaming operators. They retain at most the current source row and close their upstream iterator on exhaustion, explicit close, or terminal failure.
 - The output attribute column is text; the value column is any. Retained columns preserve their source type metadata. The two output names must be distinct and must not collide with retained columns.
+
+
+### Table.ReverseRows
+
+- `Table.ReverseRows(table)` returns the rows in reverse source order while preserving the declared schema and row values.
+- Reversal is a blocking operation: the source must be fully consumed before the first output row can be returned. Materialization uses the caller's evaluation context, so cancellation and row/byte limits remain active.
+- The input table is not mutated. The result exposes a `ReverseRows` plan node; repeated use of the source remains independent.
