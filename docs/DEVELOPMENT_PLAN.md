@@ -2478,3 +2478,13 @@ Acceptance:
 - [x] Route dynamic List.IsEmpty probes through ListIterator.NextWithContext.
 - [x] Add dynamic-list budget, retry, short-circuit and standard-library installation regression tests.
 - [ ] Run go test ./..., go test -race ./..., go vet ./... and exact-HEAD GitHub Actions on an available runner.
+
+
+### P7-96 List.Zip iterator correctness
+
+- [x] Use independent budget-aware ListIterator cursors for each input list.
+- [x] Preserve partially assembled rows across transient failures.
+- [x] Stop at the shortest known finite input without over-reading dynamic peers.
+- [x] Account for temporary and result row allocations.
+- [x] Add source-production, retry, shortest-input and budget regression tests.
+- [ ] Validate exact HEAD with unit, race, vet, fuzz and Unicode checks on an available runner.

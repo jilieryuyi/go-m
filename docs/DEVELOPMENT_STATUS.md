@@ -2825,3 +2825,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Routed dynamic `List.IsEmpty` through `ListIterator.NextWithContext`, so the first-item probe obeys the consumer's shared row budget and cancellation context while preserving short-circuit behavior.
 - Added regression tests for duplicate-free standard-library installation and empty/non-empty dynamic lists under row-budget exhaustion and retry.
 - Exact-HEAD CI and local Go test execution remain pending; no test-pass claim is made.
+
+
+## P7-96 — List.Zip iterator and retry semantics
+
+- Replaced indexed direct ListItem access with one independent ListIterator per input list, so input traversal consistently applies the active consumer row budget and cancellation context.
+- Retains already-read values for the current output row when a later input or output-allocation budget fails; retry resumes the same row without advancing earlier inputs twice.
+- Uses known finite input lengths to cap output at the shortest input without probing longer dynamic inputs past that boundary.
+- Accounts for both temporary and returned row Value slices before constructing each zipped row.
+- Added M-runtime regression tests for budget failure/retry, exactly-once source production, shortest-input behavior and avoiding unnecessary reads.
+- Exact-HEAD CI and local Go test execution remain pending; no test-pass claim is made.
