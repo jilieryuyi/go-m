@@ -2765,3 +2765,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added regression tests for custom limits, defaulting behavior, ordinary expression nesting, and actual recursive M closure calls (`@loop`).
 - Recursive closure calls preserve the same `EvaluationContext` and therefore consume one shared depth budget instead of resetting the limit on each invocation.
 - Exact-HEAD CI is still pending; runner startup failures have prevented test execution. No test-pass claim is made.
+
+
+## P4-xx — List iterator row-budget propagation (2026-12-02)
+
+- `ListIterator.NextWithContext` now charges each successfully requested list item to the active shared evaluation row budget, aligning list traversal with table row accounting.
+- Charges are applied before advancing the cursor. If the budget rejects an item, the iterator retains its position so the same item can be retried with a later evaluation context without skipping data.
+- Added tests for exact budget exhaustion, consumed-row accounting, cursor preservation, and successful retry under a fresh context.
+- Full exact-HEAD test validation remains pending; the latest GitHub Actions run failed before allocating a runner (`runner_id=0`, no steps executed), so this is not evidence of a code/test failure or a passing test run.
