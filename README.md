@@ -54,4 +54,4 @@ This is an early development snapshot, not a claim of complete M syntax or runti
 Not yet selected.
 
 
-Recent standard-library additions include demand-driven `List.Generate` and `List.TransformMany`, lazy list-to-table streaming through `Table.FromRecords`, plus `Text.Repeat`. See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
+Recent standard-library additions include demand-driven `List.Generate` and `List.TransformMany`, lazy list-to-table streaming through `Table.FromRecords`, `Text.Repeat`, and table transpose/schema inspection operations (`Table.Transpose`, `Table.ColumnCount`, and `Table.IsEmpty`). See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
