@@ -2807,3 +2807,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - List.InsertRange, List.RemoveRange, and List.ReplaceRange account for two Value backing slices.
 - List.Split accounts for copied page elements plus both the intermediate and final outer page slices.
 - Regression thresholds were updated to prove that the second copy is included in the budget.
+
+
+## P4-xx — Table conversion and Native cancellation follow-up (2026-12-02)
+
+- Table.FromList reserves each output row after the splitter has established its actual column count; inferred-width rows are included.
+- Table.ToRows, Table.ToColumns, and Table.ToList reserve estimated output storage before constructing each row result.
+- NativeFunction eager and lazy invocation check host cancellation before entering user-provided callbacks.
+- Regression tests cover conversion budget exhaustion and canceled legacy/contextual/lazy native callbacks.
+- These are runtime safety improvements and do not increase the project's M compatibility estimate without broader conformance evidence.
