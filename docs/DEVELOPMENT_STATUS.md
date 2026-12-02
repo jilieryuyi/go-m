@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-01
+Last updated: 2026-12-02
 
 ## Overall
 
@@ -2562,3 +2562,15 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Date/time/datetime conversion remains intentionally unsupported pending dedicated runtime temporal values; no false type-tag-only support was added.
 - StandardLibraryVersion remains 30; no public intrinsic was added.
 - Exact-HEAD CI status is pending and must be reported independently.
+
+
+## P7-78 — Lazy Table.ReorderColumns
+
+- Added `Table.ReorderColumns` to the pure-Go standard library and advanced StandardLibraryVersion from 31 to 32.
+- The operation reorders requested columns first and appends unrequested source columns in their original relative order.
+- Implemented all three MissingField policies: Error, Ignore, and UseNull.
+- Existing column type metadata is retained; UseNull creates absent columns with an `any` type.
+- The operation is lazy, repeatable, schema-validated, and represented in the table execution plan.
+- Added M-source tests for ordering, omitted-column behavior, missing-field policies, plan visibility, repeat traversal, and invalid inputs.
+- Exact-HEAD acceptance remains pending; no local Go test execution has been performed in this session.
+- Detailed scope: [P7-78 Table.ReorderColumns](P7-78_TABLE_REORDER_COLUMNS.md).
