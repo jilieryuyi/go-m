@@ -555,3 +555,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added `Table.SplitAt`, producing `[Before, After]` tables using lazy row windows over one source.
 - Added regression coverage for ordinary and boundary splits plus invalid counts. StandardLibraryVersion: 66.
 - Overall completion estimate remains approximately 38% (33–43%, low confidence); this incremental table operator does not establish broad M compatibility. Exact-HEAD tests and CI remain pending.
+
+
+## P7-113 — Matching row operations
+
+- Added `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows` with partial-record matching, explicit text/list column criteria, repeated matches, and first-rule-wins replacement behavior.
+- Schema metadata and source immutability are preserved. Function-based key selectors and custom comparer functions remain compatibility gaps.
+- StandardLibraryVersion: 67. Overall completion estimate remains approximately 38% (33–43%, low confidence); these additions do not establish broad M compatibility. Exact-HEAD tests and CI remain pending.
