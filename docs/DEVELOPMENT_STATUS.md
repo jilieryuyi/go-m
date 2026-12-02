@@ -2855,3 +2855,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits fill state only after a complete output record has been constructed, avoiding partial state updates when row transformation fails.
 - Adds M-source, invalid-column, laziness, execution-plan and repeated-traversal regression coverage.
 - StandardLibraryVersion advanced from 51 to 52. Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
+
+
+## P7-99 — Table.ExpandRecordColumn
+
+- Added the M intrinsic `Table.ExpandRecordColumn(table, column, fieldNames, optional newColumnNames)` to replace a nested record column with selected fields at the same schema position.
+- Supports explicit output names, validates source/field/output names and output-name collisions before opening the source, and preserves the order of unaffected columns.
+- Expands null record values to null cells; non-null values must be records and each requested field must exist.
+- Uses a repeatable lazy row adapter and exposes an ExpandRecordColumn execution-plan node; no source rows are read during planning.
+- Added M-source, null-record, custom-name, invalid-input, lazy-source and repeatability tests.
+- StandardLibraryVersion advanced from 52 to 53. Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
