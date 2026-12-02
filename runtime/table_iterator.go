@@ -398,10 +398,6 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			continue
 		}
 
-		if it.stats != nil {
-			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
-			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
-		}
 		fields := make([]RecordField, len(it.names))
 		for i, name := range it.names {
 			value, found, fieldErr := row.FieldWithContext(name, context)
@@ -418,6 +414,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			return Value{}, false, err
 		}
 		if it.stats != nil {
+			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
+			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
 			it.addOperator("Project", TableOperatorStats{RowsOut: 1})
 		}
 		it.pendingRow = Value{}
