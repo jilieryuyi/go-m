@@ -2980,3 +2980,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The operation materializes through the caller's evaluation context, preserves column/type/optional metadata, leaves the source unchanged, and exposes a `RemoveRows` plan node.
 - Added M-level tests for default count, explicit count, zero count, offsets beyond the end, invalid values, schema preservation, source immutability, and plan metadata.
 - StandardLibraryVersion advanced from 64 to 65. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
+
+
+## P7-112 — Table.SplitAt
+
+- Added `Table.SplitAt(table, count)`, returning a record with `Before` and `After` table values.
+- Both sides are lazy windows over the source table, preserving schema and avoiding eager source consumption at split creation. Negative and non-integer counts are rejected; offsets beyond the source length produce an empty `After` table.
+- Added M-level tests for middle, zero, beyond-end and invalid-count behavior.
+- StandardLibraryVersion advanced from 65 to 66. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
