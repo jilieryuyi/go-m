@@ -62,6 +62,98 @@ func (it *windowTableIterator) Close() error {
 	return it.closeErr
 }
 
+
+type lastNTableIterator struct {
+	inner TableRowIterator
+	count int
+	rows []Value
+	cursor int
+	loaded bool
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *lastNTableIterator) load(context *EvaluationContext) error {
+	if it.loaded { return it.terminalErr }
+	it.loaded = true
+	if it.count == 0 {
+		if it.inner != nil {
+			it.closeErr = it.inner.Close()
+			it.inner = nil
+		}
+		return it.closeErr
+	}
+	for {
+		row, ok, err := it.inner.Next(context)
+		if err != nil {
+			it.terminalErr = err
+			break
+		}
+		if !ok { break }
+		if len(it.rows) < it.count {
+			it.rows = append(it.rows, row)
+			continue
+		}
+		// A ring buffer retains only the final count rows. Once full,
+		// overwrite the oldest slot and advance the logical start.
+		it.rows[it.cursor] = row
+		it.cursor++
+		if it.cursor == it.count { it.cursor = 0 }
+	}
+	if it.inner != nil {
+		closeErr := it.inner.Close()
+		it.inner = nil
+		if it.terminalErr != nil && closeErr != nil {
+			it.terminalErr = errors.Join(it.terminalErr, fmt.Errorf("Table.LastN source close: %w", closeErr))
+		} else if it.terminalErr == nil {
+			it.terminalErr = closeErr
+		}
+	}
+	if it.terminalErr != nil {
+		it.rows = nil
+	}
+	return it.terminalErr
+}
+
+func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	if err := it.load(context); err != nil { return Value{}, false, it.finish(err) }
+	if it.cursor >= len(it.rows) { return Value{}, false, it.finish(nil) }
+	index := it.cursor
+	if len(it.rows) == it.count && it.count > 0 {
+		// When the ring wrapped, cursor identifies its oldest element.
+		index = (it.cursor + it.emit) % len(it.rows)
+	}
+	row := it.rows[index]
+	it.emit++
+	return row, true, nil
+}
+
+func (it *lastNTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	it.closeErr = it.Close()
+	if err != nil && it.closeErr != nil {
+		return errors.Join(err, fmt.Errorf("Table.LastN iterator close: %w", it.closeErr))
+	}
+	if err != nil { return err }
+	return it.closeErr
+}
+
+func (it *lastNTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	it.rows = nil
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
 // SliceRowsLazy returns a repeatable lazy window over the table. offset rows
 // are discarded and, when limit is non-negative, at most limit rows are
 // exposed. A negative limit means no upper bound. No source rows are consumed
