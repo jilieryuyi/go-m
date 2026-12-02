@@ -21,6 +21,65 @@ func textAdditionalFunctions() []*NativeFunction {
 			}
 			return TextValue(cleaned.String()), nil
 		}),
+
+		stdlibFunction("Text.RemoveRange", []string{"text", "offset", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			source, ok := a[0].Text()
+			if !ok {
+				return Value{}, fmt.Errorf("Text.RemoveRange text: %w", ErrTypeMismatch)
+			}
+			offset, err := textIndexArgument(a[1], "Text.RemoveRange offset")
+			if err != nil {
+				return Value{}, err
+			}
+			runes := []rune(source)
+			if offset > len(runes) {
+				return Value{}, fmt.Errorf("Text.RemoveRange: offset %d exceeds text length %d", offset, len(runes))
+			}
+			count := len(runes) - offset
+			if len(a) > 2 && a[2].Kind() != KindNull {
+				count, err = textIndexArgument(a[2], "Text.RemoveRange count")
+				if err != nil {
+					return Value{}, err
+				}
+			}
+			if count > len(runes)-offset {
+				count = len(runes) - offset
+			}
+			result := make([]rune, 0, len(runes)-count)
+			result = append(result, runes[:offset]...)
+			result = append(result, runes[offset+count:]...)
+			return TextValue(string(result)), nil
+		}, true),
+		stdlibFunction("Text.ReplaceRange", []string{"text", "offset", "count", "newText"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+			source, ok := a[0].Text()
+			if !ok {
+				return Value{}, fmt.Errorf("Text.ReplaceRange text: %w", ErrTypeMismatch)
+			}
+			offset, err := textIndexArgument(a[1], "Text.ReplaceRange offset")
+			if err != nil {
+				return Value{}, err
+			}
+			count, err := textIndexArgument(a[2], "Text.ReplaceRange count")
+			if err != nil {
+				return Value{}, err
+			}
+			replacement, ok := a[3].Text()
+			if !ok {
+				return Value{}, fmt.Errorf("Text.ReplaceRange newText: %w", ErrTypeMismatch)
+			}
+			runes := []rune(source)
+			if offset > len(runes) {
+				return Value{}, fmt.Errorf("Text.ReplaceRange: offset %d exceeds text length %d", offset, len(runes))
+			}
+			if count > len(runes)-offset {
+				count = len(runes) - offset
+			}
+			result := make([]rune, 0, len(runes)-count+utf8.RuneCountInString(replacement))
+			result = append(result, runes[:offset]...)
+			result = append(result, []rune(replacement)...)
+			result = append(result, runes[offset+count:]...)
+			return TextValue(string(result)), nil
+		}),
 		stdlibFunction("Text.Select", []string{"text", "selectChars"}, nil, func(a []Value, context *EvaluationContext) (Value, error) {
 			source, ok := a[0].Text()
 			if !ok {
