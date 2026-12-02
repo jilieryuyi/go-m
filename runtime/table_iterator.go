@@ -440,7 +440,17 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 	} else {
 		var err error
 		inner, err = t.iteratorFactory()
-		if err != nil { return nil, err }
+		if err != nil {
+			// A factory may have acquired resources before discovering an
+			// initialization error. If it returns a partial iterator, release
+			// it here and preserve both failures for the caller.
+			if inner != nil {
+				if closeErr := inner.Close(); closeErr != nil {
+					return nil, errors.Join(err, fmt.Errorf("close partially initialized table iterator: %w", closeErr))
+				}
+			}
+			return nil, err
+		}
 		if inner == nil { return nil, fmt.Errorf("table iterator factory returned nil") }
 	}
 	return &validatingTableIterator{inner: inner, columns: t.Columns()}, nil
