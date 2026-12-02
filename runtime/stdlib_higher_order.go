@@ -109,7 +109,7 @@ func listHigherOrderFunctions() []*NativeFunction {
 // textRepeatFunction returns the Text.Repeat intrinsic independently from
 // List functions so it is registered only in the Text module.
 func textRepeatFunction() *NativeFunction {
-	return stdlibFunction("Text.Repeat", []string{"text", "count"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+	return stdlibFunction("Text.Repeat", []string{"text", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 		text, ok := a[0].Text()
 		if !ok { return Value{}, ErrTypeMismatch }
 		count, err := listCountArgument(a[1], "Text.Repeat count")
@@ -118,6 +118,10 @@ func textRepeatFunction() *NativeFunction {
 		if text != "" && count > int64(int(^uint(0)>>1))/int64(len(text)) {
 			return Value{}, fmt.Errorf("Text.Repeat result is too large")
 		}
+		if ctx == nil { ctx = NewEvaluationContext() }
+		// Reserve the exact UTF-8 output byte count before allocating.
+		outputBytes := int64(len(text)) * count
+		if err := ctx.consumeBytes(outputBytes); err != nil { return Value{}, fmt.Errorf("Text.Repeat: %w", err) }
 		return TextValue(strings.Repeat(text, int(count))), nil
 	})
 }
