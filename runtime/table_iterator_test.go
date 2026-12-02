@@ -747,6 +747,7 @@ func TestLazyTableOperatorLifecycleMatrix(t *testing.T) {
 		)
 	}
 	originalRows := []Value{row(1, "one"), row(2, "two")}
+	originalSnapshots := []string{originalRows[0].String(), originalRows[1].String()}
 	tests := []struct {
 		name string
 		build func(*Table) (*Table, error)
