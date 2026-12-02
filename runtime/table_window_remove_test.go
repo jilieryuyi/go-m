@@ -92,3 +92,32 @@ func TestStandardLibraryTableRemoveFirstAndLastN(t *testing.T) {
 		}
 	}
 }
+
+
+func TestRemoveLastNRowsEagerCompatibilityAndPlan(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id", Optional:true}}, []Value{
+		retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.RemoveLastNRows(NewEvaluationContext(), 2)
+	if err != nil { t.Fatal(err) }
+	if result.Plan().Operation != "RemoveLastN" {
+		t.Fatalf("plan operation = %q, want RemoveLastN", result.Plan().Operation)
+	}
+	if result.Plan().Details != "count=2; bounded look-behind buffer" {
+		t.Fatalf("plan details = %q", result.Plan().Details)
+	}
+	if len(result.Columns()) != 1 || !result.Columns()[0].Optional {
+		t.Fatalf("optional schema metadata was not preserved: %#v", result.Columns())
+	}
+	rows := result.Rows()
+	if len(rows) != 2 { t.Fatalf("rows = %d, want 2", len(rows)) }
+	for i, want := range []int64{1,2} {
+		value, _ := rows[i].Field("id")
+		number, _ := value.Number()
+		if number.Num().Int64() != want { t.Fatalf("row %d = %s, want %d", i, number.RatString(), want) }
+	}
+	if _, err := source.RemoveLastNRows(nil, -1); err == nil {
+		t.Fatal("negative count should fail")
+	}
+}
