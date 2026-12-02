@@ -1063,3 +1063,79 @@ func TestStandardLibraryNumberFromRejectsUnsupportedValuesAndCultures(t *testing
 		}
 	}
 }
+
+
+// TestStandardLibraryTableTranspose covers the M transpose operation and its
+// optional output schema forms.
+func TestStandardLibraryTableTranspose(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{
+			`Table.ToRecords(Table.Transpose(Table.FromRows({{"Full Name", "Fred"}, {"Age", 42}, {"Country", "UK"}})))`,
+			`{[Column1 = "Full Name", Column2 = "Age", Column3 = "Country"], [Column1 = "Fred", Column2 = 42, Column3 = "UK"]}`,
+		},
+		{
+			`Table.ColumnNames(Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}, {"A", "B"}), 2))`,
+			`{"Column1", "Column2"}`,
+		},
+		{
+			`Table.ToRecords(Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}, {"A", "B"}), {"First", "Second"}))`,
+			`{[First = 1, Second = 3], [First = 2, Second = 4]}`,
+		},
+		{
+			`Table.ToRecords(Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}, {"A", "B"}), type table [Left = number, Right = number]))`,
+			`{[Left = 1, Right = 3], [Left = 2, Right = 4]}`,
+		},
+		{
+			`Table.ColumnNames(Table.Transpose(Table.FromRows({})))`,
+			`{}`,
+		},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryTableTransposeRejectsInvalidSchemas(t *testing.T) {
+	for _, source := range []string{
+		`Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}), 1)`,
+		`Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}), {"OnlyOne"})`,
+		`Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}), {"Same", "Same"})`,
+		`Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}), 1.5)`,
+		`Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}), "invalid")`,
+		`Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}), type table [OnlyOne = number])`,
+		`Table.Transpose(Table.FromRows({{1, 2}, {3, 4}}), type table [Left = text, Right = text])`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected transpose validation error", source)
+		}
+	}
+}
+
+func TestStandardLibraryTableColumnCountAndIsEmpty(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`Table.ColumnCount(Table.FromRows({{1, 2, 3}}, {"A", "B", "C"}))`, `3`},
+		{`Table.IsEmpty(Table.FromRows({}))`, `true`},
+		{`Table.IsEmpty(Table.FromRows({{1}}, {"A"}))`, `false`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
