@@ -77,3 +77,35 @@ func TestDynamicListIteratorRetriesCachedItemAfterBudgetFailure(t *testing.T) {
 		t.Fatalf("generator calls after retry = %d, want cached item (2 calls)", calls)
 	}
 }
+
+func TestGeneratedListLengthUsesSharedRowBudgetAndCanRetry(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 3 { return Value{}, false, nil }
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	limited := NewEvaluationContextWithLimits(nil, 2, 1024)
+	if _, err := list.ListLengthWithContext(limited); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("ListLengthWithContext error = %v, want row budget error", err)
+	}
+	if got := limited.RowsConsumed(); got != 2 {
+		t.Fatalf("limited rows consumed = %d, want 2", got)
+	}
+	if calls != 3 {
+		t.Fatalf("generator calls before retry = %d, want 3 (third value cached before charge rejection)", calls)
+	}
+	retry := NewEvaluationContextWithLimits(nil, 3, 1024)
+	length, err := list.ListLengthWithContext(retry)
+	if err != nil || length != 3 {
+		t.Fatalf("retried length = %d, err=%v; want 3", length, err)
+	}
+	if got := retry.RowsConsumed(); got != 3 {
+		t.Fatalf("retry rows consumed = %d, want 3", got)
+	}
+	if calls != 4 {
+		t.Fatalf("generator calls after retry = %d, want 4 (only one EOF probe)", calls)
+	}
+}
