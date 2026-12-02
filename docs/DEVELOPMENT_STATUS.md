@@ -2875,3 +2875,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Uses a per-traversal list iterator and lazy table iterator; repeated traversals receive independent cursors and the execution plan exposes ExpandListColumn.
 - Added M-source, empty/null-list, invalid-cell, laziness and repeated-traversal regression tests.
 - StandardLibraryVersion advanced from 53 to 54. Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
+
+
+## P7-101 — Table.FillUp
+
+- Added `Table.FillUp(table, columns)` with independent next-non-null state for each selected column; leading nulls are filled while trailing nulls remain null.
+- Because future rows are required, each traversal buffers its source on first demand, then fills in reverse and emits rows in original order. The source is not opened during planning.
+- Buffering charges the evaluation row budget through the source iterator and reserves estimated retained bytes before accepting each row. A rejected byte reservation retains the pending row for retry with a later context.
+- Reverse transformation commits each completed row and carry-forward state atomically, retaining reverse progress across transient failures.
+- Added M-source, laziness, repeatability, and invalid-column tests. StandardLibraryVersion advanced from 54 to 55.
+- Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
