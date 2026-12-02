@@ -2830,7 +2830,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 ## P7-96 — List.Zip iterator and retry semantics
 
 - Replaced indexed direct ListItem access with one independent ListIterator per input list, so input traversal consistently applies the active consumer row budget and cancellation context.
-- Retains already-read values for the current output row when a later input or output-allocation budget fails; retry resumes the same row without advancing earlier inputs twice.
+- Checks consumer cancellation before resuming a row, releases pending references at EOF, and retains already-read values for the current output row when a later input or output-allocation budget fails; retry resumes the same row without advancing earlier inputs twice.
 - Uses known finite input lengths to cap output at the shortest input without probing longer dynamic inputs past that boundary.
 - Accounts for both temporary and returned row Value slices before constructing each zipped row.
 - Added M-runtime regression tests for budget failure/retry, exactly-once source production, shortest-input behavior and avoiding unnecessary reads.

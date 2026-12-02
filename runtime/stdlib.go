@@ -306,12 +306,22 @@ func NewStandardLibrary() (map[string]Value, error) {
 				generator := &listGeneratorData{}
 				generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
 					if finished { return Value{}, false, nil }
-					if limit >= 0 && index >= limit { finished = true; return Value{}, false, nil }
+					if callCtx == nil { callCtx = NewEvaluationContext() }
+					if err := callCtx.HostContext().Err(); err != nil { return Value{}, false, err }
+					if limit >= 0 && index >= limit {
+						finished = true
+						for i := range pending { pending[i] = Value{}; hasPending[i] = false }
+						return Value{}, false, nil
+					}
 					for sourceIndex, iterator := range iterators {
 						if hasPending[sourceIndex] { continue }
 						item, ok, nextErr := iterator.NextWithContext(callCtx)
 						if nextErr != nil { return Value{}, false, fmt.Errorf("List.Zip input %d item %d: %w", sourceIndex, index, nextErr) }
-						if !ok { finished = true; return Value{}, false, nil }
+						if !ok {
+							finished = true
+							for i := range pending { pending[i] = Value{}; hasPending[i] = false }
+							return Value{}, false, nil
+						}
 						pending[sourceIndex] = item
 						hasPending[sourceIndex] = true
 					}
