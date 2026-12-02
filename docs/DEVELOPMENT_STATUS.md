@@ -3097,3 +3097,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Now every error classified by `isTransientEvaluationError` leaves the Join iterator alive. Existing checkpoint behavior keeps `leftKeyPending`, `haveLeft`, and `candidateIndex` unchanged until the relevant operation succeeds.
 - Added `TestStreamJoinProbeDepthFailureCanRetryWithoutClosing`, covering a lazy composite probe key that fails once with `ErrEvaluationDepthLimit` and succeeds on retry without pulling the left source row again.
 - Validation: regression test added; local Go execution unavailable. GitHub Actions has repeatedly failed before runner allocation (runner_id=0, no steps), so CI has not yet executed tests.
+
+
+## P7-121 — GroupLocalStreaming retries all transient context failures (2026-12-02)
+
+- Aligned the local streaming Group iterator with the shared transient-error policy already used by GroupLazy and Join.
+- Previously, GroupLocalStreaming preserved its active group and lookahead checkpoint only for row/byte budget errors. Depth-limit exhaustion, cancellation, and deadline errors were treated as terminal and closed the source, even though key extraction, comparison, and aggregation cursors were retained for retry.
+- The iterator now keeps its state for every error recognized by `isTransientEvaluationError`; non-transient failures still close upstream resources and release retained state.
+- Added a regression test that injects a one-shot depth-limit failure while evaluating a lazy group key, then retries the same iterator and verifies the row is emitted without losing the candidate checkpoint.
+- Validation: regression test committed but not executed locally. GitHub Actions runner allocation has repeatedly failed before test steps; exact-HEAD Go test status remains unverified.
