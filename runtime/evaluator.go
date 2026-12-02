@@ -45,6 +45,11 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	leaveDepth, err := context.enterEvaluationDepth()
+	if err != nil {
+		return Value{}, err
+	}
+	defer leaveDepth()
 
 	switch node := expression.(type) {
 	case *ast.Literal:
