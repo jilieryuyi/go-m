@@ -92,3 +92,63 @@ func TestDistinctLazyCompositeFallbackDoesNotDisableScalarHashing(t *testing.T) 
 		t.Fatalf("unexpected stable mixed scalar/composite order: %v, %v, %v",first,second,third)
 	}
 }
+
+
+func TestDistinctRetriesCurrentRowAfterIndexBudgetFailure(t *testing.T) {
+	rows := []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(17)})}
+	consumed := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &countingDistinctIterator{rows: rows, consumed: &consumed}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 64)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%t err=%v, want distinct index budget failure", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v, want retained row", ok, err) }
+	id, _ := row.Field("id")
+	if id.String() != "17" { t.Fatalf("retried id=%s, want 17", id) }
+	if consumed != 1 { t.Fatalf("source consumed %d rows, want exactly one", consumed) }
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.RowsIn != 1 || got.RowsOut != 1 {
+		t.Fatalf("distinct stats after retry = %#v, want RowsIn=1 RowsOut=1", got)
+	}
+}
+
+func TestProjectDistinctRetriesCurrentRowAfterIndexBudgetFailure(t *testing.T) {
+	rows := []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(23)})}
+	consumed := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &countingDistinctIterator{rows: rows, consumed: &consumed}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	distinct, err := projected.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 64)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%t err=%v, want distinct index budget failure", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v, want retained projected row", ok, err) }
+	id, _ := row.Field("id")
+	if id.String() != "23" { t.Fatalf("retried projected id=%s, want 23", id) }
+	if consumed != 1 { t.Fatalf("source consumed %d rows, want exactly one", consumed) }
+	got := stats.Snapshot().Operators
+	if got["Project"].RowsIn != 1 || got["Project"].RowsOut != 1 {
+		t.Fatalf("project stats after retry = %#v", got["Project"])
+	}
+	if got["Distinct"].RowsIn != 1 || got["Distinct"].RowsOut != 1 {
+		t.Fatalf("distinct stats after retry = %#v", got["Distinct"])
+	}
+}
