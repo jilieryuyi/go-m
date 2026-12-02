@@ -41,7 +41,18 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 		}
 	}
 	outputColumns := cloneTableColumns(keyColumns)
-	for _, name := range pivotNames { outputColumns = append(outputColumns, TableColumn{Name:name, TypeName:"any"}) }
+	valueColumnSchema := t.columns[valueIndex]
+	for _, name := range pivotNames {
+		pivotColumn := TableColumn{
+			Name: name,
+			TypeName: valueColumnSchema.TypeName,
+			Type: valueColumnSchema.Type,
+			// A pivot cell can be absent for a key/attribute combination. The
+			// table representation normalizes that absence to null.
+			Optional: true,
+		}
+		outputColumns = append(outputColumns, cloneTableColumns([]TableColumn{pivotColumn})[0])
+	}
 
 	source, err := t.Materialize(context, 0)
 	if err != nil { return nil, fmt.Errorf("Table.Pivot source: %w", err) }
