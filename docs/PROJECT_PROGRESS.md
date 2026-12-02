@@ -532,3 +532,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - This operator is intentionally blocking because reverse order cannot be emitted before source exhaustion; source consumption uses the caller's evaluation context and its resource limits.
 - StandardLibraryVersion: 63. Overall completion estimate remains approximately 38% (33–43%, low confidence); this incremental operator does not establish broad M compatibility.
 - Exact-HEAD tests and CI remain pending. The latest hosted job is marked failed, but the job-step and log endpoints currently return no usable diagnostics.
+
+
+## P7-110 — Table row insertion and replacement
+
+- Added `Table.InsertRows` and `Table.ReplaceRows`, including validation of inserted record rows against the original table schema and preservation of optional/type metadata.
+- Both operators materialize through the caller's evaluation context; the source is immutable and the result includes an execution-plan node.
+- StandardLibraryVersion: 64. Overall completion estimate remains approximately 38% (33–43%, low confidence); these row operators do not establish broad M compatibility.
+- Exact-HEAD tests and CI remain pending; the latest hosted Actions job has not exposed usable step logs.
