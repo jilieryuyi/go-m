@@ -35,3 +35,10 @@ Returns at most the final N rows. It is a blocking lazy operator: no source rows
 - Counts must be non-negative integer values representable by the platform's `int`.
 - Predicate forms are supported for `Table.FirstN` and `Table.Skip`; `Table.LastN` currently accepts an integer count only.
 - These operators preserve the input table schema.
+
+
+## Retry and resource semantics
+
+`Table.FirstN` and `Table.Skip` retain the current row while a predicate is being evaluated. If evaluation returns a transient error (for example, cancellation), the same row and predicate position are retained for the next read; the source is not advanced and the iterator is not closed. `Table.LastN` likewise retains its bounded ring and source iterator when a transient read error occurs, then resumes scanning on the next read.
+
+Non-transient errors and normal completion close the upstream iterator. Explicit `Close` is idempotent, and close errors are propagated rather than silently discarded.
