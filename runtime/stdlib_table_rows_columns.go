@@ -21,7 +21,9 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		row, ok, err := iterator.Next(ctx)
 		if err != nil { return Value{}, fmt.Errorf("Table.ToRows row %d: %w", rowIndex, err) }
 		if !ok { break }
+		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToRows"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		values := make([]Value, len(columns))
+		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToRows row %d column %q: %w", rowIndex, column.Name, fieldErr) }
