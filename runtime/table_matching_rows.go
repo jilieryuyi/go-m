@@ -89,6 +89,11 @@ func (t *Table) applyMatchingRows(context *EvaluationContext, entries []Value, c
 		selected, criteriaErr := matchingCriteria(criteria, fallback, context, "Table matching rows")
 		if criteriaErr != nil { return nil, criteriaErr }
 		if len(selected) == 0 { return nil, fmt.Errorf("matching row %d has no comparison fields", index) }
+		for _, name := range selected {
+			if tableColumnIndex(source.columns, name) < 0 {
+				return nil, fmt.Errorf("Table matching rows comparison column %q does not exist in the source table", name)
+			}
+		}
 		if err := validateMatchingRow(old, selected, context, "Table matching rows"); err != nil { return nil, err }
 		if replace {
 			normalized, normalizeErr := newTableWithContext(source.columns, []Value{replacement}, context)
