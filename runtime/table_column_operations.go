@@ -28,9 +28,6 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if mode == 0 {
 		for name := range remove { if tableColumnIndex(table.columns, name) < 0 { return Value{}, fmt.Errorf("Table.RemoveColumns: column %q not found", name) } }
 	}
-	if len(columns) == len(table.columns) && len(names) > 0 && mode != 1 {
-		// Removing no columns is valid only when Ignore explicitly permits missing names.
-	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
 		return &transformTableIterator{inner:inner, label:"Table.RemoveColumns", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
@@ -97,7 +94,7 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 func tableDuplicateColumn(args []Value, _ *EvaluationContext) (Value, error) {
 	if len(args) != 3 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.DuplicateColumn: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
-	newName, newOK := args[1].Text(); sourceName, sourceOK := args[2].Text()
+	sourceName, sourceOK := args[1].Text(); newName, newOK := args[2].Text()
 	if !newOK || !sourceOK || newName == "" || sourceName == "" { return Value{}, fmt.Errorf("Table.DuplicateColumn requires non-empty column names") }
 	if tableColumnIndex(table.columns, sourceName) < 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: source column %q not found", sourceName) }
 	if tableColumnIndex(table.columns, newName) >= 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: output column %q already exists", newName) }
