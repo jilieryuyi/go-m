@@ -3197,5 +3197,6 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Binary comparers continue to receive two row records and must return a logical value.
 - Function signatures outside arity one or two are rejected before row iteration.
 - Added M-source tests for Contains, ContainsAny, ContainsAll, RemoveMatchingRows and ReplaceMatchingRows with unary selectors, binary Contains comparison, and unsupported arities.
+- Expanded tests to cover nested-record, null and exact-rational keys; binary comparers in both matching-row operations; callback-error propagation; missing columns and duplicate criteria.
 - StandardLibraryVersion remains 68 because no public intrinsic was added.
 - Exact-HEAD tests, race, vet and CI have not yet been run; acceptance is pending.
