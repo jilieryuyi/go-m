@@ -2905,3 +2905,6 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - `Table.ExpandRecordColumn` now carries declared nested record field types into expanded schema as nullable field types, accounting for null parent records.
 - Added M-source, culture, repeatability, duplicate/invalid option, and nested type metadata tests. StandardLibraryVersion advanced to 57.
 - Exact-HEAD Go test execution remains pending due to hosted runner allocation failures.
+
+
+- Follow-up hardening: header row skipping now occurs inside each traversal's evaluation context, and both header adapters retain pending source rows if field access or record reconstruction fails transiently. Added a combined PromoteHeaders → TransformColumnTypes culture pipeline test and repeated DemoteHeaders traversal coverage.
