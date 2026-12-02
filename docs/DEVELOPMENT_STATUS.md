@@ -2638,3 +2638,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - StandardLibraryVersion advanced from 37 to 38.
 - Exact-HEAD CI validation is pending; no local Go execution is claimed.
 - Detailed scope: [P7-84 Typed Table.AddColumn](P7-84_TABLE_ADD_COLUMN.md).
+
+
+## P7-85 — Retry-safe table row transformation boundary (2026-12-02)
+
+- Hardened the shared `transformTableIterator` used by lazy table column transformations and replacements.
+- The iterator now checkpoints the upstream row before invoking a transformation callback. If the callback fails transiently because of cancellation or an evaluation budget, retrying the same iterator with a fresh `EvaluationContext` re-runs the pending transformation against the same row instead of silently skipping it.
+- A successful callback commits the row and advances the output index exactly once. `Close` releases the retained row and closes the upstream iterator.
+- This change does not broaden the M intrinsic inventory; it strengthens correctness for `Table.SelectColumns`, `Table.ReplaceValue`, and other operations built on the shared transform adapter.
+- Regression tests and exact-HEAD CI are pending. No local Go execution is claimed; do not mark this milestone accepted until transient retry, cleanup, race, and full CI checks are confirmed.
