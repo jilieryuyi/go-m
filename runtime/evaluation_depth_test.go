@@ -5,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/token"
 )
 
 func TestEvaluatorEnforcesSharedDepthBudget(t *testing.T) {
-	var expression ast.Expr = &ast.Literal{}
+	var expression ast.Expr = &ast.Literal{Kind: token.Number, Value: "1"}
 	for i := 0; i < DefaultEvaluationDepthLimit+32; i++ {
 		expression = &ast.ParenthesizedExpr{Expression: expression}
 	}
