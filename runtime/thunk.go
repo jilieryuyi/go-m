@@ -122,6 +122,32 @@ func (c *EvaluationContext) BytesConsumed() int64 {
 	return c.bytesUsed
 }
 
+// consumeResources reserves row and byte budgets atomically for constructors
+// that allocate a known number of logical items and a known backing size.
+func (c *EvaluationContext) consumeResources(rows, bytes int64) error {
+	if rows <= 0 && bytes <= 0 { return nil }
+	if c == nil {
+		if rows > 0 { return ErrEvaluationRowLimit }
+		return ErrEvaluationByteLimit
+	}
+	if err := c.HostContext().Err(); err != nil { return err }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	rowLimit := c.maxRows
+	if rowLimit <= 0 { rowLimit = DefaultEvaluationRowLimit }
+	byteLimit := c.maxBytes
+	if byteLimit <= 0 { byteLimit = DefaultEvaluationByteLimit }
+	if rows > 0 && rows > rowLimit-c.rowsUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationRowLimit, rowLimit, c.rowsUsed, rows)
+	}
+	if bytes > 0 && bytes > byteLimit-c.bytesUsed {
+		return fmt.Errorf("%w: limit %d, already consumed %d, requested %d", ErrEvaluationByteLimit, byteLimit, c.bytesUsed, bytes)
+	}
+	if rows > 0 { c.rowsUsed += rows }
+	if bytes > 0 { c.bytesUsed += bytes }
+	return nil
+}
+
 // consumeBytes charges serialized payload bytes to the shared evaluation budget.
 func (c *EvaluationContext) consumeBytes(count int64) error {
 	if count <= 0 { return nil }
