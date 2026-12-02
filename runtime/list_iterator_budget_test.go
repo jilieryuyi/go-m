@@ -45,3 +45,35 @@ func TestListIteratorRetriesBudgetFailureWithoutSkippingItem(t *testing.T) {
 		t.Fatalf("retry context rows consumed = %d, want 1", got)
 	}
 }
+
+func TestDynamicListIteratorRetriesCachedItemAfterBudgetFailure(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 2 { return Value{}, false, nil }
+		return NumberFromInt64((index + 1) * 10), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	firstContext := NewEvaluationContextWithLimits(nil, 1, 1024)
+	iterator, err := NewListIterator(list, firstContext)
+	if err != nil { t.Fatal(err) }
+	first, ok, err := iterator.Next()
+	if err != nil || !ok || first.String() != "10" {
+		t.Fatalf("first = %s, ok=%t err=%v; want 10", first.String(), ok, err)
+	}
+	if _, ok, err := iterator.Next(); !errors.Is(err, ErrEvaluationRowLimit) || ok {
+		t.Fatalf("limited second = ok:%t err:%v; want row budget error", ok, err)
+	}
+	if calls != 2 {
+		t.Fatalf("generator calls after rejected second item = %d, want 2", calls)
+	}
+	retryContext := NewEvaluationContextWithLimits(nil, 1, 1024)
+	second, ok, err := iterator.NextWithContext(retryContext)
+	if err != nil || !ok || second.String() != "20" {
+		t.Fatalf("retried second = %s, ok=%t err=%v; want 20", second.String(), ok, err)
+	}
+	if calls != 2 {
+		t.Fatalf("generator calls after retry = %d, want cached item (2 calls)", calls)
+	}
+}
