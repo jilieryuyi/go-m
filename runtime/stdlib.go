@@ -5,6 +5,8 @@ import (
 	"math/big"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
