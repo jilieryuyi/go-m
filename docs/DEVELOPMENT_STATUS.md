@@ -2984,7 +2984,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 ## P7-112 — Table.SplitAt
 
-- Added `Table.SplitAt(table, count)`, returning a record with `Before` and `After` table values.
+- Added `Table.SplitAt(table, count)`, returning a two-item list containing the `Before` and `After` tables.
 - Both sides are lazy windows over the source table, preserving schema and avoiding eager source consumption at split creation. Negative and non-integer counts are rejected; offsets beyond the source length produce an empty `After` table.
 - Added M-level tests for middle, zero, beyond-end and invalid-count behavior.
 - StandardLibraryVersion advanced from 65 to 66. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
