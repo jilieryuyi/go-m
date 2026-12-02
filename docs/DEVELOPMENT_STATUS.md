@@ -2865,3 +2865,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Uses a repeatable lazy row adapter and exposes an ExpandRecordColumn execution-plan node; no source rows are read during planning.
 - Added M-source, null-record, custom-name, invalid-input, lazy-source and repeatability tests.
 - StandardLibraryVersion advanced from 52 to 53. Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
+
+
+## P7-100 — Table.ExpandListColumn
+
+- Added `Table.ExpandListColumn(table, column)`, preserving the selected column position while emitting one row per list item.
+- Empty lists emit no rows; null cells emit one row with null; non-list non-null cells fail with a contextual error.
+- The source row and each fetched list item are retained until the corresponding output row is successfully constructed, allowing transient evaluation/budget failures to be retried without silently skipping values.
+- Uses a per-traversal list iterator and lazy table iterator; repeated traversals receive independent cursors and the execution plan exposes ExpandListColumn.
+- Added M-source, empty/null-list, invalid-cell, laziness and repeated-traversal regression tests.
+- StandardLibraryVersion advanced from 53 to 54. Exact-HEAD Go test, race and vet results remain pending until a functioning runner is available.
