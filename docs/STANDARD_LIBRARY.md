@@ -352,3 +352,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - The initial supported culture set includes invariant / English-style decimal-dot formats and common decimal-comma formats (German, French, Spanish, Italian, Portuguese, Dutch, Russian, Turkish, Nordic, Polish, Czech). Grouping is validated in three-digit groups; malformed grouping is rejected.
 - Culture affects textual numeric parsing only in this increment. Date/time/datetime values are not claimed as supported until dedicated temporal runtime value kinds and parsing semantics are implemented.
 - Unknown culture identifiers fail during query planning, before the lazy source is opened.
+
+
+### Table.FillDown
+
+- `Table.FillDown(table, columns)` fills null cells in the selected columns with the most recent preceding non-null value in that same column.
+- Each selected column maintains independent state. Leading nulls remain null; values in unselected columns are unchanged.
+- The operation is lazy and repeatable. Each traversal gets fresh fill state, and planning does not open the source iterator.
+- The selected column names must be non-empty, unique, and present in the table schema.
