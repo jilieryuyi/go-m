@@ -1,0 +1,148 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+)
+
+// unpivotTableIterator emits one output record for each non-null value in the
+// selected columns of the current input row. It retains only one source row.
+type unpivotTableIterator struct {
+	inner TableRowIterator
+	keepColumns []string
+	unpivotColumns []string
+	attributeName string
+	valueName string
+	current []RecordField
+	currentByName map[string]Value
+	columnIndex int
+	closed bool
+	closeErr error
+	terminalErr error
+}
+
+func (it *unpivotTableIterator) Close() error {
+	if it.closed { return it.closeErr }
+	it.closed = true
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
+	return it.closeErr
+}
+
+func (it *unpivotTableIterator) finish(err error) error {
+	if err != nil { it.terminalErr = err }
+	closeErr := it.Close()
+	if err != nil && closeErr != nil { return fmt.Errorf("%w; unpivot iterator close: %v", err, closeErr) }
+	if err != nil { return err }
+	return closeErr
+}
+
+func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, it.closeErr
+	}
+	for {
+		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
+			row, ok, err := it.inner.Next(ctx)
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(err)
+			}
+			if !ok { return Value{}, false, it.finish(nil) }
+			fields, err := row.FieldsWithContext(ctx)
+			if err != nil { return Value{}, false, it.finish(err) }
+			it.current = fields
+			it.currentByName = make(map[string]Value, len(fields))
+			for _, field := range fields { it.currentByName[field.Name] = field.Value }
+			it.columnIndex = 0
+		}
+		for it.columnIndex < len(it.unpivotColumns) {
+			name := it.unpivotColumns[it.columnIndex]
+			it.columnIndex++
+			value, exists := it.currentByName[name]
+			if !exists { return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing column %q", name)) }
+			// Power Query's unpivot operations omit null-valued attribute rows.
+			if value.Kind() == KindNull { continue }
+			out := make([]RecordField, 0, len(it.keepColumns)+2)
+			for _, keep := range it.keepColumns {
+				keepValue, found := it.currentByName[keep]
+				if !found { return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing key column %q", keep)) }
+				out = append(out, RecordField{Name: keep, Value: keepValue})
+			}
+			out = append(out,
+				RecordField{Name: it.attributeName, Value: TextValue(name)},
+				RecordField{Name: it.valueName, Value: value},
+			)
+			record, err := RecordValue(out...)
+			if err != nil { return Value{}, false, it.finish(err) }
+			return record, true, nil
+		}
+		it.current = nil
+		it.currentByName = nil
+	}
+}
+
+func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, otherColumns bool) (*Table, error) {
+	if t == nil { return nil, fmt.Errorf("nil table") }
+	if attributeName == "" || valueName == "" || attributeName == valueName {
+		return nil, fmt.Errorf("unpivot attribute and value column names must be non-empty and distinct")
+	}
+	seen := make(map[string]struct{}, len(columns))
+	for _, name := range columns {
+		if name == "" { return nil, fmt.Errorf("unpivot column name must not be empty") }
+		if _, duplicate := seen[name]; duplicate { return nil, fmt.Errorf("unpivot column %q is duplicated", name) }
+		seen[name] = struct{}{}
+		if tableColumnIndex(t.columns, name) < 0 { return nil, fmt.Errorf("unpivot column %q not found", name) }
+	}
+	var keep, unpivot []string
+	for _, column := range t.columns {
+		_, selected := seen[column.Name]
+		if otherColumns { selected = !selected }
+		if selected { unpivot = append(unpivot, column.Name) } else { keep = append(keep, column.Name) }
+	}
+	if tableColumnIndex(t.columns, attributeName) >= 0 || tableColumnIndex(t.columns, valueName) >= 0 {
+		return nil, fmt.Errorf("unpivot output column name conflicts with an existing column")
+	}
+	outputColumns := make([]TableColumn, 0, len(keep)+2)
+	for _, name := range keep {
+		outputColumns = append(outputColumns, t.columns[tableColumnIndex(t.columns, name)])
+	}
+	outputColumns = append(outputColumns,
+		TableColumn{Name: attributeName, TypeName: "text"},
+		TableColumn{Name: valueName, TypeName: "any"},
+	)
+	source := t
+	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
+		inner, openErr := source.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &unpivotTableIterator{
+			inner: inner, keepColumns: append([]string(nil), keep...),
+			unpivotColumns: append([]string(nil), unpivot...),
+			attributeName: attributeName, valueName: valueName,
+		}, nil
+	})
+	if err != nil { return nil, err }
+	operation := "Unpivot"
+	if otherColumns { operation = "UnpivotOtherColumns" }
+	result.planOperation = operation
+	result.planDetails = fmt.Sprintf("keep=%s, unpivot=%s", strings.Join(keep, ","), strings.Join(unpivot, ","))
+	result.planSources = []*Table{source}
+	return result, nil
+}
+
+func tableUnpivot(args []Value, ctx *EvaluationContext, otherColumns bool) (Value, error) {
+	if len(args) != 4 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.Unpivot: %w", ErrTypeMismatch) }
+	table, _ := args[0].Table()
+	columns, err := textListOrSingle(args[1], ctx)
+	if err != nil { return Value{}, err }
+	attributeName, ok := args[2].Text()
+	if !ok { return Value{}, fmt.Errorf("unpivot attributeColumn must be text") }
+	valueName, ok := args[3].Text()
+	if !ok { return Value{}, fmt.Errorf("unpivot valueColumn must be text") }
+	result, err := table.UnpivotLazy(columns, attributeName, valueName, otherColumns)
+	if err != nil { return Value{}, err }
+	return TableValue(result), nil
+}
