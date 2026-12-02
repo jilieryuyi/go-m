@@ -831,34 +831,78 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		if comparer.Kind() != KindFunction { return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch) }
 	}
 	rows := t.Rows()
+	type rankedTableRow struct {
+		row  Value
+		keys []Value
+	}
+	ranked := make([]rankedTableRow, len(rows))
+	// Resolve every key once before sorting. sort.SliceStable may invoke its
+	// comparator many times and in an implementation-dependent order; forcing
+	// lazy record fields inside that comparator repeats work and can make
+	// evaluation side effects depend on the sorting algorithm.
+	for rowIndex, row := range rows {
+		if err := context.HostContext().Err(); err != nil {
+			return nil, fmt.Errorf("Table.Sort row %d: %w", rowIndex, err)
+		}
+		keys := make([]Value, len(criteria))
+		for keyIndex, criterion := range criteria {
+			value, found, fieldErr := row.FieldWithContext(criterion.Column, context)
+			if fieldErr != nil {
+				return nil, fmt.Errorf("Table.Sort row %d column %q: %w", rowIndex, criterion.Column, fieldErr)
+			}
+			if !found {
+				return nil, fmt.Errorf("Table.Sort row %d is missing column %q", rowIndex, criterion.Column)
+			}
+			keys[keyIndex] = value
+		}
+		ranked[rowIndex] = rankedTableRow{row: row, keys: keys}
+	}
 	var sortErr error
-	sort.SliceStable(rows, func(i, j int) bool {
-		if sortErr != nil { return false }
-		if err := context.HostContext().Err(); err != nil { sortErr = err; return false }
-		for _, criterion := range criteria {
-			left, foundLeft, leftErr := rows[i].FieldWithContext(criterion.Column, context)
-			right, foundRight, rightErr := rows[j].FieldWithContext(criterion.Column, context)
-			if leftErr != nil { sortErr = leftErr; return false }
-			if rightErr != nil { sortErr = rightErr; return false }
-			if !foundLeft || !foundRight { sortErr = fmt.Errorf("sort column %q is missing from a row", criterion.Column); return false }
+	sort.SliceStable(ranked, func(i, j int) bool {
+		if sortErr != nil {
+			return false
+		}
+		if err := context.HostContext().Err(); err != nil {
+			sortErr = err
+			return false
+		}
+		for keyIndex, criterion := range criteria {
+			left, right := ranked[i].keys[keyIndex], ranked[j].keys[keyIndex]
 			comparison := 0
 			if comparer.Kind() == KindFunction {
 				result, err := invokeHostFunction(comparer, []Value{left, right}, context)
-				if err != nil { sortErr = fmt.Errorf("Table.Sort comparer rows %d and %d: %w", i, j, err); return false }
+				if err != nil {
+					sortErr = fmt.Errorf("Table.Sort comparer column %q: %w", criterion.Column, err)
+					return false
+				}
 				number, ok := result.Number()
-				if !ok { sortErr = fmt.Errorf("%w: Table.Sort comparer must return a number", ErrTypeMismatch); return false }
+				if !ok {
+					sortErr = fmt.Errorf("%w: Table.Sort comparer must return a number", ErrTypeMismatch)
+					return false
+				}
 				comparison = number.Sign()
 			} else {
 				value, err := compareSortableValues(left, right)
-				if err != nil { sortErr = fmt.Errorf("Table.Sort column %q rows %d and %d: %w", criterion.Column, i, j, err); return false }
+				if err != nil {
+					sortErr = fmt.Errorf("Table.Sort column %q: %w", criterion.Column, err)
+					return false
+				}
 				comparison = value
 			}
-			if comparison == 0 { continue }
-			if criterion.Descending { return comparison > 0 }
+			if comparison == 0 {
+				continue
+			}
+			if criterion.Descending {
+				return comparison > 0
+			}
 			return comparison < 0
 		}
 		return false
 	})
+	rows = make([]Value, len(ranked))
+	for i := range ranked {
+		rows[i] = ranked[i].row
+	}
 	if sortErr != nil { return nil, sortErr }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	return NewTable(t.columns, rows)
