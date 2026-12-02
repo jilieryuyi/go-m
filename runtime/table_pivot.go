@@ -18,10 +18,19 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 	if attributeIndex < 0 { return nil, fmt.Errorf("Table.Pivot attribute column %q does not exist", attributeColumn) }
 	if valueIndex < 0 { return nil, fmt.Errorf("Table.Pivot value column %q does not exist", valueColumn) }
 
+	// Reserve deterministic state for the requested output columns before
+	// allocating the parallel name/index structures.
+	if len(pivotValues) > int(^uint(0)>>1)/64 {
+		return nil, fmt.Errorf("Table.Pivot pivotValues exceeds addressable resource limits")
+	}
+	if err := context.consumeBytes(int64(len(pivotValues)) * 64); err != nil {
+		return nil, fmt.Errorf("Table.Pivot pivotValues: %w", err)
+	}
 	pivotNames := make([]string, len(pivotValues))
 	pivotSeen := make(map[string]struct{}, len(pivotValues))
 	pivotIndexes := make(map[string]int, len(pivotValues))
 	for i, value := range pivotValues {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		name, ok := value.Text()
 		if !ok || name == "" { return nil, fmt.Errorf("Table.Pivot pivotValues[%d] must be non-empty text", i) }
 		if _, exists := pivotSeen[name]; exists { return nil, fmt.Errorf("Table.Pivot pivot value %q is duplicated", name) }
@@ -35,9 +44,11 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 
 	keyColumns := make([]TableColumn, 0, len(t.columns)-2)
 	for _, column := range t.columns {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		if column.Name != attributeColumn && column.Name != valueColumn { keyColumns = append(keyColumns, column) }
 	}
 	for _, name := range pivotNames {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		if tableColumnIndex(keyColumns, name) >= 0 {
 			return nil, fmt.Errorf("Table.Pivot output column %q conflicts with an existing key column", name)
 		}
@@ -112,6 +123,7 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 
 	resultRows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		fields := make([]RecordField, 0, len(outputColumns))
 		for i, column := range keyColumns { fields = append(fields, RecordField{Name:column.Name, Value:group.keys[i]}) }
 		for i, name := range pivotNames {
@@ -125,6 +137,15 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 			default:
 				if aggregation.Kind() != KindFunction {
 					return nil, fmt.Errorf("Table.Pivot group %d has multiple values for attribute %q; provide aggregationFunction", groupIndex, name)
+				}
+				// The callback receives a fresh list container. Cell references
+				// were already charged during grouping; charge this container
+				// before allocating it or invoking user code.
+				if len(values) > int(^uint(0)>>1)/8 {
+					return nil, fmt.Errorf("Table.Pivot aggregation input exceeds addressable resource limits")
+				}
+				if err := context.consumeBytes(24 + int64(len(values))*8); err != nil {
+					return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err)
 				}
 				value, err = invokeHostFunction(aggregation, []Value{ListValue(values...)}, context)
 				if err != nil { return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err) }
