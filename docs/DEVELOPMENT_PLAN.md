@@ -2434,3 +2434,12 @@ Acceptance:
 - [x] Reserve Table.FromList output storage incrementally after splitter width is known.
 - [x] Cover conversion byte-budget exhaustion and non-partial reservation behavior.
 - [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz, and Unicode checks on a functioning runner.
+
+
+### P4 table conversion output budget coverage
+
+- [x] Ensure package/import structure is valid in the table conversion implementation.
+- [x] Reserve Table.FromRows and Table.FromColumns output storage before record allocation.
+- [x] Reserve Table.ToRows, Table.ToColumns, and Table.ToList output storage incrementally.
+- [x] Add insufficient-byte-budget regression coverage for all three Table.To paths.
+- [ ] Validate exact HEAD with go test ./..., race, vet, fuzz, and Unicode checks on a functioning runner.
