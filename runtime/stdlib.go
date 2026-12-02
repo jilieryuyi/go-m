@@ -668,6 +668,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
 			stdlibFunctionWithOptional("Table.Range", []string{"table", "offset", "count"}, []int{2}, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil { return Value{}, ErrTypeMismatch }
