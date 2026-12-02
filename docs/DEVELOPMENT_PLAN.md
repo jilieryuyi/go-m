@@ -2519,3 +2519,13 @@ Acceptance:
 - [x] Keep row production lazy and repeatable; expose execution-plan metadata.
 - [x] Add M-source, invalid-input, null-value and lazy traversal regression tests.
 - [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz and Unicode checks on a functioning runner.
+
+
+### P7-100 Table.ExpandListColumn
+
+- [x] Register `Table.ExpandListColumn(table, column)`.
+- [x] Expand list elements into repeated rows while preserving the remaining row fields.
+- [x] Define empty-list and null-cell behavior and reject other cell types.
+- [x] Preserve pending source rows/list items across transient errors and budget retries.
+- [x] Add M-source, invalid-input, laziness and repeated-traversal regression tests.
+- [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz and Unicode checks on a functioning runner.
