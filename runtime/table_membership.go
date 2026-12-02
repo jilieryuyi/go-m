@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 func tableContainsRecords(table *Table, records []Value, criteria Value, requireAll bool, context *EvaluationContext) (found bool, resultErr error) {
 	if table == nil {
@@ -97,7 +100,6 @@ func tableContainsRecords(table *Table, records []Value, criteria Value, require
 			if matchedCount == len(prepared) {
 				return true, nil
 			}
-			break
 		}
 	}
 }
