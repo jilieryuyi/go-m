@@ -2916,3 +2916,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - A transient failure while reading a lazy record or constructing the combined output no longer advances to the next source row on retry. Pending row references are released after successful emission or iterator close.
 - Preserved sequential input traversal, stable union-column order, missing-column null fill, and existing compatible-schema propagation. StandardLibraryVersion advanced to 58.
 - Hosted Actions still fails before runner allocation; this change has not yet been verified by an actual Go test run.
+
+
+## P7-105 — Table.Combine explicit table-type schema
+
+- Added support for the optional Table.Combine columns argument as either a list of names or a semantic table type.
+- A supplied table type controls output column order and retains declared field types; source-only fields outside the declared schema are omitted.
+- Missing fields across inputs still become null, and output fields are marked optional when any input table lacks them.
+- Added M-source regression coverage for declared schema order, type metadata and projection.
+- StandardLibraryVersion advanced to 59. Exact-HEAD Go tests remain unverified until a runner is available.
