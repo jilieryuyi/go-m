@@ -11,7 +11,7 @@ func TestStandardLibraryTableSplitColumn(t *testing.T) {
 		{ `Table.ToRows(Table.SplitColumn(Table.FromRows({{"Ada,42"}, {"Lin,35"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"name", "age"}))`, `{{"Ada", "42"}, {"Lin", "35"}}` },
 		{ `Table.ToRows(Table.SplitColumn(Table.FromRows({{"a|b|c"}}, {"raw"}), "raw", Splitter.SplitByDelimiter("|"), {"left", "right"}, null, ExtraValues.List))`, `{{"a", {"b", "c"}}}` },
 		{ `Table.ToRows(Table.SplitColumn(Table.FromRows({{"a"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"left", "right"}, "missing"))`, `{{"a", "missing"}}` },
-		{ `Table.ToRows(Table.SplitColumn(Table.FromRows({{"\"a,b\",c"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"first", "second"}))`, `{{"a,b", "c"}}` },
+		{ `Table.ToRows(Table.SplitColumn(Table.FromRows({{"""a,b"",c"}}, {"raw"}), "raw", Splitter.SplitByDelimiter(","), {"first", "second"}))`, `{{"a,b", "c"}}` },
 	}
 	for _, test := range tests {
 		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
