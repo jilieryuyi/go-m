@@ -590,3 +590,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added focused budget/cancellation regression tests. StandardLibraryVersion remains 68.
 - Overall estimate remains approximately 38% (33–43%, low confidence). This strengthens execution safety but does not establish broad M/Power Query compatibility.
 - Exact-HEAD tests and CI are pending; no test pass is claimed.
+
+
+## P7-117 — Lazy Table operator lifecycle matrix
+
+- Added cross-operator lifecycle tests for SelectRows, AddColumn, TransformColumns and Distinct: lazy construction, early close, exactly-once cleanup, independent repeat traversal and source immutability.
+- Added coverage that upstream Close errors are propagated through the SelectRows wrapper.
+- StandardLibraryVersion remains 68; project completion estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD validation is pending. The prior Actions retry failed and its logs were unavailable, so no passing test status is claimed.
