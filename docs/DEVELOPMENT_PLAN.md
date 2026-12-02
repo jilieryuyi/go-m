@@ -2560,3 +2560,6 @@ Acceptance:
 - [x] Preserve nested record field types during ExpandRecordColumn.
 - [x] Add regression tests for headers, culture, duplicate names, lazy traversal and type metadata.
 - [ ] Validate exact HEAD with `go test ./...`, race, vet and fuzzing on a functioning runner.
+
+- [x] Preserve pending rows across transient failures in both header adapters and execute per-traversal header skipping in the active evaluation context.
+- [x] Add PromoteHeaders → TransformColumnTypes integration coverage and repeated DemoteHeaders traversal coverage.
