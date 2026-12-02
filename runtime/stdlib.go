@@ -403,6 +403,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.FromRows", []string{"rows", "columns"}, []int{1}, tableFromRows),
 			stdlibFunctionWithOptional("Table.FromColumns", []string{"columns", "tableType"}, []int{1}, tableFromColumns),
 			stdlibFunctionWithOptional("Table.FromList", []string{"list", "splitter", "columns", "default", "extraValues"}, []int{1, 2, 3, 4}, tableFromList),
+			stdlibFunctionWithOptional("Table.SplitColumn", []string{"table", "sourceColumn", "splitter", "columnNames", "default", "extraValues"}, []int{3, 4, 5}, tableSplitColumn),
 			stdlibFunction("Table.RowCount", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				count, err := table.CountRows(ctx)
