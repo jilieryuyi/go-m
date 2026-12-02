@@ -96,7 +96,10 @@ func comparerFunction(name string, foldCase bool) *NativeFunction {
 	return stdlibFunction(name, []string{"x", "y"}, textBinary, func(args []Value, _ *EvaluationContext) (Value, error) {
 		left, _ := args[0].Text()
 		right, _ := args[1].Text()
-		if foldCase { left, right = strings.ToLower(left), strings.ToLower(right) }
+		if foldCase {
+			if strings.EqualFold(left, right) { return NumberFromInt64(0), nil }
+			left, right = strings.ToLower(left), strings.ToLower(right)
+		}
 		return NumberFromInt64(int64(strings.Compare(left, right))), nil
 	})
 }
