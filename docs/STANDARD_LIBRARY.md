@@ -439,3 +439,12 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - AlternateRows is a repeatable streaming operator with constant per-iterator state; it does not buffer the source. The offset and repeat interval must be non-negative and count must be positive.
 - Both operations preserve source errors and cancellation and close their upstream iterator when exhausted or explicitly closed.
 
+
+
+### Table unpivot operations
+
+- `Table.Unpivot(table, pivotColumns, attributeColumn, valueColumn)` converts the named columns into attribute/value rows and retains all other columns as keys.
+- `Table.UnpivotOtherColumns(table, pivotColumns, attributeColumn, valueColumn)` retains the named columns as keys and unpivots every other column.
+- Both operations preserve source column order, emit rows in source-row then source-column order, and omit rows whose unpivoted value is null, matching the documented Power Query examples.
+- Both are lazy, repeatable streaming operators. They retain at most the current source row and close their upstream iterator on exhaustion, explicit close, or terminal failure.
+- The output attribute column is text; the value column is any. Retained columns preserve their source type metadata. The two output names must be distinct and must not collide with retained columns.
