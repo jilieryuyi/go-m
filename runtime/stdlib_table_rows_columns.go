@@ -23,7 +23,6 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		if !ok { break }
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToRows"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		values := make([]Value, len(columns))
-		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToRows row %d column %q: %w", rowIndex, column.Name, fieldErr) }
@@ -52,6 +51,7 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		row, ok, nextErr := iterator.Next(ctx)
 		if nextErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d: %w", rowIndex, nextErr) }
 		if !ok { break }
+		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d column %q: %w", rowIndex, column.Name, fieldErr) }
