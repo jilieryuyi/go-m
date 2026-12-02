@@ -457,6 +457,13 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - The input table is not mutated. The result exposes a `ReverseRows` plan node; repeated use of the source remains independent.
 
 
+### Table.RemoveRows
+
+- `Table.RemoveRows(table, offset, optional count)` removes rows beginning at the zero-based offset; omitted or null count defaults to one.
+- Offset and count must be non-negative integers. A count extending past the table end is clamped; an offset at or beyond the end removes no rows.
+- This is a blocking operation. Source materialization and output row accounting use the caller's evaluation context; schema metadata is preserved and the source table is not mutated.
+
+
 ### Table.InsertRows and Table.ReplaceRows
 
 - `Table.InsertRows(table, offset, rows)` inserts a list of record rows at the zero-based offset. `Table.ReplaceRows(table, offset, count, rows)` replaces up to count rows beginning at that offset with the supplied records.
