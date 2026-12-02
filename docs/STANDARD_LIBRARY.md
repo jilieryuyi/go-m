@@ -253,3 +253,9 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 ## List.Sort
 
 `List.Sort(list, optional comparisonCriteria)` performs a stable ascending sort by default. The comparison criteria may be omitted, a one-argument key selector, a two-argument three-way comparer returning exactly -1, 0 or 1, or a pair `{keySelector, Order.Ascending|Order.Descending}`. Key selectors are evaluated once per input item and cached. The current default comparer supports homogeneous number, text, logical and null keys; null sorts before non-null values in ascending order. Sorting is a blocking operation and materializes the source list under the active evaluation context. Unsupported comparison kinds, invalid comparer results, callback errors and cancellation are propagated.
+
+
+### P7-66 — Shared scalar ordering for List and Table
+- List.Sort, List.Max/Min and List.MaxN/MinN now share one scalar ordering implementation for null, number, text and logical keys. Null sorts before non-null values; logical false sorts before true.
+- Table.Sort uses the same default scalar ordering, preserving stable row order for equal keys. Heterogeneous non-null key kinds and unsupported structured/temporal kinds remain explicit errors.
+- Table.Sort now checks cancellation during comparison, rejects duplicate sort columns, and includes row/column context in comparer failures. This does not change the separate relational-operator comparison rules.

@@ -347,3 +347,11 @@ P7-56 — Local Streaming Group source retry and cleanup
 - StandardLibraryVersion advanced from 21 to 22.
 - Overall project estimate remains approximately 38% (33–43%, low confidence). This adds a List API but does not materially change parser/runtime/Table completion.
 - Exact-HEAD CI pending.
+
+
+## P7-66 — Shared scalar ordering
+- Extracted one shared default ordering for List and Table sort/extrema operations (null, number, text, logical).
+- Aligned Table.Sort with List ordering, added cancellation and duplicate-key validation, and improved row/column error context.
+- Added cross-API regression cases. StandardLibraryVersion remains 22 because no public function was added.
+- Overall estimate remains approximately 38% (33–43%, low confidence); compatibility semantics improved, but the broad language/runtime/stdlib scope remains incomplete.
+- Exact-HEAD CI pending.

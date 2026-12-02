@@ -818,8 +818,11 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		if err != nil { return nil, err }
 		return materialized.SortBy(context, criteria, comparer)
 	}
+	seen := make(map[string]struct{}, len(criteria))
 	for _, criterion := range criteria {
 		if criterion.Column == "" { return nil, fmt.Errorf("sort column name must not be empty") }
+		if _, duplicate := seen[criterion.Column]; duplicate { return nil, fmt.Errorf("duplicate sort column %q", criterion.Column) }
+		seen[criterion.Column] = struct{}{}
 		found := false
 		for _, column := range t.columns { if column.Name == criterion.Column { found = true; break } }
 		if !found { return nil, fmt.Errorf("unknown sort column %q", criterion.Column) }
@@ -831,6 +834,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	var sortErr error
 	sort.SliceStable(rows, func(i, j int) bool {
 		if sortErr != nil { return false }
+		if err := context.HostContext().Err(); err != nil { sortErr = err; return false }
 		for _, criterion := range criteria {
 			left, foundLeft, leftErr := rows[i].FieldWithContext(criterion.Column, context)
 			right, foundRight, rightErr := rows[j].FieldWithContext(criterion.Column, context)
@@ -840,13 +844,13 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 			comparison := 0
 			if comparer.Kind() == KindFunction {
 				result, err := invokeHostFunction(comparer, []Value{left, right}, context)
-				if err != nil { sortErr = err; return false }
+				if err != nil { sortErr = fmt.Errorf("Table.Sort comparer rows %d and %d: %w", i, j, err); return false }
 				number, ok := result.Number()
-				if !ok { sortErr = fmt.Errorf("%w: sort comparer must return a number", ErrTypeMismatch); return false }
+				if !ok { sortErr = fmt.Errorf("%w: Table.Sort comparer must return a number", ErrTypeMismatch); return false }
 				comparison = number.Sign()
 			} else {
-				value, err := compareValues(left, right)
-				if err != nil { sortErr = err; return false }
+				value, err := compareSortableValues(left, right)
+				if err != nil { sortErr = fmt.Errorf("Table.Sort column %q rows %d and %d: %w", criterion.Column, i, j, err); return false }
 				comparison = value
 			}
 			if comparison == 0 { continue }
@@ -856,6 +860,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		return false
 	})
 	if sortErr != nil { return nil, sortErr }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
 	return NewTable(t.columns, rows)
 }
 

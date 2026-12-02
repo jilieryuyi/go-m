@@ -85,23 +85,9 @@ func listIncludeNulls(value Value) (bool, error) {
 }
 
 func compareListRankedValues(left, right listRankedValue, functionName string) (int, error) {
-	if left.key.Kind() == KindNull {
-		if right.key.Kind() == KindNull { return 0, nil }; return -1, nil
-	}
-	if right.key.Kind() == KindNull { return 1, nil }
-	if left.key.Kind() != right.key.Kind() { return 0, fmt.Errorf("%s cannot compare %v with %v", functionName, left.key.Kind(), right.key.Kind()) }
-	switch left.key.Kind() {
-	case KindNumber:
-		a, _ := left.key.Number(); b, _ := right.key.Number(); return a.Cmp(b), nil
-	case KindText:
-		a, _ := left.key.Text(); b, _ := right.key.Text()
-		if a < b { return -1, nil }; if a > b { return 1, nil }; return 0, nil
-	case KindLogical:
-		a, _ := left.key.Logical(); b, _ := right.key.Logical()
-		if a == b { return 0, nil }; if !a { return -1, nil }; return 1, nil
-	default:
-		return 0, fmt.Errorf("%s cannot order key kind %v (items %d and %d)", functionName, left.key.Kind(), left.index, right.index)
-	}
+	comparison, err := compareSortableValues(left.key, right.key)
+	if err != nil { return 0, fmt.Errorf("%s cannot compare items %d and %d: %w", functionName, left.index, right.index, err) }
+	return comparison, nil
 }
 
 func sortListRanked(values []listRankedValue, context *EvaluationContext, functionName string, greatest bool) error {

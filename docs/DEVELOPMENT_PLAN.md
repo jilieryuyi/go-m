@@ -2207,3 +2207,7 @@ Status: implementation and regression tests committed; validation pending.
 
 ### P7-65 — List.Sort completion slice
 Implement stable list ordering across default comparisons, key selectors, explicit order pairs and binary three-way comparers. Follow-up compatibility work: culture-sensitive comparison, temporal values, and comparison semantics shared with Table.Sort.
+
+
+### P7-66 — Shared scalar ordering
+Unify List and Table default sort/extrema comparison for supported scalar values while keeping relational operator semantics separate. Add cancellation and diagnostic context to Table.Sort and cover null/logical ordering.

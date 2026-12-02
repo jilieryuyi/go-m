@@ -329,3 +329,17 @@ func TestListSortPropagatesSelectorErrors(t *testing.T) {
 		t.Fatal("expected key selector error")
 	}
 }
+
+
+func TestListSortAndExtremaShareNullAndLogicalOrdering(t *testing.T) {
+	for _, test := range []struct{ source, want string }{
+		{`List.Sort({true, false, true})`, `{false, true, true}`},
+		{`List.Sort({1, null, 2})`, `{null, 1, 2}`},
+		{`List.Min({true, false, true})`, `false`},
+		{`List.Max({true, false, true})`, `true`},
+		{`List.MinN({true, false, true}, 2)`, `{false, true}`},
+	} {
+		value := evalWithStandardLibrary(t, test.source)
+		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
+	}
+}

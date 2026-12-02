@@ -231,3 +231,42 @@ func TestTypedAddColumnAndTransformColumns(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if _, err := invalid.Materialize(NewEvaluationContext(), 0); err == nil { t.Fatal("expected TransformColumns type mismatch") }
 }
+
+
+func TestTableSortUsesSharedNullAndLogicalOrdering(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"key", Value:LogicalValue(true)}, RecordField{Name:"id", Value:TextValue("true-1")}),
+		mustRecord(t, RecordField{Name:"key", Value:NullValue()}, RecordField{Name:"id", Value:TextValue("null")}),
+		mustRecord(t, RecordField{Name:"key", Value:LogicalValue(false)}, RecordField{Name:"id", Value:TextValue("false")}),
+		mustRecord(t, RecordField{Name:"key", Value:LogicalValue(true)}, RecordField{Name:"id", Value:TextValue("true-2")}),
+	}
+	table, err := NewTable([]TableColumn{{Name:"key"}, {Name:"id"}}, rows)
+	if err != nil { t.Fatal(err) }
+	sorted, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column:"key"}}, Value{})
+	if err != nil { t.Fatal(err) }
+	want := []string{"null", "false", "true-1", "true-2"}
+	for i, row := range sorted.Rows() {
+		id, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+		if fieldErr != nil || !found { t.Fatalf("row %d id: found=%v err=%v", i, found, fieldErr) }
+		if got, _ := id.Text(); got != want[i] { t.Fatalf("row %d id=%q, want %q", i, got, want[i]) }
+	}
+	descending, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column:"key", Descending:true}}, Value{})
+	if err != nil { t.Fatal(err) }
+	first, _, _ := descending.Rows()[0].FieldWithContext("key", NewEvaluationContext())
+	if first.String() != "true" { t.Fatalf("descending first key = %s, want true", first) }
+}
+
+func TestTableSortRejectsHeterogeneousKeysAndDuplicateCriteria(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("one")}),
+	}
+	table, err := NewTable([]TableColumn{{Name:"key"}}, rows)
+	if err != nil { t.Fatal(err) }
+	if _, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column:"key"}}, Value{}); err == nil {
+		t.Fatal("expected heterogeneous key comparison error")
+	}
+	if _, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column:"key"}, {Column:"key"}}, Value{}); err == nil {
+		t.Fatal("expected duplicate sort criterion error")
+	}
+}

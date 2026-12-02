@@ -2453,3 +2453,11 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Key selectors are evaluated once per source item; sorting uses cached keys and propagates selector/comparer failures and cancellation.
 - The default comparer currently supports homogeneous number, text, logical and null keys. Culture-aware text ordering and additional temporal value kinds remain outside the current value model.
 - StandardLibraryVersion advanced from 21 to 22. Exact-HEAD CI is the acceptance gate.
+
+
+### P7-66 — Shared ordering semantics
+- Extracted shared scalar sort ordering for null, number, text and logical values.
+- Aligned List.Sort/Max/Min/MaxN/MinN and Table.Sort default comparisons; null and logical values now sort consistently.
+- Added Table.Sort cancellation checks, duplicate-criterion validation, and contextual comparer errors.
+- Added regression coverage for null/logical ordering, stability, descending order and heterogeneous-key rejection.
+- StandardLibraryVersion remains 22: this is a semantic correction to existing APIs, not a new exported function.
