@@ -3163,3 +3163,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - M's standard-library path remains lazy; this addition is for Go callers that expect eager table methods. Exact-HEAD tests, vet, and CI remain unverified.
 
 - Also added eager `Table.RemoveFirstNRows(context, count)` over `SkipRowsLazy`, with matching `RemoveFirstN` plan metadata and tests for order, validation, and plan output.
+
+
+## P7-127 — Eager Go API for Table.LastN (2026-12-03)
+
+- Added `Table.LastNRows(context, count)` as the eager Go counterpart to `LastNRowsLazy`. It delegates to the bounded ring-buffer iterator and materializes with the caller's evaluation context.
+- The eager result retains the `LastN` plan node and its bounded-buffer details, while preserving source schema metadata.
+- Added regression coverage for output ordering, optional-column schema, plan metadata, and negative-count validation.
+- The M standard-library `Table.LastN` path remains lazy. Exact-HEAD tests, vet, and CI have not been executed in this editing session.
