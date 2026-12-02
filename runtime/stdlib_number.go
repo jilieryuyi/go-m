@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"math/big"
+	"strings"
 )
 
 const maxNumberRoundDigits int64 = 10000
@@ -101,4 +102,69 @@ func numberDirectedRound(arguments []Value, direction int) (Value, error) {
 	result, err := numberRoundExact(value, digits, 4, direction)
 	if err != nil { return Value{}, err }
 	return NumberValue(result), nil
+}
+
+
+// numberToText formats the runtime's exact rational number using M's general
+// format. Terminating decimals are emitted exactly; recurring rationals use
+// a bounded significant-digit representation rather than an unbounded repeat.
+func numberToText(value *big.Rat) string {
+	if value == nil || value.Sign() == 0 {
+		return "0"
+	}
+	denominator := new(big.Int).Set(value.Denom())
+	two, five := int64(0), int64(0)
+	rem := new(big.Int)
+	for {
+		rem.Mod(denominator, big.NewInt(2))
+		if rem.Sign() != 0 { break }
+		denominator.Quo(denominator, big.NewInt(2))
+		two++
+	}
+	for {
+		rem.Mod(denominator, big.NewInt(5))
+		if rem.Sign() != 0 { break }
+		denominator.Quo(denominator, big.NewInt(5))
+		five++
+	}
+	if denominator.Cmp(big.NewInt(1)) == 0 {
+		scale := two
+		if five > scale { scale = five }
+		numerator := new(big.Int).Set(value.Num())
+		if two < scale { numerator.Mul(numerator, new(big.Int).Exp(big.NewInt(2), big.NewInt(scale-two), nil)) }
+		if five < scale { numerator.Mul(numerator, new(big.Int).Exp(big.NewInt(5), big.NewInt(scale-five), nil)) }
+		negative := numerator.Sign() < 0
+		numerator.Abs(numerator)
+		digits := numerator.String()
+		if scale > 0 {
+			for int64(len(digits)) <= scale { digits = "0" + digits }
+			cut := int64(len(digits))-scale
+			digits = digits[:cut] + "." + digits[cut:]
+			digits = strings.TrimRight(strings.TrimRight(digits, "0"), ".")
+		}
+		if negative { return "-" + digits }
+		return digits
+	}
+	return new(big.Float).SetPrec(128).SetRat(value).Text('g', 15)
+}
+
+func numberToTextValue(args []Value) (Value, error) {
+	if args[0].Kind() == KindNull { return NullValue(), nil }
+	number, ok := args[0].Number()
+	if !ok { return Value{}, fmt.Errorf("Number.ToText: number: %w", ErrTypeMismatch) }
+	if len(args) > 1 && args[1].Kind() != KindNull {
+		format, ok := args[1].Text()
+		if !ok { return Value{}, fmt.Errorf("Number.ToText: format must be text or null") }
+		if !strings.EqualFold(format, "G") && !strings.EqualFold(format, "R") {
+			return Value{}, fmt.Errorf("Number.ToText: unsupported format %q; only G and R are currently supported", format)
+		}
+	}
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		culture, ok := args[2].Text()
+		if !ok { return Value{}, fmt.Errorf("Number.ToText: culture must be text or null") }
+		if !strings.EqualFold(culture, "en-US") && !strings.EqualFold(culture, "en") && !strings.EqualFold(culture, "iv") && !strings.EqualFold(culture, "invariant") {
+			return Value{}, fmt.Errorf("Number.ToText: culture %q is not supported yet", culture)
+		}
+	}
+	return TextValue(numberToText(number)), nil
 }
