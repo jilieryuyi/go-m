@@ -878,6 +878,8 @@ type distinctTableIterator struct {
 	initialized bool
 	closed bool
 	index uint64
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -888,11 +890,18 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	if err := it.initialize(context); err != nil { return Value{}, false, err }
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-		row, ok, err := it.inner.Next(context)
+		if !it.hasPendingRow {
+			row, ok, err := it.inner.Next(context)
+			if err != nil { return Value{}, false, err }
+			if !ok { return Value{}, false, nil }
+			it.pendingRow = row
+			it.hasPendingRow = true
+		}
+		keep, err := it.accept(it.pendingRow, context)
 		if err != nil { return Value{}, false, err }
-		if !ok { return Value{}, false, nil }
-		keep, err := it.accept(row, context)
-		if err != nil { return Value{}, false, err }
+		row := it.pendingRow
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
 		if keep { return row, true, nil }
 	}
 }
@@ -905,13 +914,13 @@ func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (bool, error) {
-	it.index++
-	if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn:1}) }
+	rowIndex := it.index
 	key, hashable, err := tableRowKey(row, it.keyNames, context)
-	if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, err) }
+	if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
 	if hashable {
 		if _, exists := it.seen[key]; exists {
-			if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsRejected: 1}) }
+			it.index++
+			if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn: 1, RowsRejected: 1}) }
 			return false, nil
 		}
 		charge := int64(len(key)+96)
@@ -920,16 +929,18 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	} else {
 		for _, existing := range it.fallback {
 			equal, compareErr := valuesEqualWithContext(row, existing, context)
-			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", it.index-1, compareErr) }
+			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
 			if equal {
-				if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsRejected: 1}) }
+				it.index++
+				if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn: 1, RowsRejected: 1}) }
 				return false, nil
 			}
 		}
 		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0, it.nodeID); err != nil { return false, err }
 		it.fallback = append(it.fallback, row)
 	}
-	if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsOut:1}) }
+	it.index++
+	if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn: 1, RowsOut: 1}) }
 	return true, nil
 }
 
@@ -997,6 +1008,8 @@ func (it *distinctTableIterator) releaseState() {
 func (it *distinctTableIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	it.releaseState()
 	if it.inner == nil { return nil }
 	return it.inner.Close()
