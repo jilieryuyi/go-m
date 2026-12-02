@@ -2443,3 +2443,11 @@ Acceptance:
 - [x] Reserve Table.ToRows, Table.ToColumns, and Table.ToList output storage incrementally.
 - [x] Add insufficient-byte-budget regression coverage for all three Table.To paths.
 - [ ] Validate exact HEAD with go test ./..., race, vet, fuzz, and Unicode checks on a functioning runner.
+
+
+### P4 native invocation cancellation propagation
+
+- [x] Check host cancellation before eager native callbacks.
+- [x] Check host cancellation before lazy native callbacks.
+- [x] Preserve the legacy NativeImplementation signature and add canceled-context regression tests.
+- [ ] Validate exact HEAD with `go test ./...` and race tests on a functioning runner.
