@@ -12,6 +12,7 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 	if ctx == nil { ctx = NewEvaluationContext() }
 	source, _ := args[0].Table()
 	promoteAllScalars := false
+	culture := ""
 	if len(args) == 2 && args[1].Kind() != KindNull {
 		if args[1].Kind() != KindRecord { return Value{}, fmt.Errorf("Table.PromoteHeaders options must be a record") }
 		options, err := args[1].FieldsWithContext(ctx)
@@ -23,7 +24,10 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 				if !ok { return Value{}, fmt.Errorf("Table.PromoteHeaders PromoteAllScalars must be logical") }
 				promoteAllScalars = value
 			case "Culture":
-				if _, ok := option.Value.Text(); !ok { return Value{}, fmt.Errorf("Table.PromoteHeaders Culture must be text") }
+				var ok bool
+				culture, ok = option.Value.Text()
+				if !ok { return Value{}, fmt.Errorf("Table.PromoteHeaders Culture must be text") }
+				if _, _, err := numberCultureSeparators(culture); err != nil { return Value{}, err }
 			default:
 				return Value{}, fmt.Errorf("Table.PromoteHeaders unsupported option %q", option.Name)
 			}
@@ -56,7 +60,10 @@ func tablePromoteHeaders(args []Value, ctx *EvaluationContext) (Value, error) {
 		name := ""
 		if text, ok := value.Text(); ok {
 			name = text
-		} else if promoteAllScalars && (value.Kind() == KindNumber || value.Kind() == KindLogical) {
+		} else if promoteAllScalars && value.Kind() == KindNumber {
+			name, fieldErr = formatHeaderNumber(value, culture)
+			if fieldErr != nil { return Value{}, fmt.Errorf("Table.PromoteHeaders column %q: %w", column.Name, fieldErr) }
+		} else if promoteAllScalars && value.Kind() == KindLogical {
 			name = value.String()
 		} else {
 			name = fmt.Sprintf("Column%d", i+1)
@@ -162,3 +169,24 @@ func (it *demoteHeadersIterator) Next(ctx *EvaluationContext) (Value, bool, erro
 	return result, err == nil, err
 }
 func (it *demoteHeadersIterator) Close() error { return it.inner.Close() }
+
+func formatHeaderNumber(value Value, culture string) (string, error) {
+	number, ok := value.Number()
+	if !ok { return "", fmt.Errorf("expected numeric header") }
+	decimalSeparator, groupingSeparator, err := numberCultureSeparators(culture)
+	if err != nil { return "", err }
+	formatted := number.FloatString(15)
+	if strings.Contains(formatted, ".") {
+		formatted = strings.TrimRight(formatted, "0")
+		formatted = strings.TrimRight(formatted, ".")
+	}
+	sign := ""
+	if strings.HasPrefix(formatted, "-") { sign, formatted = "-", formatted[1:] }
+	parts := strings.SplitN(formatted, ".", 2)
+	integer := parts[0]
+	for i := len(integer)-3; i > 0; i -= 3 {
+		integer = integer[:i] + string(groupingSeparator) + integer[i:]
+	}
+	if len(parts) == 2 { return sign + integer + string(decimalSeparator) + parts[1], nil }
+	return sign + integer, nil
+}
