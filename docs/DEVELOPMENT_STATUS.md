@@ -2615,3 +2615,15 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added parser-to-runtime tests for scalar replacement, text replacement, custom replacers, selected-column isolation, repeatability, plan metadata, and invalid arguments.
 - StandardLibraryVersion advanced from 35 to 36 for the new public intrinsics.
 - Exact-HEAD CI validation is pending; no local Go test run is claimed.
+
+
+## P7-83 — Table.Combine
+
+- Added `Table.Combine(tables, optional columns)` as a lazy, repeatable concatenation pipeline.
+- Without an explicit column list, output schema is the stable first-seen union of input schemas. Rows retain table order and row order; missing fields are synthesized as null.
+- An explicit list selects and orders output columns. Duplicate, empty, non-text names and non-table inputs are rejected.
+- Compatible column type metadata is retained; incompatible type annotations fall back to `any`. Output columns are optional when at least one input table does not contain them.
+- Added tests for heterogeneous schemas, explicit column order, empty input, repeatability, plan metadata, and invalid arguments.
+- Fixed the malformed P7-81 `TableColumnTransform` declaration and duplicate trailing fragment in `runtime/table_iterator.go`, which had stopped CI at gofmt before unit tests.
+- StandardLibraryVersion advanced from 36 to 37.
+- CI validation is pending for the latest commit; no local Go test run is claimed.
