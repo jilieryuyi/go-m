@@ -2946,3 +2946,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added parser-to-runtime coverage for bounded/unbounded ranges, offsets beyond the end, alternating blocks, zero repeat interval and invalid arguments.
 - StandardLibraryVersion advanced from 60 to 61. Exact-HEAD Go tests, race, vet and CI are not yet confirmed.
 
+
+
+## P7-108 — Streaming table unpivot
+
+- Implemented `Table.Unpivot` and `Table.UnpivotOtherColumns` with a shared lazy iterator.
+- Selected columns are converted into attribute/value rows; retained key columns preserve schema metadata and order.
+- Null-valued unpivot entries are omitted in accordance with Microsoft Learn examples. Output ordering is source row order followed by source column order.
+- The iterator retains only one source row, supports repeatable traversal, preserves a row across transient field-evaluation errors, and closes upstream resources.
+- Added M-level examples, null handling, empty retained-column list, invalid names/columns and repeatability coverage.
+- StandardLibraryVersion advanced from 61 to 62. Exact-HEAD CI and full test suite are pending.
