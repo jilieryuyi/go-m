@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 47
+const StandardLibraryVersion = 48
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -81,10 +81,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) >= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
 			}),
-			stdlibFunction("Number.FromText", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
-				s, _ := a[0].Text()
-				value, err := NumberFromString(strings.TrimSpace(s))
-				if err != nil { return Value{}, err }; return value, nil
+			stdlibFunctionWithOptional("Number.FromText", []string{"text", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				return numberFromTextValue(a)
 			}),
 			stdlibFunctionWithOptional("Number.ToText", []string{"number", "format", "culture"}, []int{1, 2}, func(a []Value, _ *EvaluationContext) (Value, error) { return numberToTextValue(a) }),
 		},
