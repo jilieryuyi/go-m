@@ -2425,3 +2425,12 @@ Acceptance:
 - [x] Preserve M intrinsic signatures and wrap shared budget errors with function context.
 - [x] Add row-limit, byte-limit, exact-accounting, and zero-output regression tests.
 - [ ] Validate exact HEAD with go test ./..., race, vet, fuzz, and Unicode checks on a functioning runner.
+
+
+### P4 eager conversion allocation budgets
+
+- [x] Charge List.Buffer's independent copied Value storage before appending each item.
+- [x] Reserve estimated row and field storage for Table.FromRows and Table.FromColumns before output allocation.
+- [x] Reserve Table.FromList output storage incrementally after splitter width is known.
+- [x] Cover conversion byte-budget exhaustion and non-partial reservation behavior.
+- [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz, and Unicode checks on a functioning runner.
