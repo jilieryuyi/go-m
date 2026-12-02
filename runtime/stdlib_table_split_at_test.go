@@ -7,7 +7,7 @@ import (
 import "testing"
 
 func TestStandardLibraryTableSplitAt(t *testing.T) {
-	source := `let split = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2], [id = 3]}), 2) in [before = Table.ToRecords(split[Before]), after = Table.ToRecords(split[After])]`
+	source := `let split = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2], [id = 3]}), 2) in [before = Table.ToRecords(split{0}), after = Table.ToRecords(split{1})]`
 	got := evalWithStandardLibrary(t, source).String()
 	want := `[before = {[id = 1], [id = 2]}, after = {[id = 3]}]`
 	if got != want { t.Fatalf("split = %s, want %s", got, want) }
@@ -15,7 +15,7 @@ func TestStandardLibraryTableSplitAt(t *testing.T) {
 
 func TestStandardLibraryTableSplitAtBoundaries(t *testing.T) {
 	tests := []struct{ source, want string }{
-		{`let s = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2]}), 0) in [before = Table.ToRecords(s[Before]), after = Table.ToRecords(s[After])]`, `[before = {}, after = {[id = 1], [id = 2]}]`},
+		{`let s = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2]}), 0) in [before = Table.ToRecords(s{0}), after = Table.ToRecords(s{1})]`, `[before = {}, after = {[id = 1], [id = 2]}]`},
 		{`let s = Table.SplitAt(Table.FromRecords({[id = 1], [id = 2]}), 9) in [before = Table.ToRecords(s[Before]), after = Table.ToRecords(s[After])]`, `[before = {[id = 1], [id = 2]}, after = {}]`},
 	}
 	for _, test := range tests {
