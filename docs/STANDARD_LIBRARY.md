@@ -390,3 +390,20 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - `MaxLength` must be a positive integer and truncates generated names by Unicode code point before collision checks.
 - `Comparer` must be a function taking two text values and returning a number: negative, zero, or positive for less-than, equal, or greater-than. Duplicate detection treats a zero result as equality. Without a comparer, names use ordinal case-sensitive equality.
 - The standard library exposes `Comparer.Ordinal` and `Comparer.OrdinalIgnoreCase`.
+
+
+### Table.PromoteHeaders
+
+- `Table.PromoteHeaders(table, optional options)` promotes the first row to column names and removes that row from the data.
+- The optional options record supports `PromoteAllScalars` (logical, default false) and `Culture` (text). Text values are promoted by default; when PromoteAllScalars is true, numeric and logical values are also converted to text. Numeric formatting uses the selected supported culture's decimal and grouping separators.
+- The first row is inspected when the function is evaluated because output schema names must be known. Subsequent traversals open a fresh source iterator and skip their own header row. Empty input retains its original schema.
+- Duplicate or blank promoted names are rejected rather than silently renamed.
+
+### Table.DemoteHeaders
+
+- `Table.DemoteHeaders(table)` inserts the current column names as the first data row and renames the output columns to `Column1`, `Column2`, and so on.
+- The operation is lazy after schema construction and repeatable across traversals.
+
+### Table.ExpandRecordColumn type metadata
+
+- When the source record column declares a semantic record type, expanded fields retain their declared types. Each expanded field is represented as nullable because a null parent record expands to null cells.
