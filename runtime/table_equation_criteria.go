@@ -23,6 +23,8 @@ func matchingFunctionArity(value Value) (int, error) {
 		if arity == 1 || arity == 2 { return arity, nil }
 		return 0, fmt.Errorf("equationCriteria function must accept one key-selector argument or two comparer arguments; got %d", arity)
 	default:
-		return 0, fmt.Errorf("equationCriteria callable has no inspectable signature")
+		// Preserve the legacy host-Callable contract: custom callables without
+		// an inspectable signature continue to be treated as binary comparers.
+		return 2, nil
 	}
 }
