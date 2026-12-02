@@ -2972,3 +2972,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Inserted rows are checked against the source schema, including optional fields and declared column types; extra fields and non-record items fail explicitly. ReplaceRows clamps count to the remaining source rows.
 - Both operators preserve schema metadata, leave the source table unchanged, and expose plan nodes. Added M-level examples and negative cases plus direct schema/source immutability checks.
 - StandardLibraryVersion advanced from 63 to 64. Exact-HEAD Go tests, race, vet and CI remain unverified; hosted Actions diagnostics are currently unavailable through the job endpoints.
+
+
+## P7-111 — Table.RemoveRows
+
+- Added `Table.RemoveRows(table, offset, optional count)` with a default count of one, zero-based offsets, non-negative integer validation, and clamping at the table boundary. An offset beyond the end removes no rows.
+- The operation materializes through the caller's evaluation context, preserves column/type/optional metadata, leaves the source unchanged, and exposes a `RemoveRows` plan node.
+- Added M-level tests for default count, explicit count, zero count, offsets beyond the end, invalid values, schema preservation, source immutability, and plan metadata.
+- StandardLibraryVersion advanced from 64 to 65. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
