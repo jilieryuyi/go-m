@@ -2605,3 +2605,15 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - [x] Add budget and cancellation regression cases.
 - [ ] Validate aggregation argument and group-state estimates against the shared table resource accounting conventions.
 - [ ] Run exact-HEAD formatting, tests, race tests, vet and CI.
+
+
+### P7-117 — Lazy Table operator lifecycle matrix
+
+- [x] Add a shared lifecycle matrix for SelectRows, AddColumn, TransformColumns and Distinct.
+- [x] Verify pipeline construction remains lazy and source iterators open only on consumption.
+- [x] Verify early close propagates upstream and each source iterator is closed exactly once.
+- [x] Verify a second traversal opens a fresh source iterator and yields the complete expected row count.
+- [x] Verify source row values remain unchanged after repeated pipeline consumption.
+- [x] Verify upstream close errors remain observable through a lazy operator wrapper.
+- [ ] Extend the matrix to all remaining lazy adapters and grouped/partitioned pipelines.
+- [ ] Run exact-HEAD gofmt, go test ./..., go test -race ./..., go vet ./..., configured fuzzing and CI; investigate why the previous runner failed without exposing logs.
