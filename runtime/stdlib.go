@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 56
+const StandardLibraryVersion = 57
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -442,6 +442,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 		"Table": {
 			stdlibFunctionWithOptional("Table.Combine", []string{"tables", "columns"}, []int{1}, tableCombine),
 			stdlibFunction("Table.ToRows", []string{"table"}, tableUnary, tableToRows),
+			stdlibFunctionWithOptional("Table.PromoteHeaders", []string{"table", "options"}, []int{1}, tablePromoteHeaders),
+			stdlibFunction("Table.DemoteHeaders", []string{"table"}, tableUnary, tableDemoteHeaders),
 			stdlibFunction("Table.ToColumns", []string{"table"}, tableUnary, tableToColumns),
 			stdlibFunctionWithOptional("Table.FromRows", []string{"rows", "columns"}, []int{1}, tableFromRows),
 			stdlibFunctionWithOptional("Table.FromColumns", []string{"columns", "tableType"}, []int{1}, tableFromColumns),
