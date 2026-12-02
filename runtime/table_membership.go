@@ -5,9 +5,12 @@ import "fmt"
 func tableContainsRecords(table *Table, records []Value, criteria Value, requireAll bool, context *EvaluationContext) (bool, error) {
 	if table == nil { return false, fmt.Errorf("table membership requires a table") }
 	if context == nil { context = NewEvaluationContext() }
+	// The empty-set identities are independent of the table contents. Return
+	// before opening a lazy source so ContainsAny(table, {}) is false and
+	// ContainsAll(table, {}) is true without triggering upstream work.
+	if len(records) == 0 { return requireAll, nil }
 	source, err := table.Materialize(context, 0)
 	if err != nil { return false, err }
-	if len(records) == 0 { return requireAll, nil }
 	for recordIndex, record := range records {
 		fields, err := record.FieldsWithContext(context)
 		if err != nil { return false, fmt.Errorf("membership record %d must be a record: %w", recordIndex, err) }
