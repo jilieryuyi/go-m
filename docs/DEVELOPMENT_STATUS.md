@@ -2666,3 +2666,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Both functions validate integer/non-negative offsets and reject offsets beyond the source length. Counts extending beyond the remaining text are clipped to the available suffix.
 - Added regression coverage for multi-byte Unicode, omitted counts, zero-length replacement, oversized counts and invalid arguments.
 - StandardLibraryVersion advanced to 43. Exact-HEAD tests, race checks and CI still require confirmation.
+
+
+## P7-88 — Any-character text splitting
+
+- Added `Text.SplitAny(text, separators)`, splitting on any Unicode code point in the separator set.
+- Preserves empty segments from adjacent, leading, and trailing separators; an empty separator set returns the original text as a single-item list.
+- Added M-source runtime fixtures for multi-separator input, empty segments, Unicode, empty input, and invalid argument types.
+- Exact-HEAD CI and broader M compatibility acceptance remain pending.
