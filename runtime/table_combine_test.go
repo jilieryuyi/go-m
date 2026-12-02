@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+	"github.com/jilieryuyi/go-m/parser"
+)
 
 func TestStandardLibraryTableCombineSchemaUnionAndOrder(t *testing.T) {
 	value := evalWithStandardLibrary(t, `Table.ToRows(Table.Combine({
@@ -43,6 +46,10 @@ func TestStandardLibraryTableCombineRejectsInvalidInputs(t *testing.T) {
 		`Table.Combine({Table.FromRows({{1}}, {"id"})}, {"id", "id"})`,
 		`Table.Combine({Table.FromRows({{1}}, {"id"})}, {1})`,
 	} {
-		if _, err := evalWithStandardLibraryError(source); err == nil { t.Errorf("%s: expected error", source) }
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
 	}
 }
