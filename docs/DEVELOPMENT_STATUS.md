@@ -2627,3 +2627,14 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Fixed the malformed P7-81 `TableColumnTransform` declaration and duplicate trailing fragment in `runtime/table_iterator.go`, which had stopped CI at gofmt before unit tests.
 - StandardLibraryVersion advanced from 36 to 37.
 - CI validation is pending for the latest commit; no local Go test run is claimed.
+
+
+## P7-84 — Typed Table.AddColumn
+
+- Extended `Table.AddColumn` with the optional fourth `columnType` argument while preserving the original three-argument form.
+- Type values are retained in the output schema and validated when generated rows are consumed; invalid type arguments fail during plan construction.
+- Added explicit AddColumn plan metadata and source linkage.
+- Added M-source tests for typed/untyped calls, lazy source opening, generated values, invalid types and duplicate names.
+- StandardLibraryVersion advanced from 37 to 38.
+- Exact-HEAD CI validation is pending; no local Go execution is claimed.
+- Detailed scope: [P7-84 Typed Table.AddColumn](P7-84_TABLE_ADD_COLUMN.md).
