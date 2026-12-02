@@ -63,7 +63,7 @@ func tableContainsRecords(table *Table, records []Value, criteria Value, require
 		return false, err
 	}
 	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil {
+		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table membership iterator close: %w", closeErr))
 		}
 	}()
