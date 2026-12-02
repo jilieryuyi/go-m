@@ -25,6 +25,7 @@ Implement the Power Query M language independently in Go, from lexical analysis 
 | P1-02 | Lexer conformance | Full lexical production coverage and grammar-derived fixtures | In progress |
 | P2-01 | AST model | Explicit expression, type, declaration and section nodes with source spans and interface tests | In progress |
 | P2-02 | Parser | Pratt expressions, core forms, source diagnostics, recovery and grammar fixtures | In progress |
+| P2-03 | Parser recursion safety | Bound recursive expression/type nesting and test deterministic diagnostics on adversarial inputs | Implemented; exact-HEAD validation pending |
 | P3-01 | Semantic foundation | Scope, identifier resolution, section environments | Initial implementation; conformance in progress |
 | P4-01 | Value and type model | M primitive/compound values, error values and type values | Initial implementation; conformance in progress |
 | P4-02 | Evaluation engine | Expression evaluation, lexical environments, functions, and Error/Try propagation | Initial evaluator through Error/Try; conformance in progress |
