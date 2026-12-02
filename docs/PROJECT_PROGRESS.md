@@ -540,3 +540,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Both operators materialize through the caller's evaluation context; the source is immutable and the result includes an execution-plan node.
 - StandardLibraryVersion: 64. Overall completion estimate remains approximately 38% (33–43%, low confidence); these row operators do not establish broad M compatibility.
 - Exact-HEAD tests and CI remain pending; the latest hosted Actions job has not exposed usable step logs.
+
+
+## P7-111 — Table.RemoveRows
+
+- Added `Table.RemoveRows` with optional count (default one), validated zero-based offset/count and boundary-safe removal.
+- Preserves schema metadata and source immutability; blocking materialization remains governed by the caller's evaluation context. Added runtime regression coverage for normal, boundary, and invalid inputs.
+- StandardLibraryVersion: 65. Overall completion estimate remains approximately 38% (33–43%, low confidence); this operator does not establish broad M compatibility.
+- Exact-HEAD tests and CI remain pending.
