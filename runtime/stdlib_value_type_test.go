@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"strings"
 	"errors"
 	"testing"
 
@@ -396,5 +397,35 @@ func TestValueFromTextRejectsInvalidSourceAndArguments(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected parse/argument error", source)
 		}
+	}
+}
+
+
+func TestValueFromTextChargesSharedByteBudget(t *testing.T) {
+	context := NewEvaluationContextWithLimits(nil, 10, 4)
+	_, err := valueFromText([]Value{TextValue("1 + 2")}, context)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Value.FromText low byte budget error = %v, want ErrEvaluationByteLimit", err)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("failed byte charge consumed %d bytes, want 0", got)
+	}
+}
+
+func TestValueFromTextRejectsOversizedSourceBeforeParsing(t *testing.T) {
+	source := strings.Repeat(" ", MaxValueFromTextSourceBytes+1)
+	_, err := valueFromText([]Value{TextValue(source)}, NewEvaluationContext())
+	if !errors.Is(err, ErrValueFromTextSourceTooLarge) {
+		t.Fatalf("oversized source error = %v, want ErrValueFromTextSourceTooLarge", err)
+	}
+}
+
+func TestValueFromTextHonorsCallerCancellationBeforeParsing(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	evaluation := NewEvaluationContextWithContext(host)
+	_, err := valueFromText([]Value{TextValue("1 + 2")}, evaluation)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Value.FromText error = %v, want context.Canceled", err)
 	}
 }
