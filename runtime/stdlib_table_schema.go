@@ -65,7 +65,7 @@ func tableColumnsOfType(args []Value, ctx *EvaluationContext) (Value, error) {
 
 // tableSchema exposes stable schema metadata. All values are derived from the
 // declared table schema; no source rows are read to guess missing metadata.
-func tableSchema(args []Value, _ *EvaluationContext) (Value, error) {
+func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.Schema: %w", ErrTypeMismatch)
 	}
@@ -112,7 +112,7 @@ func tableSchema(args []Value, _ *EvaluationContext) (Value, error) {
 		}
 		rows[i], _ = RecordValue(fields...)
 	}
-	result, err := newTableWithContext(schemaColumns, rows, NewEvaluationContext())
+	result, err := newTableWithContext(schemaColumns, rows, ctx)
 	if err != nil {
 		return Value{}, fmt.Errorf("Table.Schema: %w", err)
 	}
