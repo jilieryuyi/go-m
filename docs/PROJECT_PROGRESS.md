@@ -562,3 +562,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows` with partial-record matching, explicit text/list column criteria, repeated matches, and first-rule-wins replacement behavior.
 - Schema metadata and source immutability are preserved. Function-based key selectors and custom comparer functions remain compatibility gaps.
 - StandardLibraryVersion: 67. Overall completion estimate remains approximately 38% (33–43%, low confidence); these additions do not establish broad M compatibility. Exact-HEAD tests and CI remain pending.
+
+
+## P7-114 — Pivot and table membership
+
+- Added `Table.Pivot` with dynamic text output columns, stable first-seen key grouping, null-filled missing cells and optional aggregation function invocation for duplicate cells.
+- Added `Table.Contains`, `Table.ContainsAny` and `Table.ContainsAll` with record-key matching and text/list column criteria.
+- StandardLibraryVersion: 68. Overall completion estimate remains approximately 38% (33–43%, low confidence); these operators add useful table coverage but do not establish broad M compatibility. Exact-HEAD tests and CI remain pending.
