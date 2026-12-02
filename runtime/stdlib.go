@@ -10,11 +10,11 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 55
+const StandardLibraryVersion = 56
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
-	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer"}
+	return []string{"Number", "Logical", "Text", "List", "Record", "Error", "Value", "Type", "Table", "Splitter", "Order", "JoinKind", "GroupKind", "RoundingMode", "RelativePosition", "Occurrence", "QuoteStyle", "ExtraValues", "MissingField", "Combiner", "Replacer", "Comparer"}
 }
 
 // NewStandardLibrary builds the initial pure-Go intrinsic module set. Modules
@@ -86,6 +86,10 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}),
 			stdlibFunctionWithOptional("Number.From", []string{"value", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) { return numberFromValue(a) }),
 			stdlibFunctionWithOptional("Number.ToText", []string{"number", "format", "culture"}, []int{1, 2}, func(a []Value, _ *EvaluationContext) (Value, error) { return numberToTextValue(a) }),
+		},
+		"Comparer": {
+			comparerFunction("Comparer.Ordinal", false),
+			comparerFunction("Comparer.OrdinalIgnoreCase", true),
 		},
 		"Logical": {
 			stdlibFunction("Logical.Not", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
