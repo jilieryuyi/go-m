@@ -6,18 +6,21 @@ import (
 )
 
 // filterProjectDistinctTableIterator fuses Project -> Filter -> Distinct.
-// Predicates receive projected records, and Distinct retains the first
-// projected occurrence. The source is traversed once and rows are emitted
-// incrementally; no intermediate projected or filtered table is materialized.
+// Pending state keeps the current row and stage position across transient errors.
 type filterProjectDistinctTableIterator struct {
-	inner      TableRowIterator
-	names      []string
+	inner TableRowIterator
+	names []string
 	predicates []Value
-	indexes    []int
-	distinct   distinctTableIterator
-	stats      *TableExecutionStats
-	nodeIDs    map[string]string
-	closed     bool
+	indexes []int
+	distinct distinctTableIterator
+	stats *TableExecutionStats
+	nodeIDs map[string]string
+	closed bool
+	pendingRow Value
+	hasPendingRow bool
+	pendingProjected Value
+	hasProjected bool
+	predicateCursor int
 }
 func (it *filterProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -25,15 +28,16 @@ func (it *filterProjectDistinctTableIterator) addOperator(name string, delta Tab
 func (it *filterProjectDistinctTableIterator) addElapsed(name string, elapsed time.Duration) {
 	if it.stats != nil { it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed) }
 }
-
-
+func (it *filterProjectDistinctTableIterator) resetPending() {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.pendingProjected = Value{}
+	it.hasProjected = false
+	it.predicateCursor = 0
+}
 func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil {
-		context = NewEvaluationContext()
-	}
-	if it.closed {
-		return Value{}, false, nil
-	}
+	if context == nil { context = NewEvaluationContext() }
+	if it.closed { return Value{}, false, nil }
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -43,91 +47,66 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			it.addElapsed("Distinct", elapsed)
 		}
 	}()
-	if err := it.distinct.initialize(context); err != nil {
-		return Value{}, false, err
-	}
+	if err := it.distinct.initialize(context); err != nil { return Value{}, false, err }
 	for {
-		if err := context.HostContext().Err(); err != nil {
-			return Value{}, false, err
-		}
-		row, ok, err := it.inner.Next(context)
-		if err != nil || !ok {
-			return Value{}, ok, err
-		}
-		if it.stats != nil {
-			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
-			it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
-		}
-		fields := make([]RecordField, len(it.names))
-		for i, name := range it.names {
-			value, found, fieldErr := row.FieldWithContext(name, context)
-			if fieldErr != nil {
-				return Value{}, false, fieldErr
-			}
-			if !found {
-				return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name)
-			}
-			fields[i] = RecordField{Name: name, Value: value}
-		}
-		projected, err := RecordValue(fields...)
-		if err != nil {
-			return Value{}, false, err
-		}
-		if it.stats != nil {
-			it.addOperator("Project", TableOperatorStats{RowsOut: 1})
-		}
-
-		keep := true
-		for i, predicate := range it.predicates {
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if !it.hasPendingRow {
+			row, ok, err := it.inner.Next(context)
+			if err != nil || !ok { return Value{}, ok, err }
+			it.pendingRow = row
+			it.hasPendingRow = true
 			if it.stats != nil {
-				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
+				it.addOperator("Project", TableOperatorStats{RowsIn: 1})
+				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
 			}
-			result, invokeErr := invokeHostFunction(predicate, []Value{projected}, context)
-			if invokeErr != nil {
-				return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
+		}
+		if !it.hasProjected {
+			fields := make([]RecordField, len(it.names))
+			for i, name := range it.names {
+				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
+				if fieldErr != nil { return Value{}, false, fieldErr }
+				if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+				fields[i] = RecordField{Name: name, Value: value}
 			}
+			projected, err := RecordValue(fields...)
+			if err != nil { return Value{}, false, err }
+			it.pendingProjected = projected
+			it.hasProjected = true
+			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
+		}
+		keep := true
+		for i := it.predicateCursor; i < len(it.predicates); i++ {
+			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
+			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{it.pendingProjected}, context)
+			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
 			value, valid := result.Logical()
-			if !valid {
-				return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)
-			}
+			if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch) }
 			it.indexes[i]++
-			if !value {
-				keep = false
-				break
-			}
+			it.predicateCursor = i + 1
+			if !value { keep = false; break }
 		}
 		if !keep {
-			if it.stats != nil {
-				it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
-			}
+			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
+			it.resetPending()
 			continue
 		}
-		if it.stats != nil {
-			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
-		}
-		unique, err := it.distinct.accept(projected, context)
-		if err != nil {
-			return Value{}, false, err
-		}
-		if unique {
-			return projected, true, nil
-		}
+		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
+		unique, err := it.distinct.accept(it.pendingProjected, context)
+		if err != nil { return Value{}, false, err }
+		projected := it.pendingProjected
+		it.resetPending()
+		if unique { return projected, true, nil }
 	}
 }
-
 func (it *filterProjectDistinctTableIterator) Close() error {
-	if it.closed {
-		return nil
-	}
+	if it.closed { return nil }
 	it.closed = true
+	it.resetPending()
 	it.distinct.closed = true
 	it.distinct.releaseState()
-	if it.inner == nil {
-		return nil
-	}
+	if it.inner == nil { return nil }
 	return it.inner.Close()
 }
-
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
 // Predicates see the complete source row; distinct keys use projected output.
@@ -140,6 +119,11 @@ type filterThenProjectDistinctTableIterator struct {
 	stats *TableExecutionStats
 	nodeIDs map[string]string
 	closed bool
+	pendingRow Value
+	hasPendingRow bool
+	pendingProjected Value
+	hasProjected bool
+	predicateCursor int
 }
 func (it *filterThenProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -147,8 +131,13 @@ func (it *filterThenProjectDistinctTableIterator) addOperator(name string, delta
 func (it *filterThenProjectDistinctTableIterator) addElapsed(name string, elapsed time.Duration) {
 	if it.stats != nil { it.stats.addOperatorElapsedAtNode(name, it.nodeIDs[name], elapsed) }
 }
-
-
+func (it *filterThenProjectDistinctTableIterator) resetPending() {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	it.pendingProjected = Value{}
+	it.hasProjected = false
+	it.predicateCursor = 0
+}
 func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed { return Value{}, false, nil }
@@ -164,46 +153,56 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	if err := it.distinct.initialize(context); err != nil { return Value{}, false, err }
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-		row, ok, err := it.inner.Next(context)
-		if err != nil || !ok { return Value{}, ok, err }
-		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
+		if !it.hasPendingRow {
+			row, ok, err := it.inner.Next(context)
+			if err != nil || !ok { return Value{}, ok, err }
+			it.pendingRow = row
+			it.hasPendingRow = true
+			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
+		}
 		keep := true
-		for i, predicate := range it.predicates {
+		for i := it.predicateCursor; i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
-			result, invokeErr := invokeHostFunction(predicate, []Value{row}, context)
+			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{it.pendingRow}, context)
 			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
 			value, valid := result.Logical()
 			if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch) }
 			it.indexes[i]++
+			it.predicateCursor = i + 1
 			if !value { keep = false; break }
 		}
 		if !keep {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsRejected: 1}) }
+			it.resetPending()
 			continue
 		}
-		if it.stats != nil {
-			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
-			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
+		if !it.hasProjected {
+			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
+			fields := make([]RecordField, len(it.names))
+			for i, name := range it.names {
+				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
+				if fieldErr != nil { return Value{}, false, fieldErr }
+				if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+				fields[i] = RecordField{Name: name, Value: value}
+			}
+			projected, err := RecordValue(fields...)
+			if err != nil { return Value{}, false, err }
+			it.pendingProjected = projected
+			it.hasProjected = true
+			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 		}
-		fields := make([]RecordField, len(it.names))
-		for i, name := range it.names {
-			value, found, fieldErr := row.FieldWithContext(name, context)
-			if fieldErr != nil { return Value{}, false, fieldErr }
-			if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
-			fields[i] = RecordField{Name: name, Value: value}
-		}
-		projected, err := RecordValue(fields...)
+		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
+		unique, err := it.distinct.accept(it.pendingProjected, context)
 		if err != nil { return Value{}, false, err }
-		if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
-		unique, err := it.distinct.accept(projected, context)
-		if err != nil { return Value{}, false, err }
+		projected := it.pendingProjected
+		it.resetPending()
 		if unique { return projected, true, nil }
 	}
 }
-
 func (it *filterThenProjectDistinctTableIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
+	it.resetPending()
 	it.distinct.closed = true
 	it.distinct.releaseState()
 	if it.inner == nil { return nil }
