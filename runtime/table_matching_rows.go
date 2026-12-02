@@ -8,9 +8,14 @@ type matchingRowRule struct {
 	old Value
 	new Value
 	columns []string
+	comparer Value
 }
 
 func matchingCriteria(value Value, fallback []string, context *EvaluationContext, operation string) ([]string, error) {
+	if value.Kind() == KindFunction {
+		if _, ok := value.Function(); !ok { return nil, fmt.Errorf("%s equationCriteria must be callable", operation) }
+		return nil, nil
+	}
 	if value.Kind() == KindNull || !value.IsValid() {
 		return append([]string(nil), fallback...), nil
 	}
@@ -42,6 +47,30 @@ func matchingRowEqual(left, right Value, columns []string, context *EvaluationCo
 		if !equal { return false, nil }
 	}
 	return true, nil
+}
+
+
+func matchingRowEqualWithComparer(left, right Value, columns []string, criteria Value, context *EvaluationContext) (bool, error) {
+	if criteria.Kind() != KindFunction {
+		return matchingRowEqual(left, right, columns, context)
+	}
+	callable, ok := criteria.Function()
+	if !ok || callable == nil { return false, fmt.Errorf("equationCriteria must be callable") }
+	var result Value
+	var err error
+	switch function := callable.(type) {
+	case *NativeFunction:
+		result, err = function.Invoke([]Value{left, right}, context)
+	case *Closure:
+		result, err = function.InvokeWithContext([]Value{left, right}, context)
+	default:
+		result = callable.Call([]Value{left, right})
+		if result.Kind() == KindError { err = mErrorFromValue(result) }
+	}
+	if err != nil { return false, err }
+	matched, ok := result.Logical()
+	if !ok { return false, fmt.Errorf("equationCriteria comparer must return a logical value") }
+	return matched, nil
 }
 
 func validateMatchingRow(row Value, columns []string, context *EvaluationContext, operation string) error {
@@ -86,27 +115,30 @@ func (t *Table) applyMatchingRows(context *EvaluationContext, entries []Value, c
 		if fieldErr != nil { return nil, fmt.Errorf("matching row %d: %w", index, fieldErr) }
 		fallback := make([]string, len(fields))
 		for i, field := range fields { fallback[i] = field.Name }
+		isComparer := criteria.Kind() == KindFunction
 		selected, criteriaErr := matchingCriteria(criteria, fallback, context, "Table matching rows")
 		if criteriaErr != nil { return nil, criteriaErr }
-		if len(selected) == 0 { return nil, fmt.Errorf("matching row %d has no comparison fields", index) }
-		for _, name := range selected {
-			if tableColumnIndex(source.columns, name) < 0 {
-				return nil, fmt.Errorf("Table matching rows comparison column %q does not exist in the source table", name)
+		if !isComparer && len(selected) == 0 { return nil, fmt.Errorf("matching row %d has no comparison fields", index) }
+		if !isComparer {
+			for _, name := range selected {
+				if tableColumnIndex(source.columns, name) < 0 {
+					return nil, fmt.Errorf("Table matching rows comparison column %q does not exist in the source table", name)
+				}
 			}
+			if err := validateMatchingRow(old, selected, context, "Table matching rows"); err != nil { return nil, err }
 		}
-		if err := validateMatchingRow(old, selected, context, "Table matching rows"); err != nil { return nil, err }
 		if replace {
 			normalized, normalizeErr := newTableWithContext(source.columns, []Value{replacement}, context)
 			if normalizeErr != nil { return nil, fmt.Errorf("replacement %d: %w", index, normalizeErr) }
 			replacement = normalized.rows[0]
 		}
-		rules = append(rules, matchingRowRule{old: old, new: replacement, columns: selected})
+		rules = append(rules, matchingRowRule{old: old, new: replacement, columns: selected, comparer: criteria})
 	}
 	resultRows := make([]Value, 0, len(source.rows))
 	for rowIndex, row := range source.rows {
 		matched := false
 		for _, rule := range rules {
-			equal, compareErr := matchingRowEqual(row, rule.old, rule.columns, context)
+			equal, compareErr := matchingRowEqualWithComparer(row, rule.old, rule.columns, rule.comparer, context)
 			if compareErr != nil { return nil, fmt.Errorf("source row %d: %w", rowIndex, compareErr) }
 			if equal {
 				matched = true
