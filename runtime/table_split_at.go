@@ -24,8 +24,5 @@ func tableSplitAt(args []Value, _ *EvaluationContext) (Value, error) {
 	if err != nil {
 		return Value{}, err
 	}
-	return RecordValue(
-		RecordField{Name: "Before", Value: TableValue(before)},
-		RecordField{Name: "After", Value: TableValue(after)},
-	)
+	return ListValue(TableValue(before), TableValue(after)), nil
 }
