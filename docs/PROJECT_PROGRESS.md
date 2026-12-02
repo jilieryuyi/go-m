@@ -548,3 +548,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Preserves schema metadata and source immutability; blocking materialization remains governed by the caller's evaluation context. Added runtime regression coverage for normal, boundary, and invalid inputs.
 - StandardLibraryVersion: 65. Overall completion estimate remains approximately 38% (33–43%, low confidence); this operator does not establish broad M compatibility.
 - Exact-HEAD tests and CI remain pending.
+
+
+## P7-112 — Table.SplitAt
+
+- Added `Table.SplitAt`, producing `[Before, After]` tables using lazy row windows over one source.
+- Added regression coverage for ordinary and boundary splits plus invalid counts. StandardLibraryVersion: 66.
+- Overall completion estimate remains approximately 38% (33–43%, low confidence); this incremental table operator does not establish broad M compatibility. Exact-HEAD tests and CI remain pending.
