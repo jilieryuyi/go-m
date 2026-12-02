@@ -7,6 +7,7 @@ func TestStandardLibraryTablePromoteAndDemoteHeaders(t *testing.T) {
 		{ `Table.ToRows(Table.PromoteHeaders(Table.FromRows({{"id", "name"}, {1, "Ada"}}, {"Column1", "Column2"})))`, `{{1, "Ada"}}` },
 		{ `Table.ToRows(Table.DemoteHeaders(Table.FromRows({{1, "Ada"}}, {"id", "name"})))`, `{{"id", "name"}, {1, "Ada"}}` },
 		{ `Table.ColumnNames(Table.PromoteHeaders(Table.FromRows({{1, true}, {2, false}}, {"a", "b"}), [PromoteAllScalars = true]))`, `{"1", "true"}` },
+		{ `Table.ColumnNames(Table.PromoteHeaders(Table.FromRows({{1234.5}, {2}}, {"a"}), [PromoteAllScalars = true, Culture = "de-DE"]))`, `{"1.234,5"}` },
 		{ `Table.ToRows(Table.PromoteHeaders(Table.FromRows({}, {"a", "b"})))`, `{}` },
 	}
 	for _, test := range tests {
