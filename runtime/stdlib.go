@@ -402,6 +402,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Replacer.ReplaceText", []string{"text", "old", "new"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) { source, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; old, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; replacement, ok := a[2].Text(); if !ok { return Value{}, ErrTypeMismatch }; return TextValue(strings.ReplaceAll(source, old, replacement)), nil }),
 		},
 		"Table": {
+			stdlibFunctionWithOptional("Table.Combine", []string{"tables", "columns"}, []int{1}, tableCombine),
 			stdlibFunction("Table.ToRows", []string{"table"}, tableUnary, tableToRows),
 			stdlibFunction("Table.ToColumns", []string{"table"}, tableUnary, tableToColumns),
 			stdlibFunctionWithOptional("Table.FromRows", []string{"rows", "columns"}, []int{1}, tableFromRows),
