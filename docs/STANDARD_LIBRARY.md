@@ -407,3 +407,5 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 ### Table.ExpandRecordColumn type metadata
 
 - When the source record column declares a semantic record type, expanded fields retain their declared types. Each expanded field is represented as nullable because a null parent record expands to null cells.
+
+- Header adapters retain pending rows when downstream row transformation fails transiently, so a retry does not silently skip a source row.
