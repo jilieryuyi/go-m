@@ -165,3 +165,23 @@ func TestStandardLibraryTablePivotPropagatesAggregationErrors(t *testing.T) {
 	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected aggregation callback error to propagate") }
 }
+
+
+func TestTablePivotUsesSemanticFallbackForCompositeKeys(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(1), NumberFromInt64(2))}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(1), NumberFromInt64(2))}, RecordField{Name:"attribute", Value:TextValue("b")}, RecordField{Name:"value", Value:NumberFromInt64(20)}),
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(3), NumberFromInt64(4))}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(30)}),
+	}
+	source, err := NewTable([]TableColumn{{Name:"key", TypeName:"any"}, {Name:"attribute", TypeName:"text"}, {Name:"value", TypeName:"number"}}, rows)
+	if err != nil { t.Fatal(err) }
+	result, err := source.Pivot(NewEvaluationContext(), []Value{TextValue("a"), TextValue("b")}, "attribute", "value", NullValue())
+	if err != nil { t.Fatal(err) }
+	if result.RowCount() != 2 { t.Fatalf("pivot groups = %d, want 2", result.RowCount()) }
+	first, _ := result.rows[0].Field("a")
+	second, _ := result.rows[0].Field("b")
+	if n, _ := first.Number(); n.RatString() != "10" { t.Fatalf("first group a = %s, want 10", n.RatString()) }
+	if n, _ := second.Number(); n.RatString() != "20" { t.Fatalf("first group b = %s, want 20", n.RatString()) }
+	third, _ := result.rows[1].Field("a")
+	if n, _ := third.Number(); n.RatString() != "30" { t.Fatalf("second group a = %s, want 30", n.RatString()) }
+}
