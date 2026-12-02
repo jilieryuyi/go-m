@@ -415,3 +415,10 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 - Inputs are traversed sequentially and lazily. The output schema uses the stable union of input column names unless an explicit column list is supplied; absent fields are represented by null.
 - Each yielded source row remains pending until it has been normalized to the combined output schema. If lazy field access or output record construction fails transiently, a subsequent iterator retry can retry that same row instead of silently advancing.
+
+
+### Table.Combine schema argument
+
+- The optional second argument accepts either a list of column names or a semantic type table value.
+- When a table type is supplied, its field order and declared field types define the output schema; source columns not present in that schema are omitted.
+- If an input table lacks a declared output column, the corresponding row value is null and the output field is marked optional.
