@@ -18,12 +18,14 @@ var ErrInvalidThunk = errors.New("thunk evaluator is nil")
 var (
 	ErrEvaluationRowLimit = errors.New("evaluation row budget exceeded")
 	ErrEvaluationByteLimit = errors.New("evaluation byte budget exceeded")
+	ErrEvaluationDepthLimit = errors.New("evaluation depth limit exceeded")
 )
 
 // DefaultEvaluationRowLimit bounds row traversal and materialization across one evaluation.
 const (
 	DefaultEvaluationRowLimit int64 = 1_000_000
 	DefaultEvaluationByteLimit int64 = 64 << 20
+	DefaultEvaluationDepthLimit int = 512
 )
 
 type thunkState uint8
@@ -46,6 +48,8 @@ type EvaluationContext struct {
 	rowsUsed    int64
 	maxBytes    int64
 	bytesUsed   int64
+	maxDepth    int
+	depth       int
 }
 
 // NewEvaluationContext creates an empty evaluation-chain context.
@@ -76,7 +80,7 @@ func NewEvaluationContextWithLimits(hostContext context.Context, maxRows, maxByt
 	if hostContext == nil { hostContext = context.Background() }
 	if maxRows <= 0 { maxRows = DefaultEvaluationRowLimit }
 	if maxBytes <= 0 { maxBytes = DefaultEvaluationByteLimit }
-	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext, maxRows: maxRows, maxBytes: maxBytes}
+	return &EvaluationContext{active: make(map[*Thunk]bool), hostContext: hostContext, maxRows: maxRows, maxBytes: maxBytes, maxDepth: DefaultEvaluationDepthLimit}
 }
 
 // ByteLimit reports the maximum number of bytes this evaluation may account for.
@@ -143,6 +147,34 @@ func (c *EvaluationContext) consumeRows(count int64) error {
 	}
 	c.rowsUsed += count
 	return nil
+}
+
+
+// enterEvaluationDepth reserves one evaluator frame and returns a release
+// function. Nested lazy evaluations share this budget.
+func (c *EvaluationContext) enterEvaluationDepth() (func(), error) {
+	if c == nil { return func() {}, ErrEvaluationDepthLimit }
+	if err := c.HostContext().Err(); err != nil { return func() {}, err }
+	c.mu.Lock()
+	limit := c.maxDepth
+	if limit <= 0 { limit = DefaultEvaluationDepthLimit }
+	if c.depth >= limit { c.mu.Unlock(); return func() {}, fmt.Errorf("%w: limit %d", ErrEvaluationDepthLimit, limit) }
+	c.depth++
+	c.mu.Unlock()
+	return func() { c.mu.Lock(); if c.depth > 0 { c.depth-- }; c.mu.Unlock() }, nil
+}
+
+// DepthLimit reports the maximum nested evaluator frames for one evaluation.
+func (c *EvaluationContext) DepthLimit() int {
+	if c == nil { return DefaultEvaluationDepthLimit }
+	c.mu.Lock(); defer c.mu.Unlock()
+	if c.maxDepth <= 0 { return DefaultEvaluationDepthLimit }; return c.maxDepth
+}
+
+// DepthConsumed reports the current nested evaluator frame count.
+func (c *EvaluationContext) DepthConsumed() int {
+	if c == nil { return 0 }
+	c.mu.Lock(); defer c.mu.Unlock(); return c.depth
 }
 
 // HostContext returns the cancellation/deadline context supplied by the host.
