@@ -19,6 +19,8 @@ type unpivotTableIterator struct {
 	closed bool
 	closeErr error
 	terminalErr error
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *unpivotTableIterator) Close() error {
@@ -46,14 +48,30 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 	}
 	for {
 		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
-			row, ok, err := it.inner.Next(ctx)
+			var row Value
+			if it.hasPendingRow {
+				row = it.pendingRow
+			} else {
+				var ok bool
+				var err error
+				row, ok, err = it.inner.Next(ctx)
+				if err != nil {
+					if isTransientEvaluationError(err) { return Value{}, false, err }
+					return Value{}, false, it.finish(err)
+				}
+				if !ok { return Value{}, false, it.finish(nil) }
+			}
+			fields, err := row.FieldsWithContext(ctx)
 			if err != nil {
-				if isTransientEvaluationError(err) { return Value{}, false, err }
+				if isTransientEvaluationError(err) {
+					it.pendingRow = row
+					it.hasPendingRow = true
+					return Value{}, false, err
+				}
 				return Value{}, false, it.finish(err)
 			}
-			if !ok { return Value{}, false, it.finish(nil) }
-			fields, err := row.FieldsWithContext(ctx)
-			if err != nil { return Value{}, false, it.finish(err) }
+			it.pendingRow = Value{}
+			it.hasPendingRow = false
 			it.current = fields
 			it.currentByName = make(map[string]Value, len(fields))
 			for _, field := range fields { it.currentByName[field.Name] = field.Value }
