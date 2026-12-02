@@ -925,7 +925,7 @@ func TestStandardLibraryNumberToTextExactAndGeneralFormatting(t *testing.T) {
 		{`Number.ToText(-125/100)`, `"-1.25"`},
 		{`Number.ToText(1/3)`, `"0.333333333333333"`},
 		{`Number.ToText(1/8, "G")`, `"0.125"`},
-		{`Number.ToText(1/8, "R", "en-US")`, `"0.125"`},
+		{`Number.ToText(1/8, "g", "en-US")`, `"0.125"`},
 		{`Number.ToText(null)`, `null`},
 	}
 	for _, test := range tests {
@@ -940,6 +940,7 @@ func TestStandardLibraryNumberToTextRejectsUnsupportedFormatsAndCultures(t *test
 		`Number.ToText("1")`,
 		`Number.ToText(1, 42)`,
 		`Number.ToText(1, "N2")`,
+		`Number.ToText(1, "R")`,
 		`Number.ToText(1, null, "fr-FR")`,
 		`Number.ToText(1, null, 42)`,
 	} {
