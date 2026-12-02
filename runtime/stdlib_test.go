@@ -915,3 +915,40 @@ func TestStandardLibraryTextPositionSearchRejectsInvalidArguments(t *testing.T) 
 		}
 	}
 }
+
+
+func TestStandardLibraryNumberToTextExactAndGeneralFormatting(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`Number.ToText(0)`, `"0"`},
+		{`Number.ToText(123)`, `"123"`},
+		{`Number.ToText(1/8)`, `"0.125"`},
+		{`Number.ToText(-125/100)`, `"-1.25"`},
+		{`Number.ToText(1/3)`, `"0.333333333333333"`},
+		{`Number.ToText(1/8, "G")`, `"0.125"`},
+		{`Number.ToText(1/8, "R", "en-US")`, `"0.125"`},
+		{`Number.ToText(null)`, `null`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
+func TestStandardLibraryNumberToTextRejectsUnsupportedFormatsAndCultures(t *testing.T) {
+	for _, source := range []string{
+		`Number.ToText("1")`,
+		`Number.ToText(1, 42)`,
+		`Number.ToText(1, "N2")`,
+		`Number.ToText(1, null, "fr-FR")`,
+		`Number.ToText(1, null, 42)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected validation error", source)
+		}
+	}
+}
