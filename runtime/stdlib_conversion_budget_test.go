@@ -65,7 +65,7 @@ func TestListRangeAndSplitChargeOutputStorage(t *testing.T) {
 	tests := []struct { name, source string; limit int64 }{
 		{"insert", "List.InsertRange({1, 2}, 1, {3})", 71},
 		{"remove", "List.RemoveRange({1, 2, 3}, 1, 1)", 47},
-		{"replace", "List.ReplaceRange({1, 2, 3}, 1, 1, {4, 5})", 119},
+		{"replace", "List.ReplaceRange({1, 2, 3}, 1, 1, {4, 5})", 95},
 		{"split", "List.Split({1, 2}, 1)", 95},
 	}
 	for _, test := range tests {
