@@ -151,14 +151,15 @@ func listIsEmptyValue(list Value, context *EvaluationContext) (Value, error) {
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	_, err := list.ListItem(context, 0)
-	if err == ErrListIndexOutOfRange {
-		return LogicalValue(true), nil
+	iterator, err := NewListIterator(list, context)
+	if err != nil {
+		return Value{}, fmt.Errorf("List.IsEmpty: %w", err)
 	}
+	_, ok, err := iterator.NextWithContext(context)
 	if err != nil {
 		return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err)
 	}
-	return LogicalValue(false), nil
+	return LogicalValue(!ok), nil
 }
 
 // listIsDistinctValue short-circuits on the first duplicate while preserving
