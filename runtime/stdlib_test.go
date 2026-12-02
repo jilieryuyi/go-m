@@ -1026,3 +1026,40 @@ func TestStandardLibraryNumberFromTextRejectsInvalidCultureAndInput(t *testing.T
 		}
 	}
 }
+
+
+func TestStandardLibraryNumberFromScalarValues(t *testing.T) {
+	tests := []struct { source, want string }{
+		{`Number.From(0)`, `0`},
+		{`Number.From(12/5)`, `12/5`},
+		{`Number.From(true)`, `1`},
+		{`Number.From(false)`, `0`},
+		{`Number.From("1.25")`, `5/4`},
+		{`Number.From("1e3", "en-US")`, `1000`},
+		{`Number.From(null)`, `null`},
+	}
+	for _, test := range tests {
+		got := evalWithStandardLibrary(t, test.source)
+		if got.String() != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got.String(), test.want)
+		}
+	}
+}
+
+func TestStandardLibraryNumberFromRejectsUnsupportedValuesAndCultures(t *testing.T) {
+	for _, source := range []string{
+		`Number.From({1, 2})`,
+		`Number.From([x = 1])`,
+		`Number.From("1,25", "en-US")`,
+		`Number.From(true, "fr-FR")`,
+		`Number.From(1, 42)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected conversion/argument error", source)
+		}
+	}
+}
