@@ -45,6 +45,28 @@ func (it *retryOnceTableIterator) Next(_ *EvaluationContext) (Value, bool, error
 }
 func (it *retryOnceTableIterator) Close() error { it.closed = true; return nil }
 
+func TestSliceRowsResumesSkipAndOutputAfterTransientReads(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3)}
+	var sourceIterator *retryOnceTableIterator
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		sourceIterator = &retryOnceTableIterator{rows:rows}
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	window, err := source.SliceRowsLazy(1, 1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := window.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("transient during skip: ok=%v err=%v", ok, err)
+	}
+	row := nextRetryTestRow(t, iterator)
+	value, _ := row.Field("id")
+	if value.String() != "2" { t.Fatalf("window row = %s, want 2", value) }
+	if sourceIterator.closed { t.Fatal("window closed source before consuming its limited row") }
+}
+
 func TestLastNResumesSourceAfterTransientReadError(t *testing.T) {
 	rows := []Value{retryTestRow(1), retryTestRow(2), retryTestRow(3), retryTestRow(4)}
 	var sourceIterator *retryOnceTableIterator
