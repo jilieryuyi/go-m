@@ -3010,3 +3010,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Added `docs/TABLE_RUNTIME_CONTINUATION_2026-12-02.md` from the current main-branch baseline (standard-library version 68). The next implementation batch is P7-115: complete equation-criteria semantics for table membership and matching-row operations, with callback/error/resource-lifecycle tests. Follow-on acceptance work covers Pivot conformance, iterator lifecycle matrices, schema/type propagation, and differential M fixtures.
 - This is a roadmap update only; it does not claim that P7-115 or the follow-on items are implemented or validated. The current exact-HEAD Go test, race, vet, fuzz, and CI status must be checked independently.
+
+
+## P7-115 — Table equation-criteria comparer support (implementation added 2026-12-02)
+
+- Added binary row-comparer support to `Table.Contains`, `Table.ContainsAny`, `Table.ContainsAll`, `Table.RemoveMatchingRows`, and `Table.ReplaceMatchingRows`.
+- The comparer receives `(sourceRow, lookupRow)` and must return a logical value. Interpreted closures and native functions are invoked through the active evaluation context; invalid return types are rejected.
+- Existing omitted/text/list-of-column-name criteria remain on the established structural-equality path. Comparers are not treated as hash keys.
+- Added M-source regression cases for membership, removal, replacement, and invalid comparer return values.
+- This is a focused implementation batch, not completion of the full equation-criteria specification. Exact-HEAD formatting, Go tests, race, vet, fuzz, and CI must be checked before acceptance; no validation pass is claimed here.
