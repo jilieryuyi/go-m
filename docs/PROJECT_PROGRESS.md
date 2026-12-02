@@ -428,3 +428,11 @@ Added `Table.HasColumns`, `Table.ColumnsOfType`, and `Table.Schema` as schema-on
 ## P7-76 — Culture-aware numeric conversion
 
 Added culture-aware text-to-number conversion to Table.TransformColumnTypes for a documented subset of common locales. Decimal and grouping separators are normalized into exact rational numbers; malformed grouping and unknown cultures fail explicitly. The culture is validated before lazy source traversal, and row conversion remains deferred until materialization. Date/time/datetime conversions remain deferred until the runtime value model can represent them correctly. StandardLibraryVersion remains 30. Overall completion estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD CI pending.
+
+
+## P7-85 — Retry-safe table row transformation boundary
+
+- Updated the shared lazy transformation iterator to retain the current input row across transient callback failures. A fresh consumer context can retry the same row without source advancement, duplication, or loss.
+- Successful transformation is the commit point for clearing the checkpoint and incrementing the row index; iterator close releases retained state.
+- This is a reliability/conformance correction, not a new public M intrinsic. Whole-project progress remains approximately 38% (33–43%, low confidence); no increase is justified by this isolated correctness improvement.
+- Exact-HEAD tests, race detection and CI are pending. No local Go toolchain execution is claimed.
