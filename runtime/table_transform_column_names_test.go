@@ -76,6 +76,7 @@ func TestTableTransformColumnNamesOptions(t *testing.T) {
 	}
 	for _, source := range []string{
 		`Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"Name", "name"}), each _, [Comparer = Comparer.OrdinalIgnoreCase])`,
+		`Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"Σ", "ς"}), each _, [Comparer = Comparer.OrdinalIgnoreCase])`,
 		`Table.TransformColumnNames(Table.FromRows({{1, 2}}, {"猫咪", "猫头"}), each _, [MaxLength = 1])`,
 	} {
 		program, diagnostics := parser.Parse(source)
