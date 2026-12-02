@@ -3115,3 +3115,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `1cb2d7e` (implementation), `82a606f` (regression test).
 - Exact-HEAD CI and local Go test/vet execution have not been run in this editing session; validation is pending.
 
+## P7-122 — Streaming table membership (2026-12-02)
+
+- Replaced eager `Table.Materialize` membership evaluation with a single-pass `Table.Iterate` scan.
+- `Table.ContainsAny` stops on the first matching source row. `Table.ContainsAll` stops as soon as every requested record has been matched; one source row may satisfy multiple requested records.
+- Comparison criteria and record/schema validation are prepared before opening the source iterator, preserving early validation and avoiding unnecessary source acquisition for invalid requests.
+- The scan retains the existing column-list and binary comparer semantics, and closes the iterator on success, early exit, exhaustion, and error. Iterator close failures are joined with the primary result/error.
+- Added regression coverage for first-match short-circuiting, multi-record matches on one row, ContainsAll early completion, source error propagation, and close-error propagation.
+- Commits: `02e5a2f` (streaming implementation), `6a176a9` (multi-record row semantics correction), `ec024f6` (streaming regression tests), `e3705a4` (cleanup-error test).
+- Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
