@@ -569,3 +569,13 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added `Table.Pivot` with dynamic text output columns, stable first-seen key grouping, null-filled missing cells and optional aggregation function invocation for duplicate cells.
 - Added `Table.Contains`, `Table.ContainsAny` and `Table.ContainsAll` with record-key matching and text/list column criteria.
 - StandardLibraryVersion: 68. Overall completion estimate remains approximately 38% (33–43%, low confidence); these operators add useful table coverage but do not establish broad M compatibility. Exact-HEAD tests and CI remain pending.
+
+## P7-115 — Table equation-criteria function semantics (2026-12-03)
+
+- Extended function-valued `equationCriteria` to distinguish unary key selectors from binary logical comparers by inspecting the declared M/native function signature.
+- Unary selectors are applied to both the source row and lookup row; their resulting M values are compared with the runtime's structural equality semantics and the active evaluation context. Binary functions retain the logical-comparer behavior.
+- Unsupported zero-argument and three-or-more-argument functions now fail with an explicit arity diagnostic instead of being invoked as a binary comparer.
+- Added M-source regression cases for Contains, ContainsAny, ContainsAll, RemoveMatchingRows and ReplaceMatchingRows using unary selectors, plus binary comparer and invalid-arity cases.
+- No intrinsic was added or removed; StandardLibraryVersion remains 68.
+- Overall completion remains approximately 38% (33–43%, low confidence). This closes a narrow Table API compatibility gap and does not justify raising the project-wide estimate.
+- Exact-HEAD Go tests, race tests, vet and CI remain pending; no local Go execution is claimed.
