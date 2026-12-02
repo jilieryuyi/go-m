@@ -3028,3 +3028,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Corrected the standard-library reference so it no longer claims that comparer functions are unsupported for membership and matching-row operations.
 - This is test/documentation hardening, not full P7-116 acceptance. Empty-input behavior, budget-failure coverage, aggregation error behavior, and typed pivot-column policy remain open.
 - Validation: not run in this environment; exact-HEAD CI is required.
+
+
+## P7-116 — Pivot schema and resource-safety slice (2026-12-02)
+
+- Pivot-generated columns inherit `TypeName` and the structural M type from the input value column; their schema is marked optional to represent absent key/attribute combinations normalized to null.
+- Added tests for typed output columns, missing pivot cells, empty input with declared output schema, and row-budget exhaustion while reading a lazy source.
+- The implementation still requires broader conformance work for exact Microsoft type semantics, aggregation callback error/cancellation behavior, and retained-byte accounting.
+- Validation: not run locally; exact-HEAD CI remains pending.
