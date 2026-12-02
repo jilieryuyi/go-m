@@ -1,0 +1,72 @@
+package runtime
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func TestTableAddColumnOptionalTypeFromM(t *testing.T) {
+	opened := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"value"}}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{rows:[]Value{
+			mustRecord(t, RecordField{Name:"value", Value:NumberFromInt64(2)}),
+			mustRecord(t, RecordField{Name:"value", Value:NumberFromInt64(3)}),
+		}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(source)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`Table.AddColumn(source, "label", each "item", type text)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	result, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v", value.Kind()) }
+	if opened != 0 { t.Fatalf("planning opened source %d times", opened) }
+	columns := result.Columns()
+	if len(columns) != 2 || columns[1].Name != "label" || columns[1].Type == nil || columns[1].Type.Name != "text" {
+		t.Fatalf("typed schema = %#v", columns)
+	}
+	if result.PlanOperation() != "AddColumn" { t.Fatalf("plan operation = %q", result.PlanOperation()) }
+	materialized, err := result.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if opened != 1 { t.Fatalf("source opened %d times, want 1", opened) }
+	label, found, err := materialized.rows[1].FieldWithContext("label", NewEvaluationContext())
+	if err != nil || !found || label.String() != `"item"` { t.Fatalf("label = %v, found=%v, err=%v", label, found, err) }
+}
+
+func TestTableAddColumnWithoutTypeAndInvalidType(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name:"value"}}, []Value{mustRecord(t, RecordField{Name:"value", Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("source", TableValue(table)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`Table.AddColumn(source, "copy", each [value])`)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil { t.Fatal(err) }
+	result, _ := value.Table()
+	if result.Columns()[1].Type != nil { t.Fatalf("unexpected inferred declared type: %#v", result.Columns()[1].Type) }
+
+	bad, diagnostics := parser.Parse(`Table.AddColumn(source, "bad", each 1, "number")`)
+	if len(diagnostics) != 0 { t.Fatalf("parse invalid type case: %v", diagnostics) }
+	if _, err := NewEvaluator().Evaluate(bad.Expression, env); err == nil || !strings.Contains(err.Error(), "columnType") {
+		t.Fatalf("invalid columnType error = %v", err)
+	}
+}
+
+func TestTableAddColumnRejectsDuplicateNameBeforeIteration(t *testing.T) {
+	opened := 0
+	table, err := NewLazyTable([]TableColumn{{Name:"value"}}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	_, err = table.AddColumnTypedLazy("value", nil, FunctionValue(stdlibFunction("test", []string{"row"}, nil, func([]Value, *EvaluationContext)(Value,error){ return NullValue(),nil })))
+	if err == nil { t.Fatal("expected duplicate column error") }
+	if opened != 0 { t.Fatalf("validation opened source %d times", opened) }
+}
