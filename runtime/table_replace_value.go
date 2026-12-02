@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"fmt"
-	"math/big"
 )
 
 // mValuesEqual implements scalar M equality for the value kinds accepted by
@@ -64,6 +63,3 @@ func tableReplaceValue(args []Value, context *EvaluationContext) (Value, error) 
 	return TableValue(result), nil
 }
 
-// Keep math/big linked here as a compile-time reminder that number equality
-// must use exact rational comparison rather than float conversion.
-var _ = (*big.Rat)(nil)
