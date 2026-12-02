@@ -355,3 +355,14 @@ P7-56 — Local Streaming Group source retry and cleanup
 - Added cross-API regression cases. StandardLibraryVersion remains 22 because no public function was added.
 - Overall estimate remains approximately 38% (33–43%, low confidence); compatibility semantics improved, but the broad language/runtime/stdlib scope remains incomplete.
 - Exact-HEAD CI pending.
+
+
+## P7-67 — Value.Compare shared comparison API
+
+- Added public `Value.Compare(value1, value2)` returning -1/0/1 using the same scalar ordering as List and Table sorting.
+- Null ordering is explicit (null first); number comparison remains exact; text is ordinal lexicographic; logical is false-before-true.
+- Unsupported structured values and heterogeneous non-null kinds return a typed comparison error instead of silently coercing.
+- Added M-source regression tests for null, number, text, logical, and invalid comparison domains.
+- StandardLibraryVersion advanced from 22 to 23.
+- Overall completion remains approximately 38% (33–43%, low confidence): this closes an API interoperability gap but does not complete temporal/culture-aware comparisons or broad standard-library coverage.
+- Exact-HEAD CI pending.

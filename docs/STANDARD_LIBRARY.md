@@ -259,3 +259,8 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - List.Sort, List.Max/Min and List.MaxN/MinN now share one scalar ordering implementation for null, number, text and logical keys. Null sorts before non-null values; logical false sorts before true.
 - Table.Sort uses the same default scalar ordering, preserving stable row order for equal keys. Heterogeneous non-null key kinds and unsupported structured/temporal kinds remain explicit errors.
 - Table.Sort now checks cancellation during comparison, rejects duplicate sort columns, and includes row/column context in comparer failures. This does not change the separate relational-operator comparison rules.
+
+
+## Value.Compare
+
+`Value.Compare(value1, value2)` returns the three-way ordering result `-1`, `0`, or `1` for the scalar sort domain shared by `List.Sort`, `List.Min/Max`, and `Table.Sort`. Null sorts before every non-null value; numbers compare exactly, text uses ordinal lexicographic ordering, and logical values order false before true. Heterogeneous non-null kinds and unsupported structured/temporal values return a type error. This deliberately exposes the runtime's current common scalar ordering; culture-sensitive text and temporal comparison remain compatibility work.

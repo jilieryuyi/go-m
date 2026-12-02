@@ -2211,3 +2211,7 @@ Implement stable list ordering across default comparisons, key selectors, explic
 
 ### P7-66 — Shared scalar ordering
 Unify List and Table default sort/extrema comparison for supported scalar values while keeping relational operator semantics separate. Add cancellation and diagnostic context to Table.Sort and cover null/logical ordering.
+
+
+### P7-67 — Value.Compare interoperability
+Expose the runtime's common scalar ordering as `Value.Compare` so M programs can supply a compatible three-way comparer to sorting functions. Preserve strict separation from relational operators. Follow-up: temporal types, culture-sensitive text comparison, and full Table.Sort comparison-criteria conformance.

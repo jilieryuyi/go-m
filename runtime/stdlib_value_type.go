@@ -9,6 +9,11 @@ import (
 
 func valueTypeStandardLibraryFunctions() []*NativeFunction {
 	return []*NativeFunction{
+		stdlibFunction("Value.Compare", []string{"value1", "value2"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			comparison, err := compareSortableValues(args[0], args[1])
+			if err != nil { return Value{}, fmt.Errorf("Value.Compare: %w", err) }
+			return NumberFromInt64(int64(comparison)), nil
+		}),
 		stdlibFunction("Value.Is", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
 			typeInfo, ok := args[1].TypeInfo()
 			if !ok { return Value{}, fmt.Errorf("Value.Is: second argument must be a type value") }

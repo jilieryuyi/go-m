@@ -345,3 +345,21 @@ func TestRuntimeTypeInferenceUsesContextForDynamicLists(t *testing.T) {
 	if inferred.String() != "list<number>" { t.Fatalf("inferred type = %s, want list<number>", inferred.String()) }
 	if calls != 4 { t.Fatalf("generator calls = %d, want 4 including failed attempt and completion probe", calls) }
 }
+
+
+func TestValueCompareUsesSharedSortableOrdering(t *testing.T) {
+	cases := []struct { source string; want int64 }{
+		{`Value.Compare(null, 1)`, -1}, {`Value.Compare(1, null)`, 1}, {`Value.Compare(null, null)`, 0},
+		{`Value.Compare(2, 10)`, -1}, {`Value.Compare("alpha", "beta")`, -1},
+		{`Value.Compare(false, true)`, -1}, {`Value.Compare(true, false)`, 1},
+	}
+	for _, tc := range cases { got := evalTypeLibrary(t, tc.source); number, ok := got.Number(); if !ok || !number.IsInt() || !number.Num().IsInt64() || number.Num().Int64() != tc.want { t.Errorf("%s = %v, want %d", tc.source, got, tc.want) } }
+}
+
+func TestValueCompareRejectsUnsupportedAndHeterogeneousValues(t *testing.T) {
+	for _, source := range []string{`Value.Compare(1, "1")`, `Value.Compare({}, {})`, `Value.Compare([a = 1], [a = 1])`} {
+		program, diagnostics := parser.Parse(source); if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected comparison error", source) }
+	}
+}

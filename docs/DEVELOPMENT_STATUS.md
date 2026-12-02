@@ -2461,3 +2461,15 @@ P7-56 — Local Streaming Group source retry and lifecycle cleanup
 - Added Table.Sort cancellation checks, duplicate-criterion validation, and contextual comparer errors.
 - Added regression coverage for null/logical ordering, stability, descending order and heterogeneous-key rejection.
 - StandardLibraryVersion remains 22: this is a semantic correction to existing APIs, not a new exported function.
+
+
+## P7-67 — Value.Compare
+- [x] Expose the shared scalar sort comparator as `Value.Compare`.
+- [x] Return exactly -1, 0, or 1.
+- [x] Cover null, exact numeric, ordinal text, and logical ordering.
+- [x] Reject unsupported structured and heterogeneous comparison inputs.
+- [x] Advance StandardLibraryVersion to 23.
+- [ ] Run exact-HEAD formatting, unit, race, static-analysis, Unicode and fuzz checks.
+- [ ] Confirm the full GitHub Actions run for the exact commit.
+
+Status: implementation and regression tests committed; exact-HEAD validation pending.
