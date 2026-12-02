@@ -64,7 +64,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 
 	items, err := args[0].ListWithContext(ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
-	rows := make([]Value, 0, len(items))
+	rows := make([]Value, 0)
 	for index, item := range items {
 		var split Value
 		if splitter.Kind() == KindFunction {
