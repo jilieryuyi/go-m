@@ -375,20 +375,52 @@ type transformTableIterator struct {
 	index int
 	label string
 	stats *TableExecutionStats
+
+	// The upstream cursor has already advanced when a row transformation
+	// fails. Keep that row until the callback succeeds so transient context
+	// failures can be retried with a fresh EvaluationContext without dropping
+	// input. The source row is charged only by the upstream iterator.
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.stats != nil && it.label == "Table.SelectColumns" { started := time.Now(); defer func() { it.stats.addOperatorElapsed("Project", time.Since(started)) }() }
-	row, ok, err := it.inner.Next(context)
-	if err != nil || !ok { return Value{}, ok, err }
-	if it.stats != nil && it.label == "Table.SelectColumns" { it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
+	if it.stats != nil && it.label == "Table.SelectColumns" {
+		started := time.Now()
+		defer func() { it.stats.addOperatorElapsed("Project", time.Since(started)) }()
+	}
+	var row Value
+	if it.hasPendingRow {
+		row = it.pendingRow
+	} else {
+		var ok bool
+		var err error
+		row, ok, err = it.inner.Next(context)
+		if err != nil || !ok { return Value{}, ok, err }
+		it.pendingRow = row
+		it.hasPendingRow = true
+		if it.stats != nil && it.label == "Table.SelectColumns" {
+			it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
+		}
+	}
 	result, err := it.transform(row, context)
-	if err != nil { return Value{}, false, fmt.Errorf("%s row %d: %w", it.label, it.index, err) }
+	if err != nil {
+		return Value{}, false, fmt.Errorf("%s row %d: %w", it.label, it.index, err)
+	}
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	it.index++
-	if it.stats != nil && it.label == "Table.SelectColumns" { it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
+	if it.stats != nil && it.label == "Table.SelectColumns" {
+		it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1})
+	}
 	return result, true, nil
 }
-func (it *transformTableIterator) Close() error { return it.inner.Close() }
+func (it *transformTableIterator) Close() error {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	if it.inner == nil { return nil }
+	return it.inner.Close()
+}
 
 // NewLazyTable creates a table backed by a repeatable row-iterator factory.
 // Schema validation occurs at construction; each produced row is validated
