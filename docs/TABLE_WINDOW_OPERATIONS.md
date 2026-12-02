@@ -42,3 +42,10 @@ Returns at most the final N rows. It is a blocking lazy operator: no source rows
 `Table.FirstN` and `Table.Skip` retain the current row while a predicate is being evaluated. If evaluation returns a transient error (for example, cancellation), the same row and predicate position are retained for the next read; the source is not advanced and the iterator is not closed. `Table.LastN` likewise retains its bounded ring and source iterator when a transient read error occurs, then resumes scanning on the next read.
 
 Non-transient errors and normal completion close the upstream iterator. Explicit `Close` is idempotent, and close errors are propagated rather than silently discarded.
+
+
+## Removing rows
+
+`Table.RemoveFirstN(table, countOrCondition)` removes a fixed number of leading rows or, when passed a function, removes the longest leading prefix for which the predicate returns true. It uses the same lazy skip/predicate-boundary implementation as `Table.Skip`.
+
+`Table.RemoveLastN(table, count)` removes the final N rows. It is streaming with a bounded look-behind ring: after retaining N rows, each newly read row releases the oldest retained row. At end of input the remaining N rows are discarded. Memory use is O(N), source order is preserved, and transient source-read errors leave the buffer intact for retry.
