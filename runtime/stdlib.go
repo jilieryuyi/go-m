@@ -618,18 +618,30 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.FirstN", []string{"table", "countOrCondition"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil { return Value{}, ErrTypeMismatch }
-				count, err := tableWindowCount(a[1], "Table.FirstN")
-				if err != nil { return Value{}, err }
-				result, err := table.TakeRowsLazy(count)
+				var result *Table
+				var err error
+				if a[1].Kind() == KindFunction {
+					result, err = table.FirstNRowsByConditionLazy(a[1])
+				} else {
+					var count int
+					count, err = tableWindowCount(a[1], "Table.FirstN")
+					if err == nil { result, err = table.TakeRowsLazy(count) }
+				}
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
 			stdlibFunction("Table.Skip", []string{"table", "countOrCondition"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil { return Value{}, ErrTypeMismatch }
-				count, err := tableWindowCount(a[1], "Table.Skip")
-				if err != nil { return Value{}, err }
-				result, err := table.SkipRowsLazy(count)
+				var result *Table
+				var err error
+				if a[1].Kind() == KindFunction {
+					result, err = table.SkipRowsByConditionLazy(a[1])
+				} else {
+					var count int
+					count, err = tableWindowCount(a[1], "Table.Skip")
+					if err == nil { result, err = table.SkipRowsLazy(count) }
+				}
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
