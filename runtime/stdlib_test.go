@@ -883,6 +883,8 @@ func TestStandardLibraryTextPositionSearch(t *testing.T) {
 		{`Text.PositionOf("bananas", "na")`, `2`},
 		{`Text.PositionOf("bananas", "na", 1)`, `4`},
 		{`Text.PositionOf("bananas", "na", 2)`, `{2, 4}`},
+		{`Text.PositionOf("bananas", "na", Occurrence.All)`, `{2, 4}`},
+		{`Text.PositionOfAny("abcde", "xzdc", Occurrence.All)`, `{2, 3}`},
 		{`Text.PositionOf("bananas", "missing")`, `-1`},
 		{`Text.PositionOf("aé🙂aé", "é", 2)`, `{1, 4}`},
 		{`Text.PositionOfAny("abcde", "xzdc", 2)`, `{2, 3}`},
