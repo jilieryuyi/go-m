@@ -2580,3 +2580,18 @@ Acceptance:
 - [x] Mark fields optional when any input table omits them; retain null-fill behavior.
 - [x] Add tests for explicit schema projection and metadata.
 - [ ] Validate exact HEAD with go test ./..., race, vet and fuzzing on a functioning runner.
+
+## Table runtime continuation — 2026-12-03
+
+### P7-115 — Equation criteria and comparer semantics
+
+- [x] Distinguish unary key-selector functions from binary logical-comparer functions using declared callable arity.
+- [x] Invoke unary selectors on both source and lookup records and compare returned values with M structural equality under the active evaluation context.
+- [x] Preserve binary comparer invocation and require a logical result.
+- [x] Reject unsupported function arities with explicit diagnostics.
+- [x] Add M-source coverage for Contains, ContainsAny, ContainsAll, RemoveMatchingRows and ReplaceMatchingRows key-selector paths, plus binary Contains and invalid arities.
+- [ ] Add broader compatibility cases for nulls, nested records/lists, exact-rational equivalence, missing columns, duplicate criteria, callback errors and comparer use in matching-row operators.
+- [ ] Verify cancellation, deadline, row/byte budgets, iterator-close errors and source immutability across the supported function forms.
+- [ ] Run gofmt, go test ./..., go test -race ./..., go vet ./..., the configured fuzz campaign and exact-HEAD CI.
+
+The current implementation is a partial P7-115 increment, not task acceptance. Keep StandardLibraryVersion at 68 because the intrinsic inventory has not changed.
