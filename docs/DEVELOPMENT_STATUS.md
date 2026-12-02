@@ -3088,3 +3088,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Lazy grouping now resets its initialization state after depth-limit exhaustion, host cancellation, and deadline expiration as well as row/byte budget errors. A repeatable source can therefore be evaluated again using a fresh EvaluationContext instead of permanently caching a context-scoped failure.
 - Added a regression test with a lazy group-key thunk that returns `ErrEvaluationDepthLimit` once and succeeds on the next force. The test verifies the same GroupLazy iterator can be retried and produce its group.
 - Validation: regression test added; local execution unavailable in this environment. GitHub Actions status must be checked separately; recent workflow runs have failed before runner allocation and have not produced test results.
+
+
+## P7-120 — Join probe-side transient failures remain retryable (2026-12-02)
+
+- Extended the streaming Join iterator's transient-error guard from build initialization to the complete probe lifecycle.
+- Previously, byte/row budget failures were retryable during probing, but depth-limit, cancellation, and deadline errors after successful build initialization fell through to terminal cleanup. A failed probe-key/candidate comparison could therefore close the iterator even though its row/candidate cursor was intentionally retained.
+- Now every error classified by `isTransientEvaluationError` leaves the Join iterator alive. Existing checkpoint behavior keeps `leftKeyPending`, `haveLeft`, and `candidateIndex` unchanged until the relevant operation succeeds.
+- Added `TestStreamJoinProbeDepthFailureCanRetryWithoutClosing`, covering a lazy composite probe key that fails once with `ErrEvaluationDepthLimit` and succeeds on retry without pulling the left source row again.
+- Validation: regression test added; local Go execution unavailable. GitHub Actions has repeatedly failed before runner allocation (runner_id=0, no steps), so CI has not yet executed tests.
