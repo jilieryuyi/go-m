@@ -1,3 +1,21 @@
+// reserveTableConversionBytes accounts for the output row/field storage
+// allocated by eager table/list conversion functions.
+func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, function string) error {
+	if rows <= 0 || columns < 0 { return nil }
+	if ctx == nil { ctx = NewEvaluationContext() }
+	const rowOverhead int64 = 64
+	const valueSize int64 = 24
+	if columns > (int64(^uint64(0)>>1)-rowOverhead)/valueSize {
+		return fmt.Errorf("%s output size overflow", function)
+	}
+	perRow := rowOverhead + columns*valueSize
+	if rows > int64(^uint64(0)>>1)/perRow {
+		return fmt.Errorf("%s output size overflow", function)
+	}
+	if err := ctx.consumeBytes(rows*perRow); err != nil { return fmt.Errorf("%s output allocation: %w", function, err) }
+	return nil
+}
+
 package runtime
 
 import (
@@ -46,6 +64,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 
 	items, err := args[0].ListWithContext(ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
+	if err := reserveTableConversionBytes(ctx, int64(len(items)), int64(columnCount), "Table.FromList"); err != nil { return Value{}, err }
 	rows := make([]Value, 0, len(items))
 	for index, item := range items {
 		var split Value
