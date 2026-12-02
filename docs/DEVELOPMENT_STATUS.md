@@ -2835,3 +2835,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Accounts for both temporary and returned row Value slices before constructing each zipped row.
 - Added M-runtime regression tests for budget failure/retry, exactly-once source production, shortest-input behavior and avoiding unnecessary reads.
 - Exact-HEAD CI and local Go test execution remain pending; no test-pass claim is made.
+
+
+## P7-97 — Table.TransformColumnNames
+
+- Added the M intrinsic `Table.TransformColumnNames(table, nameGenerator, optional options)` for schema-aware column renaming.
+- Applies the M callback once per declared column during schema planning, validates text/non-empty/unique output names, and preserves existing column type and optionality metadata.
+- Keeps row traversal lazy and repeatable, transforms record field names during consumption, and publishes a TransformColumnNames execution-plan node.
+- Explicitly rejects non-null options until comparer and MaxLength semantics are implemented; it does not silently ignore unsupported options.
+- Added M-source tests for callback behavior, schema/type preservation, lazy source opening, repeatable traversal and invalid outputs.
+- StandardLibraryVersion advanced from 50 to 51. Exact-HEAD CI and local Go test execution remain pending.

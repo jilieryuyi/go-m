@@ -2488,3 +2488,14 @@ Acceptance:
 - [x] Account for temporary and result row allocations.
 - [x] Add source-production, retry, shortest-input and budget regression tests.
 - [ ] Validate exact HEAD with unit, race, vet, fuzz and Unicode checks on an available runner.
+
+
+### P7-97 Table.TransformColumnNames
+
+- [x] Register the M intrinsic with its optional options parameter.
+- [x] Apply the name-generator callback to declared schema columns and validate text, non-empty and unique names.
+- [x] Preserve column type and optionality metadata.
+- [x] Keep source row traversal lazy/repeatable and expose plan metadata.
+- [x] Add integration tests for M callbacks, schema, laziness, repeated traversal and invalid outputs.
+- [ ] Implement comparer and MaxLength option semantics.
+- [ ] Validate exact HEAD with unit, race, vet, fuzz and Unicode checks on a functioning runner.
