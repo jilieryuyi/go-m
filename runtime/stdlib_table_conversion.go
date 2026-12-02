@@ -144,6 +144,7 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		row, ok, nextErr := iterator.Next(ctx)
 		if nextErr != nil { return Value{}, nextErr }
 		if !ok { break }
+		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToList"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
 		fields, fieldErr := row.FieldsWithContext(ctx)
 		if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToList row %d: %w", rowIndex, fieldErr) }
 		byName := make(map[string]Value, len(fields))
