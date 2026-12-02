@@ -2539,3 +2539,14 @@ Acceptance:
 - [x] Implement lazy planning with per-traversal buffering, row/retained-byte budget charging, and retry-safe pending-row/reverse progress.
 - [x] Add M-source, invalid-input, lazy and repeatability regression tests.
 - [ ] Validate exact HEAD with `go test ./...`, race, vet, fuzz and Unicode checks on a functioning runner.
+
+
+### P7-102 TransformColumnNames options
+
+- [x] Support optional `MaxLength` and `Comparer` options.
+- [x] Validate option record, positive length and comparer function shape.
+- [x] Apply truncation before duplicate-name detection.
+- [x] Add ordinal and ordinal-ignore-case comparer functions.
+- [x] Add Unicode, collision and invalid-option tests.
+- [x] Add a composed FillDown/FillUp/ExpandListColumn/TransformColumnNames pipeline test.
+- [ ] Validate exact HEAD with Go tests, race, vet and fuzzing on an available runner.
