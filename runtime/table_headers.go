@@ -120,6 +120,8 @@ type renameTableRowsIterator struct {
 	oldNames []string
 	newNames []string
 	skipHeader bool
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *renameTableRowsIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -129,8 +131,17 @@ func (it *renameTableRowsIterator) Next(ctx *EvaluationContext) (Value, bool, er
 		if !ok { return Value{}, false, fmt.Errorf("Table.PromoteHeaders source changed between schema inspection and traversal") }
 		it.skipHeader = false
 	}
-	row, ok, err := it.inner.Next(ctx)
-	if err != nil || !ok { return Value{}, ok, err }
+	var row Value
+	if it.hasPendingRow {
+		row = it.pendingRow
+	} else {
+		var ok bool
+		var err error
+		row, ok, err = it.inner.Next(ctx)
+		if err != nil || !ok { return Value{}, ok, err }
+		it.pendingRow = row
+		it.hasPendingRow = true
+	}
 	fields := make([]RecordField, len(it.oldNames))
 	for i, oldName := range it.oldNames {
 		value, found, fieldErr := row.FieldWithContext(oldName, ctx)
@@ -139,9 +150,16 @@ func (it *renameTableRowsIterator) Next(ctx *EvaluationContext) (Value, bool, er
 		fields[i] = RecordField{Name:it.newNames[i], Value:value}
 	}
 	result, err := RecordValue(fields...)
-	return result, err == nil, err
+	if err != nil { return Value{}, false, err }
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	return result, true, nil
 }
-func (it *renameTableRowsIterator) Close() error { return it.inner.Close() }
+func (it *renameTableRowsIterator) Close() error {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	return it.inner.Close()
+}
 
 type demoteHeadersIterator struct {
 	inner TableRowIterator
@@ -149,6 +167,8 @@ type demoteHeadersIterator struct {
 	headerPending bool
 	oldNames []string
 	newNames []string
+	pendingRow Value
+	hasPendingRow bool
 }
 
 func (it *demoteHeadersIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -156,8 +176,17 @@ func (it *demoteHeadersIterator) Next(ctx *EvaluationContext) (Value, bool, erro
 		it.headerPending = true
 		return it.header, true, nil
 	}
-	row, ok, err := it.inner.Next(ctx)
-	if err != nil || !ok { return Value{}, ok, err }
+	var row Value
+	if it.hasPendingRow {
+		row = it.pendingRow
+	} else {
+		var ok bool
+		var err error
+		row, ok, err = it.inner.Next(ctx)
+		if err != nil || !ok { return Value{}, ok, err }
+		it.pendingRow = row
+		it.hasPendingRow = true
+	}
 	fields := make([]RecordField, len(it.oldNames))
 	for i, oldName := range it.oldNames {
 		value, found, fieldErr := row.FieldWithContext(oldName, ctx)
@@ -166,9 +195,16 @@ func (it *demoteHeadersIterator) Next(ctx *EvaluationContext) (Value, bool, erro
 		fields[i] = RecordField{Name:it.newNames[i], Value:value}
 	}
 	result, err := RecordValue(fields...)
-	return result, err == nil, err
+	if err != nil { return Value{}, false, err }
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	return result, true, nil
 }
-func (it *demoteHeadersIterator) Close() error { return it.inner.Close() }
+func (it *demoteHeadersIterator) Close() error {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	return it.inner.Close()
+}
 
 func formatHeaderNumber(value Value, culture string) (string, error) {
 	number, ok := value.Number()
