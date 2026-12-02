@@ -3063,3 +3063,6 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Successful projected field values are retained only for the pending row; they are cleared when the row is emitted, rejected, or the iterator is closed.
 - Added regression coverage for both fusion orders. The test forces the second lazy field to fail once, then verifies the first field is not evaluated again, the second field is retried, and the upstream row is not consumed twice.
 - Validation: not run locally; exact-HEAD Go tests and CI remain pending.
+
+
+- CI observation for commit `216662292567caa9ae01bcaf28feb974480604a0`: GitHub Actions reported the workflow as failed before any job steps were recorded (runner ID 0; no step summaries or retrievable job logs). This is an infrastructure/startup failure signal, not evidence that the Go tests passed or failed. A fresh push will provide a new run to inspect.
