@@ -11,7 +11,7 @@ type matchingRowRule struct {
 
 func matchingCriteria(value Value, fallback []string, context *EvaluationContext, operation string) ([]string, error) {
 	if value.Kind() == KindFunction {
-		if _, ok := value.Function(); !ok { return nil, fmt.Errorf("%s equationCriteria must be callable", operation) }
+		if _, err := matchingFunctionArity(value); err != nil { return nil, fmt.Errorf("%s equationCriteria: %w", operation, err) }
 		return nil, nil
 	}
 	if value.Kind() == KindNull || !value.IsValid() { return append([]string(nil), fallback...), nil }
@@ -47,19 +47,16 @@ func matchingRowEqual(left, right Value, columns []string, context *EvaluationCo
 
 func matchingRowEqualWithComparer(left, right Value, columns []string, criteria Value, context *EvaluationContext) (bool, error) {
 	if criteria.Kind() != KindFunction { return matchingRowEqual(left, right, columns, context) }
-	callable, ok := criteria.Function()
-	if !ok || callable == nil { return false, fmt.Errorf("equationCriteria must be callable") }
-	var result Value
-	var err error
-	switch function := callable.(type) {
-	case *NativeFunction:
-		result, err = function.Invoke([]Value{left, right}, context)
-	case *Closure:
-		result, err = function.InvokeWithContext([]Value{left, right}, context)
-	default:
-		result = callable.Call([]Value{left, right})
-		if result.Kind() == KindError { err = mErrorFromValue(result) }
+	arity, err := matchingFunctionArity(criteria)
+	if err != nil { return false, err }
+	if arity == 1 {
+		leftKey, err := invokeHostFunction(criteria, []Value{left}, context)
+		if err != nil { return false, fmt.Errorf("equationCriteria key selector (source row): %w", err) }
+		rightKey, err := invokeHostFunction(criteria, []Value{right}, context)
+		if err != nil { return false, fmt.Errorf("equationCriteria key selector (lookup row): %w", err) }
+		return valuesEqualWithContext(leftKey, rightKey, context)
 	}
+	result, err := invokeHostFunction(criteria, []Value{left, right}, context)
 	if err != nil { return false, err }
 	matched, ok := result.Logical()
 	if !ok { return false, fmt.Errorf("equationCriteria comparer must return a logical value") }
