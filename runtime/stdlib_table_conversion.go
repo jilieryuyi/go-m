@@ -64,7 +64,6 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 
 	items, err := args[0].ListWithContext(ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
-	if err := reserveTableConversionBytes(ctx, int64(len(items)), int64(columnCount), "Table.FromList"); err != nil { return Value{}, err }
 	rows := make([]Value, 0, len(items))
 	for index, item := range items {
 		var split Value
@@ -106,6 +105,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 			for i := len(values); i < columnCount; i++ { padded[i] = defaultValue }
 			values = padded
 		}
+		if err := reserveTableConversionBytes(ctx, 1, int64(columnCount), "Table.FromList"); err != nil { return Value{}, fmt.Errorf("item %d: %w", index, err) }
 		fields := make([]RecordField, columnCount)
 		for i, value := range values { fields[i] = RecordField{Name: columnNames[i], Value: value} }
 		row, rowErr := RecordValue(fields...)
