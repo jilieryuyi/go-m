@@ -3,12 +3,17 @@ package runtime
 import "fmt"
 
 // fillUpTableIterator buffers a repeatable source once per traversal because
-// FillUp needs future values. The source iterator's row budget is charged by
-// Materialize; the buffered rows remain private to this traversal.
+// FillUp needs future values. It charges both row and estimated retained-byte
+// budgets while buffering, and preserves the current row if a byte budget
+// rejects the reservation.
 type fillUpTableIterator struct {
 	source *Table
 	selected map[string]struct{}
 	rows []Value
+	sourceIterator TableRowIterator
+	sourceDone bool
+	pendingRow Value
+	hasPendingRow bool
 	nextReverse int
 	previous map[string]Value
 	buffered bool
@@ -20,9 +25,37 @@ type fillUpTableIterator struct {
 func (it *fillUpTableIterator) initialize(ctx *EvaluationContext) error {
 	if it.initialized { return nil }
 	if !it.buffered {
-		buffered, err := it.source.Materialize(ctx, 0)
-		if err != nil { return err }
-		it.rows = buffered.Rows()
+		if it.sourceIterator == nil && !it.sourceDone {
+			iterator, err := it.source.Iterate()
+			if err != nil { return err }
+			it.sourceIterator = iterator
+		}
+		for !it.sourceDone {
+			if err := ctx.HostContext().Err(); err != nil { return err }
+			if !it.hasPendingRow {
+				row, ok, err := it.sourceIterator.Next(ctx)
+				if err != nil { return err }
+				if !ok {
+					it.sourceDone = true
+					if closeErr := it.sourceIterator.Close(); closeErr != nil { return closeErr }
+					it.sourceIterator = nil
+					break
+				}
+				it.pendingRow = row
+				it.hasPendingRow = true
+			}
+			fields, err := it.pendingRow.FieldsWithContext(ctx)
+			if err != nil { return err }
+			retainedBytes := int64(64 + len(fields)*48)
+			for _, field := range fields {
+				retainedBytes += int64(len(field.Name))
+				if value, ok := field.Value.Text(); ok { retainedBytes += int64(len(value)) }
+			}
+			if err := ctx.consumeBytes(retainedBytes); err != nil { return err }
+			it.rows = append(it.rows, it.pendingRow)
+			it.pendingRow = Value{}
+			it.hasPendingRow = false
+		}
 		it.nextReverse = len(it.rows)-1
 		it.previous = make(map[string]Value, len(it.selected))
 		it.buffered = true
@@ -72,6 +105,13 @@ func (it *fillUpTableIterator) Close() error {
 	it.rows = nil
 	it.output = nil
 	it.previous = nil
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	if it.sourceIterator != nil {
+		err := it.sourceIterator.Close()
+		it.sourceIterator = nil
+		return err
+	}
 	return nil
 }
 
