@@ -218,3 +218,10 @@ func combineTextValues(values []Value, delimiter string, quoteStyle int64) (stri
 - Regression coverage verifies all three Table.To paths reject output allocations when the byte budget is insufficient.
 - Estimates are deterministic conservative accounting, not exact Go heap measurements.
 - CI remains unverified until a runner actually executes the workflow; runner allocation failures are not test results.
+
+
+## P4-xx — Native invocation cancellation preflight (2026-12-02)
+
+- Both eager and lazy NativeFunction invocation paths now check the shared EvaluationContext host cancellation before invoking user-provided Go callbacks.
+- Legacy implementations remain source-compatible; they cannot observe the context during execution, but a call already canceled at invocation time is rejected before entering the callback.
+- Added direct tests covering legacy, contextual, and lazy native implementations with a canceled host context.
