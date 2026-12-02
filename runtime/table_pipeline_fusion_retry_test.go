@@ -78,3 +78,48 @@ func TestFilterProjectDistinctResumesCurrentRowAfterTransientPredicateError(t *t
 	if id.String() != "11" { t.Fatalf("retried row id=%s, want 11", id) }
 	if calls != 2 || opens != 1 { t.Fatalf("predicate calls=%d source opens=%d, want 2 and 1", calls, opens) }
 }
+
+
+func TestProjectFilterDistinctRetriesIndexBudgetWithoutDoubleCounting(t *testing.T) {
+	rows := []Value{retryTestRow(31)}
+	consumed := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &countingDistinctIterator{rows: rows, consumed: &consumed}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	predicateCalls := 0
+	predicate := retryTestFunction("keep-once", func([]Value) (Value, error) {
+		predicateCalls++
+		return LogicalValue(true), nil
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	distinct, err := filtered.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := distinct.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 64)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%t err=%v, want distinct index budget failure", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v, want retained pipeline row", ok, err) }
+	id, _ := row.Field("id")
+	if id.String() != "31" { t.Fatalf("retried id=%s, want 31", id) }
+	if consumed != 1 || predicateCalls != 1 {
+		t.Fatalf("source consumed=%d predicate calls=%d, want 1 and 1", consumed, predicateCalls)
+	}
+	operators := stats.Snapshot().Operators
+	if operators["Project"].RowsIn != 1 || operators["Project"].RowsOut != 1 {
+		t.Fatalf("project stats=%#v", operators["Project"])
+	}
+	if operators["Filter"].RowsIn != 1 || operators["Filter"].RowsOut != 1 || operators["Filter"].PredicateEvaluations != 1 {
+		t.Fatalf("filter stats=%#v", operators["Filter"])
+	}
+	if operators["Distinct"].RowsIn != 1 || operators["Distinct"].RowsOut != 1 {
+		t.Fatalf("distinct stats=%#v", operators["Distinct"])
+	}
+}
