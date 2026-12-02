@@ -2595,3 +2595,13 @@ Acceptance:
 - [ ] Run gofmt, go test ./..., go test -race ./..., go vet ./..., the configured fuzz campaign and exact-HEAD CI.
 
 The current implementation is a partial P7-115 increment, not task acceptance. Keep StandardLibraryVersion at 68 because the intrinsic inventory has not changed.
+
+
+### P7-116 — Table.Pivot resource and cancellation hardening
+
+- [x] Reserve deterministic byte budget for pivot output-name/index metadata before allocating maps and slices.
+- [x] Check cancellation during pivot schema preparation and output assembly.
+- [x] Charge temporary aggregation callback list containers before invoking callbacks.
+- [x] Add budget and cancellation regression cases.
+- [ ] Validate aggregation argument and group-state estimates against the shared table resource accounting conventions.
+- [ ] Run exact-HEAD formatting, tests, race tests, vet and CI.
