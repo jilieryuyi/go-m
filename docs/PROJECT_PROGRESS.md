@@ -454,3 +454,12 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added M-source tests for multiple separators, adjacent/leading/trailing separators, Unicode, empty separator sets, empty input, and type errors.
 - StandardLibraryVersion: 44.
 - Acceptance remains pending exact-HEAD CI and compatibility fixtures.
+
+
+### P7-89 — Text.PositionOf and Text.PositionOfAny
+
+- Added first, last and all-match search modes (numeric Occurrence values 0/1/2) and Unicode code-point result positions.
+- No-match returns -1 for scalar modes and an empty list for All mode.
+- Added M-source tests for Unicode, all occurrence modes, missing matches and invalid inputs.
+- StandardLibraryVersion: 45.
+- Comparer-aware matching is not yet implemented; acceptance remains pending exact-HEAD CI and compatibility fixtures.
