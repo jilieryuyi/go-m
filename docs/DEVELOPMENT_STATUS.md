@@ -3195,6 +3195,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Implemented explicit unary key-selector and binary logical-comparer dispatch for function-valued `equationCriteria`.
 - Unary selectors are invoked for each compared source/lookup row pair and their returned values are compared through `valuesEqualWithContext`; callback failures remain errors.
 - Binary comparers continue to receive two row records and must return a logical value.
+- Host-provided Callable implementations without introspectable signatures retain the previous binary-comparer fallback for source compatibility.
 - Function signatures outside arity one or two are rejected before row iteration.
 - Added M-source tests for Contains, ContainsAny, ContainsAll, RemoveMatchingRows and ReplaceMatchingRows with unary selectors, binary Contains comparison, and unsupported arities.
 - Expanded tests to cover nested-record, null and exact-rational keys; binary comparers in both matching-row operations; callback-error propagation; missing columns and duplicate criteria.
