@@ -77,8 +77,8 @@ type lastNTableIterator struct {
 
 func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	if it.loaded { return it.terminalErr }
-	it.loaded = true
 	if it.count == 0 {
+		it.loaded = true
 		if it.inner != nil {
 			it.closeErr = it.inner.Close()
 			it.inner = nil
@@ -88,6 +88,10 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 	for {
 		row, ok, err := it.inner.Next(context)
 		if err != nil {
+			// A transient failure must not discard the rows already retained
+			// in the ring or close the upstream iterator. Its own contract
+			// guarantees that the failed read can be retried.
+			if isTransientEvaluationError(err) { return err }
 			it.terminalErr = err
 			break
 		}
@@ -96,8 +100,6 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 			it.rows = append(it.rows, row)
 			continue
 		}
-		// A ring buffer retains only the final count rows. Once full,
-		// overwrite the oldest slot and advance the logical start.
 		it.rows[it.cursor] = row
 		it.cursor++
 		if it.cursor == it.count { it.cursor = 0 }
@@ -111,9 +113,8 @@ func (it *lastNTableIterator) load(context *EvaluationContext) error {
 			it.terminalErr = closeErr
 		}
 	}
-	if it.terminalErr != nil {
-		it.rows = nil
-	}
+	it.loaded = true
+	if it.terminalErr != nil { it.rows = nil }
 	return it.terminalErr
 }
 
@@ -239,6 +240,8 @@ type conditionTableIterator struct {
 	takeWhile bool
 	passed bool
 	index int
+	pendingRow Value
+	hasPendingRow bool
 	closed bool
 	closeErr error
 	terminalErr error
@@ -258,14 +261,33 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 		return Value{}, false, it.closeErr
 	}
 	for {
-		row, ok, err := it.inner.Next(context)
-		if err != nil || !ok { return Value{}, ok, it.finish(err) }
-		if it.passed { return row, true, nil }
+		var row Value
+		if it.hasPendingRow {
+			row = it.pendingRow
+		} else {
+			var ok bool
+			var err error
+			row, ok, err = it.inner.Next(context)
+			if err != nil || !ok { return Value{}, ok, it.finish(err) }
+			it.pendingRow = row
+			it.hasPendingRow = true
+		}
+		if it.passed {
+			it.pendingRow = Value{}
+			it.hasPendingRow = false
+			return row, true, nil
+		}
 		result, invokeErr := invokeHostFunction(it.predicate, []Value{row}, context)
-		if invokeErr != nil { return Value{}, false, it.finish(fmt.Errorf("table condition row %d: %w", it.index, invokeErr)) }
+		if invokeErr != nil {
+			wrapped := fmt.Errorf("table condition row %d: %w", it.index, invokeErr)
+			if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
+			return Value{}, false, it.finish(wrapped)
+		}
 		keep, valid := result.Logical()
 		if !valid { return Value{}, false, it.finish(fmt.Errorf("table condition row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
 		it.index++
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
 		if it.takeWhile {
 			if !keep { return Value{}, false, it.finish(nil) }
 			return row, true, nil
@@ -280,6 +302,8 @@ func (it *conditionTableIterator) Next(context *EvaluationContext) (Value, bool,
 func (it *conditionTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
