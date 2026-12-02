@@ -25,7 +25,12 @@ type Parser struct {
 	index  int
 	errors []Diagnostic
 	source string
+	depth  int
 }
+
+// MaxParseDepth bounds recursive grammar nesting so untrusted source cannot
+// exhaust the Go stack. The limit applies to expressions and type expressions.
+const MaxParseDepth = 256
 
 // New creates a parser for source. Lexical errors are surfaced as parser diagnostics.
 func New(source string) *Parser {
@@ -191,6 +196,14 @@ func (p *Parser) synchronizeSection() {
 }
 
 func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
+	if p.depth >= MaxParseDepth {
+		t := p.current()
+		p.report(t, fmt.Sprintf("maximum parser nesting depth (%d) exceeded", MaxParseDepth))
+		if t.Kind != token.EOF { p.advance() }
+		return p.badExpr(t)
+	}
+	p.depth++
+	defer func() { p.depth-- }()
 	left := p.parsePrefix()
 	left = p.parsePostfix(left)
 	for {
@@ -709,6 +722,14 @@ func isPrimitiveTypeName(t token.Token) bool {
 }
 
 func (p *Parser) parseType() ast.TypeExpr {
+	if p.depth >= MaxParseDepth {
+		t := p.current()
+		p.report(t, fmt.Sprintf("maximum parser nesting depth (%d) exceeded", MaxParseDepth))
+		if t.Kind != token.EOF { p.advance() }
+		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
+	}
+	p.depth++
+	defer func() { p.depth-- }()
 	if p.current().Kind == token.Type {
 		p.advance()
 		return p.parsePrimaryType()
