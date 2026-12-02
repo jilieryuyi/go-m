@@ -121,7 +121,7 @@ func textRepeatFunction() *NativeFunction {
 		if ctx == nil { ctx = NewEvaluationContext() }
 		// Reserve the exact UTF-8 output byte count before allocating.
 		outputBytes := int64(len(text)) * count
-		if err := ctx.consumeBytes(outputBytes); err != nil { return Value{}, fmt.Errorf("Text.Repeat: %w", err) }
+		if err := ctx.consumeResources(0, outputBytes); err != nil { return Value{}, fmt.Errorf("Text.Repeat: %w", err) }
 		return TextValue(strings.Repeat(text, int(count))), nil
 	})
 }
