@@ -3078,3 +3078,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Validation: tests have been added but not yet executed locally. GitHub Actions status is pending inspection for the latest commit.
 
 - Extended the retry acceptance coverage to the Project → Filter → Distinct fusion path. It verifies a Distinct index budget failure does not re-run the predicate, re-read the source row, or double-count Project/Filter/Distinct operator statistics.
+
+- CI follow-up for commit `3988e060b5b93ce10786e8a1c632d82d6cfcd358`: workflow run `46886744317` failed before runner allocation completed; its only job has `runner_id=0`, no runner name, and an empty steps list. Multiple consecutive pushes show the same infrastructure-level failure. No Go test result is available from GitHub Actions for this batch.
