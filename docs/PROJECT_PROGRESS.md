@@ -576,6 +576,7 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Unary selectors are applied to both the source row and lookup row; their resulting M values are compared with the runtime's structural equality semantics and the active evaluation context. Binary functions retain the logical-comparer behavior.
 - Unsupported zero-argument and three-or-more-argument functions now fail with an explicit arity diagnostic instead of being invoked as a binary comparer.
 - Added M-source regression cases for Contains, ContainsAny, ContainsAll, RemoveMatchingRows and ReplaceMatchingRows using unary selectors, plus binary comparer and invalid-arity cases.
+- Expanded coverage to nested-record, null and exact-rational keys; binary comparers for both matching-row operators; callback-error propagation; missing columns and duplicate criteria.
 - No intrinsic was added or removed; StandardLibraryVersion remains 68.
 - Overall completion remains approximately 38% (33–43%, low confidence). This closes a narrow Table API compatibility gap and does not justify raising the project-wide estimate.
 - Exact-HEAD Go tests, race tests, vet and CI remain pending; no local Go execution is claimed.
