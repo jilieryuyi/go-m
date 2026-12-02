@@ -145,6 +145,52 @@ func TestTableColumnProjectionRenameAndDistinct(t *testing.T) {
 	}
 }
 
+func TestTableColumnMetadataSurvivesSchemaTransforms(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &numberType},
+		{Name: "note", TypeName: "text", Type: &textType, Optional: true},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	assertColumn := func(table *Table, name, typeName string, optional bool) {
+		t.Helper()
+		for _, column := range table.Columns() {
+			if column.Name != name { continue }
+			if column.Type == nil || column.Type.String() != typeName || column.Optional != optional {
+				t.Fatalf("column %q metadata = type %v optional=%t; want %s optional=%t", name, column.Type, column.Optional, typeName, optional)
+			}
+			return
+		}
+		t.Fatalf("column %q not found in %v", name, table.ColumnNames())
+	}
+
+	selected, err := source.SelectColumns([]string{"note", "id"})
+	if err != nil { t.Fatal(err) }
+	assertColumn(selected, "id", "number", false)
+	assertColumn(selected, "note", "text", true)
+
+	renamed, err := selected.RenameColumns([][2]string{{"note", "description"}, {"id", "key"}})
+	if err != nil { t.Fatal(err) }
+	assertColumn(renamed, "key", "number", false)
+	assertColumn(renamed, "description", "text", true)
+
+	removed, err := renamed.RemoveColumns([]string{"description"})
+	if err != nil { t.Fatal(err) }
+	assertColumn(removed, "key", "number", false)
+	if len(removed.Columns()) != 1 { t.Fatalf("remaining columns = %v", removed.ColumnNames()) }
+
+	// Returned schema metadata is detached from the table's internal schema.
+	columns := removed.Columns()
+	columns[0].Name = "corrupted"
+	columns[0].Type.Name = "text"
+	if got := removed.Columns()[0].Name; got != "key" { t.Fatalf("schema mutation leaked: %q", got) }
+	if got := removed.Columns()[0].Type.String(); got != "number" { t.Fatalf("type mutation leaked: %q", got) }
+}
+
 func TestTypedTableColumnsValidateMaterializedRows(t *testing.T) {
 	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	table, err := NewTable([]TableColumn{{Name: "id", Type: &numberType}}, []Value{
