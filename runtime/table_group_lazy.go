@@ -34,7 +34,10 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 		// budget exhaustion into a permanent initialization failure: callers may
 		// retry the same lazy table with a fresh, larger context. groupWithStats
 		// closes its source iterator on failure, and Table.Iterate is repeatable.
-		if errors.Is(err, ErrEvaluationByteLimit) || errors.Is(err, ErrEvaluationRowLimit) {
+		if isTransientEvaluationError(err) {
+			// Depth exhaustion and host cancellation are context-scoped too.
+			// A repeatable source can be evaluated again with a fresh context;
+			// do not cache these failures as permanent plan initialization errors.
 			it.initialized = false
 			it.initErr = nil
 			return err
