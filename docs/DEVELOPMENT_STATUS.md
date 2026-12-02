@@ -3033,6 +3033,6 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 ## P7-116 — Pivot schema and resource-safety slice (2026-12-02)
 
 - Pivot-generated columns inherit `TypeName` and the structural M type from the input value column; their schema is marked optional to represent absent key/attribute combinations normalized to null.
-- Added tests for typed output columns, missing pivot cells, empty input with declared output schema, and row-budget exhaustion while reading a lazy source.
+- Added tests for typed output columns, missing pivot cells, empty input with declared output schema, row-budget exhaustion while reading a lazy source, and aggregation callback error propagation.
 - The implementation still requires broader conformance work for exact Microsoft type semantics, aggregation callback error/cancellation behavior, and retained-byte accounting.
 - Validation: not run locally; exact-HEAD CI remains pending.
