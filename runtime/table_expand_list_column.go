@@ -5,11 +5,13 @@ import "fmt"
 type expandListColumnIterator struct {
 	inner TableRowIterator
 	column string
-	columns []TableColumn
 	pendingRow Value
 	hasPendingRow bool
+	listInitialized bool
 	items *ListIterator
 	itemIndex int64
+	pendingItem Value
+	hasPendingItem bool
 	nullPending bool
 	closed bool
 }
@@ -18,57 +20,71 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 	if it.closed { return Value{}, false, nil }
 	for {
 		if it.hasPendingRow {
+			if !it.listInitialized {
+				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
+				if err != nil { return Value{}, false, err }
+				if !found { return Value{}, false, fmt.Errorf("source row is missing column %q", it.column) }
+				if value.Kind() == KindNull {
+					it.nullPending = true
+				} else {
+					if value.Kind() != KindList { return Value{}, false, fmt.Errorf("column %q must contain lists or null", it.column) }
+					it.items, err = NewListIterator(value, ctx)
+					if err != nil { return Value{}, false, fmt.Errorf("column %q: %w", it.column, err) }
+				}
+				it.listInitialized = true
+			}
 			if it.nullPending {
-				it.nullPending = false
 				row, err := it.withValue(NullValue(), ctx)
 				if err != nil { return Value{}, false, err }
 				it.clearPending()
+				return row, true, nil
+			}
+			if it.hasPendingItem {
+				row, err := it.withValue(it.pendingItem, ctx)
+				if err != nil { return Value{}, false, err }
+				it.pendingItem = Value{}
+				it.hasPendingItem = false
+				it.itemIndex++
 				return row, true, nil
 			}
 			if it.items != nil {
 				item, ok, err := it.items.NextWithContext(ctx)
 				if err != nil { return Value{}, false, fmt.Errorf("Table.ExpandListColumn item %d: %w", it.itemIndex, err) }
 				if ok {
-					row, rowErr := it.withValue(item, ctx)
-					if rowErr != nil { return Value{}, false, rowErr }
-					it.itemIndex++
-					return row, true, nil
+					it.pendingItem = item
+					it.hasPendingItem = true
+					continue
 				}
-				it.items = nil
 				it.clearPending()
+				continue
 			}
+			it.clearPending()
 			continue
 		}
 		row, ok, err := it.inner.Next(ctx)
 		if err != nil || !ok { return Value{}, ok, err }
-		value, found, err := row.FieldWithContext(it.column, ctx)
-		if err != nil { return Value{}, false, err }
-		if !found { return Value{}, false, fmt.Errorf("source row is missing column %q", it.column) }
 		it.pendingRow = row
 		it.hasPendingRow = true
-		it.itemIndex = 0
-		if value.Kind() == KindNull {
-			it.nullPending = true
-			continue
-		}
-		if value.Kind() != KindList { return Value{}, false, fmt.Errorf("column %q must contain lists or null", it.column) }
-		it.items, err = NewListIterator(value, ctx)
-		if err != nil { return Value{}, false, fmt.Errorf("column %q: %w", it.column, err) }
 	}
 }
 
 func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContext) (Value, error) {
 	fields, err := it.pendingRow.FieldsWithContext(ctx)
 	if err != nil { return Value{}, err }
-	for i := range fields { if fields[i].Name == it.column { fields[i].Value = value; break } }
-	return RecordValue(fields...)
+	for i := range fields {
+		if fields[i].Name == it.column { fields[i].Value = value; return RecordValue(fields...) }
+	}
+	return Value{}, fmt.Errorf("source row is missing column %q", it.column)
 }
 
 func (it *expandListColumnIterator) clearPending() {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.listInitialized = false
 	it.items = nil
 	it.itemIndex = 0
+	it.pendingItem = Value{}
+	it.hasPendingItem = false
 	it.nullPending = false
 }
 
@@ -88,7 +104,7 @@ func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) 
 	result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &expandListColumnIterator{inner:inner, column:column, columns:table.Columns()}, nil
+		return &expandListColumnIterator{inner:inner, column:column}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "ExpandListColumn"
