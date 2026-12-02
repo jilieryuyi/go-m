@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 60
+const StandardLibraryVersion = 61
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -661,6 +661,33 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}, true),
+			stdlibFunctionWithOptional("Table.Range", []string{"table", "offset", "count"}, []int{2}, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok || table == nil { return Value{}, ErrTypeMismatch }
+				offset, err := tableWindowCount(a[1], "Table.Range offset")
+				if err != nil { return Value{}, err }
+				count := -1
+				if len(a) > 2 && a[2].Kind() != KindNull {
+					count, err = tableWindowCount(a[2], "Table.Range count")
+					if err != nil { return Value{}, err }
+				}
+				result, err := table.RangeRowsLazy(offset, count)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
+			stdlibFunction("Table.AlternateRows", []string{"table", "offset", "count", "repeatInterval"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
+				table, ok := a[0].Table()
+				if !ok || table == nil { return Value{}, ErrTypeMismatch }
+				offset, err := tableWindowCount(a[1], "Table.AlternateRows offset")
+				if err != nil { return Value{}, err }
+				count, err := tableWindowCount(a[2], "Table.AlternateRows count")
+				if err != nil { return Value{}, err }
+				repeatInterval, err := tableWindowCount(a[3], "Table.AlternateRows repeatInterval")
+				if err != nil { return Value{}, err }
+				result, err := table.AlternateRowsLazy(offset, count, repeatInterval)
+				if err != nil { return Value{}, err }
+				return TableValue(result), nil
+			}),
 			stdlibFunction("Table.FirstN", []string{"table", "countOrCondition"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok || table == nil { return Value{}, ErrTypeMismatch }
