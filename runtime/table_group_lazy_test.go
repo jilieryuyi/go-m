@@ -495,7 +495,7 @@ func TestGroupLazyRetriesAfterTransientDepthFailure(t *testing.T) {
 		t.Fatalf("retry Next = (ok=%t, err=%v), want grouped row", ok, err)
 	}
 	key, found := result.Field("key")
-	if !found || key.String() != "`retryable`" {
+	if !found || key.String() != "\"retryable\"" {
 		t.Fatalf("retry key = %v, found=%t, want retryable", key, found)
 	}
 	if fieldCalls != 2 {
