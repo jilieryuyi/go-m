@@ -1,9 +1,12 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestStandardLibraryTablePivot(t *testing.T) {
@@ -110,4 +113,45 @@ func TestStandardLibraryTablePivotRejectsNonTextAttributeAndNullAttribute(t *tes
 		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
 	}
+}
+
+
+func TestTablePivotPreservesValueColumnTypeMetadata(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable([]TableColumn{{Name:"key", TypeName:"text"}, {Name:"attribute", TypeName:"text"}, {Name:"value", TypeName:"number", Type:&numberType}}, []Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(7)}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.Pivot(NewEvaluationContext(), []Value{TextValue("a"), TextValue("b")}, "attribute", "value", NullValue())
+	if err != nil { t.Fatal(err) }
+	columns := result.Columns()
+	if len(columns) != 3 { t.Fatalf("columns = %v", result.ColumnNames()) }
+	for _, name := range []string{"a", "b"} {
+		var found bool
+		for _, column := range columns { if column.Name == name { found = true; if column.TypeName != "number" || column.Type == nil || column.Type.String() != "number" || !column.Optional { t.Fatalf("pivot column %q metadata = %#v", name, column) } } }
+		if !found { t.Fatalf("pivot column %q missing", name) }
+	}
+	missing, _ := result.rows[0].Field("b")
+	if missing.Kind() != KindNull { t.Fatalf("missing pivot cell = %s", missing) }
+}
+
+func TestTablePivotEmptyInputRetainsDeclaredOutputSchema(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"key", TypeName:"text"}, {Name:"attribute", TypeName:"text"}, {Name:"value", TypeName:"number"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := source.Pivot(NewEvaluationContext(), []Value{TextValue("a"), TextValue("b")}, "attribute", "value", NullValue())
+	if err != nil { t.Fatal(err) }
+	if result.RowCount() != 0 { t.Fatalf("empty pivot rows = %d", result.RowCount()) }
+	if got, want := result.ColumnNames(), []string{"key", "a", "b"}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] { t.Fatalf("empty pivot columns = %v, want %v", got, want) }
+}
+
+func TestTablePivotHonorsEvaluationRowBudget(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("y")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(2)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name:"key"}, {Name:"attribute"}, {Name:"value"}}, func() (TableRowIterator, error) { return &sliceTableIterator{rows:rows}, nil })
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	_, err = source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", NullValue())
+	if !errors.Is(err, ErrEvaluationRowLimit) { t.Fatalf("Pivot row budget error = %v", err) }
 }
