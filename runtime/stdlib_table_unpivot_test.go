@@ -39,7 +39,7 @@ func TestStandardLibraryTableUnpivotRejectsInvalidArguments(t *testing.T) {
 	for _, source := range []string{
 		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"missing"}, "attribute", "value")`,
 		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"a", "a"}, "attribute", "value")`,
-		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"a"}, "a", "value")`,
+		`Table.Unpivot(Table.FromRecords({[key = "x", a = 1]}), {"a"}, "key", "value")`,
 		`Table.Unpivot(Table.FromRecords({[a = 1]}), {"a"}, "attribute", "attribute")`,
 		`Table.UnpivotOtherColumns(Table.FromRecords({[a = 1]}), {"missing"}, "attribute", "value")`,
 	} {
