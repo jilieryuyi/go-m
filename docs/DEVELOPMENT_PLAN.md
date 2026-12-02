@@ -2563,3 +2563,11 @@ Acceptance:
 
 - [x] Preserve pending rows across transient failures in both header adapters and execute per-traversal header skipping in the active evaluation context.
 - [x] Add PromoteHeaders → TransformColumnTypes integration coverage and repeated DemoteHeaders traversal coverage.
+
+
+### P7-104 Table.Combine retry safety
+
+- [x] Retain the current input row until field extraction and output record construction succeed.
+- [x] Release pending row state on successful emission and iterator close.
+- [ ] Add an executable transient lazy-record failure/retry regression once a deterministic test fixture for recoverable record-field evaluation is available.
+- [ ] Validate exact HEAD with Go tests, race, vet and fuzzing on a functioning runner.
