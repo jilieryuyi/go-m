@@ -2773,3 +2773,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Charges are applied before advancing the cursor. If the budget rejects an item, the iterator retains its position so the same item can be retried with a later evaluation context without skipping data.
 - Added tests for exact budget exhaustion, consumed-row accounting, cursor preservation, and successful retry under a fresh context.
 - Full exact-HEAD test validation remains pending; the latest GitHub Actions run failed before allocating a runner (`runner_id=0`, no steps executed), so this is not evidence of a code/test failure or a passing test run.
+
+
+## P4-xx — Generated list length budget enforcement (2026-12-02)
+
+- Routed `ListLengthWithContext` for dynamic/generated lists through `ListIterator`, ensuring that counting a generated list consumes the same shared row budget as other list traversal paths.
+- The terminal EOF probe is not charged as a row; each delivered element is charged exactly once per traversal. If the budget rejects an item, generated data remains memoized and a fresh context can retry without re-running the generator.
+- Added regression coverage for row-limit exhaustion, exact accounting, memoized retry, and EOF behavior.
+- Exact-HEAD validation remains pending; recent Actions jobs have failed before runner allocation, so no Go test result is available.
