@@ -11,6 +11,7 @@ type membershipTrackingIterator struct {
 	nextCalls  int
 	closeCalls int
 	nextErr    error
+	closeErr   error
 }
 
 func (it *membershipTrackingIterator) Next(_ *EvaluationContext) (Value, bool, error) {
@@ -28,7 +29,7 @@ func (it *membershipTrackingIterator) Next(_ *EvaluationContext) (Value, bool, e
 
 func (it *membershipTrackingIterator) Close() error {
 	it.closeCalls++
-	return nil
+	return it.closeErr
 }
 
 func TestTableContainsAnyStreamsAndStopsAtFirstMatch(t *testing.T) {
@@ -125,6 +126,30 @@ func TestTableMembershipPropagatesSourceAndCloseErrors(t *testing.T) {
 	}, NullValue(), false, NewEvaluationContext())
 	if !errors.Is(err, sourceErr) {
 		t.Fatalf("source error = %v, want wrapped %v", err, sourceErr)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want 1", inner.closeCalls)
+	}
+}
+
+func TestTableMembershipReturnsIteratorCloseErrorAfterEarlyMatch(t *testing.T) {
+	closeErr := errors.New("membership close failed")
+	inner := &membershipTrackingIterator{
+		rows: []Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
+		closeErr: closeErr,
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := tableContainsRecords(table, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	}, NullValue(), false, NewEvaluationContext())
+	if !found || !errors.Is(err, closeErr) {
+		t.Fatalf("ContainsAny = %t, %v; want true and close error %v", found, err, closeErr)
 	}
 	if inner.closeCalls != 1 {
 		t.Fatalf("source Close calls = %d, want 1", inner.closeCalls)
