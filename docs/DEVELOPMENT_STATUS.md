@@ -2574,3 +2574,16 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added M-source tests for ordering, omitted-column behavior, missing-field policies, plan visibility, repeat traversal, and invalid inputs.
 - Exact-HEAD acceptance remains pending; no local Go test execution has been performed in this session.
 - Detailed scope: [P7-78 Table.ReorderColumns](P7-78_TABLE_REORDER_COLUMNS.md).
+
+
+## P7-79 — Lazy table column operations
+
+- Added and registered `Table.RenameColumns`, `Table.RemoveColumns`, and `Table.DuplicateColumn`.
+- All three use the repeatable lazy iterator pipeline and publish plan metadata.
+- Rename preserves schema order and column type metadata, validates mapping collisions, and supports missing-field Error/Ignore.
+- Remove preserves retained-column order and metadata, accepts a scalar or list of names, and supports all MissingField policy values.
+- Duplicate follows M argument order (source name, then new name), appends the new column, and retains source type metadata.
+- Added integration, row/schema, missing-field, invalid-input, repeatability, and plan tests.
+- StandardLibraryVersion advanced from 32 to 33.
+- Exact-HEAD validation is pending; this session has not executed the Go toolchain locally.
+- Detailed scope: [P7-79 Table column operations](P7-79_TABLE_COLUMN_OPERATIONS.md).
