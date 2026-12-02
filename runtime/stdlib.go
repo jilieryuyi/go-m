@@ -405,8 +405,6 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.FromList", []string{"list", "splitter", "columns", "default", "extraValues"}, []int{1, 2, 3, 4}, tableFromList),
 			stdlibFunctionWithOptional("Table.SplitColumn", []string{"table", "sourceColumn", "splitter", "columnNames", "default", "extraValues"}, []int{3, 4, 5}, tableSplitColumn),
 			stdlibFunctionWithOptional("Table.ReorderColumns", []string{"table", "columnOrder", "missingField"}, []int{2}, tableReorderColumns),
-			stdlibFunctionWithOptional("Table.RemoveColumns", []string{"table", "columns", "missingField"}, []int{2}, tableRemoveColumns),
-			stdlibFunctionWithOptional("Table.RenameColumns", []string{"table", "renames", "missingField"}, []int{2}, tableRenameColumns),
 			stdlibFunction("Table.DuplicateColumn", []string{"table", "columnName", "newColumnName"}, nil, tableDuplicateColumn),
 			stdlibFunction("Table.RowCount", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
@@ -628,31 +626,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.RemoveColumns", []string{"table", "columns"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				names, err := textList(a[1], ctx)
-				if err != nil { return Value{}, err }
-				result, err := table.RemoveColumnsLazy(names)
-				if err != nil { return Value{}, err }
-				return TableValue(result), nil
-			}),
-			stdlibFunction("Table.RenameColumns", []string{"table", "renames"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
-				pairs, err := a[1].ListWithContext(ctx)
-				if err != nil { return Value{}, err }
-				renamings := make([][2]string, len(pairs))
-				for i, pair := range pairs {
-					values, listErr := pair.ListWithContext(ctx)
-					if listErr != nil || len(values) != 2 { return Value{}, fmt.Errorf("Table.RenameColumns rename %d must contain two text values", i) }
-					oldName, oldOK := values[0].Text()
-					newName, newOK := values[1].Text()
-					if !oldOK || !newOK { return Value{}, fmt.Errorf("Table.RenameColumns rename %d must contain two text values", i) }
-					renamings[i] = [2]string{oldName, newName}
-				}
-				result, err := table.RenameColumnsLazy(renamings)
-				if err != nil { return Value{}, err }
-				return TableValue(result), nil
-			}),
+			stdlibFunctionWithOptional("Table.RemoveColumns", []string{"table", "columns", "missingField"}, []int{2}, tableRemoveColumns),
+			stdlibFunctionWithOptional("Table.RenameColumns", []string{"table", "renames", "missingField"}, []int{2}, tableRenameColumns),
 			stdlibFunction("Table.Distinct", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
 				result, err := table.DistinctLazy()
