@@ -474,7 +474,7 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 - `Table.RemoveMatchingRows(table, rows, optional equationCriteria)` removes every source row matching one of the supplied records. Without criteria, the fields present in each match record form its comparison key; a text column name or list of column names can select the key explicitly.
 - `Table.ReplaceMatchingRows(table, replacements, optional equationCriteria)` accepts `{old, new}` pairs and replaces every matching source row. The first matching replacement rule wins when rules overlap.
-- Both operations preserve source order and schema metadata, leave the input unchanged, and materialize under the caller's evaluation context. Function-based key selectors and custom comparer functions are not yet supported; use column-name criteria for now.
+- Both operations preserve source order and schema metadata, leave the input unchanged, and materialize under the caller's evaluation context. `equationCriteria` accepts a binary row-comparer function `(sourceRow, lookupRow) => logical`; function criteria are comparers, not unary key selectors. The comparer must return a logical value.
 
 
 ### Table.InsertRows and Table.ReplaceRows
@@ -495,7 +495,7 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 - `Table.Contains(table, record, optional equationCriteria)` checks whether a record occurs in the table. `Table.ContainsAny` and `Table.ContainsAll` perform the corresponding any/all checks for a list of records.
 - Without explicit criteria, the fields present in each lookup record define the comparison key. A text column name or list of column names may be supplied explicitly. Empty lookup lists return false for ContainsAny and true for ContainsAll.
-- These operations materialize the source using the caller's evaluation context. Function-based selectors and custom comparer functions are not yet supported.
+- These operations materialize the source using the caller's evaluation context. A binary row-comparer function `(sourceRow, lookupRow) => logical` is also supported; function criteria are comparers, not unary key selectors.
 
 
 ### Table membership and matching-row comparers
@@ -504,3 +504,11 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 - Native functions and interpreted M closures are invoked with the caller's `EvaluationContext`, preserving cancellation, lazy evaluation dependencies, and Go error propagation. A non-logical comparer result is an explicit error.
 - Text and list-of-column-name criteria retain their existing behavior. Function-based comparers are distinct from column-name selectors; they are not converted into hash keys.
 - This implementation remains an initial compatibility slice. Exact Microsoft behavior for all comparer edge cases and all supported M function forms still requires specification-derived fixtures and validation.
+
+
+### Pivot aggregation and value behavior
+
+- `Table.Pivot` preserves the encounter order of duplicate cell values when building the list passed to the aggregation function. Aggregators such as `List.First` and `List.Last` therefore observe source order.
+- A single null cell remains a present null value; it is distinct from a missing key/attribute combination, which is also represented as null in the output but has no source cell.
+- Attribute values must be text and must occur in the explicit `pivotValues` list. Null and non-text attributes are rejected by the current implementation.
+- The output pivot columns follow the supplied `pivotValues` order. Broader Microsoft conformance for type inference and null/duplicate edge cases remains under P7-116.
