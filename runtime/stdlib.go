@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 65
+const StandardLibraryVersion = 66
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -443,6 +443,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.InsertRows", []string{"table", "offset", "rows"}, nil, tableInsertRows),
 			stdlibFunction("Table.ReplaceRows", []string{"table", "offset", "count", "rows"}, nil, tableReplaceRows),
 			stdlibFunctionWithOptional("Table.RemoveRows", []string{"table", "offset", "count"}, []int{2}, tableRemoveRows),
+			stdlibFunction("Table.SplitAt", []string{"table", "count"}, tableUnary, tableSplitAt),
 			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
 			stdlibFunction("Table.ColumnCount", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) { table, _ := a[0].Table(); return NumberFromInt64(int64(table.ColumnCount())), nil }),
 			stdlibFunction("Table.IsEmpty", []string{"table"}, tableUnary, tableIsEmpty),
