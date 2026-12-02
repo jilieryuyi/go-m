@@ -819,7 +819,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 	modules["List"] = append(modules["List"], listLazyFunctions()...)
 	modules["List"] = append(modules["List"], listSliceFunctions()...)
 	modules["List"] = append(modules["List"], listHigherOrderFunctions()...)
-	modules["Text"] = append(modules["Text"], textRepeatFunction()...)
+	modules["Text"] = append(modules["Text"], textRepeatFunction())
 	modules["Text"] = append(modules["Text"], textAdditionalFunctions()...)
 	modules["Error"] = errorStandardLibraryFunctions()
 	modules["Value"] = valueTypeStandardLibraryFunctions()
