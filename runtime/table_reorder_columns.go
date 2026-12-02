@@ -1,0 +1,102 @@
+package runtime
+
+import "fmt"
+
+// tableReorderColumns implements Table.ReorderColumns as a lazy schema and
+// record-field ordering operation. Columns omitted from columnOrder retain
+// their relative order after the requested columns.
+func tableReorderColumns(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) < 2 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.ReorderColumns: %w", ErrTypeMismatch)
+	}
+	table, _ := args[0].Table()
+	requested, err := textListOrSingle(args[1], ctx)
+	if err != nil {
+		return Value{}, fmt.Errorf("Table.ReorderColumns columnOrder: %w", err)
+	}
+	missingMode := int64(0) // MissingField.Error
+	if len(args) > 2 && args[2].Kind() != KindNull {
+		value, ok := args[2].Number()
+		if !ok || !value.IsInt() || !value.Num().IsInt64() {
+			return Value{}, fmt.Errorf("Table.ReorderColumns missingField must be a MissingField value")
+		}
+		missingMode = value.Num().Int64()
+	}
+	if missingMode < 0 || missingMode > 2 {
+		return Value{}, fmt.Errorf("Table.ReorderColumns missingField must be Error, Ignore or UseNull")
+	}
+
+	columns := table.Columns()
+	byName := make(map[string]TableColumn, len(columns))
+	for _, column := range columns {
+		byName[column.Name] = column
+	}
+	seen := make(map[string]struct{}, len(requested))
+	outputColumns := make([]TableColumn, 0, len(columns)+len(requested))
+	outputNames := make([]string, 0, len(columns)+len(requested))
+	for _, name := range requested {
+		if name == "" {
+			return Value{}, fmt.Errorf("Table.ReorderColumns column name must not be empty")
+		}
+		if _, duplicate := seen[name]; duplicate {
+			return Value{}, fmt.Errorf("Table.ReorderColumns duplicate column %q", name)
+		}
+		seen[name] = struct{}{}
+		column, found := byName[name]
+		if !found {
+			switch missingMode {
+			case 0:
+				return Value{}, fmt.Errorf("Table.ReorderColumns: column %q not found", name)
+			case 1:
+				continue
+			case 2:
+				column = TableColumn{Name: name, TypeName: "any"}
+			}
+		}
+		outputColumns = append(outputColumns, column)
+		outputNames = append(outputNames, name)
+	}
+	for _, column := range columns {
+		if _, alreadyOrdered := seen[column.Name]; alreadyOrdered {
+			continue
+		}
+		outputColumns = append(outputColumns, column)
+		outputNames = append(outputNames, column.Name)
+	}
+
+	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
+		inner, openErr := table.Iterate()
+		if openErr != nil {
+			return nil, openErr
+		}
+		return &transformTableIterator{
+			inner: inner,
+			label: "Table.ReorderColumns",
+			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+				fields := make([]RecordField, 0, len(outputNames))
+				for _, name := range outputNames {
+					value, found, fieldErr := row.FieldWithContext(name, rowContext)
+					if fieldErr != nil {
+						return Value{}, fieldErr
+					}
+					if !found {
+						if _, existed := byName[name]; existed {
+							return Value{}, fmt.Errorf("source row is missing column %q", name)
+						}
+						fields = append(fields, RecordField{Name: name, Value: NullValue()})
+						continue
+					}
+					fields = append(fields, RecordField{Name: name, Value: value})
+				}
+				return RecordValue(fields...)
+			},
+		}, nil
+	})
+	if err != nil {
+		return Value{}, err
+	}
+	result.planOperation = "ReorderColumns"
+	result.planDetails = "columns=" + fmt.Sprint(outputNames)
+	result.planSources = []*Table{table}
+	return TableValue(result), nil
+}
