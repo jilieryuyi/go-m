@@ -2988,3 +2988,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Both sides are lazy windows over the source table, preserving schema and avoiding eager source consumption at split creation. Negative and non-integer counts are rejected; offsets beyond the source length produce an empty `After` table.
 - Added M-level tests for middle, zero, beyond-end and invalid-count behavior.
 - StandardLibraryVersion advanced from 65 to 66. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
+
+
+## P7-113 — Matching row operations
+
+- Added `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows`, including default partial-record matching, explicit text/list column criteria, repeated matches, and ordered replacement rules.
+- Both operators preserve source order, schema metadata and source immutability; evaluation uses caller-context materialization and exposes an execution-plan node.
+- Added M-level positive/negative cases and direct schema/source checks. Function key selectors and custom comparer functions remain unsupported and are documented as compatibility gaps.
+- StandardLibraryVersion advanced from 66 to 67. Exact-HEAD Go tests, race, vet and hosted CI remain unverified.
