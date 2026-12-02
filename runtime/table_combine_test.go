@@ -1,0 +1,48 @@
+package runtime
+
+import "testing"
+
+func TestStandardLibraryTableCombineSchemaUnionAndOrder(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(Table.Combine({
+		Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "left"}),
+		Table.FromRows({{"x", true}}, {"right", "active"})
+	}))`)
+	want := `{{1, "a", null, null}, {2, "b", null, null}, {null, null, "x", true}}`
+	if got := value.String(); got != want { t.Fatalf("got %s, want %s", got, want) }
+}
+
+func TestStandardLibraryTableCombineExplicitColumnsAndEmptyInputs(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(Table.Combine({
+		Table.FromRows({{1, "a"}}, {"id", "name"}),
+		Table.FromRows({{"b", 2}}, {"name", "id"})
+	}, {"name", "id"}))`)
+	if got, want := value.String(), `{{"a", 1}, {"b", 2}}`; got != want { t.Fatalf("got %s, want %s", got, want) }
+
+	empty := evalWithStandardLibrary(t, `Table.RowCount(Table.Combine({}))`)
+	if got, want := empty.String(), "0"; got != want { t.Fatalf("empty combine count = %s, want %s", got, want) }
+}
+
+func TestStandardLibraryTableCombineLazyRepeatableAndPlan(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.Combine({
+		Table.FromRows({{1}, {2}}, {"id"}),
+		Table.FromRows({{3}}, {"id"})
+	})`)
+	table, ok := value.Table()
+	if !ok { t.Fatal("expected table") }
+	if table.Plan().Operation != "Combine" { t.Fatalf("plan operation = %q", table.Plan().Operation) }
+	for pass := 0; pass < 2; pass++ {
+		rows, err := table.ToRecords().ListWithContext(NewEvaluationContext())
+		if err != nil { t.Fatal(err) }
+		if len(rows) != 3 { t.Fatalf("pass %d: got %d rows", pass, len(rows)) }
+	}
+}
+
+func TestStandardLibraryTableCombineRejectsInvalidInputs(t *testing.T) {
+	for _, source := range []string{
+		`Table.Combine({1})`,
+		`Table.Combine({Table.FromRows({{1}}, {"id"})}, {"id", "id"})`,
+		`Table.Combine({Table.FromRows({{1}}, {"id"})}, {1})`,
+	} {
+		if _, err := evalWithStandardLibraryError(source); err == nil { t.Errorf("%s: expected error", source) }
+	}
+}
