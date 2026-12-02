@@ -2377,3 +2377,11 @@ Acceptance:
 - [x] M-source integration test with a lazy source and de-DE.
 - [x] Verify planning does not open the source and materialization opens it once.
 - [ ] Full exact-HEAD CI, race, vet, fuzz and Unicode checks.
+
+
+### P4 runtime safety follow-up
+
+- [x] Shared evaluator depth budget (default 512 nested evaluator frames)
+- [x] Deterministic depth-limit error and cancellation check at evaluator entry
+- [x] Regression coverage for deep ASTs and depth-counter cleanup
+- [ ] Validate the complete repository test suite on a functioning GitHub Actions runner
