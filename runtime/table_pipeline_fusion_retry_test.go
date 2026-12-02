@@ -1,0 +1,80 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestProjectFilterDistinctResumesCurrentRowAfterTransientPredicateError(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+	}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows:rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	projected, err := source.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	predicate := retryTestFunction("project-filter-retry", func(args []Value) (Value, error) {
+		calls++
+		if calls == 1 { return Value{}, context.Canceled }
+		return LogicalValue(true), nil
+	})
+	filtered, err := projected.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	distinct, err := filtered.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	if distinct.Plan().Operation != "Distinct" { t.Fatalf("pipeline did not retain Distinct plan: %#v", distinct.Plan()) }
+	iterator, err := distinct.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next: ok=%v err=%v, want cancellation", ok, err)
+	}
+	row := nextRetryTestRow(t, iterator)
+	id, _ := row.Field("id")
+	if id.String() != "1" { t.Fatalf("retried row id=%s, want 1", id) }
+	if calls != 2 || opens != 1 { t.Fatalf("predicate calls=%d source opens=%d, want 2 and 1", calls, opens) }
+}
+
+func TestFilterProjectDistinctResumesCurrentRowAfterTransientPredicateError(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(11)}, RecordField{Name:"keep", Value:LogicalValue(true)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(12)}, RecordField{Name:"keep", Value:LogicalValue(true)}),
+	}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"keep"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows:rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	predicate := retryTestFunction("filter-project-retry", func(args []Value) (Value, error) {
+		calls++
+		if calls == 1 { return Value{}, context.Canceled }
+		value, found := args[0].Field("keep")
+		if !found { return Value{}, ErrTypeMismatch }
+		return value, nil
+	})
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	distinct, err := projected.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	iterator, err := distinct.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next: ok=%v err=%v, want cancellation", ok, err)
+	}
+	row := nextRetryTestRow(t, iterator)
+	id, _ := row.Field("id")
+	if id.String() != "11" { t.Fatalf("retried row id=%s, want 11", id) }
+	if calls != 2 || opens != 1 { t.Fatalf("predicate calls=%d source opens=%d, want 2 and 1", calls, opens) }
+}
