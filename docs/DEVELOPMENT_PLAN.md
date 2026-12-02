@@ -2461,3 +2461,11 @@ Acceptance:
 - [x] Account for copied page elements and the outer slice in List.Split.
 - [x] Add byte-budget exhaustion regression tests.
 - [ ] Validate exact HEAD with go test ./..., race, vet, fuzz, and Unicode checks on a functioning runner.
+
+
+### P4 list output copy accounting
+
+- [x] Include intermediate and ListValue-copied Value slices in List range operation byte estimates.
+- [x] Include page-item copies and both outer page slices in List.Split estimates.
+- [x] Update byte-limit regression thresholds to detect under-accounting.
+- [ ] Run exact-HEAD tests on a functioning CI runner.
