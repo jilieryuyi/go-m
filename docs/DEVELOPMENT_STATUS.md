@@ -2674,3 +2674,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Preserves empty segments from adjacent, leading, and trailing separators; an empty separator set returns the original text as a single-item list.
 - Added M-source runtime fixtures for multi-separator input, empty segments, Unicode, empty input, and invalid argument types.
 - Exact-HEAD CI and broader M compatibility acceptance remain pending.
+
+
+## P7-89 — Text position search
+
+- Added `Text.PositionOf` and `Text.PositionOfAny` with First (0), Last (1), and All (2) occurrence modes.
+- Results use zero-based Unicode code-point positions; missing matches return -1, while All returns a list (including an empty list when no matches exist).
+- Added M-source tests for first/last/all, missing matches, Unicode positions, and invalid argument types/occurrence values.
+- The optional comparer argument from the full M signatures is not implemented; culture- and comparer-sensitive matching remains out of scope for this increment.
+- Exact-HEAD CI and broader M compatibility acceptance remain pending.
