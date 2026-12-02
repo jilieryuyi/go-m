@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 41
+const StandardLibraryVersion = 42
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -819,7 +819,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 	modules["List"] = append(modules["List"], listLazyFunctions()...)
 	modules["List"] = append(modules["List"], listSliceFunctions()...)
 	modules["List"] = append(modules["List"], listHigherOrderFunctions()...)
-	modules["Text"] = append(modules["Text"], textRepeatFunction())
+	modules["Text"] = append(modules["Text"], textRepeatFunction()...)
+	modules["Text"] = append(modules["Text"], textAdditionalFunctions()...)
 	modules["Error"] = errorStandardLibraryFunctions()
 	modules["Value"] = valueTypeStandardLibraryFunctions()
 	modules["Type"] = append(typeOnlyStandardLibraryFunctions(), typeConstructionStandardLibraryFunctions()...)
