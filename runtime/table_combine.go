@@ -21,10 +21,19 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	}
 
 	var names []string
+	var declaredSchema []TableColumn
 	if len(args) > 1 && args[1].Kind() != KindNull {
-		if args[1].Kind() != KindList { return Value{}, fmt.Errorf("Table.Combine columns must be a list of column names") }
-		names, err = textList(args[1], context)
-		if err != nil { return Value{}, fmt.Errorf("Table.Combine columns: %w", err) }
+		switch args[1].Kind() {
+		case KindList:
+			names, err = textList(args[1], context)
+			if err != nil { return Value{}, fmt.Errorf("Table.Combine columns: %w", err) }
+		case KindType:
+			declaredSchema, err = tableColumnsFromTypeValue(args[1])
+			if err != nil { return Value{}, fmt.Errorf("Table.Combine schema: %w", err) }
+			for _, column := range declaredSchema { names = append(names, column.Name) }
+		default:
+			return Value{}, fmt.Errorf("Table.Combine columns must be a list of column names or a table type")
+		}
 		if len(names) == 0 { return Value{}, fmt.Errorf("Table.Combine columns must not be empty") }
 		seen := make(map[string]struct{}, len(names))
 		for _, name := range names {
@@ -45,6 +54,10 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	columns := make([]TableColumn, len(names))
 	for i, name := range names {
 		columns[i] = TableColumn{Name:name, TypeName:"any", Optional:true}
+		if len(declaredSchema) > 0 {
+			columns[i] = declaredSchema[i]
+			columns[i].Optional = true
+		}
 		var chosen *TableColumn
 		allPresent := len(tables) > 0
 		typeCompatible := true
@@ -59,11 +72,11 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 				typeCompatible = false
 			}
 		}
-		if chosen != nil && typeCompatible {
+		if len(declaredSchema) == 0 && chosen != nil && typeCompatible {
 			columns[i].TypeName = chosen.TypeName
 			columns[i].Type = chosen.Type
 		}
-		columns[i].Optional = !allPresent
+		columns[i].Optional = columns[i].Optional || !allPresent
 	}
 	if len(tables) == 0 {
 		empty, err := NewTable(columns, nil)
