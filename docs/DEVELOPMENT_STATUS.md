@@ -2956,3 +2956,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The iterator retains only one source row, supports repeatable traversal, preserves a row across transient field-evaluation errors, and closes upstream resources.
 - Added M-level examples, null handling, empty retained-column list, invalid names/columns and repeatability coverage.
 - StandardLibraryVersion advanced from 61 to 62. Exact-HEAD CI and full test suite are pending.
+
+
+## P7-109 — Table.ReverseRows
+
+- Added `Table.ReverseRows(table)` as a blocking row-order operator. It consumes the source through the caller's evaluation context, reverses the materialized row sequence, and preserves the source schema.
+- The input remains unchanged; the result includes a `ReverseRows` plan node.
+- Added M-level output coverage plus direct runtime checks for schema retention, source immutability, plan metadata, and nil-table rejection.
+- StandardLibraryVersion advanced from 62 to 63. Exact-HEAD tests, race, vet and CI remain unverified; the hosted Actions job currently reports failure without exposing step summaries or logs through the available GitHub API integration.
