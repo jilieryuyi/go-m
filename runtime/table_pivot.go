@@ -20,11 +20,13 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 
 	pivotNames := make([]string, len(pivotValues))
 	pivotSeen := make(map[string]struct{}, len(pivotValues))
+	pivotIndexes := make(map[string]int, len(pivotValues))
 	for i, value := range pivotValues {
 		name, ok := value.Text()
 		if !ok || name == "" { return nil, fmt.Errorf("Table.Pivot pivotValues[%d] must be non-empty text", i) }
 		if _, exists := pivotSeen[name]; exists { return nil, fmt.Errorf("Table.Pivot pivot value %q is duplicated", name) }
 		pivotSeen[name] = struct{}{}
+		pivotIndexes[name] = i
 		pivotNames[i] = name
 	}
 	if aggregation.Kind() != KindNull && aggregation.Kind() != KindFunction {
@@ -62,6 +64,10 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 		cells [][]Value
 	}
 	groups := make([]pivotGroup, 0)
+	// Hashable scalar keys use indexed lookup; composite/unhashable keys retain
+	// the semantic-equality fallback without forcing all groups into O(n²).
+	groupBuckets := make(map[string][]int)
+	unhashableGroups := make([]int, 0)
 	for rowIndex, row := range source.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		attribute, found, err := row.FieldWithContext(attributeColumn, context)
@@ -69,9 +75,8 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 		if !found { return nil, fmt.Errorf("Table.Pivot row %d is missing attribute column %q", rowIndex, attributeColumn) }
 		attributeName, ok := attribute.Text()
 		if !ok { return nil, fmt.Errorf("Table.Pivot row %d attribute value must be text", rowIndex) }
-		pivotIndex := -1
-		for i, name := range pivotNames { if name == attributeName { pivotIndex = i; break } }
-		if pivotIndex < 0 {
+		pivotIndex, pivotExists := pivotIndexes[attributeName]
+		if !pivotExists {
 			return nil, fmt.Errorf("Table.Pivot row %d has attribute %q not present in pivotValues", rowIndex, attributeName)
 		}
 		cell, found, err := row.FieldWithContext(valueColumn, context)
@@ -84,17 +89,22 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 			if err != nil { return nil, err }
 			if !found { return nil, fmt.Errorf("Table.Pivot row %d is missing key column %q", rowIndex, column.Name) }
 		}
+		encoded, hashable, keyErr := tableValuesKey(keys)
+		if keyErr != nil { return nil, keyErr }
 		groupIndex := -1
-		for i := range groups {
-			equal, compareErr := tableGroupKeysEqual(keys, groups[i].keys, context)
+		candidates := unhashableGroups
+		if hashable { candidates = groupBuckets[encoded] }
+		for _, candidate := range candidates {
+			equal, compareErr := tableGroupKeysEqual(keys, groups[candidate].keys, context)
 			if compareErr != nil { return nil, compareErr }
-			if equal { groupIndex = i; break }
+			if equal { groupIndex = candidate; break }
 		}
 		if groupIndex < 0 {
 			if err := context.consumeBytes(int64(96 + len(keys)*24 + len(pivotNames)*24)); err != nil { return nil, err }
 			cells := make([][]Value, len(pivotNames))
 			groups = append(groups, pivotGroup{keys:keys, cells:cells})
 			groupIndex = len(groups)-1
+			if hashable { groupBuckets[encoded] = append(groupBuckets[encoded], groupIndex) } else { unhashableGroups = append(unhashableGroups, groupIndex) }
 		}
 		if err := context.consumeBytes(24); err != nil { return nil, err }
 		groups[groupIndex].cells[pivotIndex] = append(groups[groupIndex].cells[pivotIndex], cell)
