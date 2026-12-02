@@ -2550,3 +2550,13 @@ Acceptance:
 - [x] Add Unicode, collision and invalid-option tests.
 - [x] Add a composed FillDown/FillUp/ExpandListColumn/TransformColumnNames pipeline test.
 - [ ] Validate exact HEAD with Go tests, race, vet and fuzzing on an available runner.
+
+
+### P7-103 Header transformations and nested record types
+
+- [x] Implement `Table.PromoteHeaders` and `Table.DemoteHeaders`.
+- [x] Support PromoteAllScalars and culture-aware numeric header formatting.
+- [x] Preserve repeatability and defer header skipping to each traversal context.
+- [x] Preserve nested record field types during ExpandRecordColumn.
+- [x] Add regression tests for headers, culture, duplicate names, lazy traversal and type metadata.
+- [ ] Validate exact HEAD with `go test ./...`, race, vet and fuzzing on a functioning runner.
