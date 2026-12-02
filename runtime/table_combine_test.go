@@ -53,3 +53,34 @@ func TestStandardLibraryTableCombineRejectsInvalidInputs(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
 	}
 }
+
+
+func TestStandardLibraryTableCombineAcceptsExplicitTableType(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.Combine({
+		Table.FromRows({{1, "a"}}, {"id", "name"}),
+		Table.FromRows({{"b", 2}}, {"name", "id"})
+	}, type table [name = text, id = number])`)
+	table, ok := value.Table()
+	if !ok { t.Fatal("expected table") }
+	columns := table.Columns()
+	if len(columns) != 2 || columns[0].Name != "name" || columns[1].Name != "id" {
+		t.Fatalf("unexpected declared schema: %#v", columns)
+	}
+	if columns[0].TypeName != "text" || columns[1].TypeName != "number" {
+		t.Fatalf("declared types were not preserved: %#v", columns)
+	}
+	rows, err := table.ToRows().ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if got, want := ListValue(rows...).String(), `{{"a", 1}, {"b", 2}}`; got != want {
+		t.Fatalf("rows = %s, want %s", got, want)
+	}
+}
+
+func TestStandardLibraryTableCombineTableTypeSelectsColumns(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(Table.Combine({
+		Table.FromRows({{1, "a", true}}, {"id", "name", "active"})
+	}, type table [name = text]))`)
+	if got, want := value.String(), `{{"a"}}`; got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
