@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 67
+const StandardLibraryVersion = 68
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -444,6 +444,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.ReplaceRows", []string{"table", "offset", "count", "rows"}, nil, tableReplaceRows),
 			stdlibFunctionWithOptional("Table.RemoveRows", []string{"table", "offset", "count"}, []int{2}, tableRemoveRows),
 			stdlibFunction("Table.SplitAt", []string{"table", "count"}, tableUnary, tableSplitAt),
+			stdlibFunctionWithOptional("Table.Pivot", []string{"table", "pivotValues", "attributeColumn", "valueColumn", "aggregationFunction"}, []int{4}, tablePivot),
 			stdlibFunctionWithOptional("Table.RemoveMatchingRows", []string{"table", "rows", "equationCriteria"}, []int{2}, tableRemoveMatchingRows),
 			stdlibFunctionWithOptional("Table.ReplaceMatchingRows", []string{"table", "replacements", "equationCriteria"}, []int{2}, tableReplaceMatchingRows),
 			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
