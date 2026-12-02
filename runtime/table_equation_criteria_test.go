@@ -24,6 +24,21 @@ func TestTableEquationCriteriaKeySelectorsAndComparers(t *testing.T) {
 			want: "true",
 		},
 		{
+			name: "contains nested record key selector",
+			source: `Table.Contains(Table.FromRecords({[A=[X=1], B=2]}), [A=[X=1]], each [A])`,
+			want: "true",
+		},
+		{
+			name: "contains null key selector",
+			source: `Table.Contains(Table.FromRecords({[A=null]}), [A=null], each [A])`,
+			want: "true",
+		},
+		{
+			name: "contains exact rational key selector",
+			source: `Table.Contains(Table.FromRecords({[A=1.0]}), [A=1], each [A])`,
+			want: "true",
+		},
+		{
 			name: "contains any unary key selector",
 			source: `Table.ContainsAny(Table.FromRecords({[A=1], [A=2]}), {[A=3], [A=2]}, each [A])`,
 			want: "true",
@@ -39,8 +54,18 @@ func TestTableEquationCriteriaKeySelectorsAndComparers(t *testing.T) {
 			want: "1",
 		},
 		{
+			name: "remove matching rows binary comparer",
+			source: `Table.RowCount(Table.RemoveMatchingRows(Table.FromRecords({[A=1, B=2], [A=2, B=3]}), {[A=1]}, (row, key) => row[A] = key[A]))`,
+			want: "1",
+		},
+		{
 			name: "replace matching rows unary key selector",
 			source: `List.First(Table.ToRecords(Table.ReplaceMatchingRows(Table.FromRecords({[A=1, B=2], [A=2, B=3]}), {{[A=1], [A=1, B=9]}}, each [A])))[B]`,
+			want: "9",
+		},
+		{
+			name: "replace matching rows binary comparer",
+			source: `List.First(Table.ToRecords(Table.ReplaceMatchingRows(Table.FromRecords({[A=1, B=2], [A=2, B=3]}), {{[A=1], [A=1, B=9]}}, (row, key) => row[A] = key[A])))[B]`,
 			want: "9",
 		},
 	}
