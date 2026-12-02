@@ -3135,3 +3135,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added an eager replacement regression test to ensure the compatibility wrapper retains `ReplaceMatchingRows` plan metadata and optional-column schema.
 - Commits: `da73e11` (lazy operators), `d9ebc15` (streaming tests), `a21a84c` (exact numeric assertions), `ca0e799` (eager plan metadata preservation), `325ed1f` (replacement plan/schema test).
 - Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
+
+
+## P7-124 — Lazy Table.RemoveRows (2026-12-02)
+
+- Added `Table.RemoveRowsLazy`, implemented as a repeatable streaming iterator that skips the requested prefix, discards the requested interval, and emits the remaining rows without materializing the source.
+- The M standard-library `Table.RemoveRows` builtin now returns the lazy pipeline. The existing Go `RemoveRows(context, offset, count)` method remains eager and materializes the lazy result for API compatibility.
+- The iterator preserves its skip/discard counters across transient evaluation errors, closes the upstream iterator on exhaustion/error/downstream close, and retains source schema metadata in the lazy table plan.
+- Added tests for deferred source opening, streaming behavior, optional schema preservation, zero-count pass-through, eager API compatibility, and invalid negative arguments.
+- Exact-HEAD Go tests, vet, and CI have not been executed in this editing session; validation remains pending.
