@@ -1,3 +1,10 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+)
+
 // reserveTableConversionBytes accounts for the output row/field storage
 // allocated by eager table/list conversion functions.
 func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, function string) error {
@@ -15,13 +22,6 @@ func reserveTableConversionBytes(ctx *EvaluationContext, rows, columns int64, fu
 	if err := ctx.consumeBytes(rows*perRow); err != nil { return fmt.Errorf("%s output allocation: %w", function, err) }
 	return nil
 }
-
-package runtime
-
-import (
-	"fmt"
-	"strings"
-)
 
 func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
