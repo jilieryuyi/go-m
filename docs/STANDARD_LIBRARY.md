@@ -26,7 +26,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 | Value | Is, As, ReplaceType |
 | Type | Is |
 | Combiner | CombineTextByDelimiter |
-| Table | FromList, ToList, FromRecords, RowCount, ColumnCount, IsEmpty, Buffer, ColumnNames, HasColumns, ColumnsOfType, Schema, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct, Transpose |
+| Table | FromList, ToList, FromRecords, RowCount, ColumnCount, IsEmpty, Buffer, ColumnNames, HasColumns, ColumnsOfType, Schema, ToRecords, SelectRows, AddColumn, TransformColumns, TransformColumnTypes, Group, AggregateTableColumn, NestedJoin, ExpandTableColumn, Sort, SelectColumns, RemoveColumns, RenameColumns, Distinct, Transpose, InsertRows, ReplaceRows, RemoveRows |
 | Splitter | SplitByNothing, SplitByDelimiter, SplitTextByDelimiter |
 | QuoteStyle | Csv, None |
 | ExtraValues | List, Error, Ignore |
