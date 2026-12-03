@@ -711,3 +711,13 @@ small enough to tie directly to a regression fixture.
 - Added `runtime/table_distinct_cleanup_test.go` to verify pending-row/index release, idempotent source Close, and replay of the original close error.
 - Commits: `564842ad7dfa382862dbdd9f44d3308942196baa`, `1abde8c18bc95b56a76f0ddd30e4181c294217f9`.
 - Validation: pending GitHub Actions execution.
+
+
+## P7-193 — Fused iterator retained-state cleanup coverage (2026-12-04)
+
+- Added `runtime/table_pipeline_fusion_cleanup_test.go`.
+- Covers both fused orders: Project → Filter → Distinct and Filter → Project → Distinct.
+- Seeds each iterator with an uncommitted source row, projected value, projection-field buffer, predicate/projection cursors, and Distinct hash/fallback state.
+- Verifies Close clears all retained references, closes the source exactly once, replays the original close error, and prevents any later source read.
+- Commit: `9da83e32784ea0724616192a09438fdabf006037`.
+- Validation: pending GitHub Actions; previous runs failed before runner allocation (`runner_id=0`, no steps).
