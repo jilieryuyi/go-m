@@ -798,12 +798,28 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		seen[aggregation.Name] = struct{}{}
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
 	}
+	// Group descriptors, retained row references, and the optional hash
+	// index are temporary working state. Roll their byte reservations back
+	// on every exit; the input snapshot and constructed output tables have
+	// independent lifetimes and remain charged to the evaluation context.
+	var groupWorkingBytes int64
+	groupWorkingCommitted := false
+	defer func() {
+		if !groupWorkingCommitted && groupWorkingBytes > 0 {
+			context.releaseBytes(groupWorkingBytes)
+		}
+	}()
+	reserveGroupWorkingBytes := func(bytes int64) error {
+		if err := context.consumeBytes(bytes); err != nil { return err }
+		groupWorkingBytes += bytes
+		return nil
+	}
 	type groupBucket struct { keyValues []Value; rows []Value }
 	groups := make([]groupBucket, 0)
 	groupBuckets := make(map[string][]int)
 	hashableGroups := kind == GroupKindGlobal
 	if hashableGroups {
-		if err := context.consumeBytes(64); err != nil { return nil, err }
+		if err := reserveGroupWorkingBytes(64); err != nil { return nil, err }
 	}
 	for rowIndex, row := range materialized.rows {
 		if stats != nil { stats.addOperator("Group", TableOperatorStats{RowsIn: 1}) }
@@ -864,7 +880,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 			// initial row-slice header. This is a deterministic estimate rather
 			// than an exact measurement of Go allocator capacity growth.
 			retainedBytes := int64(88 + len(values)*24 + 24)
-			if err := context.consumeBytes(retainedBytes); err != nil { return nil, err }
+			if err := reserveGroupWorkingBytes(retainedBytes); err != nil { return nil, err }
 			if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: uint64(retainedBytes)}) }
 			index := len(groups)
 			groups = append(groups, groupBucket{keyValues:values, rows:[]Value{row}})
@@ -875,10 +891,10 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 					hashIndexBytes := int64(8)
 					if _, exists := groupBuckets[key]; !exists {
 						entryBytes := int64(len(key) + 88)
-						if err := context.consumeBytes(entryBytes); err != nil { return nil, err }
+						if err := reserveGroupWorkingBytes(entryBytes); err != nil { return nil, err }
 						hashIndexBytes += entryBytes
 					}
-					if err := context.consumeBytes(8); err != nil { return nil, err }
+					if err := reserveGroupWorkingBytes(8); err != nil { return nil, err }
 					if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupHashIndexBytes: uint64(hashIndexBytes)}) }
 					groupBuckets[key] = append(groupBuckets[key], index)
 				} else { hashableGroups = false }
@@ -886,7 +902,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		} else {
 			// Each group retains another Value in its row slice until all
 			// aggregations have completed.
-			if err := context.consumeBytes(24); err != nil { return nil, err }
+			if err := reserveGroupWorkingBytes(24); err != nil { return nil, err }
 			if stats != nil { stats.addOperator("Group", TableOperatorStats{GroupRetainedRows: 1, GroupRetainedBytes: 24}) }
 			groups[matchIndex].rows = append(groups[matchIndex].rows, row)
 		}
@@ -911,7 +927,10 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		if err := context.consumeRows(1); err != nil { return nil, err }
 		rows = append(rows, record)
 	}
-	return newTableWithContext(columns, rows, context)
+	result, resultErr := newTableWithContext(columns, rows, context)
+	if resultErr != nil { return nil, resultErr }
+	groupWorkingCommitted = true
+	return result, nil
 }
 
 // AggregateTableColumn replaces a nested table column with the values
