@@ -282,7 +282,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// Lazy record fields can fail transiently while being forced; on
 				// retry the same candidate must still be available for emission.
 				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti {
-					row, rowErr := joinRecord(it.currentLeft,right)
+					row, rowErr := joinRecord(it.currentLeft,right,ctx)
 					if rowErr != nil { return Value{}, false, rowErr }
 					it.candidateIndex++
 					it.matched=true
@@ -306,7 +306,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				return left, true, nil
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
-				row,err:=joinRecordWithNullRight(left,it.rightRows.columns)
+				row,err:=joinRecordWithNullRight(left,it.rightRows.columns,ctx)
 				if err != nil { return Value{}, false, err }
 				it.haveLeft=false
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
@@ -328,7 +328,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 				return it.rightRows.rows[i], true, nil
 			}
-			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i])
+			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i],ctx)
 			if err != nil { return Value{}, false, err }
 			it.rightTailIndex++
 			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
@@ -338,22 +338,22 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 	}
 }
 
-func joinRecord(left,right Value)(Value,error) {
-	lf,ok:=left.Fields();if !ok{return Value{},ErrTypeMismatch}
-	rf,ok:=right.Fields();if !ok{return Value{},ErrTypeMismatch}
+func joinRecord(left,right Value,ctx *EvaluationContext)(Value,error) {
+	lf,err:=left.FieldsWithContext(ctx);if err!=nil{return Value{},err}
+	rf,err:=right.FieldsWithContext(ctx);if err!=nil{return Value{},err}
 	fields:=append(append(make([]RecordField,0,len(lf)+len(rf)),lf...),rf...)
 	return RecordValue(fields...)
 }
-func joinRecordWithNullRight(left Value,columns []TableColumn)(Value,error) {
-	fields,ok:=left.Fields();if !ok{return Value{},ErrTypeMismatch}
+func joinRecordWithNullRight(left Value,columns []TableColumn,ctx *EvaluationContext)(Value,error) {
+	fields,err:=left.FieldsWithContext(ctx);if err!=nil{return Value{},err}
 	fields=append([]RecordField(nil),fields...)
 	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
 	return RecordValue(fields...)
 }
-func joinRecordWithNullLeft(columns []TableColumn,right Value)(Value,error) {
+func joinRecordWithNullLeft(columns []TableColumn,right Value,ctx *EvaluationContext)(Value,error) {
 	fields:=make([]RecordField,0,len(columns))
 	for _,c:=range columns {fields=append(fields,RecordField{Name:c.Name,Value:NullValue()})}
-	rf,ok:=right.Fields();if !ok{return Value{},ErrTypeMismatch}
+	rf,err:=right.FieldsWithContext(ctx);if err!=nil{return Value{},err}
 	fields=append(fields,rf...)
 	return RecordValue(fields...)
 }
