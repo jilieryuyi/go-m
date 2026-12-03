@@ -3858,3 +3858,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Permanent aggregation failures retain both the primary cause and any source cleanup failure; transient context-scoped failures remain retryable.
 - Added regressions for final-group EOF cleanup, empty-input cleanup, close-error replay, and aggregation-plus-cleanup error preservation.
 - Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
+
+## P7-222 — Group output-budget retry checkpoint (2026-12-04)
+
+- Added a regression proving successful Group aggregation callbacks are not repeated when the final output-row budget charge fails and the iterator is retried with a fresh context.
+- Confirmed by source audit that `Table.Materialize` closes iterators on successful completion and early exits; existing tests cover joined materialization-limit and cleanup errors.
+- Confirmed that failed retained-row recharge occurs before aggregation resumes, preserving the completed aggregation checkpoint.
+- Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
