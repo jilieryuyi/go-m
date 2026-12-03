@@ -1036,3 +1036,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added dynamic List.Generate row-budget exhaustion coverage for Table.FromList.
 - Added pre-cancelled host context coverage; expected no output allocation.
 - No test pass claimed; GitHub Actions runner initialization remains unavailable.
+
+
+## 2026-12-04 — P7-290 dynamic List/table interoperability
+
+- Added six M-source cases for lazy outer/inner lists across FromRows/FromColumns.
+- Covered rows/columns round trips with value and ordering assertions.
+- No test pass claimed; local execution unavailable and Actions runner initialization remains broken.
