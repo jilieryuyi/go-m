@@ -526,11 +526,13 @@ type transformTableIterator struct {
 	pendingRow Value
 	hasPendingRow bool
 	closeErr error
+	terminalErr error
 	closed bool
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
+	if context == nil { context = NewEvaluationContext() }
 	if it.stats != nil && it.label == "Table.SelectColumns" {
 		started := time.Now()
 		defer func() { it.stats.addOperatorElapsed("Project", time.Since(started)) }()
@@ -542,7 +544,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		var ok bool
 		var err error
 		row, ok, err = it.inner.Next(context)
-		if err != nil || !ok { return Value{}, ok, err }
+		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }; if !ok { return Value{}, false, nil }
 		it.pendingRow = row
 		it.hasPendingRow = true
 		if it.stats != nil && it.label == "Table.SelectColumns" {
@@ -551,7 +553,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	result, err := it.transform(row, context)
 	if err != nil {
-		return Value{}, false, fmt.Errorf("%s row %d: %w", it.label, it.index, err)
+		wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
 	}
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
@@ -561,7 +563,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	return result, true, nil
 }
-func (it *transformTableIterator) Close() error {
+func (it *transformTableIterator) finish(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\nfunc (it *transformTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
