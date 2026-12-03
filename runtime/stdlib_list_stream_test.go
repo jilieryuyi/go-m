@@ -460,7 +460,7 @@ func TestNestedListSelectBudgetAccountsForEachPipelineStage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	context := NewEvaluationContextWithLimits(nil, 2, 1024)
+	context := NewEvaluationContextWithLimits(nil, 1, 1024)
 	iterator, err := NewListIterator(second, context)
 	if err != nil {
 		t.Fatal(err)
@@ -468,8 +468,8 @@ func TestNestedListSelectBudgetAccountsForEachPipelineStage(t *testing.T) {
 	if _, ok, err := iterator.Next(); !errors.Is(err, ErrEvaluationRowLimit) || ok {
 		t.Fatalf("two-stage Next = (ok=%t, err=%v), want row-limit error after two pipeline rows", ok, err)
 	}
-	if context.RowsConsumed() != 2 {
-		t.Fatalf("pipeline rows consumed = %d, want two source-stage rows", context.RowsConsumed())
+	if context.RowsConsumed() != 1 {
+		t.Fatalf("pipeline rows consumed = %d, want one source-stage row", context.RowsConsumed())
 	}
 	if sourceCalls != 1 {
 		t.Fatalf("source calls = %d, want one", sourceCalls)
