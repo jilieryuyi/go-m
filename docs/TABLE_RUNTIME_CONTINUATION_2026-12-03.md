@@ -88,16 +88,20 @@ resource limits, reference provenance, and known compatibility boundary. Mark ea
 fixture as either specification-derived, independently reference-verified, or
 implementation-regression-only. Do not describe the latter as Microsoft compatibility.
 
+## P7-143 — Eager adapters for record/list expansion (implemented)
+
+- Added public `Table.ExpandRecordColumn` and `Table.ExpandListColumn` convenience methods.
+- Both are thin adapters over the existing lazy standard-library operators and materialize using the caller's EvaluationContext; there is no duplicate eager transformation algorithm.
+- Added eager/lazy parity tests covering row values, null record/list values, empty lists, structural field types, Optional metadata, and an empty outer table with a nullable record schema.
+- Together with P7-142, the three expansion operators now follow one eager/lazy adapter pattern.
+- Implementation commit: `40d52a0948da4d4c268d79f4ff2ee5e09e776b0b`.
+- Regression tests: `2244cecdab7ac8cad47faa17dbbb0ad102eecc66` and follow-up type-name assertion correction `67e111a38d2d49c0b5255f89bf7c85ee084b9c95`.
+
 ## Current status
 
-P7-143 through P7-145 are planned in this document; they are not implemented by this
-planning record. P7-142 is implemented on main. The latest commit history records the
-P7-142 code, test, and documentation commits:
+P7-142 and P7-143 are implemented on main. P7-144 and P7-145 remain planned. The
+latest code-test commit's GitHub Actions run was queued when last checked; no exact-HEAD
+go test, race, vet, or CI pass is asserted. Earlier project records place the
+capability-weighted overall estimate near 38% (33–43%, low confidence); these bounded
+API adapters do not justify increasing that estimate.
 
-- `90e738223dff760a27e6aefd15f41d342eaa2929` — unify eager/lazy expansion semantics.
-- `6192e36c558f3ca6bfaa7984b935c754a30f0575` — eager expansion parity tests.
-- `9202421c515324d0a53c69f6fa96cc71b97824d9` — record P7-142 status.
-
-No exact-HEAD Go test, race, vet, or CI pass is asserted here. Earlier project records
-place the capability-weighted overall estimate near 38% (33–43%, low confidence);
-P7-142 does not justify increasing that estimate.
