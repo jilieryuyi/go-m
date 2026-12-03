@@ -205,3 +205,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-294 — Demand-driven lazy projection and field access](docs/P7-294.md)
 
 - [P7-295 — Fused predicate stage ordering](docs/P7-295.md)
+
+- [P7-296 — Linear-time chained projection resolution](docs/P7-296.md)
