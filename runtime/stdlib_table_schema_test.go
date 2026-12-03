@@ -89,8 +89,8 @@ func TestTableSchemaAndHasColumnsAreSchemaOnly(t *testing.T) {
 	if err != nil || !found {
 		t.Fatalf("optional schema IsNullable: found=%v, err=%v", found, err)
 	}
-	if value, valid := nullable.Logical(); !valid || !value {
-		t.Fatalf("optional schema IsNullable = %v", nullable)
+	if value, valid := nullable.Logical(); !valid || value {
+		t.Fatalf("optional non-nullable schema IsNullable = %v, want false", nullable)
 	}
 	if opened != 0 {
 		t.Fatalf("Table.Schema opened source %d times", opened)
@@ -126,5 +126,17 @@ func TestTableColumnsOfTypeUsesDeclaredTypesOnly(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].String() != `"typed"` {
 		t.Fatalf("ColumnsOfType = %v", items)
+	}
+}
+
+
+func TestTableSchemaIsNullableTracksTypeNullabilityOnly(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	nullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: &number}
+	if _, nullable := schemaKind(number); nullable {
+		t.Fatal("required non-nullable number reported nullable")
+	}
+	if _, nullable := schemaKind(nullableNumber); !nullable {
+		t.Fatal("nullable number was not reported nullable")
 	}
 }
