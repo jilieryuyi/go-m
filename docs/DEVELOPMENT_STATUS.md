@@ -4659,3 +4659,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added a budget-failure/retry regression test for a dynamic source. It checks memoized prefix reuse, no repeated production of cached items, and the eager known-length output contract.
 - No public intrinsic signatures changed; the standard-library version was not incremented.
 - Formatting and Go tests remain pending; exact-HEAD CI has not yet validated this change.
+
+
+## P7-343 — Table.Buffer snapshot semantics
+
+- Confirmed the existing `Table.Buffer` intrinsic delegates to `Table.Buffer` / `Table.Materialize`; no duplicate public API was introduced.
+- Added regression tests for one-pass source consumption, iterator closure, repeatable eager snapshots, and preservation of nested lazy values under shallow buffering.
+- Added a budget-exhaustion case verifying that the partially consumed iterator is closed and a later call with a fresh context can produce a complete independent snapshot.
+- Formatting and Go tests remain pending; exact-HEAD CI has not validated the new tests.
