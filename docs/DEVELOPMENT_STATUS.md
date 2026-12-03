@@ -4202,3 +4202,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added one blocked owner plus ten waiters entering through a lazy Record field and lazy List item. Five waiter contexts are canceled and must return before the owner is released; the other five remain eligible to take over.
 - The owner is then canceled while evaluating. Its transient cancellation must leave the nested item thunk retryable, and healthy waiters must coordinate exactly one successful second evaluation.
 - The test asserts owner cancellation, prompt canceled-waiter completion, healthy-waiter success, and exactly two evaluator attempts. No production change was justified by the current inspection. Overall estimate remains approximately 38% (33–43%, low confidence); execution remains unverified.
+
+
+### Validation note for P7-276 through P7-278
+
+- GitHub Actions run #3386 for the then-current main HEAD completed with `failure`. The job metadata endpoint returned no step details and the log artifact was unavailable (404), so the failing command and cause could not be established. The failure is not attributed to these tests without diagnostic evidence.
+- The newly added regression tests have not been executed locally. A fresh workflow run will be triggered by the subsequent tracking update; its result must be checked separately.
