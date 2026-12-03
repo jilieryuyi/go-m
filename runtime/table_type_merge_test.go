@@ -9,6 +9,8 @@ import (
 func TestMergeSemanticTypesAnyAbsorbsNullable(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	nullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: &number}
+	nullableAny := semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(semantic.AnyType())}
+	nullableUnknown := semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(semantic.UnknownType())}
 	cases := []struct {
 		name string
 		left semantic.Type
@@ -18,6 +20,8 @@ func TestMergeSemanticTypesAnyAbsorbsNullable(t *testing.T) {
 		{name: "nullable with any", left: nullableNumber, right: semantic.AnyType()},
 		{name: "unknown with nullable", left: semantic.UnknownType(), right: nullableNumber},
 		{name: "nullable with unknown", left: nullableNumber, right: semantic.UnknownType()},
+		{name: "nullable any with concrete", left: nullableAny, right: number},
+		{name: "nullable unknown with concrete", left: nullableUnknown, right: number},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
