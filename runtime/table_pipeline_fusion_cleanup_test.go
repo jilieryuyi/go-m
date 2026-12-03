@@ -608,3 +608,72 @@ func TestDistinctFallbackResourceAccountingCountsUniqueCompositeValuesOnly(t *te
 		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
 	}
 }
+
+func TestDistinctFallbackBudgetFailureRetriesAfterEarlierEntryCommitted(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))})
+	second := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))})
+	secondDuplicate := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))})
+	source := &scriptedFusionSource{rows: []Value{first, second, secondDuplicate}}
+	stats := newTableExecutionStats()
+	iterator := &distinctTableIterator{
+		inner: source,
+		keyNames: []string{"key"},
+		seen: make(map[string]struct{}),
+		stats: stats,
+	}
+	defer iterator.Close()
+
+	firstOutput, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180))
+	if err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v), want first fallback row", ok, err)
+	}
+	if !firstOutput.IsValid() {
+		t.Fatal("first output is invalid")
+	}
+	if source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("after first output source Next=%d Close=%d, want 1 and 0", source.nextCalls, source.closeCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second Next = (ok=%t, err=%v), want second fallback reservation failure", ok, err)
+	}
+	failed := stats.Snapshot().Operators["Distinct"]
+	if failed.DistinctHashIndexBytes != 64 || failed.DistinctFallbackBytes != 72 {
+		t.Fatalf("stats after failed second entry=%+v, want hash=64 fallback=72", failed)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 0 {
+		t.Fatalf("after failed second entry source Next=%d Close=%d, want 2 and 0", source.nextCalls, source.closeCalls)
+	}
+
+	retried, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want retained second row", ok, err)
+	}
+	if !retried.IsValid() {
+		t.Fatal("retried output is invalid")
+	}
+	afterRetry := stats.Snapshot().Operators["Distinct"]
+	if afterRetry.DistinctHashIndexBytes != 64 || afterRetry.DistinctFallbackBytes != 144 {
+		t.Fatalf("stats after retry=%+v, want hash=64 fallback=144", afterRetry)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 0 {
+		t.Fatalf("after retry source Next=%d Close=%d, want 2 and 0", source.nextCalls, source.closeCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); ok || err != nil {
+		t.Fatalf("duplicate/EOF Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+	final := stats.Snapshot().Operators["Distinct"]
+	if final.DistinctFallbackBytes != 144 || final.RowsIn != 3 || final.RowsOut != 2 || final.RowsRejected != 1 {
+		t.Fatalf("final Distinct stats=%+v, want fallback=144 in=3 out=2 rejected=1", final)
+	}
+	if source.nextCalls != 4 {
+		t.Fatalf("source Next calls=%d, want 4 including EOF", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
