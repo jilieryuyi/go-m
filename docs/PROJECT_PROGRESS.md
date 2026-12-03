@@ -710,3 +710,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - The current list API still materializes source columns into slices, so input-side temporary allocations remain a follow-up optimization.
 - Workflow run `47112807894` was queued at the last check; no test result is claimed. Overall progress remains approximately 38% (33–43%, low confidence).
 
+## P7-165 — FromColumns input-side allocation reduction
+
+- Removed the `[][]Value` source matrix from Table.FromColumns; indexed access now reads each known-length source cell as its output row is built.
+- Generated list inputs retain correct row-budget accounting and are covered by generated outer/inner list round-trip tests.
+- Dynamic list length discovery remains eager where required to determine rectangular row count and Optional schema metadata.
+- Commits: `b66da39`, `9edb4a3`. Overall progress remains approximately 38% (33–43%, low confidence).
+
