@@ -532,69 +532,25 @@ func (t *Table) Join(context *EvaluationContext, right *Table, leftKeys, rightKe
 func (t *Table) ExpandTableColumn(context *EvaluationContext, columnName string, selected, outputNames []string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
-	materialized, err := t.Materialize(context, 0)
-	if err != nil { return nil, err }
-	index := tableColumnIndex(materialized.columns, columnName)
-	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
 	if len(selected) == 0 { return nil, fmt.Errorf("Table.ExpandTableColumn requires at least one selected column") }
 	if len(outputNames) == 0 { outputNames = append([]string(nil), selected...) }
 	if len(outputNames) != len(selected) { return nil, fmt.Errorf("expanded column names length mismatch") }
-	innerColumns := make(map[string]TableColumn)
-	for _, row := range materialized.rows {
-		nestedValue, found, fieldErr := row.FieldWithContext(columnName, context)
-		if fieldErr != nil { return nil, fieldErr }
-		if !found { return nil, fmt.Errorf("nested table field %q missing", columnName) }
-		nested, ok := nestedValue.Table()
-		if !ok { return nil, fmt.Errorf("%w: field %q must contain a table", ErrTypeMismatch, columnName) }
-		for _, name := range selected {
-			if innerColumns[name].Name == "" {
-				columnIndex := tableColumnIndex(nested.columns, name)
-				if columnIndex < 0 { return nil, fmt.Errorf("unknown nested column %q", name) }
-				innerColumns[name] = nested.columns[columnIndex]
-			}
-		}
+
+	selectedValues := make([]Value, len(selected))
+	for i, name := range selected { selectedValues[i] = TextValue(name) }
+	outputValues := make([]Value, len(outputNames))
+	for i, name := range outputNames { outputValues[i] = TextValue(name) }
+	args := []Value{
+		TableValue(t),
+		TextValue(columnName),
+		ListValue(selectedValues...),
+		ListValue(outputValues...),
 	}
-	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(selected))
-	for i, column := range materialized.columns { if i != index { columns = append(columns, column) } }
-	for i, name := range selected {
-		output := outputNames[i]
-		if output == "" { return nil, fmt.Errorf("expanded output column name must not be empty") }
-		if tableColumnIndex(columns, output) >= 0 { return nil, fmt.Errorf("expanded output column %q already exists", output) }
-		column := innerColumns[name]; column.Name = output; columns = append(columns, column)
-	}
-	rows := make([]Value, 0)
-	for rowIndex, row := range materialized.rows {
-		nestedValue, _, _ := row.FieldWithContext(columnName, context)
-		nested, _ := nestedValue.Table()
-		nestedRows, readErr := nested.Materialize(context, 0)
-		if readErr != nil { return nil, readErr }
-		baseFields, _ := row.Fields()
-		base := make([]RecordField, 0, len(baseFields)-1+len(selected))
-		for _, field := range baseFields { if field.Name != columnName { base = append(base, field) } }
-		if len(nestedRows.rows) == 0 {
-			fields := append([]RecordField(nil), base...)
-			for _, name := range outputNames { fields = append(fields, RecordField{Name:name, Value:NullValue()}) }
-			result, recordErr := RecordValue(fields...)
-			if recordErr != nil { return nil, recordErr }
-			if err := context.consumeRows(1); err != nil { return nil, err }
-			rows = append(rows, result)
-			continue
-		}
-		for _, nestedRow := range nestedRows.rows {
-			fields := append([]RecordField(nil), base...)
-			for i, name := range selected {
-				value, found, fieldErr := nestedRow.FieldWithContext(name, context)
-				if fieldErr != nil { return nil, fieldErr }
-				if !found { return nil, fmt.Errorf("nested row %d missing column %q", rowIndex, name) }
-				fields = append(fields, RecordField{Name:outputNames[i], Value:value})
-			}
-			result, recordErr := RecordValue(fields...)
-			if recordErr != nil { return nil, recordErr }
-			if err := context.consumeRows(1); err != nil { return nil, err }
-			rows = append(rows, result)
-		}
-	}
-	return NewTable(columns, rows)
+	expanded, err := tableExpandTableColumn(args, context)
+	if err != nil { return nil, err }
+	lazy, ok := expanded.Table()
+	if !ok { return nil, fmt.Errorf("Table.ExpandTableColumn produced a non-table result") }
+	return lazy.Materialize(context, 0)
 }
 
 // GroupKind controls whether equal keys are grouped globally or only in
