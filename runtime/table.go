@@ -427,7 +427,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if kind == JoinKindLeftAnti { nestedRows = nil }
 		nested, nestedErr := NewTable(rightMaterialized.columns, nestedRows)
 		if nestedErr != nil { return nil, nestedErr }
-		fields, _ := leftRow.Fields()
+		fields, fieldErr := leftRow.FieldsWithContext(context)
+		if fieldErr != nil {
+			return nil, fmt.Errorf("Table.NestedJoin left row %d output fields: %w", li, fieldErr)
+		}
 		fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
 		row, rowErr := RecordValue(fields...)
 		if rowErr != nil { return nil, rowErr }
