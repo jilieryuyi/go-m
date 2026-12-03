@@ -45,6 +45,13 @@ func TestTableColumnImpactReportReturnsConcreteSourcePaths(t *testing.T) {
  projectedValue, err := tableSelectColumns([]Value{TableValue(grouped),ListValue(TextValue("total"))},NewEvaluationContext())
  if err != nil { t.Fatal(err) }
  projected, _ := projectedValue.Table()
+ graph, err := projected.TraceTableLineageGraph()
+ if err != nil { t.Fatal(err) }
+ matrix := graph.DependencyMatrix()
+ if len(matrix) != 1 { t.Fatalf("dependency matrix rows=%#v", matrix) }
+ if !reflect.DeepEqual(matrix[0].SourceColumns, []string{"amount","tax"}) {
+  t.Fatalf("dependency source order=%#v, want plan/schema discovery order [amount tax]", matrix[0].SourceColumns)
+ }
  impacts, err := projected.TraceColumnImpactReport([]string{"amount","tax","amount"})
  if err != nil { t.Fatal(err) }
  if len(impacts)!=2 { t.Fatalf("impacts=%#v",impacts) }
