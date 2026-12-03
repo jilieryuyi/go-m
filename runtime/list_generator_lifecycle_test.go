@@ -85,3 +85,29 @@ func TestListGeneratorRetainsProducerAfterTransientError(t *testing.T) {
 		t.Fatalf("producer calls = %d, want 2", calls)
 	}
 }
+
+
+func TestListGeneratorRecoversProducerPanicAndReleasesCallback(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls++
+		panic("producer exploded")
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	_, firstErr := list.ListItem(NewEvaluationContext(), 0)
+	if firstErr == nil || firstErr.Error() != "list generator panic: producer exploded" {
+		t.Fatalf("first error = %v, want recovered producer panic", firstErr)
+	}
+	if generator.next != nil {
+		t.Fatal("producer callback retained after permanent panic")
+	}
+	_, secondErr := list.ListItem(NewEvaluationContext(), 0)
+	if secondErr == nil || secondErr.Error() != firstErr.Error() {
+		t.Fatalf("memoized error = %v, want %v", secondErr, firstErr)
+	}
+	if calls != 1 {
+		t.Fatalf("producer calls = %d, want 1", calls)
+	}
+}
