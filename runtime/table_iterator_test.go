@@ -1106,6 +1106,57 @@ func (it *terminalFailureTableIterator) Close() error {
 	return it.closeErr
 }
 
+func TestNestedLazyIteratorCleanupOnEOFAndReadError(t *testing.T) {
+	wrap := func(inner TableRowIterator) TableRowIterator {
+		first := &transformTableIterator{
+			inner: inner,
+			label: "nested transform 1",
+			transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
+		}
+		second := &transformTableIterator{
+			inner: first,
+			label: "nested transform 2",
+			transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
+		}
+		return &transformTableIterator{
+			inner: second,
+			label: "nested transform 3",
+			transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
+		}
+	}
+
+	t.Run("EOF", func(t *testing.T) {
+		closeErr := errors.New("nested EOF cleanup failed")
+		inner := &lifecycleTestIterator{closeErr: closeErr}
+		iterator := &validatingTableIterator{inner: wrap(inner), columns: []TableColumn{{Name: "id"}}}
+		for attempt := 1; attempt <= 2; attempt++ {
+			_, ok, err := iterator.Next(NewEvaluationContext())
+			if ok || !errors.Is(err, closeErr) {
+				t.Fatalf("EOF attempt %d: ok=%v err=%v, want nested cleanup error", attempt, ok, err)
+			}
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
+		}
+	})
+
+	t.Run("source read error", func(t *testing.T) {
+		readErr := errors.New("nested source read failed")
+		closeErr := errors.New("nested read cleanup failed")
+		inner := &lifecycleTestIterator{nextErr: readErr, closeErr: closeErr}
+		iterator := &validatingTableIterator{inner: wrap(inner), columns: []TableColumn{{Name: "id"}}}
+		for attempt := 1; attempt <= 2; attempt++ {
+			_, ok, err := iterator.Next(NewEvaluationContext())
+			if ok || !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
+				t.Fatalf("read error attempt %d: ok=%v err=%v, want read and cleanup causes", attempt, ok, err)
+			}
+		}
+		if inner.closeCalls != 1 {
+			t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
+		}
+	})
+}
+
 func TestValidatingIteratorCancellationClosesAndJoinsErrors(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	ctx, cancel := context.WithCancel(context.Background())
