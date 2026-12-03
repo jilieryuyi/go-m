@@ -185,3 +185,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-284 — Sticky dynamic-list iterator exhaustion](docs/P7-284.md)
 
 - [P7-285 — Release terminal dynamic-list producer closures](docs/P7-285.md)
+
+- [P7-286 — Dynamic List.Transform retry and demand regressions](docs/P7-286.md)
