@@ -220,3 +220,59 @@ func TestLazyRecordIndexPreservesFirstMatch(t *testing.T) {
 		t.Fatalf("duplicate lookup = %v, want first declaration", value)
 	}
 }
+
+
+// TestListItemOwnedResultsRemainIsolated verifies that allocation-saving
+// ownership transfers do not expose mutable backing slices or number storage.
+func TestListItemOwnedResultsRemainIsolated(t *testing.T) {
+	rangeValue := numericRangeValue(big.NewInt(10), 4)
+	number, err := rangeValue.ListItem(NewEvaluationContext(), 2)
+	if err != nil { t.Fatal(err) }
+	got, ok := number.Number()
+	if !ok || got.RatString() != "12" { t.Fatalf("range item = %v", number) }
+	got.SetInt64(-1)
+	again, err := rangeValue.ListItem(NewEvaluationContext(), 2)
+	if err != nil { t.Fatal(err) }
+	if value, _ := again.Number(); value.RatString() != "12" {
+		t.Fatalf("mutating returned number changed source: %v", again)
+	}
+
+	zip := Value{kind: KindList, listZip: &listZipData{
+		sources: []Value{ListValue(NumberFromInt64(1)), ListValue(NumberFromInt64(2))},
+		length: 1,
+	}}
+	item, err := zip.ListItem(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	items, ok := item.List()
+	if !ok || len(items) != 2 { t.Fatalf("zip item = %v", item) }
+	items[0] = NullValue()
+	again, err = zip.ListItem(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	itemsAgain, _ := again.List()
+	if itemsAgain[0].String() != "1" { t.Fatalf("mutating zip result changed source: %v", again) }
+}
+
+func BenchmarkListItemRepresentations(b *testing.B) {
+	ctx := NewEvaluationContext()
+	plain := ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3))
+	lazy := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil }),
+		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil }),
+		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(3), nil }),
+	})
+	rangeList := numericRangeValue(big.NewInt(1), 3)
+	zip := Value{kind: KindList, listZip: &listZipData{sources: []Value{plain, plain}, length: 3}}
+	concat, ok := listConcatValue([]Value{plain, plain, plain})
+	if !ok { b.Fatal("failed to construct concat list") }
+	for _, test := range []struct{name string; value Value}{
+		{"plain", plain}, {"lazy", lazy}, {"range", rangeList}, {"zip", zip}, {"concat", concat},
+	} {
+		b.Run(test.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := test.value.ListItem(ctx, 2); err != nil { b.Fatal(err) }
+			}
+		})
+	}
+}
