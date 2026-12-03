@@ -3545,3 +3545,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `7761764` (runtime state handling), `54ec9c1` (errors.Join import), `4057817` (regression tests).
 - Validation: Actions jobs for these commits report failure with zero steps; logs are unavailable. This is an infrastructure/runner signal, not proof of a source test failure, and no passing test is claimed.
 
+## P7-160 — Table.FromRecords iterator error contract (2026-12-04)
+
+- Permanent list-item, row-shape, selected-field, and row-construction failures are now retained as terminal iterator errors.
+- Transient evaluation failures preserve the current record index for retry under a fresh EvaluationContext.
+- Row position advances only after the complete output row is successfully constructed.
+- Added regression tests for permanent lazy-field failure (exactly-once evaluation) and transient lazy-field retry (same row returned).
+- Commits: `9438f06` runtime; `932a1df` tests.
+- Validation: the repository's workflow is configured for gofmt, full tests, Unicode reproducibility, lexer fuzzing, vet, and race tests. No workflow run is currently visible for the test commit; no passing result is claimed.
+
