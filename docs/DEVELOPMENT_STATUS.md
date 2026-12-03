@@ -4173,3 +4173,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a three-Section forward-reference chain (`Alpha → Beta → Gamma`) to validate deferred cross-section name resolution and shared evaluation-context propagation.
 - Added duplicate Section-name rejection coverage.
 - These tests validate dependency graph behavior at the Section boundary without changing established evaluation semantics. Overall estimate remains approximately 38% (33–43%, low confidence); execution remains pending.
+
+
+## P7-274 — Cross-Section failure propagation and retry
+
+- Added a three-Section missing-binding dependency chain and verified the originating `ErrUnknownBinding` reaches the exported Alpha field and is memoized across subsequent reads.
+- Added a transient `context.Canceled` failure injected through a parent Environment thunk. The first exported-member read must surface cancellation; a later read with a fresh context must retry the entire dependency chain and return the successful value.
+- These tests exercise error behavior through Section exports, nested member bindings, and parent lexical scope. Overall estimate remains approximately 38% (33–43%, low confidence). Runtime execution remains unverified.
