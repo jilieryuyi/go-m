@@ -203,3 +203,10 @@ small enough to tie directly to a regression fixture.
 - Added regression coverage for both operand orders, unknown/nullable combinations, genuine nullability, and recursive nested-record merging including optional fields.
 - Commits: `915f7a546a12a7ea22da7939365707c5005fcc92`, `2a643e591e1541be4c8e875d3908e8bfafa2e598`.
 - Validation: pending exact-HEAD CI; local Go tests were not run in this session.
+
+
+### P7-149 follow-up — normalize redundant nullable top types
+
+- Extended the correction to normalize pre-existing `nullable any` and `nullable unknown` inputs before joining them with concrete types. Without this, a nullable wrapper already present on an input could still leak into the merged result.
+- Added regression cases for both wrappers joined with a concrete number type.
+- Commits: `7c8e019b58463e6e72706e355134195a79ea6273`, `359606beaf5e7ad9c4c8f3ecd0222ba819137d2b`.
