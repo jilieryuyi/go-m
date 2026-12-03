@@ -62,3 +62,11 @@ small enough to tie directly to a regression fixture.
 
 - Follow-up schema coverage: `runtime/table_relational_zero_row_schema_test.go` adds zero-row metadata checks for SelectColumns, RenameColumns, and RemoveColumns, including field order, semantic type, legacy TypeName, Optional, and post-materialization stability. Commit: `e430ffba04563ed580663f4de89ad3b33bccbf53`.
 - CI for the first schema fixture commit (`38b7f4f`) completed with failure, but GitHub returned no job steps and the job-log download returned 404. The failure is therefore classified as undiagnosed infrastructure/workflow failure, not a confirmed test failure. The follow-up commit will receive its own exact-HEAD run.
+
+## P7-145 — ExpandTableColumn optional-field contract
+
+- Added `runtime/table_expand_table_column_optional_fields_test.go`.
+- Verifies that a nested row field declared Optional may be absent at runtime and expands to null.
+- Verifies that a missing required nested field is rejected during lazy result consumption rather than silently becoming null.
+- Commit: `4aa83afc50447f9ad8f19fbdd713af156ec67fb6`.
+- Validation: pending exact-commit GitHub Actions. These are committed regression tests, not yet reported as passing.
