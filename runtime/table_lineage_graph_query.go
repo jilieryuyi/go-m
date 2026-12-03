@@ -35,31 +35,31 @@ func (g ColumnLineageGraph) Validate() error {
 		}
 		edges[key] = true
 	}
-	// A lineage dependency graph must be acyclic. Reject malformed interchange
-	// data here so traversal APIs can rely on a finite dependency relation.
+	// Kahn's algorithm detects cycles without recursive stack growth. This
+	// validation also handles externally supplied graphs with very deep chains.
 	adjacency := make(map[string][]string, len(nodes))
+	indegree := make(map[string]int, len(nodes))
+	for id := range nodes { indegree[id] = 0 }
 	for _, edge := range g.Edges {
 		adjacency[edge.From] = append(adjacency[edge.From], edge.To)
+		indegree[edge.To]++
 	}
-	const (
-		unseen = iota
-		visiting
-		visited
-	)
-	state := make(map[string]int, len(nodes))
-	var visit func(string) error
-	visit = func(id string) error {
-		if state[id] == visiting { return fmt.Errorf("lineage graph contains a cycle through %q", id) }
-		if state[id] == visited { return nil }
-		state[id] = visiting
+	queue := make([]string, 0, len(nodes))
+	for id, degree := range indegree {
+		if degree == 0 { queue = append(queue, id) }
+	}
+	visited := 0
+	for len(queue) > 0 {
+		id := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		visited++
 		for _, next := range adjacency[id] {
-			if err := visit(next); err != nil { return err }
+			indegree[next]--
+			if indegree[next] == 0 { queue = append(queue, next) }
 		}
-		state[id] = visited
-		return nil
 	}
-	for id := range nodes {
-		if err := visit(id); err != nil { return err }
+	if visited != len(nodes) {
+		return fmt.Errorf("lineage graph contains a cycle")
 	}
 	return nil
 }
