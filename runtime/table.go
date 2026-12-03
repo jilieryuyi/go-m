@@ -33,11 +33,18 @@ func cloneTableColumns(columns []TableColumn) []TableColumn {
 // TablePlanNode is a read-only description of the operators represented by a
 // Table. It describes the implemented execution pipeline; it is not a promise
 // that arbitrary M expressions have been statically optimized.
+type ColumnLineage struct {
+	OutputName string `json:"outputName"`
+	SourceName string `json:"sourceName"`
+	SourceOperation string `json:"sourceOperation,omitempty"`
+}
+
 type TablePlanNode struct {
 	ID string `json:"id"`
 	Operation string `json:"operation"`
 	Details string `json:"details,omitempty"`
 	OutputColumns []string `json:"outputColumns,omitempty"`
+	ColumnLineage []ColumnLineage `json:"columnLineage,omitempty"`
 	Children []TablePlanNode `json:"children,omitempty"`
 }
 
@@ -61,17 +68,19 @@ func (t *Table) planNode() TablePlanNode {
 	if t == nil { return TablePlanNode{Operation:"NilTable"} }
 	columns := make([]string, len(t.columns))
 	for i, column := range t.columns { columns[i] = column.Name }
+	lineage := append([]ColumnLineage(nil), t.columnLineage...)
 	if t.planOperation != "" {
 		children := make([]TablePlanNode, 0, len(t.planSources))
 		for _, source := range t.planSources { children = append(children, source.planNode()) }
 		return TablePlanNode{Operation: t.planOperation, Details: t.planDetails, OutputColumns: columns, Children: children}
 	}
-	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
+	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, ColumnLineage:lineage, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
 	if t.windowSource != nil {
 		return TablePlanNode{
 			Operation: "Window",
 			Details: fmt.Sprintf("offset=%d, limit=%d", t.windowOffset, t.windowLimit),
 			OutputColumns: columns,
+			ColumnLineage: lineage,
 			Children: []TablePlanNode{t.windowSource.planNode()},
 		}
 	}
@@ -80,6 +89,7 @@ func (t *Table) planNode() TablePlanNode {
 			Operation:"Filter",
 			Details:fmt.Sprintf("predicates=%d", len(t.filterPredicates)),
 			OutputColumns:columns,
+			ColumnLineage:lineage,
 			Children:[]TablePlanNode{t.filterSource.planNode()},
 		}
 	}
@@ -89,6 +99,7 @@ func (t *Table) planNode() TablePlanNode {
 			Operation:"Project",
 			Details:"columns="+strings.Join(names, ","),
 			OutputColumns:columns,
+			ColumnLineage:lineage,
 			Children:[]TablePlanNode{t.projectionSource.planNode()},
 		}
 	}
@@ -97,6 +108,7 @@ func (t *Table) planNode() TablePlanNode {
 			Operation: "Rename",
 			Details: fmt.Sprintf("columns=%d", len(t.renameNames)),
 			OutputColumns: columns,
+			ColumnLineage: lineage,
 			Children: []TablePlanNode{t.renameSource.planNode()},
 		}
 	}
@@ -106,7 +118,7 @@ func (t *Table) planNode() TablePlanNode {
 		source = "LazySource"
 		details = "repeatable iterator factory"
 	}
-	return TablePlanNode{Operation:source, Details:details, OutputColumns:columns}
+	return TablePlanNode{Operation:source, Details:details, OutputColumns:columns, ColumnLineage:lineage}
 }
 
 // ExplainAnalyze renders the static plan, aggregate operator totals, and
@@ -122,6 +134,11 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 		if node.Details != "" { fmt.Fprintf(&builder, " (%s)", node.Details) }
 		if len(node.OutputColumns) > 0 {
 			fmt.Fprintf(&builder, " [%s]", strings.Join(node.OutputColumns, ", "))
+		}
+		if len(node.ColumnLineage) > 0 {
+			parts := make([]string, len(node.ColumnLineage))
+			for i, item := range node.ColumnLineage { parts[i] = item.OutputName + "<-" + item.SourceName }
+			fmt.Fprintf(&builder, " {lineage: %s}", strings.Join(parts, ", "))
 		}
 		builder.WriteByte('\n')
 		for _, child := range node.Children { render(child, depth+1) }
@@ -208,6 +225,7 @@ type Table struct {
 	planOperation string
 	planDetails string
 	planSources []*Table
+	columnLineage []ColumnLineage
 }
 
 // NewTable validates a table schema and materialized row records.
@@ -442,7 +460,7 @@ func cloneStringMap(values map[string]string) map[string]string {
 
 func (t *Table) clone() *Table {
 	if t == nil { return nil }
-	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), renameSource: t.renameSource, renameNames: cloneStringMap(t.renameNames), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...)}
+	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), renameSource: t.renameSource, renameNames: cloneStringMap(t.renameNames), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...), columnLineage: append([]ColumnLineage(nil), t.columnLineage...)}
 }
 
 func (t *Table) Columns() []TableColumn {
