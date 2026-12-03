@@ -1095,7 +1095,13 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
-			if !ok { return Value{}, false, nil }
+			if !ok {
+				if closeErr := it.Close(); closeErr != nil {
+					it.terminalErr = closeErr
+					return Value{}, false, it.terminalErr
+				}
+				return Value{}, false, nil
+			}
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
