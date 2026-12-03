@@ -4586,4 +4586,4 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added cancellation-recovery tests for a later stage in a fused List.Transform pipeline, the List.TransformMany collection transform, and the List.TransformMany result selector.
 - Tests assert that retry resumes the pending stage/pair without rereading the source item, repeating successful earlier stages, advancing the inner iterator, or invoking downstream callbacks prematurely.
 - No public API or standard-library version change.
-- Local formatting, unit tests, race tests, and vet have not been run in this environment; exact-HEAD CI remains required.
+- Local formatting, unit tests, race tests, and vet have not been run in this environment. CI runs 3804–3806 failed, but GitHub returned no job steps and the log endpoint returned `BlobNotFound`; the failing step and cause remain unknown. Exact-HEAD CI remains required.
