@@ -368,25 +368,34 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 		row := it.pendingRow
 		if !it.hasPendingProjected {
-			if it.pendingProjectionFields == nil {
-				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
-				it.projectionCursor = 0
-			}
-			for it.projectionCursor < len(it.names) {
-				name := it.names[it.projectionCursor]
-				value, found, fieldErr := row.FieldWithContext(name, context)
-				if fieldErr != nil {
-					if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
-					return Value{}, false, it.fail(fieldErr)
+			projectionErr := func() error {
+				workingSet := newTableWorkingSet(context)
+				defer workingSet.Release()
+				if err := workingSet.Reserve(64); err != nil {
+					return fmt.Errorf("Table.SelectColumns working set: %w", err)
 				}
-				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
-				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name:name, Value:value})
-				it.projectionCursor++
+				if it.pendingProjectionFields == nil {
+					it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+					it.projectionCursor = 0
+				}
+				for it.projectionCursor < len(it.names) {
+					name := it.names[it.projectionCursor]
+					value, found, fieldErr := row.FieldWithContext(name, context)
+					if fieldErr != nil { return fieldErr }
+					if !found { return fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+					it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name:name, Value:value})
+					it.projectionCursor++
+				}
+				projected, err := RecordValue(it.pendingProjectionFields...)
+				if err != nil { return err }
+				it.pendingProjected = projected
+				it.hasPendingProjected = true
+				return nil
+			}()
+			if projectionErr != nil {
+				if isTransientEvaluationError(projectionErr) { return Value{}, false, projectionErr }
+				return Value{}, false, it.fail(projectionErr)
 			}
-			projected, err := RecordValue(it.pendingProjectionFields...)
-			if err != nil { return Value{}, false, it.fail(err) }
-			it.pendingProjected = projected
-			it.hasPendingProjected = true
 			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 		}
 		projected := it.pendingProjected
@@ -541,27 +550,34 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			continue
 		}
 
-		if it.pendingProjectionFields == nil {
-			it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
-			it.projectionCursor = 0
-		}
-		for it.projectionCursor < len(it.names) {
-			name := it.names[it.projectionCursor]
-			value, found, fieldErr := row.FieldWithContext(name, context)
-			if fieldErr != nil {
-				if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
-				return Value{}, false, it.finish(fieldErr)
+		projectionErr := func() error {
+			workingSet := newTableWorkingSet(context)
+			defer workingSet.Release()
+			if err := workingSet.Reserve(64); err != nil {
+				return fmt.Errorf("Table.SelectColumns working set: %w", err)
 			}
-			if !found {
-				return Value{}, false, it.finish(fmt.Errorf("Table.SelectColumns row: missing column %q", name))
+			if it.pendingProjectionFields == nil {
+				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
+				it.projectionCursor = 0
 			}
-			it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
-			it.projectionCursor++
+			for it.projectionCursor < len(it.names) {
+				name := it.names[it.projectionCursor]
+				value, found, fieldErr := row.FieldWithContext(name, context)
+				if fieldErr != nil { return fieldErr }
+				if !found { return fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+				it.projectionCursor++
+			}
+			projected, err := RecordValue(it.pendingProjectionFields...)
+			if err != nil { return err }
+			it.pendingProjected = projected
+			return nil
+		}()
+		if projectionErr != nil {
+			if isTransientEvaluationError(projectionErr) { return Value{}, false, projectionErr }
+			return Value{}, false, it.finish(projectionErr)
 		}
-		projected, err := RecordValue(it.pendingProjectionFields...)
-		if err != nil {
-			return Value{}, false, it.finish(err)
-		}
+		projected := it.pendingProjected
 		if it.stats != nil {
 			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
 			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
