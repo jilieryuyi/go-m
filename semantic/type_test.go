@@ -256,3 +256,94 @@ func TestMergeTypesWideningAndNullability(t *testing.T) {
 		})
 	}
 }
+
+
+func TestMergeTypesCommonSupertypeAcrossStructuralFamilies(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	logical := primitive("logical")
+	recordA := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "name", Type: text},
+	}}
+	recordB := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "active", Type: logical},
+		{Name: "id", Type: NullableType(number)},
+	}}
+	openRecord := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "id", Type: number},
+	}}
+	listA := Type{Kind: TypeList, Item: typePointer(recordA)}
+	listB := Type{Kind: TypeList, Item: typePointer(recordB)}
+	tableA := Type{Kind: TypeTable, Row: typePointer(recordA)}
+	tableB := Type{Kind: TypeTable, Row: typePointer(recordB)}
+	functionA := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: AnyType(), Optional: true},
+	}, Return: typePointer(number)}
+	functionB := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "input", Type: number},
+	}, Return: typePointer(text)}
+
+	values := []struct {
+		name string
+		typeInfo Type
+	}{
+		{"number", number},
+		{"text", text},
+		{"logical", logical},
+		{"nullable number", NullableType(number)},
+		{"null", Type{Kind: TypeNull}},
+		{"any", AnyType()},
+		{"unknown", UnknownType()},
+		{"record A", recordA},
+		{"record B", recordB},
+		{"open record", openRecord},
+		{"list A", listA},
+		{"list B", listB},
+		{"table A", tableA},
+		{"table B", tableB},
+		{"function A", functionA},
+		{"function B", functionB},
+	}
+
+	for i := range values {
+		for j := range values {
+			left, right := values[i], values[j]
+			t.Run(left.name+"__"+right.name, func(t *testing.T) {
+				joined := MergeTypes(left.typeInfo, right.typeInfo)
+				if !IsAssignable(left.typeInfo, joined) {
+					t.Errorf("left %s is not assignable to merged %s", left.typeInfo.String(), joined.String())
+				}
+				if !IsAssignable(right.typeInfo, joined) {
+					t.Errorf("right %s is not assignable to merged %s", right.typeInfo.String(), joined.String())
+				}
+			})
+		}
+	}
+}
+
+func TestMergeTypesOpenAndClosedRecordCompatibility(t *testing.T) {
+	number := primitive("number")
+	closed := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+	}}
+	open := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "extra", Type: primitive("text"), Optional: true},
+	}}
+
+	joined := MergeTypes(closed, open)
+	if joined.Kind != TypeRecord || !joined.Open {
+		t.Fatalf("merged type = %s, want open record", joined.String())
+	}
+	if !IsAssignable(closed, joined) || !IsAssignable(open, joined) {
+		t.Fatalf("merged type %s must accept both closed and open inputs", joined.String())
+	}
+	fields := make(map[string]TypeField, len(joined.Fields))
+	for _, field := range joined.Fields {
+		fields[field.Name] = field
+	}
+	if field, ok := fields["extra"]; !ok || !field.Optional {
+		t.Fatalf("extra field = %#v, exists=%v; want optional field", field, ok)
+	}
+}
