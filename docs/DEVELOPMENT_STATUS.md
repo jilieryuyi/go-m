@@ -4619,3 +4619,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added a regression test asserting a non-list argument returns `ErrTypeMismatch`.
 - Dynamic length scanning, row-budget charging, and cancellation propagation remain unchanged.
 - Exact-HEAD CI and local Go test execution are still required; no passing validation is claimed.
+
+
+## P7-338 — List slicing input validation
+
+- Added explicit source-kind validation for numeric `List.Take`, `List.Skip`, and `List.Range` overloads.
+- Added table-driven regression coverage for non-list arguments and `ErrTypeMismatch` propagation.
+- Preserved lazy dynamic-list consumption and retry behavior.
+- Validation remains pending: no local Go commands were run; exact-HEAD CI must pass.
