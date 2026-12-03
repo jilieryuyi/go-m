@@ -83,7 +83,6 @@ func TestFusedProjectionResumesLazyFieldsWithoutReevaluatingCompletedFields(t *t
 				t.Fatalf("lazy calls after retry = (%d,%d), want (1,2)", firstCalls, secondCalls)
 			}
 			wantPredicateCalls := 1
-			if test.name == "filter-project" { wantPredicateCalls = 2 }
 			if predicateCalls != wantPredicateCalls {
 				t.Fatalf("predicate calls = %d, want %d", predicateCalls, wantPredicateCalls)
 			}
