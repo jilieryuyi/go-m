@@ -46,6 +46,8 @@ type Value struct {
 	listZip *listZipData
 	listGenerator *listGeneratorData
 	record   []RecordField
+	recordIndex map[string]int
+	lazyRecordIndex map[string]int
 	function Callable
 	typeInfo semantic.Type
 	err      *Error
@@ -114,14 +116,16 @@ func ListValue(items ...Value) Value {
 func RecordValue(fields ...RecordField) (Value, error) {
 	seen := make(map[string]struct{}, len(fields))
 	copied := make([]RecordField, len(fields))
+	indexByName := make(map[string]int, len(fields))
 	for index, field := range fields {
 		if _, exists := seen[field.Name]; exists {
 			return Value{}, fmt.Errorf("duplicate record field %q", field.Name)
 		}
 		seen[field.Name] = struct{}{}
 		copied[index] = field
+		indexByName[field.Name] = index
 	}
-	return Value{kind: KindRecord, record: copied}, nil
+	return Value{kind: KindRecord, record: copied, recordIndex: indexByName}, nil
 }
 
 func FunctionValue(function Callable) Value {
@@ -397,7 +401,12 @@ func numericRangeValueStep(start, step *big.Int, length int64) Value {
 }
 
 func lazyRecordValue(fields []LazyRecordField) Value {
-	return Value{kind: KindRecord, lazyFields: append([]LazyRecordField(nil), fields...)}
+	copied := append([]LazyRecordField(nil), fields...)
+	indexByName := make(map[string]int, len(copied))
+	for index, field := range copied {
+		indexByName[field.Name] = index
+	}
+	return Value{kind: KindRecord, lazyFields: copied, lazyRecordIndex: indexByName}
 }
 
 // FieldsWithContext forces record fields in declaration order.
@@ -418,8 +427,9 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
 	if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
 	if v.lazyFields != nil {
-		for _, field := range v.lazyFields {
-			if field.Name == name { value, err := field.Thunk.Force(context); return value, true, err }
+		if index, exists := v.lazyRecordIndex[name]; exists {
+			value, err := v.lazyFields[index].Thunk.Force(context)
+			return value, true, err
 		}
 		return Value{}, false, nil
 	}
@@ -438,10 +448,8 @@ func (v Value) Field(name string) (Value, bool) {
 	if v.kind != KindRecord || v.lazyFields != nil {
 		return Value{}, false
 	}
-	for _, field := range v.record {
-		if field.Name == name {
-			return field.Value, true
-		}
+	if index, exists := v.recordIndex[name]; exists && index >= 0 && index < len(v.record) {
+		return v.record[index].Value, true
 	}
 	return Value{}, false
 }
