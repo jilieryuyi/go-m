@@ -122,3 +122,62 @@ func TestTableTransformColumnTypesRejectsUnknownCultureAndBadGrouping(t *testing
 		if _, err := parseCultureNumber(input, '.', ','); err == nil { t.Fatalf("expected invalid grouping for %q", input) }
 	}
 }
+
+
+func TestTableTransformColumnTypesNullableBoundary(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	nullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: &number}
+
+	t.Run("nullable target accepts null and converts non-null values", func(t *testing.T) {
+		table, err := NewTable([]TableColumn{{Name: "amount"}}, []Value{
+			mustRecord(t, RecordField{Name: "amount", Value: NullValue()}),
+			mustRecord(t, RecordField{Name: "amount", Value: TextValue("12.5")}),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		typed, err := table.TransformColumnTypesLazy([]TableColumnTypeTransform{{
+			Column: "amount",
+			Type: nullableNumber,
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		column := typed.Columns()[0]
+		if column.Type == nil || column.Type.String() != "number?" || column.TypeName != "number?" {
+			t.Fatalf("nullable schema = %#v", column)
+		}
+		result, err := typed.Materialize(NewEvaluationContext(), 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nullValue, _, _ := result.rows[0].FieldWithContext("amount", NewEvaluationContext())
+		if nullValue.Kind() != KindNull {
+			t.Fatalf("null value changed to %v", nullValue)
+		}
+		numberValue, _, _ := result.rows[1].FieldWithContext("amount", NewEvaluationContext())
+		if numberValue.String() != "25/2" {
+			t.Fatalf("converted value = %s, want 25/2", numberValue)
+		}
+	})
+
+	t.Run("non-nullable target rejects null at row validation", func(t *testing.T) {
+		table, err := NewTable([]TableColumn{{Name: "amount"}}, []Value{
+			mustRecord(t, RecordField{Name: "amount", Value: NullValue()}),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		typed, err := table.TransformColumnTypesLazy([]TableColumnTypeTransform{{
+			Column: "amount",
+			Type: number,
+		}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = typed.Materialize(NewEvaluationContext(), 0)
+		if err == nil || !strings.Contains(err.Error(), "does not conform to number") {
+			t.Fatalf("materialization error = %v, want non-nullable number conformance error", err)
+		}
+	})
+}
