@@ -4066,3 +4066,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - No production runtime behavior changed.
 - Details: `docs/P7-260.md`.
 - Local formatting and Go tests have not been executed; exact-HEAD CI validation remains pending.
+
+
+## P7-261 — Fused projection working-set accounting (2026-12-04)
+
+- Fixed a resource-semantics gap: fused Project → Filter and Filter → Project now reserve the same 64-byte temporary projection working set as the ordinary projection iterator.
+- Reservations are released on all paths; transient budget failures preserve pending rows and projection/predicate cursors for retry.
+- Added regression coverage for insufficient budget, no leaked temporary bytes, successful retry, and exactly-once predicate side effects.
+- Details: `docs/P7-261.md`.
+- CI validation is pending for the exact latest commit; no test pass is claimed yet.
