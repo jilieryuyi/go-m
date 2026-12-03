@@ -215,3 +215,44 @@ func TestIsAssignableFunctionReturnAnyIsCovariant(t *testing.T) {
 		t.Fatal("a function returning nullable number must not satisfy a non-null number result contract")
 	}
 }
+
+
+func TestMergeTypesPublicStructuralAPI(t *testing.T) {
+	number := Type{Kind: TypePrimitive, Name: "number"}
+	text := Type{Kind: TypePrimitive, Name: "text"}
+	left := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "name", Type: text},
+	}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: NullableType(number)},
+		{Name: "active", Type: Type{Kind: TypePrimitive, Name: "logical"}},
+	}}
+	joined := MergeTypes(left, right)
+	if joined.Kind != TypeRecord { t.Fatalf("MergeTypes returned %s, want record", joined.String()) }
+	if !IsAssignable(left, joined) || !IsAssignable(right, joined) {
+		t.Fatalf("merged schema %s must accept both source records", joined.String())
+	}
+	fields := make(map[string]TypeField, len(joined.Fields))
+	for _, field := range joined.Fields { fields[field.Name] = field }
+	if got := fields["id"].Type.String(); got != "number?" { t.Fatalf("id type = %s, want number?", got) }
+	if !fields["name"].Optional || !fields["active"].Optional {
+		t.Fatal("fields absent from one input must be optional in the merged schema")
+	}
+}
+
+func TestMergeTypesWideningAndNullability(t *testing.T) {
+	number := Type{Kind: TypePrimitive, Name: "number"}
+	cases := []struct { name string; left, right Type; want string }{
+		{"same primitive", number, number, "number"},
+		{"different primitive", number, Type{Kind: TypePrimitive, Name: "text"}, "any"},
+		{"null with primitive", Type{Kind: TypeNull}, number, "number?"},
+		{"any absorbs nullable", AnyType(), NullableType(number), "any"},
+		{"unknown widens", UnknownType(), number, "any"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := MergeTypes(tc.left, tc.right).String(); got != tc.want { t.Fatalf("MergeTypes = %s, want %s", got, tc.want) }
+		})
+	}
+}
