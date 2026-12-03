@@ -478,3 +478,83 @@ func TestThunkMultipleWaitersShareTakeoverResult(t *testing.T) {
 		t.Fatalf("memoized evaluator calls = %d, want 2", got)
 	}
 }
+
+
+func TestThunkMultipleWaitersShareRecoveredPanic(t *testing.T) {
+	const waiters = 12
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		close(started)
+		<-release
+		panic("shared evaluator panic")
+	})
+
+	type result struct {
+		value Value
+		err   error
+	}
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContext())
+		ownerResult <- err
+	}()
+	<-started
+
+	registered := make(chan struct{}, waiters)
+	results := make(chan result, waiters)
+	for i := 0; i < waiters; i++ {
+		host := &afterFuncObservedContext{Context: context.Background(), registered: make(chan struct{})}
+		go func(ctx *afterFuncObservedContext) {
+			value, err := thunk.Force(NewEvaluationContextWithContext(ctx))
+			results <- result{value: value, err: err}
+		}(host)
+		go func(ctx *afterFuncObservedContext) {
+			<-ctx.registered
+			registered <- struct{}{}
+		}(host)
+	}
+	for i := 0; i < waiters; i++ {
+		select {
+		case <-registered:
+		case <-time.After(time.Second):
+			t.Fatal("waiter did not reach the condition-variable wait path")
+		}
+	}
+	close(release)
+
+	var ownerErr error
+	select {
+	case ownerErr = <-ownerResult:
+		if ownerErr == nil || ownerErr.Error() != "thunk evaluator panic: shared evaluator panic" {
+			t.Fatalf("owner error = %v, want recovered evaluator panic", ownerErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("owner did not return after evaluator panic")
+	}
+	for i := 0; i < waiters; i++ {
+		select {
+		case got := <-results:
+			if got.err != ownerErr {
+				t.Fatalf("waiter %d error = %v (%p), want shared memoized error %v (%p)", i, got.err, got.err, ownerErr, ownerErr)
+			}
+			if got.value != (Value{}) {
+				t.Fatalf("waiter %d value = %v, want zero value on failure", i, got.value)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("waiter %d did not receive the recovered panic", i)
+		}
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("evaluator calls = %d, want 1; panic must be memoized, not retried", got)
+	}
+	_, again := thunk.Force(NewEvaluationContext())
+	if again != ownerErr {
+		t.Fatalf("subsequent error = %v (%p), want memoized error %v (%p)", again, again, ownerErr, ownerErr)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("evaluator calls after memoized Force = %d, want 1", got)
+	}
+}
