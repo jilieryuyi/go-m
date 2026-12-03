@@ -335,3 +335,62 @@ func TestTableFromRecordsUseNullPreservesExplicitSchemaOptionality(t *testing.T)
 		}
 	}
 }
+
+func TestRecordsTableIteratorRetainsTerminalFieldError(t *testing.T) {
+	fieldErr := errors.New("permanent field evaluation failure")
+	calls := 0
+	record := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return Value{}, fieldErr
+		}),
+	}})
+	table, err := TableFromRecordsValueWithOptions(ListValue(record), []string{"id"}, true, missingFieldError, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(nextErr, fieldErr) {
+			t.Fatalf("attempt %d = (ok=%t, err=%v), want retained field error", attempt+1, ok, nextErr)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("permanent field evaluated %d times, want exactly once", calls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestRecordsTableIteratorRetriesTransientFieldErrorWithoutAdvancing(t *testing.T) {
+	calls := 0
+	record := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return NumberFromInt64(17), nil
+		}),
+	}})
+	table, err := TableFromRecordsValueWithOptions(ListValue(record), []string{"id"}, true, missingFieldError, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte budget error", ok, firstErr)
+	}
+	row, ok, retryErr := iterator.Next(NewEvaluationContext())
+	if retryErr != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want retained row", ok, retryErr)
+	}
+	value, found, fieldErr := row.FieldWithContext("id", NewEvaluationContext())
+	if fieldErr != nil || !found || value.String() != "17" {
+		t.Fatalf("retried row field = %v found=%t err=%v, want 17", value, found, fieldErr)
+	}
+	if calls != 2 { t.Fatalf("field evaluations = %d, want 2", calls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
