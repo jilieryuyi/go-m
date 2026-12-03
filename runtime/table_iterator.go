@@ -591,7 +591,6 @@ func (it *filterProjectTableIterator) Close() error {
 	it.predicates = nil
 	it.indexes = nil
 	it.names = nil
-	it.nodeIDs = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
