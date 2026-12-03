@@ -15,8 +15,7 @@ func typeConstructionStandardLibraryFunctions() []*NativeFunction {
 		stdlibFunction("Type.ForNullable", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
 			inner, ok := args[0].TypeInfo()
 			if !ok { return Value{}, fmt.Errorf("Type.ForNullable: argument must be a type value") }
-			if inner.Kind == semantic.TypeNullable { return TypeValue(inner), nil }
-			return TypeValue(semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(inner)}), nil
+			return TypeValue(semantic.NullableType(inner)), nil
 		}),
 		stdlibFunction("Type.ForList", []string{"type"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
 			item, ok := args[0].TypeInfo()
@@ -180,11 +179,11 @@ func semanticTypeFromName(name string) semantic.Type {
 		if inner.Kind == semantic.TypeAny || inner.Kind == semantic.TypeUnknown {
 			return inner
 		}
-		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(inner)}
+		return semantic.NullableType(inner)
 	}
 	if strings.HasPrefix(name, "nullable ") {
 		inner := semanticTypeFromName(strings.TrimSpace(strings.TrimPrefix(name, "nullable ")))
-		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(inner)}
+		return semantic.NullableType(inner)
 	}
 	switch name {
 	case "any":
