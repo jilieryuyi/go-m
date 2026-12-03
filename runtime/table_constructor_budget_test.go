@@ -14,10 +14,10 @@ func TestNewTableWithContextBudgetsOwnedCopies(t *testing.T) {
 	if _, err := newTableWithContext(columns, rows, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("newTableWithContext error = %v, want byte limit", err)
 	}
-	// The schema (64) and retained outer row slot (24) are reserved before
-	// the normalized record allocation (88) is rejected.
-	if got := limited.BytesConsumed(); got != 88 {
-		t.Fatalf("rejected constructor consumed %d bytes, want 200", got)
+	// Schema (64), outer row slot (24), and normalized Record (88) fit;
+	// the additional one-Value staging slot (24) is rejected.
+	if got := limited.BytesConsumed(); got != 176 {
+		t.Fatalf("rejected constructor consumed %d bytes, want 176", got)
 	}
 
 	allowed := NewEvaluationContextWithLimits(nil, 10, 200)
@@ -28,7 +28,7 @@ func TestNewTableWithContextBudgetsOwnedCopies(t *testing.T) {
 	if len(table.columns) != 1 || len(table.rows) != 1 {
 		t.Fatalf("constructed table dimensions = %d columns, %d rows", len(table.columns), len(table.rows))
 	}
-	if got := allowed.BytesConsumed(); got != 176 {
+	if got := allowed.BytesConsumed(); got != 200 {
 		t.Fatalf("successful constructor consumed %d bytes, want 200", got)
 	}
 }
