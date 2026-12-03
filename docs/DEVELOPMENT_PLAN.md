@@ -2791,3 +2791,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Verify permanent dependency failures propagate to the requesting exported member and are memoized across later reads.
 - Verify transient host-context failures do not poison intermediate or outer Section thunks and can be retried with a fresh evaluation context.
 - Preserve the shared evaluation-context propagation contract across Section exports and lexical parent bindings.
+
+
+## P7-275 — Nested lazy-container dependency chains
+
+- Validate Section → Record field → List element → another Section member evaluation.
+- Ensure container construction and outer-field access do not eagerly force nested list items.
+- Verify nested failures appear only when the dependent element is demanded and preserve the original runtime error identity.
