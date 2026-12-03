@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestTableSchemaAndHasColumnsAreSchemaOnly(t *testing.T) {
