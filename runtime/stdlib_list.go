@@ -50,6 +50,8 @@ func standardListFunctions() []*NativeFunction {
 		}),
 
 		stdlibFunction("List.InsertRange", []string{"list", "index", "values"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange list: %w", ErrTypeMismatch) }
+			if a[2].Kind() != KindList { return Value{}, fmt.Errorf("List.InsertRange values: %w", ErrTypeMismatch) }
 			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			index, err := listCountArgument(a[1], "List.InsertRange index")
@@ -65,6 +67,7 @@ func standardListFunctions() []*NativeFunction {
 			return ListValue(out...), nil
 		}),
 		stdlibFunction("List.RemoveRange", []string{"list", "index", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.RemoveRange list: %w", ErrTypeMismatch) }
 			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			index, err := listCountArgument(a[1], "List.RemoveRange index")
@@ -79,6 +82,8 @@ func standardListFunctions() []*NativeFunction {
 			return ListValue(out...), nil
 		}),
 		stdlibFunction("List.ReplaceRange", []string{"list", "index", "count", "replacement"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange list: %w", ErrTypeMismatch) }
+			if a[3].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange replacement: %w", ErrTypeMismatch) }
 			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			index, err := listCountArgument(a[1], "List.ReplaceRange index")
@@ -107,6 +112,7 @@ func standardListFunctions() []*NativeFunction {
 			return listSetOperation(a[0], ctx, "difference")
 		}),
 		stdlibFunction("List.Split", []string{"list", "pageSize"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.Split list: %w", ErrTypeMismatch) }
 			items, err := a[0].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			pageSize, err := listCountArgument(a[1], "List.Split pageSize")
