@@ -5,6 +5,23 @@ import (
 	"testing"
 )
 
+type terminalFailureSource struct {
+	row Value
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *terminalFailureSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls == 1 { return it.row, true, nil }
+	return Value{}, false, nil
+}
+func (it *terminalFailureSource) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
 func TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure(t *testing.T) {
 	predicateErr := errors.New("permanent predicate failure")
 	closeErr := errors.New("source close failure")
@@ -47,7 +64,7 @@ func TestFusedDistinctIteratorsCloseOnPermanentPredicateFailure(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			inner := &fusionCleanupIterator{rows: []Value{row}, closeErr: closeErr}
+			inner := &terminalFailureSource{row: row, closeErr: closeErr}
 			iterator := test.build(inner)
 			_, ok, err := iterator.Next(NewEvaluationContext())
 			if ok || !errors.Is(err, predicateErr) || !errors.Is(err, closeErr) {
