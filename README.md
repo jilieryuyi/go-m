@@ -102,3 +102,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-206 — Distinct fallback cancellation boundary](docs/P7-206.md)
 - [P7-207 — Project/Distinct iterator lifecycle parity](docs/P7-207.md)
 - [P7-208 — Project → Distinct terminal-path completion](docs/P7-208.md)
+- [P7-209 — Project → Distinct projection retry cursor](docs/P7-209.md)
