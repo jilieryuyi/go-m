@@ -533,3 +533,11 @@ small enough to tie directly to a regression fixture.
 - Commits: `0597ff0` (runtime fix), `523830c` (regression test).
 - Actions did not return a run for the latest test commit; local tests were not executed. Test status remains unverified.
 
+### P7-167 follow-up — default splitter allocation
+
+- Removed an avoidable second copy in the default `Table.FromList` splitter path. CSV split values are now placed directly into a newly owned List backing slice instead of passing the slice through `ListValue`, which defensively copies it. The non-text one-cell path likewise constructs its owned one-item list directly.
+- Commit: `66c536d`.
+
+### CI infrastructure observation
+
+- The latest push workflow (`47114559893`) failed in approximately two seconds before any job step ran. Its job reports `runner_id: 0`, an empty runner name, and `steps: []`; the job-log endpoint returns BlobNotFound. This is consistent with a runner/provisioning failure, not evidence of a Go test failure. No code test result can be inferred from this run.
