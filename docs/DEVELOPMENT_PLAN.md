@@ -2728,3 +2728,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Verify that a healthy waiter can take over the pending computation and publish the memoized value.
 - Keep owner cancellation, waiter cancellation, byte/row/depth budget failures, and permanent source failures as distinct regression contracts.
 - Acceptance requires exact-HEAD formatting, unit tests, race tests, vet, and configured lexer fuzz validation.
+
+
+## P7-266 — Deterministic thunk waiter fixtures
+
+- Remove fixed sleeps from concurrent thunk waiter tests.
+- Use a context wrapper implementing the optional AfterFunc hook to signal that Force has registered its cancellation wake-up immediately before waiting.
+- Assert cancellation and takeover only after this synchronization point; retain bounded timeouts for deadlock detection.
