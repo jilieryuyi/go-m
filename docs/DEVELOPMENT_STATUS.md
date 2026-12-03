@@ -3821,3 +3821,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Cleanup errors become cached terminal results and are replayed consistently; repeated Close remains idempotent.
 - Added regression coverage for both wrappers, including EOF cleanup failure and exactly-once source closure.
 - Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation is pending.
+
+## P7-217 — Pipeline iterator EOF and error finalization (2026-12-04)
+
+- Fixed Project → Filter, Filter → Project, and transform iterators to close upstream sources on EOF and preserve cleanup failures as terminal results.
+- Fused projection/filter wrappers now finalize permanent predicate and projection errors while preserving retryable transient failures and pending-row state.
+- Added EOF cleanup regressions for both fused projection/filter orders and the transform wrapper.
+- Local gofmt, tests, race, and vet have not been run; exact-HEAD Actions validation remains unverified.
