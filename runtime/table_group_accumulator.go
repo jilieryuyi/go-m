@@ -30,6 +30,9 @@ type IncrementalTableAggregation struct {
 	Name string
 	TypeName string
 	Type *semantic.Type
+	// InputColumns declares the fields consumed by this accumulator.
+	// Empty means unknown dependencies; no lineage is fabricated.
+	InputColumns []string
 	NewAccumulator func() TableAccumulator
 }
 
@@ -72,6 +75,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
 		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		if aggregation.NewAccumulator == nil { return nil, fmt.Errorf("group aggregation %q has no accumulator factory", aggregation.Name) }
+		if err := validateAggregationInputColumns(t.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
 		seen[aggregation.Name] = struct{}{}
 	}
 
@@ -210,7 +214,22 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		rows = append(rows, record)
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
-	return newTableWithContext(columns, rows, context)
+	result, resultErr := newTableWithContext(columns, rows, context)
+	if resultErr != nil { return nil, resultErr }
+	result.planOperation = "GroupIncremental"
+	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
+	result.planSources = []*Table{t}
+	for _, key := range keys {
+		result.columnLineage = append(result.columnLineage, ColumnLineage{OutputName:key, SourceName:key, SourceOperation:"GroupIncremental"})
+	}
+	for _, aggregation := range aggregations {
+		if len(aggregation.InputColumns) == 0 { continue }
+		result.columnLineage = append(result.columnLineage, ColumnLineage{
+			OutputName:aggregation.Name, SourceOperation:"GroupIncremental",
+			SourceColumns:append([]string(nil), aggregation.InputColumns...),
+		})
+	}
+	return result, nil
 }
 
 func tableGroupKeysEqual(left, right []Value, context *EvaluationContext) (bool, error) {
