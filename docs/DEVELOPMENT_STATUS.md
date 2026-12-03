@@ -3563,3 +3563,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `0a0882f`, `13bfe46`, `ca0aba7`, documentation `91843e3`.
 - Validation remains pending: Actions run `47111425594` exposes no job steps and no downloadable logs; local checkout was blocked by DNS resolution failure. No test pass is claimed.
 
+## P7-162 — Eager table conversion cleanup errors (2026-12-03)
+
+- Table.ToRows, Table.ToColumns, and Table.ToList now join primary conversion/read failures with iterator Close failures instead of formatting cleanup errors with `%v` and losing their error identity.
+- Close failures after otherwise successful conversion remain returned to the caller.
+- Added a shared regression matrix verifying both read and Close errors remain discoverable and Close occurs exactly once for all three conversions.
+- Updated Table.Column terminal lifecycle tests to verify repeated reads return retained terminal errors.
+- Commits: `52f9222`, `e727430`, `7648098`, `cd6c6dd`.
+- Validation: Actions run `47111912320` exposes no job steps; logs are unavailable. Exact-HEAD Go tests remain unverified.
+
