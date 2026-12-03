@@ -1,0 +1,103 @@
+const emit = (type, details = {}) => chrome.runtime.sendMessage({
+  type: "GO_M_PAGE_EVENT",
+  event: { type, url: location.href, at: Date.now(), ...details }
+}).catch(() => {});
+
+function conversationIdFromURL() {
+  const match = location.pathname.match(/\/c\/([^/]+)/);
+  return match?.[1] || "";
+}
+
+function findComposer() {
+  return document.querySelector("#prompt-textarea")
+    || document.querySelector('[contenteditable="true"][data-placeholder]')
+    || document.querySelector('[contenteditable="true"]');
+}
+
+function findSendButton() {
+  return document.querySelector('button[data-testid="send-button"]')
+    || document.querySelector('button[aria-label*="Send"]');
+}
+
+function setComposerValue(element, value) {
+  element.focus();
+  if (element instanceof HTMLTextAreaElement) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+    setter.call(element, value);
+  } else {
+    element.textContent = value;
+  }
+  element.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: value }));
+}
+
+async function waitFor(predicate, timeout = 15000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const result = predicate();
+    if (result) return result;
+    await new Promise(resolve => setTimeout(resolve, 150));
+  }
+  throw new Error("timed out waiting for ChatGPT UI");
+}
+
+function observeAssistant(taskId) {
+  let lastText = "";
+  let stableCount = 0;
+  let hadResponse = false;
+  const observer = new MutationObserver(() => {
+    const nodes = [...document.querySelectorAll('[data-message-author-role="assistant"]')];
+    const text = nodes.map(node => node.innerText || "").join("\n").trim();
+    if (!text || text === lastText) return;
+    hadResponse = true;
+    stableCount = 0;
+    lastText = text;
+    emit("response.chunk", { taskId, conversationId: conversationIdFromURL(), text });
+  });
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+
+  const timer = setInterval(() => {
+    const stop = document.querySelector('button[data-testid="stop-button"]');
+    if (hadResponse && !stop) {
+      stableCount++;
+      if (stableCount >= 4) {
+        clearInterval(timer);
+        observer.disconnect();
+        emit("response.completed", { taskId, conversationId: conversationIdFromURL(), text: lastText });
+      }
+    } else if (stop) {
+      hadResponse = true;
+      stableCount = 0;
+      emit("response.started", { taskId, conversationId: conversationIdFromURL() });
+    }
+  }, 500);
+  return () => { clearInterval(timer); observer.disconnect(); };
+}
+
+async function runTask(task) {
+  emit("page.ready", { taskId: task.id, conversationId: conversationIdFromURL() });
+  const currentConversation = conversationIdFromURL();
+  if (!currentConversation) {
+    const newChat = document.querySelector('a[href="/"]') || document.querySelector('button[aria-label*="New chat"]');
+    if (newChat) newChat.click();
+    await waitFor(() => findComposer());
+  }
+  const composer = await waitFor(() => findComposer());
+  setComposerValue(composer, task.prompt);
+  const send = await waitFor(() => findSendButton());
+  send.click();
+  await waitFor(() => {
+    const messages = [...document.querySelectorAll('[data-message-author-role="user"]')];
+    return messages.some(node => (node.innerText || "").includes(task.prompt.slice(0, 80)));
+  }, 10000);
+  emit("message.sent", { taskId: task.id, conversationId: conversationIdFromURL() });
+  observeAssistant(task.id);
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type !== "GO_M_RUN_CHAT_TASK") return;
+  runTask(message.task).then(() => sendResponse({ ok: true }))
+    .catch(error => { emit("page.error", { taskId: message.task?.id, error: String(error) }); sendResponse({ ok: false, error: String(error) }); });
+  return true;
+});
+
+emit("page.ready", { conversationId: conversationIdFromURL() });
