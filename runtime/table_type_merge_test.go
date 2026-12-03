@@ -96,6 +96,19 @@ func TestMergeSemanticTypesRecursivelyMergesNestedRecordNullability(t *testing.T
 }
 
 
+
+
+func TestMergedFunctionTypeAcceptsBothSourceSignatures(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	left := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "input", Type: number, Optional: true}}, Return: &number}
+	right := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "value", Type: number}}, Return: &number}
+	joined := mergeSemanticTypes(left, right)
+	if joined.Kind != semantic.TypeFunction { t.Fatalf("joined type = %s, want function", joined.String()) }
+	if !semantic.IsAssignable(left, joined) { t.Fatalf("left signature %s is not assignable to join %s", left.String(), joined.String()) }
+	if !semantic.IsAssignable(right, joined) { t.Fatalf("right signature %s is not assignable to join %s", right.String(), joined.String()) }
+	if joined.Parameters[0].Optional { t.Fatal("joined signature must not promise optionality when one input requires the parameter") }
+}
+
 func TestMergeSemanticTypesFunctionSignatures(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
