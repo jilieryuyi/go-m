@@ -730,3 +730,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Overall progress remains approximately 38% (33–43%, low confidence); latest test execution is unverified.
 
 - Follow-up: default Table.FromList splitter avoids a duplicate slice copy (`66c536d`). Latest Actions run failed before runner allocation (no steps, runner ID 0); this is infrastructure evidence, not a test result. Overall progress remains approximately 38% (33–43%, low confidence).
+
+
+## 2026-12-04 — P7-191 source-integrity repair
+
+- Repaired duplicated/malformed source fragments in the fused Table iterator implementation. This restores a coherent source structure but does not add a new M language capability or demonstrate broader compatibility.
+- Whole-project estimate remains approximately 38% (plausible range 33–43%, low confidence). The estimate is intentionally unchanged until exact-HEAD validation and the broader conformance inventory provide stronger evidence.
+- Current Table pipeline work remains implementation hardening: retry checkpoints, semantic equivalence, terminal errors, and resource cleanup. Full M grammar/runtime conformance and differential compatibility remain the dominant unfinished work.
+- Validation: local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run. Exact-HEAD GitHub Actions for the repair is pending.
