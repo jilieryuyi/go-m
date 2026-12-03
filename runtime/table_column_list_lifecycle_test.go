@@ -57,7 +57,9 @@ func TestTableColumnListCloseFailureMakesAdapterTerminal(t *testing.T) {
 	}
 	if !state.closed { t.Fatal("close failure must make the adapter terminal") }
 	_, ok, err = state.next(NewEvaluationContext(), 0)
-	if ok || err != nil { t.Fatalf("next after terminal failure = (ok=%t, err=%v)", ok, err) }
+	if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
+		t.Fatalf("next after terminal failure = (ok=%t, err=%v), want retained cancellation and close errors", ok, err)
+	}
 	if len(opened) != 1 || opened[0].closeCalls != 1 {
 		t.Fatalf("terminal adapter reopened or double-closed source: opened=%d closeCalls=%v", len(opened), closeCounts(opened))
 	}
@@ -75,7 +77,9 @@ func TestTableColumnListSurfacesCloseFailureAtEOF(t *testing.T) {
 	if ok || !errors.Is(err, closeErr) { t.Fatalf("EOF = (ok=%t, err=%v), want close error", ok, err) }
 	if !state.closed { t.Fatal("EOF close failure must make the adapter terminal") }
 	_, ok, err = state.next(NewEvaluationContext(), 0)
-	if ok || err != nil { t.Fatalf("next after EOF close failure = (ok=%t, err=%v)", ok, err) }
+	if ok || !errors.Is(err, closeErr) {
+		t.Fatalf("next after EOF close failure = (ok=%t, err=%v), want retained close error", ok, err)
+	}
 	if inner.closeCalls != 1 { t.Fatalf("source close calls = %d, want 1", inner.closeCalls) }
 }
 
