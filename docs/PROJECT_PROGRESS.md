@@ -899,3 +899,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added a 12-waiter cancellation matrix: six waiters cancel while the owner is active, then six healthy waiters share the takeover after a transient depth-budget failure.
 - The regression pins caller-local cancellation, one retry evaluation, shared success and memoization. Overall project estimate remains approximately 38% (33–43%, low confidence); execution remains unverified.
+
+
+## 2026-12-04 — P7-270 Thunk state transitions
+
+- Added a table-driven regression for success, permanent error, recovered panic, and transient byte-budget failure followed by retry.
+- It checks intermediate/final states and evaluator call counts, strengthening the documented Thunk state machine. Overall project estimate remains approximately 38% (33–43%, low confidence); execution is unverified.
