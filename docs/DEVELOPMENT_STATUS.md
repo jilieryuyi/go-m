@@ -4415,3 +4415,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - `Table.TransformColumnNames` records each generated output name against its original input name, retaining source names in schema order for linear metadata construction.
 - Added focused regression tests for plan metadata and `TraceColumnLineage` results.
 - Actions run 47197193282 failed without exposed job steps; its temporary logs were unavailable. Local formatting, full tests, vet, and race validation remain outstanding.
+
+
+## P7-305 — Explicit multi-input column lineage (2026-12-04)
+
+- Extended `ColumnLineage` with `SourceInputIndex` so multi-input operators can identify the exact source child.
+- `Table.JoinLazy` records left/right source mappings for inner/outer joins and the correct single input for left/right anti joins.
+- `TraceColumnLineage` follows explicit child indexes and validates source-column presence; legacy mappings without explicit metadata retain the uniqueness-based fallback.
+- Added tests for Join mappings and a trace through a right-side lazy rename. Local formatting, full tests, vet, race, and CI validation remain outstanding.
