@@ -1071,6 +1071,10 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		it.seen[key] = struct{}{}
 	} else {
 		for _, existing := range it.fallback {
+			// Check cancellation between retained-value comparisons. A cancelled
+			// evaluation is transient, so the caller can retry this pending row
+			// with a live context without losing the fallback index.
+			if err := context.HostContext().Err(); err != nil { return false, err }
 			if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
 			equal, compareErr := valuesEqualWithContext(row, existing, context)
 			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
