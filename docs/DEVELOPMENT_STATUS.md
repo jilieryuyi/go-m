@@ -4243,3 +4243,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified.
 
 - Follow-up: `Remaining()` now returns `0` after sticky dynamic EOF while remaining `-1` before EOF; regression coverage asserts this transition.
+
+
+## P7-285 — Terminal dynamic-list producer cleanup (2026-12-04)
+
+- `listGeneratorData` now releases its `next` producer closure after EOF or a memoized permanent error.
+- Cached generated items and memoized errors remain readable; transient context/resource failures retain the producer for retry.
+- Added lifecycle tests for EOF cleanup, permanent-error cleanup, cached-prefix reads, and transient retry.
+- This is runtime memory-lifecycle hardening, not a new M language capability. Compatibility estimate remains unchanged.
+- Formatting, full tests, race tests, vet, and exact-HEAD CI remain unverified.
