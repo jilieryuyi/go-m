@@ -106,3 +106,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-210 — Project → Distinct fallback budget retry](docs/P7-210.md)
 - [P7-211 — Project → Distinct hash-index budget retry](docs/P7-211.md)
 - [P7-212 — Fused Filter/Project/Distinct budget retry parity](docs/P7-212.md)
+- [P7-213 — Fused Filter multi-predicate retry cursor](docs/P7-213.md)
