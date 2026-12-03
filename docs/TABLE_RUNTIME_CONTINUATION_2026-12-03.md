@@ -296,3 +296,33 @@ small enough to tie directly to a regression fixture.
 - This covers both hash-bucket candidate ordering and the materialized nested-result boundary.
 - Test commit: `255eaaccf1140562489ebfe459f1a4ab6bf963a5`.
 - Validation remains pending execution by a GitHub Actions runner; source-level assertions are not reported as an executed test pass.
+
+## P7-159 — Table.Combine terminal-error cleanup
+
+### Runtime change
+
+- Added a single terminal cleanup path for permanent failures in source reads, row-field conversion, and output record construction.
+- Permanent errors now close the active upstream iterator immediately.
+- If cleanup also fails, `errors.Join` preserves both the primary operation error and the close error for `errors.Is` inspection.
+- The terminal error is retained: repeated `Next` calls return the same failure instead of silently converting a failed iterator into EOF.
+- Context-scoped transient errors continue to preserve the active source iterator and pending row so callers can retry with a fresh evaluation context.
+
+### Regression coverage
+
+- A permanent upstream read failure plus a failing Close must expose both error causes and close exactly once.
+- A permanent lazy field failure must not be re-evaluated on subsequent Next calls; the iterator closes once and retains the original terminal failure.
+- Existing transient lazy-field retry coverage remains in place.
+
+### Validation
+
+- Runtime commit: `7761764ae862cc4f939424dc40c1e02e8736b314`.
+- Error-joining import commit: `54ec9c103d9748ffa6d554911796a0dd531c7f4c`.
+- Regression test commit: `40578170dd513684bfe6cc536e701505226139f7`.
+- GitHub Actions reports failed jobs with no steps and no runner execution details for these commits. Job logs are unavailable (the log endpoint returns BlobNotFound). This is not evidence of a Go test failure, but neither is it a test pass. Exact-HEAD execution remains unverified.
+
+## Next batch
+
+- Apply the same terminal/transient error contract to adjacent Table iterator adapters.
+- Prioritize Table.FromRecords and Table.ToRecords source ownership, pending-row checkpoints, and idempotent cleanup.
+- Add a reusable iterator lifecycle test matrix to reduce duplicated one-off test fixtures.
+
