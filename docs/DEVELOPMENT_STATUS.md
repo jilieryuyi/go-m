@@ -4552,3 +4552,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Kept source advancement, flattening order, callback order, lazy demand, and retry behavior unchanged.
 - Added regressions for errors in the first inner iterator and first result-selector invocation.
 - No public API change. Local formatting, full tests, race tests, vet, and exact-HEAD CI remain unverified.
+
+
+## P7-330 — TransformMany retry and concurrent consumption (2026-12-04)
+
+- Added regression coverage for second-outer-item error indices.
+- Verified the intended retry contract for transient failures from the collection transform and result selector: the outer or inner pending item remains available for retry.
+- Added concurrent-reader coverage asserting memoized output and single producer callback execution for each required item.
+- No public API or standard-library version change.
+- Local formatting, unit tests, race tests, vet, and exact-HEAD CI are not yet verified.
