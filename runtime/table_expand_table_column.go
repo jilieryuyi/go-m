@@ -14,6 +14,7 @@ type expandTableColumnIterator struct {
 	column string
 	fields []string
 	outputNames []string
+	optionalFields map[string]bool
 	pendingOuter Value
 	nested TableRowIterator
 	closed bool
@@ -36,7 +37,10 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 				for i, name := range it.fields {
 					value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
 					if fieldErr != nil { return Value{}, false, fieldErr }
-					if !found { return Value{}, false, fmt.Errorf("nested row is missing field %q", name) }
+					if !found {
+						if !it.optionalFields[name] { return Value{}, false, fmt.Errorf("nested row is missing field %q", name) }
+						value = NullValue()
+					}
 					expanded[i] = RecordField{Name:it.outputNames[i], Value:value}
 				}
 				out := make([]RecordField, 0, len(it.outputNames))
@@ -109,6 +113,17 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 		if _, duplicate := seenFields[name]; duplicate { return Value{}, fmt.Errorf("Table.ExpandTableColumn duplicate field %q", name) }
 		seenFields[name] = struct{}{}
 	}
+	optionalFields := make(map[string]bool, len(fields))
+	declared := table.columns[sourceIndex].Type
+	if declared != nil {
+		nestedType := cloneType(*declared)
+		if nestedType.Kind == semantic.TypeNullable && nestedType.Item != nil { nestedType = *nestedType.Item }
+		if nestedType.Kind == semantic.TypeTable && nestedType.Row != nil && nestedType.Row.Kind == semantic.TypeRecord {
+			for _, field := range nestedType.Row.Fields {
+				if _, selected := seenFields[field.Name]; selected { optionalFields[field.Name] = field.Optional }
+			}
+		}
+	}
 	outputColumns := make([]TableColumn, 0, len(table.columns)-1+len(newNames))
 	seenOutput := make(map[string]struct{}, cap(outputColumns))
 	appendColumn := func(column TableColumn) error {
@@ -145,7 +160,7 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
 		outer, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...)}, nil
+		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...), optionalFields:optionalFields}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "ExpandTableColumn"
