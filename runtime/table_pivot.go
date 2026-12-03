@@ -10,6 +10,8 @@ import (
 func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attributeColumn, valueColumn string, aggregation Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("Table.Pivot requires a table") }
 	if context == nil { context = NewEvaluationContext() }
+	workingSet := newTableWorkingSet(context)
+	defer workingSet.Release()
 	if attributeColumn == "" || valueColumn == "" || attributeColumn == valueColumn {
 		return nil, fmt.Errorf("Table.Pivot attributeColumn and valueColumn must be non-empty and distinct")
 	}
@@ -23,7 +25,7 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 	if len(pivotValues) > int(^uint(0)>>1)/64 {
 		return nil, fmt.Errorf("Table.Pivot pivotValues exceeds addressable resource limits")
 	}
-	if err := context.consumeBytes(int64(len(pivotValues)) * 64); err != nil {
+	if err := workingSet.Reserve(int64(len(pivotValues)) * 64); err != nil {
 		return nil, fmt.Errorf("Table.Pivot pivotValues: %w", err)
 	}
 	pivotNames := make([]string, len(pivotValues))
@@ -125,13 +127,23 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 			if equal { groupIndex = candidate; break }
 		}
 		if groupIndex < 0 {
-			if err := context.consumeBytes(int64(96 + len(keys)*24 + len(pivotNames)*24)); err != nil { return nil, err }
+			const maxInt64 = int64(^uint64(0) >> 1)
+			keyCount, pivotCount := int64(len(keys)), int64(len(pivotNames))
+			if keyCount > (maxInt64-96)/24 {
+				return nil, fmt.Errorf("Table.Pivot group key allocation size overflow")
+			}
+			groupBytes := int64(96) + keyCount*24
+			if pivotCount > (maxInt64-groupBytes)/24 {
+				return nil, fmt.Errorf("Table.Pivot group cell allocation size overflow")
+			}
+			groupBytes += pivotCount*24
+			if err := workingSet.Reserve(groupBytes); err != nil { return nil, err }
 			cells := make([][]Value, len(pivotNames))
 			groups = append(groups, pivotGroup{keys:keys, cells:cells})
 			groupIndex = len(groups)-1
 			if hashable { groupBuckets[encoded] = append(groupBuckets[encoded], groupIndex) } else { unhashableGroups = append(unhashableGroups, groupIndex) }
 		}
-		if err := context.consumeBytes(24); err != nil { return nil, err }
+		if err := workingSet.Reserve(24); err != nil { return nil, err }
 		groups[groupIndex].cells[pivotIndex] = append(groups[groupIndex].cells[pivotIndex], cell)
 	}
 
@@ -155,10 +167,11 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 				// The callback receives a fresh list container. Cell references
 				// were already charged during grouping; charge this container
 				// before allocating it or invoking user code.
-				if len(values) > int(^uint(0)>>1)/8 {
+				const maxInt64 = int64(^uint64(0) >> 1)
+				if int64(len(values)) > (maxInt64-24)/8 {
 					return nil, fmt.Errorf("Table.Pivot aggregation input exceeds addressable resource limits")
 				}
-				if err := context.consumeBytes(24 + int64(len(values))*8); err != nil {
+				if err := workingSet.Reserve(24 + int64(len(values))*8); err != nil {
 					return nil, fmt.Errorf("Table.Pivot aggregate group %d attribute %q: %w", groupIndex, name, err)
 				}
 				value, err = invokeHostFunction(aggregation, []Value{ListValue(values...)}, context)
