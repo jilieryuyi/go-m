@@ -191,3 +191,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-287 — Release exhausted List.TransformMany item state](docs/P7-287.md)
 
 - [P7-288 — Dynamic List to Table.FromList interoperability](docs/P7-288.md)
+
+- [P7-289 — Table.FromList cancellation and budget boundaries](docs/P7-289.md)
