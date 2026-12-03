@@ -1123,3 +1123,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - A following `SelectColumnsLazy` can bypass the intermediate Project and Rename stages while retaining output aliases and order.
 - Added a regression test asserting source laziness, original-source pushdown, and evaluation of only the selected field.
 - Optimization is limited to the covered lazy Project/Rename paths; arbitrary reordering across other operators is not implied. Tests have not been executed.
+
+
+## 2026-12-04 — P7-301 centralized lazy field lineage
+
+- Added a shared field-lineage resolver for lazy Project/Rename nodes; both projection and rename composition use it.
+- The resolver follows arbitrarily long explicit Project/Rename chains and stops at semantic barriers, including Filter, Window, and Distinct.
+- Added mixed-chain and Filter-barrier regression tests. Go tests have not been executed.
