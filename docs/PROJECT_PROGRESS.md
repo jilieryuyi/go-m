@@ -1107,3 +1107,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - The Filter → Project fused iterator supports output aliases for this composition.
 - Added a regression test proving unselected lazy fields remain unevaluated and source traversal remains lazy.
 - Committed to main; Go tests have not yet been executed.
+
+
+## 2026-12-04 — P7-299 chained rename collapse
+
+- Consecutive `RenameColumnsLazy` mappings now compose to the earliest source table; a later projection bypasses all adjacent rename transforms.
+- Rename lineage is preserved by `Table.clone()` and exposed in `Table.Plan()`.
+- Added a regression case for two renames, clone, then projection; it checks output aliases/order and that unselected lazy fields are not evaluated.
+- Projection → Rename → Projection across a pre-existing projection remains future work. Tests have not yet been executed.
