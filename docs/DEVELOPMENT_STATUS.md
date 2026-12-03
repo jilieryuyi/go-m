@@ -4333,3 +4333,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added chained projection test asserting that only the final requested source field is evaluated.
 - Confirmed by code inspection that SelectColumnsLazy currently uses FieldWithContext for selected names; this increment protects existing behavior rather than changing production code.
 - Tests remain unexecuted; recent Actions jobs fail before runner allocation and contain no test steps.
+
+
+## P7-295 — Fused predicate stage ordering (2026-12-04)
+
+- Added tests for multiple sequential predicates inside Project → Filter → Distinct fusion.
+- Confirmed later predicates only see rows accepted by prior predicates; row indexes are local to each filter stage.
+- Confirmed errors in a later predicate do not advance that stage's successful-row counter.
+- No production code changed. Predicate reordering remains prohibited without purity and error-order equivalence proofs.
+- Tests remain unexecuted because the observed Actions jobs fail before runner allocation.
