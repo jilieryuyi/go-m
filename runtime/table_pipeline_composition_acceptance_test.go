@@ -138,7 +138,8 @@ func TestJoinFilterProjectDistinctCompositionAcrossTraversals(t *testing.T) {
 
 	opened := make([]*pipelineCompositionIterator, 0, 2)
 	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
-		source := &pipelineCompositionIterator{rows: append([]Value(nil), leftRows...)}
+		closeCount := new(int)
+		source := &pipelineCompositionIterator{rows: append([]Value(nil), leftRows...), closes: closeCount}
 		opened = append(opened, source)
 		return source, nil
 	})
