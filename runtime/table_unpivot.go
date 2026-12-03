@@ -66,6 +66,7 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 	}
 	for {
 		if it.current == nil || it.columnIndex >= len(it.unpivotColumns) {
+			if it.workingSet != nil { it.workingSet.Release(); it.workingSet = nil }
 			var row Value
 			if it.hasPendingRow {
 				row = it.pendingRow
