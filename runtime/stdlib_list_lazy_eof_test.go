@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestListFirstUsesDefaultForWrappedDynamicEOF(t *testing.T) {
@@ -51,8 +52,18 @@ func TestListFirstDoesNotTreatCancellationAsEmpty(t *testing.T) {
 			return Value{}, false, context.Canceled
 		},
 	}}
-	got := evaluateListExpressionWithSource(t, "List.First(source, 99)", source)
-	_, err := got.ListItem(NewEvaluationContext(), 0)
+	program, diagnostics := parser.Parse("List.First(source, 99)")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", source); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("List.First error = %v, want context.Canceled", err)
 	}
