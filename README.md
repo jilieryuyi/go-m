@@ -195,3 +195,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-289 — Table.FromList cancellation and budget boundaries](docs/P7-289.md)
 
 - [P7-290 — Dynamic List interoperability for row/column table constructors](docs/P7-290.md)
+
+- [P7-291 — Cancellation for empty table constructors](docs/P7-291.md)
