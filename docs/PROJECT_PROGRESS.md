@@ -826,3 +826,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added retry coverage where one fallback value is committed before the next entry exceeds the current byte budget.
 - The pending second row resumes under a fresh larger-budget context without another source read; fallback bytes rise from 72 to 144 once, and a later duplicate adds no charge.
 - Test-only change. No production capability or overall compatibility percentage increase is claimed; runtime execution remains unverified.
+
+## 2026-12-04 — P7-204 Distinct fallback comparison observability
+
+- Extended `TableOperatorStats` with `DistinctFallbackComparisons`, merged across operator/node snapshots.
+- Distinct increments the counter for each actual context-aware equality attempt, including attempts repeated after retry; hash lookups are not counted.
+- Added assertions to the existing composite-key and budget-retry fixtures. This is a production observability improvement, not a claim of increased M language semantic coverage. Runtime validation remains pending.
