@@ -2756,3 +2756,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Start twelve independent callers waiting on one active Thunk owner; synchronize every caller on the wait-registration hook.
 - Cancel half of the waiters before the owner returns a transient depth-budget failure. Require those callers to return `context.Canceled` without poisoning the thunk.
 - Require remaining callers to coordinate exactly one takeover, receive the shared memoized result, and complete without deadlock.
+
+
+## P7-270 — Thunk state-machine transition matrix
+
+- Pin the legal transitions for success, permanent source error, recovered panic, and retryable context/resource failure.
+- Assert Pending → Evaluated, Pending → Failed, and Pending → Pending → Evaluated transitions directly, including memoization identity and evaluator invocation counts.
+- Keep this matrix as the acceptance baseline before adding nested lazy-value concurrency scenarios.
