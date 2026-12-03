@@ -1098,3 +1098,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Output ordering, duplicate detection, metadata selection, missing-column errors, and lazy row evaluation are preserved.
 - Added a wide/sparse projection allocation benchmark (2,048 source columns; 256 selected columns).
 - Committed to main. Benchmark/test execution is pending; no measured speedup is claimed.
+
+
+## 2026-12-04 — P7-298 projection through rename
+
+- `RenameColumnsLazy` now retains source-column mapping metadata for downstream projection planning.
+- `SelectColumnsLazy` can bypass the intermediate rename transform and read only selected original fields, while emitting renamed output names and preserving order/schema metadata.
+- The Filter → Project fused iterator supports output aliases for this composition.
+- Added a regression test proving unselected lazy fields remain unevaluated and source traversal remains lazy.
+- Committed to main; Go tests have not yet been executed.
