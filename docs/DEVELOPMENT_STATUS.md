@@ -4527,3 +4527,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Verifies incremental demand, one-outer-item consumption, memoized repeated reads, flattening order, and EOF.
 - Expected output: `{222, 224, 244, 246}`.
 - No public API change. Exact-HEAD formatting, unit tests, race tests, vet, and CI remain unverified.
+
+
+## P7-327 — Select / Transform / TransformMany streaming composition (2026-12-04)
+
+- Added an integration regression for the mixed pipeline `List.Select → List.Transform → List.TransformMany`.
+- Verifies lazy construction, source-order filtering, incremental first-item demand, mapping/flattening order, callback counts, and EOF.
+- Protects Select and TransformMany as semantic stage boundaries; adjacent Transform fusion must not cross either boundary.
+- Expected output: `{24, 26, 26, 28}`.
+- No public API change. Local formatting, tests, race tests, vet, and exact-HEAD CI remain unverified.
