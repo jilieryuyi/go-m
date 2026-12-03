@@ -987,3 +987,42 @@ func TestBlockingLazyOperatorsSurfaceSourceCloseFailure(t *testing.T) {
 		})
 	}
 }
+
+
+type terminalFailureTableIterator struct {
+	nextErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *terminalFailureTableIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.nextErr
+}
+
+func (it *terminalFailureTableIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestValidatingIteratorCachesJoinedTerminalAndCloseErrors(t *testing.T) {
+	nextErr := errors.New("source read failed")
+	closeErr := errors.New("source close failed")
+	inner := &terminalFailureTableIterator{nextErr: nextErr, closeErr: closeErr}
+	iterator := &validatingTableIterator{inner: inner, columns: []TableColumn{{Name: "id"}}}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, nextErr) || !errors.Is(err, closeErr) {
+			t.Fatalf("Next attempt %d: ok=%v err=%v; want both read and close causes", attempt, ok, err)
+		}
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls=%d, want exactly once", inner.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("explicit Close after terminal failure=%v, want cached close error", err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls after repeated Close=%d, want exactly once", inner.closeCalls)
+	}
+}
