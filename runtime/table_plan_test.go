@@ -266,3 +266,33 @@ func TestJoinKindPlanLabelsAreStable(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableValueSnapshotPreservesDistinctPlanSource(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	distinct, err := source.DistinctLazy()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := distinct.Plan().Operation; got != "Distinct" {
+		t.Fatalf("source plan operation = %q, want Distinct", got)
+	}
+
+	wrapped := TableValue(distinct)
+	snapshot, ok := wrapped.Table()
+	if !ok {
+		t.Fatal("TableValue snapshot could not be read back")
+	}
+	plan := snapshot.Plan()
+	if plan.Operation != "Distinct" {
+		t.Fatalf("snapshot plan operation = %q, want Distinct", plan.Operation)
+	}
+	if len(plan.Children) != 1 || plan.Children[0].Operation != "Materialized" {
+		t.Fatalf("snapshot distinct source = %#v, want one materialized child", plan.Children)
+	}
+}
