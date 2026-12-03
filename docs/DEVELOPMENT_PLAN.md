@@ -2908,3 +2908,8 @@ Track expanded record/table fields with explicit nested source paths, retain ide
 ## P7-307 — Explicit aggregation dependency metadata
 
 Add caller-declared input-column dependencies to both callback-based and incremental aggregation descriptors. Validate declarations, record them in plan metadata, expose them through lineage tracing and ExplainAnalyzeJSON, and preserve detached snapshots. Empty declarations remain unknown; never inspect closures or invent dependencies. Acceptance: Group, GroupLazy, GroupLocalStreaming, GroupIncremental coverage; schema validation; JSON/Explain; full tests, vet, race, CI.
+
+
+## P7-308 — Recursive column dependency graphs
+
+Implement deterministic per-column dependency graphs and whole-table tracing. Fan out explicit aggregate input declarations; recursively follow mappings through Rename, Project, Join, and other recorded operators; preserve nested paths; reject ambiguous legacy source resolution. Keep `TraceColumnLineage` source-compatible and provide a graph API for branching results. Acceptance: graph fan-out, nested paths, whole-table schema order, JSON-ready structures, full tests/vet/race/CI.
