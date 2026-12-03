@@ -4056,3 +4056,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - No runtime behavior changed; this locks down optimizer semantics before broader fusion work.
 - Details: `docs/P7-259.md`.
 - Tests have not been executed locally; CI status is not confirmed.
+
+
+## P7-260 — Differential semantics for fused Project/Filter pipelines (2026-12-04)
+
+- Added differential tests for Project → Filter and Filter → Project.
+- Each fused iterator is compared with the equivalent unfused transform/filter composition.
+- Compares output rows, error presence, and stateful predicate side-effect order; the fixtures include a column removed by projection.
+- No production runtime behavior changed.
+- Details: `docs/P7-260.md`.
+- Local formatting and Go tests have not been executed; exact-HEAD CI validation remains pending.
