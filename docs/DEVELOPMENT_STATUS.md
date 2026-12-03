@@ -3894,3 +3894,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Repaired SortBy test fixtures: the repository exposes NewTable, not the previously referenced TableFromRecords helper.
 - The latest GitHub Actions check still reports failure with one annotation; the annotation endpoint is inaccessible through the current GitHub fetch integration and job logs return BlobNotFound. Exact failing step remains unconfirmed.
 - Details: docs/P7-225.md. Do not treat this HEAD as CI-validated.
+
+## P7-226 — Incremental Group output context ownership (2026-12-04)
+
+- `Table.GroupIncremental` now constructs its final materialized result through `newTableWithContext`, preserving the caller's cancellation and resource budgets instead of creating an implicit fresh context.
+- Added a regression proving final output schema allocation cannot escape the caller's byte budget.
+- Details: `docs/P7-226.md`.
+- GitHub Actions remains unvalidated: the check fails without accessible step/log data; local Go tests, vet, race, and fuzz have not been run.
