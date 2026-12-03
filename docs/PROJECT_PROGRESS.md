@@ -990,3 +990,5 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Extended the wrapped-EOF regression to assert terminal state; fixed-length lists are unaffected.
 - Compatibility estimate unchanged at approximately 38% (33–43%, low confidence); this is runtime hardening, not feature coverage.
 - Exact-HEAD validation remains unverified: formatting, tests, race detector, vet, and CI have not been confirmed.
+
+- Follow-up clarified iterator cardinality: `Remaining()` is unknown (`-1`) before dynamic EOF and zero after terminal EOF; regression coverage added.
