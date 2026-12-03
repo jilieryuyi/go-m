@@ -239,3 +239,45 @@ func BenchmarkEnvironmentGetLexicalDepth(b *testing.B) {
 		})
 	}
 }
+
+
+func TestEnvironmentDefineThunksIsAtomic(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := env.Define("existing", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"new", "existing"}
+	thunks := []*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil }),
+		NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(3), nil }),
+	}
+	if err := env.DefineThunks(names, thunks); !errors.Is(err, ErrDuplicateBinding) {
+		t.Fatalf("batch with existing name error = %v", err)
+	}
+	if env.HasLocal("new") {
+		t.Fatal("failed batch partially modified the environment")
+	}
+	if err := env.DefineThunks([]string{"a", "b"}, thunks); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := env.Get("a"); err != nil || got.String() != "2" {
+		t.Fatalf("batch binding a = %v, %v", got, err)
+	}
+	if got, err := env.Get("b"); err != nil || got.String() != "3" {
+		t.Fatalf("batch binding b = %v, %v", got, err)
+	}
+}
+
+func TestEnvironmentDefineThunksRejectsDuplicateAndNilEntries(t *testing.T) {
+	env := NewEnvironment(nil)
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+	if err := env.DefineThunks([]string{"x", "x"}, []*Thunk{thunk, thunk}); !errors.Is(err, ErrDuplicateBinding) {
+		t.Fatalf("duplicate batch name error = %v", err)
+	}
+	if err := env.DefineThunks([]string{"x"}, []*Thunk{nil}); !errors.Is(err, ErrInvalidThunk) {
+		t.Fatalf("nil thunk error = %v", err)
+	}
+	if env.HasLocal("x") {
+		t.Fatal("invalid batch modified the environment")
+	}
+}
