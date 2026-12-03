@@ -38,15 +38,15 @@ func TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots(t *testin
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
 	rows := []Value{row}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 64)
+	limited := NewEvaluationContextWithLimits(nil, 10, 128)
 	if _, err := newTableFromNormalizedRowsWithContext([]TableColumn{{Name: "id"}}, rows, limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("normalized constructor error = %v, want bitmap byte limit", err)
 	}
-	if got := limited.BytesConsumed(); got != 64 {
-		t.Fatalf("normalized constructor consumed %d bytes, want schema reservation only", got)
+	if got := limited.BytesConsumed(); got != 128 {
+		t.Fatalf("normalized constructor consumed %d bytes, want lookup and snapshot reservations", got)
 	}
 
-	allowed := NewEvaluationContextWithLimits(nil, 10, 65)
+	allowed := NewEvaluationContextWithLimits(nil, 10, 129)
 	table, err := newTableFromNormalizedRowsWithContext([]TableColumn{{Name: "id"}}, rows, allowed)
 	if err != nil {
 		t.Fatalf("normalized constructor exact budget: %v", err)
@@ -54,7 +54,7 @@ func TestNewTableFromNormalizedRowsAdoptsRecordsWithoutRechargingSlots(t *testin
 	if len(table.rows) != 1 || table.rows[0].Kind() != KindRecord {
 		t.Fatalf("adopted rows = %#v", table.rows)
 	}
-	if got := allowed.BytesConsumed(); got != 65 {
-		t.Fatalf("normalized constructor consumed %d bytes, want 65", got)
+	if got := allowed.BytesConsumed(); got != 129 {
+		t.Fatalf("normalized constructor consumed %d bytes, want 129", got)
 	}
 }
