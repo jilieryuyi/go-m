@@ -490,3 +490,36 @@ small enough to tie directly to a regression fixture.
 - Restored explicit host-context cancellation checks around indexed outer-column access, each output row, and each output cell. This preserves the cancellation responsiveness previously provided by `ListIterator.Next` when switching to direct `ListItem` access.
 - Commit: `859db09`.
 
+## P7-166 — Remove constructor input staging for FromRows and FromList
+
+### Runtime changes
+
+- `Table.FromRows` now obtains the outer row count and accesses each row by index instead of copying the entire outer list through `ListWithContext`.
+- Each row is length-checked and accessed by index; known-length row cells are consumed only while constructing the output record. Generated rows are traversed once to establish their width and then read from the generator memoization cache.
+- `Table.FromList` now follows the same indexed-source pattern for its outer list and splitter result, avoiding full `items` and `values` staging slices.
+- Preserved row-budget accounting for known and generated lists, ExtraValues.Error/Ignore/List behavior, default-value padding, and host cancellation checks.
+- All three eager table constructors now reserve output record storage before allocating each row's fields; FromColumns and FromRows no longer create full input staging matrices.
+
+### Regression coverage
+
+- Added generated outer-list and generated row-list round trips for FromRows.
+- Added generated outer-list and generated splitter-result cases for FromList, plus ExtraValues.List and ExtraValues.Ignore coverage.
+- Added `TestTableFromListReservesOutputIncrementally`, asserting that a 150-byte budget admits one two-column row (112 bytes) and rejects the next before allocation.
+
+### Commits
+
+- `bc2e554` — remove FromRows source staging copies.
+- `f886130` — generated FromRows regression coverage.
+- `c79f793` — remove FromList input staging copies.
+- `8ecccac` — generated FromList and ExtraValues regression coverage.
+- `3578fbe` — incremental FromList byte-budget regression.
+
+### Validation
+
+- No Actions run was returned for the latest test commit at the time of inspection. Local Go tests were not run in this environment; no passing test claim is made.
+
+### Remaining limitations
+
+- Dynamic list length discovery still consumes and memoizes generated items when a complete length is required to validate row widths or infer schema shape. This is necessary with the current finite-list table constructor contract.
+- CSV default splitting still creates its parser output before the row's RecordField allocation; this is a separate bounded per-item allocation and can be optimized independently.
+
