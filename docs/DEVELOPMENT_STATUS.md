@@ -4342,3 +4342,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Confirmed errors in a later predicate do not advance that stage's successful-row counter.
 - No production code changed. Predicate reordering remains prohibited without purity and error-order equivalence proofs.
 - Tests remain unexecuted because the observed Actions jobs fail before runner allocation.
+
+
+## P7-296 — Chained projection optimization (2026-12-04)
+
+- Production change in `SelectColumnsLazy`: adjacent projection resolution now uses a lookup set rather than repeated linear scans.
+- Preserves output order, laziness, schema validation, and projection collapse to the original source.
+- Added regression tests for ordering, source opens, and removed-column rejection.
+- Tests are committed but not executed locally; CI outcome is not yet confirmed.
