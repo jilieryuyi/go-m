@@ -97,12 +97,42 @@ func mergeSemanticTypes(left, right semantic.Type) semantic.Type {
 		row := mergeSemanticTypes(*left.Row, *right.Row)
 		if row.Kind != semantic.TypeRecord && row.Kind != semantic.TypeAny { return semantic.AnyType() }
 		return semantic.Type{Kind:semantic.TypeTable, Row:&row}
+	case semantic.TypeFunction:
+		return mergeFunctionSemanticTypes(left, right)
 	default:
 		if left.String() == right.String() { return left }
 		return semantic.AnyType()
 	}
 }
 
+
+// mergeFunctionSemanticTypes computes a conservative common supertype for
+// function values. Parameter types must agree: widening a parameter to any
+// would incorrectly claim that every source function accepts every argument.
+// Optionality is intersected so the merged signature only promises omission
+// when both source functions support it. Return types are covariant and merge
+// recursively.
+func mergeFunctionSemanticTypes(left, right semantic.Type) semantic.Type {
+	if len(left.Parameters) != len(right.Parameters) { return semantic.AnyType() }
+	merged := semantic.Type{Kind: semantic.TypeFunction}
+	for index := range left.Parameters {
+		lp, rp := left.Parameters[index], right.Parameters[index]
+		if lp.Type.String() != rp.Type.String() { return semantic.AnyType() }
+		name := lp.Name
+		if name != rp.Name { name = "" }
+		merged.Parameters = append(merged.Parameters, semantic.FunctionTypeParameter{
+			Name: name, Type: lp.Type, Optional: lp.Optional && rp.Optional,
+		})
+	}
+	result := mergeSemanticTypes(typeOrUnknownSemantic(left.Return), typeOrUnknownSemantic(right.Return))
+	merged.Return = &result
+	return merged
+}
+
+func typeOrUnknownSemantic(value *semantic.Type) semantic.Type {
+	if value == nil { return semantic.UnknownType() }
+	return *value
+}
 
 // aggregationResultColumn keeps the legacy TypeName and structural Type
 // metadata synchronized for all Group execution strategies.
