@@ -118,3 +118,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-222 — Group output-budget retry checkpoint](docs/P7-222.md)
 - [P7-223 — Table.Sort allocation-budget ownership](docs/P7-223.md)
 - [P7-224 — Sort comparer cancellation and failure semantics](docs/P7-224.md)
+- [P7-225 — Distinct allocation ownership and sort-test fixture repair](docs/P7-225.md)
