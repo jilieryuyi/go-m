@@ -814,3 +814,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added a retry regression for a scalar Distinct key whose encoded-key/entry reservation exceeds a 128-byte budget after the 64-byte index initialization.
 - A fresh 4096-byte context must resume the retained row without rereading the source; the key is charged once, a duplicate is not charged again, and final row counters/cleanup are checked.
 - No production code changed. Runtime execution and formatting remain unverified; no compatibility percentage increase is claimed.
+
+## 2026-12-04 — P7-202 Distinct fallback unique-value accounting
+
+- Added resource-accounting coverage for non-hashable list keys: two unique values and two duplicates must retain only two fallback entries (144 estimated bytes), while the fixed hash-index initialization remains 64 bytes.
+- Verifies first-occurrence output order, 4/2/2 row counters, EOF observation, and exactly-once cleanup. Test-only change; no compatibility percentage increase is claimed.
+- Runtime execution, gofmt, race, and vet remain unverified pending a usable local/Actions run.
