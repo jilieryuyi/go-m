@@ -4611,3 +4611,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Covers lazy construction, retry of a pending item after transient predicate failure, and immediate termination at the first false result.
 - Confirms later source items are not requested after the prefix condition fails.
 - Test-only increment; exact-HEAD CI and local Go validation remain outstanding.
+
+
+## P7-337 — List.Last input contract consistency
+
+- Added explicit list-kind validation to `List.Last`, matching `List.First` and `List.Single`.
+- Added a regression test asserting a non-list argument returns `ErrTypeMismatch`.
+- Dynamic length scanning, row-budget charging, and cancellation propagation remain unchanged.
+- Exact-HEAD CI and local Go test execution are still required; no passing validation is claimed.
