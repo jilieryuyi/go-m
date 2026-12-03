@@ -190,3 +190,17 @@ func TestMergeSemanticTypesRecordFieldTypeConflictWidensLocally(t *testing.T) {
 		t.Fatalf("merged type = %q, want %q", got, want)
 	}
 }
+
+
+func TestTableCombineExplicitSchemaPreservesRequiredColumns(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.Combine({Table.FromRows({{1}}, {"id"})}, type table [id = number])`)
+	table, ok := value.Table()
+	if !ok { t.Fatal("expected table") }
+	columns := table.Columns()
+	if len(columns) != 1 || columns[0].Name != "id" {
+		t.Fatalf("unexpected schema: %#v", columns)
+	}
+	if columns[0].Optional {
+		t.Fatal("explicit required field was widened to Optional by Table.Combine")
+	}
+}
