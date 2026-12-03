@@ -17,7 +17,9 @@ async function ensureChatGPTTab() {
   return await chrome.tabs.get(tab.id);
 }
 
-function waitForTab(tabId) {
+async function waitForTab(tabId) {
+  const current = await chrome.tabs.get(tabId);
+  if (current.status === "complete") return current;
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => { cleanup(); reject(new Error("tab load timeout")); }, 30000);
     const listener = (id, info, tab) => {
