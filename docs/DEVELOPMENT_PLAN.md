@@ -2735,3 +2735,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Remove fixed sleeps from concurrent thunk waiter tests.
 - Use a context wrapper implementing the optional AfterFunc hook to signal that Force has registered its cancellation wake-up immediately before waiting.
 - Assert cancellation and takeover only after this synchronization point; retain bounded timeouts for deadlock detection.
+
+
+## P7-267 — Multi-waiter Thunk takeover
+
+- Exercise one active owner and a dozen independent waiting callers against a transient resource-budget failure.
+- Synchronize each waiter on the cancellation wake-up registration before releasing the owner; avoid fixed sleeps.
+- Require exactly one takeover evaluation, identical successful outcomes for all waiters, stable memoization, and bounded deadlock detection.
