@@ -215,3 +215,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-299 — Collapse chained lazy rename mappings](docs/P7-299.md)
 
 - [P7-300 — Compose projection and rename field lineage](docs/P7-300.md)
+
+- [P7-301 — Centralize lazy table field lineage](docs/P7-301.md)
