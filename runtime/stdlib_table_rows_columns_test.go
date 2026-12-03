@@ -298,3 +298,47 @@ func TestTableEagerConversionsReturnCloseErrorAfterSuccessfulRead(t *testing.T) 
 	}
 }
 
+func TestStandardLibraryTableFromColumnsRaggedOptionalColumnsConvertToNull(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "ToRows",
+			source: `Table.ToRows(Table.FromColumns({{1, 2, 3}, {"a"}}, {"id", "name"}))`,
+			want:   `{{1, "a"}, {2, null}, {3, null}}`,
+		},
+		{
+			name:   "ToColumns",
+			source: `Table.ToColumns(Table.FromColumns({{1, 2, 3}, {"a"}}, {"id", "name"}))`,
+			want:   `{{1, 2, 3}, {"a", null, null}}`,
+		},
+		{
+			name:   "typed optional column",
+			source: `Table.ToRows(Table.FromColumns({{1, 2}, {"a"}}, type table [id = number, optional name = text]))`,
+			want:   `{{1, "a"}, {2, null}}`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
+
+func TestStandardLibraryTableFromRowsPreservesNamedSchemaForZeroRows(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.FromRows({}, {"id", "name"})`)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("empty FromRows result kind = %v", value.Kind())
+	}
+	if got := table.ColumnNames(); len(got) != 2 || got[0] != "id" || got[1] != "name" {
+		t.Fatalf("zero-row schema = %v, want [id name]", got)
+	}
+	if got := evalWithStandardLibrary(t, `Table.ToColumns(Table.FromRows({}, {"id", "name"}))`).String(); got != `{{}, {}}` {
+		t.Fatalf("zero-row columns = %s, want {{}, {}}", got)
+	}
+}
