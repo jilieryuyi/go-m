@@ -89,10 +89,17 @@ func (it *expandTableColumnIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
 	nestedErr := it.closeNested()
-	outerErr := it.outer.Close()
-	if nestedErr != nil && outerErr != nil { return fmt.Errorf("nested iterator close: %v; outer iterator close: %w", nestedErr, outerErr) }
-	if nestedErr != nil { return nestedErr }
-	return outerErr
+	var outerErr error
+	if it.outer != nil { outerErr = it.outer.Close() }
+	if nestedErr != nil && outerErr != nil {
+		return errors.Join(
+			fmt.Errorf("nested iterator close: %w", nestedErr),
+			fmt.Errorf("outer iterator close: %w", outerErr),
+		)
+	}
+	if nestedErr != nil { return fmt.Errorf("nested iterator close: %w", nestedErr) }
+	if outerErr != nil { return fmt.Errorf("outer iterator close: %w", outerErr) }
+	return nil
 }
 
 func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error) {
