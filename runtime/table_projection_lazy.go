@@ -134,12 +134,22 @@ func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
 		}},nil
 	})
 	if err != nil { return nil, err }
-	result.renameSource = t
+	// Collapse adjacent rename stages into one source-name mapping. This
+	// keeps a later projection from traversing each intermediate rename.
+	renameSource := t
+	if t.renameSource != nil {
+		renameSource = t.renameSource
+	}
+	result.renameSource = renameSource
 	result.renameNames = make(map[string]string, len(columns))
 	for _, column := range t.columns {
 		outputName := column.Name
 		if renamed, ok := renameMap[column.Name]; ok { outputName = renamed }
-		result.renameNames[outputName] = column.Name
+		originalName := column.Name
+		if t.renameSource != nil {
+			if mapped, ok := t.renameNames[column.Name]; ok { originalName = mapped }
+		}
+		result.renameNames[outputName] = originalName
 	}
 	return result, nil
 }
