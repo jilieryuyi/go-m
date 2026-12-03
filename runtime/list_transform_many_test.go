@@ -99,3 +99,91 @@ func TestListTransformManyRequiresResultTransform(t *testing.T) {
 		t.Fatal("expected missing resultTransform argument to be rejected")
 	}
 }
+
+
+func TestListTransformManyThenTransformsShareDownstreamPipeline(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	collectionCalls, selectorCalls := 0, 0
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManyPipelineCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			collectionCalls++
+			v := pipelineTestInt64(t, args[0])
+			return ListValue(NumberFromInt64(v), NumberFromInt64(v+1)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyPipelineSelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			selectorCalls++
+			return NumberFromInt64(pipelineTestInt64(t, args[0])*10 + pipelineTestInt64(t, args[1])), nil
+		},
+	})
+	first := FunctionValue(&NativeFunction{
+		Name: "TransformManyPipelineFirst",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + 100), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name: "TransformManyPipelineSecond",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) * 2), nil
+		},
+	})
+	for name, value := range map[string]Value{
+		"TransformManyPipelineCollection": collection,
+		"TransformManyPipelineSelector": selector,
+		"TransformManyPipelineFirst": first,
+		"TransformManyPipelineSecond": second,
+	} {
+		if err := env.Define(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	source := `List.Transform(List.Transform(List.TransformMany({1, 2}, TransformManyPipelineCollection, TransformManyPipelineSelector), each TransformManyPipelineFirst(_)), each TransformManyPipelineSecond(_))`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if value.listGenerator == nil || value.listGenerator.pipeline == nil {
+		t.Fatal("expected downstream transforms to form a pipeline")
+	}
+	if got := len(value.listGenerator.pipeline.transforms); got != 2 {
+		t.Fatalf("downstream transform stages = %d, want 2", got)
+	}
+	if value.listGenerator.pipeline.source.listGenerator == nil {
+		t.Fatal("expected pipeline source to remain the lazy TransformMany result")
+	}
+	if value.listGenerator.pipeline.source.listGenerator.pipeline != nil {
+		t.Fatal("downstream pipeline unexpectedly crossed the TransformMany boundary")
+	}
+	if collectionCalls != 0 || selectorCalls != 0 {
+		t.Fatalf("TransformMany callbacks ran eagerly: collection=%d selector=%d", collectionCalls, selectorCalls)
+	}
+
+	for index, want := range []string{"222", "224", "242", "244"} {
+		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index))
+		if itemErr != nil || item.String() != want {
+			t.Fatalf("item %d = %v, %v; want %s", index, item, itemErr, want)
+		}
+	}
+	if collectionCalls != 2 || selectorCalls != 4 {
+		t.Fatalf("TransformMany callback counts = collection:%d selector:%d; want 2 and 4", collectionCalls, selectorCalls)
+	}
+	if _, err := value.ListItem(NewEvaluationContext(), 4); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("end error = %v, want EOF", err)
+	}
+}
