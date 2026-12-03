@@ -4195,3 +4195,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a 12-caller contention test that enters through a lazy Record field and then forces the same lazy List item. The test synchronizes the 11 non-owner waiters on their cancellation wake-up hooks before releasing the single evaluator, then asserts all callers receive the same value and the item evaluator runs exactly once.
 - Added a mixed dependency-cycle regression: an active outer Thunk forces a lazy Record field, then a lazy List item that recursively forces the outer Thunk. The shared EvaluationContext must report `ErrCyclicThunk` across all three layers.
 - No production defect was established by these focused regressions, so this batch changes tests only. Overall completion estimate remains approximately 38% (33–43%, low confidence); runtime execution is not yet verified.
+
+
+## P7-278 — Cancellation isolation through nested containers
+
+- Added one blocked owner plus ten waiters entering through a lazy Record field and lazy List item. Five waiter contexts are canceled and must return before the owner is released; the other five remain eligible to take over.
+- The owner is then canceled while evaluating. Its transient cancellation must leave the nested item thunk retryable, and healthy waiters must coordinate exactly one successful second evaluation.
+- The test asserts owner cancellation, prompt canceled-waiter completion, healthy-waiter success, and exactly two evaluator attempts. No production change was justified by the current inspection. Overall estimate remains approximately 38% (33–43%, low confidence); execution remains unverified.
