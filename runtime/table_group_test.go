@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestTableGroupGlobalAndLocal(t *testing.T) {
@@ -145,4 +146,74 @@ func TestTableGroupLazyDefersBlockingWorkAndCanRepeat(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if secondPass.RowCount() != 2 { t.Fatalf("second traversal groups = %d", secondPass.RowCount()) }
 	if opened != 2 { t.Fatalf("repeat traversal should reopen source, got %d opens", opened) }
+}
+
+
+func TestGroupAggregationTypeMetadataPropagatesAcrossExecutionModes(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("B")}),
+	})
+	if err != nil { t.Fatal(err) }
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	count := FunctionValue(&NativeFunction{
+		Name: "countRows",
+		Parameters: []NativeParameter{{Name: "rows"}},
+		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+			table, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			n, err := table.CountRows(ctx)
+			if err != nil { return Value{}, err }
+			return NumberFromInt64(n), nil
+		},
+	})
+	aggregation := TableAggregation{Name: "count", Function: count, TypeName: "number", Type: &number}
+	builders := []struct {
+		name string
+		build func() (*Table, error)
+	}{
+		{"materialized", func() (*Table, error) { return source.Group(NewEvaluationContext(), []string{"team"}, []TableAggregation{aggregation}, GroupKindGlobal) }},
+		{"lazy", func() (*Table, error) { return source.GroupLazy([]string{"team"}, []TableAggregation{aggregation}, GroupKindGlobal) }},
+		{"local-streaming", func() (*Table, error) { return source.GroupLocalStreaming([]string{"team"}, []TableAggregation{aggregation}) }},
+	}
+	for _, tc := range builders {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := tc.build()
+			if err != nil { t.Fatal(err) }
+			columns := result.Columns()
+			if len(columns) != 2 || columns[1].Type == nil || columns[1].Type.String() != "number" {
+				t.Fatalf("aggregation schema = %#v", columns)
+			}
+			materialized, err := result.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatal(err) }
+			if materialized.RowCount() != 2 { t.Fatalf("group rows = %d", materialized.RowCount()) }
+		})
+	}
+}
+
+func TestGroupAggregationTypeMismatchIsRejected(t *testing.T) {
+	source, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "team", Value: TextValue("A")})})
+	if err != nil { t.Fatal(err) }
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	wrong := FunctionValue(&NativeFunction{
+		Name: "wrongType",
+		Parameters: []NativeParameter{{Name: "rows"}},
+		Native: func([]Value) (Value, error) { return TextValue("not a number"), nil },
+	})
+	aggregation := []TableAggregation{{Name: "value", Function: wrong, Type: &number}}
+	if _, err := source.Group(NewEvaluationContext(), []string{"team"}, aggregation, GroupKindGlobal); !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("materialized Group type error = %v", err)
+	}
+	for _, build := range []struct{name string; fn func() (*Table, error)}{
+		{"lazy", func() (*Table, error) { return source.GroupLazy([]string{"team"}, aggregation, GroupKindGlobal) }},
+		{"local-streaming", func() (*Table, error) { return source.GroupLocalStreaming([]string{"team"}, aggregation) }},
+	} {
+		t.Run(build.name, func(t *testing.T) {
+			result, err := build.fn()
+			if err != nil { t.Fatal(err) }
+			_, err = result.Materialize(NewEvaluationContext(), 0)
+			if !errors.Is(err, ErrTypeMismatch) { t.Fatalf("type error = %v", err) }
+		})
+	}
 }
