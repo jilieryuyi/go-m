@@ -3,6 +3,8 @@ package runtime
 import (
 	"fmt"
 	"strings"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // unpivotTableIterator emits one output record for each non-null value in the
@@ -107,6 +109,39 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 	}
 }
 
+
+ 
+// commonUnpivotColumnType preserves a precise value-column annotation when
+// every selected source column has the same declared type. Mixed or partially
+// unknown inputs intentionally widen to any rather than advertising an
+// unsound narrow type.
+func commonUnpivotColumnType(columns []TableColumn, names []string) (string, *semantic.Type) {
+	if len(names) == 0 { return "any", &semantic.Type{Kind: semantic.TypeAny} }
+	var typeName string
+	var typ *semantic.Type
+	initialized := false
+	for _, name := range names {
+		index := tableColumnIndex(columns, name)
+		if index < 0 { return "any", &semantic.Type{Kind: semantic.TypeAny} }
+		column := columns[index]
+		if !initialized {
+			typeName = column.TypeName
+			if column.Type != nil { copied := cloneType(*column.Type); typ = &copied }
+			initialized = true
+			continue
+		}
+		if typeName != column.TypeName || !sameSemanticType(typ, column.Type) {
+			return "any", &semantic.Type{Kind: semantic.TypeAny}
+		}
+	}
+	if typ != nil {
+		if typeName == "" { typeName = typ.String() }
+		return typeName, typ
+	}
+	if typeName == "" { typeName = "any" }
+	return typeName, nil
+}
+
 func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, otherColumns bool) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if attributeName == "" || valueName == "" || attributeName == valueName {
@@ -134,9 +169,10 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 	for _, name := range keep {
 		outputColumns = append(outputColumns, t.columns[tableColumnIndex(t.columns, name)])
 	}
+	valueTypeName, valueType := commonUnpivotColumnType(t.columns, unpivot)
 	outputColumns = append(outputColumns,
-		TableColumn{Name: attributeName, TypeName: "text"},
-		TableColumn{Name: valueName, TypeName: "any"},
+		TableColumn{Name: attributeName, TypeName: "text", Type: &semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
+		TableColumn{Name: valueName, TypeName: valueTypeName, Type: valueType},
 	)
 	source := t
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
