@@ -111,6 +111,7 @@ type tableCombineIterator struct {
 	index int
 	current TableRowIterator
 	closed bool
+	closeErr error
 	pendingRow Value
 	hasPendingRow bool
 }
