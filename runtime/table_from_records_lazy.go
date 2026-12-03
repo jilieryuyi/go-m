@@ -21,41 +21,56 @@ type recordsTableIterator struct {
 	missingField int64
 	index int64
 	closed bool
+	terminalErr error
+}
+
+func (it *recordsTableIterator) fail(err error) (Value, bool, error) {
+	if isTransientEvaluationError(err) {
+		return Value{}, false, err
+	}
+	it.closed = true
+	it.terminalErr = err
+	return Value{}, false, err
 }
 
 func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, nil
+	}
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if err := context.HostContext().Err(); err != nil {
+		return it.fail(err)
+	}
 	record, err := it.records.ListItem(context, it.index)
-	if err == ErrListIndexOutOfRange { return Value{}, false, nil }
-	if err != nil { return Value{}, false, fmt.Errorf("Table.FromRecords item %d: %w", it.index, err) }
+	if err == ErrListIndexOutOfRange {
+		it.closed = true
+		return Value{}, false, nil
+	}
+	if err != nil {
+		return it.fail(fmt.Errorf("Table.FromRecords item %d: %w", it.index, err))
+	}
 	if record.Kind() != KindRecord {
-		return Value{}, false, fmt.Errorf("Table.FromRecords item %d: %w: expected record", it.index, ErrTypeMismatch)
+		return it.fail(fmt.Errorf("Table.FromRecords item %d: %w: expected record", it.index, ErrTypeMismatch))
 	}
 
 	fields := make([]RecordField, 0, len(it.columns))
 	for _, column := range it.columns {
 		value, found, fieldErr := record.FieldWithContext(column.Name, context)
 		if fieldErr != nil {
-			return Value{}, false, fmt.Errorf("Table.FromRecords item %d field %q: %w", it.index, column.Name, fieldErr)
+			return it.fail(fmt.Errorf("Table.FromRecords item %d field %q: %w", it.index, column.Name, fieldErr))
 		}
 		if !found {
 			if it.missingField != missingFieldUseNull {
-				return Value{}, false, fmt.Errorf("Table.FromRecords item %d: missing required field %q", it.index, column.Name)
+				return it.fail(fmt.Errorf("Table.FromRecords item %d: missing required field %q", it.index, column.Name))
 			}
-			// For an Optional field, retain absence and let the table boundary
-			// normalize it. A Required field under MissingField.UseNull gets an
-			// explicit null, which must still satisfy its declared type.
-			if column.Optional {
-				continue
-			}
+			if column.Optional { continue }
 			value = NullValue()
 		}
 		fields = append(fields, RecordField{Name: column.Name, Value: value})
 	}
 	row, err := RecordValue(fields...)
-	if err != nil { return Value{}, false, fmt.Errorf("Table.FromRecords item %d: %w", it.index, err) }
+	if err != nil { return it.fail(fmt.Errorf("Table.FromRecords item %d: %w", it.index, err)) }
 	it.index++
 	return row, true, nil
 }
