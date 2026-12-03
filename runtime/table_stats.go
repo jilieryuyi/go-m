@@ -189,7 +189,7 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 
 func (s *TableExecutionStats) beginNext() {
 	s.mu.Lock()
-	s.nextCalls++
+	s.nextCalls = saturatingAddUint64(s.nextCalls, 1)
 	s.mu.Unlock()
 }
 
@@ -197,10 +197,10 @@ func (s *TableExecutionStats) recordNext(rowReturned bool, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if rowReturned && err == nil {
-		s.rowsReturned++
+		s.rowsReturned = saturatingAddUint64(s.rowsReturned, 1)
 	}
 	if err != nil {
-		s.nextErrors++
+		s.nextErrors = saturatingAddUint64(s.nextErrors, 1)
 		s.lastError = err.Error()
 	}
 }
