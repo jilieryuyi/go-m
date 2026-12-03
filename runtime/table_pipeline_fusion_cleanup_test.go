@@ -1149,3 +1149,117 @@ func TestFusedFilterProjectDistinctResumesAtLaterPredicate(t *testing.T) {
 		})
 	}
 }
+
+
+// P7-214 exercises short-circuit rejection and permanent predicate failures
+// in both fused Filter/Project/Distinct stage orders.
+func TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, []Value, *TableExecutionStats) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator, predicates []Value, stats *TableExecutionStats) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: predicates, indexes: []int{0, 0},
+					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator, predicates []Value, stats *TableExecutionStats) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: predicates, indexes: []int{0, 0},
+					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
+				}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name+"/short-circuit", func(t *testing.T) {
+			rows := []Value{
+				mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+				mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+			}
+			source := &scriptedFusionSource{rows: rows}
+			firstCalls, secondCalls := 0, 0
+			first := FunctionValue(&NativeFunction{
+				Name: "RejectFirstRow",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Implementation: func(args []Value) (Value, error) {
+					firstCalls++
+					id, _ := args[0].Field("id")
+					return LogicalValue(id.String() != "1"), nil
+				},
+			})
+			second := FunctionValue(&NativeFunction{
+				Name: "MustNotRunForRejectedRow",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Implementation: func([]Value) (Value, error) {
+					secondCalls++
+					return LogicalValue(true), nil
+				},
+			})
+			stats := newTableExecutionStats()
+			iterator := builder.build(source, []Value{first, second}, stats)
+			got, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !ok {
+				t.Fatalf("Next = (ok=%t, err=%v), want second row", ok, err)
+			}
+			id, found := got.Field("id")
+			if !found || id.String() != "2" {
+				t.Fatalf("output id=%v found=%t, want 2", id, found)
+			}
+			if firstCalls != 2 || secondCalls != 1 || source.nextCalls != 2 {
+				t.Fatalf("predicate calls=(%d,%d), source Next=%d, want (2,1), 2", firstCalls, secondCalls, source.nextCalls)
+			}
+			filter := stats.Snapshot().Operators["Filter"]
+			if filter.RowsIn != 2 || filter.RowsRejected != 1 || filter.RowsOut != 1 || filter.PredicateEvaluations != 3 {
+				t.Fatalf("Filter stats=%+v, want in=2 rejected=1 out=1 evaluations=3", filter)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
+			}
+		})
+
+		t.Run(builder.name+"/permanent-error", func(t *testing.T) {
+			sourceErr := errors.New("permanent predicate failure")
+			row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)})
+			source := &scriptedFusionSource{rows: []Value{row}}
+			predicateCalls := 0
+			predicate := FunctionValue(&NativeFunction{
+				Name: "PermanentFailure",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Implementation: func([]Value) (Value, error) {
+					predicateCalls++
+					return Value{}, sourceErr
+				},
+			})
+			stats := newTableExecutionStats()
+			iterator := builder.build(source, []Value{predicate}, stats)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, sourceErr) {
+					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached permanent predicate error", attempt, ok, err)
+				}
+			}
+			if predicateCalls != 1 || source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("predicate calls=%d source=(%d,%d), want 1 and (1,1)", predicateCalls, source.nextCalls, source.closeCalls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close after terminal error: %v", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after repeated Close=%d, want 1", source.closeCalls)
+			}
+		})
+	}
+}
