@@ -777,3 +777,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - No production code changed; this is regression coverage for existing transient resource-error semantics.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Local tests and formatting were not run; CI runner allocation failure means execution remains unverified.
+
+## 2026-12-04 — P7-197 Fused/composed lifecycle differential matrix
+
+- Added a two-order differential matrix comparing fused and composed Project/Filter/Distinct pipelines for output rows, first-occurrence order, predicate calls, upstream reads, and exactly-once cleanup.
+- The test deliberately separates EOF auto-close semantics from composed explicit-close semantics, then verifies both release the source exactly once.
+- No production code changed. This does not yet establish transient-failure parity for all unfused wrapper combinations.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence). Local tests and formatting remain unverified because no local Go execution was available and Actions runner allocation failed before job steps.
