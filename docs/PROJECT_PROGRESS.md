@@ -754,3 +754,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - No production runtime code changed in this batch; the work verifies existing terminal cleanup and retry contracts.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); regression coverage is not counted as new language compatibility.
 - Validation is pending: no local Go toolchain execution, and previous GitHub Actions jobs failed before runner allocation.
+
+
+## 2026-12-04 — P7-194 stage-boundary cancellation
+
+- Added a cancellation-after-filter-commit test for Filter → Project → Distinct. It checks row retention, no predicate replay, no source reread, and successful retry under a fresh context.
+- No production runtime behavior was changed; this strengthens the execution-stage retry contract.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Validation remains pending; local Go tooling was not run and Actions infrastructure has previously failed before runner allocation.
