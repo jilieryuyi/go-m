@@ -55,3 +55,26 @@ func TestChargeTableResourceTracksGroupRowsAndRejectsInvalidCharges(t *testing.T
 		t.Fatalf("invalid charges changed budget to %d", ctx.BytesConsumed())
 	}
 }
+
+
+func TestTableWorkingSetReleasesReservationsOnSuccessAndFailure(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+	working := newTableWorkingSet(ctx)
+	if err := working.Reserve(32); err != nil { t.Fatal(err) }
+	if err := working.Reserve(16); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 48 { t.Fatalf("reserved bytes=%d, want 48", got) }
+	if err := working.Reserve(128); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("overflowing budget reservation error=%v, want byte limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 48 { t.Fatalf("failed reservation changed budget to %d", got) }
+	working.Release()
+	working.Release()
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after idempotent release=%d, want 0", got) }
+}
+
+func TestTableWorkingSetRejectsNegativeReservation(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+	working := newTableWorkingSet(ctx)
+	if err := working.Reserve(-1); err == nil { t.Fatal("negative reservation unexpectedly succeeded") }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("negative reservation consumed %d bytes", got) }
+}
