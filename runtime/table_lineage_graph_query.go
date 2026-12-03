@@ -1,0 +1,158 @@
+package runtime
+
+import (
+	"encoding/json"
+	"fmt"
+)
+
+// Validate checks graph identity and edge integrity. It does not attempt to
+// infer or repair missing dependencies.
+func (g ColumnLineageGraph) Validate() error {
+	nodes := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
+	for _, node := range g.Nodes {
+		if node.ID == "" || node.PlanNodeID == "" || node.Column == "" {
+			return fmt.Errorf("lineage graph contains a node with an empty identity")
+		}
+		if _, exists := nodes[node.ID]; exists {
+			return fmt.Errorf("lineage graph contains duplicate node %q", node.ID)
+		}
+		nodes[node.ID] = node
+	}
+	edges := make(map[string]bool, len(g.Edges))
+	for _, edge := range g.Edges {
+		if _, ok := nodes[edge.From]; !ok {
+			return fmt.Errorf("lineage edge references unknown source node %q", edge.From)
+		}
+		if _, ok := nodes[edge.To]; !ok {
+			return fmt.Errorf("lineage edge references unknown target node %q", edge.To)
+		}
+		if edge.From == edge.To {
+			return fmt.Errorf("lineage graph contains self edge %q", edge.From)
+		}
+		key := edge.From + "\x00" + edge.To
+		if edges[key] {
+			return fmt.Errorf("lineage graph contains duplicate edge %q -> %q", edge.From, edge.To)
+		}
+		edges[key] = true
+	}
+	return nil
+}
+
+// MarshalJSON validates the detached graph before encoding it.
+func (g ColumnLineageGraph) MarshalJSON() ([]byte, error) {
+	type plain ColumnLineageGraph
+	if err := g.Validate(); err != nil { return nil, err }
+	return json.Marshal(plain(g))
+}
+
+// UnmarshalJSON decodes and validates a graph before exposing it.
+func (g *ColumnLineageGraph) UnmarshalJSON(data []byte) error {
+	if g == nil { return fmt.Errorf("cannot unmarshal lineage graph into nil receiver") }
+	type plain ColumnLineageGraph
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil { return err }
+	result := ColumnLineageGraph(decoded)
+	if err := result.Validate(); err != nil { return err }
+	*g = result
+	return nil
+}
+
+// Upstream returns the transitive dependencies reachable from nodeID. The
+// starting node is excluded; result order follows graph node order.
+func (g ColumnLineageGraph) Upstream(nodeID string) []ColumnLineageGraphNode {
+	reachable := make(map[string]bool)
+	frontier := []string{nodeID}
+	for len(frontier) > 0 {
+		current := frontier[0]
+		frontier = frontier[1:]
+		for _, edge := range g.Edges {
+			if edge.From == current && !reachable[edge.To] {
+				reachable[edge.To] = true
+				frontier = append(frontier, edge.To)
+			}
+		}
+	}
+	return g.nodesInOrder(reachable)
+}
+
+// Downstream returns all transitive outputs that depend on nodeID. The start
+// node is excluded and graph node order is preserved.
+func (g ColumnLineageGraph) Downstream(nodeID string) []ColumnLineageGraphNode {
+	reachable := make(map[string]bool)
+	frontier := []string{nodeID}
+	for len(frontier) > 0 {
+		current := frontier[0]
+		frontier = frontier[1:]
+		for _, edge := range g.Edges {
+			if edge.To == current && !reachable[edge.From] {
+				reachable[edge.From] = true
+				frontier = append(frontier, edge.From)
+			}
+		}
+	}
+	return g.nodesInOrder(reachable)
+}
+
+func (g ColumnLineageGraph) nodesInOrder(ids map[string]bool) []ColumnLineageGraphNode {
+	result := make([]ColumnLineageGraphNode, 0, len(ids))
+	for _, node := range g.Nodes {
+		if ids[node.ID] { result = append(result, node) }
+	}
+	return result
+}
+
+// FindPath returns the first deterministic dependency path from fromID to
+// toID, including both endpoints. Edges are traversed output-to-input.
+func (g ColumnLineageGraph) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
+	if fromID == toID {
+		for _, node := range g.Nodes { if node.ID == fromID { return []ColumnLineageGraphNode{node}, true } }
+		return nil, false
+	}
+	byID := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
+	for _, node := range g.Nodes { byID[node.ID] = node }
+	if _, ok := byID[fromID]; !ok { return nil, false }
+	if _, ok := byID[toID]; !ok { return nil, false }
+	previous := map[string]string{}
+	visited := map[string]bool{fromID:true}
+	queue := []string{fromID}
+	found := false
+	for len(queue)>0 && !found {
+		current:=queue[0]; queue=queue[1:]
+		for _, edge := range g.Edges {
+			if edge.From != current || visited[edge.To] { continue }
+			visited[edge.To]=true
+			previous[edge.To]=current
+			if edge.To==toID { found=true; break }
+			queue=append(queue,edge.To)
+		}
+	}
+	if !found { return nil,false }
+	ids:=[]string{toID}
+	for current:=toID; current!=fromID; {
+		current=previous[current]
+		ids=append(ids,current)
+	}
+	result:=make([]ColumnLineageGraphNode,len(ids))
+	for i:=range ids { result[len(ids)-1-i]=byID[ids[i]] }
+	return result,true
+}
+
+// TraceAffectedColumns returns output columns whose recorded dependency graph
+// reaches a terminal source column with sourceName. Results follow table schema
+// order; unresolved dependencies are never treated as source matches.
+func (t *Table) TraceAffectedColumns(sourceName string) ([]string, error) {
+	if t == nil { return nil, fmt.Errorf("cannot trace impact on a nil table") }
+	if sourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
+	graphs, err := t.TraceTableLineage()
+	if err != nil { return nil, err }
+	affected:=make([]string,0)
+	for _, graph:=range graphs {
+		for _, node:=range graph.Nodes {
+			if node.Terminal && node.Column==sourceName {
+				affected=append(affected,graph.OutputName)
+				break
+			}
+		}
+	}
+	return affected,nil
+}
