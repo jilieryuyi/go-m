@@ -213,6 +213,9 @@ func formatColumnLineage(lineage []ColumnLineage) string {
 		if len(item.SourcePath) > 0 {
 			parts[i] += "." + strings.Join(item.SourcePath, ".")
 		}
+		if len(item.SourceColumns) > 0 {
+			parts[i] = item.OutputName + "<-[" + strings.Join(item.SourceColumns, ",") + "]"
+		}
 	}
 	return strings.Join(parts, ", ")
 }
