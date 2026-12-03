@@ -4110,3 +4110,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - This complements P7-264's byte-budget transient failure case and the existing canceled-waiter test: owner cancellation and waiter cancellation are separate contracts.
 - Validation: source and regression test are committed, but no local Go toolchain is available in this session. Exact-HEAD Actions must run before claiming tests pass.
 - Overall project estimate remains approximately 38% (33–43%, low confidence). This is concurrency/lifecycle hardening, not a new language feature.
+
+
+## P7-266 — Deterministic thunk waiter synchronization
+
+- Replaced scheduler-dependent sleeps in thunk waiter regressions with a test context that observes the context.AfterFunc registration performed immediately before the condition-variable wait.
+- Cancellation and owner-takeover tests now proceed only after the waiter has entered the actual wait path, reducing flaky false positives and making the concurrency contract explicit.
+- This is test reliability work; overall project progress remains approximately 38% (33–43%, low confidence).
+- Validation remains pending exact-HEAD CI and local Go execution.
