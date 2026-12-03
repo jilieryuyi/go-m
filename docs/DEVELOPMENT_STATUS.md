@@ -3572,3 +3572,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `52f9222`, `e727430`, `7648098`, `cd6c6dd`.
 - Validation: Actions run `47111912320` exposes no job steps; logs are unavailable. Exact-HEAD Go tests remain unverified.
 
+## P7-163 — Table.FromRows incremental allocation budget (2026-12-03)
+
+- Reworked Table.FromRows to avoid staging every row in a second full matrix before creating records.
+- Each output row now reserves bytes before allocating its RecordField slice and record; the output slice no longer preallocates from the input row count.
+- Preserved explicit schema, empty input, width validation, and zero-column rejection behavior.
+- Added a partial-budget regression proving the first row is charged and the next row is rejected before allocation.
+- Commits: `c68b4ec`, `864b105`, `c993b2f`, `b8c77f3`.
+- Actions run `47112488081` failed without step summaries or logs; no test pass/failure attribution is possible.
+
