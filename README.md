@@ -41,6 +41,7 @@ See:
 - [P7-193 — Fused iterator source-error lifecycle](docs/P7-193.md)
 - [P7-194 — Cancellation between fused stages](docs/P7-194.md)
 - [P7-195 — Project-first fused cancellation boundary](docs/P7-195.md)
+- [P7-196 — Fused Distinct fallback budget retry](docs/P7-196.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
