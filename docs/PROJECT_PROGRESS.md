@@ -659,3 +659,5 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added a regression fixture for simultaneous read/close failure and exactly-once nested iterator cleanup.
 - This is reliability hardening within the existing table engine. It does not change the conservative overall estimate (approximately 38%, plausible range 33–43%, low confidence).
 - The workflow for code-test commit `05ebb3c67ea2b3e79f5e44d4a54426765de8f257` initially failed almost immediately; job logs were unavailable, so no source-level failure cause is inferred. A failed-job rerun was queued (attempt 2). No Go test, race, vet, or CI pass is claimed until that exact commit's rerun completes successfully.
+
+- CI rerun update: workflow run `47064509830` attempt 2 also failed before exposing any job steps; the job log endpoint returned 404. The failure cause remains unknown and must not be attributed to the code without evidence.
