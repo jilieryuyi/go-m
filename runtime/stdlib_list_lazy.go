@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // listLazyFunctions contains list accessors that preserve demand-driven
 // evaluation of both the list elements and optional fallback expressions.
@@ -19,7 +22,7 @@ func listLazyFunctions() []*NativeFunction {
 				}
 				if list.Kind() != KindList { return Value{}, fmt.Errorf("%w: List.First expects a list", ErrTypeMismatch) }
 				value, itemErr := list.ListItem(context, 0)
-				if itemErr == ErrListIndexOutOfRange { return arguments[1].Force(context) }
+				if errors.Is(itemErr, ErrListIndexOutOfRange) { return arguments[1].Force(context) }
 				return value, itemErr
 			},
 		},
@@ -63,10 +66,10 @@ func listLazyFunctions() []*NativeFunction {
 					}
 				}
 				first, firstErr := list.ListItem(context, 0)
-				if firstErr == ErrListIndexOutOfRange { return arguments[1].Force(context) }
+				if errors.Is(firstErr, ErrListIndexOutOfRange) { return arguments[1].Force(context) }
 				if firstErr != nil { return Value{}, firstErr }
 				_, secondErr := list.ListItem(context, 1)
-				if secondErr == ErrListIndexOutOfRange { return first, nil }
+				if errors.Is(secondErr, ErrListIndexOutOfRange) { return first, nil }
 				if secondErr != nil { return Value{}, secondErr }
 				return Value{}, fmt.Errorf("List.Single: expected exactly one item, found at least 2")
 			},
