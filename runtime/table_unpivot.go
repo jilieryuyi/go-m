@@ -15,6 +15,7 @@ type unpivotTableIterator struct {
 	unpivotColumns []string
 	attributeName string
 	valueName string
+	optionalColumns map[string]bool
 	current []RecordField
 	currentByName map[string]Value
 	columnIndex int
@@ -87,13 +88,19 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			name := it.unpivotColumns[it.columnIndex]
 			it.columnIndex++
 			value, exists := it.currentByName[name]
-			if !exists { return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing column %q", name)) }
+			if !exists {
+				if it.optionalColumns[name] { continue }
+				return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing column %q", name))
+			}
 			// Power Query's unpivot operations omit null-valued attribute rows.
 			if value.Kind() == KindNull { continue }
 			out := make([]RecordField, 0, len(it.keepColumns)+2)
 			for _, keep := range it.keepColumns {
 				keepValue, found := it.currentByName[keep]
-				if !found { return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing key column %q", keep)) }
+				if !found {
+					if it.optionalColumns[keep] { continue }
+					return Value{}, false, it.finish(fmt.Errorf("unpivot source row is missing key column %q", keep))
+				}
 				out = append(out, RecordField{Name: keep, Value: keepValue})
 			}
 			out = append(out,
@@ -174,6 +181,10 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 		TableColumn{Name: attributeName, TypeName: "text", Type: &semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}},
 		TableColumn{Name: valueName, TypeName: valueTypeName, Type: valueType},
 	)
+	optionalColumns := make(map[string]bool)
+	for _, column := range t.columns {
+		if column.Optional { optionalColumns[column.Name] = true }
+	}
 	source := t
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
 		inner, openErr := source.Iterate()
@@ -182,6 +193,7 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 			inner: inner, keepColumns: append([]string(nil), keep...),
 			unpivotColumns: append([]string(nil), unpivot...),
 			attributeName: attributeName, valueName: valueName,
+			optionalColumns: optionalColumns,
 		}, nil
 	})
 	if err != nil { return nil, err }
