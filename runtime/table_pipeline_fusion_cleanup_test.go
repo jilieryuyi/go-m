@@ -1263,3 +1263,65 @@ func TestFusedFilterProjectDistinctShortCircuitAndPermanentErrors(t *testing.T) 
 		})
 	}
 }
+
+
+// P7-215 ensures a permanent fused predicate error retains both the primary
+// evaluation failure and a secondary source-cleanup failure.
+func TestFusedFilterProjectDistinctJoinsPredicateAndCloseErrors(t *testing.T) {
+	builders := []struct {
+		name string
+		build func(TableRowIterator, Value) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: []Value{predicate}, indexes: []int{0},
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: []Value{predicate}, indexes: []int{0},
+				}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			predicateErr := errors.New("predicate evaluation failed")
+			closeErr := errors.New("source cleanup failed")
+			row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(215)})
+			source := &scriptedFusionSource{rows: []Value{row}, closeErr: closeErr}
+			predicateCalls := 0
+			predicate := FunctionValue(&NativeFunction{
+				Name: "FailAndClose",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Implementation: func([]Value) (Value, error) {
+					predicateCalls++
+					return Value{}, predicateErr
+				},
+			})
+			iterator := builder.build(source, predicate)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if _, ok, err := iterator.Next(NewEvaluationContext()); ok ||
+					!errors.Is(err, predicateErr) || !errors.Is(err, closeErr) {
+					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want both predicate and cleanup errors", attempt, ok, err)
+				}
+			}
+			if predicateCalls != 1 || source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("predicate calls=%d source=(%d,%d), want 1 and (1,1)", predicateCalls, source.nextCalls, source.closeCalls)
+			}
+			if err := iterator.Close(); !errors.Is(err, closeErr) {
+				t.Fatalf("Close after terminal failure = %v, want cached cleanup error", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after repeated Close=%d, want 1", source.closeCalls)
+			}
+		})
+	}
+}
