@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 )
@@ -537,5 +538,48 @@ func TestTableExecutionStatsLifecycleCountersSaturate(t *testing.T) {
 	got := stats.Snapshot()
 	if got.NextCalls != max || got.RowsReturned != max || got.NextErrors != max {
 		t.Fatalf("lifecycle counters wrapped: %#v", got)
+	}
+}
+
+
+func TestTableExecutionStatsConcurrentSnapshotsAreMonotonic(t *testing.T) {
+	const workers = 8
+	const iterations = 1000
+	stats := newTableExecutionStats()
+	var wg sync.WaitGroup
+	done := make(chan struct{})
+	wg.Add(workers)
+	for worker := 0; worker < workers; worker++ {
+		go func() {
+			defer wg.Done()
+			for i := 0; i < iterations; i++ {
+				stats.beginNext()
+				stats.recordNext(true, nil)
+			}
+		}()
+	}
+	go func() {
+		wg.Wait()
+		close(done)
+	}()
+	var previous TableExecutionStatsSnapshot
+	for {
+		select {
+		case <-done:
+			goto finished
+		default:
+		}
+		current := stats.Snapshot()
+		if current.NextCalls < previous.NextCalls || current.RowsReturned < previous.RowsReturned || current.NextErrors < previous.NextErrors {
+			t.Fatalf("snapshot counters moved backwards: previous=%#v current=%#v", previous, current)
+		}
+		previous = current
+	}
+finished:
+	got := stats.Snapshot()
+	want := uint64(workers * iterations)
+	if got.NextCalls != want || got.RowsReturned != want || got.NextErrors != 0 {
+		t.Fatalf("final concurrent counters = calls:%d rows:%d errors:%d, want calls/rows=%d and errors=0",
+			got.NextCalls, got.RowsReturned, got.NextErrors, want)
 	}
 }
