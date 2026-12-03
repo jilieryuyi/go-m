@@ -377,6 +377,36 @@ func (it *lifecycleTestIterator) Close() error {
 	return it.closeErr
 }
 
+func TestLazyIteratorWrappersCloseExactlyOnceAndReplayError(t *testing.T) {
+	closeErr := errors.New("upstream close failed")
+	factories := []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{"filter", func(inner TableRowIterator) TableRowIterator { return &filterTableIterator{inner: inner} }},
+		{"fused filter", func(inner TableRowIterator) TableRowIterator { return &fusedFilterTableIterator{inner: inner} }},
+		{"project filter", func(inner TableRowIterator) TableRowIterator { return &projectFilterTableIterator{inner: inner} }},
+		{"filter project", func(inner TableRowIterator) TableRowIterator { return &filterProjectTableIterator{inner: inner} }},
+		{"transform", func(inner TableRowIterator) TableRowIterator { return &transformTableIterator{inner: inner} }},
+		{"distinct", func(inner TableRowIterator) TableRowIterator { return &distinctTableIterator{inner: inner} }},
+		{"project distinct", func(inner TableRowIterator) TableRowIterator { return &projectDistinctTableIterator{inner: inner} }},
+	}
+	for _, factory := range factories {
+		t.Run(factory.name, func(t *testing.T) {
+			inner := &lifecycleTestIterator{closeErr: closeErr}
+			iterator := factory.wrap(inner)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if err := iterator.Close(); !errors.Is(err, closeErr) {
+					t.Fatalf("Close attempt %d = %v, want original upstream error", attempt, err)
+				}
+			}
+			if inner.closeCalls != 1 {
+				t.Fatalf("upstream Close calls = %d, want exactly 1", inner.closeCalls)
+			}
+		})
+	}
+}
+
 func TestTableIteratorClosesExactlyOnceOnExhaustion(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
 	inner := &lifecycleTestIterator{rows: []Value{row}}
