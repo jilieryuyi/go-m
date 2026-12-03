@@ -988,30 +988,40 @@ type distinctTableIterator struct {
 	pendingRow Value
 	hasPendingRow bool
 	closeErr error
+	terminalErr error
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	started := time.Now()
 	defer func() { if it.stats != nil { it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, nil }
-	if err := it.initialize(context); err != nil { return Value{}, false, err }
+	if it.closed { return Value{}, false, it.terminalErr }
+	if err := it.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 	for {
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		if err := context.HostContext().Err(); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil { return Value{}, false, err }
+			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 			if !ok { return Value{}, false, nil }
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
 		keep, err := it.accept(it.pendingRow, context)
-		if err != nil { return Value{}, false, err }
+		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 		row := it.pendingRow
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		if keep { return row, true, nil }
 	}
+}
+
+func (it *distinctTableIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
+	}
+	it.terminalErr = err
+	return err
 }
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
