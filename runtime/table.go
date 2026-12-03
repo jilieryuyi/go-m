@@ -1089,7 +1089,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 }
 
 // RenameColumns changes column labels without changing row values or order.
-func (t *Table) RenameColumns(t *Table) RenameColumns(renames [][2]string) (*Table, error) (*Table, error) {
+func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 	return t.RenameColumnsWithContext(NewEvaluationContext(), renames)
 }
 
@@ -1131,7 +1131,7 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 }
 
 // RemoveColumns drops named columns and their values from every row.
-func (t *Table) RemoveColumns(t *Table) RemoveColumns(names []string) (*Table, error) (*Table, error) {
+func (t *Table) RemoveColumns(names []string) (*Table, error) {
 	return t.RemoveColumnsWithContext(NewEvaluationContext(), names)
 }
 
@@ -1179,7 +1179,7 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 }
 
 // SelectColumns projects columns in the caller-specified order.
-func (t *Table) SelectColumns(t *Table) SelectColumns(names []string) (*Table, error) (*Table, error) {
+func (t *Table) SelectColumns(names []string) (*Table, error) {
 	return t.SelectColumnsWithContext(NewEvaluationContext(), names)
 }
 
