@@ -2,6 +2,7 @@ package runtime
 
 import (
     "errors"
+    "math"
     "testing"
 
     "github.com/jilieryuyi/go-m/parser"
@@ -267,3 +268,19 @@ func TestTableFromRowsChargesRetainedOuterRowSlot(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 112 for row storage only", got)
 	}
 }
+
+func TestListOutputReservationRejectsArithmeticOverflow(t *testing.T) {
+	if err := reserveListOutputBytesScaled(nil, math.MaxInt64, 2, "test"); err == nil {
+		t.Fatal("scaled reservation should reject multiplication overflow")
+	}
+	if err := reserveListOutputBytes(nil, math.MaxInt64, "test"); err == nil {
+		t.Fatal("reservation should reject byte-size overflow")
+	}
+	if _, err := checkedListOutputCount(math.MaxInt64, 1, 1, "test"); err == nil {
+		t.Fatal("combined output count should reject addition overflow")
+	}
+	if _, err := checkedListOutputCount(0, math.MaxInt64, 2, "test"); err == nil {
+		t.Fatal("combined output count should reject scaled overflow")
+	}
+}
+
