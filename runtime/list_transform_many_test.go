@@ -174,10 +174,24 @@ func TestListTransformManyThenTransformsShareDownstreamPipeline(t *testing.T) {
 		t.Fatalf("TransformMany callbacks ran eagerly: collection=%d selector=%d", collectionCalls, selectorCalls)
 	}
 
-	for index, want := range []string{"222", "224", "244", "246"} {
-		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index))
+	firstItem, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || firstItem.String() != "222" {
+		t.Fatalf("first item = %v, %v; want 222", firstItem, err)
+	}
+	if collectionCalls != 1 || selectorCalls != 1 {
+		t.Fatalf("first demand consumed too much source: collection=%d selector=%d; want 1 and 1", collectionCalls, selectorCalls)
+	}
+	repeated, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || repeated.String() != "222" {
+		t.Fatalf("repeated first item = %v, %v; want 222", repeated, err)
+	}
+	if collectionCalls != 1 || selectorCalls != 1 {
+		t.Fatalf("repeated demand reran callbacks: collection=%d selector=%d", collectionCalls, selectorCalls)
+	}
+	for index, want := range []string{"224", "244", "246"} {
+		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index+1))
 		if itemErr != nil || item.String() != want {
-			t.Fatalf("item %d = %v, %v; want %s", index, item, itemErr, want)
+			t.Fatalf("item %d = %v, %v; want %s", index+1, item, itemErr, want)
 		}
 	}
 	if collectionCalls != 2 || selectorCalls != 4 {
