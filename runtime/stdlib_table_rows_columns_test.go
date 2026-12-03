@@ -7,6 +7,20 @@ import (
 	"github.com/jilieryuyi/go-m/parser"
 )
 
+func TestStandardLibraryTableFromListHandlesGeneratedLists(t *testing.T) {
+	tests := []struct{ source, want string }{
+		{`Table.ToRows(Table.FromList(List.Select({"a,b", "c,d"}, each true)))`, `{{"a", "b"}, {"c", "d"}}`},
+		{`Table.ToRows(Table.FromList({1, 2}, each List.Select({_, _}, each true), {"left", "right"}))`, `{{1, 1}, {2, 2}}`},
+		{`Table.ToRows(Table.FromList({"a,b,c"}, null, {"first", "rest"}, null, ExtraValues.List))`, `{{"a", {"b", "c"}}}`},
+		{`Table.ToRows(Table.FromList({"a,b,c"}, null, {"first", "second"}, null, ExtraValues.Ignore))`, `{{"a", "b"}}`},
+	}
+	for _, test := range tests {
+		if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+			t.Errorf("%s = %s, want %s", test.source, got, test.want)
+		}
+	}
+}
+
 func TestStandardLibraryTableRowsAndColumnsRoundTrip(t *testing.T) {
 	tests := []struct {
 		source string
