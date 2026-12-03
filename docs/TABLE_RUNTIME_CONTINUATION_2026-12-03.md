@@ -631,3 +631,12 @@ small enough to tie directly to a regression fixture.
 - Added regression coverage for both fusion orders, including exactly-once upstream Close and no reads after Close.
 - Runtime fix: `4cb131c`; regression test: `4ec2219`.
 - CI has not yet been confirmed for these commits.
+
+
+## P7-185 — Retry-safe Project input accounting in Filter → Project → Distinct
+
+- Found a retry accounting defect in the fused Filter → Project → Distinct iterator: Project.RowsIn was incremented every time a pending row re-entered projection after a projection-stage error.
+- Added per-row `pendingProjectCounted` state so Project.RowsIn is committed once and reset with the pending row.
+- Added a regression test that retries a missing-column projection error and asserts Project.RowsIn remains one while Project.RowsOut remains zero.
+- Runtime fix: `5999cd3`; regression test: `8bd023a`; test stats initialization correction: `42360bf`.
+- CI has not yet been confirmed for this change.
