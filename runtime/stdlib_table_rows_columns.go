@@ -179,9 +179,14 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			}
 		}
 	}
-	if err := reserveTableConversionBytes(ctx, int64(rowCount), int64(len(columns)), "Table.FromColumns"); err != nil { return Value{}, err }
-	rows := make([]Value, rowCount)
+	// Build output incrementally: reserve each row before allocating its
+	// RecordField slice and record, rather than charging only after all source
+	// columns have already been materialized.
+	rows := make([]Value, 0)
 	for rowIndex := 0; rowIndex < rowCount; rowIndex++ {
+		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
+			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+		}
 		fields := make([]RecordField, len(columns))
 		fieldCount := 0
 		for columnIndex, column := range columns {
@@ -199,7 +204,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		fields = fields[:fieldCount]
 		record, recordErr := RecordValue(fields...)
 		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, recordErr) }
-		rows[rowIndex] = record
+		rows = append(rows, record)
 	}
 	// Unequal source columns are padded with null, so the inferred schema must
 	// allow those synthesized values even when a typed schema was not supplied.
