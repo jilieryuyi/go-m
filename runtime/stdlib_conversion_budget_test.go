@@ -253,3 +253,17 @@ func TestTableFromColumnsRetainsStagingReservationInOperationBudget(t *testing.T
 		t.Fatalf("bytes consumed = %d, want 33 for staging arrays", got)
 	}
 }
+
+
+func TestTableFromRowsChargesRetainedOuterRowSlot(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 135)
+	_, err := evalBudgetedM(t, "Table.FromRows({{1, 2}})", ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit for retained outer row slot", err)
+	}
+	// The 112-byte row record reservation succeeds; its separate 24-byte
+	// retained table-row slot is rejected before appending the record.
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112 for row storage only", got)
+	}
+}
