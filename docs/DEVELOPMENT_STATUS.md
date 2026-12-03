@@ -3901,3 +3901,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a regression proving final output schema allocation cannot escape the caller's byte budget.
 - Details: `docs/P7-226.md`.
 - GitHub Actions remains unvalidated: the check fails without accessible step/log data; local Go tests, vet, race, and fuzz have not been run.
+
+## P7-227 — Blocking Group output context ownership (2026-12-04)
+
+- Materialized `Table.Group` now uses the caller EvaluationContext for each aggregation subtable and the final output table.
+- `Table.AggregateTableColumn` now preserves the caller context at its final output constructor.
+- Added cancellation regression proving a Group callback cannot cancel the caller context and still return a successful result through an implicit fresh context.
+- Details: `docs/P7-227.md`. CI validation remains unavailable; do not mark as passing.
