@@ -44,15 +44,38 @@ async function findChatGPTTab() {
   return tabs.find(tab => tab.id != null) || null;
 }
 
-async function ensureChatGPTTab() {
-  const existing = await findChatGPTTab();
-  if (existing) {
-    if (existing.status !== "complete") await waitForTab(existing.id);
-    return existing;
+async function ensureChatGPTTab(task) {
+  let tab = await findChatGPTTab();
+  if (!tab) {
+    tab = await chrome.tabs.create({ url: CHATGPT, active: true });
+  } else if (task.conversationId && !tab.url?.includes("/c/" + task.conversationId)) {
+    tab = await chrome.tabs.update(tab.id, { url: CHATGPT + "c/" + encodeURIComponent(task.conversationId), active: true });
   }
-  const tab = await chrome.tabs.create({ url: CHATGPT, active: true });
-  await waitForTab(tab.id);
+  if (tab.status !== "complete") await waitForTab(tab.id);
   return await chrome.tabs.get(tab.id);
+}
+
+async function dispatchTask(task) {
+  if (!task?.id || !task?.prompt) return;
+  if (pending.has(task.id)) return;
+  await nativeRequest({ type: "task.ensure", taskId: task.id, prompt: task.prompt });
+  const tab = await ensureChatGPTTab(task);
+  pending.set(task.id, { tabId: tab.id, startedAt: Date.now() });
+  await chrome.tabs.sendMessage(tab.id, { type: "GO_M_RUN_CHAT_TASK", task });
+}
+
+async function resumePersistedTasks() {
+  try {
+    await nativeRequest({ type: "task.recover" });
+    const result = await nativeRequest({ type: "task.list" });
+    for (const task of result.tasks || []) {
+      if (task.state === "queued" || task.state === "interrupted") {
+        dispatchTask(task).catch(error => console.warn("go-m task recovery failed", task.id, error));
+      }
+    }
+  } catch (error) {
+    console.warn("go-m task recovery unavailable", error);
+  }
 }
 
 async function waitForTab(tabId) {
@@ -73,11 +96,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "GO_M_EXECUTE_TASK") {
       const task = message.task;
       if (!task?.id || !task?.prompt) throw new Error("task id and prompt are required");
-      await nativeRequest({ type: "task.ensure", taskId: task.id, prompt: task.prompt });
-      const tab = await ensureChatGPTTab();
-      pending.set(task.id, { tabId: tab.id, startedAt: Date.now() });
-      await chrome.tabs.sendMessage(tab.id, { type: "GO_M_RUN_CHAT_TASK", task });
-      sendResponse({ ok: true, tabId: tab.id, reused: Boolean(tab.url?.startsWith(CHATGPT)) });
+      await dispatchTask(task);
+      const tab = await findChatGPTTab();
+      sendResponse({ ok: true, tabId: tab?.id ?? null, reused: Boolean(tab) });
       return;
     }
     if (message?.type === "GO_M_PAGE_EVENT") {
@@ -96,4 +117,5 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-chrome.runtime.onStartup.addListener(() => pending.clear());
+chrome.runtime.onStartup.addListener(() => { pending.clear(); resumePersistedTasks(); });
+chrome.runtime.onInstalled.addListener(() => resumePersistedTasks());
