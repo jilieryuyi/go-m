@@ -3515,3 +3515,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The callback receives an explicit null for the inserted value and may convert it to the declared type; returning null unchanged must fail during row consumption.
 - Added positive and negative regression tests. Runtime implementation required no change in this increment.
 - Exact-HEAD CI validation is pending; local Go tests were not executable in this session.
+
+
+## P7-149 — Semantic type merge correction (2026-12-03)
+
+- Corrected the common-supertype rule so `any` and `unknown` absorb nullable concrete types as `any`, rather than producing the redundant and misleading `any?`.
+- Preserved nullable lifting for concrete types and recursive record-field merging.
+- Added tests for operand order, unknown types, nullability, and nested record optionality.
+- Exact-HEAD CI validation is pending; local Go tests were not executed in this session.
