@@ -101,7 +101,7 @@ func tableSchema(args []Value, ctx *EvaluationContext) (Value, error) {
 			{Name: "Position", Value: NumberFromInt64(int64(i))},
 			{Name: "TypeName", Value: TextValue(typeName)},
 			{Name: "Kind", Value: TextValue(kind)},
-			{Name: "IsNullable", Value: LogicalValue(nullable || column.Optional)},
+			{Name: "IsNullable", Value: LogicalValue(nullable)},
 			{Name: "NumericPrecisionBase", Value: NullValue()},
 			{Name: "NumericPrecision", Value: NullValue()},
 			{Name: "NumericScale", Value: NullValue()},
