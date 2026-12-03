@@ -128,7 +128,7 @@ func TestTablePivotPreservesValueColumnTypeMetadata(t *testing.T) {
 	if len(columns) != 3 { t.Fatalf("columns = %v", result.ColumnNames()) }
 	for _, name := range []string{"a", "b"} {
 		var found bool
-		for _, column := range columns { if column.Name == name { found = true; if column.TypeName != "number" || column.Type == nil || column.Type.String() != "number" || !column.Optional { t.Fatalf("pivot column %q metadata = %#v", name, column) } } }
+		for _, column := range columns { if column.Name == name { found = true; if column.TypeName != "number?" || column.Type == nil || column.Type.String() != "number?" || column.Optional { t.Fatalf("pivot column %q metadata = %#v, want required nullable number", name, column) } } }
 		if !found { t.Fatalf("pivot column %q missing", name) }
 	}
 	missing, _ := result.rows[0].Field("b")
@@ -252,5 +252,35 @@ func TestTablePivotWidensTypeForUnannotatedAggregation(t *testing.T) {
 	index := tableColumnIndex(columns, "a")
 	if index < 0 || columns[index].TypeName != "any" || columns[index].Type == nil || columns[index].Type.Kind != semantic.TypeAny {
 		t.Fatalf("aggregated pivot schema = %#v", columns)
+	}
+}
+
+
+func TestTablePivotMissingCellsAreNullableNotOptional(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable(
+		[]TableColumn{
+			{Name: "key", TypeName: "text"},
+			{Name: "attribute", TypeName: "text"},
+			{Name: "value", TypeName: "number", Type: &number},
+		},
+		[]Value{
+			mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "attribute", Value: TextValue("a")}, RecordField{Name: "value", Value: NumberFromInt64(1)}),
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	result, err := source.Pivot(NewEvaluationContext(), []Value{TextValue("a"), TextValue("b")}, "attribute", "value", NullValue())
+	if err != nil { t.Fatal(err) }
+	columns := result.Columns()
+	for _, name := range []string{"a", "b"} {
+		index := tableColumnIndex(columns, name)
+		if index < 0 { t.Fatalf("missing pivot column %q", name) }
+		column := columns[index]
+		if column.Optional || column.Type == nil || column.Type.Kind != semantic.TypeNullable || column.TypeName != "number?" {
+			t.Fatalf("column %q schema = %#v, want required nullable number", name, column)
+		}
+	}
+	if _, err := result.Materialize(NewEvaluationContext(), 0); err != nil {
+		t.Fatalf("materialize nullable pivot result: %v", err)
 	}
 }
