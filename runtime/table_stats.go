@@ -114,33 +114,42 @@ func newTableExecutionStats(plans ...TablePlanNode) *TableExecutionStats {
 	return s
 }
 
+func saturatingAddUint64(current, delta uint64) uint64 {
+	if ^uint64(0)-current < delta {
+		return ^uint64(0)
+	}
+	return current + delta
+}
+
+// mergeTableOperatorStats uses saturating arithmetic so long-running
+// traversals never wrap diagnostic counters into deceptively small values.
 func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorStats {
-	current.RowsIn += delta.RowsIn
-	current.RowsOut += delta.RowsOut
-	current.RowsRejected += delta.RowsRejected
-	current.RowsSkipped += delta.RowsSkipped
-	current.PredicateEvaluations += delta.PredicateEvaluations
-	current.BuildRows += delta.BuildRows
-	current.ProbeRows += delta.ProbeRows
-	current.CandidatePairs += delta.CandidatePairs
-	current.Matches += delta.Matches
-	current.UnmatchedLeft += delta.UnmatchedLeft
-	current.UnmatchedRight += delta.UnmatchedRight
-	current.Groups += delta.Groups
-	current.GroupRows += delta.GroupRows
-	current.AggregationCalls += delta.AggregationCalls
-	current.AccumulatorAdds += delta.AccumulatorAdds
-	current.GroupAccumulatorBytes += delta.GroupAccumulatorBytes
-	current.GroupRetainedRows += delta.GroupRetainedRows
-	current.GroupRetainedBytes += delta.GroupRetainedBytes
-	current.GroupHashIndexBytes += delta.GroupHashIndexBytes
-	current.DistinctHashIndexBytes += delta.DistinctHashIndexBytes
-	current.DistinctFallbackBytes += delta.DistinctFallbackBytes
-	current.DistinctFallbackComparisons += delta.DistinctFallbackComparisons
-	current.JoinHashIndexBytes += delta.JoinHashIndexBytes
-	current.JoinMatchTrackingBytes += delta.JoinMatchTrackingBytes
-	current.JoinFallbackIndexBytes += delta.JoinFallbackIndexBytes
-	current.ElapsedNanoseconds += delta.ElapsedNanoseconds
+	current.RowsIn = saturatingAddUint64(current, delta.RowsIn
+	current.RowsOut = saturatingAddUint64(current, delta.RowsOut
+	current.RowsRejected = saturatingAddUint64(current, delta.RowsRejected
+	current.RowsSkipped = saturatingAddUint64(current, delta.RowsSkipped
+	current.PredicateEvaluations = saturatingAddUint64(current, delta.PredicateEvaluations
+	current.BuildRows = saturatingAddUint64(current, delta.BuildRows
+	current.ProbeRows = saturatingAddUint64(current, delta.ProbeRows
+	current.CandidatePairs = saturatingAddUint64(current, delta.CandidatePairs
+	current.Matches = saturatingAddUint64(current, delta.Matches
+	current.UnmatchedLeft = saturatingAddUint64(current, delta.UnmatchedLeft
+	current.UnmatchedRight = saturatingAddUint64(current, delta.UnmatchedRight
+	current.Groups = saturatingAddUint64(current, delta.Groups
+	current.GroupRows = saturatingAddUint64(current, delta.GroupRows
+	current.AggregationCalls = saturatingAddUint64(current, delta.AggregationCalls
+	current.AccumulatorAdds = saturatingAddUint64(current, delta.AccumulatorAdds
+	current.GroupAccumulatorBytes = saturatingAddUint64(current, delta.GroupAccumulatorBytes
+	current.GroupRetainedRows = saturatingAddUint64(current, delta.GroupRetainedRows
+	current.GroupRetainedBytes = saturatingAddUint64(current, delta.GroupRetainedBytes
+	current.GroupHashIndexBytes = saturatingAddUint64(current, delta.GroupHashIndexBytes
+	current.DistinctHashIndexBytes = saturatingAddUint64(current, delta.DistinctHashIndexBytes
+	current.DistinctFallbackBytes = saturatingAddUint64(current, delta.DistinctFallbackBytes
+	current.DistinctFallbackComparisons = saturatingAddUint64(current, delta.DistinctFallbackComparisons
+	current.JoinHashIndexBytes = saturatingAddUint64(current, delta.JoinHashIndexBytes
+	current.JoinMatchTrackingBytes = saturatingAddUint64(current, delta.JoinMatchTrackingBytes
+	current.JoinFallbackIndexBytes = saturatingAddUint64(current, delta.JoinFallbackIndexBytes
+	current.ElapsedNanoseconds = saturatingAddUint64(current, delta.ElapsedNanoseconds
 	return current
 }
 
