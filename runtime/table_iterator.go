@@ -172,6 +172,7 @@ type filterTableIterator struct {
 	closed bool
 }
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
 	if it.closed { return Value{}, false, it.terminalErr }
 	for {
 		if !it.hasPendingRow {
