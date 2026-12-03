@@ -454,6 +454,7 @@ type filterProjectTableIterator struct {
 	projectionCursor int
 	predicateCursor int
 	closeErr error
+	terminalErr error
 	closed bool
 }
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
