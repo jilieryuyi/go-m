@@ -541,3 +541,19 @@ small enough to tie directly to a regression fixture.
 ### CI infrastructure observation
 
 - The latest push workflow (`47114559893`) failed in approximately two seconds before any job step ran. Its job reports `runner_id: 0`, an empty runner name, and `steps: []`; the job-log endpoint returns BlobNotFound. This is consistent with a runner/provisioning failure, not evidence of a Go test failure. No code test result can be inferred from this run.
+
+
+## P7-178 — Budget normalized table schema structures before allocation
+
+- Audited the P7-177 normalized-row adoption helper after the initial adoption and found that it allocated its schema lookup map and detached schema snapshot without reserving both structures first.
+- Added separate schema-budget reservations for the lookup index and detached schema snapshot, both before allocation. This now matches the accounting contract of `newTableWithContext`.
+- Retained per-row validation-bitmap reservation and the no-duplicate-row-slot/Record-charge adoption contract.
+- Tightened the exact-budget regression: a one-column table requires 128 bytes for the lookup and schema reservations, then one additional byte for the validation bitmap (129 bytes total).
+- Commits: `ab27bdd` (runtime), `67ee4c1` (regression), `302c3d7` (P7-178 record).
+- Validation: no local Go test execution is available in this workflow. The exact-HEAD Actions result must be inspected; source-level tests are not described as a passing run.
+
+### Next batch
+
+- Audit all internal table constructors and schema-transforming operators for the same reserve-before-allocation invariant, including nested structural Type snapshots.
+- Add shared boundary tests for schema lookup, schema clone, validation scratch, and retained row ownership so each constructor follows one explicit accounting model.
+- Continue from the remaining eager-to-lazy operator conversions only after constructor accounting is consistent.
