@@ -122,3 +122,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-226 — Incremental Group output context ownership](docs/P7-226.md)
 - [P7-227 — Blocking Group output context ownership](docs/P7-227.md)
 - [P7-228 — NestedJoin evaluation-context ownership](docs/P7-228.md)
+- [P7-229 — Context-aware eager schema projection](docs/P7-229.md)
