@@ -162,6 +162,11 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromRows"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
 		}
+		// Charge the retained slot in the table's outer row slice separately
+		// from the row record and its fields.
+		if err := ctx.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("Table.FromRows row %d result slot: %w", rowIndex, err)
+		}
 		fields := make([]RecordField, width)
 		for columnIndex, column := range columns {
 			if ctx != nil {
@@ -276,6 +281,9 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+		}
+		if err := ctx.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("Table.FromColumns row %d result slot: %w", rowIndex, err)
 		}
 		fields := make([]RecordField, len(columns))
 		fieldCount := 0
