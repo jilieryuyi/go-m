@@ -248,3 +248,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-325 — Lazy List.TransformMany](docs/P7-325.md)
 
 - [P7-326 — TransformMany downstream transform pipeline](docs/P7-326.md)
+
+- [P7-327 — Select, Transform, and TransformMany streaming composition](docs/P7-327.md)
