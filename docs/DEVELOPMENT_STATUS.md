@@ -3528,3 +3528,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 ### P7-149 follow-up
 
 - Also canonicalized nullable wrappers around `any` and `unknown` before type joins, with dedicated regression cases. These wrappers are semantically redundant and must not produce `any?`.
+
+## P7-148 — Table.Combine retry after lazy row conversion failure (2026-12-03)
+
+- Added a regression test where a lazy source-row field fails once with a transient byte-budget error and succeeds on retry under a fresh evaluation context.
+- Verified the Combine adapter retains the pending source row, does not advance or reopen the source, evaluates the field once per attempt, and closes the upstream iterator exactly once after exhaustion.
+- The test exercises the existing pending-row checkpoint; it does not claim all Table iterator families are retry-safe.
+- Exact-HEAD CI must pass before acceptance. The initial workflow attempt failed; its failed job was explicitly re-run. No passing result is claimed while the retry is pending.
+
