@@ -3959,3 +3959,37 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - An unsuccessful operation refunds only unpublished index reservations; materialized input snapshots and row traversal charges remain accounted.
 - Added a transient lazy build-key failure regression verifying snapshot-only accounting and successful retry with the same EvaluationContext.
 - Details: docs/P7-234.md. Local Go tests and exact-HEAD CI validation remain outstanding.
+
+## P7-249 — Shared projection and transformation row working set (2026-12-04)
+
+- `transformTableIterator` now reserves a deterministic per-row temporary working set before invoking projection/transformation callbacks.
+- A reservation failure leaves the input row pending and does not execute user code; callback errors and success release the temporary reservation.
+- Added retry regression proving exactly-once callback execution and zero temporary bytes after completion.
+- Details: `docs/P7-249.md`.
+
+## P7-250 — Overflow-safe dynamic Table working-set estimates (2026-12-04)
+
+- Added `tableWorkingSet.ReserveItems` to reject negative and overflowing count × item-size estimates before charging the EvaluationContext.
+- Migrated ExpandListColumn, Unpivot, Combine, and ExpandRecordColumn collection-sized reservations to checked arithmetic.
+- Split composite estimates into independent reservations to avoid overflow before the budget manager sees them.
+- Details: `docs/P7-250.md`.
+
+## P7-251 — Cancellation and retry cleanup for transformation iterators (2026-12-04)
+
+- Added cancellation-after-reservation regression for the shared transformation iterator.
+- Confirms cancellation releases the working set while retaining the source row for retry with a fresh EvaluationContext.
+- Details: `docs/P7-251.md`.
+
+## P7-252 — Deep transformation pipeline working-set pressure test (2026-12-04)
+
+- Added a 16-stage nested transform pipeline using one EvaluationContext.
+- The test uses the exact aggregate per-stage working-set budget and verifies all reservations unwind to zero after row emission and EOF.
+- Details: `docs/P7-252.md`.
+
+## P7-253 — Table working-set accounting audit (2026-12-04)
+
+- Audited shared working-set accounting across projection/transformation, ExpandListColumn, ExpandRecordColumn, Unpivot, and Combine.
+- Closed a migration gap in ExpandRecordColumn: its outer and expanded field-vector estimates now use overflow-safe `ReserveItems`.
+- Confirmed the budget model is deterministic estimated working memory, not a measurement of Go heap usage.
+- GitHub Actions has not yet produced a completed test execution: the newest run is queued with no runner and zero steps. Local Go tests, vet, race, and fuzz have not been run.
+- Details: `docs/P7-253.md`.
