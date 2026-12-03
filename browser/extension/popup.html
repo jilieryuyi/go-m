@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>go-m Tasks</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main>
+    <header><h1>go-m Browser Tasks</h1><button id="refresh" type="button">Refresh</button></header>
+    <form id="task-form">
+      <label for="prompt">Task instruction</label>
+      <textarea id="prompt" rows="5" placeholder="Describe the task to send to ChatGPT..." required></textarea>
+      <button id="submit" type="submit">Create and run</button>
+    </form>
+    <p id="status" role="status"></p>
+    <section>
+      <h2>Recent tasks</h2>
+      <ul id="tasks"></ul>
+    </section>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>
