@@ -3269,3 +3269,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added lazy-source acceptance proving schema validation is deferred until traversal, malformed rows close the upstream iterator, and the cached terminal error replays both the type failure and source cleanup failure.
 - This is regression coverage for existing schema enforcement; it does not claim new M-language compatibility.
 - Exact-HEAD gofmt, `go test ./...`, race, vet, fuzz, and CI remain pending. The new test commit has not been executed in a Go environment during this editing session.
+
+- Follow-up coverage also verifies schema metadata is deeply detached from caller-owned type values and returned `Columns()` snapshots, and rejects empty/duplicate column names.
