@@ -3621,3 +3621,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Follow-up optimization: default CSV and scalar splitter paths now construct their newly owned List backing slices directly, avoiding `ListValue`'s second copy (`66c536d`).
 - CI diagnosis: latest Actions job failed before starting a runner (`runner_id=0`, no steps, no downloadable logs). This does not establish a test failure; tests remain unverified.
+
+
+## P7-191 — Repair fused table iterator source integrity (2026-12-04)
+
+- Inspected the exact `main` HEAD after the P7-187 work. `runtime/table_pipeline_fusion.go` contained three malformed splice fragments and a duplicated implementation block; the duplicate declared the Filter → Project → Distinct iterator using the wrong type name.
+- Removed only the malformed/duplicated source region, preserving the two intended iterator implementations and their existing retry/terminal cleanup logic.
+- Structural source check: one package declaration, one import block, and exactly one declaration for each fused iterator type.
+- Previous HEAD `acb0890` had a failed GitHub Actions run. Local Go execution was unavailable. The repair's exact-HEAD CI remains pending; no test pass is claimed.
+- This repair does not change the overall compatibility estimate. Next: verify the repair commit through full CI, then extend differential coverage for permanent source-read failures, close-error replay, cancellation between stages, and EOF cleanup.
