@@ -3612,3 +3612,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `bc2e554`, `f886130`, `c79f793`, `8ecccac`, `3578fbe`.
 - Latest commit had no associated Actions run returned; local tests were not run, so test status remains unverified.
 
+## P7-167 — Budget nested ExtraValues.List output
+
+- Fixed a byte-budget gap in `Table.FromList`: values retained by `ExtraValues.List` now reserve storage before the nested list backing slice is allocated.
+- Avoided a second slice copy by constructing the nested List Value directly, and added cancellation checks while collecting overflow values.
+- Added a regression test proving the nested list is rejected before allocation when the byte budget is exhausted.
+- Commits: `0597ff0`, `523830c`. Latest Actions run was not available; local tests remain unverified.
