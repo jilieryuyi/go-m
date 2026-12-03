@@ -210,3 +210,13 @@ small enough to tie directly to a regression fixture.
 - Extended the correction to normalize pre-existing `nullable any` and `nullable unknown` inputs before joining them with concrete types. Without this, a nullable wrapper already present on an input could still leak into the merged result.
 - Added regression cases for both wrappers joined with a concrete number type.
 - Commits: `7c8e019b58463e6e72706e355134195a79ea6273`, `359606beaf5e7ad9c4c8f3ecd0222ba819137d2b`.
+
+## P7-149 — Table.Combine schema contribution from zero-row inputs
+
+- Added a regression fixture with two zero-row inputs surrounding one populated input.
+- The fixture verifies first-seen column ordering, type metadata contributed by empty inputs, nullable and Optional metadata, and stable schema after materialization.
+- It also verifies that absent optional fields are normalized to null in the materialized row without widening their declared semantic types to nullable.
+- Test commit: `25882fa594b2b4d0d2d21c49c3b9af2098e39f2a`.
+- Validation remains pending exact-HEAD CI; no test pass is claimed.
+- The recent GitHub Actions failures still show `runner_id=0` and no executed steps. The workflow itself runs checkout/setup-go before tests, so these results currently indicate a runner/provisioning failure rather than evidence of a source-level failure. Continue to distinguish infrastructure failures from Go test failures.
+
