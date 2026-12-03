@@ -57,26 +57,34 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 		if len(declaredSchema) > 0 {
 			columns[i] = declaredSchema[i]
 			columns[i].Optional = true
+			continue
 		}
-		var chosen *TableColumn
+		var merged semantic.Type
+		hasType := false
 		allPresent := len(tables) > 0
-		typeCompatible := true
+		optional := false
 		for _, table := range tables {
 			index := tableColumnIndex(table.columns, name)
-			if index < 0 { allPresent = false; continue }
+			if index < 0 {
+				allPresent = false
+				continue
+			}
 			candidate := table.columns[index]
-			if chosen == nil {
-				copy := candidate
-				chosen = &copy
-			} else if chosen.TypeName != candidate.TypeName || !sameSemanticType(chosen.Type, candidate.Type) {
-				typeCompatible = false
+			optional = optional || candidate.Optional
+			candidateType := semanticTypeFromName(candidate.TypeName)
+			if candidate.Type != nil { candidateType = *candidate.Type }
+			if !hasType {
+				merged = candidateType
+				hasType = true
+			} else {
+				merged = mergeSemanticTypes(merged, candidateType)
 			}
 		}
-		if len(declaredSchema) == 0 && chosen != nil && typeCompatible {
-			columns[i].TypeName = chosen.TypeName
-			columns[i].Type = chosen.Type
+		if hasType {
+			columns[i].Type = &merged
+			columns[i].TypeName = merged.String()
 		}
-		columns[i].Optional = columns[i].Optional || !allPresent
+		columns[i].Optional = optional || !allPresent
 	}
 	if len(tables) == 0 {
 		empty, err := NewTable(columns, nil)
