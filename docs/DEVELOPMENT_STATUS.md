@@ -4030,7 +4030,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 ## P7-258 — Release iterator-owned execution state on Close (2026-12-04)
 
-- Close now drops retained predicate Values, projection metadata, node-ID maps, and transform closures across fused Filter/Project/Distinct and transform iterators.
+- Close now drops retained predicate Values, projection metadata, and transform closures while preserving node-ID routing metadata needed by deferred timing metrics across fused Filter/Project/Distinct and transform iterators.
 - Distinct releases key-column metadata as well as duplicate indexes; Project-Distinct also releases projection names and nested key metadata.
 - Added table-driven coverage for six iterator families, idempotent Close, and exactly-once upstream cleanup.
 - No public API or row semantics changed.
