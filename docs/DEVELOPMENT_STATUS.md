@@ -3229,3 +3229,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Every matrix case verifies deferred source opening, early-close propagation, exactly-once upstream cleanup, and a fresh complete second traversal.
 - Added close-failure acceptance for the blocking Reverse and global Group adapters; both must surface the upstream close error and must not close the source twice.
 - Exact-HEAD formatting, full Go tests, race, vet, fuzz, and CI remain required before this workstream is considered accepted.
+
+
+### P7-119 — Join probe lifecycle acceptance
+
+- Added JoinLazy lifecycle coverage for deferred probe-source opening, early Close before build/probe consumption, exactly-once upstream cleanup, and independent repeated traversal.
+- Added explicit probe Close error propagation coverage after a joined row has been produced.
+- Existing join tests already cover build-side budget retry, candidate-comparison retry, cancellation, terminal-error cleanup, semantic fallback, all join kinds, and build-state release; the new tests connect these cases to the public lazy Table iterator lifecycle.
+- Exact-HEAD gofmt, full tests, race, vet, fuzz, and CI remain pending; no pass is claimed from unavailable runner logs.
