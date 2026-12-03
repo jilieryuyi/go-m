@@ -211,3 +211,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-297 — Linear-time wide projection lookup](docs/P7-297.md)
 
 - [P7-298 — Push projection through column rename](docs/P7-298.md)
+
+- [P7-299 — Collapse chained lazy rename mappings](docs/P7-299.md)
