@@ -427,3 +427,32 @@ small enough to tie directly to a regression fixture.
 - Review whether ListWithContext's temporary materialization is charged consistently for eager constructor inputs.
 - Add tests for cancellation and row-budget interruption during constructor materialization.
 
+## P7-164 — Incremental Table.FromColumns allocation budgeting
+
+### Runtime changes
+
+- Replaced the single up-front reservation for all output rows with a per-row reservation.
+- Each row's byte budget is checked before allocating its RecordField slice and record.
+- The output row slice now grows incrementally rather than preallocating capacity for the complete row count before budget approval.
+- Preserved unequal-column null padding and per-column Optional inference/explicit schema behavior.
+
+### Regression coverage
+
+- Added `TestTableFromColumnsReservesOutputIncrementally`.
+- With two two-value columns and a 150-byte output budget, the first row reserves 112 bytes and the second row is rejected; the consumed-byte counter must remain at 112.
+- Existing tests continue to cover ragged columns, optionality per column, typed schemas, and empty shapes.
+
+### Commits
+
+- `f43f37a` — incremental per-row reservation and construction.
+- `16aafea` — incremental budget regression.
+
+### Validation
+
+- Actions run `47112807894` was queued at inspection time; its final result is not yet known.
+- Exact-HEAD Go test execution remains unverified until the workflow completes with accessible job steps/logs.
+
+### Remaining limitation
+
+- Source column lists are still materialized before output construction because the current Value list API exposes them as slices. This change bounds output-record allocation, but does not yet eliminate the temporary source-column slices. A later iterator-backed list API can remove that copy without changing FromColumns semantics.
+
