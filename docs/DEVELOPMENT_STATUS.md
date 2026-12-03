@@ -3601,3 +3601,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `b66da39`, `9edb4a3`.
 - Dynamic list lengths still require full traversal to determine maximum row count and Optional metadata; known-length source cells are no longer copied into a second matrix.
 
+- Follow-up: direct indexed access now checks host cancellation at outer-column, row, and cell boundaries (`859db09`).
+
