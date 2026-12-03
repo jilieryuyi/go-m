@@ -261,3 +261,51 @@ func TestListTransformPipelineDoesNotFuseAcrossSelect(t *testing.T) {
 		t.Fatalf("end error = %v, want EOF", err)
 	}
 }
+
+
+func TestListTransformDynamicPipelineMatchesEagerListSemantics(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+
+	expressions := []string{
+		`List.Transform(List.Transform({1, 2, 3}, each _ + 1), each _ * 2)`,
+		`List.Transform(List.Transform(List.Generate(() => 1, each _ <= 3, each _ + 1), each _ + 1), each _ * 2)`,
+	}
+	results := make([][]Value, len(expressions))
+	for index, source := range expressions {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse expression %d: %v", index, diagnostics)
+		}
+		value, err := NewEvaluator().Evaluate(program.Expression, env)
+		if err != nil {
+			t.Fatalf("evaluate expression %d: %v", index, err)
+		}
+		if index == 1 {
+			if value.listGenerator == nil || value.listGenerator.transformPipelineSnapshot() == nil {
+				t.Fatal("dynamic expression did not produce a fused transform pipeline")
+			}
+			if got := len(value.listGenerator.transformPipelineSnapshot().transforms); got != 2 {
+				t.Fatalf("dynamic pipeline stages = %d, want 2", got)
+			}
+		}
+		results[index], err = value.ListWithContext(NewEvaluationContext())
+		if err != nil {
+			t.Fatalf("materialize expression %d: %v", index, err)
+		}
+	}
+
+	if len(results[0]) != len(results[1]) {
+		t.Fatalf("result lengths differ: eager=%d dynamic=%d", len(results[0]), len(results[1]))
+	}
+	for index := range results[0] {
+		if results[0][index].String() != results[1][index].String() {
+			t.Fatalf("result %d differs: eager=%s dynamic=%s", index, results[0][index], results[1][index])
+		}
+		if got, want := results[1][index].String(), []string{"4", "6", "8"}[index]; got != want {
+			t.Fatalf("dynamic result %d = %s, want %s", index, got, want)
+		}
+	}
+}
