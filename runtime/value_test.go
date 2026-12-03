@@ -276,3 +276,91 @@ func BenchmarkListItemRepresentations(b *testing.B) {
 		})
 	}
 }
+
+
+// TestListConcatFlattensNestedSegments preserves item order while removing
+// nested concatenation layers and empty segments from the index.
+func TestListConcatFlattensNestedSegments(t *testing.T) {
+	inner, ok := listConcatValue([]Value{
+		ListValue(NumberFromInt64(1)),
+		ListValue(),
+		ListValue(NumberFromInt64(2), NumberFromInt64(3)),
+	})
+	if !ok { t.Fatal("failed to construct inner concat") }
+	outer, ok := listConcatValue([]Value{
+		ListValue(NumberFromInt64(0)),
+		inner,
+		ListValue(),
+		ListValue(NumberFromInt64(4)),
+	})
+	if !ok { t.Fatal("failed to construct outer concat") }
+	if outer.listConcat == nil { t.Fatal("expected indexed concat representation") }
+	if len(outer.listConcat.segments) != 3 {
+		t.Fatalf("flattened segments = %d, want 3", len(outer.listConcat.segments))
+	}
+	if len(outer.listConcat.ends) != 3 || outer.listConcat.ends[0] != 1 ||
+		outer.listConcat.ends[1] != 4 || outer.listConcat.ends[2] != 5 {
+		t.Fatalf("cumulative ends = %v, want [1 4 5]", outer.listConcat.ends)
+	}
+	for index, want := range []string{"0", "1", "2", "3", "4"} {
+		got, err := outer.ListItem(NewEvaluationContext(), int64(index))
+		if err != nil || got.String() != want {
+			t.Fatalf("item %d = %v, %v; want %s", index, got, err, want)
+		}
+	}
+	if _, err := outer.ListItem(NewEvaluationContext(), 5); err != ErrListIndexOutOfRange {
+		t.Fatalf("out-of-range error = %v", err)
+	}
+}
+
+func TestListConcatFlattenDoesNotForceLazySegments(t *testing.T) {
+	calls := 0
+	lazy := lazyListValue([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) {
+		calls++
+		return NumberFromInt64(7), nil
+	})})
+	inner, ok := listConcatValue([]Value{lazy})
+	if !ok { t.Fatal("failed to construct lazy inner concat") }
+	outer, ok := listConcatValue([]Value{inner, ListValue(NumberFromInt64(8))})
+	if !ok { t.Fatal("failed to construct lazy outer concat") }
+	if calls != 0 { t.Fatalf("construction forced lazy segment %d times", calls) }
+	if len(outer.listConcat.segments) != 2 { t.Fatalf("segments = %d, want 2", len(outer.listConcat.segments)) }
+	item, err := outer.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "7" { t.Fatalf("first item = %v, %v", item, err) }
+	if calls != 1 { t.Fatalf("lazy item forced %d times, want once", calls) }
+}
+
+func BenchmarkListConcatLookup(b *testing.B) {
+	for _, count := range []int{8, 64, 512, 4096} {
+		segments := make([]Value, count)
+		for i := range segments {
+			segments[i] = ListValue(NumberFromInt64(int64(i)))
+		}
+		flat, ok := listConcatValue(segments)
+		if !ok { b.Fatal("failed to construct flat concat") }
+		// Build an equivalent legacy-style nested tree directly to isolate
+		// lookup cost from construction cost.
+		nested := flat
+		for i := count - 2; i >= 0; i-- {
+			nested = Value{kind: KindList, listConcat: &listConcatData{
+				segments: []Value{segments[i], nested},
+				ends: []int64{1, int64(count-i)},
+				length: int64(count-i+1),
+			}}
+		}
+		b.Run(fmt.Sprintf("flat_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := flat.ListItem(nil, int64(count-1)); err != nil { b.Fatal(err) }
+			}
+		})
+		b.Run(fmt.Sprintf("nested_%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := nested.ListItem(nil, int64(count-1)); err != nil { b.Fatal(err) }
+			}
+		})
+	}
+}
