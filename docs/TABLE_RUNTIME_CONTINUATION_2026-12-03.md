@@ -640,3 +640,12 @@ small enough to tie directly to a regression fixture.
 - Added a regression test that retries a missing-column projection error and asserts Project.RowsIn remains one while Project.RowsOut remains zero.
 - Runtime fix: `5999cd3`; regression test: `8bd023a`; test stats initialization correction: `42360bf`.
 - CI has not yet been confirmed for this change.
+
+
+## P7-186 — Filter → Project → Distinct retry invariants
+
+- Extended the budget-retry regression to the Filter → Project → Distinct fusion order. A Distinct index allocation failure must retain the already-filtered/projected row, avoid rereading the source, and commit Filter/Project/Distinct row counters exactly once after retry.
+- Added a multi-predicate retry test proving that when the second predicate fails transiently, the first successful predicate is not invoked again and each predicate's source-row index advances only after its own successful result.
+- Regression tests: `1ae3dbf`, `f30edb3`.
+- These changes add coverage; no runtime behavior was changed in this slice.
+- CI has not yet been confirmed.
