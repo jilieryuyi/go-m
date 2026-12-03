@@ -122,3 +122,23 @@ func TestMergeSemanticTypesFunctionSignatures(t *testing.T) {
 	}
 	for _, tc := range cases { t.Run(tc.name, func(t *testing.T) { got := mergeSemanticTypes(tc.left, tc.right); if got.String() != tc.want { t.Fatalf("merged = %q, want %q", got.String(), tc.want) } }) }
 }
+
+
+func TestMergeFunctionTypesUsesNarrowestCompatibleParameterDomain(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	any := semantic.AnyType()
+	left := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "value", Type: any}}, Return: &number}
+	right := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "value", Type: number}}, Return: &number}
+	joined := mergeSemanticTypes(left, right)
+	if joined.Kind != semantic.TypeFunction { t.Fatalf("joined = %s, want function", joined.String()) }
+	if got := joined.Parameters[0].Type.String(); got != "number" { t.Fatalf("joined parameter = %s, want number", got) }
+	if !semantic.IsAssignable(left, joined) || !semantic.IsAssignable(right, joined) { t.Fatalf("joined signature %s must accept both source signatures", joined.String()) }
+}
+
+func TestMergeFunctionTypesRejectsIncomparableParameterDomains(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	left := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: number}}, Return: &number}
+	right := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: text}}, Return: &number}
+	if got := mergeSemanticTypes(left, right); got.Kind != semantic.TypeAny { t.Fatalf("joined = %s, want any", got.String()) }
+}
