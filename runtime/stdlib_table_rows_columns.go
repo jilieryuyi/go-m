@@ -113,7 +113,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if len(values) != width {
 			return Value{}, fmt.Errorf("Table.FromRows row %d has %d values; expected %d", i, len(values), width)
 		}
-		if width == 0 && !explicit {
+		if width == 0 && len(columns) == 0 {
 			return Value{}, fmt.Errorf("Table.FromRows does not support rows with zero columns")
 		}
 
