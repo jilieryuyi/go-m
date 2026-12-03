@@ -3952,3 +3952,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The materialized right-side snapshot and its materialization budget remain retained across retries; only abandoned unpublished index reservations are refunded.
 - Added a same-EvaluationContext retry test for a transient lazy build-key failure after the hash-index header reservation.
 - Details: docs/P7-233.md. Local Go tests and exact-HEAD CI validation remain outstanding.
+
+## P7-234 — Transactional NestedJoin index reservations (2026-12-04)
+
+- NestedJoin now treats its right-side match bitmap, hash entries/bucket slots, and composite fallback slots as one reservation transaction.
+- An unsuccessful operation refunds only unpublished index reservations; materialized input snapshots and row traversal charges remain accounted.
+- Added a transient lazy build-key failure regression verifying snapshot-only accounting and successful retry with the same EvaluationContext.
+- Details: docs/P7-234.md. Local Go tests and exact-HEAD CI validation remain outstanding.
