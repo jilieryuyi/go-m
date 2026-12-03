@@ -90,3 +90,72 @@ func TestExpandTableColumnRejectsMissingRequiredNestedField(t *testing.T) {
 		t.Fatalf("materialization error = %v; want missing required nested field", err)
 	}
 }
+
+
+func TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	nullableText := semantic.NullableType(textType)
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "nullableRequired", Type: nullableText},
+		{Name: "optionalRequiredType", Type: numberType, Optional: true},
+		{Name: "optionalNullable", Type: nullableText, Optional: true},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	nested, err := NewTable([]TableColumn{
+		{Name: "nullableRequired", Type: &nullableText},
+		{Name: "optionalRequiredType", Type: &numberType, Optional: true},
+		{Name: "optionalNullable", Type: &nullableText, Optional: true},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "nullableRequired", Value: NullValue()},
+			RecordField{Name: "optionalNullable", Value: TextValue("present")}),
+	})
+	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{
+		{Name: "nested", Type: &nestedType},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	value, err := tableExpandTableColumn([]Value{
+		TableValue(source),
+		TextValue("nested"),
+		ListValue(TextValue("nullableRequired"), TextValue("optionalRequiredType"), TextValue("optionalNullable")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := value.Table()
+	columns := expanded.Columns()
+	if len(columns) != 3 { t.Fatalf("expanded columns = %#v", columns) }
+	want := []struct {
+		name string
+		typeName string
+		optional bool
+	}{
+		{"nullableRequired", "text?", false},
+		{"optionalRequiredType", "number", true},
+		{"optionalNullable", "text?", true},
+	}
+	for i, expected := range want {
+		column := columns[i]
+		if column.Name != expected.name || column.Type == nil ||
+			column.Type.String() != expected.typeName || column.TypeName != expected.typeName ||
+			column.Optional != expected.optional {
+			t.Fatalf("expanded column[%d] = %#v; want %s %s optional=%v",
+				i, column, expected.name, expected.typeName, expected.optional)
+		}
+	}
+
+	materialized, err := expanded.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	row := materialized.Rows()[0]
+	nullable, found, err := row.FieldWithContext("nullableRequired", NewEvaluationContext())
+	if err != nil || !found || nullable.Kind() != KindNull {
+		t.Fatalf("required nullable value=%v found=%t err=%v", nullable, found, err)
+	}
+	optional, found, err := row.FieldWithContext("optionalRequiredType", NewEvaluationContext())
+	if err != nil || !found || optional.Kind() != KindNull {
+		t.Fatalf("optional absent value=%v found=%t err=%v", optional, found, err)
+	}
+}
