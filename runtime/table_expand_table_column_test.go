@@ -105,3 +105,60 @@ func TestTableExpandTableColumnRejectsInvalidArguments(t *testing.T) {
 		if _, err := tableExpandTableColumn(args, NewEvaluationContext()); err == nil { t.Errorf("args %#v: expected error", args) }
 	}
 }
+
+
+func TestTableExpandTableColumnEagerMatchesLazyNullAndEmptySemantics(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name:"value", TypeName:"text"}}, []Value{
+		mustRecord(t, RecordField{Name:"value", Value:TextValue("kept")}),
+	})
+	if err != nil { t.Fatal(err) }
+	empty, err := NewTable([]TableColumn{{Name:"value", TypeName:"text"}}, nil)
+	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"nested", Value:TableValue(nested)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}, RecordField{Name:"nested", Value:NullValue()}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}, RecordField{Name:"nested", Value:TableValue(empty)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	eager, err := source.ExpandTableColumn(NewEvaluationContext(), "nested", []string{"value"}, []string{"expanded"})
+	if err != nil { t.Fatal(err) }
+	if eager.RowCount() != 1 { t.Fatalf("eager row count = %d, want 1", eager.RowCount()) }
+	if got := eager.Rows()[0].String(); got != `[id = 1, expanded = "kept"]` {
+		t.Fatalf("eager row = %s", got)
+	}
+
+	lazyValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")), ListValue(TextValue("expanded")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	lazy, _ := lazyValue.Table()
+	materialized, err := lazy.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != eager.RowCount() || materialized.Rows()[0].String() != eager.Rows()[0].String() {
+		t.Fatalf("eager/lazy results differ: eager=%v lazy=%v", eager.Rows(), materialized.Rows())
+	}
+}
+
+func TestTableExpandTableColumnEagerUsesDeclaredSchemaForEmptyOuterTable(t *testing.T) {
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"label", Type:textType},
+		{Name:"optional", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}, Optional:true},
+	}}
+	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
+	source, err := NewTable([]TableColumn{
+		{Name:"nested", TypeName:nestedType.String(), Type:&nestedType},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := source.ExpandTableColumn(NewEvaluationContext(), "nested", []string{"label", "optional"}, nil)
+	if err != nil { t.Fatal(err) }
+	columns := result.Columns()
+	if len(columns) != 2 { t.Fatalf("columns = %#v", columns) }
+	if columns[0].Name != "label" || columns[0].Type == nil || columns[0].Type.String() != "text" {
+		t.Errorf("label column = %#v", columns[0])
+	}
+	if columns[1].Name != "optional" || columns[1].Type == nil || columns[1].Type.String() != "number" || !columns[1].Optional {
+		t.Errorf("optional column = %#v", columns[1])
+	}
+}
