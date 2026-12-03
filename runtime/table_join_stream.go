@@ -316,6 +316,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				row,err:=joinRecordWithNullRight(left,it.rightRows.columns,ctx)
 				if err != nil { return Value{}, false, err }
 				it.haveLeft=false
+				it.outputReservedContext = nil
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
 				return row,true,nil
 			}
