@@ -14,6 +14,7 @@ type tableColumnListState struct {
 	iterator TableRowIterator
 	index int64
 	closed bool
+	terminalErr error
 }
 
 func (s *tableColumnListState) closeIterator() error {
@@ -28,15 +29,15 @@ func (s *tableColumnListState) closeIterator() error {
 func (s *tableColumnListState) fail(err error) error {
 	closeErr := s.closeIterator()
 	if closeErr != nil {
-		s.closed = true
-		return errors.Join(err, closeErr)
+		err = errors.Join(err, closeErr)
 	}
-	if isTransientEvaluationError(err) {
+	if closeErr == nil && isTransientEvaluationError(err) {
 		// The cached list prefix is still valid. A later consumer context can
 		// reopen the repeatable table and replay that prefix before continuing.
 		return err
 	}
 	s.closed = true
+	s.terminalErr = err
 	return err
 }
 
@@ -48,6 +49,9 @@ func (s *tableColumnListState) next(context *EvaluationContext, requested int64)
 		return Value{}, false, fmt.Errorf("Table.Column list cursor mismatch: requested %d, current %d", requested, s.index)
 	}
 	if s.closed {
+		if s.terminalErr != nil {
+			return Value{}, false, s.terminalErr
+		}
 		return Value{}, false, nil
 	}
 	if s.iterator == nil {
@@ -77,6 +81,7 @@ func (s *tableColumnListState) next(context *EvaluationContext, requested int64)
 		closeErr := s.closeIterator()
 		s.closed = true
 		if closeErr != nil {
+			s.terminalErr = closeErr
 			return Value{}, false, closeErr
 		}
 		return Value{}, false, nil
