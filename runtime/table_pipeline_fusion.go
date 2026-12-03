@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -26,6 +27,7 @@ type filterProjectDistinctTableIterator struct {
 	nodeIDs map[string]string
 	closed bool
 	closeErr error
+	terminalErr error
 	pendingRow Value
 	hasPendingRow bool
 	pendingProjected Value
