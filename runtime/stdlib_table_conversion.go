@@ -63,14 +63,28 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	if extraMode < 0 || extraMode > 2 { return Value{}, fmt.Errorf("Table.FromList extraValues must be ExtraValues.List, Error or Ignore") }
 
-	items, err := args[0].ListWithContext(ctx)
-	if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
+	source := args[0]
+	itemCount, sourceKnown := source.ListLength()
+	if !sourceKnown {
+		var err error
+		itemCount, err = source.ListLengthWithContext(ctx)
+		if err != nil { return Value{}, fmt.Errorf("Table.FromList source: %w", err) }
+	}
+	if itemCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
 	rows := make([]Value, 0)
-	for index, item := range items {
+	for index := int64(0); index < itemCount; index++ {
+		if ctx != nil {
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err) }
+			if sourceKnown {
+				if err := ctx.consumeRows(1); err != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, err) }
+			}
+		}
+		item, itemErr := source.ListItem(ctx, index)
+		if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, itemErr) }
 		var split Value
 		if splitter.Kind() == KindFunction {
-			split, err = invokeHostFunction(splitter, []Value{item}, ctx)
-			if err != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, err) }
+			split, itemErr = invokeHostFunction(splitter, []Value{item}, ctx)
+			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, itemErr) }
 		} else if text, ok := item.Text(); ok {
 			parts, splitErr := splitDelimitedCSV(text, ",")
 			if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, splitErr) }
@@ -80,35 +94,58 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		} else {
 			split = ListValue(item)
 		}
-		values, splitErr := split.ListWithContext(ctx)
-		if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, splitErr) }
+		if split.Kind() != KindList {
+			return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, ErrTypeMismatch)
+		}
+		splitLength, splitKnown := split.ListLength()
+		if !splitKnown {
+			splitLength, itemErr = split.ListLengthWithContext(ctx)
+			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, itemErr) }
+		}
+		if splitLength > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+		if splitKnown && ctx != nil {
+			// Match ListWithContext's row accounting even when ExtraValues.Ignore
+			// discards trailing split values.
+			if err := ctx.consumeRows(splitLength); err != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d: %w", index, err) }
+		}
 		if columnCount == 0 {
-			columnCount = len(values)
+			columnCount = int(splitLength)
 			if columnCount == 0 { return Value{}, fmt.Errorf("Table.FromList splitter item %d returned no columns", index) }
 			columnNames = make([]string, columnCount)
 			for i := range columnNames { columnNames[i] = fmt.Sprintf("Column%d", i+1) }
 		}
-		if len(values) > columnCount {
+		if splitLength > int64(columnCount) {
 			switch extraMode {
 			case 1:
-				return Value{}, fmt.Errorf("Table.FromList splitter item %d returned %d values for %d columns", index, len(values), columnCount)
+				return Value{}, fmt.Errorf("Table.FromList splitter item %d returned %d values for %d columns", index, splitLength, columnCount)
 			case 2:
-				values = values[:columnCount]
+				// Ignore values beyond the declared column count.
 			case 0:
-				combined := append([]Value(nil), values[:columnCount-1]...)
-				combined = append(combined, ListValue(values[columnCount-1:]...))
-				values = combined
+				// The final output field contains a list of all remaining values.
 			}
 		}
-		if len(values) < columnCount {
-			padded := make([]Value, columnCount)
-			copy(padded, values)
-			for i := len(values); i < columnCount; i++ { padded[i] = defaultValue }
-			values = padded
+		if err := reserveTableConversionBytes(ctx, 1, int64(columnCount), "Table.FromList"); err != nil {
+			return Value{}, fmt.Errorf("item %d: %w", index, err)
 		}
-		if err := reserveTableConversionBytes(ctx, 1, int64(columnCount), "Table.FromList"); err != nil { return Value{}, fmt.Errorf("item %d: %w", index, err) }
 		fields := make([]RecordField, columnCount)
-		for i, value := range values { fields[i] = RecordField{Name: columnNames[i], Value: value} }
+		for columnIndex := 0; columnIndex < columnCount; columnIndex++ {
+			value := defaultValue
+			if int64(columnIndex) < splitLength {
+				if extraMode == 0 && columnIndex == columnCount-1 && splitLength > int64(columnCount) {
+					remaining := make([]Value, 0, int(splitLength-int64(columnIndex)))
+					for sourceIndex := int64(columnIndex); sourceIndex < splitLength; sourceIndex++ {
+						part, partErr := split.ListItem(ctx, sourceIndex)
+						if partErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, sourceIndex, partErr) }
+						remaining = append(remaining, part)
+					}
+					value = ListValue(remaining...)
+				} else {
+					value, itemErr = split.ListItem(ctx, int64(columnIndex))
+					if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, columnIndex, itemErr) }
+				}
+			}
+			fields[columnIndex] = RecordField{Name: columnNames[columnIndex], Value: value}
+		}
 		row, rowErr := RecordValue(fields...)
 		if rowErr != nil { return Value{}, fmt.Errorf("Table.FromList item %d: %w", index, rowErr) }
 		rows = append(rows, row)
