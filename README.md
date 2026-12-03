@@ -108,3 +108,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-212 — Fused Filter/Project/Distinct budget retry parity](docs/P7-212.md)
 - [P7-213 — Fused Filter multi-predicate retry cursor](docs/P7-213.md)
 - [P7-214 — Fused Filter short-circuit and permanent-error semantics](docs/P7-214.md)
+- [P7-215 — Fused predicate and cleanup error preservation](docs/P7-215.md)
