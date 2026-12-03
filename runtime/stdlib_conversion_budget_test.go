@@ -158,7 +158,7 @@ func TestTableToListChargesEachRetainedResultItem(t *testing.T) {
 	program, diagnostics := parser.Parse("Table.ToList(input)")
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 
-	ctx := NewEvaluationContextWithLimits(nil, 100, 272)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 260)
 	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte limit on second result-list item", err)
