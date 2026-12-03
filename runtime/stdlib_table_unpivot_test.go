@@ -211,3 +211,73 @@ func TestTableUnpivotDropsNullableFromValueSchema(t *testing.T) {
 		})
 	}
 }
+
+// TestTableUnpivotIteratorLifecycle verifies that Unpivot closes its upstream
+// iterator exactly once on early termination and can be traversed again from a
+// fresh source iterator without mutating the source rows.
+func TestTableUnpivotIteratorLifecycle(t *testing.T) {
+	rows := []Value{
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("x")},
+			RecordField{Name: "a", Value: NumberFromInt64(1)},
+			RecordField{Name: "b", Value: NumberFromInt64(2)},
+		),
+		mustRecord(t,
+			RecordField{Name: "key", Value: TextValue("y")},
+			RecordField{Name: "a", Value: NumberFromInt64(3)},
+			RecordField{Name: "b", Value: NumberFromInt64(4)},
+		),
+	}
+	snapshots := []string{rows[0].String(), rows[1].String()}
+	opened := make([]*lifecycleTestIterator, 0, 2)
+	source, err := NewLazyTable(
+		[]TableColumn{{Name: "key"}, {Name: "a"}, {Name: "b"}},
+		func() (TableRowIterator, error) {
+			iterator := &lifecycleTestIterator{rows: append([]Value(nil), rows...)}
+			opened = append(opened, iterator)
+			return iterator, nil
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unpivoted, err := source.UnpivotLazy([]string{"a", "b"}, "attribute", "value", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := unpivoted.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := first.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first unpivot Next: ok=%t err=%v", ok, err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatalf("early close: %v", err)
+	}
+	if len(opened) != 1 || opened[0].closeCalls != 1 {
+		t.Fatalf("early-close lifecycle: opened=%d closeCalls=%v", len(opened), closeCounts(opened))
+	}
+
+	materialized, err := unpivoted.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("repeat traversal: %v", err)
+	}
+	if materialized.RowCount() != 4 {
+		t.Fatalf("repeat traversal rows=%d, want 4", materialized.RowCount())
+	}
+	if len(opened) != 2 {
+		t.Fatalf("source factory calls=%d, want 2", len(opened))
+	}
+	for i, iterator := range opened {
+		if iterator.closeCalls != 1 {
+			t.Fatalf("source iterator %d close calls=%d, want exactly once", i, iterator.closeCalls)
+		}
+	}
+	for i, row := range rows {
+		if got := row.String(); got != snapshots[i] {
+			t.Fatalf("source row %d mutated: got %s, want %s", i, got, snapshots[i])
+		}
+	}
+}
