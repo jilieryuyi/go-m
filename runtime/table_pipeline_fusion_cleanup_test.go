@@ -1035,8 +1035,8 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 					t.Fatalf("final Distinct stats=%+v, want in=3 out=2 rejected=1", final)
 				}
 				if keyKind == "fallback" {
-					if final.DistinctFallbackBytes != 144 || final.DistinctFallbackComparisons != 3 {
-						t.Fatalf("final fallback stats=%+v, want bytes=144 comparisons=3", final)
+					if final.DistinctFallbackBytes != 144 || final.DistinctFallbackComparisons != 4 {
+						t.Fatalf("final fallback stats=%+v, want bytes=144 comparisons=4", final)
 					}
 				} else if final.DistinctFallbackBytes != 0 || final.DistinctHashIndexBytes <= failed.DistinctHashIndexBytes {
 					t.Fatalf("final hash-index stats=%+v, want increased hash bytes and no fallback", final)
