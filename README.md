@@ -268,3 +268,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-347 — Preserve Distinct plan lineage in table snapshots](docs/P7-347.md)
 - [P7-348 — Keep diagnostic formatting lazy](docs/P7-348.md)
 - [P7-349 — Preserve lazy boundaries in error diagnostics](docs/P7-349.md)
+- [P7-350 — Make Go formatting safe for runtime values](docs/P7-350.md)
