@@ -3416,3 +3416,14 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - This normalization deliberately does not infer structural types from legacy TypeName-only columns, avoiding an unrequested tightening of historical validation behavior.
 - Commits: `206f6e5ba43d675983908e7ef03a3983402d0f55` (implementation), `bde2f887962bb5259c3e0368190f379cc112e489` (regression test).
 - Validation: GitHub Actions continues to report failures, but the job log endpoint has not exposed diagnostics in this session. Exact-HEAD local Go tests, race, and vet are not verified; no pass is claimed.
+
+
+## P7-144c/d — Nullable conversion boundaries and optional-field expansion (2026-12-03)
+
+- Added TransformColumnTypes regression coverage for nullable targets: null values remain null, non-null text values are converted using the underlying primitive target, and the output schema retains the nullable type.
+- Added the complementary non-nullable boundary test: a null source value is rejected by the output table's declared non-nullable schema during materialization.
+- Fixed Table.ExpandRecordColumn so a selected field declared Optional in the source record type may be absent at runtime; expansion emits null for that output cell. Missing required or undeclared fields still produce an error.
+- Applied the same rule to Table.ExpandTableColumn using the nested table's declared row-record type. Optional nested fields that are absent are represented as null; required fields remain errors.
+- Added a regression row to the eager/lazy record expansion parity test where the optional nested field is omitted entirely.
+- Commits: `1bbf922336402afdbe82cc0cd8972267e205a5b1` (nullable conversion tests), `eb955bc31931d66fd85a5c1ef31955a95ed457e0` (record expansion fix), `4f21d714ce7ec2658308650de21536ee395214e7` (nested table expansion fix), `665b4b4f493d007c4f8b90a9594bf8dbee7f5c5b` (optional-field regression test).
+- Validation: GitHub Actions reports failure on these pushes, but the job endpoint provides neither steps nor logs, so the failing stage and cause cannot be established. No local Go test result is available; do not treat the CI result as a pass.
