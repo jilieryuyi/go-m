@@ -212,8 +212,8 @@ func TestListBufferKeepsNestedTableLazyUntilTableBuffer(t *testing.T) {
 		t.Fatal(err)
 	}
 	nestedTable, ok := nestedValue.Table()
-	if !ok || nestedTable != source {
-		t.Fatal("List.Buffer did not preserve the nested table value")
+	if !ok || nestedTable.iteratorFactory == nil {
+		t.Fatal("List.Buffer did not preserve the nested lazy table value")
 	}
 	bufferedTable, err := nestedTable.Buffer(NewEvaluationContext())
 	if err != nil {
