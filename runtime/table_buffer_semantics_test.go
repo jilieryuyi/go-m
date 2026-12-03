@@ -223,3 +223,48 @@ func TestListBufferKeepsNestedTableLazyUntilTableBuffer(t *testing.T) {
 		t.Fatalf("nested Table.Buffer opens=%d rows=%d, want 1 and 2", opens, len(bufferedTable.rows))
 	}
 }
+
+
+func TestTableBufferKeepsNestedLazyRecordFieldsUnevaluated(t *testing.T) {
+	nestedCalls := 0
+	nested := Value{
+		kind: KindRecord,
+		lazyFields: []LazyRecordField{{
+			Name: "answer",
+			Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				nestedCalls++
+				return NumberFromInt64(42), nil
+			}),
+		}},
+		lazyRecordIndex: map[string]int{"answer": 0},
+	}
+	row, err := RecordValue(RecordField{Name: "payload", Value: nested})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "payload"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	buffered, err := source.Buffer(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Table.Buffer: %v", err)
+	}
+	if nestedCalls != 0 {
+		t.Fatalf("Table.Buffer forced nested record field %d times, want zero", nestedCalls)
+	}
+	payload, ok := buffered.rows[0].Field("payload")
+	if !ok || payload.Kind() != KindRecord {
+		t.Fatalf("buffered payload kind=%v exists=%t, want record", payload.Kind(), ok)
+	}
+	value, exists, err := payload.FieldWithContext("answer", NewEvaluationContext())
+	if err != nil || !exists || value.String() != "42" {
+		t.Fatalf("nested field value=%s exists=%t err=%v, want 42", value.String(), exists, err)
+	}
+	if nestedCalls != 1 {
+		t.Fatalf("nested field thunk calls=%d, want exactly one after explicit access", nestedCalls)
+	}
+}
