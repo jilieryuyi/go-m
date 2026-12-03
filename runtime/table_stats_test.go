@@ -522,3 +522,20 @@ func TestMergeTableOperatorStatsSaturatesInsteadOfWrapping(t *testing.T) {
 	got = mergeTableOperatorStats(TableOperatorStats{RowsOut: 4}, TableOperatorStats{RowsOut: 7})
 	if got.RowsOut != 11 { t.Fatalf("non-overflowing counter=%d, want 11", got.RowsOut) }
 }
+
+func TestTableExecutionStatsLifecycleCountersSaturate(t *testing.T) {
+	max := ^uint64(0)
+	stats := &TableExecutionStats{
+		started: time.Now(),
+		nextCalls: max,
+		rowsReturned: max - 1,
+		nextErrors: max,
+	}
+	stats.beginNext()
+	stats.recordNext(true, nil)
+	stats.recordNext(false, errors.New("next failed"))
+	got := stats.Snapshot()
+	if got.NextCalls != max || got.RowsReturned != max || got.NextErrors != max {
+		t.Fatalf("lifecycle counters wrapped: %#v", got)
+	}
+}
