@@ -592,9 +592,9 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Ta
 	defer func() {
 		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) { resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr)) }
 	}()
-	// The validating iterator has already checked and normalized every row.
-	// Reserve the final owned schema once and retain those immutable row values
-	// directly instead of sending them through NewTable for a second copy.
+	// Materialized source rows are already validated; lazy source rows are
+	// validated by their iterator. Reserve the final owned schema once and
+	// retain those immutable row values directly instead of normalizing twice.
 	if err := reserveTableSchemaBytes(context, int64(len(t.columns)), "Table.Materialize schema"); err != nil {
 		return nil, err
 	}
