@@ -2784,3 +2784,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Verify that forward references across multiple Sections resolve after the complete program scope has been assembled.
 - Verify that cross-Section mutual recursion is detected when demanded, without eagerly evaluating members during program initialization.
 - Reject duplicate Section names deterministically.
+
+
+## P7-274 — Cross-Section failure and transient retry semantics
+
+- Verify permanent dependency failures propagate to the requesting exported member and are memoized across later reads.
+- Verify transient host-context failures do not poison intermediate or outer Section thunks and can be retried with a fresh evaluation context.
+- Preserve the shared evaluation-context propagation contract across Section exports and lexical parent bindings.
