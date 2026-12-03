@@ -29,6 +29,11 @@ func TestExpandRecordColumnTracksNestedFieldLineage(t *testing.T) {
 	if !json.Valid(planJSON) || !strings.Contains(string(planJSON), `"sourcePath":["name"]`) {
 		t.Fatalf("plan JSON omitted nested source path: %s", planJSON)
 	}
+	plan := expanded.Plan()
+	plan.ColumnLineage[0].SourcePath[0] = "mutated"
+	if got := expanded.Plan().ColumnLineage[0].SourcePath[0]; got != "name" {
+		t.Fatalf("plan snapshot aliases nested source path: %q", got)
+	}
 }
 
 func TestExpandTableColumnTracksNestedFieldLineage(t *testing.T) {
