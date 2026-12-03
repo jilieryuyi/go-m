@@ -368,15 +368,16 @@ func TestProjectFilterDistinctResumesAfterCancellationBetweenFilterAndDistinct(t
 func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 	for _, builder := range []struct {
 		name string
-		build func(TableRowIterator, Value) TableRowIterator
+		build func(TableRowIterator, Value, *TableExecutionStats) TableRowIterator
 	}{
 		{
 			name: "project-filter-distinct",
-			build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+			build: func(inner TableRowIterator, predicate Value, stats *TableExecutionStats) TableRowIterator {
 				return &filterProjectDistinctTableIterator{
 					inner: inner, names: []string{"key"},
 					predicates: []Value{predicate}, indexes: []int{0},
-					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{})},
+					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
 				}
 			},
 		},
@@ -386,7 +387,8 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 				return &filterThenProjectDistinctTableIterator{
 					inner: inner, names: []string{"key"},
 					predicates: []Value{predicate}, indexes: []int{0},
-					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{})},
+					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
 				}
 			},
 		},
@@ -394,18 +396,23 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 		t.Run(builder.name, func(t *testing.T) {
 			row := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))})
 			source := &scriptedFusionSource{rows: []Value{row}}
+			stats := newTableExecutionStats()
 			predicateCalls := 0
 			predicate := retryTestFunction("distinct-budget-keep", func([]Value) (Value, error) {
 				predicateCalls++
 				return LogicalValue(true), nil
 			})
-			iterator := builder.build(source, predicate)
+			iterator := builder.build(source, predicate, stats)
 			defer iterator.Close()
 			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 128)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("first Next = (ok=%t, err=%v), want Distinct fallback budget failure", ok, err)
 			}
 			if source.nextCalls != 1 || source.closeCalls != 0 || predicateCalls != 1 {
 				t.Fatalf("after budget failure source Next=%d Close=%d predicateCalls=%d, want 1, 0, 1", source.nextCalls, source.closeCalls, predicateCalls)
+			}
+			failedDistinct := stats.Snapshot().Operators["Distinct"]
+			if failedDistinct.DistinctHashIndexBytes != 64 || failedDistinct.DistinctFallbackBytes != 0 {
+				t.Fatalf("Distinct stats after rejected fallback charge=%+v, want hash=64 fallback=0", failedDistinct)
 			}
 			got, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
 			if err != nil || !ok {
@@ -417,6 +424,10 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 			}
 			if source.nextCalls != 1 || source.closeCalls != 0 || predicateCalls != 1 {
 				t.Fatalf("after retry source Next=%d Close=%d predicateCalls=%d, want 1, 0, 1", source.nextCalls, source.closeCalls, predicateCalls)
+			}
+			retryDistinct := stats.Snapshot().Operators["Distinct"]
+			if retryDistinct.DistinctHashIndexBytes != 64 || retryDistinct.DistinctFallbackBytes != 72 {
+				t.Fatalf("Distinct stats after retry=%+v, want hash=64 fallback=72", retryDistinct)
 			}
 			if err := iterator.Close(); err != nil {
 				t.Fatalf("Close: %v", err)
