@@ -604,3 +604,6 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 
 - P7-119 Join lifecycle follow-up: added public-pipeline tests for lazy probe opening, early close, repeat traversal, exactly-once cleanup, and explicit probe-close error propagation. Existing join budget/candidate retry tests remain the baseline for retry behavior. Overall project estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
+
+
+- P7-120: corrected terminal error caching in the shared validating table iterator. Cleanup failures are now joined into the cached terminal result, so repeated Next calls do not lose the upstream Close cause. Added exactly-once cleanup and repeated-error assertions. Overall completion remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
