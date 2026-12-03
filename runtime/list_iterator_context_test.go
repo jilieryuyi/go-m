@@ -151,3 +151,76 @@ func TestListIteratorRetriesDynamicSourceAfterContextCancellation(t *testing.T) 
 		t.Fatalf("retry rows consumed = %d, want one", retryContext.RowsConsumed())
 	}
 }
+
+
+func TestIndependentListIteratorsShareDynamicGeneratorCache(t *testing.T) {
+	var producerCalls int
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		producerCalls++
+		if index >= 3 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 100), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	left, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for index, want := range []string{"100", "101", "102"} {
+		leftItem, leftOK, leftErr := left.Next()
+		if leftErr != nil || !leftOK || leftItem.String() != want {
+			t.Fatalf("left item %d = (%v, %t, %v), want %s", index, leftItem, leftOK, leftErr, want)
+		}
+		rightItem, rightOK, rightErr := right.Next()
+		if rightErr != nil || !rightOK || rightItem.String() != want {
+			t.Fatalf("right item %d = (%v, %t, %v), want %s", index, rightItem, rightOK, rightErr, want)
+		}
+	}
+	if _, ok, err := left.Next(); err != nil || ok {
+		t.Fatalf("left EOF = (%t, %v), want (false, nil)", ok, err)
+	}
+	if _, ok, err := right.Next(); err != nil || ok {
+		t.Fatalf("right EOF = (%t, %v), want (false, nil)", ok, err)
+	}
+	if producerCalls != 4 {
+		t.Fatalf("producer calls = %d, want 3 items plus one EOF probe", producerCalls)
+	}
+}
+
+func TestListIteratorIsIndependentOfOtherIteratorFailure(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 {
+			return NumberFromInt64(501), true, nil
+		}
+		return Value{}, false, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	canceledHost, cancel := context.WithCancel(context.Background())
+	canceled, err := NewListIterator(list, NewEvaluationContextWithContext(canceledHost))
+	if err != nil {
+		t.Fatal(err)
+	}
+	healthy, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if _, ok, err := canceled.Next(); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("canceled iterator = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	item, ok, err := healthy.Next()
+	if err != nil || !ok || item.String() != "501" {
+		t.Fatalf("healthy iterator = (%v, %t, %v), want (501, true, nil)", item, ok, err)
+	}
+	if canceled.Remaining() != -1 || healthy.Remaining() != -1 {
+		t.Fatalf("dynamic remaining values = %d and %d, want -1 for both", canceled.Remaining(), healthy.Remaining())
+	}
+}
