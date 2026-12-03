@@ -2687,3 +2687,8 @@ Treat normal EOF as a terminal lifecycle transition for fused Table iterators: r
 ## P7-193 — Fused iterator source-error contract
 
 For both fused operator orders, test permanent source errors, combined source/Close errors, terminal error replay, and exactly-once cleanup. Separately test transient source errors: do not close the source, retain the ability to retry with a fresh evaluation context, and close exactly once when the consumer later closes the iterator. Follow with cancellation at each fused stage boundary and differential comparison to unfused operators.
+
+
+## P7-194 — Cancellation between fused stages
+
+Test cancellation after a fused stage has committed but before the next stage completes. The source row and stage cursor must remain stable, committed predicates must not be repeated, and retry with a fresh EvaluationContext must produce the same row as unfused composition. Extend coverage to both Project → Filter → Distinct and Filter → Project → Distinct, including cancellation during projection and distinct-key construction.
