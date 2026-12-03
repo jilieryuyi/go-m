@@ -371,6 +371,9 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 		if !ok {
 			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
 		}
+		if err := context.consumeBytes(int64(len(columnCopy))); err != nil {
+			return nil, fmt.Errorf("table row %d validation bitmap: %w", rowIndex, err)
+		}
 		present := make([]bool, len(columnCopy))
 		for _, field := range fields {
 			index, exists := indexes[field.Name]
