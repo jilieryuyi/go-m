@@ -2,6 +2,38 @@ package runtime
 
 import "fmt"
 
+// resolveLazyTableFieldLineage follows only schema-preserving Project and
+// Rename nodes. Filter, Window, Distinct, and other operators are barriers:
+// callers must retain those nodes so predicate and row-order semantics do not
+// change when a projection is pushed down.
+func resolveLazyTableFieldLineage(table *Table, fieldName string) (*Table, string, error) {
+	current := table
+	name := fieldName
+	for current != nil {
+		if current.projectionSource != nil {
+			index := tableColumnIndex(current.columns, name)
+			if index < 0 || index >= len(current.projectionNames) {
+				return nil, "", fmt.Errorf("unknown projected column %q", name)
+			}
+			name = current.projectionNames[index]
+			current = current.projectionSource
+			continue
+		}
+		if current.renameSource != nil {
+			if original, found := current.renameNames[name]; found {
+				name = original
+			}
+			current = current.renameSource
+			continue
+		}
+		break
+	}
+	if current == nil {
+		return nil, "", fmt.Errorf("cannot resolve field %q through nil table", fieldName)
+	}
+	return current, name, nil
+}
+
 // SelectColumnsLazy projects columns in the requested order without
 // materializing the source. Projection preserves the selected column metadata.
 func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
@@ -27,35 +59,17 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 		columns[i] = t.columns[index]
 	}
 
-	// Collapse adjacent projections to one read from the original source.
+	// Resolve each selected output field through the composable Project /
+	// Rename lineage. Non-schema operators remain barriers.
 	source := t
-	sourceNames := append([]string(nil), names...)
-	if t.projectionSource != nil {
-		source = t.projectionSource
-		// Resolve the second projection against the immediately preceding
-		// projection schema once.
-		priorNames := make(map[string]struct{}, len(t.projectionNames))
-		for _, priorName := range t.projectionNames {
-			priorNames[priorName] = struct{}{}
+	sourceNames := make([]string, len(names))
+	for i, name := range names {
+		resolvedSource, physicalName, resolveErr := resolveLazyTableFieldLineage(t, name)
+		if resolveErr != nil { return nil, resolveErr }
+		if i == 0 { source = resolvedSource } else if source != resolvedSource {
+			return nil, fmt.Errorf("projection fields resolve to different source tables")
 		}
-		for i, name := range names {
-			if _, found := priorNames[name]; !found {
-				return nil, fmt.Errorf("unknown projected column %q", name)
-			}
-			sourceNames[i] = name
-			}
-	} else if t.renameSource != nil {
-		// A projection immediately above RenameColumns can read the original
-		// field directly. The schema exposed by t is still used for validation
-		// and output metadata; only the physical read name is translated.
-		source = t.renameSource
-		for i, name := range names {
-			originalName, found := t.renameNames[name]
-			if !found {
-				originalName = name
-			}
-			sourceNames[i] = originalName
-		}
+		sourceNames[i] = physicalName
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		if source.filterSource != nil {
@@ -134,32 +148,20 @@ func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
 		}},nil
 	})
 	if err != nil { return nil, err }
-	// Compose field lineage across adjacent Rename and Project operators.
-	// projectionNames is position-aligned with t.columns and records the
-	// physical field names read from projectionSource.
+	// Resolve and store each renamed output's physical field lineage. The
+	// source node remains the nearest semantic barrier (for example Filter).
 	renameSource := t
-	lineage := make(map[string]string, len(t.columns))
-	for index, column := range t.columns {
-		lineage[column.Name] = column.Name
-		if t.renameSource != nil {
-			if mapped, ok := t.renameNames[column.Name]; ok { lineage[column.Name] = mapped }
-		}
-		if t.projectionSource != nil && index < len(t.projectionNames) {
-			lineage[column.Name] = t.projectionNames[index]
-		}
-	}
-	if t.renameSource != nil {
-		renameSource = t.renameSource
-	}
-	if t.projectionSource != nil {
-		renameSource = t.projectionSource
-	}
-	result.renameSource = renameSource
 	result.renameNames = make(map[string]string, len(columns))
 	for _, column := range t.columns {
 		outputName := column.Name
 		if renamed, ok := renameMap[column.Name]; ok { outputName = renamed }
-		result.renameNames[outputName] = lineage[column.Name]
+		resolvedSource, physicalName, resolveErr := resolveLazyTableFieldLineage(t, column.Name)
+		if resolveErr != nil { return nil, resolveErr }
+		if renameSource == t { renameSource = resolvedSource } else if renameSource != resolvedSource {
+			return nil, fmt.Errorf("rename fields resolve to different source tables")
+		}
+		result.renameNames[outputName] = physicalName
 	}
+	result.renameSource = renameSource
 	return result, nil
 }
