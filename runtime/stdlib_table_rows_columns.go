@@ -295,10 +295,11 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			if ctx != nil {
 				if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d column %q: %w", rowIndex, column.Name, err) }
 			}
-			// A short source column contributes null cells for the remaining
-			// rows. Optional is schema metadata, not permission to omit a
-			// field from the materialized table row: ToRows/ToColumns and
-			// downstream row operators require the stable schema to be present.
+			if rowIndex >= columnLengths[columnIndex] && column.Optional {
+				// Preserve optional absence in the normalized-row fast path;
+				// consumers synthesize the corresponding null cell.
+				continue
+			}
 			value := NullValue()
 			if rowIndex < columnLengths[columnIndex] {
 				if !columnLengthsKnown[columnIndex] {
