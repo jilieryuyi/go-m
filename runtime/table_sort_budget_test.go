@@ -19,7 +19,7 @@ func TestTableSortChargesCallerByteBudget(t *testing.T) {
 	table := newSortTestTable(t)
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1)
-	_, err = table.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	_, err := table.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("SortBy error = %v, want byte budget limit", err)
 	}
