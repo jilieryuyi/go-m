@@ -357,3 +357,36 @@ small enough to tie directly to a regression fixture.
 - Consolidate repeated iterator cleanup logic only where a shared abstraction preserves the distinct operator semantics.
 - Re-run the full workflow once Actions can provision a runner and publish logs.
 
+## P7-162 — Eager table conversion cleanup error preservation
+
+### Runtime changes
+
+- `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` now preserve the primary conversion/read error and iterator cleanup error as a joined error chain.
+- Cleanup errors retain operation context while remaining discoverable through `errors.Is`.
+- A successful conversion followed by a failed iterator Close still returns the close failure.
+- The Table.Column lifecycle tests now assert that terminal failures remain observable on subsequent reads, including the original cancellation and cleanup errors.
+
+### Regression coverage
+
+- Added one shared test matrix that injects a source read failure and a Close failure into all three eager conversion functions.
+- Each conversion must preserve both errors and close the source exactly once.
+- Updated Table.Column terminal-state tests to assert retained errors rather than treating terminal state as silent EOF.
+
+### Commits
+
+- `52f9222` — Table.ToList cleanup error joining.
+- `e727430` — Table.ToRows / Table.ToColumns cleanup error joining.
+- `7648098` — Table.Column terminal error assertions.
+- `cd6c6dd` — eager conversion cleanup regression matrix.
+
+### Validation
+
+- Actions run `47111912320` failed without job step summaries; the job log artifact is unavailable. This is not evidence that Go tests ran or failed.
+- Exact-HEAD test execution remains unverified. Formatting and full test/race/vet validation must be confirmed by a functioning runner.
+
+### Next batch
+
+- Audit conversion byte accounting and cancellation boundaries for `Table.ToRows`, `Table.ToColumns`, and `Table.ToList`.
+- Verify that errors raised while materializing lazy row fields preserve retry semantics where the API permits retry.
+- Extend the same error-chain tests to Table.FromRows / Table.FromColumns input-list evaluation and schema validation.
+
