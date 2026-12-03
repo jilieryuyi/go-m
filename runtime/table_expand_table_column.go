@@ -67,6 +67,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			defer workingSet.Release()
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
 			if err != nil { return Value{}, false, err }
+			if len(outerFields) > it.outerColumnCount {
+				if err := workingSet.Reserve(int64(len(outerFields)-it.outerColumnCount)*24); err != nil {
+					return Value{}, false, fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err)
+				}
+			}
 			expanded := make([]RecordField, len(it.fields))
 			for i, name := range it.fields {
 				value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
