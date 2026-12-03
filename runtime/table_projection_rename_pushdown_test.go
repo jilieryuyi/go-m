@@ -154,8 +154,10 @@ func TestLongMixedProjectionRenameChainResolvesOriginalField(t *testing.T) {
 }
 
 func TestProjectionLineageStopsAtFilterBarrier(t *testing.T) {
+	row, err := RecordValue(RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"payload",Value:TextValue("x")})
+	if err != nil { t.Fatal(err) }
 	source, err := NewLazyTable([]TableColumn{{Name:"id"},{Name:"payload"}},func()(TableRowIterator,error){
-		return &sliceTableIterator{rows:[]Value{RecordValue(RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"payload",Value:TextValue("x")})}},nil
+		return &sliceTableIterator{rows:[]Value{row}},nil
 	})
 	if err != nil { t.Fatal(err) }
 	predicate := FunctionValue(&NativeFunction{
