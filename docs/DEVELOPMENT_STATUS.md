@@ -4008,6 +4008,16 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Details: `docs/P7-255.md`. Local Go tests and exact-HEAD CI validation remain outstanding.
 
 
+
+## P7-257 — Fused Filter transient retry cursor (2026-12-04)
+
+- Added a regression for a fused two-predicate pipeline where the second predicate encounters a transient byte-budget error.
+- Verifies retry resumes at the failed predicate, does not replay the committed first predicate, does not advance the source twice, and returns the retained row.
+- Verifies pending state is cleared after success and upstream cleanup remains exactly-once.
+- This is regression coverage for the existing fused iterator state machine; no public API changed.
+- Details: `docs/P7-257.md`.
+- Test execution and race validation remain outstanding; no pass is claimed.
+
 ## P7-256 — Concurrent Table execution statistics snapshots (2026-12-04)
 
 - Added an eight-worker regression that concurrently updates TableExecutionStats while snapshots are read.
