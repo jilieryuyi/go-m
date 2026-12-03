@@ -255,6 +255,10 @@ func (v Value) ListLengthWithContext(context *EvaluationContext) (int64, error) 
 // ListItem retrieves one zero-based list item without forcing other elements.
 func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) {
 	if context == nil { context = NewEvaluationContext() }
+	// All list representations share the same consumer cancellation boundary.
+	// Check before bounds, cache, or composition reads so immutable and
+	// composite lists do not silently bypass cancellation semantics.
+	if err := context.HostContext().Err(); err != nil { return Value{}, err }
 	if v.kind != KindList { return Value{}, ErrTypeMismatch }
 	if index < 0 { return Value{}, ErrListIndexOutOfRange }
 	if v.listRange != nil {
@@ -562,8 +566,9 @@ func lazyRecordValue(fields []LazyRecordField) Value {
 
 // FieldsWithContext forces record fields in declaration order.
 func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, error) {
-	if v.kind != KindRecord { return nil, ErrTypeMismatch }
 	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if v.kind != KindRecord { return nil, ErrTypeMismatch }
 	if v.lazyFields == nil { return append([]RecordField(nil), v.record...), nil }
 	fields := make([]RecordField, len(v.lazyFields))
 	for i, field := range v.lazyFields {
@@ -576,6 +581,8 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 
 // FieldWithContext evaluates only the requested field of a lazy record.
 func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
 	if v.lazyFields != nil {
 		if index, exists := v.lazyRecordIndex[name]; exists {
