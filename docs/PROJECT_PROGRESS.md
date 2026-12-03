@@ -956,3 +956,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 ### CI diagnostic status — P7-276 to P7-278
 
 - Workflow run #3386 ended in failure on the then-current HEAD, but GitHub returned no job steps and the log artifact was unavailable. Root cause remains unknown; do not treat this as a confirmed test failure or success.
+
+
+## 2026-12-04 — P7-279 ListIterator context lifecycle
+
+- Added tests for active context switching, cancellation-safe cursor retention, and retrying a cached dynamic item under a fresh budget.
+- No production behavior changed; exact-HEAD test execution is pending.
