@@ -231,3 +231,13 @@ small enough to tie directly to a regression fixture.
 - Test commit: `bd74dd88c03a9563f718fbda1fe5f6df3876d34a`.
 - Validation: pending GitHub Actions for the exact commit; no test pass is claimed.
 
+
+
+## P7-152 — Anti Join schema projection and ExpandTableColumn metadata matrix
+
+- Corrected `TestTypedOuterJoinWidensNullableSide`: Anti Join results intentionally expose only the retained side, so the previous test's unconditional access to the right-side column index was invalid and could panic before asserting behavior.
+- Replaced it with a schema contract matrix that checks exact output column membership/order for all six JoinKind values, then checks nullability only for columns present in that projection.
+- Added ExpandTableColumn coverage proving that a required Nullable field, an Optional non-nullable field, and an Optional Nullable field retain independent metadata through expansion and materialization.
+- This explicitly guards the distinction between field absence (`Optional`) and explicit null acceptance (`Nullable`).
+- Commits: `02a5d6edbc4654eeac53a0fb2c3e1560839a92d7` (Anti Join projection assertions), `546b13c2f461e4a852f2097468acca9927b2088e` (expansion metadata matrix).
+- Validation: awaiting exact-HEAD GitHub Actions. No successful test run is claimed.
