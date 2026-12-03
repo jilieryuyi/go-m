@@ -27,10 +27,18 @@ type sliceTableIterator struct {
 }
 
 func (it *sliceTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context != nil {
-		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if context == nil {
+		context = NewEvaluationContext()
 	}
-	if it.index >= len(it.rows) { return Value{}, false, nil }
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	if err := context.consumeRows(1); err != nil {
+		return Value{}, false, err
+	}
 	row := it.rows[it.index]
 	it.index++
 	return row, true, nil
@@ -564,8 +572,13 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 		}
 		if inner == nil { return nil, fmt.Errorf("table iterator factory returned nil") }
 	}
-	// Table schemas and materialized row slices are immutable after construction;
-	// iterators can borrow them instead of cloning unbudgeted snapshots.
+	// Materialized rows have already crossed a validating constructor
+	// boundary. Return the borrowed slice iterator directly: re-normalizing
+	// each immutable Record would allocate a duplicate copy and charge it again.
+	if t.iteratorFactory == nil {
+		return inner, nil
+	}
+	// Lazy producers are untrusted until each row is checked against the schema.
 	return &validatingTableIterator{inner: inner, columns: t.columns}, nil
 }
 
