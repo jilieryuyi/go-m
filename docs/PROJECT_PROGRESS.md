@@ -1130,3 +1130,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added a shared field-lineage resolver for lazy Project/Rename nodes; both projection and rename composition use it.
 - The resolver follows arbitrarily long explicit Project/Rename chains and stops at semantic barriers, including Filter, Window, and Distinct.
 - Added mixed-chain and Filter-barrier regression tests. Go tests have not been executed.
+
+
+## 2026-12-04 — P7-302 structured column lineage
+
+- Added exported `ColumnLineage` metadata (output field, physical source field, source operation) to table plan nodes.
+- Lazy Project and Rename operators populate ordered lineage entries; `Explain` and `ExplainAnalyze` render them, and clones preserve the metadata.
+- Added tests for projected/renamed mappings, source labels, Explain output, and clone preservation. Go tests have not been executed.
