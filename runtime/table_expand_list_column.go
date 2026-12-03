@@ -9,6 +9,7 @@ import (
 type expandListColumnIterator struct {
 	inner TableRowIterator
 	column string
+	outerColumnCount int
 	pendingRow Value
 	hasPendingRow bool
 	listInitialized bool
@@ -22,8 +23,13 @@ type expandListColumnIterator struct {
 
 func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
 	if it.closed { return Value{}, false, nil }
+	workingSet := newTableWorkingSet(ctx)
+	defer workingSet.Release()
 	for {
 		if it.hasPendingRow {
+			if err := workingSet.Reserve(48 + int64(it.outerColumnCount)*24); err != nil {
+				return Value{}, false, fmt.Errorf("Table.ExpandListColumn working set: %w", err)
+			}
 			if !it.listInitialized {
 				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
 				if err != nil { return Value{}, false, err }
@@ -130,7 +136,7 @@ func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) 
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &expandListColumnIterator{inner:inner, column:column}, nil
+		return &expandListColumnIterator{inner:inner, column:column, outerColumnCount:len(table.columns)}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "ExpandListColumn"
