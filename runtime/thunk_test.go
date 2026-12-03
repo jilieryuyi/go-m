@@ -667,57 +667,38 @@ func TestThunkCanceledWaitersDoNotBlockHealthyTakeover(t *testing.T) {
 func TestThunkStateTransitionMatrix(t *testing.T) {
 	permanentErr := errors.New("permanent source failure")
 	tests := []struct {
-		name string
-		evaluator ThunkEvaluator
-		firstErr error
+		name       string
+		firstErr   error
 		firstState thunkState
 		firstCalls int32
-		retry bool
-		retryErr error
+		retry      bool
 		finalState thunkState
 		finalCalls int32
 	}{
-		{
-			name: "success is memoized",
-			evaluator: func(*EvaluationContext) (Value, error) { return NumberFromInt64(270), nil },
-			firstState: thunkEvaluated, firstCalls: 1,
-			finalState: thunkEvaluated, finalCalls: 1,
-		},
-		{
-			name: "permanent error is memoized",
-			evaluator: func(*EvaluationContext) (Value, error) { return Value{}, permanentErr },
-			firstErr: permanentErr, firstState: thunkFailed, firstCalls: 1,
-			finalState: thunkFailed, finalCalls: 1,
-		},
-		{
-			name: "panic becomes permanent error",
-			evaluator: func(*EvaluationContext) (Value, error) { panic("matrix panic") },
-			firstState: thunkFailed, firstCalls: 1,
-			finalState: thunkFailed, finalCalls: 1,
-		},
-		{
-			name: "transient error returns to pending then succeeds",
-			evaluator: func(ctx *EvaluationContext) (Value, error) {
-				evaluator: func(*EvaluationContext) (Value, error) { return NumberFromInt64(271), nil },
-			firstErr: ErrEvaluationByteLimit, firstState: thunkPending, firstCalls: 1,
-			retry: true, finalState: thunkEvaluated, finalCalls: 2,
-		},
+		{name: "success is memoized", firstState: thunkEvaluated, firstCalls: 1, finalState: thunkEvaluated, finalCalls: 1},
+		{name: "permanent error is memoized", firstErr: permanentErr, firstState: thunkFailed, firstCalls: 1, finalState: thunkFailed, finalCalls: 1},
+		{name: "panic becomes permanent error", firstState: thunkFailed, firstCalls: 1, finalState: thunkFailed, finalCalls: 1},
+		{name: "transient error returns to pending then succeeds", firstErr: ErrEvaluationByteLimit, firstState: thunkPending, firstCalls: 1, retry: true, finalState: thunkEvaluated, finalCalls: 2},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			var calls int32
-			evaluator := test.evaluator
-			if test.name == "transient error returns to pending then succeeds" {
-				evaluator = func(*EvaluationContext) (Value, error) {
-					if atomic.AddInt32(&calls, 1) == 1 {
+			evaluator := func(*EvaluationContext) (Value, error) {
+				call := atomic.AddInt32(&calls, 1)
+				switch test.name {
+				case "success is memoized":
+					return NumberFromInt64(270), nil
+				case "permanent error is memoized":
+					return Value{}, permanentErr
+				case "panic becomes permanent error":
+					panic("matrix panic")
+				case "transient error returns to pending then succeeds":
+					if call == 1 {
 						return Value{}, ErrEvaluationByteLimit
 					}
 					return NumberFromInt64(271), nil
-				}
-			} else {
-				evaluator = func(ctx *EvaluationContext) (Value, error) {
-					atomic.AddInt32(&calls, 1)
-					return test.evaluator(ctx)
+				default:
+					return Value{}, errors.New("unknown test case")
 				}
 			}
 			thunk := NewThunk(evaluator)
