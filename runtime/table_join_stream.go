@@ -46,6 +46,31 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 	joined.planOperation = "Join"
 	joined.planDetails = fmt.Sprintf("kind=%s, leftKeys=[%s], rightKeys=[%s]", joinKindName(kind), strings.Join(leftKeys, ","), strings.Join(rightKeys, ","))
 	joined.planSources = []*Table{t, right}
+	leftOperation := t.planNode().Operation
+	rightOperation := right.planNode().Operation
+	appendLineage := func(outputName, sourceName, sourceOperation string, sourceInput int) {
+		joined.columnLineage = append(joined.columnLineage, ColumnLineage{
+			OutputName: outputName, SourceName: sourceName,
+			SourceOperation: sourceOperation, SourceInputIndex: sourceInput,
+		})
+	}
+	switch kind {
+	case JoinKindLeftAnti:
+		for _, column := range columns {
+			appendLineage(column.Name, column.Name, leftOperation, 0)
+		}
+	case JoinKindRightAnti:
+		for _, column := range columns {
+			appendLineage(column.Name, column.Name, rightOperation, 1)
+		}
+	default:
+		for _, column := range leftColumns {
+			appendLineage(column.Name, column.Name, leftOperation, 0)
+		}
+		for _, column := range rightColumns {
+			appendLineage(column.Name, column.Name, rightOperation, 1)
+		}
+	}
 	return joined, nil
 }
 
