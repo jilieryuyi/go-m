@@ -419,9 +419,35 @@ type listViewData struct {
 }
 
 func listViewValue(source Value, start, step, length int64, transform *Value) Value {
-	view := &listViewData{source:source, start:start, step:step, length:length}
-	if transform != nil { copied := *transform; view.transform = &copied }
-	return Value{kind:KindList, listView:view}
+	view := &listViewData{source: source, start: start, step: step, length: length}
+	if transform != nil {
+		copied := *transform
+		view.transform = &copied
+		return Value{kind: KindList, listView: view}
+	}
+
+	// A view over another view can usually collapse into one coordinate
+	// transform. Keep the innermost transform attached to the flattened view;
+	// this preserves the order in which source elements are transformed.
+	for source.listView != nil {
+		inner := source.listView
+		newStart := new(big.Int).Mul(big.NewInt(view.start), big.NewInt(inner.step))
+		newStart.Add(newStart, big.NewInt(inner.start))
+		newStep := new(big.Int).Mul(big.NewInt(view.step), big.NewInt(inner.step))
+		if !newStart.IsInt64() || !newStep.IsInt64() {
+			break
+		}
+		view.start = newStart.Int64()
+		view.step = newStep.Int64()
+		source = inner.source
+		if inner.transform != nil {
+			copied := *inner.transform
+			view.transform = &copied
+			break
+		}
+	}
+	view.source = source
+	return Value{kind: KindList, listView: view}
 }
 
 func lazyListValue(items []*Thunk) Value {
