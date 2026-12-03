@@ -354,12 +354,15 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// An evaluator may be supplied by an extension and may not poll its
 		// context. Do not publish a successful result for a caller that was
 		// canceled while the computation was running; leave the thunk retryable.
+		t.mu.Lock()
+		// Recheck while holding the publication mutex. The earlier evaluator
+		// return check is not sufficient: cancellation may race with mutex
+		// acquisition, and a canceled owner must not publish a permanent
+		// result or error after that race.
 		if contextErr := evalContext.HostContext().Err(); contextErr != nil {
 			err = contextErr
 			value = Value{}
 		}
-
-		t.mu.Lock()
 		if err != nil {
 			if isTransientEvaluationError(err) {
 				// The failure belongs to this caller's context, not to the
