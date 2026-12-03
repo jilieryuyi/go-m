@@ -951,3 +951,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added nested Record/List owner and waiter cancellation isolation coverage, including healthy takeover after transient owner cancellation.
 - Assertions cover five canceled waiters, five healthy waiters, and exactly one retry evaluation.
 - Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD execution is pending.
+
+
+### CI diagnostic status — P7-276 to P7-278
+
+- Workflow run #3386 ended in failure on the then-current HEAD, but GitHub returned no job steps and the log artifact was unavailable. Root cause remains unknown; do not treat this as a confirmed test failure or success.
