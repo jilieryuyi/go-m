@@ -1090,3 +1090,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Name resolution changes from O(requested × prior) to expected O(prior + requested), preserving requested output order and immediate-prior-schema validation.
 - Added regression coverage for reordered/narrowed chains, laziness, one source open, and rejection of columns removed by an earlier projection.
 - Committed to main; tests have not been run locally.
+
+
+## 2026-12-04 — P7-297 wide projection lookup
+
+- `SelectColumnsLazy` now builds one schema name index and resolves all requested columns through it, replacing repeated linear scans with expected O(schema width + selected width) planning work.
+- Output ordering, duplicate detection, metadata selection, missing-column errors, and lazy row evaluation are preserved.
+- Added a wide/sparse projection allocation benchmark (2,048 source columns; 256 selected columns).
+- Committed to main. Benchmark/test execution is pending; no measured speedup is claimed.
