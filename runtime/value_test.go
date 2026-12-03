@@ -338,14 +338,14 @@ func BenchmarkListConcatLookup(b *testing.B) {
 		}
 		flat, ok := listConcatValue(segments)
 		if !ok { b.Fatal("failed to construct flat concat") }
-		// Build an equivalent legacy-style nested tree directly to isolate
-		// lookup cost from construction cost.
-		nested := flat
-		for i := count - 2; i >= 0; i-- {
+		// Build an equivalent left-associated legacy-style tree directly to
+		// isolate lookup cost from construction cost.
+		nested := segments[0]
+		for i := 1; i < count; i++ {
 			nested = Value{kind: KindList, listConcat: &listConcatData{
-				segments: []Value{segments[i], nested},
-				ends: []int64{1, int64(count-i)},
-				length: int64(count-i+1),
+				segments: []Value{nested, segments[i]},
+				ends: []int64{int64(i), int64(i + 1)},
+				length: int64(i + 1),
 			}}
 		}
 		b.Run(fmt.Sprintf("flat_%d", count), func(b *testing.B) {
