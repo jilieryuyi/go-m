@@ -269,3 +269,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-348 — Keep diagnostic formatting lazy](docs/P7-348.md)
 - [P7-349 — Preserve lazy boundaries in error diagnostics](docs/P7-349.md)
 - [P7-350 — Make Go formatting safe for runtime values](docs/P7-350.md)
+- [P7-351 — Expand diagnostic formatting coverage](docs/P7-351.md)
