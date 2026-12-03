@@ -214,7 +214,13 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		values := make([]Value, len(columns))
 		for i, column := range columns {
 			value, exists := byName[column.Name]
-			if !exists { return Value{}, fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name) }
+			if !exists {
+				if column.Optional {
+					value = NullValue()
+				} else {
+					return Value{}, fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name)
+				}
+			}
 			values[i] = value
 		}
 		var output Value
