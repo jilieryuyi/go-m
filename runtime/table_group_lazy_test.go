@@ -707,3 +707,49 @@ func TestGroupLocalStreamingAggregationFailureJoinsSourceCloseError(t *testing.T
 		t.Fatalf("replayed error = %v, want both causes", replayed)
 	}
 }
+
+
+func TestGroupLocalStreamingDoesNotRepeatAggregationAfterOutputRowBudgetFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
+	source, err := NewTable([]TableColumn{{Name: "key", TypeName: "text"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+
+	calls := 0
+	aggregation := FunctionValue(&NativeFunction{
+		Name: "CountAggregationCalls",
+		Parameters: []NativeParameter{{Name: "group"}},
+		Implementation: func([]Value) (Value, error) {
+			calls++
+			return NumberFromInt64(42), nil
+		},
+	})
+	grouped, err := source.GroupLocalStreaming([]string{"key"}, []TableAggregation{{Name: "value", Function: aggregation}})
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	limited := NewEvaluationContextWithRowLimit(nil, 1)
+	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("limited Next = (ok=%t, err=%v), want output row-limit error", ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("aggregation calls after output budget failure = %d, want 1", calls)
+	}
+
+	retry := NewEvaluationContextWithRowLimit(nil, 1)
+	result, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want completed group", ok, err)
+	}
+	value, found := result.Field("value")
+	if !found || value.String() != "42" {
+		t.Fatalf("retried aggregation value = %v, found=%t; want 42", value, found)
+	}
+	if calls != 1 {
+		t.Fatalf("aggregation calls after successful retry = %d, want exactly 1", calls)
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("Next after final group = (ok=%t, err=%v), want EOF", ok, err)
+	}
+}
