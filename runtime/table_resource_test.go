@@ -78,3 +78,17 @@ func TestTableWorkingSetRejectsNegativeReservation(t *testing.T) {
 	if err := working.Reserve(-1); err == nil { t.Fatal("negative reservation unexpectedly succeeded") }
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("negative reservation consumed %d bytes", got) }
 }
+
+func TestTableWorkingSetReserveItemsChecksMultiplicationOverflow(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	working := newTableWorkingSet(ctx)
+	maxInt := int(^uint(0) >> 1)
+	if err := working.ReserveItems(maxInt, 2); err == nil {
+		t.Fatal("overflowing item reservation unexpectedly succeeded")
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("overflow consumed %d bytes, want 0", got) }
+	if err := working.ReserveItems(3, 16); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 48 { t.Fatalf("reserved bytes=%d, want 48", got) }
+	working.Release()
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after release=%d, want 0", got) }
+}
