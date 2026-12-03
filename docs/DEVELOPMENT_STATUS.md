@@ -3591,3 +3591,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Actions run `47112807894` was queued at inspection time; no test result is claimed yet.
 - Remaining allocation limitation: source column lists are materialized to slices before output rows are built.
 
+## P7-165 — Table.FromColumns source matrix removal (2026-12-03)
+
+- Replaced outer and per-column `ListWithContext` materialization with indexed access.
+- Retain only source column Values and their lengths; removed the full `[][]Value` input staging matrix.
+- Preserve row budget charging for known-length lists and avoid double-charging generated lists whose length traversal already charges items.
+- Output records remain incrementally byte-budgeted.
+- Added generated inner/outer list round-trip cases using `List.Select`.
+- Commits: `b66da39`, `9edb4a3`.
+- Dynamic list lengths still require full traversal to determine maximum row count and Optional metadata; known-length source cells are no longer copied into a second matrix.
+
