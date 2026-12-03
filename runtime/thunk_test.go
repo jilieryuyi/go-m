@@ -391,3 +391,90 @@ func TestThunkWaiterTakesOverAfterOwnerCancellation(t *testing.T) {
 		t.Fatalf("memoized evaluator calls = %d, want 2", got)
 	}
 }
+
+
+func TestThunkMultipleWaitersShareTakeoverResult(t *testing.T) {
+	const waiters = 12
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		call := atomic.AddInt32(&calls, 1)
+		if call == 1 {
+			close(started)
+			<-release
+			return Value{}, ErrEvaluationByteLimit
+		}
+		return NumberFromInt64(267), nil
+	})
+
+	type result struct {
+		value Value
+		err   error
+	}
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContext())
+		ownerResult <- err
+	}()
+	<-started
+
+	registered := make(chan struct{}, waiters)
+	results := make(chan result, waiters)
+	for i := 0; i < waiters; i++ {
+		host := &afterFuncObservedContext{
+			Context: context.Background(),
+			registered: make(chan struct{}),
+		}
+		go func(ctx *afterFuncObservedContext) {
+			value, err := thunk.Force(NewEvaluationContextWithContext(ctx))
+			results <- result{value: value, err: err}
+		}(host)
+		go func(ctx *afterFuncObservedContext) {
+			<-ctx.registered
+			registered <- struct{}{}
+		}(host)
+	}
+
+	// Every independent caller has registered its cancellation wake-up while
+	// the owner is still inside the evaluator. Releasing now exercises a real
+	// multi-waiter broadcast, not merely a burst of goroutine scheduling.
+	for i := 0; i < waiters; i++ {
+		select {
+		case <-registered:
+		case <-time.After(time.Second):
+			t.Fatal("waiter did not reach the condition-variable wait path")
+		}
+	}
+	close(release)
+
+	select {
+	case err := <-ownerResult:
+		if !errors.Is(err, ErrEvaluationByteLimit) {
+			t.Fatalf("owner error = %v, want ErrEvaluationByteLimit", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("owner did not return after transient failure")
+	}
+
+	for i := 0; i < waiters; i++ {
+		select {
+		case got := <-results:
+			if got.err != nil || got.value.String() != "267" {
+				t.Fatalf("waiter result = %v, %v; want 267", got.value, got.err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("waiter %d did not receive the shared takeover result", i)
+		}
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("evaluator calls = %d, want exactly 2 (one failed owner and one takeover)", got)
+	}
+	value, err := thunk.Force(NewEvaluationContext())
+	if err != nil || value.String() != "267" {
+		t.Fatalf("memoized Force() = %v, %v; want 267", value, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("memoized evaluator calls = %d, want 2", got)
+	}
+}
