@@ -3281,3 +3281,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Fixed outer Join schema metadata so nullable wrapping updates both the structural Type and legacy TypeName (for example, `number?`), not just one representation.
 - Added left/full outer join schema tests, including null cells for unmatched rows.
 - Exact-HEAD gofmt, `go test ./...`, race, vet, fuzz, and GitHub Actions remain pending; repository writes have not been executed in a local Go environment during this session.
+
+- Follow-up audit caught and corrected a missed propagation site in GroupLocalStreaming; all three Group execution modes now publish the declared aggregation Type in their output schema.
