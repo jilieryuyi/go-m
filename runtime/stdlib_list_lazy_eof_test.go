@@ -123,3 +123,21 @@ func TestListLastDoesNotTreatCancellationAsEmpty(t *testing.T) {
 		t.Fatalf("List.Last error = %v, want context.Canceled", err)
 	}
 }
+
+func TestListLastRejectsNonListInput(t *testing.T) {
+	program, diagnostics := parser.Parse("List.Last(source, 99)")
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("source", NumberFromInt64(7)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+	if !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("List.Last error = %v, want ErrTypeMismatch", err)
+	}
+}
