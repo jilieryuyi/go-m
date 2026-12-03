@@ -4454,7 +4454,7 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 
 ## P7-309 — Lineage graph queries and interchange
 
-- Added graph validation and validated JSON serialization/deserialization.
+- Added graph validation (including cycle rejection) and validated JSON serialization/deserialization.
 - Added deterministic upstream/downstream traversal and output-to-input path lookup.
 - Added table-scoped source impact analysis via `TraceAffectedColumns`.
 - Added tests for traversal, path direction, JSON round-trip/rejection, and projection impact.
