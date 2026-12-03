@@ -1369,3 +1369,56 @@ func TestFilterIteratorsCloseSourceAtEOF(t *testing.T) {
 		})
 	}
 }
+
+
+// P7-217 checks EOF finalization across the remaining fused projection/filter
+// wrappers and the generic row-transform wrapper.
+func TestProjectionFilterAndTransformIteratorsCloseAtEOF(t *testing.T) {
+	closeErr := errors.New("pipeline source close failed")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &projectFilterTableIterator{inner: inner}
+			},
+		},
+		{
+			name: "filter-project",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectTableIterator{inner: inner}
+			},
+		},
+		{
+			name: "transform",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &transformTableIterator{
+					inner: inner, label: "test transform",
+					transform: func(row Value, _ *EvaluationContext) (Value, error) { return row, nil },
+				}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			source := &fusionCleanupIterator{closeErr: closeErr}
+			iterator := builder.build(source)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached EOF cleanup error", attempt, ok, err)
+				}
+			}
+			if source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("source calls Next=%d Close=%d, want exactly 1 each", source.nextCalls, source.closeCalls)
+			}
+			if err := iterator.Close(); !errors.Is(err, closeErr) {
+				t.Fatalf("Close after EOF = %v, want original cleanup error", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after repeated Close=%d, want 1", source.closeCalls)
+			}
+		})
+	}
+}
