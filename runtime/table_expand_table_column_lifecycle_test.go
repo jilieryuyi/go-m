@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -67,5 +68,82 @@ func TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent(t *testin
 	}
 	if nested.closed != 1 || outer.closed != 1 {
 		t.Fatalf("second Close() changed close counts nested=%d outer=%d", nested.closed, outer.closed)
+	}
+}
+
+
+type expandTableTransientIterator struct {
+	row Value
+	calls int
+	closed int
+}
+
+func (it *expandTableTransientIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	it.calls++
+	if err := ctx.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
+	if it.calls == 1 {
+		return Value{}, false, context.Canceled
+	}
+	if it.calls == 2 {
+		return it.row, true, nil
+	}
+	return Value{}, false, nil
+}
+
+func (it *expandTableTransientIterator) Close() error {
+	it.closed++
+	return nil
+}
+
+func TestExpandTableColumnRetriesNestedIteratorAfterTransientFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "value", Value: TextValue("kept")})
+	nestedIterator := &expandTableTransientIterator{row: row}
+	nested, err := NewLazyTable([]TableColumn{{Name: "value", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return nestedIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	outer, err := NewTable([]TableColumn{{Name: "nested"}}, []Value{
+		mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)}),
+	})
+	if err != nil { t.Fatal(err) }
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := expandedValue.Table()
+	iterator, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelled))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want retryable cancellation", ok, err)
+	}
+	if nestedIterator.closed != 0 {
+		t.Fatalf("nested iterator closed after transient failure: %d", nestedIterator.closed)
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want one row", ok, err)
+	}
+	value, found, err := got.FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found || value.String() != "\"kept\"" {
+		t.Fatalf("expanded value=%v found=%v err=%v; want kept", value, found, err)
+	}
+	if nestedIterator.calls != 2 {
+		t.Fatalf("nested iterator calls=%d, want 2 (retry same logical row)", nestedIterator.calls)
+	}
+	if nestedIterator.closed != 0 {
+		t.Fatalf("nested iterator closed before exhaustion: %d", nestedIterator.closed)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("final Next = (ok=%v, err=%v), want clean exhaustion", ok, err)
+	}
+	if nestedIterator.closed != 1 {
+		t.Fatalf("nested iterator close count=%d, want 1", nestedIterator.closed)
 	}
 }
