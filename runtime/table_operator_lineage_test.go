@@ -62,7 +62,7 @@ func TestTransformColumnNamesPlanRecordsRenameLineage(t *testing.T) {
 		{OutputName: "src_region", SourceName: "region", SourceOperation: "Materialized"},
 	}
 	for i := range want {
-		if !reflect.DeepEqual(plan.ColumnLineage[i], want)[i] {
+		if !reflect.DeepEqual(plan.ColumnLineage[i], want[i]) {
 			t.Fatalf("lineage[%d] = %#v, want %#v", i, plan.ColumnLineage[i], want[i])
 		}
 	}
