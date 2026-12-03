@@ -3467,3 +3467,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test also asserts source-row immutability across both traversals.
 - This is additional acceptance coverage for the existing streaming implementation; no runtime behavior or intrinsic registration changed.
 - Exact-HEAD formatting, unit tests, race tests, vet and CI have not been run from this GitHub-only editing session. Do not treat the test as passed until the matching workflow completes.
+
+## P7-126 — Unpivot terminal cleanup error preservation (2026-12-03)
+
+- Fixed `unpivotTableIterator.finish` to join source and upstream-close failures with `errors.Join`, preserving both error identities for `errors.Is` callers.
+- Cache the complete joined terminal error so repeated `Next` calls replay the same source and cleanup causes. A cleanup-only failure is also cached consistently.
+- Added a regression test for repeated terminal-error replay and exactly-once upstream close.
+- The earlier P7-125 lifecycle test remains committed; the corresponding Actions run failed, and the connector did not expose its logs/steps. The cause is unknown. Exact-HEAD validation for P7-126 is pending; no local Go test result is claimed.
