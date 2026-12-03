@@ -95,6 +95,42 @@ func (e *Environment) DefineThunk(name string, thunk *Thunk) error {
 	return nil
 }
 
+// DefineThunks installs a batch of initialized lazy bindings atomically.
+// It is intended for call-frame construction: the scope is either populated
+// with every parameter or left unchanged if validation fails.
+func (e *Environment) DefineThunks(names []string, thunks []*Thunk) error {
+	if e == nil {
+		return errors.New("cannot define bindings in a nil environment")
+	}
+	if len(names) != len(thunks) {
+		return fmt.Errorf("binding name/thunk count mismatch")
+	}
+	pending := make(map[string]*binding, len(names))
+	for index, name := range names {
+		if name == "" {
+			return fmt.Errorf("binding name at index %d must not be empty", index)
+		}
+		if thunks[index] == nil {
+			return fmt.Errorf("%w: binding %q", ErrInvalidThunk, name)
+		}
+		if _, exists := pending[name]; exists {
+			return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
+		}
+		pending[name] = &binding{thunk: thunks[index], initialized: true}
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for name := range pending {
+		if _, exists := e.bindings[name]; exists {
+			return fmt.Errorf("%w: %q", ErrDuplicateBinding, name)
+		}
+	}
+	for name, slot := range pending {
+		e.bindings[name] = slot
+	}
+	return nil
+}
+
 // Declare reserves a local name without assigning a value. This supports
 // mutually recursive let bindings: declare every name first, then initialize
 // each slot. Reading a reserved slot before initialization returns
