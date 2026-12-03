@@ -3388,3 +3388,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Fixed empty-outer-table schema loss: selected output column types and Optional flags now come from the declared nested table/record type, even when no data rows are available.
 - Added regression tests comparing eager and lazy results for populated/null/empty nested tables and checking declared schema propagation with an empty outer table.
 - Validation: commits are on main. Exact-HEAD Go formatting/tests and CI still need a working runner; no test pass is claimed.
+
+
+## P7-143 — Eager adapters for record/list expansion (2026-12-03)
+
+- Added public `Table.ExpandRecordColumn` and `Table.ExpandListColumn` convenience methods.
+- Both methods delegate validation, row semantics, type propagation, and iterator lifecycle to the existing lazy standard-library operators, then materialize with the caller's EvaluationContext. No second eager algorithm was introduced.
+- Added parity tests for eager versus lazy row results, null record/list cells, empty lists, selected-field type and Optional metadata, and empty outer tables with nullable structural record schemas.
+- The new methods complement P7-142's eager Table expansion adapter and establish one consistent API pattern across all three expansion kinds.
+- Validation: commits are on main. GitHub Actions for the latest test commit is queued; exact-HEAD gofmt, go test, race, vet, and CI are not yet verified. No test pass is claimed.
