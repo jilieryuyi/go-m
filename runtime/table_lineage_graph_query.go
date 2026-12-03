@@ -83,19 +83,39 @@ func (g *ColumnLineageGraph) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// lineageAdjacency builds ordered adjacency indexes once so repeated graph
+// traversals are O(V+E), rather than rescanning every edge for each node.
+func (g ColumnLineageGraph) lineageAdjacency() (map[string][]string, map[string][]string, map[string]ColumnLineageGraphNode) {
+	forward := make(map[string][]string, len(g.Nodes))
+	reverse := make(map[string][]string, len(g.Nodes))
+	byID := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
+	for _, node := range g.Nodes {
+		byID[node.ID] = node
+	}
+	for _, edge := range g.Edges {
+		forward[edge.From] = append(forward[edge.From], edge.To)
+		reverse[edge.To] = append(reverse[edge.To], edge.From)
+	}
+	return forward, reverse, byID
+}
+
 // Upstream returns the transitive dependencies reachable from nodeID. The
 // starting node is excluded; result order follows graph node order.
 func (g ColumnLineageGraph) Upstream(nodeID string) []ColumnLineageGraphNode {
+	forward, _, _ := g.lineageAdjacency()
 	reachable := make(map[string]bool)
-	frontier := []string{nodeID}
-	for len(frontier) > 0 {
-		current := frontier[0]
-		frontier = frontier[1:]
-		for _, edge := range g.Edges {
-			if edge.From == current && !reachable[edge.To] {
-				reachable[edge.To] = true
-				frontier = append(frontier, edge.To)
+	visited := map[string]bool{nodeID: true}
+	queue := []string{nodeID}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		for _, next := range forward[current] {
+			if visited[next] {
+				continue
 			}
+			visited[next] = true
+			reachable[next] = true
+			queue = append(queue, next)
 		}
 	}
 	return g.nodesInOrder(reachable)
@@ -104,16 +124,20 @@ func (g ColumnLineageGraph) Upstream(nodeID string) []ColumnLineageGraphNode {
 // Downstream returns all transitive outputs that depend on nodeID. The start
 // node is excluded and graph node order is preserved.
 func (g ColumnLineageGraph) Downstream(nodeID string) []ColumnLineageGraphNode {
+	_, reverse, _ := g.lineageAdjacency()
 	reachable := make(map[string]bool)
-	frontier := []string{nodeID}
-	for len(frontier) > 0 {
-		current := frontier[0]
-		frontier = frontier[1:]
-		for _, edge := range g.Edges {
-			if edge.To == current && !reachable[edge.From] {
-				reachable[edge.From] = true
-				frontier = append(frontier, edge.From)
+	visited := map[string]bool{nodeID: true}
+	queue := []string{nodeID}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		for _, previous := range reverse[current] {
+			if visited[previous] {
+				continue
 			}
+			visited[previous] = true
+			reachable[previous] = true
+			queue = append(queue, previous)
 		}
 	}
 	return g.nodesInOrder(reachable)
@@ -122,45 +146,59 @@ func (g ColumnLineageGraph) Downstream(nodeID string) []ColumnLineageGraphNode {
 func (g ColumnLineageGraph) nodesInOrder(ids map[string]bool) []ColumnLineageGraphNode {
 	result := make([]ColumnLineageGraphNode, 0, len(ids))
 	for _, node := range g.Nodes {
-		if ids[node.ID] { result = append(result, node) }
+		if ids[node.ID] {
+			result = append(result, node)
+		}
 	}
 	return result
 }
 
-// FindPath returns the first deterministic dependency path from fromID to
-// toID, including both endpoints. Edges are traversed output-to-input.
+// FindPath returns the first deterministic shortest dependency path from
+// fromID to toID, including both endpoints. Edges are traversed output-to-input.
 func (g ColumnLineageGraph) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
-	if fromID == toID {
-		for _, node := range g.Nodes { if node.ID == fromID { return []ColumnLineageGraphNode{node}, true } }
+	forward, _, byID := g.lineageAdjacency()
+	if _, ok := byID[fromID]; !ok {
 		return nil, false
 	}
-	byID := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
-	for _, node := range g.Nodes { byID[node.ID] = node }
-	if _, ok := byID[fromID]; !ok { return nil, false }
-	if _, ok := byID[toID]; !ok { return nil, false }
-	previous := map[string]string{}
-	visited := map[string]bool{fromID:true}
+	if _, ok := byID[toID]; !ok {
+		return nil, false
+	}
+	if fromID == toID {
+		return []ColumnLineageGraphNode{byID[fromID]}, true
+	}
+	previous := make(map[string]string, len(byID))
+	visited := map[string]bool{fromID: true}
 	queue := []string{fromID}
 	found := false
-	for len(queue)>0 && !found {
-		current:=queue[0]; queue=queue[1:]
-		for _, edge := range g.Edges {
-			if edge.From != current || visited[edge.To] { continue }
-			visited[edge.To]=true
-			previous[edge.To]=current
-			if edge.To==toID { found=true; break }
-			queue=append(queue,edge.To)
+	for len(queue) > 0 && !found {
+		current := queue[0]
+		queue = queue[1:]
+		for _, next := range forward[current] {
+			if visited[next] {
+				continue
+			}
+			visited[next] = true
+			previous[next] = current
+			if next == toID {
+				found = true
+				break
+			}
+			queue = append(queue, next)
 		}
 	}
-	if !found { return nil,false }
-	ids:=[]string{toID}
-	for current:=toID; current!=fromID; {
-		current=previous[current]
-		ids=append(ids,current)
+	if !found {
+		return nil, false
 	}
-	result:=make([]ColumnLineageGraphNode,len(ids))
-	for i:=range ids { result[len(ids)-1-i]=byID[ids[i]] }
-	return result,true
+	ids := []string{toID}
+	for current := toID; current != fromID; {
+		current = previous[current]
+		ids = append(ids, current)
+	}
+	result := make([]ColumnLineageGraphNode, len(ids))
+	for i, id := range ids {
+		result[len(ids)-1-i] = byID[id]
+	}
+	return result, true
 }
 
 // TraceAffectedColumns returns output columns whose recorded dependency graph
