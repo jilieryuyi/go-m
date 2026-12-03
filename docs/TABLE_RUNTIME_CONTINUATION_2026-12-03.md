@@ -692,3 +692,13 @@ small enough to tie directly to a regression fixture.
 - Verifies retry retains the same projected row, does not reread the source or rerun the committed predicate, and records the fallback retention exactly once.
 - Commits: `7e784238` (initial fixture), `7292ae89` (stats wiring correction).
 - Validation remains pending because the repository's Actions runner has repeatedly failed to initialize (`runner_id=0`, no job steps). No test-pass claim is made.
+
+
+## P7-191 — Fused multi-field projection cursor recovery (2026-12-03)
+
+- Added `runtime/table_pipeline_fusion_projection_retry_test.go`.
+- Exercises both fused operator orders with a lazy source record whose first projected field succeeds and whose second field fails once with `context.Canceled`.
+- Verifies the iterator resumes at the failing field: the earlier field thunk is evaluated once, the failing field thunk twice, and the source row is consumed once.
+- Confirms the complete projected record is returned after retry.
+- Commit: `541b510409d00f2457b29d42664c0e1b212a90fa`.
+- Validation: pending; Actions runner initialization remains unavailable on recent runs (`runner_id=0`, no steps).
