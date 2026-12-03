@@ -394,3 +394,54 @@ func TestRecordsTableIteratorRetriesTransientFieldErrorWithoutAdvancing(t *testi
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
 
+
+
+func TestRecordsTableIteratorReservesRowFieldsBeforeAllocation(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	table, err := TableFromRecordsValue(ListValue(row), NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 87)
+	if _, ok, err := iterator.Next(ctx); !errors.Is(err, ErrEvaluationByteLimit) || ok {
+		t.Fatalf("Next = (ok=%t, err=%v), want byte budget error before one-column row allocation", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after rejected row reservation", got)
+	}
+}
+
+func TestTableFromRecordsReservesRetainedSchemaCopiesAtomically(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 191)
+	_, err = TableFromRecordsValueWithSchema(
+		ListValue(row),
+		[]TableColumn{{Name: "id", TypeName: "any"}},
+		true,
+		missingFieldError,
+		ctx,
+	)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("construction error = %v, want retained schema budget error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after atomic schema reservation rejection", got)
+	}
+}
+
+func TestTableFromRecordsReservesInferredSchemaBeforeAllocation(t *testing.T) {
+	row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 63)
+	_, err = TableFromRecordsValue(ListValue(row), ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("construction error = %v, want inferred schema budget error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after rejected inferred schema reservation", got)
+	}
+}
