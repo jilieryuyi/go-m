@@ -631,3 +631,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - The test covers early close, exactly-once cleanup of both join inputs, and a complete second traversal with fresh source iterators.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); this strengthens relational pipeline evidence but does not justify raising the whole-project estimate.
 - Exact-HEAD test/race/vet/CI validation remains pending. Latest Actions failure has no retrievable steps/logs, so the cause is unknown.
+
+## P7-125 — Unpivot lifecycle acceptance follow-up
+
+- Added a public runtime regression test for `Table.Unpivot` covering early close, exactly-once upstream cleanup, repeat traversal with a fresh source iterator, complete output cardinality, and source immutability.
+- No new intrinsic was added and no whole-project completion increase is justified. The capability-weighted estimate remains approximately 38% (33–43%, low confidence).
+- Validation is pending on the exact resulting commit; no local Go execution is claimed.
