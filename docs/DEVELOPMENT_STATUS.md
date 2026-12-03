@@ -4241,3 +4241,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Extended the P7-283 regression to assert the sticky terminal state.
 - This is iterator lifecycle hardening, not a new M language capability. Compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified.
+
+- Follow-up: `Remaining()` now returns `0` after sticky dynamic EOF while remaining `-1` before EOF; regression coverage asserts this transition.
