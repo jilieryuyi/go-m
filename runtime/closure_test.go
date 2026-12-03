@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -129,5 +130,32 @@ func TestClosureSeesLaterRecursiveSlotInitialization(t *testing.T) {
 	got, err := closure.Invoke(nil)
 	if err != nil || got.String() != "\"ready\"" {
 		t.Fatalf("closure did not observe initialized captured slot: %v, %v", got, err)
+	}
+}
+
+
+// BenchmarkClosureInvokeEightParameters measures call-frame construction and
+// parameter lookup independently from parsing and AST evaluation.
+func BenchmarkClosureInvokeEightParameters(b *testing.B) {
+	captured := NewEnvironment(nil)
+	parameters := make([]*ast.Parameter, 8)
+	arguments := make([]Value, 8)
+	for i := range parameters {
+		parameters[i] = &ast.Parameter{Name: identifier(fmt.Sprintf("p%d", i))}
+		arguments[i] = NumberFromInt64(int64(i))
+	}
+	evaluator := ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("p7")
+	})
+	closure, err := NewClosure(function(parameters...), captured, evaluator)
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := closure.Invoke(arguments); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
