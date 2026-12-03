@@ -4084,3 +4084,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Verifies completed lazy fields are not evaluated again, temporary working-set bytes are released, and Filter → Project does not replay its predicate.
 - Details: `docs/P7-262.md`.
 - Validation remains pending; no local test pass or green CI result is claimed.
+
+
+## P7-263 — Cancellation-aware concurrent thunk waits (2026-12-04)
+
+- Fixed a blocking behavior in `Thunk.Force`: callers waiting behind an active thunk evaluation now wake when their own host context is canceled or reaches its deadline.
+- The wake-up callback synchronizes on the thunk mutex to avoid a lost condition-variable notification; cancellation of a waiter does not mutate or cancel the owner evaluation.
+- Added `TestThunkConcurrentWaitHonorsCallerCancellation` to verify prompt waiter cancellation, owner completion, and preserved memoized result.
+- Details: `docs/P7-263.md`.
+- No local test execution or green CI result is claimed yet.
