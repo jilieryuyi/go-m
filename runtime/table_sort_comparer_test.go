@@ -17,7 +17,7 @@ func TestTableSortComparerErrorIsPreserved(t *testing.T) {
 			return Value{}, wantErr
 		},
 	})
-	_, err = table.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "key"}}, comparer)
+	_, err := table.SortBy(NewEvaluationContext(), []SortCriterion{{Column: "key"}}, comparer)
 	if !errors.Is(err, wantErr) { t.Fatalf("SortBy error = %v, want wrapped comparer error", err) }
 	if calls == 0 { t.Fatal("custom comparer was not invoked") }
 }
