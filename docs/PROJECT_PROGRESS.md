@@ -893,3 +893,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added a deterministic 12-waiter panic regression. It asserts exact recovered-error identity for the owner, all waiters, and later Force calls, with one evaluator invocation and no blocked waiters.
 - This adds concurrency/lifecycle evidence rather than a new M language feature. Overall project estimate remains approximately 38% (33–43%, low confidence); runtime execution remains unverified.
+
+
+## 2026-12-04 — P7-269 waiter cancellation isolation
+
+- Added a 12-waiter cancellation matrix: six waiters cancel while the owner is active, then six healthy waiters share the takeover after a transient depth-budget failure.
+- The regression pins caller-local cancellation, one retry evaluation, shared success and memoization. Overall project estimate remains approximately 38% (33–43%, low confidence); execution remains unverified.
