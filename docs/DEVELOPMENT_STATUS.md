@@ -4269,3 +4269,11 @@ GitHub Actions test workflow for commit 0ef9d7d was retried, but the rerun also 
 ## CI diagnosis — runner initialization
 
 Additional CI diagnosis: the failed GitHub Actions job starts and ends within about two seconds, reports runner_id=0 and an empty steps array. The same pre-runner failure pattern is present on the preceding P7-284/P7-285 runs. This points to a workflow scheduling/runner initialization failure rather than evidence that a Go test failed; no source-level test result can be inferred. Logs are unavailable (BlobNotFound).
+
+
+## P7-287 — TransformMany exhausted-item cleanup (2026-12-04)
+
+- When an inner collection reaches EOF, clear its iterator and prior outer/pending values before advancing the outer source.
+- Keep pending values until their callbacks succeed so transient retry behavior is preserved.
+- Runtime lifecycle optimization only; no compatibility estimate increase.
+- CI remains unavailable: preceding jobs fail before runner allocation (runner_id=0, no steps); this pattern predates P7-287.
