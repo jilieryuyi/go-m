@@ -169,3 +169,61 @@ func TestTableToListChargesEachRetainedResultItem(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 248", got)
 	}
 }
+
+func TestTableToRowsChargesRetainedResultItems(t *testing.T) {
+	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}}, {"id", "name"})`)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("input", input); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.ToRows(input)")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 130)
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit for retained result row", err)
+	}
+	// The two-column row storage is admitted; the outer result-list slot
+	// is rejected before append.
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112", got)
+	}
+}
+
+func TestTableToColumnsChargesOuterColumnStorage(t *testing.T) {
+	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}}, {"id", "name"})`)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("input", input); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.ToColumns(input)")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 111)
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit for outer column storage", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 for rejected outer column allocation", got)
+	}
+}
+
+func TestTableToColumnsReservesOuterColumnsBeforeRows(t *testing.T) {
+	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}}, {"id", "name"})`)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("input", input); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.ToColumns(input)")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 223)
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit before first row", err)
+	}
+	// The two output column slots reserve 112 bytes. The row's 112-byte
+	// temporary/output storage is then rejected atomically.
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112 for outer columns", got)
+	}
+}
