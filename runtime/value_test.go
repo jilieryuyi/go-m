@@ -364,3 +364,38 @@ func BenchmarkListConcatLookup(b *testing.B) {
 		})
 	}
 }
+
+
+// TestListViewCompositionCollapsesCoordinates verifies that slicing a view
+// composes offsets and strides instead of retaining another view layer.
+func TestListViewCompositionCollapsesCoordinates(t *testing.T) {
+	base := ListValue(
+		NumberFromInt64(0), NumberFromInt64(1), NumberFromInt64(2),
+		NumberFromInt64(3), NumberFromInt64(4), NumberFromInt64(5),
+		NumberFromInt64(6), NumberFromInt64(7), NumberFromInt64(8),
+		NumberFromInt64(9),
+	)
+	inner := listViewValue(base, 1, 2, 5, nil) // 1, 3, 5, 7, 9
+	outer := listViewValue(inner, 1, 2, 2, nil) // 3, 7
+	if outer.listView == nil || outer.listView.source.listView != nil {
+		t.Fatal("nested view was not collapsed")
+	}
+	if outer.listView.start != 3 || outer.listView.step != 4 || outer.listView.length != 2 {
+		t.Fatalf("composed view = start:%d step:%d length:%d", outer.listView.start, outer.listView.step, outer.listView.length)
+	}
+	for index, want := range []string{"3", "7"} {
+		got, err := outer.ListItem(nil, int64(index))
+		if err != nil || got.String() != want {
+			t.Fatalf("item %d = %v, %v; want %s", index, got, err, want)
+		}
+	}
+}
+
+func TestListViewCompositionPreservesOverflowingNestedView(t *testing.T) {
+	base := ListValue(NumberFromInt64(1))
+	inner := listViewValue(base, int64(^uint64(0)>>1), 1, 1, nil)
+	outer := listViewValue(inner, 1, 1, 1, nil)
+	if outer.listView == nil || outer.listView.source.listView == nil {
+		t.Fatal("overflowing view coordinates must retain the nested representation")
+	}
+}
