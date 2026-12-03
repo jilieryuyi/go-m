@@ -2858,3 +2858,8 @@ Add source-level regressions for laziness at construction, retry after a transie
 ## P7-287 — TransformMany memory lifecycle
 
 Release per-outer-item state as soon as the inner collection reaches EOF. Preserve pending callback inputs across transient failures. Next: expand M-source conformance tests around mixed finite/dynamic nested collections and verify on a functioning CI runner.
+
+
+## P7-288 — List/Table boundary conformance
+
+Cover dynamic higher-order list output through `Table.FromList`, including empty input and observable row order. Follow-up: test budget/cancellation failures at this eager boundary and verify that failure does not expose partial tables.
