@@ -3790,3 +3790,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - No production runtime behavior changed; this closes a focused regression-coverage gap rather than adding a new M language feature.
 - Local gofmt, unit tests, race, and vet have not been run. Exact-HEAD Actions validation remains unverified.
 
+
+## P7-213 — Fused Filter multi-predicate retry cursor (2026-12-04)
+
+- Added a two-order regression for Project → Filter → Distinct and Filter → Project → Distinct with two predicates on the same row.
+- The first predicate succeeds; the second returns transient cancellation once. Retry with a fresh context must resume at the second predicate without replaying the first or advancing/closing the source.
+- Assertions cover emitted row identity, predicate invocation counts, Filter predicate-evaluation and row counters, and exactly-once explicit cleanup.
+- No production runtime code changed; this is additional coverage for the existing predicate cursor state machine.
+- Local gofmt, unit tests, race, and vet have not been run. Exact-HEAD Actions validation remains unverified.
