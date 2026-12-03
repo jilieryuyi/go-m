@@ -90,3 +90,5 @@ Not yet selected.
 Recent standard-library additions include demand-driven `List.Generate` and `List.TransformMany`, lazy list-to-table streaming through `Table.FromRecords`, `Text.Repeat`, table transpose/schema inspection operations (`Table.Transpose`, `Table.ColumnCount`, and `Table.IsEmpty`), lazy row selection through `Table.Range` and `Table.AlternateRows`, and streaming unpivot operations through `Table.Unpivot` and `Table.UnpivotOtherColumns`, plus blocking row reversal through `Table.ReverseRows`, and schema-checked row insertion/replacement through `Table.InsertRows`, `Table.ReplaceRows`, and `Table.RemoveRows`, lazy `Table.SplitAt`, and matching-row removal/replacement through `Table.RemoveMatchingRows` and `Table.ReplaceMatchingRows`, `Table.Pivot`, `Table.Contains`, `Table.ContainsAny`, and `Table.ContainsAll`. See [standard-library semantics](docs/STANDARD_LIBRARY.md) for supported overloads, resource limits, and compatibility boundaries.
 
 - [P7-198 — Fused Distinct operator-statistics semantics](docs/P7-198.md)
+
+- [P7-199 — Distinct fallback retry accounting](docs/P7-199.md)
