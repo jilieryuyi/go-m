@@ -173,6 +173,15 @@ func mergeInferredTypes(left, right semantic.Type) semantic.Type {
 // normalized semantic type used by the runtime. Unknown labels stay unknown.
 func semanticTypeFromName(name string) semantic.Type {
 	name = strings.ToLower(strings.TrimSpace(name))
+	// Type.String uses the postfix form (number?) while older schema callers
+	// may still provide the descriptive "nullable number" spelling.
+	if strings.HasSuffix(name, "?") {
+		inner := semanticTypeFromName(strings.TrimSpace(strings.TrimSuffix(name, "?")))
+		if inner.Kind == semantic.TypeAny || inner.Kind == semantic.TypeUnknown {
+			return inner
+		}
+		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(inner)}
+	}
 	if strings.HasPrefix(name, "nullable ") {
 		inner := semanticTypeFromName(strings.TrimSpace(strings.TrimPrefix(name, "nullable ")))
 		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(inner)}
