@@ -90,3 +90,25 @@ func TestFusedFilterPermanentPredicateFailureClosesAndCachesTerminalError(t *tes
 		t.Fatalf("fused source calls Next=%d Close=%d, want 1 and 1", source.nextCalls, source.closeCalls)
 	}
 }
+
+func TestProjectionTransformPermanentFailureClosesAndCachesTerminalError(t *testing.T) {
+	source := &filterTerminalSource{row: retryTestRow(12)}
+	iterator := &transformTableIterator{
+		inner: source,
+		label: "Table.SelectColumns",
+		transform: func(Value, *EvaluationContext) (Value, error) {
+			return Value{}, errFilterPermanentPredicate
+		},
+	}
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, errFilterPermanentPredicate) || !errors.Is(err, errFilterTerminalClose) {
+		t.Fatalf("projection Next = (ok=%t, err=%v), want transform and close errors", ok, err)
+	}
+	_, ok, replay := iterator.Next(NewEvaluationContext())
+	if ok || replay == nil || replay.Error() != err.Error() {
+		t.Fatalf("projection terminal replay = (ok=%t, err=%v), want %v", ok, replay, err)
+	}
+	if source.nextCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("projection source calls Next=%d Close=%d, want 1 and 1", source.nextCalls, source.closeCalls)
+	}
+}
