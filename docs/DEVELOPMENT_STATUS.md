@@ -4223,5 +4223,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 ## P7-281 / P7-282 — Nested streaming pipeline budget and retry
 
 - Added a Select pipeline test where the source stage consumes the final available row and the outer iterator rejects charging the produced output. The generated output must remain cached; retrying with a fresh context must return it without re-running the source or predicate.
-- Added a two-stage Select pipeline test proving row budgets account for each stage independently. A budget of two permits the source stage and inner Select output but rejects the outer output charge; a fresh one-row context resumes from the cached output.
+- Added a two-stage Select pipeline test proving row budgets account for each stage independently. A one-row budget is consumed by the source iterator; the final iterator's output charge is rejected. A fresh one-row context resumes from the cached output. Intermediate indexed adapter access does not add an iterator row charge.
 - These tests define budget accounting as work performed at each iterator stage rather than only final output count. No production behavior change was made; runtime execution remains pending.
