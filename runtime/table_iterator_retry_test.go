@@ -245,3 +245,32 @@ func TestMSourceProjectFilterRetryPreservesCurrentRow(t *testing.T) {
 	if id.String() != "41" { t.Fatalf("M retry returned row %s, want 41", id) }
 	if calls != 2 { t.Fatalf("M predicate calls = %d, want 2", calls) }
 }
+
+func TestTransformIteratorWorkingSetBudgetFailureRetainsRowForRetry(t *testing.T) {
+	row := retryTestRow(73)
+	inner := &sliceTableIterator{rows: []Value{row}}
+	calls := 0
+	iterator := &transformTableIterator{
+		inner: inner,
+		label: "Table.TransformColumns",
+		transform: func(value Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return value, nil
+		},
+	}
+	tooSmall := NewEvaluationContextWithLimits(nil, 100, 63)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want working-set budget error", ok, err)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 { t.Fatalf("bytes after failed reservation=%d, want 0", got) }
+	if calls != 0 { t.Fatalf("transform calls after failed reservation=%d, want 0", calls) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 128)
+	result, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want row", ok, err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after transform returned=%d, want 0 temporary bytes", got) }
+	id, found := result.Field("id")
+	if !found || id.String() != "73" { t.Fatalf("retry row id=%v found=%v, want 73", id, found) }
+	if calls != 1 { t.Fatalf("transform calls=%d, want 1", calls) }
+	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("EOF = (ok=%v, err=%v), want EOF", ok, err) }
+}
