@@ -113,3 +113,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-217 — Pipeline iterator EOF and error finalization](docs/P7-217.md)
 - [P7-218 — CountRows cleanup error consistency](docs/P7-218.md)
 - [P7-219 — Distinct iterator EOF cleanup](docs/P7-219.md)
+- [P7-220 — Lazy Group iterator finalization](docs/P7-220.md)
