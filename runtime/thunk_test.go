@@ -6,6 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestThunkEvaluatesLazilyAndMemoizesValue(t *testing.T) {
@@ -191,3 +192,58 @@ func TestThunkRetriesContextScopedFailures(t *testing.T) {
 	}
 }
 
+
+func TestThunkConcurrentWaitHonorsCallerCancellation(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		close(started)
+		<-release
+		return NumberFromInt64(42), nil
+	})
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		value, err := thunk.Force(NewEvaluationContext())
+		if err == nil && value.String() != "42" {
+			err = errors.New("owner received unexpected value")
+		}
+		ownerResult <- err
+	}()
+	<-started
+
+	host, cancel := context.WithCancel(context.Background())
+	waiterContext := NewEvaluationContextWithContext(host)
+	waiterResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(waiterContext)
+		waiterResult <- err
+	}()
+
+	// Give the second caller an opportunity to enter the condition wait.
+	// Cancellation must wake it even though the owner remains blocked.
+	cancel()
+	select {
+	case err := <-waiterResult:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("waiter error = %v, want context.Canceled", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("canceled waiter remained blocked behind active thunk evaluation")
+	}
+
+	close(release)
+	select {
+	case err := <-ownerResult:
+		if err != nil {
+			t.Fatalf("owner Force() error = %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("owner did not complete after release")
+	}
+
+	value, err := thunk.Force(NewEvaluationContext())
+	if err != nil || value.String() != "42" {
+		t.Fatalf("memoized Force() = %v, %v; want 42", value, err)
+	}
+}
