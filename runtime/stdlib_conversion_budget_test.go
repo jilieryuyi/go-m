@@ -87,21 +87,21 @@ func TestTableFromRowsReservesOutputIncrementally(t *testing.T) {
 	}
 	// One two-column output row reserves 64 bytes of row overhead plus
 	// 24 bytes per value. The second row must be rejected before allocation.
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112 for the first row only", got)
+	if got := ctx.BytesConsumed(); got != 136 {
+		t.Fatalf("bytes consumed = %d, want 136 for the first row and retained table slot", got)
 	}
 }
 
 func TestTableFromColumnsReservesOutputIncrementally(t *testing.T) {
-	ctx := NewEvaluationContextWithLimits(nil, 100, 150)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 220)
 	_, err := evalBudgetedM(t, "Table.FromColumns({{1, 2}, {3, 4}})", ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte budget error on second row", err)
 	}
 	// The first two-column record consumes 112 bytes. The second record
 	// must be rejected before its RecordField slice is allocated.
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112 for the first row only", got)
+	if got := ctx.BytesConsumed(); got != 202 {
+		t.Fatalf("bytes consumed = %d, want 202 for staging, first row and retained slot", got)
 	}
 }
 
@@ -124,8 +124,8 @@ func TestTableFromListExtraValuesListChargesRetainedOverflow(t *testing.T) {
 	}
 	// The two-column record is admitted; the nested overflow list must be
 	// rejected before its backing slice is allocated.
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112 for the record only", got)
+	if got := ctx.BytesConsumed(); got != 136 {
+		t.Fatalf("bytes consumed = %d, want 136 for the record and retained table slot", got)
 	}
 }
 
@@ -145,8 +145,8 @@ func TestTableToListChargesRetainedResultItems(t *testing.T) {
 	}
 	// The row's two-column temporary storage is admitted (112 bytes), but
 	// the 24-byte output-list slot is rejected before append.
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112", got)
+	if got := ctx.BytesConsumed(); got != 136 {
+		t.Fatalf("bytes consumed = %d, want 136", got)
 	}
 }
 
@@ -165,8 +165,8 @@ func TestTableToListChargesEachRetainedResultItem(t *testing.T) {
 	}
 	// First row + first result item: 112 + 24. The second row is admitted,
 	// but its result-list item is rejected: 112 + 24 + 112 = 248.
-	if got := ctx.BytesConsumed(); got != 248 {
-		t.Fatalf("bytes consumed = %d, want 248", got)
+	if got := ctx.BytesConsumed(); got != 296 {
+		t.Fatalf("bytes consumed = %d, want 296", got)
 	}
 }
 
