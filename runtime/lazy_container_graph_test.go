@@ -171,10 +171,13 @@ func TestNestedContainerCanceledWaitersDoNotBlockHealthyRetry(t *testing.T) {
 		err error
 	}
 	waiters := make([]*afterFuncObservedContext, canceledWaiters+healthyWaiters)
+	waiterCancels := make([]context.CancelFunc, len(waiters))
 	results := make([]chan waiterResult, len(waiters))
 	registered := make(chan struct{}, len(waiters))
 	for i := range waiters {
-		waiters[i] = &afterFuncObservedContext{Context: context.Background(), registered: make(chan struct{})}
+		waiterContext, cancelWaiter := context.WithCancel(context.Background())
+		waiterCancels[i] = cancelWaiter
+		waiters[i] = &afterFuncObservedContext{Context: waiterContext, registered: make(chan struct{})}
 		results[i] = make(chan waiterResult, 1)
 		go func(index int, host *afterFuncObservedContext) {
 			value, err := read(NewEvaluationContextWithContext(host))
@@ -194,7 +197,7 @@ func TestNestedContainerCanceledWaitersDoNotBlockHealthyRetry(t *testing.T) {
 	}
 
 	for i := 0; i < canceledWaiters; i++ {
-		waiters[i].Cancel()
+		waiterCancels[i]()
 	}
 	for i := 0; i < canceledWaiters; i++ {
 		select {
