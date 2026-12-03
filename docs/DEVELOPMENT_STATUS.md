@@ -4536,3 +4536,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Protects Select and TransformMany as semantic stage boundaries; adjacent Transform fusion must not cross either boundary.
 - Expected output: `{24, 25, 26, 27}`.
 - No public API change. Local formatting, tests, race tests, vet, and exact-HEAD CI remain unverified.
+
+
+## P7-328 — Standard-library registration integrity (2026-12-04)
+
+- Found and removed a duplicate `List.TransformMany` export registration between the core List module declaration and `listHigherOrderFunctions`.
+- Added a regression test that builds the standard library, asserts exactly one `List.TransformMany` field, and checks installation.
+- Kept the public signature unchanged; no StandardLibraryVersion bump.
+- Exact-HEAD CI, formatting, full tests, race tests, and vet remain pending.
