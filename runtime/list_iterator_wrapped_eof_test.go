@@ -36,6 +36,9 @@ func TestListIteratorTreatsWrappedDynamicExhaustionAsEOF(t *testing.T) {
 	if !iterator.exhausted {
 		t.Fatal("iterator did not remember dynamic-list exhaustion")
 	}
+	if remaining := iterator.Remaining(); remaining != 0 {
+		t.Fatalf("Remaining() after EOF = %d, want 0", remaining)
+	}
 	if calls != 2 {
 		t.Fatalf("generator calls = %d, want one value and one exhaustion probe", calls)
 	}
