@@ -123,7 +123,7 @@ func handle(m *automation.Manager, store automation.Store, req request) response
 		var next automation.TaskState
 		switch req.Event.Type {
 		case "page.ready":
-			if t.State == automation.StateQueued { next = automation.StateLocating }
+			if t.State == automation.StateQueued || t.State == automation.StateInterrupted { next = automation.StateLocating }
 		case "chat.ready":
 			if t.State == automation.StateLocating { next = automation.StateSending }
 		case "message.already_present":
