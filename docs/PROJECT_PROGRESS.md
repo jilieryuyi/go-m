@@ -691,3 +691,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added regression coverage; exact-commit test execution remains unverified due unavailable Actions job logs/steps and inability to resolve github.com from the local runner.
 - Project completion estimate remains approximately 38% (33–43%, low confidence); this reliability work does not justify a material percentage increase.
 
+## P7-162 — Eager table conversion reliability
+
+- Standardized primary-error plus cleanup-error preservation for Table.ToRows, Table.ToColumns, and Table.ToList using joined error chains.
+- Added regression coverage across all three conversion paths and strengthened Table.Column terminal error assertions.
+- Exact-commit validation remains pending because the Actions job exposes no steps or logs. Overall progress estimate remains approximately 38% (33–43%, low confidence).
+
