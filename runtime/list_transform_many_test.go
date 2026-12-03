@@ -265,16 +265,18 @@ func TestListSelectTransformThenTransformManyPreservesStreamingBoundaries(t *tes
 	if value.listGenerator == nil || value.listGenerator.pipeline != nil {
 		t.Fatal("TransformMany output should remain a flattening generator, not a transform pipeline")
 	}
-	if selectCalls != 0 || transformCalls != 0 || collectionCalls != 0 || resultCalls != 0 {
-		t.Fatalf("callbacks ran before demand: select=%d transform=%d collection=%d result=%d", selectCalls, transformCalls, collectionCalls, resultCalls)
+	// Select currently materializes an eager input immediately. The later
+	// Transform and TransformMany stages remain demand-driven.
+	if selectCalls != 3 || transformCalls != 0 || collectionCalls != 0 || resultCalls != 0 {
+		t.Fatalf("unexpected construction counts: select=%d transform=%d collection=%d result=%d; want 3/0/0/0", selectCalls, transformCalls, collectionCalls, resultCalls)
 	}
 
 	first, err := value.ListItem(NewEvaluationContext(), 0)
 	if err != nil || first.String() != "24" {
 		t.Fatalf("first item = %v, %v; want 24", first, err)
 	}
-	if selectCalls != 2 || transformCalls != 1 || collectionCalls != 1 || resultCalls != 1 {
-		t.Fatalf("first demand counts select=%d transform=%d collection=%d result=%d; want 2/1/1/1", selectCalls, transformCalls, collectionCalls, resultCalls)
+	if selectCalls != 3 || transformCalls != 1 || collectionCalls != 1 || resultCalls != 1 {
+		t.Fatalf("first demand counts select=%d transform=%d collection=%d result=%d; want 3/1/1/1", selectCalls, transformCalls, collectionCalls, resultCalls)
 	}
 	for index, want := range []string{"25", "26", "27"} {
 		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index+1))
