@@ -2672,3 +2672,8 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - [ ] Extend composed pipelines with aggregation callback failures, transient budget retry and cleanup-error replay.
 - [ ] Run exact-HEAD gofmt, go test ./..., race, vet, fuzz and CI on a functioning runner.
 - Status: regression coverage committed; exact-HEAD validation pending.
+
+
+## P7-191 — Fused iterator source-integrity repair
+
+Before extending the fused iterator optimization, keep `runtime/table_pipeline_fusion.go` structurally sound and preserve its two distinct operator orders. The exact-HEAD source was repaired by removing malformed splice fragments and a duplicated implementation block. Treat this as a prerequisite repair only; do not increase compatibility progress. Require exact-HEAD gofmt, full tests, pinned Unicode verification, the configured lexer fuzz campaign, vet, race tests, and Actions before accepting the repair. Once validated, resume the differential matrix against ordinary iterator composition, including permanent source errors, close-error identity, cancellation at stage boundaries, and EOF cleanup.
