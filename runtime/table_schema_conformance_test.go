@@ -128,3 +128,33 @@ func (it *schemaValidationTestIterator) Close() error {
 func typePointerForTableTest(value semantic.Type) *semantic.Type {
 	return &value
 }
+
+func TestTableSchemaMetadataIsDetachedFromCallers(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	table, err := NewTable([]TableColumn{{Name: "id", TypeName: "number", Type: &number}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	number.Name = "text"
+	columns := table.Columns()
+	columns[0].Name = "changed"
+	columns[0].Type.Name = "logical"
+	if got := table.ColumnNames(); len(got) != 1 || got[0] != "id" {
+		t.Fatalf("mutating returned schema changed table columns: %v", got)
+	}
+	original := table.Columns()[0]
+	if original.Type == nil || original.Type.Name != "number" {
+		t.Fatalf("mutating caller-owned type changed table schema: %#v", original.Type)
+	}
+}
+
+func TestTableSchemaRejectsDuplicateAndEmptyColumnNames(t *testing.T) {
+	for _, columns := range [][]TableColumn{
+		{{Name: ""}},
+		{{Name: "id"}, {Name: "id"}},
+	} {
+		if _, err := NewTable(columns, nil); err == nil {
+			t.Fatalf("NewTable(%#v) unexpectedly accepted invalid schema", columns)
+		}
+	}
+}
