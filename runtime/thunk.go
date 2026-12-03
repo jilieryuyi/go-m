@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"context"
-	contextpkg "context"
 	"errors"
 	"fmt"
 	"sync"
@@ -291,21 +290,21 @@ func NewThunk(evaluator ThunkEvaluator) *Thunk {
 
 // Force evaluates the thunk at most once. Errors are memoized as well as
 // successful values. Panics are recovered and cached as evaluation errors.
-func (t *Thunk) Force(context *EvaluationContext) (Value, error) {
+func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 	if t == nil {
 		return Value{}, ErrInvalidThunk
 	}
-	if context == nil {
-		context = NewEvaluationContext()
+	if evalContext == nil {
+		evalContext = NewEvaluationContext()
 	}
-	if !context.enter(t) {
+	if !evalContext.enter(t) {
 		return Value{}, ErrCyclicThunk
 	}
-	defer context.leave(t)
+	defer evalContext.leave(t)
 
 	t.mu.Lock()
 	for t.state == thunkEvaluating {
-		hostContext := context.HostContext()
+		hostContext := evalContext.HostContext()
 		if err := hostContext.Err(); err != nil {
 			t.mu.Unlock()
 			return Value{}, err
@@ -314,7 +313,7 @@ func (t *Thunk) Force(context *EvaluationContext) (Value, error) {
 		// cancellation. Wake the waiter when its host context is canceled;
 		// the callback takes the same mutex so the broadcast cannot be lost
 		// between checking state and entering Wait.
-		stopCancellationWake := contextpkg.AfterFunc(hostContext, func() {
+		stopCancellationWake := context.AfterFunc(hostContext, func() {
 			t.mu.Lock()
 			t.cond.Broadcast()
 			t.mu.Unlock()
@@ -347,7 +346,7 @@ func (t *Thunk) Force(context *EvaluationContext) (Value, error) {
 		evaluator := t.evaluator
 		t.mu.Unlock()
 
-		value, err := evaluateThunk(evaluator, context)
+		value, err := evaluateThunk(evaluator, evalContext)
 
 		t.mu.Lock()
 		if err != nil {
