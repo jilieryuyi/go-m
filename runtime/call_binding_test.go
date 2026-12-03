@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"strings"
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -70,4 +71,25 @@ func TestBindClosureArgumentThunksKeepsOptionalParameterLazy(t *testing.T) {
 	if len(ordered) != 3 { t.Fatalf("thunk count = %d", len(ordered)) }
 	middle, err := ordered[1].Force(NewEvaluationContext())
 	if err != nil || middle.Kind() != KindNull { t.Fatalf("omitted optional = %v, %v", middle, err) }
+}
+
+
+func BenchmarkBindCallArgumentsNamed(b *testing.B) {
+	const count = 128
+	parameters := make([]callParameter, count)
+	arguments := make([]*ast.Argument, count)
+	values := make([]Value, count)
+	for i := 0; i < count; i++ {
+		name := fmt.Sprintf("parameter_%d", i)
+		parameters[i] = callParameter{name: name}
+		arguments[i] = &ast.Argument{Name: &ast.Identifier{Name: name}, Value: &ast.Literal{}}
+		values[i] = NumberFromInt64(int64(i))
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := bindCallArguments(parameters, arguments, values); err != nil {
+			b.Fatal(err)
+		}
+	}
 }
