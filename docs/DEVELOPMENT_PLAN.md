@@ -2836,3 +2836,8 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 ## P7-283 — Wrapped dynamic-list exhaustion
 
 The dynamic `ListIterator` path must treat the wrapped `ErrListIndexOutOfRange` sentinel as normal exhaustion. Keep this rule limited to dynamic lists, preserve fixed-length access errors, and verify stable repeated EOF without extra source generation. Regression coverage is in `runtime/list_iterator_wrapped_eof_test.go`. This is runtime hardening; it does not count as a new language feature.
+
+
+## P7-284 — Sticky dynamic-list iterator exhaustion
+
+After a dynamic iterator observes wrapped or unwrapped `ErrListIndexOutOfRange`, it must remember EOF locally and avoid further `ListItem` calls. Repeated `Next` and `NextWithContext` calls must be stable EOF. Fixed-length iterators retain their existing behavior. Regression assertion: `runtime/list_iterator_wrapped_eof_test.go`. This is lifecycle hardening, not a language feature.
