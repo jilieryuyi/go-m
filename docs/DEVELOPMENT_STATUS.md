@@ -4642,3 +4642,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added checked arithmetic for combined output capacities and applied it to List.InsertRange, List.ReplaceRange, and List.Split; List.RemoveRange uses checked scaled reservation.
 - Preserved the existing conservative memory reservation factor and added overflow regression tests.
 - Validation remains pending: no local Go toolchain was run during this session.
+
+
+## P7-341 — No-op dynamic List slice adapters
+
+- `List.FirstN(source, 0)` and `List.Take(source, 0)` now return a known-empty list without constructing an iterator.
+- `List.Skip(source, 0)` and `List.Range(source, 0)` return the original source value rather than wrapping it in another generator.
+- `List.Range(source, 0, 0)` returns empty without demanding source items.
+- Added regression coverage for generator non-demand, known-empty results, and identity preservation for no-op operations.
+- Validation remains pending; no Go test or formatter was run in this session.
