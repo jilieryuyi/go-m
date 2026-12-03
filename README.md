@@ -147,3 +147,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-251 — Cancellation and retry cleanup for transformation iterators](docs/P7-251.md)
 - [P7-252 — Deep transformation pipeline working-set pressure test](docs/P7-252.md)
 - [P7-253 — Table working-set accounting audit](docs/P7-253.md)
+- [P7-254 — Saturating Table execution statistics](docs/P7-254.md)
