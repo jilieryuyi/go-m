@@ -191,7 +191,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
 	for i := range keys { columns = append(columns, t.columns[keyIndexes[i]]) }
-	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName, Type:cloneSemanticTypePointer(aggregation.Type)}) }
+	for _, aggregation := range aggregations { columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type)) }
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
