@@ -67,3 +67,42 @@ func TestNestedJoinRollsBackIndexBudgetAfterTransientBuildKeyFailure(t *testing.
 		t.Fatalf("lazy right key evaluations = %d; want 2", keyCalls)
 	}
 }
+
+
+func TestNestedJoinReservesBaseIndexBeforeEvaluatingKeys(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+	)
+	keyCalls := 0
+	right := &Table{
+		columns: []TableColumn{{Name: "key"}},
+		rows: []Value{lazyRecordValue([]LazyRecordField{
+			{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+				keyCalls++
+				return NumberFromInt64(7), nil
+			})},
+		})},
+	}
+
+	// Measure the retained input snapshots independently of index creation.
+	baseline := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, err := left.Materialize(baseline, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := right.Materialize(baseline, 0); err != nil {
+		t.Fatal(err)
+	}
+	snapshotBytes := baseline.BytesConsumed()
+
+	// The 64-byte fixed index reservation must fail before key evaluation.
+	ctx := NewEvaluationContextWithLimits(nil, 100, snapshotBytes+63)
+	if _, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("NestedJoin error = %v; want byte-budget error", err)
+	}
+	if keyCalls != 0 {
+		t.Fatalf("right key evaluations = %d; want 0 before base index reservation", keyCalls)
+	}
+	if got := ctx.BytesConsumed(); got != snapshotBytes {
+		t.Fatalf("bytes after rejected index reservation = %d; want snapshots only (%d)", got, snapshotBytes)
+	}
+}
