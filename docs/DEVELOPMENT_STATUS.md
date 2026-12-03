@@ -4032,7 +4032,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Close now drops retained predicate Values, projection metadata, and transform closures while preserving node-ID routing metadata needed by deferred timing metrics across fused Filter/Project/Distinct and transform iterators.
 - Distinct releases key-column metadata as well as duplicate indexes; Project-Distinct also releases projection names and nested key metadata.
-- Added table-driven coverage for six iterator families, idempotent Close, and exactly-once upstream cleanup.
+- Added table-driven coverage for six iterator families, idempotent Close, exactly-once upstream cleanup, and deferred node-timing attribution at EOF.
 - No public API or row semantics changed.
 - Details: `docs/P7-258.md`.
 - Tests have not been executed locally; exact-HEAD CI and race validation remain outstanding.
