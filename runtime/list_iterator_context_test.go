@@ -224,3 +224,52 @@ func TestListIteratorIsIndependentOfOtherIteratorFailure(t *testing.T) {
 		t.Fatalf("dynamic remaining values = %d and %d, want -1 for both", canceled.Remaining(), healthy.Remaining())
 	}
 }
+
+
+func TestListIteratorCanceledReadTakesPrecedenceOverDynamicEOF(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 {
+			return NumberFromInt64(901), true, nil
+		}
+		return Value{}, false, nil
+	}
+	iterator, err := NewListIterator(Value{kind: KindList, listGenerator: generator}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item, ok, err := iterator.Next(); err != nil || !ok || item.String() != "901" {
+		t.Fatalf("first Next = (%v, %t, %v), want (901, true, nil)", item, ok, err)
+	}
+	if _, ok, err := iterator.Next(); err != nil || ok {
+		t.Fatalf("EOF Next = (%t, %v), want (false, nil)", ok, err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, err := iterator.NextWithContext(NewEvaluationContextWithContext(host)); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("canceled post-EOF Next = (ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if _, ok, err := iterator.NextWithContext(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("healthy post-EOF Next = (ok=%t, err=%v), want (false, nil)", ok, err)
+	}
+}
+
+func TestListIteratorCanceledReadTakesPrecedenceOverKnownLengthEOF(t *testing.T) {
+	iterator, err := NewListIterator(ListValue(NumberFromInt64(902)), NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item, ok, err := iterator.Next(); err != nil || !ok || item.String() != "902" {
+		t.Fatalf("first Next = (%v, %t, %v), want (902, true, nil)", item, ok, err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, err := iterator.NextWithContext(NewEvaluationContextWithContext(host)); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("canceled known-length EOF = (ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if _, ok, err := iterator.NextWithContext(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("healthy known-length EOF = (ok=%t, err=%v), want (false, nil)", ok, err)
+	}
+}
