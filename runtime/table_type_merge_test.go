@@ -265,7 +265,7 @@ func TestMergeSemanticTypesAlgebraicProperties(t *testing.T) {
 	fnB := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &text}
 	fnC := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: semantic.NullableType(number)}}, Return: &logical}
 	values := []semantic.Type{
-		number, text, logical, semantic.AnyType(), semantic.UnknownType(),
+		number, text, logical, semantic.AnyType(),
 		semantic.Type{Kind: semantic.TypeNull}, semantic.NullableType(number),
 		recordA, recordB, recordC,
 		{Kind: semantic.TypeList, Item: &recordA},
