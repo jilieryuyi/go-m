@@ -4101,3 +4101,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Confirms the owner receives its transient error, a waiting caller takes over and succeeds, and the evaluator executes exactly twice rather than permanently caching the transient failure.
 - Details: `docs/P7-264.md`.
 - Test has not been executed locally; no green CI result is claimed.
+
+
+## P7-265 — Thunk waiter takeover after owner cancellation
+
+- Added a concurrent regression in which the active thunk owner is canceled while evaluating and an independent, non-canceled waiter is already requesting the same thunk.
+- The owner must receive `context.Canceled`; the waiter must take ownership, compute the value, and publish a memoized result. The evaluator call count must be exactly two.
+- This complements P7-264's byte-budget transient failure case and the existing canceled-waiter test: owner cancellation and waiter cancellation are separate contracts.
+- Validation: source and regression test are committed, but no local Go toolchain is available in this session. Exact-HEAD Actions must run before claiming tests pass.
+- Overall project estimate remains approximately 38% (33–43%, low confidence). This is concurrency/lifecycle hardening, not a new language feature.
