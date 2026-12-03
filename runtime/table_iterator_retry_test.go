@@ -274,3 +274,30 @@ func TestTransformIteratorWorkingSetBudgetFailureRetainsRowForRetry(t *testing.T
 	if calls != 1 { t.Fatalf("transform calls=%d, want 1", calls) }
 	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("EOF = (ok=%v, err=%v), want EOF", ok, err) }
 }
+
+func TestTransformIteratorCancellationReleasesWorkingSetAndResumes(t *testing.T) {
+	row := retryTestRow(84)
+	calls := 0
+	iterator := &transformTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		label: "Table.TransformColumns",
+		transform: func(value Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 { return Value{}, context.Canceled }
+			return value, nil
+		},
+	}
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 128)
+	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next = (ok=%v, err=%v), want cancellation", ok, err)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 { t.Fatalf("bytes after cancellation=%d, want 0", got) }
+	secondContext := NewEvaluationContextWithLimits(nil, 100, 128)
+	result, ok, err := iterator.Next(secondContext)
+	if err != nil || !ok { t.Fatalf("resumed Next = (ok=%v, err=%v), want row", ok, err) }
+	if got := secondContext.BytesConsumed(); got != 0 { t.Fatalf("bytes after resumed row=%d, want 0", got) }
+	id, found := result.Field("id")
+	if !found || id.String() != "84" { t.Fatalf("resumed row id=%v found=%v, want 84", id, found) }
+	if calls != 2 { t.Fatalf("transform calls=%d, want 2", calls) }
+	if _, ok, err := iterator.Next(secondContext); err != nil || ok { t.Fatalf("EOF = (ok=%v, err=%v), want EOF", ok, err) }
+}
