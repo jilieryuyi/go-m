@@ -911,3 +911,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added 16-caller concurrent access coverage for one lazy Record field, asserting exactly one evaluation and consistent results.
 - Added explicit non-demand assertions for unrelated and missing fields. Overall project estimate remains approximately 38% (33–43%, low confidence); runtime execution remains unverified.
+
+
+## 2026-12-04 — P7-272 Lazy List concurrency
+
+- Added concurrent same-index access coverage with sixteen callers, asserting one element evaluation and consistent results.
+- Added an independent-index laziness assertion. Overall project estimate remains approximately 38% (33–43%, low confidence); execution remains unverified.
