@@ -1008,3 +1008,7 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added runtime/stdlib_list_transform_retry_test.go covering demand-driven callback invocation, transient budget retry, stable source order, EOF, and empty dynamic input.
 - Existing implementation retained; no compatibility percentage increase is claimed.
 - Tests and CI remain unverified in this session.
+
+## P7-286 CI follow-up
+
+GitHub Actions test workflow for commit 0ef9d7d was retried, but the rerun also concluded failure. The job-log endpoint returned BlobNotFound, so the failing step and diagnostic output could not be retrieved. Treat this increment as unverified until the failure is diagnosed and the full suite passes.
