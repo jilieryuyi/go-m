@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"testing"
+	"strings"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -160,5 +161,30 @@ func TestTableExpandTableColumnEagerUsesDeclaredSchemaForEmptyOuterTable(t *test
 	}
 	if columns[1].Name != "optional" || columns[1].Type == nil || columns[1].Type.String() != "number" || !columns[1].Optional {
 		t.Errorf("optional column = %#v", columns[1])
+	}
+}
+
+
+func TestTableExpandTableColumnRejectsUndeclaredNestedFieldForZeroRows(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "known", Type: textType},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = tableExpandTableColumn([]Value{
+		TableValue(source),
+		TextValue("nested"),
+		ListValue(TextValue("missing")),
+	}, NewEvaluationContext())
+	if err == nil || !strings.Contains(err.Error(), `nested field "missing" is not declared`) {
+		t.Fatalf("ExpandTableColumn error = %v; want undeclared nested-field error even with zero rows", err)
 	}
 }
