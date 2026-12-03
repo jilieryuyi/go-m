@@ -282,6 +282,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// Lazy record fields can fail transiently while being forced; on
 				// retry the same candidate must still be available for emission.
 				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti {
+					if rowErr := chargeJoinOutputRecord(ctx, len(it.leftColumns)+len(it.rightRows.columns)); rowErr != nil { return Value{}, false, rowErr }
 					row, rowErr := joinRecord(it.currentLeft,right,ctx)
 					if rowErr != nil { return Value{}, false, rowErr }
 					it.candidateIndex++
@@ -306,6 +307,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				return left, true, nil
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
+				if err := chargeJoinOutputRecord(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
 				row,err:=joinRecordWithNullRight(left,it.rightRows.columns,ctx)
 				if err != nil { return Value{}, false, err }
 				it.haveLeft=false
@@ -328,6 +330,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 				return it.rightRows.rows[i], true, nil
 			}
+			if err := chargeJoinOutputRecord(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
 			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i],ctx)
 			if err != nil { return Value{}, false, err }
 			it.rightTailIndex++
@@ -336,6 +339,16 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		}
 		return Value{},false,nil
 	}
+}
+
+// chargeJoinOutputRecord reserves the owned Record/field-vector allocation
+// before a streaming join constructs an emitted row.
+func chargeJoinOutputRecord(context *EvaluationContext, fieldCount int) error {
+	if context == nil { return ErrEvaluationByteLimit }
+	if fieldCount < 0 || int64(fieldCount) > (int64(^uint64(0)>>1)-24)/24 {
+		return fmt.Errorf("Table.Join output row size overflow")
+	}
+	return context.consumeBytes(24 + int64(fieldCount)*24)
 }
 
 func joinRecord(left,right Value,ctx *EvaluationContext)(Value,error) {
