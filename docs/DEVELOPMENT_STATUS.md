@@ -3319,3 +3319,23 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - GitHub Actions push runs through commit `de8520b` continue to fail before runner assignment (`runner_id=0`, no steps executed). This is an Actions infrastructure/startup failure; it provides no evidence about Go compilation or test results.
 - No local Go toolchain execution was available during this session. The new and existing tests remain unverified until a runner executes them.
+
+
+## P7-136 — Nested Record/List expansion schema propagation (2026-12-03)
+
+- `Table.ExpandRecordColumn` now distinguishes field optionality from nullability. Optional record fields remain Optional in the expanded schema; a nullable outer Record makes each expanded field nullable. Unknown nested Record schemas widen explicitly to `any`.
+- Updated the Record expansion regression matrix to cover required/optional fields and nullable outer records.
+- `Table.ExpandListColumn` now propagates the declared List item type to the expanded column. Nullable/optional source lists make the expanded item nullable; unknown item types are represented as `any`.
+- Added tests for List item type propagation and nullable List behavior.
+
+## P7-137 — Table.ExpandTableColumn (2026-12-03)
+
+- Implemented and registered `Table.ExpandTableColumn` with lazy one-to-many row expansion.
+- Outer row values are repeated for each nested row; null and empty nested tables produce no rows.
+- Expanded fields replace the nested table column in its original schema position. Duplicate names, missing columns, invalid field lists, and output-name collisions are rejected before iteration.
+- Nested Table row Record types propagate to output columns, including Optional field metadata; unknown nested schemas widen to `any`.
+- Added coverage for language-level execution, null/empty nested tables, schema propagation, output ordering, laziness/repeatability, and invalid requests.
+
+### Validation status
+
+- These commits have not yet been verified by a Go runner. Previous GitHub Actions runs failed before runner allocation; do not interpret those runs as successful tests or code failures.
