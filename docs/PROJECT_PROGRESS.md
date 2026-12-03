@@ -601,3 +601,6 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
  
 - P7-118 Table lifecycle expansion: extended repeatability and early-close coverage to window, row removal, reverse, local streaming group, and deferred global group adapters. Added blocking-operator source-close error propagation checks. The overall estimate remains approximately 38% (33–43% plausible range, low confidence); exact-HEAD test/race/vet/CI validation remains pending.
+
+
+- P7-119 Join lifecycle follow-up: added public-pipeline tests for lazy probe opening, early close, repeat traversal, exactly-once cleanup, and explicit probe-close error propagation. Existing join budget/candidate retry tests remain the baseline for retry behavior. Overall project estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
