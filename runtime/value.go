@@ -312,14 +312,43 @@ func listConcatValue(segments []Value) (Value, bool) {
 	if len(segments) == 0 {
 		return ListValue(), true
 	}
-	copied := append([]Value(nil), segments...)
-	ends := make([]int64, len(copied))
-	var total int64
-	const maxInt64 = int64(^uint64(0) >> 1)
-	for index, segment := range copied {
+
+	// Flatten existing concatenations before building the cumulative index.
+	// This keeps repeated Combine operations from creating a tree whose lookup
+	// cost grows with the number of composition layers.
+	flat := make([]Value, 0, len(segments))
+	stack := append([]Value(nil), segments...)
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		segment := stack[last]
+		stack = stack[:last]
 		if segment.Kind() != KindList {
 			return Value{}, false
 		}
+		if segment.listConcat != nil {
+			for index := len(segment.listConcat.segments) - 1; index >= 0; index-- {
+				stack = append(stack, segment.listConcat.segments[index])
+			}
+			continue
+		}
+		length, known := segment.ListLength()
+		if !known || length < 0 {
+			return Value{}, false
+		}
+		// Empty segments have no observable items and need no index entry.
+		if length == 0 {
+			continue
+		}
+		flat = append(flat, segment)
+	}
+	if len(flat) == 0 {
+		return ListValue(), true
+	}
+
+	ends := make([]int64, len(flat))
+	var total int64
+	const maxInt64 = int64(^uint64(0) >> 1)
+	for index, segment := range flat {
 		length, known := segment.ListLength()
 		if !known || length < 0 || length > maxInt64-total {
 			return Value{}, false
@@ -327,7 +356,11 @@ func listConcatValue(segments []Value) (Value, bool) {
 		total += length
 		ends[index] = total
 	}
-	return Value{kind: KindList, listConcat: &listConcatData{segments: copied, ends: ends, length: total}}, true
+	return Value{kind: KindList, listConcat: &listConcatData{
+		segments: flat,
+		ends: ends,
+		length: total,
+	}}, true
 }
 
 type listConcatData struct { segments []Value; ends []int64; length int64 }
