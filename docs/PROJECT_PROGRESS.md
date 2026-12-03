@@ -669,3 +669,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - This is a reliability/conformance guard, not a broad M feature expansion. Overall project estimate remains approximately 38% (33–43%, low confidence).
 - Initial exact-HEAD Actions attempt failed; failed job was re-run. Acceptance remains pending until the rerun and the documentation commits' current HEAD validation complete.
 
+## P7-159 — Table.Combine terminal-error cleanup
+
+- Unified permanent failure cleanup for Table.Combine source reads and row conversion. Active upstream iterators are closed; primary and cleanup errors remain independently inspectable; repeated Next calls retain the terminal error.
+- Transient cancellation/deadline/evaluation-budget failures remain retryable without advancing or discarding the active row.
+- Regression coverage checks joined error causes, exactly-once Close, and no repeated evaluation of permanently failing lazy fields.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); no percentage increase is warranted from this focused lifecycle correction.
+- Exact-HEAD CI remains unverified because GitHub Actions jobs have no executed steps and no retrievable logs.
+
