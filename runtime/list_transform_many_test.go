@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"sync"
@@ -500,5 +501,87 @@ func TestListTransformManyConcurrentReadsShareProducedItems(t *testing.T) {
 	}
 	if got := selectorCalls.Load(); got != 4 {
 		t.Fatalf("result selector calls = %d, want 4 generated items", got)
+	}
+}
+
+
+func TestListTransformManyRetriesCanceledInnerIterator(t *testing.T) {
+	innerCalls := 0
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		innerCalls++
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		if innerCalls == 1 {
+			return Value{}, false, context.Canceled
+		}
+		return NumberFromInt64(91), true, nil
+	}
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManyCanceledInnerCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return Value{kind: KindList, listGenerator: inner}, nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyCanceledInnerSelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(1)), collection, selector, nil)
+
+	if _, err := value.ListItem(NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first read error = %v, want context.Canceled", err)
+	}
+	item, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "91" {
+		t.Fatalf("retry item = %v, %v; want 91", item, err)
+	}
+	if innerCalls != 2 {
+		t.Fatalf("inner producer calls = %d, want 2", innerCalls)
+	}
+}
+
+func TestListTransformManySkipsConsecutiveEmptyCollections(t *testing.T) {
+	collectionCalls, selectorCalls := 0, 0
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManyEmptyCollections",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			collectionCalls++
+			outer := pipelineTestInt64(t, args[0])
+			if outer < 3 {
+				return ListValue(), nil
+			}
+			return ListValue(NumberFromInt64(outer), NumberFromInt64(outer+1)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyEmptyCollectionsSelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			selectorCalls++
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)), collection, selector, nil)
+	for index, want := range []string{"3", "4"} {
+		item, err := value.ListItem(NewEvaluationContext(), int64(index))
+		if err != nil || item.String() != want {
+			t.Fatalf("item %d = %v, %v; want %s", index, item, err, want)
+		}
+	}
+	if _, err := value.ListItem(NewEvaluationContext(), 2); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("EOF = %v, want ErrListIndexOutOfRange", err)
+	}
+	if collectionCalls != 3 || selectorCalls != 2 {
+		t.Fatalf("callbacks = collection:%d selector:%d, want 3 and 2", collectionCalls, selectorCalls)
+	}
+	if value.listGenerator.next != nil {
+		t.Fatal("TransformMany producer closure retained after EOF")
 	}
 }
