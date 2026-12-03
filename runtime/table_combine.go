@@ -112,19 +112,51 @@ type tableCombineIterator struct {
 	current TableRowIterator
 	closed bool
 	closeErr error
+	terminalErr error
 	pendingRow Value
 	hasPendingRow bool
 }
 
+func (it *tableCombineIterator) finish(err error) error {
+	if it.closed {
+		if it.terminalErr != nil { return it.terminalErr }
+		return err
+	}
+	it.closed = true
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	if it.current != nil {
+		current := it.current
+		it.current = nil
+		if closeErr := current.Close(); closeErr != nil {
+			if err == nil { err = fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr) } else {
+				err = errors.Join(err, fmt.Errorf("Table.Combine input %d close: %w", it.index, closeErr))
+			}
+		}
+	}
+	it.terminalErr = err
+	return err
+}
+
 func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed {
+		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
+		return Value{}, false, nil
+	}
 	for it.index < len(it.tables) {
 		if context != nil {
-			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+			if err := context.HostContext().Err(); err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(err)
+			}
 		}
 		if it.current == nil {
 			iterator, err := it.tables[it.index].Iterate()
-			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d: %w", it.index, err) }
+			if err != nil {
+				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
+				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				return Value{}, false, it.finish(wrapped)
+			}
 			it.current = iterator
 		}
 		var row Value
@@ -134,40 +166,44 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 			var ok bool
 			var err error
 			row, ok, err = it.current.Next(context)
-			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d: %w", it.index, err) }
+			if err != nil {
+				wrapped := fmt.Errorf("Table.Combine input %d: %w", it.index, err)
+				if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+				return Value{}, false, it.finish(wrapped)
+			}
 			if !ok {
-				// Detach before closing so an outer error path cannot close the
-				// same exhausted iterator a second time.
 				current := it.current
 				it.current = nil
 				closeErr := current.Close()
+				inputIndex := it.index
 				it.index++
-				if closeErr != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d close: %w", it.index-1, closeErr) }
+				if closeErr != nil {
+					return Value{}, false, it.finish(fmt.Errorf("Table.Combine input %d close: %w", inputIndex, closeErr))
+				}
 				continue
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
-		{
-			fields, err := row.FieldsWithContext(context)
-			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d row conversion: %w", it.index, err) }
-			byName := make(map[string]Value, len(fields))
-			for _, field := range fields { byName[field.Name] = field.Value }
-			// Preserve absence separately from an explicit null. The table
-			// schema boundary normalizes omitted Optional fields to null; emitting
-			// a present null here would incorrectly require a Nullable column.
-			ordered := make([]RecordField, 0, len(it.columns))
-			for _, column := range it.columns {
-				value, exists := byName[column.Name]
-				if !exists { continue }
-				ordered = append(ordered, RecordField{Name:column.Name, Value:value})
-			}
-			result, err := RecordValue(ordered...)
-			if err != nil { return Value{}, false, err }
-			it.pendingRow = Value{}
-			it.hasPendingRow = false
-			return result, true, nil
+		fields, err := row.FieldsWithContext(context)
+		if err != nil {
+			wrapped := fmt.Errorf("Table.Combine input %d row conversion: %w", it.index, err)
+			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+			return Value{}, false, it.finish(wrapped)
 		}
+		byName := make(map[string]Value, len(fields))
+		for _, field := range fields { byName[field.Name] = field.Value }
+		ordered := make([]RecordField, 0, len(it.columns))
+		for _, column := range it.columns {
+			value, exists := byName[column.Name]
+			if !exists { continue }
+			ordered = append(ordered, RecordField{Name:column.Name, Value:value})
+		}
+		result, err := RecordValue(ordered...)
+		if err != nil { return Value{}, false, it.finish(err) }
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		return result, true, nil
 	}
 	it.closed = true
 	return Value{}, false, nil
