@@ -524,3 +524,57 @@ func TestListTakeSkipRangeRejectNonListInput(t *testing.T) {
 		})
 	}
 }
+
+func TestDynamicListNoOpSlicesAvoidAdapterAllocationAndSourceDemand(t *testing.T) {
+	tests := []struct {
+		expression string
+		wantEmpty  bool
+		wantSource bool
+	}{
+		{expression: `List.FirstN(source, 0)`, wantEmpty: true},
+		{expression: `List.Take(source, 0)`, wantEmpty: true},
+		{expression: `List.Skip(source, 0)`, wantSource: true},
+		{expression: `List.Range(source, 0)`, wantSource: true},
+		{expression: `List.Range(source, 0, 0)`, wantEmpty: true},
+	}
+	for _, test := range tests {
+		t.Run(test.expression, func(t *testing.T) {
+			calls := 0
+			generator := &listGeneratorData{}
+			generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+				calls++
+				if index >= 2 {
+					return Value{}, false, nil
+				}
+				return NumberFromInt64(index + 1), true, nil
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("source", Value{kind: KindList, listGenerator: generator}); err != nil {
+				t.Fatal(err)
+			}
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			result, err := NewEvaluator().EvaluateWithContext(program.Expression, env, NewEvaluationContext())
+			if err != nil {
+				t.Fatalf("evaluate: %v", err)
+			}
+			if calls != 0 {
+				t.Fatalf("source demanded during construction: %d calls", calls)
+			}
+			if test.wantSource && result.listGenerator != generator {
+				t.Fatal("no-op slice should return the original dynamic list")
+			}
+			if test.wantEmpty {
+				length, known := result.ListLength()
+				if !known || length != 0 {
+					t.Fatalf("empty slice length = %d, known=%t; want known zero", length, known)
+				}
+			}
+		})
+	}
+}
