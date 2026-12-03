@@ -3754,3 +3754,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Distinct now checks the host context before each fallback equality attempt. Cancellation returns before comparison accounting or input-index advancement, preserving the pending row for retry.
 - Added a regression asserting `context.Canceled`, unchanged fallback/index state, and zero comparisons when cancellation is already active at the comparison boundary.
 - Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified. Next: cancellation during one deeply nested equality traversal and retry through the public iterator.
+
+## P7-207 — Project/Distinct lifecycle parity (2026-12-04)
+
+- `projectDistinctTableIterator` now closes its source at EOF and on permanent failures, caches terminal errors, and joins cleanup failures with primary errors. Transient failures preserve pending projection/Distinct state for retry.
+- Added Project → Distinct to the shared fused lifecycle regression matrix, covering permanent source errors and EOF close errors.
+- Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified. Next: explicit transient-error retry coverage for the fused Project → Distinct path.
