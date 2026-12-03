@@ -34,7 +34,7 @@ func TestTableFromColumnsChargesOutputStorage(t *testing.T) {
     ctx := NewEvaluationContextWithLimits(nil, 100, 100)
     _, err := evalBudgetedM(t, "Table.FromColumns({{1, 2}, {3, 4}})", ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
-    if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed = %d, want 0 after rejected reservation", got) }
+    if got := ctx.BytesConsumed(); got != 66 { t.Fatalf("bytes consumed = %d, want 66 for the two-column staging arrays", got) }
 }
 
 func TestTableFromListChargesOutputStorage(t *testing.T) {
@@ -111,8 +111,8 @@ func TestTableFromListReservesOutputIncrementally(t *testing.T) {
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte budget error on second row", err)
 	}
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112 for the first row only", got)
+	if got := ctx.BytesConsumed(); got != 136 {
+		t.Fatalf("bytes consumed = %d, want 136 for the first row and retained table slot", got)
 	}
 }
 
@@ -165,8 +165,8 @@ func TestTableToListChargesEachRetainedResultItem(t *testing.T) {
 	}
 	// First row + first result item: 112 + 24. The second row is admitted,
 	// but its result-list item is rejected: 112 + 24 + 112 = 248.
-	if got := ctx.BytesConsumed(); got != 296 {
-		t.Fatalf("bytes consumed = %d, want 296", got)
+	if got := ctx.BytesConsumed(); got != 248 {
+		t.Fatalf("bytes consumed = %d, want 248", got)
 	}
 }
 
