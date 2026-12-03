@@ -3806,3 +3806,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Permanent-error case verifies non-transient predicate failures are terminal, repeat Next returns the cached error, and the source is closed exactly once.
 - No production runtime behavior changed; this expands semantic regression coverage for existing fused iterators.
 - Local gofmt, unit tests, race, and vet have not been run. Exact-HEAD Actions validation remains unverified.
+
+## P7-215 — Fused predicate and cleanup error preservation (2026-12-04)
+
+- Added both fused stage orders to a regression where a permanent predicate failure is accompanied by a source Close failure.
+- Verifies `errors.Is` can identify both the primary predicate error and the cleanup error in the terminal result.
+- Verifies repeated Next and Close calls do not replay the predicate or close the source more than once.
+- No production runtime behavior changed; this locks down the existing `errors.Join` failure path.
+- P7-214 Actions run reported a failed job, but GitHub exposed neither step summaries nor job logs; cause remains unknown. Local gofmt, tests, race, and vet have not been run.
