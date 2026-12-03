@@ -57,8 +57,8 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	columns := table.Columns()
 	// Reserve the retained outer column-list slots before allocating the
 	// per-column slice headers.
-	if err := ctx.consumeBytes(int64(len(columns)) * 24); err != nil {
-		return Value{}, fmt.Errorf("Table.ToColumns output columns: %w", err)
+	if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns output columns"); err != nil {
+		return Value{}, err
 	}
 	values := make([][]Value, len(columns))
 	iterator, err := table.Iterate()
