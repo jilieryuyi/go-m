@@ -97,6 +97,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
 	}
+	if ctx == nil { ctx = NewEvaluationContext() }
 
 	// Resolve the outer length without copying the complete input into a
 	// staging slice. Generated lists are memoized by ListLengthWithContext;
@@ -190,6 +191,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromColumns columns: %w", ErrTypeMismatch)
 	}
+	if ctx == nil { ctx = NewEvaluationContext() }
 
 	// Keep only one Value per source column. Do not materialize every source
 	// column into [][]Value: indexed access lets us fetch each cell while
