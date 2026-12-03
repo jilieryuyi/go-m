@@ -1001,3 +1001,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added `runtime/list_generator_lifecycle_test.go` for the terminal and retry lifecycle matrix.
 - This is memory-lifecycle hardening, not new language-feature coverage; overall compatibility estimate unchanged.
 - Exact-HEAD formatting, unit, race, vet, and CI validation remain unverified.
+
+
+## 2026-12-04 — P7-286 dynamic List.Transform regressions
+
+- Added runtime/stdlib_list_transform_retry_test.go covering demand-driven callback invocation, transient budget retry, stable source order, EOF, and empty dynamic input.
+- Existing implementation retained; no compatibility percentage increase is claimed.
+- Tests and CI remain unverified in this session.
