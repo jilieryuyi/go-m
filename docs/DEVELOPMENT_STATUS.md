@@ -3674,3 +3674,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Assertions cover exactly one source read, no premature close, no repeated predicate evaluation, successful output after retry, and exactly-once explicit cleanup.
 - No production runtime code changed. Local Go tests/gofmt/race/vet were not run; CI runner allocation remains unreliable, so the new regression is not yet confirmed by execution.
 - Next: differential-check the same budget/cancellation sequence against unfused Project/Filter/Distinct composition and audit accounting/statistics consistency.
+
+## P7-197 — Fused/composed lifecycle differential matrix (2026-12-04)
+
+- Added a differential matrix for both Project → Filter → Distinct and Filter → Project → Distinct.
+- Each case drains fused and unfused iterator compositions over the same multi-row duplicate/rejection fixture, then compares complete row values and first-occurrence order.
+- The matrix also compares predicate invocation counts and upstream Next counts, and verifies the lifecycle distinction explicitly: fused iterators close upstream at EOF; composed wrappers release upstream on explicit Close; both end with exactly one upstream Close.
+- This is successful-path lifecycle parity coverage, not yet a transient-error parity claim. The unfused wrappers do not necessarily commit the same internal stage cursors as the fused implementation under all failures.
+- No production runtime code changed. Local Go tests/gofmt/race/vet were not run; Actions runner allocation remains unverified.
+- Next: build a failure/retry differential fixture only where the composed operators' retry semantics are equivalent, and compare resource-budget accounting without asserting false parity.
