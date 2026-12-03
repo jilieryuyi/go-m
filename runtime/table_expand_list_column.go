@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 type expandListColumnIterator struct {
 	inner TableRowIterator
@@ -101,7 +105,29 @@ func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) 
 	column, ok := args[1].Text()
 	if !ok || column == "" { return Value{}, fmt.Errorf("Table.ExpandListColumn column must be non-empty text") }
 	if tableColumnIndex(table.columns, column) < 0 { return Value{}, fmt.Errorf("Table.ExpandListColumn: column %q not found", column) }
-	result, err := NewLazyTable(table.Columns(), func() (TableRowIterator, error) {
+	columns := table.Columns()
+	columnIndex := tableColumnIndex(columns, column)
+	if columnIndex >= 0 {
+		itemType := semantic.AnyType()
+		declared := columns[columnIndex].Type
+		outerNullable := columns[columnIndex].Optional
+		if declared != nil {
+			listType := cloneType(*declared)
+			if listType.Kind == semantic.TypeNullable && listType.Item != nil {
+				outerNullable = true
+				listType = *listType.Item
+			}
+			if listType.Kind == semantic.TypeList && listType.Item != nil {
+				itemType = cloneType(*listType.Item)
+			}
+		}
+		if outerNullable && itemType.Kind != semantic.TypeNullable {
+			itemType = semantic.Type{Kind:semantic.TypeNullable, Item:typePointer(itemType)}
+		}
+		columns[columnIndex].Type = typePointer(itemType)
+		columns[columnIndex].TypeName = itemType.String()
+	}
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
 		return &expandListColumnIterator{inner:inner, column:column}, nil
