@@ -17,6 +17,8 @@ type expandTableColumnIterator struct {
 	outputNames []string
 	optionalFields map[string]bool
 	pendingOuter Value
+	pendingNestedRow Value
+	hasPendingNestedRow bool
 	nested TableRowIterator
 	closed bool
 }
@@ -25,40 +27,49 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 	if it.closed { return Value{}, false, nil }
 	for {
 		if it.nested != nil {
-			nestedRow, ok, err := it.nested.Next(ctx)
-			if err != nil {
-				closeErr := it.closeNested()
-				if closeErr != nil {
-					return Value{}, false, errors.Join(
-						fmt.Errorf("nested iterator: %w", err),
-						fmt.Errorf("nested iterator close: %w", closeErr),
-					)
-				}
-				return Value{}, false, fmt.Errorf("nested iterator: %w", err)
-			}
-			if ok {
-				outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
-				if err != nil { return Value{}, false, err }
-				expanded := make([]RecordField, len(it.fields))
-				for i, name := range it.fields {
-					value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
-					if fieldErr != nil { return Value{}, false, fieldErr }
-					if !found {
-						if !it.optionalFields[name] { return Value{}, false, fmt.Errorf("nested row is missing field %q", name) }
-						value = NullValue()
+			if !it.hasPendingNestedRow {
+				nestedRow, ok, err := it.nested.Next(ctx)
+				if err != nil {
+					closeErr := it.closeNested()
+					if closeErr != nil {
+						return Value{}, false, errors.Join(
+							fmt.Errorf("nested iterator: %w", err),
+							fmt.Errorf("nested iterator close: %w", closeErr),
+						)
 					}
-					expanded[i] = RecordField{Name:it.outputNames[i], Value:value}
+					return Value{}, false, fmt.Errorf("nested iterator: %w", err)
 				}
-				out := make([]RecordField, 0, len(it.outputNames))
-				for _, field := range outerFields {
-					if field.Name == it.column { out = append(out, expanded...) } else { out = append(out, field) }
+				if ok {
+					it.pendingNestedRow = nestedRow
+					it.hasPendingNestedRow = true
+				} else {
+					if err := it.closeNested(); err != nil { return Value{}, false, fmt.Errorf("nested iterator close: %w", err) }
+					it.pendingOuter = Value{}
+					continue
 				}
-				row, rowErr := RecordValue(out...)
-				if rowErr != nil { return Value{}, false, rowErr }
-				return row, true, nil
 			}
-			if err := it.closeNested(); err != nil { return Value{}, false, fmt.Errorf("nested iterator close: %w", err) }
-			it.pendingOuter = Value{}
+			nestedRow := it.pendingNestedRow
+			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
+			if err != nil { return Value{}, false, err }
+			expanded := make([]RecordField, len(it.fields))
+			for i, name := range it.fields {
+				value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
+				if fieldErr != nil { return Value{}, false, fieldErr }
+				if !found {
+					if !it.optionalFields[name] { return Value{}, false, fmt.Errorf("nested row is missing field %q", name) }
+					value = NullValue()
+				}
+				expanded[i] = RecordField{Name:it.outputNames[i], Value:value}
+			}
+			out := make([]RecordField, 0, len(it.outputNames))
+			for _, field := range outerFields {
+				if field.Name == it.column { out = append(out, expanded...) } else { out = append(out, field) }
+			}
+			row, rowErr := RecordValue(out...)
+			if rowErr != nil { return Value{}, false, rowErr }
+			it.pendingNestedRow = Value{}
+			it.hasPendingNestedRow = false
+			return row, true, nil
 		}
 
 		outerRow, ok, err := it.outer.Next(ctx)
@@ -88,6 +99,9 @@ func (it *expandTableColumnIterator) closeNested() error {
 func (it *expandTableColumnIterator) Close() error {
 	if it.closed { return nil }
 	it.closed = true
+	it.pendingNestedRow = Value{}
+	it.hasPendingNestedRow = false
+	it.pendingOuter = Value{}
 	nestedErr := it.closeNested()
 	var outerErr error
 	if it.outer != nil { outerErr = it.outer.Close() }
