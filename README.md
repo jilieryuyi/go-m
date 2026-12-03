@@ -25,6 +25,10 @@ See:
 - [Language specification notes](docs/language-spec.md)
 - [Unicode 3.0 identifier data and regeneration](docs/UNICODE_DATA.md)
 
+## Browser automation runtime
+
+The optional browser subsystem is being developed independently from the M language frontend and evaluator. It includes a durable Go task lifecycle/store, a Chrome Manifest V3 adapter for ChatGPT page events, and a Native Messaging host that connects the extension to the Go task store. See [browser architecture](browser/README.md) and [Native Messaging installation](browser/native-messaging.md). This is an early integration layer; page selectors and response-completion heuristics still require browser-level validation.
+
 ## Design principles
 
 1. Pure Go; standard library only.
