@@ -169,7 +169,7 @@ func TestFusedPipelineCloseIsIdempotentAndReplaysError(t *testing.T) {
 
 func TestFilterProjectDistinctDoesNotDoubleCountProjectionInputOnRetry(t *testing.T) {
 	row := retryTestRow(41)
-	stats := &TableExecutionStats{}
+	stats := newTableExecutionStats()
 	predicate := retryTestFunction("keep-for-projection-retry", func([]Value) (Value, error) {
 		return LogicalValue(true), nil
 	})
