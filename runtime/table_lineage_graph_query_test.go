@@ -25,6 +25,22 @@ func TestColumnLineageGraphTraversalAndPath(t *testing.T) {
 	if _,ok:=g.FindPath("source","out"); ok { t.Fatal("reverse path should not exist") }
 }
 
+func TestColumnLineageGraphRejectsCycles(t *testing.T) {
+	g := ColumnLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "a", PlanNodeID: "n0", Column: "a"},
+			{ID: "b", PlanNodeID: "n0.0", Column: "b"},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "a", To: "b"},
+			{From: "b", To: "a"},
+		},
+	}
+	if err := g.Validate(); err == nil || !strings.Contains(err.Error(), "cycle") {
+		t.Fatalf("expected cycle validation error, got %v", err)
+	}
+}
+
 func TestColumnLineageGraphJSONRoundTripAndValidation(t *testing.T) {
 	g:=ColumnLineageGraph{OutputName:"x",Nodes:[]ColumnLineageGraphNode{{ID:"a",PlanNodeID:"n0",Column:"x",Terminal:true}}}
 	data,err:=json.Marshal(g); if err!=nil { t.Fatal(err) }
