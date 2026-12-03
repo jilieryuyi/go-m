@@ -36,6 +36,7 @@ See:
 - [P7-185 — Retry-safe projection accounting](docs/P7-185.md)
 - [P7-186 — Filter → Project → Distinct retry invariants](docs/P7-186.md)
 - [P7-187 — Fused pipeline semantic equivalence](docs/P7-187.md)
+- [P7-191 — Repair fused table iterator source integrity](docs/P7-191.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
