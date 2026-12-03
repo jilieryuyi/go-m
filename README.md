@@ -115,3 +115,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-219 — Distinct iterator EOF cleanup](docs/P7-219.md)
 - [P7-220 — Lazy Group iterator finalization](docs/P7-220.md)
 - [P7-221 — Streaming Group EOF and failure cleanup](docs/P7-221.md)
+- [P7-222 — Group output-budget retry checkpoint](docs/P7-222.md)
