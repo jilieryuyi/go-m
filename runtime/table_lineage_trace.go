@@ -39,6 +39,20 @@ func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
 		}
 		if mapping != nil {
 			result = append(result, *mapping)
+			if len(mapping.SourceColumns) > 0 {
+				if len(plan.Children) == 0 {
+					return nil, fmt.Errorf("aggregate dependencies for column %q have no source plan", currentName)
+				}
+				if mapping.SourceInputIndex < 0 || mapping.SourceInputIndex >= len(plan.Children) {
+					return nil, fmt.Errorf("invalid aggregate source input %d for column %q at plan node %s", mapping.SourceInputIndex, currentName, plan.ID)
+				}
+				for _, sourceColumn := range mapping.SourceColumns {
+					if !containsPlanColumn(plan.Children[mapping.SourceInputIndex].OutputColumns, sourceColumn) {
+						return nil, fmt.Errorf("aggregate source column %q is absent from input %d at plan node %s", sourceColumn, mapping.SourceInputIndex, plan.ID)
+					}
+				}
+				break
+			}
 			currentName = mapping.SourceName
 		}
 
