@@ -1,0 +1,112 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+type iteratorContextKey struct{}
+
+func TestListIteratorNextWithContextUsesActiveConsumerContext(t *testing.T) {
+	originalHost := context.WithValue(context.Background(), iteratorContextKey{}, "original")
+	retryHost := context.WithValue(context.Background(), iteratorContextKey{}, "retry")
+	original := NewEvaluationContextWithLimits(originalHost, 1, 1024)
+	retry := NewEvaluationContextWithLimits(retryHost, 2, 1024)
+	var observed []string
+	generator := &listGeneratorData{}
+	generator.next = func(evalContext *EvaluationContext, index int64) (Value, bool, error) {
+		observed = append(observed, evalContext.HostContext().Value(iteratorContextKey{}).(string))
+		if index >= 2 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+	iterator, err := NewListIterator(Value{kind: KindList, listGenerator: generator}, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || first.String() != "1" {
+		t.Fatalf("NextWithContext = (%v, %t, %v), want (1, true, nil)", first, ok, err)
+	}
+	second, ok, err := iterator.Next()
+	if err != nil || !ok || second.String() != "2" {
+		t.Fatalf("Next = (%v, %t, %v), want (2, true, nil)", second, ok, err)
+	}
+	if len(observed) != 2 || observed[0] != "retry" || observed[1] != "original" {
+		t.Fatalf("generator contexts = %v, want [retry original]", observed)
+	}
+	if retry.RowsConsumed() != 1 || original.RowsConsumed() != 1 {
+		t.Fatalf("row budgets: retry=%d original=%d, want one each", retry.RowsConsumed(), original.RowsConsumed())
+	}
+}
+
+func TestListIteratorCanceledNextDoesNotAdvanceCursor(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	context := NewEvaluationContextWithLimits(host, 2, 1024)
+	iterator, err := NewListIterator(ListValue(NumberFromInt64(10), NumberFromInt64(20)), context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if _, ok, err := iterator.Next(); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("canceled Next = (ok=%t, err=%v), want canceled and no item", ok, err)
+	}
+	if remaining := iterator.Remaining(); remaining != 2 {
+		t.Fatalf("remaining after cancellation = %d, want 2", remaining)
+	}
+	if context.RowsConsumed() != 0 {
+		t.Fatalf("rows consumed after canceled Next = %d, want 0", context.RowsConsumed())
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 2, 1024)
+	first, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || first.String() != "10" {
+		t.Fatalf("retry NextWithContext = (%v, %t, %v), want (10, true, nil)", first, ok, err)
+	}
+	if iterator.Remaining() != 1 || retry.RowsConsumed() != 1 {
+		t.Fatalf("remaining=%d retry rows=%d, want 1 and 1", iterator.Remaining(), retry.RowsConsumed())
+	}
+}
+
+func TestListIteratorBudgetRejectionKeepsDynamicItemForNewContext(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index >= 1 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(279), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	limited := NewEvaluationContextWithLimits(nil, 1, 1)
+	if err := limited.consumeRows(1); err != nil {
+		t.Fatal(err)
+	}
+	iterator, err := NewListIterator(list, limited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(); !errors.Is(err, ErrEvaluationRowLimit) || ok {
+		t.Fatalf("limited Next = (ok=%t, err=%v), want row budget error", ok, err)
+	}
+	if iterator.Remaining() != -1 {
+		t.Fatalf("dynamic Remaining = %d, want -1", iterator.Remaining())
+	}
+	if calls != 1 {
+		t.Fatalf("generator calls after budget rejection = %d, want one cached item", calls)
+	}
+	retry := NewEvaluationContextWithLimits(nil, 1, 1024)
+	item, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || item.String() != "279" {
+		t.Fatalf("retry = (%v, %t, %v), want (279, true, nil)", item, ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("generator calls after retry = %d, want cached item", calls)
+	}
+	if retry.RowsConsumed() != 1 {
+		t.Fatalf("retry rows consumed = %d, want one", retry.RowsConsumed())
+	}
+}
