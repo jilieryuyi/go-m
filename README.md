@@ -144,3 +144,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-248 — Expand → Unpivot → Combine resource composition](docs/P7-248.md)
 - [P7-249 — Shared projection and transformation row working set](docs/P7-249.md)
 - [P7-250 — Overflow-safe dynamic Table working-set estimates](docs/P7-250.md)
+- [P7-251 — Cancellation and retry cleanup for transformation iterators](docs/P7-251.md)
