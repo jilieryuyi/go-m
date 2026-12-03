@@ -125,7 +125,7 @@ func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
 		targets[pair[1]]=struct{}{}
 	}
 	for i:=range columns{if replacement,ok:=renameMap[columns[i].Name];ok{columns[i].Name=replacement}}
-	return NewLazyTable(columns,func()(TableRowIterator,error){
+	result, err := NewLazyTable(columns,func()(TableRowIterator,error){
 		source,err:=t.Iterate();if err!=nil{return nil,err}
 		return &transformTableIterator{inner:source,label:"Table.RenameColumns",transform:func(row Value,ctx *EvaluationContext)(Value,error){
 			fields,err:=row.FieldsWithContext(ctx);if err!=nil{return Value{},err}
@@ -133,4 +133,13 @@ func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
 			return RecordValue(fields...)
 		}},nil
 	})
+	if err != nil { return nil, err }
+	result.renameSource = t
+	result.renameNames = make(map[string]string, len(columns))
+	for _, column := range t.columns {
+		outputName := column.Name
+		if renamed, ok := renameMap[column.Name]; ok { outputName = renamed }
+		result.renameNames[outputName] = column.Name
+	}
+	return result, nil
 }
