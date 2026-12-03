@@ -1544,3 +1544,100 @@ func TestFusedFilterRetainsPredicateCursorAfterTransientFailure(t *testing.T) {
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+func TestTableIteratorCloseReleasesOwnedExecutionState(t *testing.T) {
+	predicate := FunctionValue(&NativeFunction{
+		Name: "RetainedPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	transform := func(row Value, _ *EvaluationContext) (Value, error) { return row, nil }
+	factories := []struct {
+		name string
+		make func(TableRowIterator) TableRowIterator
+		check func(TableRowIterator) bool
+	}{
+		{
+			name: "fused filter",
+			make: func(inner TableRowIterator) TableRowIterator {
+				return &fusedFilterTableIterator{inner: inner, predicates: []Value{predicate}, indexes: []int{0}, nodeIDs: map[string]string{"Filter": "f"}}
+			},
+			check: func(value TableRowIterator) bool {
+				it := value.(*fusedFilterTableIterator)
+				return it.predicates == nil && it.indexes == nil && it.nodeIDs == nil
+			},
+		},
+		{
+			name: "project filter",
+			make: func(inner TableRowIterator) TableRowIterator {
+				return &projectFilterTableIterator{inner: inner, names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0}, nodeIDs: map[string]string{"Filter": "f"}}
+			},
+			check: func(value TableRowIterator) bool {
+				it := value.(*projectFilterTableIterator)
+				return it.names == nil && it.predicates == nil && it.indexes == nil && it.nodeIDs == nil
+			},
+		},
+		{
+			name: "filter project",
+			make: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectTableIterator{inner: inner, names: []string{"id"}, predicates: []Value{predicate}, indexes: []int{0}, nodeIDs: map[string]string{"Project": "p"}}
+			},
+			check: func(value TableRowIterator) bool {
+				it := value.(*filterProjectTableIterator)
+				return it.names == nil && it.predicates == nil && it.indexes == nil && it.nodeIDs == nil
+			},
+		},
+		{
+			name: "transform",
+			make: func(inner TableRowIterator) TableRowIterator {
+				return &transformTableIterator{inner: inner, transform: transform}
+			},
+			check: func(value TableRowIterator) bool { return value.(*transformTableIterator).transform == nil },
+		},
+		{
+			name: "distinct",
+			make: func(inner TableRowIterator) TableRowIterator {
+				return &distinctTableIterator{inner: inner, keyNames: []string{"id"}, seen: map[string]struct{}{"key": {}}, fallback: []Value{NumberFromInt64(1)}}
+			},
+			check: func(value TableRowIterator) bool {
+				it := value.(*distinctTableIterator)
+				return it.keyNames == nil && it.seen == nil && it.fallback == nil
+			},
+		},
+		{
+			name: "project distinct",
+			make: func(inner TableRowIterator) TableRowIterator {
+				return &projectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: map[string]struct{}{"key": {}}, fallback: []Value{NumberFromInt64(1)}},
+				}
+			},
+			check: func(value TableRowIterator) bool {
+				it := value.(*projectDistinctTableIterator)
+				return it.names == nil && it.distinct.keyNames == nil && it.distinct.seen == nil && it.distinct.fallback == nil
+			},
+		},
+	}
+	for _, factory := range factories {
+		t.Run(factory.name, func(t *testing.T) {
+			source := &lifecycleTestIterator{}
+			iterator := factory.make(source)
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			if !factory.check(iterator) {
+				t.Fatal("Close retained operator-owned callbacks or working state")
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("upstream Close calls=%d, want exactly 1", source.closeCalls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("repeated Close: %v", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("repeated Close reached upstream %d times, want 1", source.closeCalls)
+			}
+		})
+	}
+}
