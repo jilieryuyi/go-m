@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"math/big"
 	"sort"
-	"sync"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
