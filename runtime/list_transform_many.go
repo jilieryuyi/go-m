@@ -24,13 +24,9 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 	generator.next = func(ctx *EvaluationContext, _ int64) (Value, bool, error) {
 		for {
 			if haveInner {
-				result := innerValue
-				if resultTransform.Kind() == KindFunction {
-					transformed, err := invokeHostFunction(resultTransform, []Value{outerValue, innerValue}, ctx)
-					if err != nil {
-						return Value{}, false, fmt.Errorf("List.TransformMany result item %d: %w", outerIndex, err)
-					}
-					result = transformed
+				result, err := invokeHostFunction(resultTransform, []Value{outerValue, innerValue}, ctx)
+				if err != nil {
+					return Value{}, false, fmt.Errorf("List.TransformMany result item %d: %w", outerIndex, err)
 				}
 				innerValue = Value{}
 				haveInner = false
