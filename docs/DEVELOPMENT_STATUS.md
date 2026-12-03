@@ -4399,3 +4399,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - `Explain` and `ExplainAnalyze` include output-to-source mappings; cloning preserves the metadata.
 - Tests cover projection/rename lineage, source operation labels, rendering, and clone behavior.
 - Validation remains pending; no test pass is claimed.
+
+
+## P7-303 — Explicit column-lineage tracing API (2026-12-04)
+
+- Added `Table.TraceColumnLineage(outputName)` to expose the explicit output-to-source mappings already recorded in a table plan.
+- The trace follows only uniquely identifiable child paths. It returns an ambiguity error when multiple inputs expose the same source column; it does not inspect predicate closures or infer unrecorded mappings.
+- Added regressions for Project → Rename tracing, unmapped paths, ambiguous joins, and invalid receivers/column names.
+- Exact-HEAD formatting, unit tests, race tests, vet, and Actions validation are pending. The previous Actions run failed before job steps were available; no test-pass claim is made.
