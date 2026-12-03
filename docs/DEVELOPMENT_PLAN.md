@@ -2913,3 +2913,8 @@ Add caller-declared input-column dependencies to both callback-based and increme
 ## P7-308 — Recursive column dependency graphs
 
 Implement deterministic per-column dependency graphs and whole-table tracing. Fan out explicit aggregate input declarations; recursively follow mappings through Rename, Project, Join, and other recorded operators; preserve nested paths; reject ambiguous legacy source resolution. Keep `TraceColumnLineage` source-compatible and provide a graph API for branching results. Acceptance: graph fan-out, nested paths, whole-table schema order, JSON-ready structures, full tests/vet/race/CI.
+
+
+## P7-309 — Lineage graph queries and interchange
+
+Scope: expose safe graph traversal, path lookup, serialization validation, and table-scoped source impact analysis on top of P7-308. Acceptance: deterministic traversal, directionally correct paths, invalid graph rejection, and regression coverage. Status: implemented; exact-HEAD validation pending.
