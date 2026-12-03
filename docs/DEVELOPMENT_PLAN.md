@@ -2763,3 +2763,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Pin the legal transitions for success, permanent source error, recovered panic, and retryable context/resource failure.
 - Assert Pending → Evaluated, Pending → Failed, and Pending → Pending → Evaluated transitions directly, including memoization identity and evaluator invocation counts.
 - Keep this matrix as the acceptance baseline before adding nested lazy-value concurrency scenarios.
+
+
+## P7-271 — Lazy Record concurrency and demand semantics
+
+- Concurrent callers requesting the same lazy field must share one underlying Thunk evaluation and observe the same result.
+- Looking up one field must not force unrelated fields; looking up a missing field must not force any field.
+- Add bounded completion checks and exact evaluator invocation assertions. Follow with cross-field and recursive dependency tests before changing production semantics.
