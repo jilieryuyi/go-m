@@ -23,6 +23,9 @@ func TestExpandRecordColumnTracksNestedFieldLineage(t *testing.T) {
 		len(trace[0].SourcePath) != 1 || trace[0].SourcePath[0] != "name" {
 		t.Fatalf("record expansion lineage = %#v", trace)
 	}
+	if !strings.Contains(expanded.Explain(), "display_name<-payload.name") {
+		t.Fatalf("Explain omitted nested source path: %s", expanded.Explain())
+	}
 	if _, err := expanded.TraceColumnLineage("id"); err != nil { t.Fatalf("pass-through lineage: %v", err) }
 	planJSON, err := json.Marshal(expanded.Plan())
 	if err != nil { t.Fatal(err) }
