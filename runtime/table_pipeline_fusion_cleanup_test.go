@@ -1,0 +1,99 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+)
+
+type fusionCleanupIterator struct {
+	closeErr error
+	closeCalls int
+	nextCalls int
+}
+
+func (it *fusionCleanupIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, nil
+}
+
+func (it *fusionCleanupIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestFusedFilterProjectDistinctCloseReleasesAllPendingState(t *testing.T) {
+	closeErr := errors.New("fused source close failed")
+	pending := mustRecord(t, RecordField{Name: "payload", Value: ListValue(TextValue("retained"))})
+	builders := []struct {
+		name string
+		build func(TableRowIterator, Value) TableRowIterator
+		inspect func(TableRowIterator) (Value, bool, Value, bool, []RecordField, map[string]struct{}, []Value)
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator, row Value) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: inner, pendingRow: row, hasPendingRow: true,
+					pendingProjected: row, hasProjected: true,
+					pendingProjectionFields: []RecordField{{Name: "payload", Value: row}},
+					projectionCursor: 1, predicateCursor: 1,
+					distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}}, fallback: []Value{row},
+						pendingRow: row, hasPendingRow: true,
+					},
+				}
+			},
+			inspect: func(iterator TableRowIterator) (Value, bool, Value, bool, []RecordField, map[string]struct{}, []Value) {
+				it := iterator.(*filterProjectDistinctTableIterator)
+				return it.pendingRow, it.hasPendingRow, it.pendingProjected, it.hasProjected, it.pendingProjectionFields, it.distinct.seen, it.distinct.fallback
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator, row Value) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: inner, pendingRow: row, hasPendingRow: true,
+					pendingProjected: row, hasProjected: true,
+					pendingProjectionFields: []RecordField{{Name: "payload", Value: row}},
+					projectionCursor: 1, predicateCursor: 1, pendingProjectCounted: true,
+					distinct: distinctTableIterator{
+						seen: map[string]struct{}{"key": {}}, fallback: []Value{row},
+						pendingRow: row, hasPendingRow: true,
+					},
+				}
+			},
+			inspect: func(iterator TableRowIterator) (Value, bool, Value, bool, []RecordField, map[string]struct{}, []Value) {
+				it := iterator.(*filterThenProjectDistinctTableIterator)
+				return it.pendingRow, it.hasPendingRow, it.pendingProjected, it.hasProjected, it.pendingProjectionFields, it.distinct.seen, it.distinct.fallback
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			inner := &fusionCleanupIterator{closeErr: closeErr}
+			iterator := builder.build(inner, pending)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if err := iterator.Close(); !errors.Is(err, closeErr) {
+					t.Fatalf("Close attempt %d = %v, want original close error", attempt, err)
+				}
+			}
+			row, hasRow, projected, hasProjected, fields, seen, fallback := builder.inspect(iterator)
+			if row.IsValid() || hasRow || projected.IsValid() || hasProjected {
+				t.Fatalf("pending row/projected value survived Close: row=%t/%t projected=%t/%t", row.IsValid(), hasRow, projected.IsValid(), hasProjected)
+			}
+			if fields != nil || seen != nil || fallback != nil {
+				t.Fatalf("retained state survived Close: fields=%v seen=%v fallback=%v", fields, seen, fallback)
+			}
+			if inner.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
+			}
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+				t.Fatalf("Next after Close = (ok=%t, err=%v), want clean exhaustion", ok, err)
+			}
+			if inner.nextCalls != 0 {
+				t.Fatalf("source Next calls=%d after Close, want 0", inner.nextCalls)
+			}
+		})
+	}
+}
