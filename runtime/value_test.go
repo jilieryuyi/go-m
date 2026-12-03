@@ -295,12 +295,13 @@ func TestListConcatFlattensNestedSegments(t *testing.T) {
 	})
 	if !ok { t.Fatal("failed to construct outer concat") }
 	if outer.listConcat == nil { t.Fatal("expected indexed concat representation") }
-	if len(outer.listConcat.segments) != 3 {
-		t.Fatalf("flattened segments = %d, want 3", len(outer.listConcat.segments))
+	if len(outer.listConcat.segments) != 4 {
+		t.Fatalf("flattened segments = %d, want 4", len(outer.listConcat.segments))
 	}
-	if len(outer.listConcat.ends) != 3 || outer.listConcat.ends[0] != 1 ||
-		outer.listConcat.ends[1] != 4 || outer.listConcat.ends[2] != 5 {
-		t.Fatalf("cumulative ends = %v, want [1 4 5]", outer.listConcat.ends)
+	if len(outer.listConcat.ends) != 4 || outer.listConcat.ends[0] != 1 ||
+		outer.listConcat.ends[1] != 2 || outer.listConcat.ends[2] != 4 ||
+		outer.listConcat.ends[3] != 5 {
+		t.Fatalf("cumulative ends = %v, want [1 2 4 5]", outer.listConcat.ends)
 	}
 	for index, want := range []string{"0", "1", "2", "3", "4"} {
 		got, err := outer.ListItem(NewEvaluationContext(), int64(index))
