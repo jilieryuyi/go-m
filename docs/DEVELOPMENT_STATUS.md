@@ -4375,3 +4375,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Clones preserve rename lineage; static plan output includes Rename nodes.
 - Regression coverage exercises two renames followed by clone and projection, including lazy non-evaluation of an unused field.
 - Cross-projection rename pushdown is still pending. No test pass is claimed; execution is pending.
+
+
+## P7-300 — Projection/Rename lineage composition (2026-12-04)
+
+- Completed the targeted `Projection → Rename → Projection` pushdown path for lazy tables.
+- Rename lineage is composed with the upstream projection's physical source names; the final projection reads from the original source and preserves renamed output labels.
+- Added regression coverage for iterator laziness and unselected-field non-evaluation.
+- Validation remains pending because the available CI runs have failed before runner startup; no test pass is claimed.
