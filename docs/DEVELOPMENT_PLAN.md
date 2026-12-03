@@ -2819,3 +2819,9 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Verify per-call consumer context forwarding for generated items and row accounting.
 - Verify cancellation and budget rejection preserve the iterator cursor.
 - Verify cached dynamic items can be consumed by a later context without repeating source production.
+
+
+## P7-280 — Dynamic iterator transient source cancellation
+
+- Verify a dynamic source's transient context cancellation is not memoized as a permanent generator error.
+- Verify the iterator remains on the same index and a fresh consumer context can retry and receive the item.
