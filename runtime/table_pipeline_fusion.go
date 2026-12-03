@@ -16,6 +16,7 @@ type filterProjectDistinctTableIterator struct {
 	stats *TableExecutionStats
 	nodeIDs map[string]string
 	closed bool
+	closeErr error
 	pendingRow Value
 	hasPendingRow bool
 	pendingProjected Value
@@ -108,13 +109,13 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 	}
 }
 func (it *filterProjectDistinctTableIterator) Close() error {
-	if it.closed { return nil }
+	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
 	it.distinct.closed = true
 	it.distinct.releaseState()
-	if it.inner == nil { return nil }
-	return it.inner.Close()
+	if it.inner != nil { it.closeErr = it.inner.Close() }
+	return it.closeErr
 }
 
 // filterThenProjectDistinctTableIterator fuses Filter -> Project -> Distinct.
@@ -128,6 +129,7 @@ type filterThenProjectDistinctTableIterator struct {
 	stats *TableExecutionStats
 	nodeIDs map[string]string
 	closed bool
+	closeErr error
 	pendingRow Value
 	hasPendingRow bool
 	pendingProjected Value
@@ -218,11 +220,11 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 	}
 }
 func (it *filterThenProjectDistinctTableIterator) Close() error {
-	if it.closed { return nil }
+	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
 	it.distinct.closed = true
 	it.distinct.releaseState()
-	if it.inner == nil { return nil }
-	return it.inner.Close()
+	if it.inner != nil { it.closeErr = it.inner.Close() }
+	return it.closeErr
 }
