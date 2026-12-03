@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -32,17 +33,23 @@ func TestLazyRecordConcurrentFieldAccessSharesEvaluation(t *testing.T) {
 		err error
 	}
 	results := make(chan result, callers)
+	registered := make(chan struct{}, callers)
 	var ready sync.WaitGroup
 	ready.Add(callers)
 	var start sync.WaitGroup
 	start.Add(1)
 	for i := 0; i < callers; i++ {
-		go func() {
+		host := &afterFuncObservedContext{Context: context.Background(), registered: make(chan struct{})}
+		go func(ctx *afterFuncObservedContext) {
 			ready.Done()
 			start.Wait()
-			value, found, err := record.FieldWithContext("Shared", NewEvaluationContext())
+			value, found, err := record.FieldWithContext("Shared", NewEvaluationContextWithContext(ctx))
 			results <- result{value: value, found: found, err: err}
-		}()
+		}(host)
+		go func(ctx *afterFuncObservedContext) {
+			<-ctx.registered
+			registered <- struct{}{}
+		}(host)
 	}
 	ready.Wait()
 	start.Done()
@@ -51,8 +58,15 @@ func TestLazyRecordConcurrentFieldAccessSharesEvaluation(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("lazy field evaluator did not start")
 	}
-	// Keep the owner active long enough for the other callers to contend on
-	// the same field thunk; the release is explicit rather than sleep-based.
+	for i := 0; i < callers; i++ {
+		select {
+		case <-registered:
+		case <-time.After(time.Second):
+			t.Fatal("caller did not reach the thunk condition-variable wait path")
+		}
+	}
+	// Every caller has now registered its wake-up hook and reached the
+	// condition-variable wait path before the owner is allowed to finish.
 	close(release)
 
 	for i := 0; i < callers; i++ {
