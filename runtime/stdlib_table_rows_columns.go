@@ -79,26 +79,49 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
 	}
-	rows, err := args[0].ListWithContext(ctx)
-	if err != nil { return Value{}, fmt.Errorf("Table.FromRows rows: %w", err) }
+
+	// Resolve the outer length without copying the complete input into a
+	// staging slice. Generated lists are memoized by ListLengthWithContext;
+	// known-length lists can be consumed directly by index.
+	outer := args[0]
+	rowCount, outerKnown := outer.ListLength()
+	if !outerKnown {
+		var err error
+		rowCount, err = outer.ListLengthWithContext(ctx)
+		if err != nil { return Value{}, fmt.Errorf("Table.FromRows rows: %w", err) }
+	}
+	if rowCount > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
 
 	var columns []TableColumn
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
+		var err error
 		columns, err = tableColumnsFromArgument(args[1], ctx, "Table.FromRows")
 		if err != nil { return Value{}, err }
 	}
 
 	width := -1
 	records := make([]Value, 0)
-	for i, row := range rows {
-		if row.Kind() != KindList {
-			return Value{}, fmt.Errorf("Table.FromRows row %d: %w: expected list", i, ErrTypeMismatch)
+	for rowIndex := int64(0); rowIndex < rowCount; rowIndex++ {
+		if ctx != nil {
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, err) }
 		}
-		values, listErr := row.ListWithContext(ctx)
-		if listErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", i, listErr) }
+		if outerKnown && ctx != nil {
+			if err := ctx.consumeRows(1); err != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, err) }
+		}
+		row, itemErr := outer.ListItem(ctx, rowIndex)
+		if itemErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, itemErr) }
+		if row.Kind() != KindList {
+			return Value{}, fmt.Errorf("Table.FromRows row %d: %w: expected list", rowIndex, ErrTypeMismatch)
+		}
+		rowWidth, rowWidthKnown := row.ListLength()
+		if !rowWidthKnown {
+			rowWidth, itemErr = row.ListLengthWithContext(ctx)
+			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, itemErr) }
+		}
+		if rowWidth > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
 		if width < 0 {
-			width = len(values)
+			width = int(rowWidth)
 			if explicit {
 				if width != len(columns) {
 					return Value{}, fmt.Errorf("Table.FromRows row width %d does not match schema width %d", width, len(columns))
@@ -110,25 +133,34 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				}
 			}
 		}
-		if len(values) != width {
-			return Value{}, fmt.Errorf("Table.FromRows row %d has %d values; expected %d", i, len(values), width)
+		if rowWidth != int64(width) {
+			return Value{}, fmt.Errorf("Table.FromRows row %d has %d values; expected %d", rowIndex, rowWidth, width)
 		}
 		if width == 0 && len(columns) == 0 {
 			return Value{}, fmt.Errorf("Table.FromRows does not support rows with zero columns")
 		}
 
-		// Reserve each row before allocating its RecordField and record storage.
-		// This bounds peak intermediate memory instead of charging only after
-		// every row has already been copied into a staging matrix.
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromRows"); err != nil {
-			return Value{}, fmt.Errorf("row %d: %w", i, err)
+			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
 		}
-		fields := make([]RecordField, len(columns))
-		for j, column := range columns {
-			fields[j] = RecordField{Name: column.Name, Value: values[j]}
+		fields := make([]RecordField, width)
+		for columnIndex, column := range columns {
+			if ctx != nil {
+				if err := ctx.HostContext().Err(); err != nil {
+					return Value{}, fmt.Errorf("Table.FromRows row %d column %q: %w", rowIndex, column.Name, err)
+				}
+				if rowWidthKnown {
+					if err := ctx.consumeRows(1); err != nil {
+						return Value{}, fmt.Errorf("Table.FromRows row %d column %q: %w", rowIndex, column.Name, err)
+					}
+				}
+			}
+			value, valueErr := row.ListItem(ctx, int64(columnIndex))
+			if valueErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d column %q: %w", rowIndex, column.Name, valueErr) }
+			fields[columnIndex] = RecordField{Name: column.Name, Value: value}
 		}
 		record, recordErr := RecordValue(fields...)
-		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", i, recordErr) }
+		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, recordErr) }
 		records = append(records, record)
 	}
 	table, err := newTableWithContext(columns, records, ctx)
