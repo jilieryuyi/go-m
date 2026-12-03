@@ -388,3 +388,102 @@ func TestListSetFiltersResumeAfterTransientSeenComparisonFailure(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListSelectRetainsGeneratedOutputWhenOuterIteratorBudgetRejectsIt(t *testing.T) {
+	sourceCalls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(281), true, nil
+	}
+	predicateCalls := 0
+	predicate := stdlibFunction("test.keep", []string{"item"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+		predicateCalls++
+		return LogicalValue(true), nil
+	})
+	selected, err := listSelectValue(Value{kind: KindList, listGenerator: source}, FunctionValue(predicate), NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 1, 1024)
+	iterator, err := NewListIterator(selected, limited)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(); !errors.Is(err, ErrEvaluationRowLimit) || ok {
+		t.Fatalf("limited outer Next = (ok=%t, err=%v), want row-limit error", ok, err)
+	}
+	if limited.RowsConsumed() != 1 {
+		t.Fatalf("limited rows consumed = %d, want one source row", limited.RowsConsumed())
+	}
+	if sourceCalls != 1 || predicateCalls != 1 {
+		t.Fatalf("before retry source calls=%d predicate calls=%d, want 1 and 1", sourceCalls, predicateCalls)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 1, 1024)
+	item, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || item.String() != "281" {
+		t.Fatalf("retry outer Next = (%v, %t, %v), want (281, true, nil)", item, ok, err)
+	}
+	if retry.RowsConsumed() != 1 {
+		t.Fatalf("retry rows consumed = %d, want one output row", retry.RowsConsumed())
+	}
+	if sourceCalls != 1 || predicateCalls != 1 {
+		t.Fatalf("retry repeated work: source calls=%d predicate calls=%d, want 1 and 1", sourceCalls, predicateCalls)
+	}
+}
+
+func TestNestedListSelectBudgetAccountsForEachPipelineStage(t *testing.T) {
+	sourceCalls := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(282), true, nil
+	}
+	keep := stdlibFunction("test.keep", []string{"item"}, nil, func([]Value, *EvaluationContext) (Value, error) {
+		return LogicalValue(true), nil
+	})
+	first, err := listSelectValue(Value{kind: KindList, listGenerator: source}, FunctionValue(keep), NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := listSelectValue(first, FunctionValue(keep), NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	context := NewEvaluationContextWithLimits(nil, 2, 1024)
+	iterator, err := NewListIterator(second, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(); !errors.Is(err, ErrEvaluationRowLimit) || ok {
+		t.Fatalf("two-stage Next = (ok=%t, err=%v), want row-limit error after two pipeline rows", ok, err)
+	}
+	if context.RowsConsumed() != 2 {
+		t.Fatalf("pipeline rows consumed = %d, want two source-stage rows", context.RowsConsumed())
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source calls = %d, want one", sourceCalls)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 1, 1024)
+	item, ok, err := iterator.NextWithContext(retry)
+	if err != nil || !ok || item.String() != "282" {
+		t.Fatalf("retry two-stage Next = (%v, %t, %v), want (282, true, nil)", item, ok, err)
+	}
+	if retry.RowsConsumed() != 1 {
+		t.Fatalf("retry rows consumed = %d, want one outer output row", retry.RowsConsumed())
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("retry repeated source work: calls=%d, want one", sourceCalls)
+	}
+}
