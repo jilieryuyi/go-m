@@ -262,3 +262,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-332 — Independent List Iterator Semantics](docs/P7-332.md)
 
 - [P7-333 — Cancellation Retry Boundaries Across Lazy List Pipelines](docs/P7-333.md)
+
+- [P7-345 — Table.Buffer preserves nested lazy record fields](docs/P7-345.md)
