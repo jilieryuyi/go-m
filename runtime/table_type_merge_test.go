@@ -1,6 +1,9 @@
 package runtime
 
 import (
+	"fmt"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -201,4 +204,92 @@ func TestMergeFunctionTypesRejectsIncomparableParameterDomains(t *testing.T) {
 	left := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: number}}, Return: &number}
 	right := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: text}}, Return: &number}
 	if got := mergeSemanticTypes(left, right); got.Kind != semantic.TypeAny { t.Fatalf("joined = %s, want any", got.String()) }
+}
+
+
+// canonicalMergedTypeKey compares record schemas independent of field order.
+// Record field order is presentation metadata; it is not part of structural
+// type identity for these merge algebra checks.
+func canonicalMergedTypeKey(value semantic.Type) string {
+	switch value.Kind {
+	case semantic.TypeRecord:
+		fields := make([]string, 0, len(value.Fields))
+		for _, field := range value.Fields {
+			fields = append(fields, field.Name+":"+canonicalMergedTypeKey(field.Type)+":"+boolKey(field.Optional))
+		}
+		sort.Strings(fields)
+		return "record{" + strings.Join(fields, ",") + "}:" + boolKey(value.Open)
+	case semantic.TypeNullable, semantic.TypeList:
+		if value.Item == nil { return value.String() }
+		return value.Kind.String() + "<" + canonicalMergedTypeKey(*value.Item) + ">"
+	case semantic.TypeTable:
+		if value.Row == nil { return "table<unknown>" }
+		return "table<" + canonicalMergedTypeKey(*value.Row) + ">"
+	case semantic.TypeFunction:
+		parts := make([]string, 0, len(value.Parameters))
+		for _, p := range value.Parameters {
+			parts = append(parts, p.Name+":"+canonicalMergedTypeKey(p.Type)+":"+boolKey(p.Optional))
+		}
+		return "function(" + strings.Join(parts, ",") + ")->" + canonicalMergedTypeKey(typeOrUnknownTest(value.Return))
+	default:
+		return value.String()
+	}
+}
+
+func boolKey(value bool) string {
+	if value { return "1" }
+	return "0"
+}
+
+func typeOrUnknownTest(value *semantic.Type) semantic.Type {
+	if value == nil { return semantic.UnknownType() }
+	return *value
+}
+
+func TestMergeSemanticTypesAlgebraicProperties(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	logical := semantic.Type{Kind: semantic.TypePrimitive, Name: "logical}
+	recordA := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "id", Type: number}, {Name: "name", Type: text},
+	}}
+	recordB := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "active", Type: logical}, {Name: "id", Type: semantic.NullableType(number)},
+	}}
+	recordC := semantic.Type{Kind: semantic.TypeRecord, Open: true, Fields: []semantic.TypeField{
+		{Name: "name", Type: text}, {Name: "extra", Type: logical},
+	}}
+	fnA := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: semantic.AnyType(), Optional: true}}, Return: &number}
+	fnB := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &text}
+	fnC := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: semantic.NullableType(number)}}, Return: &logical}
+	values := []semantic.Type{
+		number, text, logical, semantic.AnyType(), semantic.UnknownType(),
+		semantic.Type{Kind: semantic.TypeNull}, semantic.NullableType(number),
+		recordA, recordB, recordC,
+		{Kind: semantic.TypeList, Item: &recordA},
+		{Kind: semantic.TypeTable, Row: &recordA},
+		fnA, fnB, fnC,
+	}
+	for i, a := range values {
+		t.Run(fmt.Sprintf("idempotent_%d", i), func(t *testing.T) {
+			got := mergeSemanticTypes(a, a)
+			if keyGot, keyWant := canonicalMergedTypeKey(got), canonicalMergedTypeKey(a); keyGot != keyWant {
+				t.Fatalf("merge(a,a) = %s, want %s", keyGot, keyWant)
+			}
+		})
+		for j, b := range values {
+			t.Run(fmt.Sprintf("commutative_%d_%d", i, j), func(t *testing.T) {
+				ab := canonicalMergedTypeKey(mergeSemanticTypes(a, b))
+				ba := canonicalMergedTypeKey(mergeSemanticTypes(b, a))
+				if ab != ba { t.Fatalf("merge(a,b)=%s, merge(b,a)=%s", ab, ba) }
+			})
+			for k, c := range values {
+				t.Run(fmt.Sprintf("associative_%d_%d_%d", i, j, k), func(t *testing.T) {
+					left := canonicalMergedTypeKey(mergeSemanticTypes(mergeSemanticTypes(a, b), c))
+					right := canonicalMergedTypeKey(mergeSemanticTypes(a, mergeSemanticTypes(b, c)))
+					if left != right { t.Fatalf("left-associated=%s, right-associated=%s", left, right) }
+				})
+			}
+		}
+	}
 }
