@@ -299,7 +299,6 @@ func (it *fusedFilterTableIterator) Close() error {
 	// Callback closures may retain large host environments after Close.
 	it.predicates = nil
 	it.indexes = nil
-	it.nodeIDs = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
@@ -440,7 +439,6 @@ func (it *projectFilterTableIterator) Close() error {
 	it.names = nil
 	it.predicates = nil
 	it.indexes = nil
-	it.nodeIDs = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
