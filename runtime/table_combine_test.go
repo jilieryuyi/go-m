@@ -424,3 +424,73 @@ func TestTableCombineRetainsLazyRowAfterTransientFieldFailure(t *testing.T) {
 	}
 }
 
+type combineReadErrorIterator struct {
+	readErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *combineReadErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.readErr
+}
+
+func (it *combineReadErrorIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableCombinePermanentReadErrorClosesAndRetainsTerminalError(t *testing.T) {
+	readErr := errors.New("upstream read failed")
+	closeErr := errors.New("upstream cleanup failed")
+	upstream := &combineReadErrorIterator{readErr: readErr, closeErr: closeErr}
+	iterator := &tableCombineIterator{
+		tables: []*Table{{}},
+		current: upstream,
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, readErr) || !errors.Is(firstErr, closeErr) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want read and cleanup errors", ok, firstErr)
+	}
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, readErr) || !errors.Is(secondErr, closeErr) {
+		t.Fatalf("second Next = (ok=%t, err=%v), want retained terminal error", ok, secondErr)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls = %d, want exactly one", upstream.closeCalls)
+	}
+}
+
+func TestTableCombinePermanentLazyFieldErrorClosesCurrentInput(t *testing.T) {
+	fieldErr := errors.New("permanent lazy field failure")
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			return Value{}, fieldErr
+		}),
+	}})
+	upstream := &combineSingleRowIterator{row: row}
+	iterator := &tableCombineIterator{
+		tables: []*Table{{}},
+		columns: []TableColumn{{Name: "id", TypeName: "any"}},
+		current: upstream,
+	}
+
+	_, ok, firstErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(firstErr, fieldErr) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want lazy field error", ok, firstErr)
+	}
+	_, ok, secondErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(secondErr, fieldErr) {
+		t.Fatalf("second Next = (ok=%t, err=%v), want retained terminal error", ok, secondErr)
+	}
+	if fieldCalls != 1 {
+		t.Fatalf("lazy field evaluations = %d, want 1 after permanent failure", fieldCalls)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls = %d, want exactly one", upstream.closeCalls)
+	}
+}
+
