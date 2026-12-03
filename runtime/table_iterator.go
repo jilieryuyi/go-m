@@ -663,6 +663,28 @@ type TableColumnTransform struct {
 	Type *semantic.Type
 }
 
+
+func applyTransformOutputType(column *TableColumn, operation TableColumnTransform) {
+	if operation.Type != nil {
+		copied := cloneType(*operation.Type)
+		column.Type = &copied
+		column.TypeName = copied.String()
+		return
+	}
+	if operation.TypeName != "" {
+		column.TypeName = operation.TypeName
+		inferred := semanticTypeFromName(operation.TypeName)
+		if inferred.Kind != semantic.TypeUnknown {
+			column.Type = typePointer(inferred)
+		} else {
+			column.Type = nil
+		}
+		return
+	}
+	column.TypeName = "any"
+	column.Type = typePointer(semantic.AnyType())
+}
+
 // TransformColumnsLazy preserves the original MissingField.Error behavior.
 func (t *Table) TransformColumnsLazy(operations []TableColumnTransform, defaultTransform Value) (*Table, error) {
 	return t.TransformColumnsWithMissingFieldLazy(operations, defaultTransform, 0)
@@ -690,18 +712,25 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 			case 0: return nil, fmt.Errorf("unknown transform column %q", operation.Column)
 			case 1: continue
 			case 2:
-				column := TableColumn{Name: operation.Column, TypeName: "any", Optional: true}
-				if operation.TypeName != "" { column.TypeName = operation.TypeName }
-				if operation.Type != nil { copied := cloneType(*operation.Type); column.Type = &copied }
+				column := TableColumn{Name: operation.Column, TypeName: "any", Type: typePointer(semantic.AnyType()), Optional: true}
+				applyTransformOutputType(&column, operation)
 				columnIndex[operation.Column] = len(columns)
 				columns = append(columns, column)
 				missingNames = append(missingNames, operation.Column)
 			}
 		} else {
-			if operation.TypeName != "" { columns[index].TypeName = operation.TypeName }
-			if operation.Type != nil { copied := cloneType(*operation.Type); columns[index].Type = &copied }
+			applyTransformOutputType(&columns[index], operation)
 		}
 		byName[operation.Column] = operation
+	}
+	// A default callback transforms every non-explicitly-selected column.
+	// Since its return type is not declared, those columns must be widened.
+	if defaultTransform.Kind() == KindFunction {
+		for i := range columns {
+			if _, explicitlyTyped := byName[columns[i].Name]; explicitlyTyped { continue }
+			columns[i].TypeName = "any"
+			columns[i].Type = typePointer(semantic.AnyType())
+		}
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, openErr := t.Iterate()
