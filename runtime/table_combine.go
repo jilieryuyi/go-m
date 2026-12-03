@@ -144,6 +144,8 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, nil
 	}
+	workingSet := newTableWorkingSet(context)
+	defer workingSet.Release()
 	for it.index < len(it.tables) {
 		if context != nil {
 			if err := context.HostContext().Err(); err != nil {
@@ -186,11 +188,22 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
+		if err := workingSet.Reserve(48 + int64(len(it.columns))*24); err != nil {
+			return Value{}, false, fmt.Errorf("Table.Combine row working set: %w", err)
+		}
 		fields, err := row.FieldsWithContext(context)
 		if err != nil {
 			wrapped := fmt.Errorf("Table.Combine input %d row conversion: %w", it.index, err)
 			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
 			return Value{}, false, it.finish(wrapped)
+		}
+		if len(fields) > len(it.columns) {
+			if err := workingSet.Reserve(int64(len(fields)-len(it.columns))*24); err != nil {
+				return Value{}, false, fmt.Errorf("Table.Combine dynamic field working set: %w", err)
+			}
+		}
+		if err := workingSet.Reserve(int64(len(fields))*32 + 32 + int64(len(it.columns))*24); err != nil {
+			return Value{}, false, fmt.Errorf("Table.Combine projection working set: %w", err)
 		}
 		byName := make(map[string]Value, len(fields))
 		for _, field := range fields { byName[field.Name] = field.Value }
