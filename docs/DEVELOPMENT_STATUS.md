@@ -4518,3 +4518,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added laziness, ordering, selector, invalid collection-result, and required-arity regression tests.
 - Bumped `StandardLibraryVersion` to 69.
 - Exact-HEAD formatting, unit tests, race tests, vet, and GitHub Actions validation remain pending.
+
+
+## P7-326 — TransformMany downstream transform pipeline (2026-12-04)
+
+- Added an integration regression for `List.TransformMany → List.Transform → List.Transform`.
+- Verifies downstream adjacent transforms share a two-stage pipeline without crossing the TransformMany flattening boundary.
+- Verifies incremental demand, one-outer-item consumption, memoized repeated reads, flattening order, and EOF.
+- Expected output: `{222, 224, 244, 246}`.
+- No public API change. Exact-HEAD formatting, unit tests, race tests, vet, and CI remain unverified.
