@@ -187,7 +187,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, recordErr) }
 		records = append(records, record)
 	}
-	table, err := newTableWithContext(columns, records, ctx)
+	table, err := newTableFromNormalizedRowsWithContext(columns, records, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromRows: %w", err) }
 	return TableValue(table), nil
 }
@@ -318,7 +318,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, recordErr) }
 		rows = append(rows, record)
 	}
-	table, err := newTableWithContext(columns, rows, ctx)
+	table, err := newTableFromNormalizedRowsWithContext(columns, rows, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
 	return TableValue(table), nil
 }
