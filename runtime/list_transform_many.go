@@ -15,6 +15,7 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 	}
 
 	var outerIndex int64
+	var activeOuterIndex int64
 	var outerValue Value
 	var haveOuter bool
 	var inner *ListIterator
@@ -26,7 +27,7 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 			if haveInner {
 				result, err := invokeHostFunction(resultTransform, []Value{outerValue, innerValue}, ctx)
 				if err != nil {
-					return Value{}, false, fmt.Errorf("List.TransformMany result item %d: %w", outerIndex, err)
+					return Value{}, false, fmt.Errorf("List.TransformMany result item %d: %w", activeOuterIndex, err)
 				}
 				innerValue = Value{}
 				haveInner = false
@@ -36,7 +37,7 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 			if inner != nil {
 				item, ok, err := inner.NextWithContext(ctx)
 				if err != nil {
-					return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex, err)
+					return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", activeOuterIndex, err)
 				}
 				if ok {
 					innerValue = item
@@ -56,6 +57,7 @@ func listTransformManyValue(source, collectionTransform, resultTransform Value, 
 					return Value{}, false, nil
 				}
 				outerValue = item
+				activeOuterIndex = outerIndex
 				haveOuter = true
 			}
 
