@@ -2940,3 +2940,8 @@ Status: implemented; exact-HEAD validation pending.
 ## P7-311 — Shared table lineage graph and dependency matrix
 
 Scope: expose one table-wide de-duplicated graph, schema-ordered output roots, terminal-source dependency matrix, and Explain integration. Acceptance: shared vertices/edges are de-duplicated, unresolved dependencies remain explicit, and matrix output is deterministic. Implementation note: current construction merges per-output traces; a fused one-pass traversal remains a performance follow-up. Status: implemented; exact-HEAD validation pending.
+
+
+## P7-312 — Single-pass table lineage and impact paths
+
+Scope: build one shared table graph using a common traversal state; apply limits to the shared graph; expose concrete output-to-source paths for impact analysis. Acceptance: shared plan-node/column vertices expand once, roots remain schema ordered, paths are deterministic, and Join/Group/Project composition is covered. Status: implemented; exact-HEAD validation pending.
