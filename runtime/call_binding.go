@@ -17,6 +17,12 @@ type callParameter struct {
 // positional arguments precede named arguments, names are unique, and
 // omitted optional parameters become null values.
 func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
+	parameterIndexes := make(map[string]int, len(parameters))
+	for index, parameter := range parameters {
+		if _, exists := parameterIndexes[parameter.name]; !exists {
+			parameterIndexes[parameter.name] = index
+		}
+	}
 	if len(callArguments) != len(values) {
 		return nil, fmt.Errorf("invocation argument/value count mismatch")
 	}
@@ -31,11 +37,8 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 		position := -1
 		if argument.Name != nil {
 			namedStarted = true
-			for candidate, parameter := range parameters {
-				if parameter.name == argument.Name.Name {
-					position = candidate
-					break
-				}
+			if candidate, exists := parameterIndexes[argument.Name.Name]; exists {
+				position = candidate
 			}
 			if position < 0 {
 				return nil, fmt.Errorf("unknown named argument %q", argument.Name.Name)
@@ -95,6 +98,12 @@ func bindClosureArguments(parameters []*ast.Parameter, callArguments []*ast.Argu
 // them. Each parameter receives its own memoizing thunk; omitted optional
 // parameters receive a thunk yielding M null.
 func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
+	parameterIndexes := make(map[string]int, len(parameters))
+	for index, parameter := range parameters {
+		if _, exists := parameterIndexes[parameter.name]; !exists {
+			parameterIndexes[parameter.name] = index
+		}
+	}
 	if len(callArguments) != len(values) {
 		return nil, fmt.Errorf("invocation argument/thunk count mismatch")
 	}
@@ -109,8 +118,8 @@ func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Arg
 		position := -1
 		if argument.Name != nil {
 			namedStarted = true
-			for candidate, parameter := range parameters {
-				if parameter.name == argument.Name.Name { position = candidate; break }
+			if candidate, exists := parameterIndexes[argument.Name.Name]; exists {
+				position = candidate
 			}
 			if position < 0 { return nil, fmt.Errorf("unknown named argument %q", argument.Name.Name) }
 		} else {
