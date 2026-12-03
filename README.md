@@ -199,3 +199,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-291 — Cancellation for empty table constructors](docs/P7-291.md)
 
 - [P7-292 — Optional cells in ragged table conversions](docs/P7-292.md)
+
+- [P7-293 — Optional cells across lazy table pipelines](docs/P7-293.md)
