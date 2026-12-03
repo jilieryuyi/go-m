@@ -4006,3 +4006,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Extended saturating uint64 arithmetic to `NextCalls`, `RowsReturned`, and `NextErrors` in TableExecutionStats.
 - Added a boundary regression verifying lifecycle counters remain at MaxUint64 rather than wrapping.
 - Details: `docs/P7-255.md`. Local Go tests and exact-HEAD CI validation remain outstanding.
+
+
+## P7-256 — Concurrent Table execution statistics snapshots (2026-12-04)
+
+- Added an eight-worker regression that concurrently updates TableExecutionStats while snapshots are read.
+- Verifies per-counter monotonicity during concurrent observation and exact final totals for 8,000 successful Next calls.
+- Uses only the standard library and exercises the existing mutex-protected API; no runtime semantics changed.
+- Details: `docs/P7-256.md`.
+- The regression is committed but has not been locally executed; exact-HEAD CI and race validation remain outstanding.
