@@ -19,6 +19,7 @@ See:
 - [P7-168 — Table.ToList allocation accounting](docs/P7-168.md)
 - [P7-169 — Table.ToRows and Table.ToColumns allocation budgets](docs/P7-169.md)
 - [P7-170 — Shared evaluation context in eager table constructors](docs/P7-170.md)
+- [P7-171 — Table.FromColumns staging allocation budget](docs/P7-171.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
