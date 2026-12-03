@@ -4118,3 +4118,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Cancellation and owner-takeover tests now proceed only after the waiter has entered the actual wait path, reducing flaky false positives and making the concurrency contract explicit.
 - This is test reliability work; overall project progress remains approximately 38% (33–43%, low confidence).
 - Validation remains pending exact-HEAD CI and local Go execution.
+
+
+## P7-267 — Multi-waiter Thunk takeover
+
+- Added a 12-waiter regression in which all independent callers are confirmed to have registered their cancellation wake-up before the active owner is released into a transient byte-budget failure.
+- The test verifies that the original owner receives the budget error, exactly one waiter performs the retry, all remaining waiters observe the same memoized successful value, and subsequent Force calls do not re-evaluate.
+- This exercises broadcast/ownership serialization under contention. It does not claim broader M language compatibility; overall estimate remains approximately 38% (33–43%, low confidence).
+- Validation remains pending exact-HEAD gofmt, unit tests, race, vet, and fuzz checks; no local Go execution is available in this session.
