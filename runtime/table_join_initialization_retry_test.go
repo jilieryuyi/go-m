@@ -16,9 +16,12 @@ func TestStreamJoinInitializationRollsBackIndexBudgetBeforeSameContextRetry(t *t
 			return NumberFromInt64(7), nil
 		})},
 	})
-	right := &Table{
+right := &Table{
 		columns: []TableColumn{{Name: "key"}},
-		rows:    []Value{rightRow},
+		rows: []Value{
+			mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+			rightRow,
+		},
 	}
 	leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)})
 	leftSource := &countingJoinIterator{rows: []Value{leftRow}}
@@ -37,10 +40,11 @@ func TestStreamJoinInitializationRollsBackIndexBudgetBeforeSameContextRetry(t *t
 	if iterator.initialized {
 		t.Fatal("Join published a partially built index")
 	}
-	// Materialize retains one schema estimate and one row slot (24 bytes each).
-	// The failed 64-byte hash-index header must have been refunded.
-	if got := ctx.BytesConsumed(); got != 48 {
-		t.Fatalf("bytes consumed after failed initialization = %d; want retained snapshot 48", got)
+	// Materialize retains one schema estimate and two row slots (72 bytes).
+	// The failed build must refund the hash header, first key/bucket entries,
+	// and all other unpublished index reservations.
+	if got := ctx.BytesConsumed(); got != 72 {
+		t.Fatalf("bytes consumed after failed initialization = %d; want retained snapshot 72", got)
 	}
 
 	row, ok, err := iterator.Next(ctx)
