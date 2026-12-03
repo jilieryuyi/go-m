@@ -1133,3 +1133,74 @@ func TestValidatingIteratorLifecycleProtocolMatrix(t *testing.T) {
 		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
 	})
 }
+
+func TestFilterTableIteratorRetainsRowAfterTransientPredicateFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(17)})
+	source := &lifecycleTestIterator{rows: []Value{row}}
+	calls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "RetryFilter",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			calls++
+			if calls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &filterTableIterator{inner: source, predicate: predicate}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want retryable byte-budget error", ok, err)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want retained row", ok, err)
+	}
+	id, found := result.Field("id")
+	if !found || id.String() != "17" {
+		t.Fatalf("retried row id=%v, want 17", id)
+	}
+	if calls != 2 {
+		t.Fatalf("predicate calls=%d, want 2", calls)
+	}
+	if source.index != 1 {
+		t.Fatalf("source advanced %d rows, want exactly 1", source.index)
+	}
+	if iterator.hasPendingRow {
+		t.Fatal("successful retry must clear the pending row")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
+
+func TestFilterTableIteratorCloseReleasesPendingRow(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	source := &lifecycleTestIterator{rows: []Value{row}}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "AlwaysRetry",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return Value{}, ErrEvaluationByteLimit },
+	})
+	iterator := &filterTableIterator{inner: source, predicate: predicate}
+	if _, _, err := iterator.Next(NewEvaluationContext()); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error=%v, want retryable budget error", err)
+	}
+	if !iterator.hasPendingRow {
+		t.Fatal("expected pending row before Close")
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if iterator.hasPendingRow || iterator.pendingRow.kind != 0 {
+		t.Fatal("Close must release the pending row")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
