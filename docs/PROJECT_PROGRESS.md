@@ -847,3 +847,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Closed the lifecycle gap in `projectDistinctTableIterator`: deterministic upstream cleanup at EOF/permanent failure, cached terminal errors, and preserved transient retry state.
 - Extended shared lifecycle regression coverage to the Project → Distinct fused iterator. Further tests should assert no source reread/reprojection after transient cancellation.
+
+## 2026-12-04 — P7-208 Project/Distinct terminal paths
+
+- Follow-up inspection exposed that the documented lifecycle behavior was not present in the current iterator body. Wired EOF cleanup and permanent-error caching into the actual Next path; transient source errors still preserve retryability.
+- Expanded EOF cleanup-error coverage for Project → Distinct. Next: targeted failures during projection/Distinct acceptance and fused/unfused parity.
