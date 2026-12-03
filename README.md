@@ -127,3 +127,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-231 — Streaming Join output allocation budget](docs/P7-231.md)
 - [P7-232 — Retry-safe streaming Join output reservations](docs/P7-232.md)
 - [P7-233 — Transactional Join index reservations](docs/P7-233.md)
+- [P7-234 — Transactional NestedJoin index reservations](docs/P7-234.md)
