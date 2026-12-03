@@ -429,3 +429,59 @@ func TestValueFromTextHonorsCallerCancellationBeforeParsing(t *testing.T) {
 		t.Fatalf("cancelled Value.FromText error = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestTypeForValueCanonicalizesNullableHeterogeneousElements(t *testing.T) {
+	cases := []struct {
+		name, source, want string
+	}{
+		{
+			name: "different nullable primitives",
+			source: `Type.ForValue({Value.ReplaceType(1, type nullable number), Value.ReplaceType("x", type nullable text)})`,
+			want: "list<any>",
+		},
+		{
+			name: "nullable any and concrete",
+			source: `Type.ForValue({Value.ReplaceType(1, type nullable any), 2})`,
+			want: "list<any>",
+		},
+		{
+			name: "null with nullable primitive",
+			source: `Type.ForValue({Value.ReplaceType(1, type nullable number), null})`,
+			want: "list<number?>",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := evalTypeLibrary(t, tc.source)
+			info, ok := got.TypeInfo()
+			if !ok || info.String() != tc.want {
+				t.Fatalf("%s = %v, want type %s", tc.source, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMergeInferredTypesMatchesCanonicalSchemaJoin(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	nullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(number)}
+	nullableText := semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(text)}
+	cases := []struct {
+		name string
+		left, right semantic.Type
+		want string
+	}{
+		{name: "nullable incompatible primitives", left: nullableNumber, right: nullableText, want: "any"},
+		{name: "nullable any absorbs concrete", left: semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(semantic.AnyType())}, right: number, want: "any"},
+		{name: "null and nullable", left: semantic.Type{Kind: semantic.TypeNull}, right: nullableNumber, want: "number?"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := mergeInferredTypes(tc.left, tc.right)
+			if got.String() != tc.want {
+				t.Fatalf("mergeInferredTypes = %s, want %s", got.String(), tc.want)
+			}
+		})
+	}
+}
