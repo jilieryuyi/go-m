@@ -2692,3 +2692,8 @@ For both fused operator orders, test permanent source errors, combined source/Cl
 ## P7-194 — Cancellation between fused stages
 
 Test cancellation after a fused stage has committed but before the next stage completes. The source row and stage cursor must remain stable, committed predicates must not be repeated, and retry with a fresh EvaluationContext must produce the same row as unfused composition. Extend coverage to both Project → Filter → Distinct and Filter → Project → Distinct, including cancellation during projection and distinct-key construction.
+
+
+## P7-195 — Project-first cancellation boundary
+
+Verify cancellation after Project and Filter have committed but while Distinct is constructing its key. The projected row must remain pending, completed predicates must not be replayed, and retry with a fresh EvaluationContext must complete exactly once. Extend the same contract to nested/lazy key values and compare the result and lifecycle against the unfused composition.
