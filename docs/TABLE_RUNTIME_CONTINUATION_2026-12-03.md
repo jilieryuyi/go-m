@@ -682,3 +682,13 @@ small enough to tie directly to a regression fixture.
 - Asserts the upstream row is consumed exactly once, failed retention does not advance the Distinct index or append fallback state, and the successful retry records exactly one retained fallback entry and one 72-byte fallback charge.
 - Commit: `0f3463777932fdcc5190672547331afa329090bf`.
 - Validation: test committed; CI status must be checked independently. Previous Actions failures report `runner_id=0` and no executed steps, so they are runner-start failures rather than evidence of a Go assertion failure.
+
+
+## P7-190 — Fused composite Distinct retry (2026-12-03)
+
+- Added `runtime/table_pipeline_fusion_fallback_retry_test.go`.
+- Exercises both fused execution orders: Project → Filter → Distinct and Filter → Project → Distinct.
+- Forces the composite-key fallback retention charge to fail after the source row, projection, and predicate have already been processed.
+- Verifies retry retains the same projected row, does not reread the source or rerun the committed predicate, and records the fallback retention exactly once.
+- Commits: `7e784238` (initial fixture), `7292ae89` (stats wiring correction).
+- Validation remains pending because the repository's Actions runner has repeatedly failed to initialize (`runner_id=0`, no job steps). No test-pass claim is made.
