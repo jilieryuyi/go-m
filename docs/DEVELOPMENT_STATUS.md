@@ -4468,3 +4468,14 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added `TraceAffectedColumnsBySources` for union impact analysis across multiple terminal source columns; the single-source API delegates to it.
 - Added regression coverage for depth/node limits, invalid options, multi-source deduplication, and stable schema-order results.
 - Exact-HEAD Go tests, gofmt, vet, and race validation remain pending; the current GitHub Actions jobs have no usable step logs.
+
+
+## P7-311 — Shared table lineage graph and dependency matrix
+
+- Added `TableLineageGraph` with schema-ordered output roots and de-duplicated plan-node/column vertices and edges.
+- Added graph integrity validation for output roots.
+- Added `DependencyMatrix` to summarize each output field's terminal source fields and unresolved dependencies.
+- Added `Table.ExplainWithLineage` to append the matrix to the ordinary execution plan explanation.
+- Added tests for shared-node de-duplication, matrix source mapping, and Explain integration.
+- Graph construction currently merges per-output traces; vertices/edges are shared in the result, but traversal work is not yet fused into a single plan walk.
+- Exact-HEAD Go tests, gofmt, vet, and race validation remain pending.
