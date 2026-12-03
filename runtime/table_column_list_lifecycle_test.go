@@ -84,3 +84,39 @@ func closeCounts(iterators []*lifecycleTestIterator) []int {
 	for i, iterator := range iterators { counts[i] = iterator.closeCalls }
 	return counts
 }
+
+type terminalColumnReadIterator struct {
+	readErr error
+	closeErr error
+	closeCalls int
+}
+func (it *terminalColumnReadIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.readErr
+}
+func (it *terminalColumnReadIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableColumnListRetainsPermanentReadError(t *testing.T) {
+	readErr := errors.New("permanent column read failure")
+	closeErr := errors.New("column cleanup failure")
+	iterator := &terminalColumnReadIterator{readErr: readErr, closeErr: closeErr}
+	table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	column, err := table.ColumnValues("id")
+	if err != nil { t.Fatal(err) }
+
+	for attempt := 0; attempt < 2; attempt++ {
+		_, nextErr := column.ListItem(NewEvaluationContext(), 0)
+		if !errors.Is(nextErr, readErr) || !errors.Is(nextErr, closeErr) {
+			t.Fatalf("attempt %d error = %v, want both read and close failures", attempt+1, nextErr)
+		}
+	}
+	if iterator.closeCalls != 1 {
+		t.Fatalf("source close calls = %d, want exactly one", iterator.closeCalls)
+	}
+}
+
