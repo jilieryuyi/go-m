@@ -1071,6 +1071,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		it.seen[key] = struct{}{}
 	} else {
 		for _, existing := range it.fallback {
+			if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
 			equal, compareErr := valuesEqualWithContext(row, existing, context)
 			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
 			if equal {
