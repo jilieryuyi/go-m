@@ -60,11 +60,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			// This row's detached field vectors and replacement record are
 			// ephemeral: Materialize separately accounts the retained output row.
 			// Reserve before asking lazy records to allocate their field slices.
-			workingBytes := int64(48) + int64(it.outerColumnCount+len(it.fields))*24
-			if err := ctx.consumeBytes(workingBytes); err != nil {
+			workingSet := newTableWorkingSet(ctx)
+			if err := workingSet.Reserve(int64(48) + int64(it.outerColumnCount+len(it.fields))*24); err != nil {
 				return Value{}, false, fmt.Errorf("Table.ExpandTableColumn working set: %w", err)
 			}
-			defer ctx.releaseBytes(workingBytes)
+			defer workingSet.Release()
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
 			if err != nil { return Value{}, false, err }
 			expanded := make([]RecordField, len(it.fields))
