@@ -756,3 +756,62 @@ func TestDistinctFallbackBudgetFailureRetriesAfterEarlierEntryCommitted(t *testi
 		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
 	}
 }
+
+
+func TestProjectDistinctResumesProjectionAfterTransientFieldFailure(t *testing.T) {
+	base, cancel := context.WithCancel(context.Background())
+	firstCalls := 0
+	secondCalls := 0
+	first := NewThunk(func(*EvaluationContext) (Value, error) {
+		firstCalls++
+		return NumberFromInt64(11), nil
+	})
+	second := NewThunk(func(ctx *EvaluationContext) (Value, error) {
+		secondCalls++
+		if secondCalls == 1 {
+			cancel()
+			return Value{}, ctx.HostContext().Err()
+		}
+		return NumberFromInt64(22), nil
+	})
+	row := Value{kind: KindRecord, lazyFields: []LazyRecordField{
+		{Name: "first", Thunk: first},
+		{Name: "second", Thunk: second},
+	}}
+	source := &scriptedFusionSource{rows: []Value{row}}
+	iterator := &projectDistinctTableIterator{
+		inner: source,
+		names: []string{"first", "second"},
+		distinct: distinctTableIterator{seen: make(map[string]struct{})},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(base, 10, 4096)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient field cancellation", ok, err)
+	}
+	if firstCalls != 1 || secondCalls != 1 || source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("after transient failure first=%d second=%d source Next=%d Close=%d, want 1, 1, 1, 0", firstCalls, secondCalls, source.nextCalls, source.closeCalls)
+	}
+	if iterator.projectionCursor != 1 || len(iterator.pendingFields) != 1 || !iterator.hasPendingRow {
+		t.Fatalf("projection state not retained: cursor=%d fields=%d pending=%t", iterator.projectionCursor, len(iterator.pendingFields), iterator.hasPendingRow)
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContextWithLimits(context.Background(), 10, 4096))
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want projected row", ok, err)
+	}
+	for name, want := range map[string]string{"first": "11", "second": "22"} {
+		value, found := got.Field(name)
+		if !found || value.String() != want {
+			t.Fatalf("field %q = %v found=%t, want %s", name, value, found, want)
+		}
+	}
+	if firstCalls != 1 || secondCalls != 2 || source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("after retry first=%d second=%d source Next=%d Close=%d, want 1, 2, 1, 0", firstCalls, secondCalls, source.nextCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
