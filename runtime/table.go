@@ -1011,15 +1011,24 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull {
 		if comparer.Kind() != KindFunction { return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch) }
 	}
-	// Sorting is blocking. Charge the detached row snapshot, ranking
-	// records, per-row key vectors, and final row slice before allocating them.
-	// The estimates are deterministic budget units, not exact heap sizes.
+	// Sorting is blocking. The detached source snapshot and ranking/key
+	// vectors are temporary; output rows and the resulting table have their
+	// own retained allocation charges.
+	var workingBytes int64
+	defer func() {
+		if workingBytes > 0 { context.releaseBytes(workingBytes) }
+	}()
+	reserveWorking := func(bytes int64, operation string) error {
+		if err := context.consumeBytes(bytes); err != nil { return err }
+		workingBytes += bytes
+		return nil
+	}
 	const maxInt64 = int64(^uint64(0) >> 1)
 	rowCount := int64(len(t.rows))
 	if rowCount > maxInt64/24 {
 		return nil, fmt.Errorf("Table.Sort row snapshot size overflow")
 	}
-	if err := context.consumeBytes(rowCount * 24); err != nil {
+	if err := reserveWorking(rowCount*24, "row snapshot"); err != nil {
 		return nil, fmt.Errorf("Table.Sort row snapshot allocation: %w", err)
 	}
 	rows := t.Rows()
@@ -1035,7 +1044,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if rowCount > 0 && bytesPerRankedRow > maxInt64/rowCount {
 		return nil, fmt.Errorf("Table.Sort ranking allocation size overflow")
 	}
-	if err := context.consumeBytes(rowCount * bytesPerRankedRow); err != nil {
+	if err := reserveWorking(rowCount*bytesPerRankedRow, "ranking"); err != nil {
 		return nil, fmt.Errorf("Table.Sort ranking allocation: %w", err)
 	}
 	ranked := make([]rankedTableRow, len(rows))
