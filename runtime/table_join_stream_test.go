@@ -342,3 +342,66 @@ func TestStreamJoinProbeDepthFailureCanRetryWithoutClosing(t *testing.T) {
 	}
 	_ = iterator.Close()
 }
+
+
+func TestJoinLazyLifecycleAcrossEarlyCloseAndRepeatedTraversal(t *testing.T) {
+	leftRows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "tag", Value: TextValue("one")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "tag", Value: TextValue("two")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	opened := make([]*lifecycleTestIterator, 0, 2)
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		iterator := &lifecycleTestIterator{rows: append([]Value(nil), leftRows...)}
+		opened = append(opened, iterator)
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if len(opened) != 0 { t.Fatal("JoinLazy opened the probe source during planning") }
+
+	first, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	if len(opened) != 1 { t.Fatalf("first traversal source opens=%d, want 1", len(opened)) }
+	if err := first.Close(); err != nil { t.Fatalf("early close: %v", err) }
+	if opened[0].closeCalls != 1 { t.Fatalf("early close calls=%d, want 1", opened[0].closeCalls) }
+
+	result, err := joined.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("second traversal: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("second traversal rows=%d, want 2", result.RowCount()) }
+	if len(opened) != 2 { t.Fatalf("source opens=%d, want 2", len(opened)) }
+	for i, iterator := range opened {
+		if iterator.closeCalls != 1 { t.Fatalf("traversal %d source closes=%d, want 1", i, iterator.closeCalls) }
+	}
+}
+
+func TestJoinLazyExplicitClosePropagatesProbeCloseFailure(t *testing.T) {
+	closeFailure := errors.New("join probe close failed")
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	inner := &lifecycleTestIterator{rows: []Value{row}, closeErr: closeFailure}
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("first Next: ok=%v err=%v", ok, err)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("Close error=%v, want probe close failure", err)
+	}
+	if inner.closeCalls != 1 { t.Fatalf("probe Close calls=%d, want 1", inner.closeCalls) }
+}
