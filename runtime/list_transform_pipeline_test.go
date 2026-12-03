@@ -67,6 +67,9 @@ func TestListTransformDynamicPipelineFusesAndStaysLazy(t *testing.T) {
 	if _, err := value.ListItem(NewEvaluationContext(), 3); !errors.Is(err, ErrListIndexOutOfRange) {
 		t.Fatalf("end error = %v, want EOF", err)
 	}
+	if value.listGenerator.transformPipelineSnapshot() != nil {
+		t.Fatal("completed generator retained transform pipeline metadata")
+	}
 }
 
 func TestListTransformPipelineRetriesOnlyFailedStage(t *testing.T) {
