@@ -26,6 +26,12 @@ func TestEagerExpandRecordColumnMatchesLazyOperator(t *testing.T) {
 			RecordField{Name: "id", Value: NumberFromInt64(2)},
 			RecordField{Name: "payload", Value: NullValue()},
 		),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(3)},
+			RecordField{Name: "payload", Value: mustRecord(t,
+				RecordField{Name: "label", Value: TextValue("three")},
+			)},
+		),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -61,6 +67,10 @@ func TestEagerExpandRecordColumnMatchesLazyOperator(t *testing.T) {
 	}
 	if got := eager.Columns()[2]; got.Type == nil || got.Type.String() != "number" || !got.Optional {
 		t.Fatalf("expanded optional column = %#v", got)
+	}
+	missingOptional, found, err := eager.Rows()[2].FieldWithContext("amount", NewEvaluationContext())
+	if err != nil || !found || missingOptional.Kind() != KindNull {
+		t.Fatalf("missing optional field = %v, found=%v, err=%v; want null", missingOptional, found, err)
 	}
 }
 
