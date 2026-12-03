@@ -87,6 +87,9 @@ func (it *ListIterator) Remaining() int64 {
 		return 0
 	}
 	if it.dynamic {
+		if it.exhausted {
+			return 0
+		}
 		return -1
 	}
 	return it.length - it.index
