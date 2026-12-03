@@ -4440,3 +4440,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Materialized Group, GroupLazy, GroupLocalStreaming, and GroupIncremental record aggregate dependency sets in `ColumnLineage.SourceColumns`.
 - `TraceColumnLineage` validates declared source columns against the source plan. Explain and ExplainAnalyzeJSON expose them; plan snapshots deep-copy dependency slices.
 - Added tests for dependency declarations, invalid input, JSON/Explain output, detached snapshots, and incremental grouping. Exact-HEAD Go formatting/tests/vet/race and CI remain unconfirmed.
+
+
+## P7-308 — Recursive column dependency graphs (2026-12-04)
+
+- Added `TraceColumnLineageGraph` for recursive, branching column provenance and `TraceTableLineage` for schema-ordered whole-table graphs.
+- Aggregate `SourceColumns` now fan out into graph branches; branches recursively follow explicit Rename/Project/Join mappings and source input indexes.
+- Nested `SourcePath` is retained in graph nodes. Ambiguous legacy child resolution returns an error; terminal source nodes are explicit.
+- Added `runtime/table_lineage_graph_test.go` for aggregate fan-out through Join and Rename, nested path, ambiguous source, and whole-table order. Exact-HEAD Go formatting/tests/vet/race remain unverified.
