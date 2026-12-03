@@ -44,13 +44,13 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 				it.listInitialized = true
 			}
 			if it.nullPending {
-				row, err := it.withValue(NullValue(), ctx)
+				row, err := it.withValue(NullValue(), ctx, workingSet)
 				if err != nil { return Value{}, false, err }
 				it.clearPending()
 				return row, true, nil
 			}
 			if it.hasPendingItem {
-				row, err := it.withValue(it.pendingItem, ctx)
+				row, err := it.withValue(it.pendingItem, ctx, workingSet)
 				if err != nil { return Value{}, false, err }
 				it.pendingItem = Value{}
 				it.hasPendingItem = false
@@ -78,9 +78,12 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 	}
 }
 
-func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContext) (Value, error) {
+func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContext, workingSet *tableWorkingSet) (Value, error) {
 	fields, err := it.pendingRow.FieldsWithContext(ctx)
 	if err != nil { return Value{}, err }
+	if len(fields) > it.outerColumnCount {
+		if err := workingSet.Reserve(int64(len(fields)-it.outerColumnCount)*24); err != nil { return Value{}, fmt.Errorf("Table.ExpandListColumn dynamic field working set: %w", err) }
+	}
 	for i := range fields {
 		if fields[i].Name == it.column { fields[i].Value = value; return RecordValue(fields...) }
 	}
