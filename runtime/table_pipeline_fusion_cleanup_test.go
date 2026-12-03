@@ -612,6 +612,42 @@ func TestDistinctFallbackResourceAccountingCountsUniqueCompositeValuesOnly(t *te
 	}
 }
 
+func TestProjectDistinctFusionCountsFallbackComparisons(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))}, RecordField{Name: "payload", Value: NumberFromInt64(10)})
+	firstDuplicate := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))}, RecordField{Name: "payload", Value: NumberFromInt64(20)})
+	second := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))}, RecordField{Name: "payload", Value: NumberFromInt64(30)})
+	secondDuplicate := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))}, RecordField{Name: "payload", Value: NumberFromInt64(40)})
+	source := &scriptedFusionSource{rows: []Value{first, firstDuplicate, second, secondDuplicate}}
+	stats := newTableExecutionStats()
+	iterator := &projectDistinctTableIterator{
+		inner: source,
+		names: []string{"key"},
+		distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
+		stats: stats,
+	}
+	defer iterator.Close()
+
+	var output []Value
+	for {
+		row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+		if err != nil { t.Fatalf("Next: %v", err) }
+		if !ok { break }
+		output = append(output, row)
+	}
+	if len(output) != 2 { t.Fatalf("output rows=%d, want 2", len(output)) }
+	for _, row := range output {
+		if _, found := row.Field("payload"); found { t.Fatal("projected output retained payload column") }
+	}
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.DistinctFallbackComparisons != 4 {
+		t.Fatalf("fused Distinct fallback comparisons=%d, want 4", got.DistinctFallbackComparisons)
+	}
+	if got.RowsIn != 4 || got.RowsOut != 2 || got.RowsRejected != 2 {
+		t.Fatalf("fused Distinct row stats=%+v, want in=4 out=2 rejected=2", got)
+	}
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls) }
+}
+
 func TestDistinctFallbackBudgetFailureRetriesAfterEarlierEntryCommitted(t *testing.T) {
 	first := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))})
 	second := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))})
