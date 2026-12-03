@@ -397,6 +397,13 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		g.cond = sync.NewCond(&g.mu)
 	}
 	for {
+		// Cancellation applies to cache hits as well as producer work. Check
+		// while holding the publication mutex so a caller cannot cross the
+		// cache-read boundary after its host context has been canceled.
+		if err := ctx.HostContext().Err(); err != nil {
+			g.mu.Unlock()
+			return Value{}, err
+		}
 		if index < int64(len(g.items)) {
 			value := g.items[index]
 			g.mu.Unlock()
