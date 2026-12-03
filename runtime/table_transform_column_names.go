@@ -72,6 +72,23 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	result.planOperation = "TransformColumnNames"
 	result.planDetails = fmt.Sprintf("renames=%v maxLength=%d comparer=%t", renames, maxLength, comparer.Kind() == KindFunction)
 	result.planSources = []*Table{table}
+	sourceOperation := table.planNode().Operation
+	result.columnLineage = make([]ColumnLineage, len(columns))
+	for i, column := range columns {
+		oldName := ""
+		for sourceName, outputName := range renames {
+			if outputName == column.Name {
+				oldName = sourceName
+				break
+			}
+		}
+		if oldName == "" {
+			return Value{}, fmt.Errorf("Table.TransformColumnNames: missing source mapping for output column %q", column.Name)
+		}
+		result.columnLineage[i] = ColumnLineage{
+			OutputName: column.Name, SourceName: oldName, SourceOperation: sourceOperation,
+		}
+	}
 	return TableValue(result), nil
 }
 
