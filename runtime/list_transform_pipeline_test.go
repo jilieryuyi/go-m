@@ -27,7 +27,7 @@ func TestListTransformDynamicPipelineFusesAndStaysLazy(t *testing.T) {
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
 			secondCalls++
-			return NumberFromInt64(numberAsInt64(t, arguments[0]) * 10), nil
+			return NumberFromInt64(pipelineTestInt64(t, arguments[0]) * 10), nil
 		},
 	}
 	if err := env.Define("PipelineFirst", FunctionValue(first)); err != nil {
@@ -83,7 +83,7 @@ func TestListTransformPipelineRetriesOnlyFailedStage(t *testing.T) {
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
 			firstCalls++
-			return NumberFromInt64(numberAsInt64(t, arguments[0]) + 2), nil
+			return NumberFromInt64(pipelineTestInt64(t, arguments[0]) + 2), nil
 		},
 	})
 	second := FunctionValue(&NativeFunction{
