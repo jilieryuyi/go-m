@@ -118,6 +118,9 @@ async function waitForTab(tabId) {
     };
     function cleanup() { clearTimeout(timeout); chrome.tabs.onUpdated.removeListener(listener); }
     chrome.tabs.onUpdated.addListener(listener);
+    chrome.tabs.get(tabId).then(tab => {
+      if (tab.status === "complete") { cleanup(); resolve(tab); }
+    }).catch(error => { cleanup(); reject(error); });
   });
 }
 
@@ -129,6 +132,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await enqueueTask(task);
       const tab = await findChatGPTTab();
       sendResponse({ ok: true, tabId: tab?.id ?? null, reused: Boolean(tab) });
+      return;
+    }
+    if (message?.type === "GO_M_LIST_TASKS") {
+      const result = await nativeRequest({ type: "task.list" });
+      sendResponse({ ok: true, tasks: result.tasks || [] });
       return;
     }
     if (message?.type === "GO_M_PAGE_EVENT") {
