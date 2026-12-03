@@ -3451,3 +3451,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - An absent Optional retained/key field remains absent in the emitted record rather than causing a false missing-column error. Required missing fields continue to fail.
 - Added lazy-source regression coverage for both selected and retained Optional fields.
 - Validation: implementation and tests are committed on `main`; CI status will be checked after the documentation commit. No local test execution is available in this session.
+
+
+## P7-144h — Unpivot value nullability inference (2026-12-03)
+
+- `Table.Unpivot` and `Table.UnpivotOtherColumns` omit null-valued cells. Their generated value column therefore no longer inherits nullable wrappers from source columns when all selected columns share the same underlying type.
+- Structural `TypeNullable` metadata and legacy `TypeName` suffixes are both normalized before common-type comparison. A nullable and non-nullable source column of the same base type now infer that base type; genuinely mixed types still widen to `any`.
+- Added regression cases for structural nullable types, mixed nullable/required columns, and legacy TypeName-only metadata.
+- Validation: changes are committed on `main`; CI status is pending. This session cannot run Go tests locally.
