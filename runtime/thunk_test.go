@@ -856,3 +856,33 @@ func TestThunkCancellationOverridesEvaluatorErrorBeforePublication(t *testing.T)
 		t.Fatalf("healthy retry = %v, %v; want original evaluator error", value, err)
 	}
 }
+
+
+func TestThunkCanceledCallerDoesNotReadMemoizedFailure(t *testing.T) {
+	permanentErr := errors.New("memoized source failure")
+	var calls int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return Value{}, permanentErr
+	})
+	if _, err := thunk.Force(NewEvaluationContext()); !errors.Is(err, permanentErr) {
+		t.Fatalf("initial Force() error = %v, want source failure", err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	value, err := thunk.Force(NewEvaluationContextWithContext(host))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Force() with canceled caller = %v, %v; want context.Canceled", value, err)
+	}
+	if value != (Value{}) {
+		t.Fatalf("canceled caller received value %v, want zero value", value)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("evaluator calls = %d, want memoized evaluator to remain uncalled", got)
+	}
+	_, repeatedErr := thunk.Force(NewEvaluationContext())
+	if repeatedErr != permanentErr {
+		t.Fatalf("healthy caller error = %v, want original memoized error %v", repeatedErr, permanentErr)
+	}
+}
