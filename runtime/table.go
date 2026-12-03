@@ -453,6 +453,13 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			outputRows = append(outputRows, row)
 		}
 	}
+	// Right/full outer and right anti joins synthesize left-side fields
+	// with null values for right-only rows. Reflect that in the outer schema.
+	leftOutputColumns := left.Columns()
+	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
+		leftOutputColumns = nullableJoinColumns(leftOutputColumns)
+	}
+
 	rowFields := make([]semantic.TypeField, 0, len(rightMaterialized.columns))
 	for _, column := range rightMaterialized.columns {
 		columnType := semanticTypeFromName(column.TypeName)
@@ -461,7 +468,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
 	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
-	columns := append(left.Columns(), TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
+	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
 	return NewTable(columns, outputRows)
 }
 
