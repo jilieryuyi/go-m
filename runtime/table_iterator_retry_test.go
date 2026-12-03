@@ -322,3 +322,70 @@ func TestDeepTransformPipelineReleasesNestedWorkingSets(t *testing.T) {
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after close=%d, want 0", got) }
 }
+
+
+func TestTransformIteratorPendingRowDoesNotRunCallbackAfterCancellation(t *testing.T) {
+	row := retryTestRow(85)
+	calls := 0
+	iterator := &transformTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		label: "Table.TransformColumns",
+		transform: func(value Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			return value, nil
+		},
+	}
+
+	// Acquire and retain the source row under a healthy context, then cancel
+	// the next consumer before the pending transform is allowed to run.
+	iterator.pendingRow = row
+	iterator.hasPendingRow = true
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled pending-row Next = (ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if calls != 0 {
+		t.Fatalf("transform calls after canceled read = %d, want 0", calls)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || result.String() != row.String() {
+		t.Fatalf("healthy retry = (%v, %t, %v), want original row", result, ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("transform calls after retry = %d, want 1", calls)
+	}
+}
+
+func TestFilterIteratorPendingRowDoesNotRunPredicateAfterCancellation(t *testing.T) {
+	row := retryTestRow(86)
+	calls := 0
+	predicate := retryTestFunction("count-predicate", func([]Value) (Value, error) {
+		calls++
+		return LogicalValue(true), nil
+	})
+	iterator := &filterTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		predicate: predicate,
+		pendingRow: row,
+		hasPendingRow: true,
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled pending-row Next = (ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if calls != 0 {
+		t.Fatalf("predicate calls after canceled read = %d, want 0", calls)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || result.String() != row.String() {
+		t.Fatalf("healthy retry = (%v, %t, %v), want original row", result, ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("predicate calls after retry = %d, want 1", calls)
+	}
+}
