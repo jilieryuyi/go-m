@@ -165,3 +165,12 @@ small enough to tie directly to a regression fixture.
 - Added a regression test for an empty outer table with a known nested schema and an undeclared requested field.
 - Commits: `a04459e7637988d221c29fd008b6f66c3a69a89e` (fix), `0bc3218265a197b53950b43e9445fef405df15cb` (test).
 - Validation: the exact-HEAD Actions run is queued as [47080158729](https://github.com/jilieryuyi/go-m/actions/runs/47080158729). Earlier jobs still failed before runner allocation; no Go test pass is claimed until this run completes with an assigned runner.
+
+
+## P7-146 — Table.Combine preserves absent fields (2026-12-03)
+
+- Fixed `tableCombineIterator` to omit fields that are absent from an input row instead of eagerly emitting explicit `null` values.
+- The shared table-schema validation boundary now performs the canonical normalization of absent Optional fields. This preserves the semantic distinction between an omitted Optional field and a present Nullable field.
+- Added a regression test for disjoint input schemas. It asserts that the inferred union columns remain `Optional number` / `Optional text` (not nullable types), that materialization succeeds, and that omitted values are normalized to null in the resulting table rows.
+- Commits: `1a3b7de0c7019c3f28cf4a31a8e8db7abfec7318`, `45020f250458117181c170ac5e169e270b8f68a3`, `47f430bf546839fba07ae21ff805574cbd1eb9f4`.
+- Validation: exact-HEAD CI is pending; no local Go test execution is available in this session.
