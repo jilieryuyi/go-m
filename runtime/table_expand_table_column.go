@@ -30,6 +30,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			if !it.hasPendingNestedRow {
 				nestedRow, ok, err := it.nested.Next(ctx)
 				if err != nil {
+					// Context-scoped failures do not consume the logical nested row.
+					// Keep the iterator open so its own retryable cursor can resume.
+					if isTransientEvaluationError(err) {
+						return Value{}, false, fmt.Errorf("nested iterator: %w", err)
+					}
 					closeErr := it.closeNested()
 					if closeErr != nil {
 						return Value{}, false, errors.Join(
