@@ -876,3 +876,114 @@ func TestLazyOperatorPropagatesUpstreamCloseFailure(t *testing.T) {
 		t.Fatalf("upstream close calls=%d, want exactly once", inner.closeCalls)
 	}
 }
+
+
+// TestLazyTableLifecycleMatrixExtended covers blocking and streaming
+// adapters that were not part of the initial row-transform lifecycle matrix.
+func TestLazyTableLifecycleMatrixExtended(t *testing.T) {
+	row := func(id int64, label string) Value {
+		return mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(id)},
+			RecordField{Name: "label", Value: TextValue(label)},
+		)
+	}
+	originalRows := []Value{row(1, "one"), row(2, "two")}
+	tests := []struct {
+		name string
+		build func(*Table) (*Table, error)
+	}{
+		{name: "slice window", build: func(source *Table) (*Table, error) { return source.SliceRowsLazy(0, 2) }},
+		{name: "remove rows", build: func(source *Table) (*Table, error) { return source.RemoveRowsLazy(0, 0) }},
+		{name: "reverse rows", build: func(source *Table) (*Table, error) { return source.ReverseRowsLazy() }},
+		{name: "local streaming group", build: func(source *Table) (*Table, error) {
+			return source.GroupLocalStreaming([]string{"label"}, nil)
+		}},
+		{name: "deferred global group", build: func(source *Table) (*Table, error) {
+			return source.GroupLazy([]string{"label"}, nil, GroupKindGlobal)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			opened := make([]*lifecycleTestIterator, 0, 2)
+			source, err := NewLazyTable(
+				[]TableColumn{{Name: "id"}, {Name: "label"}},
+				func() (TableRowIterator, error) {
+					iterator := &lifecycleTestIterator{rows: append([]Value(nil), originalRows...)}
+					opened = append(opened, iterator)
+					return iterator, nil
+				},
+			)
+			if err != nil { t.Fatal(err) }
+			pipeline, err := test.build(source)
+			if err != nil { t.Fatal(err) }
+			if len(opened) != 0 {
+				t.Fatalf("pipeline construction opened source %d times", len(opened))
+			}
+			first, err := pipeline.Iterate()
+			if err != nil { t.Fatal(err) }
+			if len(opened) != 1 {
+				t.Fatalf("first Iterate opened source %d times, want 1", len(opened))
+			}
+			if _, ok, err := first.Next(NewEvaluationContext()); err != nil || !ok {
+				t.Fatalf("first traversal Next: ok=%v err=%v", ok, err)
+			}
+			if err := first.Close(); err != nil { t.Fatalf("early Close: %v", err) }
+			if opened[0].closeCalls != 1 {
+				t.Fatalf("early traversal source close calls=%d, want 1", opened[0].closeCalls)
+			}
+			result, err := pipeline.Materialize(NewEvaluationContext(), 0)
+			if err != nil { t.Fatalf("second traversal: %v", err) }
+			if result.RowCount() != 2 {
+				t.Fatalf("second traversal rows=%d, want 2", result.RowCount())
+			}
+			if len(opened) != 2 {
+				t.Fatalf("source factory calls=%d, want 2 independent traversals", len(opened))
+			}
+			for i, iterator := range opened {
+				if iterator.closeCalls != 1 {
+					t.Fatalf("source iterator %d close calls=%d, want exactly once", i, iterator.closeCalls)
+				}
+			}
+		})
+	}
+}
+
+// A close failure during a blocking operator's source scan must be surfaced
+// and must not trigger a second upstream Close when the wrapper is closed.
+func TestBlockingLazyOperatorsSurfaceSourceCloseFailure(t *testing.T) {
+	closeErr := errors.New("blocking source close failed")
+	tests := []struct {
+		name string
+		build func(*Table) (*Table, error)
+	}{
+		{name: "reverse", build: func(source *Table) (*Table, error) { return source.ReverseRowsLazy() }},
+		{name: "global group", build: func(source *Table) (*Table, error) {
+			return source.GroupLazy([]string{"id"}, nil, GroupKindGlobal)
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+			inner := &lifecycleTestIterator{rows: []Value{row}, closeErr: closeErr}
+			source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+				return inner, nil
+			})
+			if err != nil { t.Fatal(err) }
+			pipeline, err := test.build(source)
+			if err != nil { t.Fatal(err) }
+			iterator, err := pipeline.Iterate()
+			if err != nil { t.Fatal(err) }
+			_, _, nextErr := iterator.Next(NewEvaluationContext())
+			if !errors.Is(nextErr, closeErr) {
+				t.Fatalf("blocking Next error=%v, want source close failure", nextErr)
+			}
+			if inner.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
+			}
+			_ = iterator.Close()
+			if inner.closeCalls != 1 {
+				t.Fatalf("source Close calls after wrapper Close=%d, want still 1", inner.closeCalls)
+			}
+		})
+	}
+}
