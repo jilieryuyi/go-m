@@ -67,3 +67,26 @@ func TestFilterTransientPredicateFailureRetainsPendingRow(t *testing.T) {
 		t.Fatalf("source Next=%d predicate calls=%d, want 1 and 2", source.nextCalls, calls)
 	}
 }
+
+func TestFusedFilterPermanentPredicateFailureClosesAndCachesTerminalError(t *testing.T) {
+	source := &filterTerminalSource{row: retryTestRow(9)}
+	predicate := retryTestFunction("fused-permanent", func([]Value) (Value, error) {
+		return Value{}, errFilterPermanentPredicate
+	})
+	iterator := &fusedFilterTableIterator{
+		inner: source,
+		predicates: []Value{predicate},
+		indexes: []int{0},
+	}
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, errFilterPermanentPredicate) || !errors.Is(err, errFilterTerminalClose) {
+		t.Fatalf("fused Next = (ok=%t, err=%v), want predicate and close errors", ok, err)
+	}
+	_, ok, replay := iterator.Next(NewEvaluationContext())
+	if ok || replay == nil || replay.Error() != err.Error() {
+		t.Fatalf("fused terminal replay = (ok=%t, err=%v), want %v", ok, replay, err)
+	}
+	if source.nextCalls != 1 || source.closeCalls != 1 {
+		t.Fatalf("fused source calls Next=%d Close=%d, want 1 and 1", source.nextCalls, source.closeCalls)
+	}
+}
