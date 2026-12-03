@@ -106,7 +106,13 @@ func TestFusedFilterProjectDistinctClosesSourceAtEOF(t *testing.T) {
 		name string
 		build func(TableRowIterator) TableRowIterator
 	}{
-		{
+			{
+			name: "project-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &projectDistinctTableIterator{inner: inner, distinct: distinctTableIterator{seen: make(map[string]struct{})}}
+			},
+		},
+	{
 			name: "project-filter-distinct",
 			build: func(inner TableRowIterator) TableRowIterator {
 				return &filterProjectDistinctTableIterator{
