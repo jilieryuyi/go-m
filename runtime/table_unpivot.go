@@ -131,13 +131,26 @@ func commonUnpivotColumnType(columns []TableColumn, names []string) (string, *se
 		index := tableColumnIndex(columns, name)
 		if index < 0 { return "any", &semantic.Type{Kind: semantic.TypeAny} }
 		column := columns[index]
+		currentName := column.TypeName
+		var currentType *semantic.Type
+		if column.Type != nil {
+			copied := cloneType(*column.Type)
+			// Unpivot drops null-valued cells, so nullable source annotations do
+			// not make the emitted value column nullable.
+			if copied.Kind == semantic.TypeNullable && copied.Item != nil {
+				copied = cloneType(*copied.Item)
+			}
+			currentType = &copied
+			currentName = copied.String()
+		} else if strings.HasSuffix(currentName, "?") {
+			// Legacy schemas may carry only the canonical TypeName.
+			currentName = strings.TrimSuffix(currentName, "?")
+		}
 		if !initialized {
-			typeName = column.TypeName
-			if column.Type != nil { copied := cloneType(*column.Type); typ = &copied }
-			initialized = true
+			typeName, typ, initialized = currentName, currentType, true
 			continue
 		}
-		if typeName != column.TypeName || !sameSemanticType(typ, column.Type) {
+		if typeName != currentName || !sameSemanticType(typ, currentType) {
 			return "any", &semantic.Type{Kind: semantic.TypeAny}
 		}
 	}
