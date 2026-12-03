@@ -359,6 +359,10 @@ func nullableJoinColumns(columns []TableColumn) []TableColumn {
 	result := cloneTableColumns(columns)
 	for i := range result {
 		column := &result[i]
+		// Outer joins materialize every output field, synthesizing null for
+		// rows whose source side is absent. The output field is therefore
+		// Required even when the input-side field was Optional.
+		column.Optional = false
 		if column.Type != nil {
 			if column.Type.Kind != semantic.TypeNullable {
 				inner := cloneType(*column.Type)
