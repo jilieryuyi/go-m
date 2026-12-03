@@ -42,16 +42,16 @@ async function waitFor(predicate, timeout = 15000) {
 
 function assistantTextAfterTaskPrompt(prompt) {
   const messages = [...document.querySelectorAll('[data-message-author-role]')];
-  const prefix = prompt.trim().replace(/\\s+/g, " ").slice(0, 100);
+  const prefix = prompt.trim().replace(/\s+/g, " ").slice(0, 100);
   const user = [...messages].reverse().find(node =>
     node.getAttribute("data-message-author-role") === "user"
-    && (node.innerText || "").replace(/\\s+/g, " ").includes(prefix)
+    && (node.innerText || "").replace(/\s+/g, " ").includes(prefix)
   );
   if (!user) return "";
   const index = messages.indexOf(user);
   return messages.slice(index + 1)
     .filter(node => node.getAttribute("data-message-author-role") === "assistant")
-    .map(node => node.innerText || "").join("\\n").trim();
+    .map(node => node.innerText || "").join("\n").trim();
 }
 
 function observeAssistant(taskId, prompt) {
