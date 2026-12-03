@@ -134,18 +134,27 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	var fallbackRows []int
 	hashable := true
 	var matchTrackingBytes, hashIndexBytes, fallbackIndexBytes int64
+	var reservedIndexBytes int64
+	published := false
+	defer func() {
+		if !published && reservedIndexBytes > 0 {
+			ctx.releaseBytes(reservedIndexBytes)
+		}
+	}()
 
 	if trackRight {
 		matchTrackingBytes = int64(len(right.rows) + 64)
 		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinMatchTracking, matchTrackingBytes, 0, it.nodeID); err != nil {
 			return err
 		}
+		reservedIndexBytes += matchTrackingBytes
 		rightMatched = make([]bool, len(right.rows))
 	}
 	if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, 64, 0, it.nodeID); err != nil {
 		return err
 	}
 	hashIndexBytes = 64
+	reservedIndexBytes += 64
 	buckets = make(map[string][]int)
 	for i, row := range right.rows {
 		if err := ctx.HostContext().Err(); err != nil {
@@ -166,6 +175,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 				return err
 			}
 			fallbackIndexBytes += 8
+			reservedIndexBytes += 8
 			fallbackRows = append(fallbackRows, i)
 			continue
 		}
@@ -175,11 +185,13 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 				return err
 			}
 			hashIndexBytes += entryBytes
+			reservedIndexBytes += entryBytes
 		}
 		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, 8, 0, it.nodeID); err != nil {
 			return err
 		}
 		hashIndexBytes += 8
+		reservedIndexBytes += 8
 		buckets[key] = append(buckets[key], i)
 	}
 
@@ -190,6 +202,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	it.fallbackRows = fallbackRows
 	it.hashable = hashable
 	it.initialized = true
+	published = true
 	if it.stats != nil {
 		delta := TableOperatorStats{
 			BuildRows: uint64(len(right.rows)),
