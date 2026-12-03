@@ -157,6 +157,9 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	columnLengthsKnown := make([]bool, int(outerLength))
 	rowCount := int64(0)
 	for i := int64(0); i < outerLength; i++ {
+		if ctx != nil {
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, err) }
+		}
 		if !outerKnown && ctx != nil {
 			// ListLengthWithContext already charged each generated outer item.
 		} else if ctx != nil {
@@ -205,12 +208,18 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 
 	rows := make([]Value, 0)
 	for rowIndex := int64(0); rowIndex < rowCount; rowIndex++ {
+		if ctx != nil {
+			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, err) }
+		}
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
 		}
 		fields := make([]RecordField, len(columns))
 		fieldCount := 0
 		for columnIndex, column := range columns {
+			if ctx != nil {
+				if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d column %q: %w", rowIndex, column.Name, err) }
+			}
 			if rowIndex >= columnLengths[columnIndex] && column.Optional {
 				continue
 			}
