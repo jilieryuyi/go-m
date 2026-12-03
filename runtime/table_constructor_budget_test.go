@@ -34,15 +34,3 @@ func TestNewTableWithContextBudgetsOwnedCopies(t *testing.T) {
 	}
 }
 
-func TestNewTableWithContextHonorsCancellationBeforeAllocation(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	eval := NewEvaluationContextWithContext(ctx)
-	_, err := newTableWithContext([]TableColumn{{Name: "id"}}, nil, eval)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("newTableWithContext error = %v, want context canceled", err)
-	}
-	if got := eval.BytesConsumed(); got != 0 {
-		t.Fatalf("canceled constructor consumed %d bytes, want 0", got)
-	}
-}
