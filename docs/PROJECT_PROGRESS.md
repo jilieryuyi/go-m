@@ -784,3 +784,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - The test deliberately separates EOF auto-close semantics from composed explicit-close semantics, then verifies both release the source exactly once.
 - No production code changed. This does not yet establish transient-failure parity for all unfused wrapper combinations.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence). Local tests and formatting remain unverified because no local Go execution was available and Actions runner allocation failed before job steps.
+
+
+## 2026-12-04 — P7-198 Fused Distinct operator-statistics semantics
+
+- Added assertions for Filter, Project, and Distinct row counters in both fused operator orders.
+- Confirmed the intended accounting distinction in the test contract: Project-before-Filter sees all source rows; Filter-before-Project sees only predicate-accepted rows.
+- Added expected counts for 9 source rows, 7 predicate-accepted rows, 4 unique rows, and 3 duplicate rejections.
+- No production code changed. Local tests and formatting were not executed; CI runner allocation remains unavailable.
