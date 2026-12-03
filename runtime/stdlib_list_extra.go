@@ -238,5 +238,8 @@ func listBufferValue(list Value, context *EvaluationContext) (Value, error) {
 		}
 		items = append(items, item)
 	}
-	return ListValue(items...), nil
+	// The slice is freshly allocated and exclusively owned here. Constructing
+	// the Value directly avoids ListValue's defensive copy while preserving
+	// the public constructor's copy-on-input contract.
+	return Value{kind: KindList, list: items}, nil
 }
