@@ -172,7 +172,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 	if columnCount == 0 { columnCount = 1; columnNames = []string{"Column1"} }
 	columns := make([]TableColumn, columnCount)
 	for i, name := range columnNames { columns[i] = TableColumn{Name: name, TypeName: "any"} }
-	table, err := newTableWithContext(columns, rows, ctx)
+	table, err := newTableFromNormalizedRowsWithContext(columns, rows, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
 	return TableValue(table), nil
 }
