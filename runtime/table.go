@@ -218,9 +218,17 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		return nil, fmt.Errorf("table with rows requires at least one column")
 	}
 
+	// Reserve the schema snapshot and its temporary lookup index before
+	// allocating either structure.
+	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
+		return nil, err
+	}
 	// Validate the borrowed schema and build one lookup index for the whole
-	// constructor call. The per-column schema budget covers this retained
-	// lookup structure as well as the detached TableColumn snapshot.
+	// constructor call. The per-column schema budget covers this lookup
+	// structure as well as the detached TableColumn snapshot.
+	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
+		return nil, err
+	}
 	indexes := make(map[string]int, len(columns))
 	for i, column := range columns {
 		if column.Name == "" {
@@ -235,9 +243,6 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 	// This constructor owns a detached schema and row slice. Charge both
 	// retained containers before allocating either one. Per-row normalized
 	// records are charged separately immediately before their construction.
-	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
-		return nil, err
-	}
 	if err := reserveTableSnapshotSlots(context, int64(len(rows)), "Table constructor rows"); err != nil {
 		return nil, err
 	}
@@ -344,9 +349,6 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 			return nil, fmt.Errorf("duplicate table column %q", column.Name)
 		}
 		indexes[column.Name] = i
-	}
-	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
-		return nil, err
 	}
 	columnCopy := cloneTableColumns(columns)
 	for i := range columnCopy {
