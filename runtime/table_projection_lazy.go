@@ -66,17 +66,18 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 				predicates: append([]Value(nil), source.filterPredicates...),
 				indexes: make([]int, len(source.filterPredicates)),
 				names: append([]string(nil), sourceNames...),
+				outputNames: append([]string(nil), names...),
 			}, nil
 		}
 		inner, err := source.Iterate()
 		if err != nil { return nil, err }
 		return &transformTableIterator{inner: inner, label: "Table.SelectColumns", transform: func(row Value, ctx *EvaluationContext) (Value, error) {
 			fields := make([]RecordField, 0, len(sourceNames))
-			for _, name := range sourceNames {
+			for i, name := range sourceNames {
 				value, found, err := row.FieldWithContext(name, ctx)
 				if err != nil { return Value{}, err }
 				if !found { return Value{}, fmt.Errorf("projected row is missing column %q", name) }
-				fields = append(fields, RecordField{Name:name, Value:value})
+				fields = append(fields, RecordField{Name:names[i], Value:value})
 			}
 			return RecordValue(fields...)
 		}}, nil
