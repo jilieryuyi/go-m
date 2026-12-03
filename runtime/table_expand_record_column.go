@@ -34,10 +34,20 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 	}
 	if sourceIndex < 0 { return Value{}, fmt.Errorf("Table.ExpandRecordColumn: column %q not found", columnName) }
 	seenFields := make(map[string]struct{}, len(fields))
+	optionalFields := make(map[string]bool, len(fields))
 	for _, name := range fields {
 		if name == "" { return Value{}, fmt.Errorf("Table.ExpandRecordColumn field name must not be empty") }
 		if _, duplicate := seenFields[name]; duplicate { return Value{}, fmt.Errorf("Table.ExpandRecordColumn duplicate field %q", name) }
 		seenFields[name] = struct{}{}
+	}
+	if declared := table.columns[sourceIndex].Type; declared != nil {
+		recordType := cloneType(*declared)
+		if recordType.Kind == semantic.TypeNullable && recordType.Item != nil { recordType = *recordType.Item }
+		if recordType.Kind == semantic.TypeRecord {
+			for _, field := range recordType.Fields {
+				if _, selected := seenFields[field.Name]; selected { optionalFields[field.Name] = field.Optional }
+			}
+		}
 	}
 	outputColumns := make([]TableColumn, 0, len(table.columns)-1+len(newNames))
 	outputNames := make([]string, 0, cap(outputColumns))
@@ -98,7 +108,10 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 					for i, field := range fields {
 						value, exists, valueErr := source.FieldWithContext(field, rowContext)
 						if valueErr != nil { return Value{}, valueErr }
-						if !exists { return Value{}, fmt.Errorf("record column %q is missing field %q", columnName, field) }
+						if !exists {
+							if !optionalFields[field] { return Value{}, fmt.Errorf("record column %q is missing field %q", columnName, field) }
+							value = NullValue()
+						}
 						expanded[i] = value
 					}
 				}
