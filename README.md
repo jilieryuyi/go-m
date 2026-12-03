@@ -175,3 +175,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-276 / P7-277 — Nested-container concurrency and mixed cycles](docs/P7-276-277.md)
 
 - P7-278 cancellation isolation is covered in [the P7-276/277/278 development note](docs/P7-276-277.md).
+
+- [P7-279 — ListIterator consumer-context and cancellation regressions](docs/P7-279.md)
