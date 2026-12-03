@@ -37,6 +37,9 @@ type ColumnLineage struct {
 	OutputName string `json:"outputName"`
 	SourceName string `json:"sourceName"`
 	SourceOperation string `json:"sourceOperation,omitempty"`
+	// SourceInputIndex identifies the child input for multi-input operators
+	// such as Join. Unary operators use the zero value.
+	SourceInputIndex int `json:"sourceInputIndex,omitempty"`
 }
 
 type TablePlanNode struct {
