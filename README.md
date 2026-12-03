@@ -179,3 +179,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-279 — ListIterator consumer-context and cancellation regressions](docs/P7-279.md)
 
 - [P7-281 / P7-282 — Nested streaming pipeline budget and retry](docs/P7-281-282.md)
+
+- [P7-283 — Wrapped dynamic-list exhaustion](docs/P7-283.md)
