@@ -547,7 +547,7 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	var inner TableRowIterator
 	if t.iteratorFactory == nil {
-		inner = &sliceTableIterator{rows: append([]Value(nil), t.rows...)}
+		inner = &sliceTableIterator{rows: t.rows}
 	} else {
 		var err error
 		inner, err = t.iteratorFactory()
@@ -564,7 +564,9 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 		}
 		if inner == nil { return nil, fmt.Errorf("table iterator factory returned nil") }
 	}
-	return &validatingTableIterator{inner: inner, columns: t.Columns()}, nil
+	// Table schemas and materialized row slices are immutable after construction;
+	// iterators can borrow them instead of cloning unbudgeted snapshots.
+	return &validatingTableIterator{inner: inner, columns: t.columns}, nil
 }
 
 // Materialize consumes the table into a finite snapshot. maxRows <= 0 means
