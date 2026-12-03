@@ -3938,3 +3938,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Anti-join pass-through rows are not charged as combined output Records because no new combined Record is allocated.
 - Added exact-budget, one-byte-short, and output-cursor preservation tests. Details: docs/P7-231.md.
 - Local Go tests and successful exact-HEAD CI validation remain outstanding.
+
+## P7-232 — Retry-safe streaming Join output reservations (2026-12-04)
+
+- Output byte reservations are now retained for the pending Join candidate/outer row and reused on retries with the same EvaluationContext, preventing duplicate charging after transient lazy-field failures.
+- A different EvaluationContext is charged independently; reservation ownership is cleared after emission or Close.
+- Applied to matched, left-outer, and right-outer output construction; added an exact-budget same-context retry regression.
+- Details: docs/P7-232.md. Local Go tests and successful exact-HEAD CI remain outstanding.
