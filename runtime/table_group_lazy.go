@@ -23,6 +23,7 @@ type groupLazyIterator struct {
 	nodeID       string
 	closed       bool
 	closeErr     error
+	terminalErr  error
 }
 
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
@@ -52,14 +53,26 @@ func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 }
 
 func (it *groupLazyIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
 	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }() }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if err := it.initialize(context); err != nil { return Value{}, false, err }
 	row, ok, err := it.inner.Next(context)
-	if it.stats != nil && err == nil && ok { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsOut: 1, Groups: 1}) }
-	return row, ok, err
+	if err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		it.terminalErr = errors.Join(err, it.Close())
+		return Value{}, false, it.terminalErr
+	}
+	if !ok {
+		if closeErr := it.Close(); closeErr != nil {
+			it.terminalErr = closeErr
+			return Value{}, false, it.terminalErr
+		}
+		return Value{}, false, nil
+	}
+	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsOut: 1, Groups: 1}) }
+	return row, true, nil
 }
 
 func (it *groupLazyIterator) Close() error {
