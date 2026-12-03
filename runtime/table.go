@@ -23,6 +23,7 @@ func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
 	result := append([]ColumnLineage(nil), lineage...)
 	for i := range result {
 		result[i].SourcePath = append([]string(nil), lineage[i].SourcePath...)
+		result[i].SourceColumns = append([]string(nil), lineage[i].SourceColumns...)
 	}
 	return result
 }
@@ -50,6 +51,9 @@ type ColumnLineage struct {
 	SourceInputIndex int `json:"sourceInputIndex,omitempty"`
 	// SourcePath identifies nested record/table fields below SourceName.
 	SourcePath []string `json:"sourcePath,omitempty"`
+	// SourceColumns lists all declared input columns used by an aggregate output.
+	// It is a dependency set, not a single-column rename mapping.
+	SourceColumns []string `json:"sourceColumns,omitempty"`
 }
 
 type TablePlanNode struct {
@@ -830,6 +834,20 @@ type TableAggregation struct {
 	// and nested-table aggregation outputs are checked against it at the
 	// materialization boundary, just like ordinary table columns.
 	Type *semantic.Type
+	// InputColumns declares the input fields consumed by this aggregation.
+	// Empty means unknown dependencies; no lineage is fabricated.
+	InputColumns []string
+}
+
+func validateAggregationInputColumns(columns []TableColumn, aggregationName string, inputColumns []string) error {
+	seen := make(map[string]struct{}, len(inputColumns))
+	for _, name := range inputColumns {
+		if name == "" { return fmt.Errorf("group aggregation %q has an empty input column", aggregationName) }
+		if _, exists := seen[name]; exists { return fmt.Errorf("group aggregation %q declares duplicate input column %q", aggregationName, name) }
+		if tableColumnIndex(columns, name) < 0 { return fmt.Errorf("group aggregation %q references unknown input column %q", aggregationName, name) }
+		seen[name] = struct{}{}
+	}
+	return nil
 }
 
 // Group partitions rows by one or more key columns and invokes each aggregation
