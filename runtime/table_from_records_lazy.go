@@ -91,11 +91,7 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 	if context == nil { context = NewEvaluationContext() }
 
 	columns := cloneTableColumns(explicitColumnsSchema)
-	if explicitColumns {
-		for i := range columns {
-			if missingField == missingFieldUseNull { columns[i].Optional = true }
-		}
-	} else {
+	if !explicitColumns {
 		first, err := records.ListItem(context, 0)
 		if err == ErrListIndexOutOfRange {
 			return NewLazyTable(nil, func() (TableRowIterator, error) {
