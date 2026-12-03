@@ -949,6 +949,28 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 		seen[aggregation.Name] = struct{}{}
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
 	}
+	// The projected schema and per-row record-field vectors are temporary
+	// construction state. The final output table receives its own retained
+	// allocation charge from newTableWithContext.
+	var workingBytes int64
+	defer func() {
+		if workingBytes > 0 { context.releaseBytes(workingBytes) }
+	}()
+	const maxInt64 = int64(^uint64(0) >> 1)
+	columnCount := int64(len(materialized.columns)-1+len(aggregations))
+	rowCount := int64(len(materialized.rows))
+	if columnCount > maxInt64/48 || columnCount > (maxInt64-24)/24 {
+		return nil, fmt.Errorf("Table.AggregateTableColumn working-set size overflow")
+	}
+	perRow := int64(24)+columnCount*24
+	if rowCount > 0 && perRow > (maxInt64-columnCount*48)/rowCount {
+		return nil, fmt.Errorf("Table.AggregateTableColumn working-set size overflow")
+	}
+	workingBytes = columnCount*48 + rowCount*perRow
+	if err := context.consumeBytes(workingBytes); err != nil {
+		workingBytes = 0
+		return nil, fmt.Errorf("Table.AggregateTableColumn working set: %w", err)
+	}
 	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(aggregations))
 	for i, column := range materialized.columns {
 		if i == index { for _, aggregation := range aggregations { columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type)) }; continue }
