@@ -3915,3 +3915,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - This closes another resource-budget/cancellation escape through implicit `NewTable` contexts.
 - Context ownership audit now also covers Distinct, GroupIncremental, materialized Group, and AggregateTableColumn.
 - Details: `docs/P7-228.md`. Tests and exact-HEAD CI remain unverified.
+
+## P7-229 — Context-aware eager schema projection (2026-12-04)
+
+- Added `RenameColumnsWithContext`, `RemoveColumnsWithContext`, and `SelectColumnsWithContext`; legacy signatures remain compatible wrappers.
+- Lazy inputs materialize with the supplied context; output construction preserves it.
+- Added deterministic working-set byte reservations, int64 overflow guards, and host-cancellation checks before/during row projection.
+- Added regression coverage for caller row budgets and canceled contexts.
+- Details: `docs/P7-229.md`. Local Go validation and successful exact-HEAD CI remain outstanding.
