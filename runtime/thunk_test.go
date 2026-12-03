@@ -248,3 +248,62 @@ func TestThunkConcurrentWaitHonorsCallerCancellation(t *testing.T) {
 		t.Fatalf("memoized Force() = %v, %v; want 42", value, err)
 	}
 }
+
+
+func TestThunkWaiterTakesOverAfterTransientOwnerFailure(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		call := atomic.AddInt32(&calls, 1)
+		if call == 1 {
+			close(started)
+			<-release
+			return Value{}, ErrEvaluationByteLimit
+		}
+		return NumberFromInt64(84), nil
+	})
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContext())
+		ownerResult <- err
+	}()
+	<-started
+
+	waiterResult := make(chan struct {
+		value Value
+		err error
+	}, 1)
+	go func() {
+		value, err := thunk.Force(NewEvaluationContext())
+		waiterResult <- struct {
+			value Value
+			err error
+		}{value: value, err: err}
+	}()
+	// Keep the owner in the evaluator long enough for the second caller to
+	// enter Force's wait path before publishing the transient failure.
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+
+	select {
+	case err := <-ownerResult:
+		if !errors.Is(err, ErrEvaluationByteLimit) {
+			t.Fatalf("owner error = %v, want ErrEvaluationByteLimit", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("owner did not return after release")
+	}
+	select {
+	case result := <-waiterResult:
+		if result.err != nil || result.value.String() != "84" {
+			t.Fatalf("waiter Force() = %v, %v; want 84", result.value, result.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("waiter did not take over after transient owner failure")
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("evaluator calls = %d, want 2", got)
+	}
+}
