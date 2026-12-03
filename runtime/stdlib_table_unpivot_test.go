@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestStandardLibraryTableUnpivot(t *testing.T) {
@@ -79,5 +80,35 @@ func TestTableUnpivotIsLazyAndRepeatable(t *testing.T) {
 		if materialized.RowCount() != 2 {
 			t.Fatalf("pass %d returned %d rows, want 2", pass, materialized.RowCount())
 		}
+	}
+}
+
+
+func TestTableUnpivotInfersCommonValueType(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	cases := []struct {
+		name string
+		columns []TableColumn
+		wantName string
+		wantType string
+	}{
+		{"same typed columns", []TableColumn{{Name:"id"}, {Name:"a", TypeName:"number", Type:&number}, {Name:"b", TypeName:"number", Type:&number}}, "number", "number"},
+		{"mixed typed columns", []TableColumn{{Name:"id"}, {Name:"a", TypeName:"number", Type:&number}, {Name:"b", TypeName:"text", Type:&textType}}, "any", "any"},
+		{"unknown and typed columns", []TableColumn{{Name:"id"}, {Name:"a", TypeName:"number", Type:&number}, {Name:"b"}}, "any", "any"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source, err := NewTable(tc.columns, nil)
+			if err != nil { t.Fatal(err) }
+			result, err := source.UnpivotLazy([]string{"a", "b"}, "attribute", "value", false)
+			if err != nil { t.Fatal(err) }
+			columns := result.Columns()
+			index := tableColumnIndex(columns, "value")
+			if index < 0 { t.Fatal("value column missing") }
+			got := columns[index]
+			if got.TypeName != tc.wantName { t.Fatalf("TypeName = %q, want %q", got.TypeName, tc.wantName) }
+			if got.Type == nil || got.Type.String() != tc.wantType { t.Fatalf("Type = %#v, want %q", got.Type, tc.wantType) }
+		})
 	}
 }
