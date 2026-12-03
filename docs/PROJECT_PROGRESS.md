@@ -808,3 +808,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Pins hash-index bytes to the 64-byte initialization plus one encoded-key/entry charge for each unique key; duplicate suppression must not charge again.
 - Confirms zero fallback bytes and matching Distinct row counters, along with source exhaustion and exactly-once cleanup.
 - Test-only coverage; no production code changed. Runtime execution and formatting remain unverified.
+
+## 2026-12-04 — P7-201 Distinct hashable-key budget retry
+
+- Added a retry regression for a scalar Distinct key whose encoded-key/entry reservation exceeds a 128-byte budget after the 64-byte index initialization.
+- A fresh 4096-byte context must resume the retained row without rereading the source; the key is charged once, a duplicate is not charged again, and final row counters/cleanup are checked.
+- No production code changed. Runtime execution and formatting remain unverified; no compatibility percentage increase is claimed.
