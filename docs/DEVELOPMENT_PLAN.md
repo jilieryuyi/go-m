@@ -2682,3 +2682,8 @@ Before extending the fused iterator optimization, keep `runtime/table_pipeline_f
 ## P7-192 — Fused iterator EOF cleanup
 
 Treat normal EOF as a terminal lifecycle transition for fused Table iterators: release pending projection/distinct state, close upstream exactly once, return and cache any upstream close error, and make subsequent Next/Close calls deterministic. Preserve retry behavior for transient errors. Validate both operator orders and compare lifecycle behavior with the unfused iterator composition.
+
+
+## P7-193 — Fused iterator source-error contract
+
+For both fused operator orders, test permanent source errors, combined source/Close errors, terminal error replay, and exactly-once cleanup. Separately test transient source errors: do not close the source, retain the ability to retry with a fresh evaluation context, and close exactly once when the consumer later closes the iterator. Follow with cancellation at each fused stage boundary and differential comparison to unfused operators.
