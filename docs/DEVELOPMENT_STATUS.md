@@ -4561,3 +4561,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added concurrent-reader coverage asserting memoized output and single producer callback execution for each required item.
 - No public API or standard-library version change.
 - Local formatting, unit tests, race tests, vet, and exact-HEAD CI are not yet verified.
+
+
+## P7-331 — TransformMany cancellation recovery and empty collections (2026-12-04)
+
+- Added a retry regression where the inner generator returns context cancellation once; a fresh consumer context successfully resumes the same inner iterator position.
+- Added consecutive-empty-collection coverage, verifying outer iteration continues and output order is preserved.
+- Verified the TransformMany producer closure is released after flattened EOF.
+- No public API or standard-library version change.
+- Local formatting, unit tests, race tests, and vet have not been run in this environment.
