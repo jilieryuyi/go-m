@@ -4407,3 +4407,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - The trace follows only uniquely identifiable child paths. It returns an ambiguity error when multiple inputs expose the same source column; it does not inspect predicate closures or infer unrecorded mappings.
 - Added regressions for Project → Rename tracing, unmapped paths, ambiguous joins, and invalid receivers/column names.
 - Exact-HEAD formatting, unit tests, race tests, vet, and Actions validation are pending. The previous Actions run failed before job steps were available; no test-pass claim is made.
+
+
+## P7-304 — Schema operator column lineage (2026-12-04)
+
+- `Table.SelectColumns` now records identity lineage for physically selected source columns. MissingField.UseNull synthesized columns intentionally have no source mapping.
+- `Table.TransformColumnNames` records each generated output name against its original input name, retaining source names in schema order for linear metadata construction.
+- Added focused regression tests for plan metadata and `TraceColumnLineage` results.
+- Actions run 47197193282 failed without exposed job steps; its temporary logs were unavailable. Local formatting, full tests, vet, and race validation remain outstanding.
