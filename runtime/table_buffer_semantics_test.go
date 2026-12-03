@@ -268,3 +268,52 @@ func TestTableBufferKeepsNestedLazyRecordFieldsUnevaluated(t *testing.T) {
 		t.Fatalf("nested field thunk calls=%d, want exactly one after explicit access", nestedCalls)
 	}
 }
+
+
+func TestTableBufferDefersNestedLazyRecordErrorsUntilFieldAccess(t *testing.T) {
+	fieldErr := errors.New("nested record field failed")
+	calls := 0
+	nested := lazyRecordValue([]LazyRecordField{{
+		Name: "broken",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return Value{}, fieldErr
+		}),
+	}})
+	row, err := RecordValue(RecordField{Name: "payload", Value: nested})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "payload"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	buffered, err := source.Buffer(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Table.Buffer forced a nested field error: %v", err)
+	}
+	if calls != 0 {
+		t.Fatalf("Table.Buffer evaluated failing nested field %d times, want zero", calls)
+	}
+	payload, ok := buffered.rows[0].Field("payload")
+	if !ok || payload.Kind() != KindRecord {
+		t.Fatalf("buffered payload kind=%v exists=%t, want record", payload.Kind(), ok)
+	}
+	_, exists, accessErr := payload.FieldWithContext("broken", NewEvaluationContext())
+	if !exists || !errors.Is(accessErr, fieldErr) {
+		t.Fatalf("nested field access exists=%t err=%v, want original field error", exists, accessErr)
+	}
+	if calls != 1 {
+		t.Fatalf("failing nested field thunk calls=%d, want exactly one", calls)
+	}
+	_, _, retryErr := payload.FieldWithContext("broken", NewEvaluationContext())
+	if !errors.Is(retryErr, fieldErr) {
+		t.Fatalf("repeated nested field access err=%v, want cached original error", retryErr)
+	}
+	if calls != 1 {
+		t.Fatalf("cached failing nested field thunk calls=%d, want one", calls)
+	}
+}
