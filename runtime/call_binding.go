@@ -17,12 +17,7 @@ type callParameter struct {
 // positional arguments precede named arguments, names are unique, and
 // omitted optional parameters become null values.
 func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
-	parameterIndexes := make(map[string]int, len(parameters))
-	for index, parameter := range parameters {
-		if _, exists := parameterIndexes[parameter.name]; !exists {
-			parameterIndexes[parameter.name] = index
-		}
-	}
+	var parameterIndexes map[string]int
 	if len(callArguments) != len(values) {
 		return nil, fmt.Errorf("invocation argument/value count mismatch")
 	}
@@ -37,6 +32,14 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 		position := -1
 		if argument.Name != nil {
 			namedStarted = true
+			if parameterIndexes == nil {
+				parameterIndexes = make(map[string]int, len(parameters))
+				for index, parameter := range parameters {
+					if _, exists := parameterIndexes[parameter.name]; !exists {
+						parameterIndexes[parameter.name] = index
+					}
+				}
+			}
 			if candidate, exists := parameterIndexes[argument.Name.Name]; exists {
 				position = candidate
 			}
