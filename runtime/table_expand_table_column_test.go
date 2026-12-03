@@ -1,0 +1,107 @@
+package runtime
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+func TestStandardLibraryTableExpandTableColumn(t *testing.T) {
+	source := `Table.ToRows(Table.ExpandTableColumn(Table.FromRecords({[id=1, nested=Table.FromRecords({[name="Ada"], [name="Lin"]})], [id=2, nested=Table.FromRecords({[name="Bo"]})]}), "nested", {"name"}, {"person"}))`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{1, "Ada"}, {1, "Lin"}, {2, "Bo"}}`
+	if got != want { t.Fatalf("Table.ExpandTableColumn = %s, want %s", got, want) }
+}
+
+func TestTableExpandTableColumnSkipsNullAndEmptyNestedTables(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name:"value"}}, []Value{mustRecord(t, RecordField{Name:"value", Value:TextValue("x")})})
+	if err != nil { t.Fatal(err) }
+	empty, err := NewTable([]TableColumn{{Name:"value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"nested", Value:TableValue(nested)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}, RecordField{Name:"nested", Value:NullValue()}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}, RecordField{Name:"nested", Value:TableValue(empty)}),
+	}
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, rows)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandTableColumn([]Value{TableValue(source), TextValue("nested"), ListValue(TextValue("value"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := result.Table()
+	materialized, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 1 { t.Fatalf("expanded row count = %d", materialized.RowCount()) }
+	if got := materialized.Rows()[0].String(); got != `[id = 1, value = "x"]` { t.Fatalf("expanded row = %s", got) }
+}
+
+func TestTableExpandTableColumnPreservesSchemaAndOrdering(t *testing.T) {
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"label", Type:textType},
+		{Name:"optional", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}, Optional:true},
+	}}
+	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
+	source, err := NewTable([]TableColumn{
+		{Name:"before", TypeName:"number"},
+		{Name:"nested", TypeName:nestedType.String(), Type:&nestedType},
+		{Name:"after", TypeName:"logical"},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"),
+		ListValue(TextValue("label"), TextValue("optional")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := result.Table()
+	columns := table.Columns()
+	if len(columns) != 4 { t.Fatalf("columns = %#v", columns) }
+	if columns[0].Name != "before" || columns[1].Name != "label" || columns[2].Name != "optional" || columns[3].Name != "after" {
+		t.Fatalf("column order = %#v", columns)
+	}
+	if columns[1].Type == nil || columns[1].Type.String() != "text" || columns[1].Optional {
+		t.Errorf("label type = %#v", columns[1])
+	}
+	if columns[2].Type == nil || columns[2].Type.String() != "number" || !columns[2].Optional {
+		t.Errorf("optional type = %#v", columns[2])
+	}
+}
+
+func TestTableExpandTableColumnIsLazyAndRepeatable(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name:"v"}}, []Value{mustRecord(t, RecordField{Name:"v", Value:NumberFromInt64(4)})})
+	if err != nil { t.Fatal(err) }
+	outerRow := mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"nested", Value:TableValue(nested)})
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name:"id"}, {Name:"nested"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows:[]Value{outerRow}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandTableColumn([]Value{TableValue(source), TextValue("nested"), ListValue(TextValue("v"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := result.Table()
+	if opens != 0 { t.Fatalf("source opened during planning: %d", opens) }
+	if table.Plan().Operation != "ExpandTableColumn" { t.Fatalf("plan = %q", table.Plan().Operation) }
+	for pass := 0; pass < 2; pass++ {
+		materialized, readErr := table.Materialize(NewEvaluationContext(), 0)
+		if readErr != nil { t.Fatal(readErr) }
+		if materialized.RowCount() != 1 { t.Fatalf("pass %d rows = %d", pass, materialized.RowCount()) }
+	}
+	if opens != 2 { t.Fatalf("source opens = %d, want 2", opens) }
+}
+
+func TestTableExpandTableColumnRejectsInvalidArguments(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name:"x"}}, nil)
+	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{{Name:"nested"}}, []Value{mustRecord(t, RecordField{Name:"nested", Value:TableValue(nested)})})
+	if err != nil { t.Fatal(err) }
+	cases := [][]Value{
+		{TableValue(source), TextValue("missing"), ListValue(TextValue("x"))},
+		{TableValue(source), TextValue("nested"), ListValue()},
+		{TableValue(source), TextValue("nested"), ListValue(TextValue("x"), TextValue("x"))},
+		{TableValue(source), TextValue("nested"), ListValue(TextValue("x")), ListValue(TextValue("a"), TextValue("b"))},
+		{TableValue(source), TextValue("nested"), ListValue(TextValue("x")), ListValue(TextValue("nested"))},
+	}
+	for _, args := range cases {
+		if _, err := tableExpandTableColumn(args, NewEvaluationContext()); err == nil { t.Errorf("args %#v: expected error", args) }
+	}
+}
