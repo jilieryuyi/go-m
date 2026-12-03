@@ -9,6 +9,10 @@ This is the first browser adapter. It is deliberately separate from the M parser
 3. Choose **Load unpacked** and select this directory.
 4. Open or reload `https://chatgpt.com/`.
 
+## Use the popup
+
+Click the extension icon, enter a task instruction, and choose **Create and run**. The popup creates a stable task ID, queues it, and displays recent persisted task states. The background worker serializes tasks so one ChatGPT tab is not navigated while another task is still generating.
+
 ## Current protocol
 
 The extension uses Chrome Native Messaging host `com.jilieryuyi.go_m` to persist tasks and forward page events. Build and register the host using [native messaging setup](../native-messaging.md) before dispatching tasks.
