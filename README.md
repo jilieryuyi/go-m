@@ -111,3 +111,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-215 — Fused predicate and cleanup error preservation](docs/P7-215.md)
 - [P7-216 — Filter iterator EOF cleanup](docs/P7-216.md)
 - [P7-217 — Pipeline iterator EOF and error finalization](docs/P7-217.md)
+- [P7-218 — CountRows cleanup error consistency](docs/P7-218.md)
