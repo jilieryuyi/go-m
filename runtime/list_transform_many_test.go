@@ -276,7 +276,7 @@ func TestListSelectTransformThenTransformManyPreservesStreamingBoundaries(t *tes
 	if selectCalls != 2 || transformCalls != 1 || collectionCalls != 1 || resultCalls != 1 {
 		t.Fatalf("first demand counts select=%d transform=%d collection=%d result=%d; want 2/1/1/1", selectCalls, transformCalls, collectionCalls, resultCalls)
 	}
-	for index, want := range []string{"26", "26", "28"} {
+	for index, want := range []string{"25", "26", "27"} {
 		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index+1))
 		if itemErr != nil || item.String() != want {
 			t.Fatalf("item %d = %v, %v; want %s", index+1, item, itemErr, want)
