@@ -43,6 +43,8 @@ type TableOperatorStats struct {
 	DistinctHashIndexBytes uint64 `json:"distinctHashIndexBytes,omitempty"`
 	// DistinctFallbackBytes estimates retained composite rows used for semantic comparisons.
 	DistinctFallbackBytes uint64 `json:"distinctFallbackBytes,omitempty"`
+	// DistinctFallbackComparisons counts deep equality checks against retained fallback values, including retries.
+	DistinctFallbackComparisons uint64 `json:"distinctFallbackComparisons,omitempty"`
 	// ElapsedNanoseconds is inclusive wall time spent inside this operator's Next calls.
 	// Nested operators therefore overlap; do not sum this field across operator kinds.
 	ElapsedNanoseconds uint64 `json:"elapsedNanoseconds,omitempty"`
@@ -134,6 +136,7 @@ func mergeTableOperatorStats(current, delta TableOperatorStats) TableOperatorSta
 	current.GroupHashIndexBytes += delta.GroupHashIndexBytes
 	current.DistinctHashIndexBytes += delta.DistinctHashIndexBytes
 	current.DistinctFallbackBytes += delta.DistinctFallbackBytes
+	current.DistinctFallbackComparisons += delta.DistinctFallbackComparisons
 	current.JoinHashIndexBytes += delta.JoinHashIndexBytes
 	current.JoinMatchTrackingBytes += delta.JoinMatchTrackingBytes
 	current.JoinFallbackIndexBytes += delta.JoinFallbackIndexBytes
