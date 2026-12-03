@@ -821,9 +821,12 @@ func TestThunkCancellationOverridesEvaluatorErrorBeforePublication(t *testing.T)
 	permanentErr := errors.New("extension operation failed")
 	ownerHost, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	var calls int32
 	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
-		close(started)
-		<-release
+		if atomic.AddInt32(&calls, 1) == 1 {
+			close(started)
+			<-release
+		}
 		return Value{}, permanentErr
 	})
 	result := make(chan error, 1)
