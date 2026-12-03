@@ -197,10 +197,10 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	}
 }
 func (it *filterTableIterator) finish(err error) error {
-\tcloseErr := it.Close()
-\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
-\tit.terminalErr = err
-\treturn err
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
 }
 func (it *filterTableIterator) Close() error {
 	it.pendingRow = Value{}
@@ -272,10 +272,10 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 }
 
 func (it *fusedFilterTableIterator) finish(err error) error {
-\tcloseErr := it.Close()
-\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
-\tit.terminalErr = err
-\treturn err
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
 }
 
 func (it *fusedFilterTableIterator) Close() error {
@@ -578,10 +578,10 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	return result, true, nil
 }
 func (it *transformTableIterator) finish(err error) error {
-\tcloseErr := it.Close()
-\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
-\tit.terminalErr = err
-\treturn err
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
 }
 func (it *transformTableIterator) Close() error {
 	it.pendingRow = Value{}
