@@ -613,3 +613,12 @@ small enough to tie directly to a regression fixture.
 - Existing lifecycle coverage already exercises EOF cleanup, terminal read errors, validation errors, and repeated Close; this addition closes the cancellation-specific gap.
 - Commit: `a85c8b5`.
 - CI result for the previous P7-181 head remains failed; the failure cause is not available from the job-log endpoint. The new test has not yet been confirmed by CI.
+
+
+## P7-183 — Nested lazy iterator cleanup
+
+- Added a three-layer transform-iterator chain above the validating iterator.
+- Covered both normal EOF and a terminal source read error.
+- Asserted that EOF preserves an upstream Close failure, while a read failure preserves both the primary read error and the cleanup error.
+- Repeated terminal reads must replay the stable terminal result and must not close the physical source more than once.
+- Regression test commit: `c8a7825`.
