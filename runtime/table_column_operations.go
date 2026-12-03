@@ -2,6 +2,28 @@ package runtime
 
 import "fmt"
 
+func reserveLazyProjectionSchema(context *EvaluationContext, columnCount int, operation string) error {
+	if context == nil { return nil }
+	if int64(columnCount) > int64(^uint64(0)>>1)/48 {
+		return fmt.Errorf("%s schema size overflow", operation)
+	}
+	if err := context.consumeBytes(int64(columnCount) * 48); err != nil {
+		return fmt.Errorf("%s schema allocation: %w", operation, err)
+	}
+	return nil
+}
+
+func reserveLazyProjectionRow(context *EvaluationContext, fieldCount int, operation string) error {
+	if context == nil { return nil }
+	if int64(fieldCount) > (int64(^uint64(0)>>1)-24)/24 {
+		return fmt.Errorf("%s row size overflow", operation)
+	}
+	if err := context.consumeBytes(24 + int64(fieldCount)*24); err != nil {
+		return fmt.Errorf("%s row allocation: %w", operation, err)
+	}
+	return nil
+}
+
 func tableMissingFieldMode(value Value, label string) (int64, error) {
 	if value.Kind() == KindNull || value.Kind() == KindInvalid { return 0, nil }
 	number, ok := value.Number()
@@ -25,6 +47,7 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	columns := make([]TableColumn, 0, len(table.columns))
 	for _, column := range table.columns { if _, found := remove[column.Name]; !found { columns = append(columns, column) } }
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.RemoveColumns"); err != nil { return Value{}, err }
 	if mode == 0 {
 		for name := range remove { if tableColumnIndex(table.columns, name) < 0 { return Value{}, fmt.Errorf("Table.RemoveColumns: column %q not found", name) } }
 	}
@@ -32,6 +55,7 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
 		return &transformTableIterator{inner:inner, label:"Table.RemoveColumns", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
 			fields, fieldErr := row.FieldsWithContext(rowContext); if fieldErr != nil { return Value{}, fieldErr }
+			if fieldErr = reserveLazyProjectionRow(rowContext, len(columns), "Table.RemoveColumns"); fieldErr != nil { return Value{}, fieldErr }
 			out := make([]RecordField, 0, len(columns))
 			for _, field := range fields { if _, found := remove[field.Name]; !found { out = append(out, field) } }
 			return RecordValue(out...)
@@ -78,10 +102,12 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	columns := make([]TableColumn, len(table.columns))
 	for i, column := range table.columns { columns[i] = column; if renamed, found := active[column.Name]; found { columns[i].Name = renamed } }
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.RenameColumns"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
 		return &transformTableIterator{inner:inner, label:"Table.RenameColumns", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
 			fields, fieldErr := row.FieldsWithContext(rowContext); if fieldErr != nil { return Value{}, fieldErr }
+			if fieldErr = reserveLazyProjectionRow(rowContext, len(fields), "Table.RenameColumns"); fieldErr != nil { return Value{}, fieldErr }
 			for i := range fields { if renamed, found := active[fields[i].Name]; found { fields[i].Name = renamed } }
 			return RecordValue(fields...)
 		}}, nil
@@ -91,7 +117,7 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	return TableValue(result), nil
 }
 
-func tableDuplicateColumn(args []Value, _ *EvaluationContext) (Value, error) {
+func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) != 3 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.DuplicateColumn: %w", ErrTypeMismatch) }
 	table, _ := args[0].Table()
 	sourceName, sourceOK := args[1].Text(); newName, newOK := args[2].Text()
@@ -100,12 +126,16 @@ func tableDuplicateColumn(args []Value, _ *EvaluationContext) (Value, error) {
 	if tableColumnIndex(table.columns, newName) >= 0 { return Value{}, fmt.Errorf("Table.DuplicateColumn: output column %q already exists", newName) }
 	columns := table.Columns(); sourceColumn := columns[tableColumnIndex(columns, sourceName)]
 	sourceColumn.Name = newName; columns = append(columns, sourceColumn)
+	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.DuplicateColumn"); err != nil { return Value{}, err }
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
 		return &transformTableIterator{inner:inner, label:"Table.DuplicateColumn", transform:func(row Value, rowContext *EvaluationContext)(Value,error){
-			value, found, fieldErr := row.FieldWithContext(sourceName, rowContext); if fieldErr != nil { return Value{}, fieldErr }
-			if !found { return Value{}, fmt.Errorf("source row is missing column %q", sourceName) }
 			fields, fieldErr := row.FieldsWithContext(rowContext); if fieldErr != nil { return Value{}, fieldErr }
+			var value Value
+			found := false
+			for _, field := range fields { if field.Name == sourceName { value, found = field.Value, true; break } }
+			if !found { return Value{}, fmt.Errorf("source row is missing column %q", sourceName) }
+			if fieldErr = reserveLazyProjectionRow(rowContext, len(fields)+1, "Table.DuplicateColumn"); fieldErr != nil { return Value{}, fieldErr }
 			fields = append(fields, RecordField{Name:newName, Value:value})
 			return RecordValue(fields...)
 		}}, nil
