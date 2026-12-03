@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -95,4 +96,46 @@ func TestAggregateTableColumnNormalizesStructuralResultSchema(t *testing.T) {
 	if staleIndex < 0 || columns[staleIndex].Type == nil || columns[staleIndex].TypeName != "number" {
 		t.Fatalf("stale TypeName metadata = %#v", columns)
 	}
+}
+
+
+func TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name: "value"}}, []Value{
+		mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(9)}),
+	})
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	lazyNested := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "nested", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return TableValue(nested), nil
+		})},
+	})
+	source := &Table{columns: []TableColumn{{Name: "id"}, {Name: "nested"}}, rows: []Value{lazyNested}}
+	count := FunctionValue(&NativeFunction{
+		Name: "count",
+		Parameters: []NativeParameter{{Name: "table"}},
+		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+			table, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			n, err := table.CountRows(ctx)
+			if err != nil { return Value{}, err }
+			return NumberFromInt64(int64(n)), nil
+		},
+	})
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, err := source.AggregateTableColumn(ctx, "nested", []TableAggregation{{Name: "count", Function: count}}); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first AggregateTableColumn error = %v; want transient nested-field error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed AggregateTableColumn = %d; want temporary working set rolled back", got)
+	}
+	result, err := source.AggregateTableColumn(ctx, "nested", []TableAggregation{{Name: "count", Function: count}})
+	if err != nil { t.Fatalf("same-context AggregateTableColumn retry: %v", err) }
+	if result.RowCount() != 1 { t.Fatalf("result rows = %d; want 1", result.RowCount()) }
+	if calls != 2 { t.Fatalf("nested field evaluations = %d; want 2", calls) }
 }
