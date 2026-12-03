@@ -608,3 +608,72 @@ func TestGroupLazyIteratorPreservesSourceAndCleanupErrors(t *testing.T) {
 		t.Fatalf("replayed error = %v, want both original causes", replayed)
 	}
 }
+
+
+type eofClosingGroupIterator struct {
+	rows []Value
+	index int
+	closeCalls int
+	closeErr error
+}
+func (it *eofClosingGroupIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+func (it *eofClosingGroupIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestGroupLocalStreamingClosesSourceBeforeReturningFinalGroup(t *testing.T) {
+	closeErr := errors.New("streaming group source close failed")
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("only")})
+	source := &eofClosingGroupIterator{rows: []Value{row}, closeErr: closeErr}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key", TypeName: "text"}},
+		keys: []string{"key"},
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("final Next = (ok=%t, err=%v), want final group row", ok, err)
+	}
+	key, found := result.Field("key")
+	if !found || key.String() != "\"only\"" {
+		t.Fatalf("final group key = %v, found=%t", key, found)
+	}
+	if !iterator.closed || source.closeCalls != 1 {
+		t.Fatalf("after final group: closed=%t source Close calls=%d, want true and 1", iterator.closed, source.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("terminal Next = (ok=%t, err=%v), want cached close error", ok, err)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close = %v, want cached close error", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after replay = %d, want 1", source.closeCalls)
+	}
+}
+
+func TestGroupLocalStreamingEmptyInputClosesSourceAtEOF(t *testing.T) {
+	closeErr := errors.New("empty group source close failed")
+	source := &eofClosingGroupIterator{closeErr: closeErr}
+	iterator := &localGroupStreamingIterator{
+		inner: source,
+		inputColumns: []TableColumn{{Name: "key"}},
+		keys: []string{"key"},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("empty Next = (ok=%t, err=%v), want EOF close error", ok, err)
+	}
+	if !iterator.closed || source.closeCalls != 1 {
+		t.Fatalf("after empty EOF: closed=%t source Close calls=%d, want true and 1", iterator.closed, source.closeCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("repeated empty Next = (ok=%t, err=%v), want replayed close error", ok, err)
+	}
+}
