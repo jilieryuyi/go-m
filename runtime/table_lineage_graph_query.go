@@ -167,18 +167,31 @@ func (g ColumnLineageGraph) FindPath(fromID, toID string) ([]ColumnLineageGraphN
 // reaches a terminal source column with sourceName. Results follow table schema
 // order; unresolved dependencies are never treated as source matches.
 func (t *Table) TraceAffectedColumns(sourceName string) ([]string, error) {
+	return t.TraceAffectedColumnsBySources([]string{sourceName})
+}
+
+// TraceAffectedColumnsBySources returns output columns depending on at least
+// one named terminal source column. Source names are de-duplicated; output order
+// follows the table schema. Dependencies are read from recorded lineage only.
+func (t *Table) TraceAffectedColumnsBySources(sourceNames []string) ([]string, error) {
 	if t == nil { return nil, fmt.Errorf("cannot trace impact on a nil table") }
-	if sourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
+	if len(sourceNames) == 0 { return nil, fmt.Errorf("at least one source column name is required") }
+	sources := make(map[string]struct{}, len(sourceNames))
+	for _, name := range sourceNames {
+		if name == "" { return nil, fmt.Errorf("source column name must not be empty") }
+		sources[name] = struct{}{}
+	}
 	graphs, err := t.TraceTableLineage()
 	if err != nil { return nil, err }
-	affected:=make([]string,0)
-	for _, graph:=range graphs {
-		for _, node:=range graph.Nodes {
-			if node.Terminal && node.Column==sourceName {
-				affected=append(affected,graph.OutputName)
+	affected := make([]string, 0)
+	for _, graph := range graphs {
+		for _, node := range graph.Nodes {
+			if !node.Terminal { continue }
+			if _, found := sources[node.Column]; found {
+				affected = append(affected, graph.OutputName)
 				break
 			}
 		}
 	}
-	return affected,nil
+	return affected, nil
 }
