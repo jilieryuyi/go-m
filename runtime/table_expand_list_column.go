@@ -27,8 +27,11 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 	defer workingSet.Release()
 	for {
 		if it.hasPendingRow {
-			if err := workingSet.Reserve(48 + int64(it.outerColumnCount)*24); err != nil {
+			if err := workingSet.Reserve(48); err != nil {
 				return Value{}, false, fmt.Errorf("Table.ExpandListColumn working set: %w", err)
+			}
+			if err := workingSet.ReserveItems(it.outerColumnCount, 24); err != nil {
+				return Value{}, false, fmt.Errorf("Table.ExpandListColumn schema working set: %w", err)
 			}
 			if !it.listInitialized {
 				value, found, err := it.pendingRow.FieldWithContext(it.column, ctx)
@@ -82,7 +85,7 @@ func (it *expandListColumnIterator) withValue(value Value, ctx *EvaluationContex
 	fields, err := it.pendingRow.FieldsWithContext(ctx)
 	if err != nil { return Value{}, err }
 	if len(fields) > it.outerColumnCount {
-		if err := workingSet.Reserve(int64(len(fields)-it.outerColumnCount)*24); err != nil { return Value{}, fmt.Errorf("Table.ExpandListColumn dynamic field working set: %w", err) }
+		if err := workingSet.ReserveItems(len(fields)-it.outerColumnCount, 24); err != nil { return Value{}, fmt.Errorf("Table.ExpandListColumn dynamic field working set: %w", err) }
 	}
 	for i := range fields {
 		if fields[i].Name == it.column { fields[i].Value = value; return RecordValue(fields...) }
