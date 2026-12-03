@@ -944,3 +944,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added deterministic 12-caller nested Record/List contention coverage and verified the expected single-evaluator contract in the test assertions.
 - Added a mixed Thunk/Record/List recursive dependency test for shared-context cycle detection.
 - Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD test execution is pending.
+
+
+## 2026-12-04 — P7-278
+
+- Added nested Record/List owner and waiter cancellation isolation coverage, including healthy takeover after transient owner cancellation.
+- Assertions cover five canceled waiters, five healthy waiters, and exactly one retry evaluation.
+- Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD execution is pending.
