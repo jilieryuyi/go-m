@@ -3760,3 +3760,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - `projectDistinctTableIterator` now closes its source at EOF and on permanent failures, caches terminal errors, and joins cleanup failures with primary errors. Transient failures preserve pending projection/Distinct state for retry.
 - Added Project → Distinct to the shared fused lifecycle regression matrix, covering permanent source errors and EOF close errors.
 - Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified. Next: explicit transient-error retry coverage for the fused Project → Distinct path.
+
+## P7-208 — Project/Distinct terminal-path completion (2026-12-04)
+
+- Corrected the current `projectDistinctTableIterator.Next` implementation: EOF now closes the source; permanent source/projection errors close and cache the terminal result; transient source errors remain retryable without cleanup.
+- Added Project → Distinct to EOF close-error regression coverage; shared lifecycle matrix also exercises permanent errors and transient source-read retry.
+- Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
