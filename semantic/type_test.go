@@ -184,4 +184,11 @@ func TestIsAssignableFunctionParameterAnyDomainIsContravariant(t *testing.T) {
 	if !IsAssignable(function(number), function(UnknownType())) || !IsAssignable(function(UnknownType()), function(number)) {
 		t.Fatal("unknown parameter types should remain permissive during incomplete inference")
 	}
+	nullableNumber := NullableType(number)
+	if !IsAssignable(function(nullableNumber), function(number)) {
+		t.Fatal("a function accepting nullable numbers should satisfy a number-only contract")
+	}
+	if IsAssignable(function(number), function(nullableNumber)) {
+		t.Fatal("a number-only function must not satisfy a nullable-number contract")
+	}
 }
