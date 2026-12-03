@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // TableAccumulator is an incremental Table.Group aggregation state.
@@ -27,6 +29,7 @@ type TableAccumulatorMemory interface {
 type IncrementalTableAggregation struct {
 	Name string
 	TypeName string
+	Type *semantic.Type
 	NewAccumulator func() TableAccumulator
 }
 
@@ -188,7 +191,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
 	for i := range keys { columns = append(columns, t.columns[keyIndexes[i]]) }
-	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name: aggregation.Name, TypeName: aggregation.TypeName}) }
+	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName, Type:cloneSemanticTypePointer(aggregation.Type)}) }
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
