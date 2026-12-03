@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestTableFromRecordsValueIsLazyAndRepeatable(t *testing.T) {
@@ -297,9 +299,10 @@ func TestTableFromRecordsUseNullPreservesExplicitSchemaOptionality(t *testing.T)
 		t.Fatal(err)
 	}
 	source := ListValue(missing)
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
 	columns := []TableColumn{
 		{Name: "required", TypeName: "number", Optional: false},
-		{Name: "optional", TypeName: "text", Optional: true},
+		{Name: "optional", TypeName: "text", Type: &textType, Optional: true},
 	}
 	table, err := TableFromRecordsValueWithSchema(source, columns, true, missingFieldUseNull, NewEvaluationContext())
 	if err != nil {
