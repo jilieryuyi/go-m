@@ -1,0 +1,79 @@
+package runtime
+
+import "github.com/jilieryuyi/go-m/semantic"
+
+// mergeSemanticTypes computes a conservative common supertype for values from
+// multiple table inputs. It preserves structural information where possible;
+// incompatible or unknown shapes widen to any.
+func mergeSemanticTypes(left, right semantic.Type) semantic.Type {
+	if left.Kind == semantic.TypeNullable || right.Kind == semantic.TypeNullable {
+		leftNullable := left.Kind == semantic.TypeNullable
+		rightNullable := right.Kind == semantic.TypeNullable
+		if leftNullable {
+			if left.Item == nil { left = semantic.UnknownType() } else { left = *left.Item }
+		}
+		if rightNullable {
+			if right.Item == nil { right = semantic.UnknownType() } else { right = *right.Item }
+		}
+		merged := mergeSemanticTypes(left, right)
+		if merged.Kind == semantic.TypeNull || merged.Kind == semantic.TypeNullable { return merged }
+		return semantic.Type{Kind: semantic.TypeNullable, Item: &merged}
+	}
+	if left.Kind == semantic.TypeNull {
+		if right.Kind == semantic.TypeNull { return left }
+		merged := mergeSemanticTypes(semantic.UnknownType(), right)
+		if merged.Kind == semantic.TypeAny { return merged }
+		return semantic.Type{Kind: semantic.TypeNullable, Item: &merged}
+	}
+	if right.Kind == semantic.TypeNull {
+		merged := mergeSemanticTypes(left, semantic.UnknownType())
+		if merged.Kind == semantic.TypeAny { return merged }
+		return semantic.Type{Kind: semantic.TypeNullable, Item: &merged}
+	}
+	if left.Kind == semantic.TypeAny || right.Kind == semantic.TypeAny ||
+		left.Kind == semantic.TypeUnknown || right.Kind == semantic.TypeUnknown {
+		return semantic.AnyType()
+	}
+	if left.Kind != right.Kind { return semantic.AnyType() }
+
+	switch left.Kind {
+	case semantic.TypePrimitive:
+		if left.Name == right.Name { return left }
+		return semantic.AnyType()
+	case semantic.TypeList:
+		if left.Item == nil || right.Item == nil { return semantic.AnyType() }
+		item := mergeSemanticTypes(*left.Item, *right.Item)
+		return semantic.Type{Kind: semantic.TypeList, Item: &item}
+	case semantic.TypeRecord:
+		fields := make([]semantic.TypeField, 0, len(left.Fields)+len(right.Fields))
+		rightByName := make(map[string]semantic.TypeField, len(right.Fields))
+		leftNames := make(map[string]struct{}, len(left.Fields))
+		for _, field := range right.Fields { rightByName[field.Name] = field }
+		for _, field := range left.Fields {
+			leftNames[field.Name] = struct{}{}
+			if other, ok := rightByName[field.Name]; ok {
+				fields = append(fields, semantic.TypeField{
+					Name: field.Name,
+					Type: mergeSemanticTypes(field.Type, other.Type),
+					Optional: field.Optional || other.Optional,
+				})
+			} else {
+				fields = append(fields, semantic.TypeField{Name:field.Name, Type:field.Type, Optional:true})
+			}
+		}
+		for _, field := range right.Fields {
+			if _, exists := leftNames[field.Name]; !exists {
+				fields = append(fields, semantic.TypeField{Name:field.Name, Type:field.Type, Optional:true})
+			}
+		}
+		return semantic.Type{Kind:semantic.TypeRecord, Fields:fields, Open:left.Open || right.Open}
+	case semantic.TypeTable:
+		if left.Row == nil || right.Row == nil { return semantic.AnyType() }
+		row := mergeSemanticTypes(*left.Row, *right.Row)
+		if row.Kind != semantic.TypeRecord && row.Kind != semantic.TypeAny { return semantic.AnyType() }
+		return semantic.Type{Kind:semantic.TypeTable, Row:&row}
+	default:
+		if left.String() == right.String() { return left }
+		return semantic.AnyType()
+	}
+}
