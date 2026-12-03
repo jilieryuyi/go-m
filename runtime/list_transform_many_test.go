@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -289,5 +290,62 @@ func TestListSelectTransformThenTransformManyPreservesStreamingBoundaries(t *tes
 	}
 	if _, err := value.ListItem(NewEvaluationContext(), 4); !errors.Is(err, ErrListIndexOutOfRange) {
 		t.Fatalf("end error = %v, want EOF", err)
+	}
+}
+
+
+func TestListTransformManyCollectionErrorUsesZeroBasedOuterIndex(t *testing.T) {
+	failure := errors.New("inner source failed")
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		return Value{}, false, failure
+	}
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManyFailingCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return Value{kind: KindList, listGenerator: inner}, nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyIdentitySelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(10), NumberFromInt64(20)), collection, selector, nil)
+	_, err := value.ListItem(NewEvaluationContext(), 0)
+	if !errors.Is(err, failure) {
+		t.Fatalf("collection error = %v, want wrapped source failure", err)
+	}
+	if got := err.Error(); !strings.Contains(got, "collection item 0") {
+		t.Fatalf("collection error = %q, want zero-based outer index 0", got)
+	}
+}
+
+func TestListTransformManyResultErrorUsesZeroBasedOuterIndex(t *testing.T) {
+	failure := errors.New("selector failed")
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManySingleItemCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return ListValue(NumberFromInt64(1)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyFailingSelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return Value{}, failure
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(10), NumberFromInt64(20)), collection, selector, nil)
+	_, err := value.ListItem(NewEvaluationContext(), 0)
+	if !errors.Is(err, failure) {
+		t.Fatalf("result selector error = %v, want wrapped selector failure", err)
+	}
+	if got := err.Error(); !strings.Contains(got, "result item 0") {
+		t.Fatalf("result selector error = %q, want zero-based outer index 0", got)
 	}
 }
