@@ -1671,3 +1671,76 @@ func TestFusedFilterClosePreservesDeferredNodeTiming(t *testing.T) {
 		t.Fatal("Close retained predicate execution state")
 	}
 }
+
+
+func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(4)}),
+	}
+	makePredicates := func(log *[][]string) []Value {
+		first := FunctionValue(&NativeFunction{
+			Name: "KeepEven",
+			Parameters: []NativeParameter{{Name: "row"}},
+			Implementation: func(args []Value) (Value, error) {
+				id, _ := args[0].Field("id")
+				*log = append(*log, []string{"first", id.String()})
+				return LogicalValue(id.String() == "2" || id.String() == "4"), nil
+			},
+		})
+		second := FunctionValue(&NativeFunction{
+			Name: "KeepFour",
+			Parameters: []NativeParameter{{Name: "row"}},
+			Implementation: func(args []Value) (Value, error) {
+				id, _ := args[0].Field("id")
+				*log = append(*log, []string{"second", id.String()})
+				return LogicalValue(id.String() == "4"), nil
+			},
+		})
+		return []Value{first, second}
+	}
+	collect := func(iterator TableRowIterator) ([]string, error) {
+		defer iterator.Close()
+		var ids []string
+		for {
+			row, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil { return ids, err }
+			if !ok { return ids, nil }
+			id, _ := row.Field("id")
+			ids = append(ids, id.String())
+		}
+	}
+	var nestedLog, fusedLog [][]string
+	nestedPredicates := makePredicates(&nestedLog)
+	nested := TableRowIterator(&filterTableIterator{
+		inner: &filterTableIterator{inner: &sliceTableIterator{rows: rows}, predicate: nestedPredicates[0]},
+		predicate: nestedPredicates[1],
+	})
+	fusedPredicates := makePredicates(&fusedLog)
+	fused := TableRowIterator(&fusedFilterTableIterator{
+		inner: &sliceTableIterator{rows: rows},
+		predicates: fusedPredicates,
+		indexes: []int{0, 0},
+	})
+	nestedRows, nestedErr := collect(nested)
+	fusedRows, fusedErr := collect(fused)
+	if (nestedErr == nil) != (fusedErr == nil) {
+		t.Fatalf("error presence differs: nested=%v fused=%v", nestedErr, fusedErr)
+	}
+	if strings.Join(nestedRows, ",") != strings.Join(fusedRows, ",") {
+		t.Fatalf("rows differ: nested=%v fused=%v", nestedRows, fusedRows)
+	}
+	if len(nestedLog) != len(fusedLog) {
+		t.Fatalf("callback count differs: nested=%v fused=%v", nestedLog, fusedLog)
+	}
+	for i := range nestedLog {
+		if strings.Join(nestedLog[i], ":") != strings.Join(fusedLog[i], ":") {
+			t.Fatalf("callback order differs at %d: nested=%v fused=%v", i, nestedLog, fusedLog)
+		}
+	}
+	if got := strings.Join(fusedRows, ","); got != "4" {
+		t.Fatalf("fused output = %q, want 4", got)
+	}
+}
