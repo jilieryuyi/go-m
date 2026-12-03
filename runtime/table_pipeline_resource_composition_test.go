@@ -35,3 +35,38 @@ func TestDistinctSortCompositionDoesNotLeakTemporaryWorkingSet(t *testing.T) {
 		if !found || value.String() != want { t.Fatalf("row %d id=%v found=%v, want %s", i, value, found, want) }
 	}
 }
+
+func TestExpandUnpivotCombineCompositionReleasesTemporaryWorkingSets(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name:"id", Value:NumberFromInt64(7)},
+			RecordField{Name:"items", Value:ListValue(TextValue("a"), TextValue("b"))},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 1000, 1<<20)
+	expandedValue, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, ctx)
+	if err != nil { t.Fatalf("ExpandListColumn: %v", err) }
+	expanded, ok := expandedValue.Table()
+	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	unpivoted, err := expanded.UnpivotLazy([]string{"items"}, "attribute", "value", false)
+	if err != nil { t.Fatalf("Unpivot: %v", err) }
+	combinedValue, err := tableCombine([]Value{ListValue(TableValue(unpivoted), TableValue(unpivoted))}, ctx)
+	if err != nil { t.Fatalf("Combine: %v", err) }
+	combined, ok := combinedValue.Table()
+	if !ok { t.Fatal("Combine did not return a table") }
+	iterator, err := combined.Iterate()
+	if err != nil { t.Fatal(err) }
+	rows := 0
+	for {
+		_, ok, nextErr := iterator.Next(ctx)
+		if nextErr != nil { t.Fatalf("Next row %d: %v", rows, nextErr) }
+		if !ok { break }
+		rows++
+	}
+	if rows != 4 { t.Fatalf("composed row count=%d, want 4", rows) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary bytes after composed pipeline EOF=%d, want 0", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
