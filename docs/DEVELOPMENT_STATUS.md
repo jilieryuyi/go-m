@@ -4188,3 +4188,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a negative-path test proving construction and selection of the outer Record/List remain lazy; a missing dependency is surfaced only when the corresponding list element is forced.
 - Both tests reuse one EvaluationContext through each container access, validating dependency-cycle/resource context continuity across nested values.
 - Overall estimate remains approximately 38% (33–43%, low confidence). Execution remains unverified.
+
+
+## P7-276 / P7-277 — Nested-container concurrency and mixed dependency cycles
+
+- Added a 12-caller contention test that enters through a lazy Record field and then forces the same lazy List item. The test synchronizes the 11 non-owner waiters on their cancellation wake-up hooks before releasing the single evaluator, then asserts all callers receive the same value and the item evaluator runs exactly once.
+- Added a mixed dependency-cycle regression: an active outer Thunk forces a lazy Record field, then a lazy List item that recursively forces the outer Thunk. The shared EvaluationContext must report `ErrCyclicThunk` across all three layers.
+- No production defect was established by these focused regressions, so this batch changes tests only. Overall completion estimate remains approximately 38% (33–43%, low confidence); runtime execution is not yet verified.
