@@ -2715,3 +2715,8 @@ Pin down operator counters for both fused execution orders. Verify Filter input/
 ## P7-199 — Distinct fallback retry accounting
 
 Verify that a failed resource-budget charge does not leak into execution statistics and that a later successful retry accounts the retained entry exactly once. Extend the same audit to hashable keys, repeated duplicates, and fallback equality comparisons; keep deterministic estimates distinct from actual heap measurements.
+
+
+## P7-200 — Distinct hashable-key accounting
+
+Verify fixed index initialization and per-unique-key entry estimates, prove duplicate keys do not allocate or charge another entry, and check accounting through budget failure/retry. Follow with fallback duplicate comparison tests and document the current limits of comparison-work instrumentation.
