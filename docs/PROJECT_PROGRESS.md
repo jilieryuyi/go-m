@@ -1057,3 +1057,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Fixed null synthesis for absent optional cells in Table.ToRows/ToColumns/ToList.
 - Added ragged-column, typed-optional, and zero-row schema regression tests.
 - Test execution remains blocked by Actions runner initialization; no passing result claimed.
+
+
+## 2026-12-04 — P7-293 optional cells across lazy pipelines
+
+- Added composition regressions for optional cells crossing Table.SelectRows and Table.Buffer.
+- Asserted ToRows/ToColumns null projection, row order, and optional schema metadata after buffering.
+- No production behavior changed; this is a schema/lazy-boundary acceptance increment.
+- Tests remain unexecuted locally; the latest observed Actions jobs fail before runner allocation, so no pass is claimed.
