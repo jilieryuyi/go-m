@@ -128,3 +128,44 @@ func TestTableFromListExtraValuesListChargesRetainedOverflow(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 112 for the record only", got)
 	}
 }
+
+
+func TestTableToListChargesRetainedResultItems(t *testing.T) {
+	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}}, {"id", "name"})`)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("input", input); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.ToList(input)")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 130)
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit for retained result-list item", err)
+	}
+	// The row's two-column temporary storage is admitted (112 bytes), but
+	// the 24-byte output-list slot is rejected before append.
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112", got)
+	}
+}
+
+func TestTableToListChargesEachRetainedResultItem(t *testing.T) {
+	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"})`)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("input", input); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.ToList(input)")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 272)
+	_, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit on second result-list item", err)
+	}
+	// First row + first result item: 112 + 24. The second row is admitted,
+	// but its result-list item is rejected: 112 + 24 + 112 = 248.
+	if got := ctx.BytesConsumed(); got != 248 {
+		t.Fatalf("bytes consumed = %d, want 248", got)
+	}
+}
