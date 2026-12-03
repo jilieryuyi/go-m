@@ -517,8 +517,20 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// lazy evaluation and must not be approximated by string formatting.
 	needsRightTracking := kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti
 	var rightMatched []bool
+	var indexReservedBytes int64
+	indexPublished := false
+	defer func() {
+		if !indexPublished && indexReservedBytes > 0 {
+			context.releaseBytes(indexReservedBytes)
+		}
+	}()
+	reserveIndexBytes := func(bytes int64) error {
+		if err := context.consumeBytes(bytes); err != nil { return err }
+		indexReservedBytes += bytes
+		return nil
+	}
 	if needsRightTracking {
-		if err := context.consumeBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
+		if err := reserveIndexBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
 		rightMatched = make([]bool, len(rightMaterialized.rows))
 	}
 	buckets := make(map[string][]int)
@@ -528,12 +540,12 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		key, ok, keyErr := tableRowKey(row, rightKeys, context)
 		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
 		if !ok {
-			if err := context.consumeBytes(8); err != nil { return nil, err }
+			if err := reserveIndexBytes(8); err != nil { return nil, err }
 			compositeRows = append(compositeRows, ri)
 			continue
 		}
 		if _, exists := buckets[key]; !exists {
-			if err := context.consumeBytes(int64(len(key) + 88)); err != nil { return nil, err }
+			if err := reserveIndexBytes(int64(len(key) + 88)); err != nil { return nil, err }
 		}
 		if err := context.consumeBytes(8); err != nil { return nil, err }
 		buckets[key] = append(buckets[key], ri)
@@ -622,7 +634,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
 	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
 	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
-	return newTableWithContext(columns, outputRows, context)
+	result, resultErr := newTableWithContext(columns, outputRows, context)
+	if resultErr != nil { return nil, resultErr }
+	indexPublished = true
+	return result, nil
 }
 
 func tableColumnIndex(columns []TableColumn, name string) int {
