@@ -1045,3 +1045,107 @@ func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
 		}
 	}
 }
+
+
+// P7-213 verifies that a transient failure in a later Filter predicate does
+// not replay predicates that already committed for the current source row.
+func TestFusedFilterProjectDistinctResumesAtLaterPredicate(t *testing.T) {
+	for _, builder := range []struct {
+		name string
+		build func(TableRowIterator, []Value, *TableExecutionStats) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator, predicates []Value, stats *TableExecutionStats) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: predicates, indexes: []int{0, 0},
+					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator, predicates []Value, stats *TableExecutionStats) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: inner, names: []string{"id"},
+					predicates: predicates, indexes: []int{0, 0},
+					distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
+				}
+			},
+		},
+	} {
+		t.Run(builder.name, func(t *testing.T) {
+			row := mustRecord(t,
+				RecordField{Name: "id", Value: NumberFromInt64(213)},
+				RecordField{Name: "unprojected", Value: TextValue("source-only")},
+			)
+			source := &scriptedFusionSource{rows: []Value{row}}
+			base, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			firstCalls, secondCalls := 0, 0
+			first := FunctionValue(&NativeFunction{
+				Name: "FirstCommittedPredicate",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Implementation: func(args []Value) (Value, error) {
+					firstCalls++
+					id, found := args[0].Field("id")
+					if !found || id.String() != "213" {
+						t.Fatalf("first predicate row id=%v found=%t, want 213", id, found)
+					}
+					return LogicalValue(true), nil
+				},
+			})
+			second := FunctionValue(&NativeFunction{
+				Name: "TransientSecondPredicate",
+				Parameters: []NativeParameter{{Name: "row"}},
+				Implementation: func(args []Value) (Value, error) {
+					secondCalls++
+					if secondCalls == 1 {
+						cancel()
+						return Value{}, context.Canceled
+					}
+					id, found := args[0].Field("id")
+					if !found || id.String() != "213" {
+						t.Fatalf("second predicate row id=%v found=%t, want 213", id, found)
+					}
+					return LogicalValue(true), nil
+				},
+			})
+			stats := newTableExecutionStats()
+			iterator := builder.build(source, []Value{first, second}, stats)
+			defer iterator.Close()
+
+			if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(base, 10, 4096)); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("first Next = (ok=%t, err=%v), want cancellation in second predicate", ok, err)
+			}
+			if firstCalls != 1 || secondCalls != 1 || source.nextCalls != 1 || source.closeCalls != 0 {
+				t.Fatalf("after cancellation predicates=(%d,%d) source=(%d,%d), want (1,1) and (1,0)", firstCalls, secondCalls, source.nextCalls, source.closeCalls)
+			}
+
+			got, ok, err := iterator.Next(NewEvaluationContextWithLimits(context.Background(), 10, 4096))
+			if err != nil || !ok {
+				t.Fatalf("retry Next = (ok=%t, err=%v), want row after resuming second predicate", ok, err)
+			}
+			id, found := got.Field("id")
+			if !found || id.String() != "213" {
+				t.Fatalf("output id=%v found=%t, want 213", id, found)
+			}
+			if firstCalls != 1 || secondCalls != 2 || source.nextCalls != 1 || source.closeCalls != 0 {
+				t.Fatalf("after retry predicates=(%d,%d) source=(%d,%d), want (1,2) and (1,0)", firstCalls, secondCalls, source.nextCalls, source.closeCalls)
+			}
+			filterStats := stats.Snapshot().Operators["Filter"]
+			if filterStats.PredicateEvaluations != 3 || filterStats.RowsIn != 1 || filterStats.RowsOut != 1 {
+				t.Fatalf("Filter stats=%+v, want evaluations=3 in=1 out=1", filterStats)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("Close: %v", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+			}
+		})
+	}
+}
