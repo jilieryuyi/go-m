@@ -29,6 +29,9 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		return Value{}, fmt.Errorf("Table.FromList list: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
+	// Empty known-length inputs never enter the item loop, so check host
+	// cancellation before inspecting or constructing any output.
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromList: %w", err) }
 	var splitter Value
 	if len(args) > 1 && args[1].Kind() != KindNull {
 		if args[1].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.FromList splitter: %w", ErrTypeMismatch) }
