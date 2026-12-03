@@ -982,3 +982,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added repeated-EOF and source-probe regression coverage.
 - Whole-project estimate unchanged: approximately 38% (33–43%, low confidence). This work improves iterator correctness, not language-feature coverage.
 - Validation remains unverified: no local Go toolchain run and no exact-HEAD CI result has been confirmed.
+
+
+## 2026-12-04 — P7-284 sticky dynamic-list iterator EOF
+
+- Added iterator-local terminal state after dynamic-list exhaustion so repeated `Next` calls do not re-enter the list item/cache lookup path.
+- Extended the wrapped-EOF regression to assert terminal state; fixed-length lists are unaffected.
+- Compatibility estimate unchanged at approximately 38% (33–43%, low confidence); this is runtime hardening, not feature coverage.
+- Exact-HEAD validation remains unverified: formatting, tests, race detector, vet, and CI have not been confirmed.
