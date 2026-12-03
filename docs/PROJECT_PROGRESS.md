@@ -992,3 +992,12 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Exact-HEAD validation remains unverified: formatting, tests, race detector, vet, and CI have not been confirmed.
 
 - Follow-up clarified iterator cardinality: `Remaining()` is unknown (`-1`) before dynamic EOF and zero after terminal EOF; regression coverage added.
+
+
+## 2026-12-04 — P7-285 terminal dynamic-list producer cleanup
+
+- Release `listGeneratorData.next` after EOF and permanent errors to avoid retaining producer closures and captured iterator/environment/pipeline state.
+- Preserve cached prefix values, memoized permanent errors, and retry behavior after transient failures.
+- Added `runtime/list_generator_lifecycle_test.go` for the terminal and retry lifecycle matrix.
+- This is memory-lifecycle hardening, not new language-feature coverage; overall compatibility estimate unchanged.
+- Exact-HEAD formatting, unit, race, vet, and CI validation remain unverified.
