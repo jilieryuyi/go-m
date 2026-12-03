@@ -2625,3 +2625,10 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - Verify lazy construction, early Close, exactly-once upstream cleanup, independent repeat traversals, and blocking-operator source-close error propagation.
 - Acceptance: exact-HEAD gofmt, go test ./..., race, vet, and CI; add cancellation and transient-budget retry cases where the adapter contract permits resumption.
 - Status: implementation and regression cases added; exact-HEAD validation pending.
+
+
+## P7-119 — Join probe lifecycle acceptance
+
+- Extend JoinLazy tests to cover probe-side lazy factory semantics, early close before first output, exactly-once source cleanup, repeated traversals, and close-error propagation.
+- Keep the existing retryable build-index and candidate-comparison checkpoints intact; validate that public iterator wrappers preserve those semantics.
+- Acceptance: exact-HEAD formatting, go test ./..., race, vet, and CI. Status: regression coverage committed; exact-HEAD validation pending.
