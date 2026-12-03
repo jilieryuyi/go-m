@@ -204,3 +204,46 @@ func TestTableCombineExplicitSchemaPreservesRequiredColumns(t *testing.T) {
 		t.Fatal("explicit required field was widened to Optional by Table.Combine")
 	}
 }
+
+
+func TestTableCombineMissingOptionalFieldIsNotTreatedAsExplicitNull(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	left, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &number},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{
+		{Name: "label", TypeName: "text", Type: &textType},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "label", Value: TextValue("two")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	value, err := tableCombine([]Value{ListValue(TableValue(left), TableValue(right))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	combined, ok := value.Table()
+	if !ok { t.Fatal("expected combined table") }
+	columns := combined.Columns()
+	if len(columns) != 2 || columns[0].Name != "id" || columns[1].Name != "label" {
+		t.Fatalf("combined schema = %#v", columns)
+	}
+	if !columns[0].Optional || columns[0].Type == nil || columns[0].Type.String() != "number" {
+		t.Fatalf("missing id schema = %#v; want Optional number, not Nullable number", columns[0])
+	}
+	if !columns[1].Optional || columns[1].Type == nil || columns[1].Type.String() != "text" {
+		t.Fatalf("missing label schema = %#v; want Optional text, not Nullable text", columns[1])
+	}
+
+	materialized, err := combined.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("Combine should normalize absent optional fields: %v", err) }
+	if materialized.RowCount() != 2 { t.Fatalf("row count = %d, want 2", materialized.RowCount()) }
+	for rowIndex, columnName := range []string{"id", "label"} {
+		value, found, fieldErr := materialized.rows[rowIndex].FieldWithContext(columnName, NewEvaluationContext())
+		if fieldErr != nil || !found || value.Kind() != KindNull {
+			t.Fatalf("row %d missing %q = %v found=%t err=%v; want normalized null", rowIndex, columnName, value, found, fieldErr)
+		}
+	}
+}
