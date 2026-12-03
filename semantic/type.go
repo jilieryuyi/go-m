@@ -58,6 +58,23 @@ func UnknownType() Type { return Type{Kind: TypeUnknown} }
 // AnyType represents the M any type.
 func AnyType() Type { return Type{Kind: TypeAny} }
 
+// NullableType returns the canonical nullable form of an M type. Any and
+// unknown already include every value in their respective domains, while
+// null has no non-null values to widen. Nested nullable wrappers are flattened.
+func NullableType(inner Type) Type {
+	switch inner.Kind {
+	case TypeAny, TypeUnknown, TypeNull:
+		return inner
+	case TypeNullable:
+		if inner.Item == nil {
+			return UnknownType()
+		}
+		return NullableType(*inner.Item)
+	default:
+		return Type{Kind: TypeNullable, Item: typePointer(inner)}
+	}
+}
+
 // TypeFromAST converts the currently represented AST type grammar to a
 // normalized semantic type. Expression-backed types remain unknown until
 // expression type evaluation is implemented.
@@ -71,9 +88,7 @@ func TypeFromAST(source ast.TypeExpr) Type {
 		if name == "null" { return Type{Kind: TypeNull} }
 		return Type{Kind: TypePrimitive, Name: name}
 	case *ast.NullableType:
-		inner := TypeFromAST(node.Inner)
-		if inner.Kind == TypeNullable { return inner }
-		return Type{Kind: TypeNullable, Item: typePointer(inner)}
+		return NullableType(TypeFromAST(node.Inner))
 	case *ast.ListType:
 		item := TypeFromAST(node.Item)
 		return Type{Kind: TypeList, Item: typePointer(item)}
