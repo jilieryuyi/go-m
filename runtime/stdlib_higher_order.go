@@ -11,63 +11,6 @@ const maxGeneratedListItems = 1_000_000
 // A hard item budget prevents an unbounded Generate from exhausting the process.
 func listHigherOrderFunctions() []*NativeFunction {
 	return []*NativeFunction{
-		stdlibFunction("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-			outer, err := NewListIterator(a[0], ctx)
-			if err != nil { return Value{}, err }
-			var currentItem Value
-			var inner *ListIterator
-			var outerIndex int64
-			var innerIndex int64
-			var pendingCollection bool
-			var pendingInner bool
-			var pendingInnerValue Value
-			generator := &listGeneratorData{}
-			generator.next = func(callCtx *EvaluationContext, outputIndex int64) (Value, bool, error) {
-				for {
-					// Keep consumed inputs until their corresponding callback succeeds.
-					// A transient callback error must not silently drop an outer or
-					// inner item when the same lazy output index is retried.
-					if pendingInner {
-						result, callErr := invokeMFunction(a[2], []Value{currentItem, pendingInnerValue}, callCtx)
-						if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany result item %d/%d: %w", outerIndex-1, innerIndex, callErr) }
-						pendingInner = false
-						innerIndex++
-						return result, true, nil
-					}
-					if pendingCollection {
-						collection, callErr := invokeMFunction(a[1], []Value{currentItem}, callCtx)
-						if callErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex, callErr) }
-						inner, callErr = NewListIterator(collection, callCtx)
-						if callErr != nil { return Value{}, false, fmt.Errorf("%w: List.TransformMany collection transform at item %d must return a list", ErrTypeMismatch, outerIndex) }
-						pendingCollection = false
-						outerIndex++
-						innerIndex = 0
-					}
-					if inner != nil {
-						value, ok, nextErr := inner.NextWithContext(callCtx)
-						if nextErr != nil { return Value{}, false, fmt.Errorf("List.TransformMany collection item %d: %w", outerIndex-1, nextErr) }
-						if ok {
-							pendingInnerValue = value
-							pendingInner = true
-							continue
-						}
-						// The current outer item and inner cursor are no longer needed
-						// once its collection is exhausted. Clear them before requesting
-						// the next outer item so large values do not overlap in memory.
-						inner = nil
-						currentItem = Value{}
-						pendingInnerValue = Value{}
-						innerIndex = 0
-					}
-					item, ok, nextErr := outer.NextWithContext(callCtx)
-					if nextErr != nil { return Value{}, false, nextErr }
-					if !ok { return Value{}, false, nil }
-					currentItem = item
-					pendingCollection = true
-				}
-			}
-			return Value{kind:KindList, listGenerator:generator}, nil
-		}),
 		stdlibFunctionWithOptional("List.Generate", []string{"initial", "condition", "next", "selector"}, []int{3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			var state Value
 			initialized := false
