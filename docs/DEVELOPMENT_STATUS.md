@@ -4459,3 +4459,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added table-scoped source impact analysis via `TraceAffectedColumns`.
 - Added tests for traversal, path direction, JSON round-trip/rejection, and projection impact.
 - Exact-HEAD Go validation remains pending; no passing CI result is claimed.
+
+
+## P7-310 — Bounded lineage tracing and multi-source impact
+
+- Added `LineageTraceOptions`, `DefaultLineageTraceOptions`, and `TraceColumnLineageGraphWithOptions` to cap traversal depth and node count; the existing API uses conservative defaults.
+- Reworked imported graph cycle validation to iterative Kahn traversal, avoiding recursive stack growth on deeply nested JSON graphs.
+- Added `TraceAffectedColumnsBySources` for union impact analysis across multiple terminal source columns; the single-source API delegates to it.
+- Added regression coverage for depth/node limits, invalid options, multi-source deduplication, and stable schema-order results.
+- Exact-HEAD Go tests, gofmt, vet, and race validation remain pending; the current GitHub Actions jobs have no usable step logs.
