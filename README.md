@@ -225,3 +225,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-304 — Lineage coverage for schema operators](docs/P7-304.md)
 
 - [P7-305 — Explicit multi-input column lineage](docs/P7-305.md)
+
+- [P7-306 — Nested expansion and grouping-key lineage](docs/P7-306.md)
