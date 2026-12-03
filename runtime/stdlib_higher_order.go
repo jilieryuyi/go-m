@@ -52,12 +52,12 @@ func listHigherOrderFunctions() []*NativeFunction {
 							continue
 						}
 						// The current outer item and inner cursor are no longer needed
-					// once its collection is exhausted. Clear them before requesting
-					// the next outer item so large values do not overlap in memory.
-					inner = nil
-					currentItem = Value{}
-					pendingInnerValue = Value{}
-					innerIndex = 0
+						// once its collection is exhausted. Clear them before requesting
+						// the next outer item so large values do not overlap in memory.
+						inner = nil
+						currentItem = Value{}
+						pendingInnerValue = Value{}
+						innerIndex = 0
 					}
 					item, ok, nextErr := outer.NextWithContext(callCtx)
 					if nextErr != nil { return Value{}, false, nextErr }
