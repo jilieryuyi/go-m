@@ -2918,3 +2918,20 @@ Implement deterministic per-column dependency graphs and whole-table tracing. Fa
 ## P7-309 — Lineage graph queries and interchange
 
 Scope: expose safe graph traversal, path lookup, serialization validation, and table-scoped source impact analysis on top of P7-308. Acceptance: deterministic traversal, directionally correct paths, invalid graph rejection, and regression coverage. Status: implemented; exact-HEAD validation pending.
+
+
+## P7-310 — Bounded lineage tracing and multi-source impact
+
+Scope:
+- Bound recursive lineage graph expansion by configurable depth and node limits.
+- Avoid recursive cycle-validation stack growth for externally supplied graph payloads.
+- Support union impact analysis for multiple source fields while preserving output schema order.
+- Add resource-limit and multi-source regression tests.
+
+Acceptance:
+- Existing tracing API retains its signature and uses documented defaults.
+- Explicit invalid/too-small limits fail with actionable errors.
+- JSON graph validation detects cycles without recursive traversal.
+- Multi-source impact deduplicates source names and outputs.
+
+Status: implemented; exact-HEAD validation pending.
