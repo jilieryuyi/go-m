@@ -3427,3 +3427,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a regression row to the eager/lazy record expansion parity test where the optional nested field is omitted entirely.
 - Commits: `1bbf922336402afdbe82cc0cd8972267e205a5b1` (nullable conversion tests), `eb955bc31931d66fd85a5c1ef31955a95ed457e0` (record expansion fix), `4f21d714ce7ec2658308650de21536ee395214e7` (nested table expansion fix), `665b4b4f493d007c4f8b90a9594bf8dbee7f5c5b` (optional-field regression test).
 - Validation: GitHub Actions reports failure on these pushes, but the job endpoint provides neither steps nor logs, so the failing stage and cause cannot be established. No local Go test result is available; do not treat the CI result as a pass.
+
+
+## P7-144e — Explicit schema optionality and Table.Schema nullability (2026-12-03)
+
+- Fixed Table.Combine with an explicit table type: it no longer marks every declared output column Optional. Required/Optional metadata from the supplied table type is preserved instead of silently weakening the caller's schema contract.
+- Fixed Table.Schema's IsNullable field to report semantic type nullability only. An Optional field is not automatically a nullable-typed field; the two concepts remain distinct throughout schema inspection.
+- Added regression coverage for required explicit Combine columns and for Optional-but-non-nullable versus nullable type metadata.
+- Validation: source and tests are committed on main. The latest Actions job is marked failed but exposes steps: null; local Go execution is unavailable in this editing session, so no test pass is claimed.
