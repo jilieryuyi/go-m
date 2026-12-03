@@ -3842,3 +3842,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - EOF cleanup errors are retained and replayed by subsequent `Next` calls; explicit repeated `Close` remains idempotent.
 - Added regression coverage for source advancement once, exactly-once close, terminal close-error replay, and explicit Close after EOF.
 - Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
+
+## P7-220 — Lazy Group iterator finalization (2026-12-04)
+
+- Fixed `groupLazyIterator` to close its materialized result iterator at EOF and preserve cleanup failures for subsequent `Next` calls.
+- Non-transient result-read errors now finalize the wrapper and join primary and cleanup errors; transient evaluation errors remain retryable.
+- Cleanup releases grouped source-plan, key, and aggregation references.
+- Added regressions for EOF close-error replay, exactly-once close, reference release, and combined read/cleanup errors.
+- Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
