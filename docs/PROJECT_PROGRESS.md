@@ -852,3 +852,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Follow-up inspection exposed that the documented lifecycle behavior was not present in the current iterator body. Wired EOF cleanup and permanent-error caching into the actual Next path; transient source errors still preserve retryability.
 - Expanded EOF cleanup-error coverage for Project → Distinct. Next: targeted failures during projection/Distinct acceptance and fused/unfused parity.
+
+## 2026-12-04 — P7-209 projection retry cursor
+
+- Covered transient lazy-field failure in Project → Distinct. The regression checks source-read count, field thunk evaluation counts, cursor/buffer retention, successful retry, and exactly-once cleanup.
+- Next: transient resource-budget failure in Distinct acceptance after projection, plus committed-state/statistics parity.
