@@ -296,6 +296,10 @@ func (it *fusedFilterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.predicateCursor = 0
+	// Callback closures may retain large host environments after Close.
+	it.predicates = nil
+	it.indexes = nil
+	it.nodeIDs = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
@@ -433,6 +437,10 @@ func (it *projectFilterTableIterator) Close() error {
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
 	it.predicateCursor = 0
+	it.names = nil
+	it.predicates = nil
+	it.indexes = nil
+	it.nodeIDs = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
@@ -582,6 +590,10 @@ func (it *filterProjectTableIterator) Close() error {
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
 	it.predicateCursor = 0
+	it.predicates = nil
+	it.indexes = nil
+	it.names = nil
+	it.nodeIDs = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
@@ -657,6 +669,8 @@ func (it *transformTableIterator) finish(err error) error {
 func (it *transformTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	// Transform closures can capture the full evaluation environment.
+	it.transform = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
@@ -1279,8 +1293,10 @@ func (it *projectDistinctTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
+	it.names = nil
 	it.distinct.closed = true
 	it.distinct.releaseState()
+	it.distinct.keyNames = nil
 	if it.inner != nil { it.closeErr = it.inner.Close() }
 	return it.closeErr
 }
@@ -1304,6 +1320,7 @@ func (it *distinctTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.releaseState()
+	it.keyNames = nil
 	if it.inner != nil { it.closeErr = it.inner.Close() }
 	return it.closeErr
 }
