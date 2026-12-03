@@ -78,3 +78,17 @@ func TestListRangeAndSplitChargeOutputStorage(t *testing.T) {
 		})
 	}
 }
+
+func TestTableFromRowsReservesOutputIncrementally(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 150)
+	_, err := evalBudgetedM(t, "Table.FromRows({{1, 2}, {3, 4}})", ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte budget error on second row", err)
+	}
+	// One two-column output row reserves 64 bytes of row overhead plus
+	// 24 bytes per value. The second row must be rejected before allocation.
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112 for the first row only", got)
+	}
+}
+
