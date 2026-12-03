@@ -35,6 +35,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 	if sourceIndex < 0 { return Value{}, fmt.Errorf("Table.ExpandRecordColumn: column %q not found", columnName) }
 	seenFields := make(map[string]struct{}, len(fields))
 	optionalFields := make(map[string]bool, len(fields))
+	optionalNonNullableFields := make(map[string]bool, len(fields))
 	for _, name := range fields {
 		if name == "" { return Value{}, fmt.Errorf("Table.ExpandRecordColumn field name must not be empty") }
 		if _, duplicate := seenFields[name]; duplicate { return Value{}, fmt.Errorf("Table.ExpandRecordColumn duplicate field %q", name) }
@@ -45,7 +46,10 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 		if recordType.Kind == semantic.TypeNullable && recordType.Item != nil { recordType = *recordType.Item }
 		if recordType.Kind == semantic.TypeRecord {
 			for _, field := range recordType.Fields {
-				if _, selected := seenFields[field.Name]; selected { optionalFields[field.Name] = field.Optional }
+				if _, selected := seenFields[field.Name]; selected {
+					optionalFields[field.Name] = field.Optional
+					optionalNonNullableFields[field.Name] = field.Optional && field.Type.Kind != semantic.TypeNullable
+				}
 			}
 		}
 	}
@@ -111,6 +115,13 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 						if valueErr != nil { return Value{}, valueErr }
 						if !exists {
 							if !optionalFields[field] { return Value{}, fmt.Errorf("record column %q is missing field %q", columnName, field) }
+							continue
+						}
+						if optionalNonNullableFields[field] && value.Kind() == KindNull {
+							// The source table boundary normalizes an absent
+							// Optional field to null. A non-nullable optional
+							// field cannot contain an explicit null (validated
+							// upstream), so preserve absence on expansion.
 							continue
 						}
 						expanded[i] = value
