@@ -703,3 +703,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added a partial-budget regression that verifies precise incremental accounting.
 - Validation remains unconfirmed: the Actions job has no exposed steps/logs. Overall progress estimate remains approximately 38% (33–43%, low confidence).
 
+## P7-164 — Table.FromColumns budgeting
+
+- Table.FromColumns now reserves output storage one row at a time before allocating each record.
+- Added incremental-budget regression coverage; retained ragged-column and Optional schema semantics.
+- The current list API still materializes source columns into slices, so input-side temporary allocations remain a follow-up optimization.
+- Workflow run `47112807894` was queued at the last check; no test result is claimed. Overall progress remains approximately 38% (33–43%, low confidence).
+
