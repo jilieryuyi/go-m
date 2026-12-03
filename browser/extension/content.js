@@ -82,6 +82,7 @@ async function runTask(task) {
     await waitFor(() => findComposer());
   }
   const composer = await waitFor(() => findComposer());
+  emit("chat.ready", { taskId: task.id, conversationId: conversationIdFromURL() });
   const alreadySent = [...document.querySelectorAll('[data-message-author-role="user"]')]
     .some(node => (node.innerText || "").trim() === task.prompt.trim());
   if (alreadySent) {
