@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -27,10 +28,10 @@ func TestTraceColumnLineageFollowsExplicitProjectionAndRenameMappings(t *testing
 	if len(trace) != 2 {
 		t.Fatalf("trace length = %d, want 2: %#v", len(trace), trace)
 	}
-	if trace[0] != (ColumnLineage{OutputName: "body", SourceName: "payload", SourceOperation: "Rename"}) {
+	if !reflect.DeepEqual(trace[0], ColumnLineage{OutputName: "body", SourceName: "payload", SourceOperation: "Rename"}) {
 		t.Fatalf("first mapping = %#v", trace[0])
 	}
-	if trace[1] != (ColumnLineage{OutputName: "payload", SourceName: "payload", SourceOperation: "LazySource"}) {
+	if !reflect.DeepEqual(trace[1], ColumnLineage{OutputName: "payload", SourceName: "payload", SourceOperation: "LazySource"}) {
 		t.Fatalf("second mapping = %#v", trace[1])
 	}
 }
