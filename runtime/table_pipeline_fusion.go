@@ -324,7 +324,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			it.addElapsed("Distinct", elapsed)
 		}
 	}()
-	if err := it.distinct.initialize(context); err != nil { return Value{}, false, err }
+	if err := it.distinct.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
@@ -368,13 +368,13 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 				it.projectionCursor++
 			}
 			projected, err := RecordValue(it.pendingProjectionFields...)
-			if err != nil { return Value{}, false, err }
+			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasProjected = true
 			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 		}
 		unique, err := it.distinct.accept(it.pendingProjected, context)
-		if err != nil { return Value{}, false, err }
+		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }
 		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
 		projected := it.pendingProjected
 		it.resetPending()
