@@ -3370,3 +3370,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The helper remains non-mutating and idempotent; columns with no type information remain unknown rather than receiving an invented type.
 - Added regression tests for legacy names, already-nullable structural types, stale TypeName, unknown types, input immutability, and JoinLazy outer-join schema propagation.
 - Validation: changes are committed to main; exact-HEAD Go formatting/tests/CI have not yet been confirmed. No test pass is claimed.
+
+
+## P7-141 — AggregateTableColumn schema normalization
+
+- Routed AggregateTableColumn result-column construction through aggregationResultColumn, matching blocking Group, GroupLazy/local Group, and GroupIncremental.
+- Structural semantic Type now supplies a missing TypeName and overrides a stale legacy TypeName; type metadata is cloned consistently.
+- Added a regression test covering both derived and stale TypeName values on aggregation result columns.
+- Validation: committed to main. CI status and local Go tests have not been verified in this environment; no test pass is claimed.
