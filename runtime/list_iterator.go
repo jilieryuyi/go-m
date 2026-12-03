@@ -11,11 +11,11 @@ import (
 // Separate iterators over the same immutable list may be used concurrently; for
 // dynamic lists, the shared generator serializes and memoizes indexed production.
 type ListIterator struct {
-	list    Value
-	context *EvaluationContext
-	length  int64
-	index   int64
-	dynamic bool
+	list      Value
+	context   *EvaluationContext
+	length    int64
+	index     int64
+	dynamic   bool
 	exhausted bool
 }
 
