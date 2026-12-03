@@ -925,3 +925,123 @@ func TestProjectDistinctResumesAfterHashIndexBudgetFailure(t *testing.T) {
 	}
 	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls) }
 }
+
+
+// P7-212 covers transactional Distinct retries after earlier keys have already
+// been committed in both fused Filter/Project/Distinct stage orders.
+func TestFusedFilterProjectDistinctRetriesHashAndFallbackBudgets(t *testing.T) {
+	for _, builder := range []struct {
+		name string
+		build func(TableRowIterator, Value, *TableExecutionStats) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator, predicate Value, stats *TableExecutionStats) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: inner, names: []string{"key"},
+					predicates: []Value{predicate}, indexes: []int{0},
+					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator, predicate Value, stats *TableExecutionStats) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: inner, names: []string{"key"},
+					predicates: []Value{predicate}, indexes: []int{0},
+					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
+					stats: stats,
+				}
+			},
+		},
+	} {
+		for _, keyKind := range []string{"hashable", "fallback"} {
+			t.Run(builder.name+"/"+keyKind, func(t *testing.T) {
+				keyFor := func(value int64) Value {
+					if keyKind == "hashable" {
+						return NumberFromInt64(value)
+					}
+					return ListValue(NumberFromInt64(value), NumberFromInt64(value+1))
+				}
+				keyCalls := []int{0, 0, 0}
+				makeRow := func(index int, value int64) Value {
+					thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+						keyCalls[index]++
+						return keyFor(value), nil
+					})
+					return Value{kind: KindRecord, lazyFields: []LazyRecordField{{Name: "key", Thunk: thunk}}}
+				}
+				source := &scriptedFusionSource{rows: []Value{
+					makeRow(0, 10), makeRow(1, 20), makeRow(2, 20),
+				}}
+				stats := newTableExecutionStats()
+				predicateCalls := 0
+				predicate := retryTestFunction("keep-all-fused-retry", func([]Value) (Value, error) {
+					predicateCalls++
+					return LogicalValue(true), nil
+				})
+				iterator := builder.build(source, predicate, stats)
+				defer iterator.Close()
+
+				first, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180))
+				if err != nil || !ok {
+					t.Fatalf("first Next = (ok=%t, err=%v), want first unique row", ok, err)
+				}
+				if key, found := first.Field("key"); !found || key.Kind() == KindInvalid {
+					t.Fatalf("first output key=%v found=%t, want projected key", key, found)
+				}
+				if source.nextCalls != 1 || keyCalls[0] != 1 {
+					t.Fatalf("after first row source Next=%d key forces=%v, want 1 and [1 0 0]", source.nextCalls, keyCalls)
+				}
+
+				if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+					t.Fatalf("second Next = (ok=%t, err=%v), want Distinct reservation failure", ok, err)
+				}
+				if source.nextCalls != 2 || source.closeCalls != 0 || keyCalls[1] != 1 || predicateCalls != 2 {
+					t.Fatalf("after failed reservation source Next=%d Close=%d key forces=%v predicates=%d, want 2, 0, [1 1 0], 2", source.nextCalls, source.closeCalls, keyCalls, predicateCalls)
+				}
+				failed := stats.Snapshot().Operators["Distinct"]
+				if keyKind == "fallback" {
+					if failed.DistinctHashIndexBytes != 64 || failed.DistinctFallbackBytes != 72 {
+						t.Fatalf("failed fallback stats=%+v, want hash=64 fallback=72", failed)
+					}
+				} else if failed.DistinctHashIndexBytes == 0 || failed.DistinctFallbackBytes != 0 {
+					t.Fatalf("failed hash-index stats=%+v, want initialized hash index and no fallback", failed)
+				}
+
+				second, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+				if err != nil || !ok {
+					t.Fatalf("retry Next = (ok=%t, err=%v), want retained second unique row", ok, err)
+				}
+				if key, found := second.Field("key"); !found || key.Kind() == KindInvalid {
+					t.Fatalf("retried output key=%v found=%t, want projected key", key, found)
+				}
+				if source.nextCalls != 2 || keyCalls[1] != 1 || predicateCalls != 2 {
+					t.Fatalf("after retry source Next=%d key forces=%v predicates=%d, want 2, [1 1 0], 2", source.nextCalls, keyCalls, predicateCalls)
+				}
+
+				third, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+				if err != nil || ok {
+					t.Fatalf("duplicate/EOF Next = (ok=%t, err=%v), want duplicate skipped and EOF", ok, err)
+				}
+				_ = third
+				if keyCalls[2] != 1 || predicateCalls != 3 || source.nextCalls != 4 || source.closeCalls != 1 {
+					t.Fatalf("final source Next=%d Close=%d key forces=%v predicates=%d, want 4, 1, [1 1 1], 3", source.nextCalls, source.closeCalls, keyCalls, predicateCalls)
+				}
+				final := stats.Snapshot().Operators["Distinct"]
+				if final.RowsIn != 3 || final.RowsOut != 2 || final.RowsRejected != 1 {
+					t.Fatalf("final Distinct stats=%+v, want in=3 out=2 rejected=1", final)
+				}
+				if keyKind == "fallback" {
+					if final.DistinctFallbackBytes != 144 || final.DistinctFallbackComparisons != 3 {
+						t.Fatalf("final fallback stats=%+v, want bytes=144 comparisons=3", final)
+					}
+				} else if final.DistinctFallbackBytes != 0 || final.DistinctHashIndexBytes <= failed.DistinctHashIndexBytes {
+					t.Fatalf("final hash-index stats=%+v, want increased hash bytes and no fallback", final)
+				}
+			})
+		}
+	}
+}
