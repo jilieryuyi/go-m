@@ -118,7 +118,7 @@ func handle(m *automation.Manager, store automation.Store, req request) response
 		if err != nil { res.Error = err.Error(); return res }
 		t.LastEvent = req.Event.Type
 		if req.Event.ConversationID != "" { t.ConversationID = req.Event.ConversationID }
-		if req.Event.Type == "response.chunk" { t.LastResponse = req.Event.Text }
+		if req.Event.Type == "response.chunk" || req.Event.Type == "response.completed" { t.LastResponse = req.Event.Text }
 		if req.Event.Type == "page.error" { t.LastError = req.Event.Error }
 		var next automation.TaskState
 		switch req.Event.Type {
