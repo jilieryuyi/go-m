@@ -738,3 +738,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Whole-project estimate remains approximately 38% (plausible range 33–43%, low confidence). The estimate is intentionally unchanged until exact-HEAD validation and the broader conformance inventory provide stronger evidence.
 - Current Table pipeline work remains implementation hardening: retry checkpoints, semantic equivalence, terminal errors, and resource cleanup. Full M grammar/runtime conformance and differential compatibility remain the dominant unfinished work.
 - Validation: local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run. Exact-HEAD GitHub Actions failed before runner allocation (`runner_id=0`, no steps); no Go test result is available.
+
+
+## 2026-12-04 — P7-192 EOF lifecycle
+
+- Both fused Table iterator variants now close upstream resources on normal EOF and preserve close-error identity across repeated calls.
+- Added regression tests for exactly-once cleanup and terminal close-error replay.
+- This is a correctness/resource-lifecycle improvement, not a new M language feature. Overall compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Validation remains pending: Actions failed before runner allocation and was re-queued; local gofmt, tests, race, and vet were not run.
