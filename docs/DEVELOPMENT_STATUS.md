@@ -3771,3 +3771,8 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Added lazy-record regression: a later projected field cancels transiently after an earlier field succeeded. Retry preserves the source row, completed field buffer, and projection cursor; it evaluates only the pending field and emits the expected record.
 - No runtime change was required; the existing cursor/buffer state machine is now covered. Test execution and CI remain unverified.
+
+## P7-210 — Project/Distinct fallback budget retry (2026-12-04)
+
+- Added fused regression for a non-hashable projected key whose fallback retention reservation fails after one earlier key has committed. Retry with a fresh larger budget reuses the pending projection, does not re-read the source or force the key thunk again, and commits once.
+- Final assertions cover 144 fallback bytes, four comparisons including retry, 3 input / 2 output / 1 rejected, and exactly-once source cleanup. Runtime code unchanged; test execution and CI remain unverified.
