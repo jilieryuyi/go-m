@@ -3766,3 +3766,8 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Corrected the current `projectDistinctTableIterator.Next` implementation: EOF now closes the source; permanent source/projection errors close and cache the terminal result; transient source errors remain retryable without cleanup.
 - Added Project → Distinct to EOF close-error regression coverage; shared lifecycle matrix also exercises permanent errors and transient source-read retry.
 - Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
+
+## P7-209 — Projection retry cursor (2026-12-04)
+
+- Added lazy-record regression: a later projected field cancels transiently after an earlier field succeeded. Retry preserves the source row, completed field buffer, and projection cursor; it evaluates only the pending field and emits the expected record.
+- No runtime change was required; the existing cursor/buffer state machine is now covered. Test execution and CI remain unverified.
