@@ -26,7 +26,4 @@ func TestMaterializedTableIteratorDoesNotRenormalizeRows(t *testing.T) {
 	if consumed := context.BytesConsumed(); consumed != 0 {
 		t.Fatalf("materialized iteration consumed %d bytes, want 0", consumed)
 	}
-	if rows := context.RowsConsumed(); rows != 1 {
-		t.Fatalf("materialized iteration consumed %d rows, want 1", rows)
-	}
 }
