@@ -1232,14 +1232,18 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 func reserveTableProjectionWorkingSet(context *EvaluationContext, rowCount, columnCount int, operation string) error {
 	const maxInt64 = int64(^uint64(0) >> 1)
 	rows, columns := int64(rowCount), int64(columnCount)
+	if columns > maxInt64/48 {
+		return fmt.Errorf("Table.%s working-set size overflow", operation)
+	}
+	columnBytes := columns * 48
 	if columns > (maxInt64-24)/24 {
 		return fmt.Errorf("Table.%s working-set size overflow", operation)
 	}
 	perRow := int64(24) + columns*24
-	if rows > 0 && perRow > (maxInt64-columns*48)/rows {
+	if rows > 0 && perRow > (maxInt64-columnBytes)/rows {
 		return fmt.Errorf("Table.%s working-set size overflow", operation)
 	}
-	bytes := columns*48 + rows*perRow
+	bytes := columnBytes + rows*perRow
 	if err := context.consumeBytes(bytes); err != nil {
 		return fmt.Errorf("Table.%s working set: %w", operation, err)
 	}
