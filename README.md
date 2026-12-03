@@ -30,6 +30,7 @@ See:
 - [P7-179 — Enforce materialization limits before advancing the source](docs/P7-179.md)
 - [P7-180 — Preserve cleanup failures at the materialization boundary](docs/P7-180.md)
 - [P7-181 — Idempotent cleanup for lazy iterator wrappers](docs/P7-181.md)
+- [P7-182 — Cancellation cleanup regression](docs/P7-182.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
