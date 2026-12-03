@@ -142,7 +142,15 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 	} else {
 		columns = make([]TableColumn, len(columnValues))
-		for i := range columns { columns[i] = TableColumn{Name: fmt.Sprintf("Column%d", i+1), TypeName: "any", Optional: true} }
+		for i := range columns {
+			// Inferred columns are optional only when FromColumns must synthesize
+			// nulls to pad that specific source column to the table row count.
+			columns[i] = TableColumn{
+				Name:     fmt.Sprintf("Column%d", i+1),
+				TypeName: "any",
+				Optional: len(columnValues[i]) < rowCount,
+			}
+		}
 	}
 	if err := reserveTableConversionBytes(ctx, int64(rowCount), int64(len(columns)), "Table.FromColumns"); err != nil { return Value{}, err }
 	rows := make([]Value, rowCount)
