@@ -3693,3 +3693,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Project accounting is order-sensitive by design: Project → Filter processes all 9 rows; Filter → Project processes only the 7 accepted rows.
 - This batch adds regression coverage only; no production statistics logic changed. Local Go tests/gofmt/race/vet were not run; Actions runner startup remains unverified.
 - Next: compare resource-byte accounting for scalar/hashable and composite/fallback Distinct keys, including transient retry, and review whether fused/unfused instrumentation reports equivalent logical work.
+
+
+## P7-199 — Distinct fallback budget retry accounting (2026-12-04)
+
+- Extended both fused composite-key budget-retry cases with TableExecutionStats assertions.
+- After the 128-byte context accepts the 64-byte Distinct index initialization but rejects the 72-byte fallback retention, stats must show DistinctHashIndexBytes=64 and DistinctFallbackBytes=0.
+- After retry with a fresh larger-budget context, stats must show DistinctHashIndexBytes=64 and DistinctFallbackBytes=72, proving the failed charge is not reported and the successful retained entry is counted once.
+- The test also preserves prior guarantees: one source read, one predicate evaluation, no premature close, successful retry, and exactly-once explicit cleanup.
+- No production runtime code changed. Local Go tests/gofmt/race/vet were not run; Actions runner allocation remains unverified.
+- Next: audit equivalent accounting for hashable keys and multi-row fallback comparisons, then compare fused/unfused resource estimates only where retained-state contracts match.
