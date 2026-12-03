@@ -3993,3 +3993,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Confirmed the budget model is deterministic estimated working memory, not a measurement of Go heap usage.
 - GitHub Actions has not yet produced a completed test execution: the newest run is queued with no runner and zero steps. Local Go tests, vet, race, and fuzz have not been run.
 - Details: `docs/P7-253.md`.
+
+## P7-254 — Saturating Table execution statistics (2026-12-04)
+
+- `mergeTableOperatorStats` now uses saturating uint64 arithmetic for every operator counter and resource estimate.
+- Prevents long-lived stats aggregation from wrapping counters into misleading small values; ordinary non-overflowing additions are unchanged.
+- Added MaxUint64 boundary and normal-addition regressions.
+- Details: `docs/P7-254.md`. Local Go tests and exact-HEAD CI validation remain outstanding.
