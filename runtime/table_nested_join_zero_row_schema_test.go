@@ -147,3 +147,48 @@ func TestNestedJoinPropagatesLazyLeftOutputFieldError(t *testing.T) {
 		t.Fatalf("NestedJoin error=%v, want wrapped lazy-field error", err)
 	}
 }
+
+
+func TestNestedJoinThenExpandPreservesLazyRightPayload(t *testing.T) {
+	rightPayloadCalls := 0
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(9), nil
+		})},
+	})
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(9), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			rightPayloadCalls++
+			return TextValue("nested-value"), nil
+		})},
+	})
+	left, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{leftRow})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{
+		{Name: "key", TypeName: "number"},
+		{Name: "payload", TypeName: "text"},
+	}, []Value{rightRow})
+	if err != nil { t.Fatal(err) }
+
+	nested, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if rightPayloadCalls != 0 {
+		t.Fatalf("right payload evaluated during NestedJoin: %d times; want deferred", rightPayloadCalls)
+	}
+	expanded, err := nested.ExpandTableColumn(NewEvaluationContext(), "matches",
+		[]string{"payload"}, []string{"rightPayload"})
+	if err != nil { t.Fatal(err) }
+	if expanded.RowCount() != 1 { t.Fatalf("expanded rows=%d, want 1", expanded.RowCount()) }
+	value, found, err := expanded.Rows()[0].FieldWithContext("rightPayload", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("rightPayload found=%v err=%v", found, err) }
+	if got, _ := value.Text(); got != "nested-value" {
+		t.Fatalf("rightPayload=%q, want nested-value", got)
+	}
+	if rightPayloadCalls != 1 {
+		t.Fatalf("right payload evaluations=%d, want exactly once", rightPayloadCalls)
+	}
+}
