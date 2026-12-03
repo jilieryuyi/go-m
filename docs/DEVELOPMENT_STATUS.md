@@ -4126,3 +4126,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test verifies that the original owner receives the budget error, exactly one waiter performs the retry, all remaining waiters observe the same memoized successful value, and subsequent Force calls do not re-evaluate.
 - This exercises broadcast/ownership serialization under contention. It does not claim broader M language compatibility; overall estimate remains approximately 38% (33–43%, low confidence).
 - Validation remains pending exact-HEAD gofmt, unit tests, race, vet, and fuzz checks; no local Go execution is available in this session.
+
+
+## P7-268 — Panic propagation to concurrent Thunk waiters
+
+- Added a deterministic 12-waiter regression where the active evaluator panics after all callers have registered their cancellation wake-up and entered the condition wait.
+- The owner and all waiters must receive the exact same recovered, memoized error object; no waiter may receive a zero-value success, retry the evaluator, or remain blocked. A later Force must return that same error without reevaluation.
+- This pins panic as a permanent evaluator failure, distinct from context-scoped cancellation and resource-budget failures, which remain retryable. Overall estimate remains approximately 38% (33–43%, low confidence).
+- Validation remains pending exact-HEAD gofmt, tests, race, vet, and fuzz. No local Go execution is available in this session.
