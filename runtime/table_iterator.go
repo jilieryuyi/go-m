@@ -168,14 +168,15 @@ type filterTableIterator struct {
 	pendingRow Value
 	hasPendingRow bool
 	closeErr error
+	terminalErr error
 	closed bool
 }
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil || !ok { return Value{}, ok, err }
+			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }; if !ok { return Value{}, false, nil }
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
@@ -183,10 +184,10 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		if err != nil {
 			// The source has advanced, but a transient evaluation failure is
 			// retryable. Retain this row until its predicate commits.
-			return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.index, err)
+			wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
 		}
 		keep, valid := result.Logical()
-		if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch) }
+		if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
 		row := it.pendingRow
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
@@ -194,7 +195,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		if keep { return row, true, nil }
 	}
 }
-func (it *filterTableIterator) Close() error {
+func (it *filterTableIterator) finish(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\nfunc (it *filterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
