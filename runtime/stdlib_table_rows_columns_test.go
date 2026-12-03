@@ -158,3 +158,46 @@ func TestStandardLibraryTableFromColumnsMarksOnlyPaddedColumnsOptional(t *testin
 		})
 	}
 }
+
+
+func TestStandardLibraryTableFromColumnsInfersOptionalityPerColumn(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   []bool
+	}{
+		{
+			name:   "equal length inferred columns are required",
+			source: `Table.FromColumns({{1, 2}, {"a", "b"}})`,
+			want:   []bool{false, false},
+		},
+		{
+			name:   "only shorter inferred column is optional",
+			source: `Table.FromColumns({{1, 2, 3}, {"a"}})`,
+			want:   []bool{false, true},
+		},
+		{
+			name:   "both empty columns are not padded",
+			source: `Table.FromColumns({{}, {}})`,
+			want:   []bool{false, false},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			value := evalWithStandardLibrary(t, test.source)
+			table, ok := value.Table()
+			if !ok {
+				t.Fatalf("result kind = %v, want table", value.Kind())
+			}
+			columns := table.Columns()
+			if len(columns) != len(test.want) {
+				t.Fatalf("schema width = %d, want %d: %#v", len(columns), len(test.want), columns)
+			}
+			for i, want := range test.want {
+				if columns[i].Optional != want {
+					t.Errorf("column %q Optional = %t, want %t", columns[i].Name, columns[i].Optional, want)
+				}
+			}
+		})
+	}
+}
