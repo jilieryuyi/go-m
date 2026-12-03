@@ -125,3 +125,13 @@ small enough to tie directly to a regression fixture.
 - Extended `TestJoinOuterSchemaMarksNullableTypesAndTypeNames` with an Optional right-side input column. The test asserts the left-outer output is nullable but no longer Optional, and that the source schema remains Optional.
 - Commits: `93c9b42f00152242a8e6690a08dba826c112fd9e` (implementation), `04e0e3237d750102ee17e2f17937b36e37b88967` (regression test).
 - Validation: committed; CI result has not yet been checked for this test commit. No local Go test execution is available in this workflow.
+
+## P7-152 — Correct flat LeftAnti / RightAnti projection
+
+- Audited the flat `Table.Join` stream implementation against anti-join semantics.
+- Previously, LeftAnti and RightAnti exposed both input schemas and synthesized null fields for the opposite side. This was incorrect: a left anti join returns only unmatched left rows; a right anti join returns only unmatched right rows.
+- `JoinLazy` now selects only the preserved side's schema for anti joins. The iterator emits the unmatched source record directly instead of creating a record padded with nulls.
+- Outer-join nullability handling is now limited to LeftOuter, RightOuter, and FullOuter. Anti joins preserve the original side's schema metadata.
+- Updated `TestTableJoinFlatOutputAndKinds` to assert exact output columns and verify the unmatched key values for both anti kinds.
+- Commits: `d5f77d138d86fe7153565255053c08c0426bed8a` (implementation), `d1425b10513a9b3fecc50bf250562d1eeff9d341` (regression tests).
+- Validation: CI status pending; local Go tests are not available in this workflow. NestedJoin anti behavior is intentionally unchanged because it returns the left-side rows with a nested match table, a different operation contract.
