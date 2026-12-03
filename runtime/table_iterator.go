@@ -1141,8 +1141,14 @@ func (it *projectDistinctTableIterator) Close() error {
 // releaseState drops all memory retained solely for duplicate detection.
 // It is safe to call more than once and does not close the upstream iterator.
 func (it *distinctTableIterator) releaseState() {
+	// Distinct may retain both hash/fallback indexes and an uncommitted source
+	// row after a transient accept failure. Cleanup must release every owned
+	// reference, including that row, so wrapper Close paths cannot keep a large
+	// lazy/composite value alive after the iterator is abandoned.
 	it.seen = nil
 	it.fallback = nil
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
 }
 
 func (it *distinctTableIterator) Close() error {
