@@ -533,6 +533,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if err := reserveIndexBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
 		rightMatched = make([]bool, len(rightMaterialized.rows))
 	}
+	// Account for the fixed hash-map and fallback-slice metadata before
+	// allocating either structure or forcing any right-side key values.
+	// Per-key entries and row slots are charged separately below.
+	if err := reserveIndexBytes(64); err != nil { return nil, err }
 	buckets := make(map[string][]int)
 	compositeRows := make([]int, 0)
 	for ri, row := range rightMaterialized.rows {
