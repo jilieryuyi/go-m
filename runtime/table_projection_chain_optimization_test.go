@@ -33,8 +33,9 @@ func TestChainedProjectionResolvesAgainstImmediateProjectedSchema(t *testing.T) 
 	defer it.Close()
 	row, ok, err := it.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("Next: ok=%v err=%v", ok, err) }
-	if names := row.FieldNames(); len(names) != 2 || names[0] != "b" || names[1] != "c" {
-		t.Fatalf("output field order = %v, want [b c]", names)
+	fields, hasFields := row.Fields()
+	if !hasFields || len(fields) != 2 || fields[0].Name != "b" || fields[1].Name != "c" {
+		t.Fatalf("output fields = %#v, want [b c]", fields)
 	}
 	if opens != 1 { t.Fatalf("source opened %d times, want 1", opens) }
 }
