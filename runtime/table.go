@@ -1214,20 +1214,34 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	}
 	// Hashable rows use exact type-tagged keys. Composite rows use semantic
 	// equality in a separate fallback set, preserving first-seen order.
-	if err := context.consumeBytes(64); err != nil { return nil, err }
+	// Reserve the maximum-capacity output slice, hash index, and fallback
+	// index before allocating them. Estimates are deterministic budget units.
+	const maxInt64 = int64(^uint64(0) >> 1)
+	rowCount := int64(len(t.rows))
+	if rowCount > (maxInt64-64)/80 {
+		return nil, fmt.Errorf("Table.Distinct working-set size overflow")
+	}
+	if err := context.consumeBytes(64 + rowCount*80); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
 	unique := make([]Value, 0, len(t.rows))
 	hashes := make(map[string]struct{}, len(t.rows))
 	fallback := make([]int, 0)
 	for rowIndex, candidate := range t.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		fields, err := candidate.FieldsWithContext(context)
 		if err != nil { return nil, err }
+		if int64(len(fields)) > maxInt64/24 {
+			return nil, fmt.Errorf("Table.Distinct row %d field vector size overflow", rowIndex)
+		}
+		if err := context.consumeBytes(int64(len(fields))*24); err != nil {
+			return nil, fmt.Errorf("Table.Distinct row %d field vector: %w", rowIndex, err)
+		}
 		values := make([]Value, len(fields))
 		for i := range fields { values[i] = fields[i].Value }
 		key, hashable, err := tableValuesKey(values)
 		if err != nil { return nil, err }
 		if hashable {
 			if _, exists := hashes[key]; exists { continue }
-			if err := context.consumeBytes(int64(len(key) + 96)); err != nil { return nil, err }
+			if err := context.consumeBytes(int64(len(key) + 32)); err != nil { return nil, err }
 			hashes[key] = struct{}{}
 			unique = append(unique, candidate)
 			continue
@@ -1239,9 +1253,8 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 			if equal { duplicate = true; break }
 		}
 		if duplicate { continue }
-		if err := context.consumeBytes(72); err != nil { return nil, err }
 		fallback = append(fallback, rowIndex)
 		unique = append(unique, candidate)
 	}
-	return NewTable(t.columns, unique)
+	return newTableWithContext(t.columns, unique, context)
 }
