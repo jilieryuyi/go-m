@@ -144,7 +144,7 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 		if _, ok := seen[aggregation.Name]; ok { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
 		seen[aggregation.Name] = struct{}{}
-		columns = append(columns, TableColumn{Name: aggregation.Name, TypeName: aggregation.TypeName})
+		columns = append(columns, TableColumn{Name: aggregation.Name, TypeName: aggregation.TypeName, Type: cloneSemanticTypePointer(aggregation.Type)})
 	}
 	keyCopy := append([]string(nil), keys...)
 	aggregationCopy := append([]TableAggregation(nil), aggregations...)
