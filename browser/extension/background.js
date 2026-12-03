@@ -4,9 +4,15 @@ let nativePort = null;
 let nativeSequence = 0;
 const nativeRequests = new Map();
 let dispatchChain = Promise.resolve();
+const scheduledTasks = new Set();
 
 function enqueueTask(task) {
-  const run = () => dispatchTask(task);
+  if (scheduledTasks.has(task.id)) return dispatchChain;
+  scheduledTasks.add(task.id);
+  const run = async () => {
+    try { await dispatchTask(task); }
+    finally { scheduledTasks.delete(task.id); }
+  };
   const result = dispatchChain.then(run, run);
   dispatchChain = result.catch(() => {});
   return result;
@@ -129,9 +135,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "GO_M_EXECUTE_TASK") {
       const task = message.task;
       if (!task?.id || !task?.prompt) throw new Error("task id and prompt are required");
-      await enqueueTask(task);
-      const tab = await findChatGPTTab();
-      sendResponse({ ok: true, tabId: tab?.id ?? null, reused: Boolean(tab) });
+      await nativeRequest({ type: "task.ensure", taskId: task.id, prompt: task.prompt });
+      enqueueTask(task).catch(error => console.warn("go-m task failed", task.id, error));
+      sendResponse({ ok: true, queued: true });
       return;
     }
     if (message?.type === "GO_M_LIST_TASKS") {
@@ -141,7 +147,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     if (message?.type === "GO_M_PAGE_EVENT") {
       const event = message.event;
-      if (event) forwardPageEvent(event);
+      if (event?.taskId) forwardPageEvent(event);
       if (event?.taskId && pending.has(event.taskId)) {
         const current = pending.get(event.taskId);
         current.lastEvent = event;
