@@ -1050,3 +1050,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Fixed cancellation checks bypassed by empty inputs in FromList/FromRows/FromColumns.
 - Added a shared M-source regression test for all three constructors.
 - No test pass claimed; local execution unavailable and Actions runner initialization remains broken.
+
+
+## 2026-12-04 — P7-292 optional-cell conversion fix
+
+- Fixed null synthesis for absent optional cells in Table.ToRows/ToColumns/ToList.
+- Added ragged-column, typed-optional, and zero-row schema regression tests.
+- Test execution remains blocked by Actions runner initialization; no passing result claimed.
