@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // ListIterator traverses a finite M list in source order without materializing it.
 // Each call to Next forces at most the next item; callers may stop early.
@@ -8,10 +11,10 @@ import "fmt"
 // Separate iterators over the same immutable list may be used concurrently; for
 // dynamic lists, the shared generator serializes and memoizes indexed production.
 type ListIterator struct {
-	list Value
+	list    Value
 	context *EvaluationContext
-	length int64
-	index int64
+	length  int64
+	index   int64
 	dynamic bool
 }
 
@@ -19,15 +22,23 @@ type ListIterator struct {
 func NewListIterator(list Value, context *EvaluationContext) (*ListIterator, error) {
 	dynamic := list.listGenerator != nil
 	length, ok := int64(0), true
-	if !dynamic { length, ok = list.ListLength() }
-	if !ok && !dynamic { return nil, fmt.Errorf("%w: iterator expects a list", ErrTypeMismatch) }
-	if context == nil { context = NewEvaluationContext() }
-	return &ListIterator{list:list, context:context, length:length, dynamic:dynamic}, nil
+	if !dynamic {
+		length, ok = list.ListLength()
+	}
+	if !ok && !dynamic {
+		return nil, fmt.Errorf("%w: iterator expects a list", ErrTypeMismatch)
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	return &ListIterator{list: list, context: context, length: length, dynamic: dynamic}, nil
 }
 
 // Next returns the next value using the context supplied at construction.
 func (it *ListIterator) Next() (Value, bool, error) {
-	if it == nil { return Value{}, false, nil }
+	if it == nil {
+		return Value{}, false, nil
+	}
 	return it.NextWithContext(it.context)
 }
 
@@ -35,13 +46,28 @@ func (it *ListIterator) Next() (Value, bool, error) {
 // This is important for lazy iterator adapters: a list may be constructed in
 // one evaluation and consumed later under a different cancellation/budget scope.
 func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool, error) {
-	if it == nil || (!it.dynamic && it.index >= it.length) { return Value{}, false, nil }
-	if context == nil { context = it.context }
-	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it == nil || (!it.dynamic && it.index >= it.length) {
+		return Value{}, false, nil
+	}
+	if context == nil {
+		context = it.context
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, false, err
+	}
 	value, err := it.list.ListItem(context, it.index)
-	if err == ErrListIndexOutOfRange && it.dynamic { return Value{}, false, nil }
-	if err != nil { return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err) }
+	// Dynamic list implementations may wrap the exhaustion sentinel while
+	// adding source/index context. Treat wrapped and unwrapped sentinels alike:
+	// exhaustion is not a permanent evaluation failure.
+	if errors.Is(err, ErrListIndexOutOfRange) && it.dynamic {
+		return Value{}, false, nil
+	}
+	if err != nil {
+		return Value{}, false, fmt.Errorf("list item %d: %w", it.index, err)
+	}
 	// Charge only after the item is available. If the budget rejects it, keep
 	// the cursor unchanged so a later evaluation context can retry this item.
 	if err := context.consumeRows(1); err != nil {
@@ -53,7 +79,11 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 
 // Remaining reports the number of items not yet requested.
 func (it *ListIterator) Remaining() int64 {
-	if it == nil { return 0 }
-	if it.dynamic { return -1 }
-	return it.length-it.index
+	if it == nil {
+		return 0
+	}
+	if it.dynamic {
+		return -1
+	}
+	return it.length - it.index
 }
