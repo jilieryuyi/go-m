@@ -3507,3 +3507,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Natural exhaustion detaches the upstream iterator before closing it, preventing duplicate cleanup when a close failure propagates through the outer validating iterator.
 - Added regression tests for close-error identity and exactly-once upstream cleanup.
 - Exact-HEAD validation is pending; this session cannot execute Go tests locally.
+
+
+## P7-148 — TransformColumns typed UseNull contract (2026-12-03)
+
+- Locked down typed `MissingField.UseNull` behavior: generated columns remain Optional while retaining the declared non-nullable output type.
+- The callback receives an explicit null for the inserted value and may convert it to the declared type; returning null unchanged must fail during row consumption.
+- Added positive and negative regression tests. Runtime implementation required no change in this increment.
+- Exact-HEAD CI validation is pending; local Go tests were not executable in this session.
