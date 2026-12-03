@@ -2832,3 +2832,7 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Verify source and adapter stages charge their own row work when a lazy output is consumed.
 - Verify an outer-stage budget rejection does not repeat successful inner source/predicate work on retry.
 - Verify fresh consumer contexts can finish an output already produced and cached by an inner stage.
+
+## P7-283 — Wrapped dynamic-list exhaustion
+
+The dynamic `ListIterator` path must treat the wrapped `ErrListIndexOutOfRange` sentinel as normal exhaustion. Keep this rule limited to dynamic lists, preserve fixed-length access errors, and verify stable repeated EOF without extra source generation. Regression coverage is in `runtime/list_iterator_wrapped_eof_test.go`. This is runtime hardening; it does not count as a new language feature.
