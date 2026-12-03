@@ -203,3 +203,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-293 — Optional cells across lazy table pipelines](docs/P7-293.md)
 
 - [P7-294 — Demand-driven lazy projection and field access](docs/P7-294.md)
+
+- [P7-295 — Fused predicate stage ordering](docs/P7-295.md)
