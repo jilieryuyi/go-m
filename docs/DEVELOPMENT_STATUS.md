@@ -3683,3 +3683,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - This is successful-path lifecycle parity coverage, not yet a transient-error parity claim. The unfused wrappers do not necessarily commit the same internal stage cursors as the fused implementation under all failures.
 - No production runtime code changed. Local Go tests/gofmt/race/vet were not run; Actions runner allocation remains unverified.
 - Next: build a failure/retry differential fixture only where the composed operators' retry semantics are equivalent, and compare resource-budget accounting without asserting false parity.
+
+
+## P7-198 — Fused Distinct operator-statistics semantics (2026-12-04)
+
+- Added explicit accounting assertions for both fused operator orders using the same nine-row fixture.
+- Filter must report 9 input rows, 9 predicate evaluations, 7 accepted rows, and 2 rejected rows.
+- Distinct must report 7 input rows, 4 unique outputs, and 3 duplicate rejections.
+- Project accounting is order-sensitive by design: Project → Filter processes all 9 rows; Filter → Project processes only the 7 accepted rows.
+- This batch adds regression coverage only; no production statistics logic changed. Local Go tests/gofmt/race/vet were not run; Actions runner startup remains unverified.
+- Next: compare resource-byte accounting for scalar/hashable and composite/fallback Distinct keys, including transient retry, and review whether fused/unfused instrumentation reports equivalent logical work.
