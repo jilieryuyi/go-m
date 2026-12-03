@@ -2,7 +2,6 @@ package runtime
 
 import (
 	"fmt"
-	"sort"
 	"strings"
 )
 
@@ -133,18 +132,30 @@ func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 	result := make([]TableColumnDependency, 0, len(g.Roots))
 	for _, root := range g.Roots {
 		row := TableColumnDependency{OutputName:root.OutputName}
-		sources, visited := map[string]bool{}, map[string]bool{}
+		seenSources, visited := map[string]bool{}, map[string]bool{}
 		queue := []string{root.NodeID}
 		for len(queue) > 0 {
-			id := queue[0]; queue = queue[1:]
-			if visited[id] { continue }; visited[id] = true
-			node, ok := byID[id]; if !ok { continue }
-			if node.Unresolved { row.Unresolved = true }
-			if node.Terminal { sources[node.Column] = true }
+			id := queue[0]
+			queue = queue[1:]
+			if visited[id] {
+				continue
+			}
+			visited[id] = true
+			node, ok := byID[id]
+			if !ok {
+				continue
+			}
+			if node.Unresolved {
+				row.Unresolved = true
+			}
+			// Preserve deterministic graph discovery order. The graph is built
+			// from plan/schema order, so sorting here would discard that order.
+			if node.Terminal && !seenSources[node.Column] {
+				seenSources[node.Column] = true
+				row.SourceColumns = append(row.SourceColumns, node.Column)
+			}
 			queue = append(queue, adj[id]...)
 		}
-		for name := range sources { row.SourceColumns = append(row.SourceColumns, name) }
-		sort.Strings(row.SourceColumns)
 		result = append(result, row)
 	}
 	return result
