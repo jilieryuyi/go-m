@@ -598,3 +598,6 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added coverage that upstream Close errors are propagated through the SelectRows wrapper.
 - StandardLibraryVersion remains 68; project completion estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD validation is pending. The prior Actions retry failed and its logs were unavailable, so no passing test status is claimed.
+
+ 
+- P7-118 Table lifecycle expansion: extended repeatability and early-close coverage to window, row removal, reverse, local streaming group, and deferred global group adapters. Added blocking-operator source-close error propagation checks. The overall estimate remains approximately 38% (33–43% plausible range, low confidence); exact-HEAD test/race/vet/CI validation remains pending.
