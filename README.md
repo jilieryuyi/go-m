@@ -27,6 +27,7 @@ See:
 - [P7-176 — Table constructor ownership budgets](docs/P7-176.md)
 - [P7-177 — Adopt normalized eager table rows](docs/P7-177.md)
 - [P7-178 — Budget normalized table schema structures before allocation](docs/P7-178.md)
+- [P7-179 — Enforce materialization limits before advancing the source](docs/P7-179.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
