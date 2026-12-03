@@ -130,27 +130,66 @@ func BenchmarkListTransformPipelineDepth(b *testing.B) {
 		},
 	})
 	for _, depth := range []int{1, 2, 4, 8, 16} {
-		b.Run(fmt.Sprintf("stages_%d", depth), func(b *testing.B) {
+		transforms := make([]Value, depth)
+		for stage := range transforms {
+			transforms[stage] = identity
+		}
+		b.Run(fmt.Sprintf("fused/stages_%d", depth), func(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				source := &listGeneratorData{}
-				source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
-					if index >= 64 {
-						return Value{}, false, nil
+				source := benchmarkGeneratedList(64)
+				list := listTransformPipelineValue(source, transforms)
+				if _, err := list.ListItem(NewEvaluationContext(), 63); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+		b.Run(fmt.Sprintf("nested_legacy/stages_%d", depth), func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				list := benchmarkGeneratedList(64)
+				for _, transform := range transforms {
+					iterator, err := NewListIterator(list, nil)
+					if err != nil {
+						b.Fatal(err)
 					}
-					return NumberFromInt64(index), true, nil
+					generator := &listGeneratorData{}
+					var pending Value
+					var hasPending bool
+					generator.next = func(context *EvaluationContext, _ int64) (Value, bool, error) {
+						if !hasPending {
+							item, ok, nextErr := iterator.NextWithContext(context)
+							if nextErr != nil || !ok {
+								return Value{}, ok, nextErr
+							}
+							pending, hasPending = item, true
+						}
+						result, callErr := invokeHostFunction(transform, []Value{pending}, context)
+						if callErr != nil {
+							return Value{}, false, callErr
+						}
+						pending, hasPending = Value{}, false
+						return result, true, nil
+					}
+					list = Value{kind: KindList, listGenerator: generator}
 				}
-				transforms := make([]Value, depth)
-				for stage := range transforms {
-					transforms[stage] = identity
-				}
-				list := listTransformPipelineValue(Value{kind: KindList, listGenerator: source}, transforms)
 				if _, err := list.ListItem(NewEvaluationContext(), 63); err != nil {
 					b.Fatal(err)
 				}
 			}
 		})
 	}
+}
+
+func benchmarkGeneratedList(length int64) Value {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index >= length {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index), true, nil
+	}
+	return Value{kind: KindList, listGenerator: generator}
 }
 
 func pipelineTestInt64(t *testing.T, value Value) int64 {
