@@ -744,3 +744,49 @@ func TestThunkStateTransitionMatrix(t *testing.T) {
 		})
 	}
 }
+
+
+func TestThunkDoesNotCacheSuccessAfterOwnerCancellation(t *testing.T) {
+	base, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		call := atomic.AddInt32(&calls, 1)
+		if call == 1 {
+			close(started)
+			<-release // Deliberately ignore cancellation, as an extension may.
+			return NumberFromInt64(1), nil
+		}
+		return NumberFromInt64(2), nil
+	})
+	firstResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContextWithContext(base))
+		firstResult <- err
+	}()
+	<-started
+	cancel()
+	close(release)
+	select {
+	case err := <-firstResult:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled owner error = %v, want context.Canceled", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("canceled owner did not return")
+	}
+	thunk.mu.Lock()
+	state := thunk.state
+	thunk.mu.Unlock()
+	if state != thunkPending {
+		t.Fatalf("state after canceled computation = %v, want pending", state)
+	}
+	value, err := thunk.Force(NewEvaluationContext())
+	if err != nil || value.String() != "2" {
+		t.Fatalf("healthy retry = %v, %v; want 2", value, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("evaluator calls = %d, want 2", got)
+	}
+}
