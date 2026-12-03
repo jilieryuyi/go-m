@@ -531,3 +531,23 @@ func TestTypeForValueAndSchemaChecksLegacyNullableTypeName(t *testing.T) {
 		t.Fatalf("nullable legacy schema conformance = %v, %v; want true, nil", matches, err)
 	}
 }
+
+
+func TestTypeForNullableCanonicalizesAnyNullUnknownAndNestedTypes(t *testing.T) {
+	cases := []struct { source, want string }{
+		{`Type.ForNullable(type any)`, "any"},
+		{`Type.ForNullable(type null)`, "null"},
+		{`Type.ForNullable(type unknown)`, "unknown"},
+		{`Type.ForNullable(type nullable number)`, "number?"},
+		{`Type.ForNullable(type number)`, "number?"},
+	}
+	for _, tc := range cases { t.Run(tc.want+"_"+tc.source, func(t *testing.T) { got := evalTypeLibrary(t, tc.source); info, ok := got.TypeInfo(); if !ok || info.String() != tc.want { t.Fatalf("%s = %v, want type %s", tc.source, got, tc.want) } }) }
+}
+
+func TestSemanticTypeFromNameCanonicalizesNullableTopTypes(t *testing.T) {
+	for _, tc := range []struct{ input, want string }{
+		{"any?", "any"}, {"unknown?", "unknown"}, {"null?", "null"},
+		{"nullable any", "any"}, {"nullable null", "null"},
+		{"nullable number", "number?"}, {"number??", "number?"},
+	} { if got := semanticTypeFromName(tc.input).String(); got != tc.want { t.Errorf("semanticTypeFromName(%q) = %q, want %q", tc.input, got, tc.want) } }
+}
