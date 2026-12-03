@@ -92,3 +92,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-198 — Fused Distinct operator-statistics semantics](docs/P7-198.md)
 
 - [P7-199 — Distinct fallback retry accounting](docs/P7-199.md)
+
+- [P7-200 — Distinct hashable-key accounting](docs/P7-200.md)
