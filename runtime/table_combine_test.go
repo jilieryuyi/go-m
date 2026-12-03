@@ -304,3 +304,55 @@ func TestTableCombineIteratorNaturalExhaustionClosesUpstreamOnce(t *testing.T) {
 		t.Fatalf("upstream Close calls after final Close = %d, want 1", upstream.closeCalls)
 	}
 }
+
+
+func TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	nullableText := semantic.NullableType(textType)
+	logical := semantic.Type{Kind: semantic.TypePrimitive, Name: "logical"}
+
+	emptyWithMetadata, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &number},
+		{Name: "note", TypeName: "text?", Type: &nullableText, Optional: true},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	populated, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &number},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+	})
+	if err != nil { t.Fatal(err) }
+	emptyWithLaterColumn, err := NewTable([]TableColumn{
+		{Name: "active", TypeName: "logical", Type: &logical},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+
+	value, err := tableCombine([]Value{ListValue(
+		TableValue(emptyWithMetadata),
+		TableValue(populated),
+		TableValue(emptyWithLaterColumn),
+	)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	combined, ok := value.Table()
+	if !ok { t.Fatal("expected combined table") }
+
+	want := []TableColumn{
+		{Name: "id", TypeName: "number", Type: &number},
+		{Name: "note", TypeName: "text?", Type: &nullableText, Optional: true},
+		{Name: "active", TypeName: "logical", Type: &logical, Optional: true},
+	}
+	assertTableSchemaEqual(t, combined.Columns(), want)
+
+	materialized, err := combined.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 1 { t.Fatalf("row count = %d, want 1", materialized.RowCount()) }
+	assertTableSchemaEqual(t, materialized.Columns(), want)
+
+	for _, name := range []string{"note", "active"} {
+		got, found, fieldErr := materialized.rows[0].FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !found || got.Kind() != KindNull {
+			t.Fatalf("materialized optional field %q = %v found=%t err=%v; want normalized null", name, got, found, fieldErr)
+		}
+	}
+}
