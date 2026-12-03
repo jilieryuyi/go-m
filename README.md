@@ -140,3 +140,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-244 — Transactional ExpandRecordColumn row working set](docs/P7-244.md)
 - [P7-245 — Transactional ExpandListColumn row working set](docs/P7-245.md)
 - [P7-246 — Transactional Table.Unpivot iterator working set](docs/P7-246.md)
+- [P7-247 — Transactional Table.Combine row working set](docs/P7-247.md)
