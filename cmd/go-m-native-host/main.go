@@ -127,7 +127,7 @@ func handle(m *automation.Manager, store automation.Store, req request) response
 		case "chat.ready":
 			if t.State == automation.StateLocating { next = automation.StateSending }
 		case "message.already_present":
-			if t.State == automation.StateLocating { next = automation.StateRunning }
+			if t.State == automation.StateLocating || t.State == automation.StateSending { next = automation.StateRunning }
 		case "message.sent":
 			if t.State == automation.StateSending { next = automation.StateRunning }
 		case "response.completed":
