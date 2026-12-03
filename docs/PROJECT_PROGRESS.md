@@ -1065,3 +1065,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Asserted ToRows/ToColumns null projection, row order, and optional schema metadata after buffering.
 - No production behavior changed; this is a schema/lazy-boundary acceptance increment.
 - Tests remain unexecuted locally; the latest observed Actions jobs fail before runner allocation, so no pass is claimed.
+
+
+## 2026-12-04 — P7-294 demand-driven lazy projection
+
+- Added lazy-record tests proving SelectColumnsLazy evaluates only selected fields, never forces omitted payload fields, and keeps source opening deferred until iteration.
+- Added chained-projection coverage proving only the final requested field is evaluated.
+- Audit found the current implementation already uses field-level demand; no production change was necessary. Tests are intended to protect this optimizer/runtime contract.
+- Tests are committed but unexecuted; GitHub Actions runner initialization remains unavailable, so no pass is claimed.
