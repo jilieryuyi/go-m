@@ -2868,3 +2868,8 @@ Cover dynamic higher-order list output through `Table.FromList`, including empty
 ## P7-289 — Conversion failure boundaries
 
 Validate cancellation and shared row-budget behavior at eager List-to-Table conversion boundaries. Next: broaden the same source-level interoperability matrix to Table.FromRows and Table.FromColumns, including dynamic columns and unequal lengths.
+
+
+## P7-290 — Dynamic List constructor interoperability
+
+Expand source-level coverage for `Table.FromRows` and `Table.FromColumns` with lazy outer and inner List.Transform outputs, including cross-constructor round trips. Follow with cancellation/error-propagation tests and semantic gaps found by running the suite.
