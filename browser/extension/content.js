@@ -108,8 +108,9 @@ async function runTask(task) {
   }
   const composer = await waitFor(() => findComposer());
   emit("chat.ready", { taskId: task.id, conversationId: conversationIdFromURL() });
+  const promptPrefix = task.prompt.trim().replace(/\s+/g, " ").slice(0, 100);
   const alreadySent = [...document.querySelectorAll('[data-message-author-role="user"]')]
-    .some(node => (node.innerText || "").trim() === task.prompt.trim());
+    .some(node => (node.innerText || "").replace(/\s+/g, " ").includes(promptPrefix));
   if (alreadySent) {
     emit("message.already_present", { taskId: task.id, conversationId: conversationIdFromURL() });
     observeAssistant(task.id, task.prompt);
