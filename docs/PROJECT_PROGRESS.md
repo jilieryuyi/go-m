@@ -746,3 +746,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added regression tests for exactly-once cleanup and terminal close-error replay.
 - This is a correctness/resource-lifecycle improvement, not a new M language feature. Overall compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Validation remains pending: Actions failed before runner allocation and was re-queued; local gofmt, tests, race, and vet were not run.
+
+
+## 2026-12-04 — P7-193 source-error regression coverage
+
+- Added permanent-source-error and transient-source-error lifecycle tests for both fused operator orders.
+- No production runtime code changed in this batch; the work verifies existing terminal cleanup and retry contracts.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); regression coverage is not counted as new language compatibility.
+- Validation is pending: no local Go toolchain execution, and previous GitHub Actions jobs failed before runner allocation.
