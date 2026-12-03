@@ -644,3 +644,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - The complete joined error is cached and replayed on subsequent `Next` calls; cleanup is still performed exactly once.
 - Added regression coverage for both causes, stable replay, and exactly-once close.
 - Overall completion remains approximately 38% (33–43%, low confidence). Exact-HEAD CI validation is pending; prior Actions logs were unavailable through the integration, so the failure cause is not inferred.
+
+## P7-127 — Filter retry correctness
+
+- Fixed the non-fused `filterTableIterator` path to preserve the in-flight source row across transient predicate errors. This prevents a retry under a fresh evaluation budget from silently skipping input.
+- Predicate indexes now advance only after a successful logical result; successful keep/reject decisions clear the pending row exactly once.
+- Added regression coverage for transient retry, no source re-advance, and pending-row cleanup on Close.
+- Overall completion remains approximately 38% (33–43%, low confidence); this is a correctness fix in an existing capability, not a new M language feature. Exact-HEAD CI validation is pending.
