@@ -223,3 +223,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-303 — Explicit column-lineage tracing API](docs/P7-303.md)
 
 - [P7-304 — Lineage coverage for schema operators](docs/P7-304.md)
+
+- [P7-305 — Explicit multi-input column lineage](docs/P7-305.md)
