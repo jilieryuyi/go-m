@@ -4165,3 +4165,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a 16-caller regression where all callers request the same lazy list index. The indexed Thunk must execute exactly once and every caller must observe the same value.
 - The test synchronizes all callers on the Thunk wait path before releasing the owner, then verifies that requesting a different index remains independent and does not re-evaluate index zero.
 - This pins per-element laziness and memoization for concurrent ListItem access. Overall estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD validation remains pending; no test pass is claimed.
+
+
+## P7-273 — Cross-Section dependency graph regressions
+
+- Added a mutual dependency cycle spanning two Sections. Program initialization must remain lazy, while forcing the exported member must report `ErrCyclicThunk`.
+- Added a three-Section forward-reference chain (`Alpha → Beta → Gamma`) to validate deferred cross-section name resolution and shared evaluation-context propagation.
+- Added duplicate Section-name rejection coverage.
+- These tests validate dependency graph behavior at the Section boundary without changing established evaluation semantics. Overall estimate remains approximately 38% (33–43%, low confidence); execution remains pending.
