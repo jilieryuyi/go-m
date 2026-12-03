@@ -672,3 +672,13 @@ small enough to tie directly to a regression fixture.
 - Commit: `15e8e8c41d498a94f5674e0555c5d8ba463c73d5`.
 - Validation: committed to `main`; GitHub Actions run discovery has not yet returned a run for this exact commit. Do not claim the test passes until CI executes it.
 - Next: add retry/error-injection coverage at projection field evaluation and distinct-key construction boundaries, then run the full package and race suites when a runner is available.
+
+
+## P7-189 — Composite Distinct fallback budget retry (2026-12-03)
+
+- Added `runtime/table_distinct_fallback_budget_retry_test.go`.
+- Exercises the semantic-equality fallback path for composite/list-valued keys, not only the scalar hash index.
+- Forces the fallback retention charge to exceed the first evaluation byte budget after Distinct initialization, then retries the same iterator with a fresh larger-budget context.
+- Asserts the upstream row is consumed exactly once, failed retention does not advance the Distinct index or append fallback state, and the successful retry records exactly one retained fallback entry and one 72-byte fallback charge.
+- Commit: `0f3463777932fdcc5190672547331afa329090bf`.
+- Validation: test committed; CI status must be checked independently. Previous Actions failures report `runner_id=0` and no executed steps, so they are runner-start failures rather than evidence of a Go assertion failure.
