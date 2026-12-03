@@ -42,6 +42,11 @@ func TestExpandTableColumnUsesNestedRowOptionalityAtRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	result, _ := value.Table()
+	columns := result.Columns()
+	if len(columns) != 2 || columns[1].Name != "optional" || columns[1].Type == nil ||
+		columns[1].Type.String() != "number" || !columns[1].Optional {
+		t.Fatalf("expanded optional column schema = %#v; want optional number", columns)
+	}
 	rows, err := result.ToRecords().ListWithContext(NewEvaluationContext())
 	if err != nil {
 		t.Fatal(err)
