@@ -3666,3 +3666,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - No production runtime code changed; this extends stage-boundary coverage for the second fused operator order.
 - Local Go tests/gofmt/race/vet were not run. Actions runner allocation has repeatedly failed before any job step; exact-HEAD CI remains unverified.
 - Next: test cancellation during Distinct key generation itself (including nested/lazy values), and add fused/unfused lifecycle differential assertions.
+
+## P7-196 — Fused Distinct fallback budget retry (2026-12-04)
+
+- Added both fused operator orders to the composite-key fallback budget retry matrix.
+- A 128-byte evaluation budget permits Distinct index initialization but rejects retaining the composite fallback key; the iterator must retain the projected row and retry with a fresh larger-budget context.
+- Assertions cover exactly one source read, no premature close, no repeated predicate evaluation, successful output after retry, and exactly-once explicit cleanup.
+- No production runtime code changed. Local Go tests/gofmt/race/vet were not run; CI runner allocation remains unreliable, so the new regression is not yet confirmed by execution.
+- Next: differential-check the same budget/cancellation sequence against unfused Project/Filter/Distinct composition and audit accounting/statistics consistency.
