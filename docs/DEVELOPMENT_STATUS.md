@@ -3271,3 +3271,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Exact-HEAD gofmt, `go test ./...`, race, vet, fuzz, and CI remain pending. The new test commit has not been executed in a Go environment during this editing session.
 
 - Follow-up coverage also verifies schema metadata is deeply detached from caller-owned type values and returned `Columns()` snapshots, and rejects empty/duplicate column names.
+
+
+## P7-131 — Aggregation and outer-join schema contracts (2026-12-03)
+
+- Extended `TableAggregation` with an optional structural result type annotation, retaining the legacy `TypeName` field for compatibility.
+- Propagated aggregation result annotations through materialized Group, deferred GroupLazy, bounded-state GroupLocalStreaming, and AggregateTableColumn output schemas. Existing NewTable / lazy iterator validation now rejects callback results that violate declared output types.
+- Added execution-mode parity tests for valid typed aggregations and wrong-type rejection.
+- Fixed outer Join schema metadata so nullable wrapping updates both the structural Type and legacy TypeName (for example, `number?`), not just one representation.
+- Added left/full outer join schema tests, including null cells for unmatched rows.
+- Exact-HEAD gofmt, `go test ./...`, race, vet, fuzz, and GitHub Actions remain pending; repository writes have not been executed in a local Go environment during this session.
