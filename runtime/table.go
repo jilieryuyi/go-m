@@ -218,18 +218,18 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		return nil, fmt.Errorf("table with rows requires at least one column")
 	}
 
-	// Validate the borrowed input schema before reserving or allocating the
-	// owned snapshot. A linear duplicate check avoids a temporary hash map
-	// whose allocation would otherwise sit outside the evaluation budget.
-	for i := range columns {
-		if columns[i].Name == "" {
+	// Validate the borrowed schema and build one lookup index for the whole
+	// constructor call. The per-column schema budget covers this retained
+	// lookup structure as well as the detached TableColumn snapshot.
+	indexes := make(map[string]int, len(columns))
+	for i, column := range columns {
+		if column.Name == "" {
 			return nil, fmt.Errorf("table column name must not be empty")
 		}
-		for j := 0; j < i; j++ {
-			if columns[j].Name == columns[i].Name {
-				return nil, fmt.Errorf("duplicate table column %q", columns[i].Name)
-			}
+		if _, exists := indexes[column.Name]; exists {
+			return nil, fmt.Errorf("duplicate table column %q", column.Name)
 		}
+		indexes[column.Name] = i
 	}
 
 	// This constructor owns a detached schema and row slice. Charge both
@@ -267,35 +267,29 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 			return nil, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
 		}
 
-		// Validate unknown and invalid source fields without allocating a
-		// temporary name->value map. Resolve each schema field directly from
-		// the immutable source field slice while preserving schema order.
+		// Stage values in schema-index order. The zero Value is invalid, so
+		// it also serves as the missing-field marker without a second bitmap.
+		if int64(len(columnCopy)) > int64(^uint64(0)>>1)/24 {
+			return nil, fmt.Errorf("table row %d staging size overflow", rowIndex)
+		}
+		if err := context.consumeBytes(int64(len(columnCopy)) * 24); err != nil {
+			return nil, fmt.Errorf("table row %d staging allocation: %w", rowIndex, err)
+		}
+		values := make([]Value, len(columnCopy))
 		for _, field := range fields {
-			known := false
-			for _, column := range columnCopy {
-				if column.Name == field.Name {
-					known = true
-					break
-				}
-			}
-			if !known {
+			index, exists := indexes[field.Name]
+			if !exists {
 				return nil, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
 			}
 			if !field.Value.IsValid() {
 				return nil, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name)
 			}
+			values[index] = field.Value
 		}
 		ordered := make([]RecordField, 0, len(columnCopy))
-		for _, column := range columnCopy {
-			var value Value
-			exists := false
-			for _, field := range fields {
-				if field.Name == column.Name {
-					value, exists = field.Value, true
-					break
-				}
-			}
-			if !exists {
+		for index, column := range columnCopy {
+			value := values[index]
+			if !value.IsValid() {
 				if !column.Optional {
 					return nil, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
 				}
