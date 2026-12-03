@@ -70,3 +70,48 @@ func chargeTableResource(context *EvaluationContext, stats *TableExecutionStats,
 	stats.addOperatorAtNode(operator, nodeID, delta)
 	return nil
 }
+
+
+// tableWorkingSet owns temporary byte-budget reservations for one blocking
+// operator invocation. Unlike retained table allocations, these reservations
+// are always released when the operator returns, on both success and failure.
+type tableWorkingSet struct {
+	context *EvaluationContext
+	bytes   int64
+}
+
+func newTableWorkingSet(context *EvaluationContext) *tableWorkingSet {
+	return &tableWorkingSet{context: context}
+}
+
+// Reserve charges bytes before the corresponding temporary allocation. A
+// failed reservation leaves the working-set balance unchanged.
+func (w *tableWorkingSet) Reserve(bytes int64) error {
+	if w == nil || w.context == nil {
+		return ErrEvaluationByteLimit
+	}
+	if bytes < 0 {
+		return fmt.Errorf("negative table working-set reservation: %d", bytes)
+	}
+	if bytes == 0 {
+		return nil
+	}
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if w.bytes > maxInt64-bytes {
+		return fmt.Errorf("table working-set reservation overflow")
+	}
+	if err := w.context.consumeBytes(bytes); err != nil {
+		return err
+	}
+	w.bytes += bytes
+	return nil
+}
+
+// Release is idempotent so callers may safely defer it across all exits.
+func (w *tableWorkingSet) Release() {
+	if w == nil || w.context == nil || w.bytes == 0 {
+		return
+	}
+	w.context.releaseBytes(w.bytes)
+	w.bytes = 0
+}
