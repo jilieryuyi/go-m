@@ -962,3 +962,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added tests for active context switching, cancellation-safe cursor retention, and retrying a cached dynamic item under a fresh budget.
 - No production behavior changed; exact-HEAD test execution is pending.
+
+
+## 2026-12-04 — P7-280
+
+- Added dynamic ListIterator source cancellation/retry coverage, including stable cursor and row-budget behavior.
+- Exact-HEAD CI run #3396 was still in progress at the previous check; this new commit will trigger a separate run.
