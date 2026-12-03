@@ -1029,3 +1029,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 
 - Added source-level coverage for `List.TransformMany` and empty `List.Generate` flowing into `Table.FromList`.
 - Verified expectations encoded for row count, row ordering, values, inferred schema, and empty input; execution remains pending because Actions jobs fail before a runner starts.
+
+
+## 2026-12-04 — P7-289 conversion failure boundaries
+
+- Added dynamic List.Generate row-budget exhaustion coverage for Table.FromList.
+- Added pre-cancelled host context coverage; expected no output allocation.
+- No test pass claimed; GitHub Actions runner initialization remains unavailable.
