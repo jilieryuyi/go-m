@@ -4450,3 +4450,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added `runtime/table_lineage_graph_test.go` for aggregate fan-out through Join and Rename, nested path, ambiguous source, and whole-table order. Exact-HEAD Go formatting/tests/vet/race remain unverified.
 
 - Follow-up hardening: graph nodes distinguish physical terminal leaves from unresolved outputs with no recorded source mapping (including synthesized `MissingField.UseNull` columns); added a regression test and clarified P7-308 documentation.
+
+
+## P7-309 — Lineage graph queries and interchange
+
+- Added graph validation and validated JSON serialization/deserialization.
+- Added deterministic upstream/downstream traversal and output-to-input path lookup.
+- Added table-scoped source impact analysis via `TraceAffectedColumns`.
+- Added tests for traversal, path direction, JSON round-trip/rejection, and projection impact.
+- Exact-HEAD Go validation remains pending; no passing CI result is claimed.
