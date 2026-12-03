@@ -390,3 +390,6 @@ small enough to tie directly to a regression fixture.
 - Verify that errors raised while materializing lazy row fields preserve retry semantics where the API permits retry.
 - Extend the same error-chain tests to Table.FromRows / Table.FromColumns input-list evaluation and schema validation.
 
+- Additional regression: all three eager conversions must also return a source Close error when row conversion itself succeeds; the iterator must still close exactly once.
+- Test commit: `232054a`.
+- No Actions run was returned for this test commit at the time of inspection.
