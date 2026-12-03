@@ -1295,7 +1295,7 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		if err != nil { return nil, err }
 		return materialized.Distinct(context)
 	}
- 	// Temporary hash/fallback indexes and detached field vectors are scoped
+	// Temporary hash/fallback indexes and detached field vectors are scoped
 	// to this call. The output table has its own reservation, so release this
 	// working set on both success and failure.
 	var workingBytes int64
@@ -1322,13 +1322,26 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	fallback := make([]int, 0)
 	for rowIndex, candidate := range t.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		fields, err := candidate.FieldsWithContext(context)
-		if err != nil { return nil, err }
-		if int64(len(fields)) > maxInt64/24 {
+		// Reserve the schema-sized field vector before forcing or allocating
+		// the row's detached fields. Charge any non-schema extra fields after
+		// observing the concrete record shape.
+		reservedFields := int64(len(t.columns))
+		if reservedFields > maxInt64/24 {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector size overflow", rowIndex)
 		}
-		if err := reserveWorking(int64(len(fields))*24); err != nil {
+		if err := reserveWorking(reservedFields*24); err != nil {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector: %w", rowIndex, err)
+		}
+		fields, err := candidate.FieldsWithContext(context)
+		if err != nil { return nil, err }
+		fieldCount := int64(len(fields))
+		if fieldCount > maxInt64/24 {
+			return nil, fmt.Errorf("Table.Distinct row %d field vector size overflow", rowIndex)
+		}
+		if fieldCount > reservedFields {
+			if err := reserveWorking((fieldCount-reservedFields)*24); err != nil {
+				return nil, fmt.Errorf("Table.Distinct row %d extra field vector: %w", rowIndex, err)
+			}
 		}
 		values := make([]Value, len(fields))
 		for i := range fields { values[i] = fields[i].Value }
