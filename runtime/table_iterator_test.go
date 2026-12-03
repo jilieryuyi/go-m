@@ -355,12 +355,14 @@ func TestSelectColumnsLazyIsLazyAndComposesAdjacentProjections(t *testing.T) {
 type lifecycleTestIterator struct {
 	rows []Value
 	index int
+	nextCalls int
 	nextErr error
 	closeErr error
 	closeCalls int
 }
 
 func (it *lifecycleTestIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
 	if it.nextErr != nil {
 		return Value{}, false, it.nextErr
 	}
@@ -402,6 +404,12 @@ func TestLazyIteratorWrappersCloseExactlyOnceAndReplayError(t *testing.T) {
 			}
 			if inner.closeCalls != 1 {
 				t.Fatalf("upstream Close calls = %d, want exactly 1", inner.closeCalls)
+			}
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+				t.Fatalf("Next after Close = (ok=%v, err=%v), want clean closed state", ok, err)
+			}
+			if inner.nextCalls != 0 {
+				t.Fatalf("upstream Next calls after Close = %d, want 0", inner.nextCalls)
 			}
 		})
 	}
