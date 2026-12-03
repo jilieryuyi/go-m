@@ -752,3 +752,12 @@ small enough to tie directly to a regression fixture.
 - Added tests for standalone Filter retry semantics, standalone and fused permanent predicate failures, upstream close-error propagation, and terminal replay. Tightened the standalone Distinct test to assert its original type-error cause as well as cleanup failure.
 - Commits: `758e702`, `f1556ce`, `50cd0f4`, `acde191`, `252e935`.
 - Validation: latest GitHub Actions job has `runner_id=0` and `steps=0`; the runner failed before executing Go tests.
+
+
+## P7-197 — Projection transform terminal-error lifecycle (2026-12-04)
+
+- Applied the same retry/terminal contract to the generic `transformTableIterator` used by lazy projection and other row transforms.
+- Transient source or transform errors remain retryable; the current source row is retained after a transient transform failure. Permanent failures close the upstream iterator, clear retained row state, combine cleanup errors, and replay the cached terminal error.
+- Added a projection-transform regression test for permanent transform failure, close-error propagation, and terminal replay.
+- Commits: `675ae8c` and the accompanying test commit.
+- Validation remains blocked by GitHub Actions runner allocation (`runner_id=0`, zero steps); tests have not executed in CI.
