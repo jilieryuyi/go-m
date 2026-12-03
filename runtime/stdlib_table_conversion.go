@@ -130,6 +130,9 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 		if err := reserveTableConversionBytes(ctx, 1, int64(columnCount), "Table.FromList"); err != nil {
 			return Value{}, fmt.Errorf("item %d: %w", index, err)
 		}
+		if err := ctx.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("Table.FromList item %d result slot: %w", index, err)
+		}
 		fields := make([]RecordField, columnCount)
 		for columnIndex := 0; columnIndex < columnCount; columnIndex++ {
 			value := defaultValue
