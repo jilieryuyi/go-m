@@ -1204,3 +1204,34 @@ func TestFilterTableIteratorCloseReleasesPendingRow(t *testing.T) {
 		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
 	}
 }
+
+
+func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 87)
+	if _, err := table.Materialize(limited, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Materialize with 87-byte limit = %v, want byte budget error", err)
+	}
+	if got := limited.BytesConsumed(); got != 64 {
+		t.Fatalf("limited bytes consumed = %d, want 64 for schema before rejected row slot", got)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, 88)
+	materialized, err := table.Materialize(allowed, 0)
+	if err != nil { t.Fatalf("Materialize with exact 88-byte budget: %v", err) }
+	if materialized.RowCount() != 1 {
+		t.Fatalf("materialized rows = %d, want 1", materialized.RowCount())
+	}
+	if got := allowed.BytesConsumed(); got != 88 {
+		t.Fatalf("successful bytes consumed = %d, want 88 for schema and one retained row slot", got)
+	}
+	value, found, err := materialized.rows[0].FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || value.String() != "1" {
+		t.Fatalf("materialized row id = %v found=%t err=%v, want 1", value, found, err)
+	}
+}
