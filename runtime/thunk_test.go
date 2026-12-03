@@ -18,8 +18,9 @@ type afterFuncObservedContext struct {
 }
 
 func (c *afterFuncObservedContext) AfterFunc(callback func()) func() bool {
+	stop := context.AfterFunc(c.Context, callback)
 	c.once.Do(func() { close(c.registered) })
-	return context.AfterFunc(c.Context, callback)
+	return stop
 }
 
 func TestThunkEvaluatesLazilyAndMemoizesValue(t *testing.T) {
