@@ -238,3 +238,7 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-311 — Shared table lineage graph and dependency matrix](docs/P7-311.md)
 
 - [P7-312 — Single-pass table lineage and impact paths](docs/P7-312.md)
+
+
+- [P7-322 — Dynamic List.Transform pipeline fusion](docs/P7-322.md)
+- [P7-323 — Preserve dynamic List.Transform fusion boundaries](docs/P7-323.md)
