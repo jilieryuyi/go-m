@@ -3835,3 +3835,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Preserved independent cleanup failures when cancellation or another primary error has already occurred.
 - Added regressions for EOF close failure (single error composition and exactly-once close) and pre-cancelled context plus close failure (both causes preserved, source not advanced).
 - Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
+
+## P7-219 — Distinct iterator EOF cleanup (2026-12-04)
+
+- Fixed `distinctTableIterator` to close its upstream source when EOF is observed, matching the lifecycle contract used by other iterator wrappers.
+- EOF cleanup errors are retained and replayed by subsequent `Next` calls; explicit repeated `Close` remains idempotent.
+- Added regression coverage for source advancement once, exactly-once close, terminal close-error replay, and explicit Close after EOF.
+- Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
