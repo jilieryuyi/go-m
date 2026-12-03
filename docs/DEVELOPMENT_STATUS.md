@@ -3873,3 +3873,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added byte-budget and row-budget regression tests in runtime/table_sort_budget_test.go.
 - Documented the audit in docs/P7-223.md.
 - Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
+
+### P7-223 validation follow-up
+
+- GitHub Actions runs #3080 (SortBy source change) and #3081 (budget regression tests) reported failure. The job-log download endpoint returned BlobNotFound, so the failing step could not be diagnosed from the available run data.
+- Run #3080 was re-queued once and again reported failure. The later documentation-only commits did not produce a new validation run.
+- Treat P7-223 as committed but not accepted. Formatting, unit tests, five-minute lexer fuzzing, vet, and race validation still require a successful exact-HEAD run.
