@@ -1043,3 +1043,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added six M-source cases for lazy outer/inner lists across FromRows/FromColumns.
 - Covered rows/columns round trips with value and ordering assertions.
 - No test pass claimed; local execution unavailable and Actions runner initialization remains broken.
+
+
+## 2026-12-04 — P7-291 empty table cancellation fix
+
+- Fixed cancellation checks bypassed by empty inputs in FromList/FromRows/FromColumns.
+- Added a shared M-source regression test for all three constructors.
+- No test pass claimed; local execution unavailable and Actions runner initialization remains broken.
