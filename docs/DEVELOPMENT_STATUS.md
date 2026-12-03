@@ -4216,3 +4216,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added cancellation coverage proving a canceled `Next` neither advances the cursor nor charges a row; a fresh context can resume the same iterator at the same first item.
 - Added a dynamic-list budget rejection test proving the produced item is retained by the generator cache and a new context can consume it without re-running the generator.
 - These tests target the iterator's documented per-call context semantics. No production code change was made because the implementation already forwards the active context and advances only after successful budget charging. Execution is pending.
+
+- P7-280 adds a dynamic source cancellation/retry regression: a transient `context.Canceled` from the source generator must not poison its memoized prefix or advance the iterator; a fresh consumer context retries the same index successfully.
