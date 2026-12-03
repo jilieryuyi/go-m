@@ -120,3 +120,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-224 — Sort comparer cancellation and failure semantics](docs/P7-224.md)
 - [P7-225 — Distinct allocation ownership and sort-test fixture repair](docs/P7-225.md)
 - [P7-226 — Incremental Group output context ownership](docs/P7-226.md)
+- [P7-227 — Blocking Group output context ownership](docs/P7-227.md)
