@@ -684,3 +684,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Scope remains a focused reliability improvement; overall project completion estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD validation is pending; do not count this work as fully accepted until CI executes the full workflow.
 
+## P7-161 — Table.Column and Table.FromRecords reliability
+
+- Fixed terminal error retention in Table.Column's lazy list adapter, preserving both source and cleanup errors across repeated access.
+- Corrected MissingField.UseNull so missing optional Table.FromRecords fields are explicitly represented as null.
+- Added regression coverage; exact-commit test execution remains unverified due unavailable Actions job logs/steps and inability to resolve github.com from the local runner.
+- Project completion estimate remains approximately 38% (33–43%, low confidence); this reliability work does not justify a material percentage increase.
+
