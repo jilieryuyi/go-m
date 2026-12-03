@@ -46,14 +46,26 @@ func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
 			break
 		}
 		childIndex := -1
-		for i := range plan.Children {
-			if !containsPlanColumn(plan.Children[i].OutputColumns, currentName) {
-				continue
+		if mapping != nil {
+			// Explicit source-input metadata resolves multi-input operators
+			// without guessing from duplicate column names.
+			childIndex = mapping.SourceInputIndex
+			if childIndex < 0 || childIndex >= len(plan.Children) {
+				return nil, fmt.Errorf("invalid source input %d for column %q at plan node %s", childIndex, currentName, plan.ID)
 			}
-			if childIndex >= 0 {
-				return nil, fmt.Errorf("ambiguous source column %q below plan node %s", currentName, plan.ID)
+			if !containsPlanColumn(plan.Children[childIndex].OutputColumns, currentName) {
+				return nil, fmt.Errorf("source column %q is absent from input %d at plan node %s", currentName, childIndex, plan.ID)
 			}
-			childIndex = i
+		} else {
+			for i := range plan.Children {
+				if !containsPlanColumn(plan.Children[i].OutputColumns, currentName) {
+					continue
+				}
+				if childIndex >= 0 {
+					return nil, fmt.Errorf("ambiguous source column %q below plan node %s", currentName, plan.ID)
+				}
+				childIndex = i
+			}
 		}
 		if childIndex < 0 {
 			break
