@@ -3648,3 +3648,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Test commit: `7be5596e8c7e7ab0ee31335a9172d99b34a00425`.
 - Local Go tests, gofmt, race, and vet were not run. Previous Actions attempts failed before runner allocation (`runner_id=0`, no steps); exact-HEAD CI remains unverified.
 - Next: cancellation at fused stage boundaries and differential lifecycle comparisons with unfused operators.
+
+
+## P7-194 — Cancellation between fused stages (2026-12-04)
+
+- Added a stage-boundary regression for Filter → Project → Distinct: a predicate commits successfully and cancels the host context before projection/distinct completes.
+- The test asserts the current source row is retained, the committed predicate is not rerun, the source is not reread or prematurely closed, and a fresh context can resume the row.
+- This is regression coverage for the existing pending-stage cursor contract; no production runtime code changed.
+- Local Go tests/gofmt/race/vet were not run. Exact-HEAD Actions status is pending; earlier jobs repeatedly failed before runner allocation.
+- Next: exercise cancellation at Project → Filter → Distinct boundaries and add a lifecycle differential matrix for fused versus unfused compositions.
