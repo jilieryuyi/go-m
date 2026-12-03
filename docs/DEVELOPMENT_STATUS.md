@@ -3618,3 +3618,6 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Avoided a second slice copy by constructing the nested List Value directly, and added cancellation checks while collecting overflow values.
 - Added a regression test proving the nested list is rejected before allocation when the byte budget is exhausted.
 - Commits: `0597ff0`, `523830c`. Latest Actions run was not available; local tests remain unverified.
+
+- Follow-up optimization: default CSV and scalar splitter paths now construct their newly owned List backing slices directly, avoiding `ListValue`'s second copy (`66c536d`).
+- CI diagnosis: latest Actions job failed before starting a runner (`runner_id=0`, no steps, no downloadable logs). This does not establish a test failure; tests remain unverified.
