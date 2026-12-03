@@ -3361,3 +3361,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Exact-HEAD formatting and tests are pending. No local Go toolchain validation is available in this session; GitHub Actions result will be checked separately.
 
 - Centralized aggregation output-column construction across blocking Group, GroupLazy/local streaming Group, and GroupIncremental. When a structural Type is supplied without legacy TypeName, TypeName is now derived from the semantic type; absent annotations retain the `any` fallback.
+
+
+## P7-140 — Outer-join nullable schema fallback
+
+- Updated nullableJoinColumns so outer/anti joins preserve nullability in legacy TypeName-only schemas instead of silently leaving those columns declared non-nullable.
+- Structural semantic types remain authoritative: nullable Type metadata now always synchronizes TypeName, including inputs that were already nullable but carried a stale legacy name.
+- The helper remains non-mutating and idempotent; columns with no type information remain unknown rather than receiving an invented type.
+- Added regression tests for legacy names, already-nullable structural types, stale TypeName, unknown types, input immutability, and JoinLazy outer-join schema propagation.
+- Validation: changes are committed to main; exact-HEAD Go formatting/tests/CI have not yet been confirmed. No test pass is claimed.
