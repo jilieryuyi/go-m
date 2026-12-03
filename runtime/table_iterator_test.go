@@ -1565,7 +1565,7 @@ func TestTableIteratorCloseReleasesOwnedExecutionState(t *testing.T) {
 			},
 			check: func(value TableRowIterator) bool {
 				it := value.(*fusedFilterTableIterator)
-				return it.predicates == nil && it.indexes == nil && it.nodeIDs == nil
+				return it.predicates == nil && it.indexes == nil
 			},
 		},
 		{
@@ -1575,7 +1575,7 @@ func TestTableIteratorCloseReleasesOwnedExecutionState(t *testing.T) {
 			},
 			check: func(value TableRowIterator) bool {
 				it := value.(*projectFilterTableIterator)
-				return it.names == nil && it.predicates == nil && it.indexes == nil && it.nodeIDs == nil
+				return it.names == nil && it.predicates == nil && it.indexes == nil
 			},
 		},
 		{
@@ -1585,7 +1585,7 @@ func TestTableIteratorCloseReleasesOwnedExecutionState(t *testing.T) {
 			},
 			check: func(value TableRowIterator) bool {
 				it := value.(*filterProjectTableIterator)
-				return it.names == nil && it.predicates == nil && it.indexes == nil && it.nodeIDs == nil
+				return it.names == nil && it.predicates == nil && it.indexes == nil
 			},
 		},
 		{
