@@ -2697,3 +2697,7 @@ Test cancellation after a fused stage has committed but before the next stage co
 ## P7-195 — Project-first cancellation boundary
 
 Verify cancellation after Project and Filter have committed but while Distinct is constructing its key. The projected row must remain pending, completed predicates must not be replayed, and retry with a fresh EvaluationContext must complete exactly once. Extend the same contract to nested/lazy key values and compare the result and lifecycle against the unfused composition.
+
+## P7-196 — Fused Distinct fallback budget retry
+
+Cover the transient byte-budget failure path for composite Distinct keys in both fused operator orders. Preserve the current projected row and committed filter result across retry with a fresh context. Next compare the same behavior against unfused operators and inspect resource/statistics parity.
