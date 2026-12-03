@@ -2893,3 +2893,8 @@ Expose the planner's explicit column mappings through a read-only Table API. Fol
 ## P7-304 — Schema operator column lineage
 
 Record explicit field mappings for schema-changing operators that preserve a one-to-one source field: `Table.SelectColumns` and `Table.TransformColumnNames`. Exclude synthesized MissingField.UseNull columns from source lineage. Keep mapping order deterministic and metadata construction linear. Acceptance: plan assertions, trace API regressions, no row materialization, full Go tests, vet, race tests, and CI.
+
+
+## P7-305 — Explicit multi-input column lineage
+
+Add source-child identity to column mappings. Join output fields must identify left or right input explicitly, including outer and anti join schemas. Tracing must follow the declared child and validate the source field rather than guessing from names. Acceptance: all join-kind plan assertions, right-child rename-chain trace, ExplainAnalyze JSON serialization, full tests, vet, race, and CI.
