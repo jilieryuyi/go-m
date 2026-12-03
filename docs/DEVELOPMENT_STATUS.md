@@ -3523,3 +3523,8 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Preserved nullable lifting for concrete types and recursive record-field merging.
 - Added tests for operand order, unknown types, nullability, and nested record optionality.
 - Exact-HEAD CI validation is pending; local Go tests were not executed in this session.
+
+
+### P7-149 follow-up
+
+- Also canonicalized nullable wrappers around `any` and `unknown` before type joins, with dedicated regression cases. These wrappers are semantically redundant and must not produce `any?`.
