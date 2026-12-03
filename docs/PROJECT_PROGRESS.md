@@ -937,3 +937,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added successful cross-Section evaluation through nested lazy Record and List values.
 - Added demand-boundary coverage showing a missing dependency is not observed until the exact list element is forced.
 - Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD execution is pending.
+
+
+## 2026-12-04 — P7-276 / P7-277
+
+- Added deterministic 12-caller nested Record/List contention coverage and verified the expected single-evaluator contract in the test assertions.
+- Added a mixed Thunk/Record/List recursive dependency test for shared-context cycle detection.
+- Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD test execution is pending.
