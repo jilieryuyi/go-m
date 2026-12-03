@@ -81,39 +81,55 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	rows, err := args[0].ListWithContext(ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromRows rows: %w", err) }
+
 	var columns []TableColumn
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
 		columns, err = tableColumnsFromArgument(args[1], ctx, "Table.FromRows")
 		if err != nil { return Value{}, err }
 	}
-	rowValues := make([][]Value, len(rows))
+
 	width := -1
+	records := make([]Value, 0, len(rows))
 	for i, row := range rows {
-		if row.Kind() != KindList { return Value{}, fmt.Errorf("Table.FromRows row %d: %w: expected list", i, ErrTypeMismatch) }
+		if row.Kind() != KindList {
+			return Value{}, fmt.Errorf("Table.FromRows row %d: %w: expected list", i, ErrTypeMismatch)
+		}
 		values, listErr := row.ListWithContext(ctx)
 		if listErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", i, listErr) }
-		if width < 0 { width = len(values) }
-		if len(values) != width { return Value{}, fmt.Errorf("Table.FromRows row %d has %d values; expected %d", i, len(values), width) }
-		rowValues[i] = values
-	}
-	if explicit {
-		if width >= 0 && width != len(columns) { return Value{}, fmt.Errorf("Table.FromRows row width %d does not match schema width %d", width, len(columns)) }
-	} else if width > 0 {
-		columns = make([]TableColumn, width)
-		for i := range columns { columns[i] = TableColumn{Name: fmt.Sprintf("Column%d", i+1), TypeName: "any"} }
-	}
-	if width == 0 && len(columns) == 0 && len(rows) > 0 {
-		return Value{}, fmt.Errorf("Table.FromRows does not support rows with zero columns")
-	}
-	if err := reserveTableConversionBytes(ctx, int64(len(rowValues)), int64(len(columns)), "Table.FromRows"); err != nil { return Value{}, err }
-	records := make([]Value, len(rowValues))
-	for i, values := range rowValues {
+		if width < 0 {
+			width = len(values)
+			if explicit {
+				if width != len(columns) {
+					return Value{}, fmt.Errorf("Table.FromRows row width %d does not match schema width %d", width, len(columns))
+				}
+			} else if width > 0 {
+				columns = make([]TableColumn, width)
+				for j := range columns {
+					columns[j] = TableColumn{Name: fmt.Sprintf("Column%d", j+1), TypeName: "any"}
+				}
+			}
+		}
+		if len(values) != width {
+			return Value{}, fmt.Errorf("Table.FromRows row %d has %d values; expected %d", i, len(values), width)
+		}
+		if width == 0 && !explicit {
+			return Value{}, fmt.Errorf("Table.FromRows does not support rows with zero columns")
+		}
+
+		// Reserve each row before allocating its RecordField and record storage.
+		// This bounds peak intermediate memory instead of charging only after
+		// every row has already been copied into a staging matrix.
+		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromRows"); err != nil {
+			return Value{}, fmt.Errorf("row %d: %w", i, err)
+		}
 		fields := make([]RecordField, len(columns))
-		for j, column := range columns { fields[j] = RecordField{Name: column.Name, Value: values[j]} }
+		for j, column := range columns {
+			fields[j] = RecordField{Name: column.Name, Value: values[j]}
+		}
 		record, recordErr := RecordValue(fields...)
 		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", i, recordErr) }
-		records[i] = record
+		records = append(records, record)
 	}
 	table, err := newTableWithContext(columns, records, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromRows: %w", err) }
