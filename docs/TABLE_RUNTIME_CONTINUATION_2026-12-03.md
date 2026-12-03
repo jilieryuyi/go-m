@@ -117,3 +117,11 @@ small enough to tie directly to a regression fixture.
 - Added coverage by applying an explicit structural non-nullable type to an Optional field in the existing `MissingField.UseNull` test.
 - Commits: `671b0825bca84fd8deb58de84672c0a30941a935` (FromRecords initial handling), `05b050fdea65956715d0d7f52004a59afda537b8` (record expansion), `74b9c9f600ffe26fd30872ed963036441c03f7a0` (Required UseNull correction), `ed6172a89ddea03c2238220f94b952d6d20289e4` (expansion normalization handling), `d5b857347ca0b7a165ec90834c8cabc42a29605f` (typed regression coverage).
 - Validation: committed; no successful test run has been confirmed. CI runner diagnostics have repeatedly been unavailable.
+
+## P7-151 — Correct Required/Nullable metadata on outer-join output
+
+- Fixed `nullableJoinColumns`: columns on the synthesized side of an outer/anti join are materialized in every output record. Their output contract is therefore Required + Nullable, even if the corresponding input column was Optional.
+- The helper now clears `Optional` while wrapping structural types as Nullable (and while preserving legacy TypeName-only metadata). It works on a cloned schema, so source table metadata is unchanged.
+- Extended `TestJoinOuterSchemaMarksNullableTypesAndTypeNames` with an Optional right-side input column. The test asserts the left-outer output is nullable but no longer Optional, and that the source schema remains Optional.
+- Commits: `93c9b42f00152242a8e6690a08dba826c112fd9e` (implementation), `04e0e3237d750102ee17e2f17937b36e37b88967` (regression test).
+- Validation: committed; CI result has not yet been checked for this test commit. No local Go test execution is available in this workflow.
