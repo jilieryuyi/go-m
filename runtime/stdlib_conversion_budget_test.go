@@ -92,3 +92,16 @@ func TestTableFromRowsReservesOutputIncrementally(t *testing.T) {
 	}
 }
 
+func TestTableFromColumnsReservesOutputIncrementally(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 150)
+	_, err := evalBudgetedM(t, "Table.FromColumns({{1, 2}, {3, 4}})", ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte budget error on second row", err)
+	}
+	// The first two-column record consumes 112 bytes. The second record
+	// must be rejected before its RecordField slice is allocated.
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112 for the first row only", got)
+	}
+}
+
