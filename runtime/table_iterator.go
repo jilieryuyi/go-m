@@ -638,7 +638,7 @@ func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, gener
 	if name == "" { return nil, fmt.Errorf("column name must not be empty") }
 	if generator.Kind() != KindFunction { return nil, ErrTypeMismatch }
 	for _, column := range t.columns { if column.Name == name { return nil, fmt.Errorf("duplicate table column %q", name) } }
-	column := TableColumn{Name: name, TypeName: "any", Type: typePointer(semantic.AnyType())}
+	column := TableColumn{Name: name, TypeName: "any"}
 	if columnType != nil {
 		copied := cloneType(*columnType)
 		column.Type = &copied
