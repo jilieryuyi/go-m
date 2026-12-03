@@ -4502,3 +4502,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added an M-expression regression for `List.Generate → List.Transform → List.Select → List.Transform`.
 - Verifies Select remains a hard fusion boundary, the final transform creates only a one-stage pipeline, and filtered output order/exhaustion remain correct.
 - The regression is committed; gofmt, unit tests, race tests, vet, and exact-HEAD Actions validation remain pending.
+
+
+## P7-324 — Dynamic transform semantic equivalence (2026-12-04)
+
+- Added a differential regression that evaluates equivalent two-stage `List.Transform` expressions over a literal list and a dynamic `List.Generate` source.
+- Confirms the dynamic path fuses two adjacent stages and returns the same ordered values as the eager-list path (`{4, 6, 8}`).
+- The test is committed. Formatting, exact-HEAD unit tests, race tests, vet, and CI remain unverified.
