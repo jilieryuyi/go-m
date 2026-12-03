@@ -25,10 +25,12 @@ func (it *countingTableIterator) Next(context *EvaluationContext) (Value, bool, 
 func (it *countingTableIterator) Close() error { it.closed = true; return nil }
 
 func TestTableMaterializeLimitDoesNotReadPastLimit(t *testing.T) {
-	rows := []Value{
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
-		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	makeRow := func(id int64) Value {
+		row, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(id)})
+		if err != nil { t.Fatal(err) }
+		return row
 	}
+	rows := []Value{makeRow(1), makeRow(2)}
 	var source *countingTableIterator
 	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
 		source = &countingTableIterator{rows: rows}
