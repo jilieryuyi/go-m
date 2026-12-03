@@ -44,8 +44,8 @@ func TestListIteratorNextWithContextUsesActiveConsumerContext(t *testing.T) {
 
 func TestListIteratorCanceledNextDoesNotAdvanceCursor(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
-	context := NewEvaluationContextWithLimits(host, 2, 1024)
-	iterator, err := NewListIterator(ListValue(NumberFromInt64(10), NumberFromInt64(20)), context)
+	evalContext := NewEvaluationContextWithLimits(host, 2, 1024)
+	iterator, err := NewListIterator(ListValue(NumberFromInt64(10), NumberFromInt64(20)), evalContext)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,8 +56,8 @@ func TestListIteratorCanceledNextDoesNotAdvanceCursor(t *testing.T) {
 	if remaining := iterator.Remaining(); remaining != 2 {
 		t.Fatalf("remaining after cancellation = %d, want 2", remaining)
 	}
-	if context.RowsConsumed() != 0 {
-		t.Fatalf("rows consumed after canceled Next = %d, want 0", context.RowsConsumed())
+	if evalContext.RowsConsumed() != 0 {
+		t.Fatalf("rows consumed after canceled Next = %d, want 0", evalContext.RowsConsumed())
 	}
 
 	retry := NewEvaluationContextWithLimits(nil, 2, 1024)
