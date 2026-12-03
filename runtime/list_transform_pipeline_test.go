@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -18,7 +19,7 @@ func TestListTransformDynamicPipelineFusesAndStaysLazy(t *testing.T) {
 		Parameters: []NativeParameter{{Name: "value"}},
 		Contextual: func(arguments []Value, _ *EvaluationContext) (Value, error) {
 			firstCalls++
-			return NumberFromInt64(numberAsInt64(t, arguments[0]) + 1), nil
+			return NumberFromInt64(pipelineTestInt64(t, arguments[0]) + 1), nil
 		},
 	}
 	second := &NativeFunction{
@@ -147,4 +148,13 @@ func BenchmarkListTransformPipelineDepth(b *testing.B) {
 			}
 		})
 	}
+}
+
+func pipelineTestInt64(t *testing.T, value Value) int64 {
+	t.Helper()
+	number, ok := value.Number()
+	if !ok || !number.IsInt() || !number.Num().IsInt64() {
+		t.Fatalf("value %v is not an int64 number", value)
+	}
+	return number.Num().Int64()
 }
