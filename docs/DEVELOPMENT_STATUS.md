@@ -4367,3 +4367,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Fused Filter → Project supports output aliases; the projected record retains renamed names.
 - Regression coverage includes lazy field non-evaluation, output order/names, and source iterator laziness.
 - Execution verification remains pending because Go tests have not been run in this environment.
+
+
+## P7-299 — Chained rename mapping collapse (2026-12-04)
+
+- Adjacent lazy rename stages now merge their field-name lineage and retain the earliest source for downstream projection.
+- Clones preserve rename lineage; static plan output includes Rename nodes.
+- Regression coverage exercises two renames followed by clone and projection, including lazy non-evaluation of an unused field.
+- Cross-projection rename pushdown is still pending. No test pass is claimed; execution is pending.
