@@ -905,3 +905,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added a table-driven regression for success, permanent error, recovered panic, and transient byte-budget failure followed by retry.
 - It checks intermediate/final states and evaluator call counts, strengthening the documented Thunk state machine. Overall project estimate remains approximately 38% (33–43%, low confidence); execution is unverified.
+
+
+## 2026-12-04 — P7-271 Lazy Record concurrency
+
+- Added 16-caller concurrent access coverage for one lazy Record field, asserting exactly one evaluation and consistent results.
+- Added explicit non-demand assertions for unrelated and missing fields. Overall project estimate remains approximately 38% (33–43%, low confidence); runtime execution remains unverified.
