@@ -111,16 +111,67 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 }
 
 func (g TableLineageGraph) Validate() error {
-	nodes := make(map[string]bool, len(g.Nodes))
-	for _, node := range g.Nodes { nodes[node.ID] = true }
+	nodes := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
+	for _, node := range g.Nodes {
+		if node.ID == "" {
+			return fmt.Errorf("table lineage graph contains a node with an empty ID")
+		}
+		if _, exists := nodes[node.ID]; exists {
+			return fmt.Errorf("table lineage graph contains duplicate node %q", node.ID)
+		}
+		nodes[node.ID] = node
+	}
 	roots := make(map[string]bool, len(g.Roots))
+	reachable := make(map[string]bool, len(g.Nodes))
+	adjacency := make(map[string][]string, len(g.Edges))
 	for _, root := range g.Roots {
-		if root.OutputName == "" || root.NodeID == "" { return fmt.Errorf("table lineage graph contains an empty root") }
-		if roots[root.OutputName] { return fmt.Errorf("table lineage graph contains duplicate output %q", root.OutputName) }
-		if !nodes[root.NodeID] { return fmt.Errorf("table lineage root %q references unknown node %q", root.OutputName, root.NodeID) }
+		if root.OutputName == "" || root.NodeID == "" {
+			return fmt.Errorf("table lineage graph contains an empty root")
+		}
+		if roots[root.OutputName] {
+			return fmt.Errorf("table lineage graph contains duplicate output %q", root.OutputName)
+		}
+		node, exists := nodes[root.NodeID]
+		if !exists {
+			return fmt.Errorf("table lineage root %q references unknown node %q", root.OutputName, root.NodeID)
+		}
+		if node.Column != root.OutputName {
+			return fmt.Errorf("table lineage root %q points to column %q at node %q", root.OutputName, node.Column, root.NodeID)
+		}
 		roots[root.OutputName] = true
 	}
-	return (ColumnLineageGraph{Nodes:g.Nodes, Edges:g.Edges}).Validate()
+	for _, edge := range g.Edges {
+		if edge.SourceInputIndex < 0 {
+			return fmt.Errorf("table lineage edge %q -> %q has negative source input index %d", edge.From, edge.To, edge.SourceInputIndex)
+		}
+		adjacency[edge.From] = append(adjacency[edge.From], edge.To)
+	}
+	if err := (ColumnLineageGraph{Nodes:g.Nodes, Edges:g.Edges}).Validate(); err != nil {
+		return err
+	}
+	queue := make([]string, 0, len(g.Roots))
+	for _, root := range g.Roots {
+		if !reachable[root.NodeID] {
+			reachable[root.NodeID] = true
+			queue = append(queue, root.NodeID)
+		}
+	}
+	for len(queue) > 0 {
+		id := queue[0]
+		queue = queue[1:]
+		for _, next := range adjacency[id] {
+			if !reachable[next] {
+				reachable[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+	for _, node := range g.Nodes {
+		if !reachable[node.ID] {
+			return fmt.Errorf("table lineage graph contains unreachable node %q", node.ID)
+		}
+	}
+	return nil
 }
 
 // DependencyMatrix returns output-to-terminal-source dependencies in schema order.
