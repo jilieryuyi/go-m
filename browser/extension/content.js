@@ -82,6 +82,13 @@ async function runTask(task) {
     await waitFor(() => findComposer());
   }
   const composer = await waitFor(() => findComposer());
+  const alreadySent = [...document.querySelectorAll('[data-message-author-role="user"]')]
+    .some(node => (node.innerText || "").trim() === task.prompt.trim());
+  if (alreadySent) {
+    emit("message.already_present", { taskId: task.id, conversationId: conversationIdFromURL() });
+    observeAssistant(task.id);
+    return;
+  }
   setComposerValue(composer, task.prompt);
   const send = await waitFor(() => findSendButton());
   send.click();
