@@ -124,3 +124,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-228 — NestedJoin evaluation-context ownership](docs/P7-228.md)
 - [P7-229 — Context-aware eager schema projection](docs/P7-229.md)
 - [P7-230 — Lazy column projection resource budgets](docs/P7-230.md)
+- [P7-231 — Streaming Join output allocation budget](docs/P7-231.md)
