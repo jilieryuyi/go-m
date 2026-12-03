@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
@@ -132,7 +133,8 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if err != nil { return Value{}, err }
 	defer func() {
 		if closeErr := iterator.Close(); closeErr != nil {
-			if resultErr == nil { resultErr = fmt.Errorf("Table.ToList iterator close: %w", closeErr) } else { resultErr = fmt.Errorf("%w; Table.ToList iterator close: %v", resultErr, closeErr) }
+			closeErr = fmt.Errorf("Table.ToList iterator close: %w", closeErr)
+			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
 		}
 	}()
 	out := make([]Value, 0)
