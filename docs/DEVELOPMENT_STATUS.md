@@ -4358,3 +4358,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Expected planning complexity is O(schema width + selected width); lazy row behavior and schema semantics are unchanged.
 - Added a 2,048-column / 256-column sparse projection benchmark with allocation reporting.
 - Tests and benchmark have not been executed locally.
+
+
+## P7-298 — Projection pushdown through rename (2026-12-04)
+
+- Added rename lineage metadata to lazy tables.
+- A projection directly above a rename now resolves output names to original source names and skips the intermediate full-row rename transform.
+- Fused Filter → Project supports output aliases; the projected record retains renamed names.
+- Regression coverage includes lazy field non-evaluation, output order/names, and source iterator laziness.
+- Execution verification remains pending because Go tests have not been run in this environment.
