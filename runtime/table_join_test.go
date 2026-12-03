@@ -150,15 +150,35 @@ func TestTableJoinFlatOutputAndKinds(t *testing.T) {
 		mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(3)}, RecordField{Name:"right", Value:TextValue("three")}),
 	})
 	if err != nil { t.Fatal(err) }
-	for _, tc := range []struct{ kind JoinKind; want int }{
-		{JoinKindInner, 1}, {JoinKindLeftOuter, 2}, {JoinKindRightOuter, 2},
-		{JoinKindFullOuter, 3}, {JoinKindLeftAnti, 1}, {JoinKindRightAnti, 1},
+	for _, tc := range []struct {
+		kind JoinKind
+		wantRows int
+		wantColumns []string
+	}{
+		{JoinKindInner, 1, []string{"id", "left", "key", "right"}},
+		{JoinKindLeftOuter, 2, []string{"id", "left", "key", "right"}},
+		{JoinKindRightOuter, 2, []string{"id", "left", "key", "right"}},
+		{JoinKindFullOuter, 3, []string{"id", "left", "key", "right"}},
+		{JoinKindLeftAnti, 1, []string{"id", "left"}},
+		{JoinKindRightAnti, 1, []string{"key", "right"}},
 	} {
 		joined, joinErr := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, tc.kind)
 		if joinErr != nil { t.Fatalf("kind %d: %v", tc.kind, joinErr) }
-		if joined.RowCount() != tc.want { t.Fatalf("kind %d rows=%d want=%d", tc.kind, joined.RowCount(), tc.want) }
-		if got := joined.ColumnNames(); len(got) != 4 || got[0] != "id" || got[1] != "left" || got[2] != "key" || got[3] != "right" {
-			t.Fatalf("kind %d schema = %v", tc.kind, got)
+		if joined.RowCount() != tc.wantRows { t.Fatalf("kind %d rows=%d want=%d", tc.kind, joined.RowCount(), tc.wantRows) }
+		gotColumns := joined.ColumnNames()
+		if len(gotColumns) != len(tc.wantColumns) {
+			t.Fatalf("kind %d schema = %v, want %v", tc.kind, gotColumns, tc.wantColumns)
+		}
+		for i, want := range tc.wantColumns {
+			if gotColumns[i] != want { t.Fatalf("kind %d schema = %v, want %v", tc.kind, gotColumns, tc.wantColumns) }
+		}
+		if tc.kind == JoinKindLeftAnti {
+			id, found := joined.rows[0].Field("id")
+			if !found || id.String() != "1" { t.Fatalf("left anti row = %v, want left id 1", joined.rows[0]) }
+		}
+		if tc.kind == JoinKindRightAnti {
+			key, found := joined.rows[0].Field("key")
+			if !found || key.String() != "3" { t.Fatalf("right anti row = %v, want right key 3", joined.rows[0]) }
 		}
 	}
 	full, err := left.Join(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, JoinKindFullOuter)
