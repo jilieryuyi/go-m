@@ -2617,3 +2617,11 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - [x] Verify upstream close errors remain observable through a lazy operator wrapper.
 - [ ] Extend the matrix to all remaining lazy adapters and grouped/partitioned pipelines.
 - [ ] Run exact-HEAD gofmt, go test ./..., go test -race ./..., go vet ./..., configured fuzzing and CI; investigate why the previous runner failed without exposing logs.
+
+ 
+## P7-118 — Extended lazy Table lifecycle acceptance
+
+- Expand the lifecycle matrix beyond row-wise transforms to window/removal, reverse, streaming grouping, and deferred global grouping.
+- Verify lazy construction, early Close, exactly-once upstream cleanup, independent repeat traversals, and blocking-operator source-close error propagation.
+- Acceptance: exact-HEAD gofmt, go test ./..., race, vet, and CI; add cancellation and transient-budget retry cases where the adapter contract permits resumption.
+- Status: implementation and regression cases added; exact-HEAD validation pending.
