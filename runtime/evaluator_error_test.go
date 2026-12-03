@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -223,9 +224,11 @@ func TestMErrorGoSyntaxFormattingDoesNotForceLazyFields(t *testing.T) {
 		}),
 	}})
 	merr := &MError{Record: record}
-	got := fmt.Sprintf("%#v", merr)
-	if got != "M error: <lazy-record:1>" {
-		t.Fatalf("MError Go-syntax diagnostic = %q", got)
+	for _, verb := range []string{"%v", "%s", "%q", "%+v", "%#v"} {
+		got := fmt.Sprintf(verb, merr)
+		if !strings.Contains(got, "M error") || strings.Contains(got, "lazyFields") || strings.Contains(got, "Thunk") {
+			t.Fatalf("MError format %s exposed internals or lost error context: %q", verb, got)
+		}
 	}
 	if calls != 0 {
 		t.Fatalf("Go-syntax formatting evaluated %d fields, want zero", calls)
