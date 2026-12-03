@@ -602,10 +602,13 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Ta
 	rows := make([]Value, 0)
 	for {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
+		// Enforce the cap before asking the source for another row. Iterator
+		// Next may execute user code or advance an external source, so probing
+		// one row beyond the limit is observably different from stopping here.
+		if maxRows > 0 && len(rows) >= maxRows { return nil, ErrTableMaterializationLimit }
 		row, ok, err := iterator.Next(context)
 		if err != nil { return nil, err }
 		if !ok { break }
-		if maxRows > 0 && len(rows) >= maxRows { return nil, ErrTableMaterializationLimit }
 		if err := context.consumeBytes(24); err != nil {
 			return nil, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
 		}
