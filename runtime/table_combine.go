@@ -148,11 +148,14 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d row conversion: %w", it.index, err) }
 			byName := make(map[string]Value, len(fields))
 			for _, field := range fields { byName[field.Name] = field.Value }
-			ordered := make([]RecordField, len(it.columns))
-			for i, column := range it.columns {
+			// Preserve absence separately from an explicit null. The table
+			// schema boundary normalizes omitted Optional fields to null; emitting
+			// a present null here would incorrectly require a Nullable column.
+			ordered := make([]RecordField, 0, len(it.columns))
+			for _, column := range it.columns {
 				value, exists := byName[column.Name]
-				if !exists { value = NullValue() }
-				ordered[i] = RecordField{Name:column.Name, Value:value}
+				if !exists { continue }
+				ordered = append(ordered, RecordField{Name:column.Name, Value:value})
 			}
 			result, err := RecordValue(ordered...)
 			if err != nil { return Value{}, false, err }
