@@ -4515,6 +4515,6 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 
 - Added `List.TransformMany(list, collectionTransform, resultTransform)` as a lazy generator-backed flattening operation.
 - Streams one inner list at a time without materializing the flattened output; the required result selector receives the outer and inner item.
-- Added laziness, ordering, selector, omitted-selector, and invalid collection-result regression tests.
+- Added laziness, ordering, selector, and invalid collection-result regression tests.
 - Bumped `StandardLibraryVersion` to 69.
 - Exact-HEAD formatting, unit tests, race tests, vet, and GitHub Actions validation remain pending.
