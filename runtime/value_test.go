@@ -447,3 +447,55 @@ func TestListViewCompositionPreservesInnerTransform(t *testing.T) {
 		t.Fatalf("transformed item = %v, %v; want 3", item, err)
 	}
 }
+
+
+func TestValueStringDoesNotForceLazyContainers(t *testing.T) {
+	var listCalls, recordCalls, generatorCalls int
+	lazyList := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			listCalls++
+			return NumberFromInt64(1), nil
+		}),
+	})
+	lazyRecord := lazyRecordValue([]LazyRecordField{{
+		Name: "Deferred",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			recordCalls++
+			return NumberFromInt64(2), nil
+		}),
+	}})
+
+	generator := &listGeneratorData{}
+	generator.next = func(*EvaluationContext, int64) (Value, bool, error) {
+		generatorCalls++
+		return NumberFromInt64(3), true, nil
+	}
+	generatedList := Value{kind: KindList, listGenerator: generator}
+
+	if got := lazyList.String(); got != "<lazy-list:1>" {
+		t.Fatalf("lazy list diagnostic = %q", got)
+	}
+	if got := lazyRecord.String(); got != "<lazy-record:1>" {
+		t.Fatalf("lazy record diagnostic = %q", got)
+	}
+	if got := generatedList.String(); got != "<lazy-list:dynamic>" {
+		t.Fatalf("generated list diagnostic = %q", got)
+	}
+	if listCalls != 0 || recordCalls != 0 || generatorCalls != 0 {
+		t.Fatalf("String forced lazy values: list=%d record=%d generator=%d", listCalls, recordCalls, generatorCalls)
+	}
+
+	// Explicit access remains the only operation that evaluates the containers.
+	if _, err := lazyList.ListItem(NewEvaluationContext(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := lazyRecord.FieldWithContext("Deferred", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("lazy record field access found=%v err=%v", found, err)
+	}
+	if _, err := generatedList.ListItem(NewEvaluationContext(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if listCalls != 1 || recordCalls != 1 || generatorCalls != 1 {
+		t.Fatalf("explicit access counts list=%d record=%d generator=%d; want 1 each", listCalls, recordCalls, generatorCalls)
+	}
+}
