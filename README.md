@@ -167,3 +167,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-272 — Concurrent Lazy List item access](docs/P7-272.md)
 
 - [P7-273 — Cross-Section dependency graph regressions](docs/P7-273.md)
+
+- [P7-274 — Cross-Section failure propagation and retry](docs/P7-274.md)
