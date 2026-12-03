@@ -9,6 +9,19 @@ import (
 	"time"
 )
 
+// afterFuncObservedContext signals when a Force caller has registered the
+// cancellation wake-up used while waiting for another goroutine's evaluation.
+type afterFuncObservedContext struct {
+	context.Context
+	registered chan struct{}
+	once       sync.Once
+}
+
+func (c *afterFuncObservedContext) AfterFunc(callback func()) func() bool {
+	c.once.Do(func() { close(c.registered) })
+	return context.AfterFunc(c.Context, callback)
+}
+
 func TestThunkEvaluatesLazilyAndMemoizesValue(t *testing.T) {
 	var calls int32
 	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
@@ -213,16 +226,16 @@ func TestThunkConcurrentWaitHonorsCallerCancellation(t *testing.T) {
 	<-started
 
 	host, cancel := context.WithCancel(context.Background())
-	waiterContext := NewEvaluationContextWithContext(host)
+	observedHost := &afterFuncObservedContext{Context: host, registered: make(chan struct{})}
+	waiterContext := NewEvaluationContextWithContext(observedHost)
 	waiterResult := make(chan error, 1)
 	go func() {
 		_, err := thunk.Force(waiterContext)
 		waiterResult <- err
 	}()
 
-	// Let the waiter reach the condition-variable path while the owner is
-	// deliberately held inside the evaluator.
-	time.Sleep(20 * time.Millisecond)
+	// Synchronize on registration immediately before the condition wait.
+	<-observedHost.registered
 	cancel()
 	select {
 	case err := <-waiterResult:
@@ -271,20 +284,20 @@ func TestThunkWaiterTakesOverAfterTransientOwnerFailure(t *testing.T) {
 	}()
 	<-started
 
+	waiterHost := &afterFuncObservedContext{Context: context.Background(), registered: make(chan struct{})}
 	waiterResult := make(chan struct {
 		value Value
 		err error
 	}, 1)
 	go func() {
-		value, err := thunk.Force(NewEvaluationContext())
+		value, err := thunk.Force(NewEvaluationContextWithContext(waiterHost))
 		waiterResult <- struct {
 			value Value
 			err error
 		}{value: value, err: err}
 	}()
-	// Keep the owner in the evaluator long enough for the second caller to
-	// enter Force's wait path before publishing the transient failure.
-	time.Sleep(20 * time.Millisecond)
+	// The waiter is now on the condition-variable path, not merely scheduled.
+	<-waiterHost.registered
 	close(release)
 
 	select {
@@ -332,20 +345,21 @@ func TestThunkWaiterTakesOverAfterOwnerCancellation(t *testing.T) {
 	}()
 	<-started
 
+	waiterHost := &afterFuncObservedContext{Context: context.Background(), registered: make(chan struct{})}
 	waiterResult := make(chan struct {
 		value Value
 		err   error
 	}, 1)
 	go func() {
-		value, err := thunk.Force(NewEvaluationContext())
+		value, err := thunk.Force(NewEvaluationContextWithContext(waiterHost))
 		waiterResult <- struct {
 			value Value
 			err   error
 		}{value: value, err: err}
 	}()
 
-	// Give the independent caller an opportunity to wait on the active thunk.
-	time.Sleep(20 * time.Millisecond)
+	// Synchronize on the wait registration rather than a scheduler-dependent sleep.
+	<-waiterHost.registered
 	cancelOwner()
 	close(release)
 
