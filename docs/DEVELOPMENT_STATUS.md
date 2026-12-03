@@ -3459,3 +3459,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Structural `TypeNullable` metadata and legacy `TypeName` suffixes are both normalized before common-type comparison. A nullable and non-nullable source column of the same base type now infer that base type; genuinely mixed types still widen to `any`.
 - Added regression cases for structural nullable types, mixed nullable/required columns, and legacy TypeName-only metadata.
 - Validation: changes are committed on `main`; CI status is pending. This session cannot run Go tests locally.
+
+## P7-125 — Unpivot iterator lifecycle regression coverage (2026-12-03)
+
+- Added an end-to-end lifecycle regression for the lazy `Table.Unpivot` adapter.
+- The test consumes one output row, closes early, verifies exactly-once upstream cleanup, then traverses the same unpivot result again and verifies all rows are returned from a fresh source iterator.
+- The test also asserts source-row immutability across both traversals.
+- This is additional acceptance coverage for the existing streaming implementation; no runtime behavior or intrinsic registration changed.
+- Exact-HEAD formatting, unit tests, race tests, vet and CI have not been run from this GitHub-only editing session. Do not treat the test as passed until the matching workflow completes.
