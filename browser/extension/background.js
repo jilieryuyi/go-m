@@ -61,7 +61,10 @@ async function findChatGPTTab() {
 async function ensureChatGPTTab(task) {
   let tab = await findChatGPTTab();
   if (!tab) {
-    tab = await chrome.tabs.create({ url: CHATGPT, active: true });
+    const url = task.conversationId
+      ? CHATGPT + "c/" + encodeURIComponent(task.conversationId)
+      : CHATGPT;
+    tab = await chrome.tabs.create({ url, active: true });
   } else if (task.conversationId && !tab.url?.includes("/c/" + task.conversationId)) {
     tab = await chrome.tabs.update(tab.id, { url: CHATGPT + "c/" + encodeURIComponent(task.conversationId), active: true });
   }
