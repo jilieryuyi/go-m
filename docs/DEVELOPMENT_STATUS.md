@@ -3657,3 +3657,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - This is regression coverage for the existing pending-stage cursor contract; no production runtime code changed.
 - Local Go tests/gofmt/race/vet were not run. Exact-HEAD Actions status is pending; earlier jobs repeatedly failed before runner allocation.
 - Next: exercise cancellation at Project → Filter → Distinct boundaries and add a lifecycle differential matrix for fused versus unfused compositions.
+
+
+## P7-195 — Project-first fused cancellation boundary (2026-12-04)
+
+- Added the symmetric Project → Filter → Distinct cancellation regression: projection and predicate complete, then cancellation interrupts Distinct key construction.
+- The test verifies the pending projected row survives, the committed predicate is not replayed, the source is not reread or closed, and a fresh context completes the same row.
+- No production runtime code changed; this extends stage-boundary coverage for the second fused operator order.
+- Local Go tests/gofmt/race/vet were not run. Actions runner allocation has repeatedly failed before any job step; exact-HEAD CI remains unverified.
+- Next: test cancellation during Distinct key generation itself (including nested/lazy values), and add fused/unfused lifecycle differential assertions.
