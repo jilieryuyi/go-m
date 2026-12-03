@@ -47,6 +47,15 @@ func (it *sliceTableIterator) Close() error {
 	return nil
 }
 
+// closeTableIteratorOnce makes wrapper cleanup stable: the upstream iterator is
+// closed at most once and the original cleanup error is replayed on later calls.
+func closeTableIteratorOnce(inner TableRowIterator, closed *bool, closeErr *error) error {
+	if *closed { return *closeErr }
+	*closed = true
+	if inner != nil { *closeErr = inner.Close() }
+	return *closeErr
+}
+
 type validatingTableIterator struct {
 	inner TableRowIterator
 	columns []TableColumn
@@ -158,6 +167,8 @@ type filterTableIterator struct {
 	index int
 	pendingRow Value
 	hasPendingRow bool
+	closeErr error
+	closed bool
 }
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	for {
@@ -185,8 +196,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 func (it *filterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	if it.inner == nil { return nil }
-	return it.inner.Close()
+	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
 // fusedFilterTableIterator evaluates consecutive SelectRows predicates in
@@ -204,6 +214,8 @@ type fusedFilterTableIterator struct {
 	pendingRow Value
 	hasPendingRow bool
 	predicateCursor int
+	closeErr error
+	closed bool
 }
 func (it *fusedFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -251,7 +263,7 @@ func (it *fusedFilterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.predicateCursor = 0
-	return it.inner.Close()
+	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
 // projectFilterTableIterator combines a projection immediately followed by
@@ -272,6 +284,8 @@ type projectFilterTableIterator struct {
 	pendingProjectionFields []RecordField
 	projectionCursor int
 	predicateCursor int
+	closeErr error
+	closed bool
 }
 func (it *projectFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -359,7 +373,7 @@ func (it *projectFilterTableIterator) Close() error {
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
 	it.predicateCursor = 0
-	return it.inner.Close()
+	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
 // filterProjectTableIterator fuses source-row filtering followed by projection.
@@ -379,6 +393,8 @@ type filterProjectTableIterator struct {
 	pendingProjectionFields []RecordField
 	projectionCursor int
 	predicateCursor int
+	closeErr error
+	closed bool
 }
 func (it *filterProjectTableIterator) addOperator(name string, delta TableOperatorStats) {
 	if it.stats != nil { it.stats.addOperatorAtNode(name, it.nodeIDs[name], delta) }
@@ -486,10 +502,7 @@ func (it *filterProjectTableIterator) Close() error {
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
 	it.predicateCursor = 0
-	if it.inner == nil {
-		return nil
-	}
-	return it.inner.Close()
+	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
 type transformTableIterator struct {
@@ -505,6 +518,8 @@ type transformTableIterator struct {
 	// input. The source row is charged only by the upstream iterator.
 	pendingRow Value
 	hasPendingRow bool
+	closeErr error
+	closed bool
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -541,8 +556,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 func (it *transformTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	if it.inner == nil { return nil }
-	return it.inner.Close()
+	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
 // NewLazyTable creates a table backed by a repeatable row-iterator factory.
@@ -968,6 +982,7 @@ type distinctTableIterator struct {
 	index uint64
 	pendingRow Value
 	hasPendingRow bool
+	closeErr error
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -1048,6 +1063,7 @@ type projectDistinctTableIterator struct {
 	hasProjected bool
 	pendingFields []RecordField
 	projectionCursor int
+	closeErr error
 }
 
 func (it *projectDistinctTableIterator) resetPending() {
@@ -1109,12 +1125,12 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 }
 
 func (it *projectDistinctTableIterator) Close() error {
-	if it.closed { return nil }
+	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
 	it.distinct.releaseState()
-	if it.inner == nil { return nil }
-	return it.inner.Close()
+	if it.inner != nil { it.closeErr = it.inner.Close() }
+	return it.closeErr
 }
 
 // releaseState drops all memory retained solely for duplicate detection.
@@ -1125,13 +1141,13 @@ func (it *distinctTableIterator) releaseState() {
 }
 
 func (it *distinctTableIterator) Close() error {
-	if it.closed { return nil }
+	if it.closed { return it.closeErr }
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.releaseState()
-	if it.inner == nil { return nil }
-	return it.inner.Close()
+	if it.inner != nil { it.closeErr = it.inner.Close() }
+	return it.closeErr
 }
 
 func tableColumnNames(columns []TableColumn) []string {
