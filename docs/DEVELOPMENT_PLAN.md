@@ -2888,3 +2888,8 @@ Completed: optional fields omitted by the eager `Table.FromColumns` normalized-r
 ## P7-303 — Explicit column-lineage tracing API
 
 Expose the planner's explicit column mappings through a read-only Table API. Follow only a uniquely identifiable plan-child path, preserve source-operation labels, and reject ambiguous multi-input paths. Do not infer predicate dependencies or invent identity mappings. Acceptance: focused tests for projection/rename chains, unmapped operators, multi-input ambiguity, invalid requests, exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-304 — Schema operator column lineage
+
+Record explicit field mappings for schema-changing operators that preserve a one-to-one source field: `Table.SelectColumns` and `Table.TransformColumnNames`. Exclude synthesized MissingField.UseNull columns from source lineage. Keep mapping order deterministic and metadata construction linear. Acceptance: plan assertions, trace API regressions, no row materialization, full Go tests, vet, race tests, and CI.
