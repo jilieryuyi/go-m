@@ -142,3 +142,84 @@ func TestTableBufferBudgetFailureClosesIteratorAndCanRetry(t *testing.T) {
 		t.Fatalf("retry buffered rows=%d, want 2", len(buffered.rows))
 	}
 }
+
+
+func TestTableBufferDoesNotMaterializeNestedGeneratedLists(t *testing.T) {
+	generated := 0
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generated++
+		if index >= 2 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 10), true, nil
+	}
+	nested := Value{kind: KindList, listGenerator: generator}
+	row, err := RecordValue(RecordField{Name: "items", Value: nested})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "items"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	buffered, err := source.Buffer(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Table.Buffer: %v", err)
+	}
+	if generated != 0 {
+		t.Fatalf("Table.Buffer generated %d nested list values, want zero", generated)
+	}
+	items, ok := buffered.rows[0].Field("items")
+	if !ok || items.Kind() != KindList {
+		t.Fatalf("buffered items kind=%v exists=%t, want list", items.Kind(), ok)
+	}
+	got, err := listBufferValue(items, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("nested List.Buffer: %v", err)
+	}
+	if generated != 3 {
+		t.Fatalf("nested generator calls=%d, want two values plus EOF", generated)
+	}
+	if got.String() != "{10, 11}" {
+		t.Fatalf("nested buffered list=%s, want {10, 11}", got.String())
+	}
+}
+
+func TestListBufferKeepsNestedTableLazyUntilTableBuffer(t *testing.T) {
+	rows := []Value{retryTestRow(1), retryTestRow(2)}
+	opens := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer := ListValue(TableValue(source))
+	bufferedOuter, err := listBufferValue(outer, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("List.Buffer: %v", err)
+	}
+	if opens != 0 {
+		t.Fatalf("List.Buffer opened nested table %d times, want zero", opens)
+	}
+	nestedValue, err := bufferedOuter.ListItem(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nestedTable, ok := nestedValue.Table()
+	if !ok || nestedTable != source {
+		t.Fatal("List.Buffer did not preserve the nested table value")
+	}
+	bufferedTable, err := nestedTable.Buffer(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("nested Table.Buffer: %v", err)
+	}
+	if opens != 1 || len(bufferedTable.rows) != 2 {
+		t.Fatalf("nested Table.Buffer opens=%d rows=%d, want 1 and 2", opens, len(bufferedTable.rows))
+	}
+}
