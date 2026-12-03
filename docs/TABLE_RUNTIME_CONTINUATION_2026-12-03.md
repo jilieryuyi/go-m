@@ -49,3 +49,13 @@ Continue P7-144 by building a table-driven schema contract suite. Start with
 through relational operators. Prefer shared assertion helpers that compare field
 order, semantic type, TypeName, Optional, and nullability. Keep each correction
 small enough to tie directly to a regression fixture.
+
+
+## P7-144 — Zero-row TransformColumns schema contract
+
+- Added `runtime/table_transform_columns_zero_row_schema_test.go` to verify that a lazy `Table.TransformColumns` result preserves schema even when its source contains no rows.
+- The contract checks output column order, explicit transformed type, untouched semantic types, legacy `TypeName` synchronization, Optional metadata, and schema stability after materialization.
+- This test closes a gap where row-based assertions alone cannot detect schema loss on empty tables.
+- Commit: `38b7f4fa958a2f03e05ff4bf8c48d8ed6bb5a87c`.
+- Validation is pending. No local Go test execution is available in this session; exact-commit CI must determine whether the fixture matches current runtime behavior before the contract is treated as accepted.
+- Next: extend the same contract matrix to TransformColumnNames, SelectColumns, RenameColumns, ExpandTableColumn, and the relational operators listed in P7-144. A repository search did not find a `Table.TransformRows` implementation, so it must not be described as implemented until an API and tests are added.
