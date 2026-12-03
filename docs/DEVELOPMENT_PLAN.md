@@ -2825,3 +2825,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 
 - Verify a dynamic source's transient context cancellation is not memoized as a permanent generator error.
 - Verify the iterator remains on the same index and a fresh consumer context can retry and receive the item.
+
+
+## P7-281 / P7-282 — Nested streaming pipeline resource accounting
+
+- Verify source and adapter stages charge their own row work when a lazy output is consumed.
+- Verify an outer-stage budget rejection does not repeat successful inner source/predicate work on retry.
+- Verify fresh consumer contexts can finish an output already produced and cached by an inner stage.
