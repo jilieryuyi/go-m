@@ -3,6 +3,7 @@ package runtime
 import (
 	"math/big"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -497,5 +498,30 @@ func TestValueStringDoesNotForceLazyContainers(t *testing.T) {
 	}
 	if listCalls != 1 || recordCalls != 1 || generatorCalls != 1 {
 		t.Fatalf("explicit access counts list=%d record=%d generator=%d; want 1 each", listCalls, recordCalls, generatorCalls)
+	}
+}
+
+
+func TestValueFmtVerbsDoNotExposeInternalsOrForceLazyValues(t *testing.T) {
+	calls := 0
+	lazyRecord := lazyRecordValue([]LazyRecordField{{
+		Name: "Deferred",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(9), nil
+		}),
+	}})
+	value := ListValue(lazyRecord, ErrorValue("failure", lazyRecord))
+	for _, verb := range []string{"%v", "%s", "%q", "%#v"} {
+		got := fmt.Sprintf(verb, value)
+		if got == "" {
+			t.Fatalf("fmt verb %s returned an empty diagnostic", verb)
+		}
+		if strings.Contains(got, "lazyFields") || strings.Contains(got, "Thunk") || strings.Contains(got, "recordIndex") {
+			t.Fatalf("fmt verb %s exposed runtime internals: %s", verb, got)
+		}
+	}
+	if calls != 0 {
+		t.Fatalf("fmt formatting evaluated %d lazy fields, want zero", calls)
 	}
 }
