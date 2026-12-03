@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestTableAddColumnOptionalTypeFromM(t *testing.T) {
@@ -69,4 +70,22 @@ func TestTableAddColumnRejectsDuplicateNameBeforeIteration(t *testing.T) {
 	_, err = table.AddColumnTypedLazy("value", nil, FunctionValue(stdlibFunction("test", []string{"row"}, nil, func([]Value, *EvaluationContext)(Value,error){ return NullValue(),nil })))
 	if err == nil { t.Fatal("expected duplicate column error") }
 	if opened != 0 { t.Fatalf("validation opened source %d times", opened) }
+}
+
+
+func TestTableAddColumnTypeNameMatchesStructuralType(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	table, err := NewTable([]TableColumn{{Name:"value"}}, []Value{mustRecord(t, RecordField{Name:"value", Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	identity := FunctionValue(&NativeFunction{
+		Name:"generated",
+		Parameters:[]NativeParameter{{Name:"row"}},
+		Contextual:func([]Value, *EvaluationContext)(Value,error){ return NumberFromInt64(2), nil },
+	})
+	result, err := table.AddColumnTypedLazy("generated", &number, identity)
+	if err != nil { t.Fatal(err) }
+	column := result.Columns()[1]
+	if column.TypeName != "number" || column.Type == nil || column.Type.String() != "number" {
+		t.Fatalf("typed AddColumn schema = %#v", column)
+	}
 }
