@@ -792,3 +792,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Confirmed the intended accounting distinction in the test contract: Project-before-Filter sees all source rows; Filter-before-Project sees only predicate-accepted rows.
 - Added expected counts for 9 source rows, 7 predicate-accepted rows, 4 unique rows, and 3 duplicate rejections.
 - No production code changed. Local tests and formatting were not executed; CI runner allocation remains unavailable.
+
+
+## 2026-12-04 — P7-199 Distinct fallback retry accounting
+
+- Extended the fused composite-key retry regression to assert resource statistics before and after retry.
+- Failed fallback retention must not increase DistinctFallbackBytes; successful retry must account exactly 72 bytes once while preserving the original 64-byte hash-index initialization charge.
+- Both fused operator orders retain their one-read/one-predicate/no-premature-close lifecycle assertions.
+- Regression coverage only; no production code changed. Local Go tests and formatting remain unverified due to unavailable local execution and Actions runner allocation failures.
