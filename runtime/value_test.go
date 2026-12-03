@@ -399,3 +399,35 @@ func TestListViewCompositionPreservesOverflowingNestedView(t *testing.T) {
 		t.Fatal("overflowing view coordinates must retain the nested representation")
 	}
 }
+
+
+func BenchmarkListViewDepth(b *testing.B) {
+	const size = 4096
+	base := ListValue(make([]Value, size)...)
+	for index := 0; index < size; index++ {
+		base.list[index] = NumberFromInt64(int64(index))
+	}
+	flat := listViewValue(base, 0, 1, size, nil)
+	for _, depth := range []int{2, 8, 32, 128} {
+		nested := base
+		for layer := 0; layer < depth; layer++ {
+			nested = Value{kind: KindList, listView: &listViewData{
+				source: nested, start: 0, step: 1, length: size,
+			}}
+		}
+		b.Run(fmt.Sprintf("nested_%d", depth), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := nested.ListItem(nil, size/2); err != nil { b.Fatal(err) }
+			}
+		})
+	}
+	b.Run("flat", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			if _, err := flat.ListItem(nil, size/2); err != nil { b.Fatal(err) }
+		}
+	})
+}
