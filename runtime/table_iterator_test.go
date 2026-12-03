@@ -1756,7 +1756,7 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 		return func(row Value, context *EvaluationContext) (Value, error) {
 			id, found, err := row.FieldWithContext("id", context)
 			if err != nil { return Value{}, err }
-			if !found { return Value{}, ErrMissingField }
+			if !found { return Value{}, errors.New("missing id") }
 			*log = append(*log, id.String())
 			return RecordValue(RecordField{Name: "id", Value: id})
 		}
@@ -1815,7 +1815,7 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 			transform: func(row Value, context *EvaluationContext) (Value, error) {
 				id, found, err := row.FieldWithContext("id", context)
 				if err != nil { return Value{}, err }
-				if !found { return Value{}, ErrMissingField }
+				if !found { return Value{}, errors.New("missing id") }
 				return RecordValue(RecordField{Name: "id", Value: id})
 			},
 			label: "test projection",
