@@ -60,17 +60,18 @@ type validatingTableIterator struct {
 }
 
 func (it *validatingTableIterator) finish(err error) error {
-	if err != nil {
-		it.terminalErr = err
-	}
 	closeErr := it.Close()
-	if err != nil {
-		if closeErr != nil {
-			return errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
-		}
-		return err
+	if err == nil {
+		return closeErr
 	}
-	return closeErr
+	if closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr))
+	}
+	// Cache the complete terminal result, including cleanup failure. A caller
+	// that retries Next after a terminal error must observe the same causes as
+	// the first failing call, not a truncated pre-cleanup error.
+	it.terminalErr = err
+	return err
 }
 
 func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
