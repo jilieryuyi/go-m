@@ -1295,6 +1295,18 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		if err != nil { return nil, err }
 		return materialized.Distinct(context)
 	}
+ 	// Temporary hash/fallback indexes and detached field vectors are scoped
+	// to this call. The output table has its own reservation, so release this
+	// working set on both success and failure.
+	var workingBytes int64
+	defer func() {
+		if workingBytes > 0 { context.releaseBytes(workingBytes) }
+	}()
+	reserveWorking := func(bytes int64) error {
+		if err := context.consumeBytes(bytes); err != nil { return err }
+		workingBytes += bytes
+		return nil
+	}
 	// Hashable rows use exact type-tagged keys. Composite rows use semantic
 	// equality in a separate fallback set, preserving first-seen order.
 	// Reserve the maximum-capacity output slice, hash index, and fallback
@@ -1304,7 +1316,7 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	if rowCount > (maxInt64-64)/80 {
 		return nil, fmt.Errorf("Table.Distinct working-set size overflow")
 	}
-	if err := context.consumeBytes(64 + rowCount*80); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
+	if err := reserveWorking(64 + rowCount*80); err != nil { return nil, fmt.Errorf("Table.Distinct working set: %w", err) }
 	unique := make([]Value, 0, len(t.rows))
 	hashes := make(map[string]struct{}, len(t.rows))
 	fallback := make([]int, 0)
@@ -1315,7 +1327,7 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		if int64(len(fields)) > maxInt64/24 {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector size overflow", rowIndex)
 		}
-		if err := context.consumeBytes(int64(len(fields))*24); err != nil {
+		if err := reserveWorking(int64(len(fields))*24); err != nil {
 			return nil, fmt.Errorf("Table.Distinct row %d field vector: %w", rowIndex, err)
 		}
 		values := make([]Value, len(fields))
@@ -1324,7 +1336,7 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 		if err != nil { return nil, err }
 		if hashable {
 			if _, exists := hashes[key]; exists { continue }
-			if err := context.consumeBytes(int64(len(key) + 32)); err != nil { return nil, err }
+			if err := reserveWorking(int64(len(key) + 32)); err != nil { return nil, err }
 			hashes[key] = struct{}{}
 			unique = append(unique, candidate)
 			continue
