@@ -3339,3 +3339,14 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 ### Validation status
 
 - These commits have not yet been verified by a Go runner. Previous GitHub Actions runs failed before runner allocation; do not interpret those runs as successful tests or code failures.
+
+
+## P7-138 — Recursive semantic type reconciliation for Table.Combine (2026-12-03)
+
+- Added a shared recursive semantic type merger for primitive, nullable, List, Record, and Table types.
+- Table.Combine now reconciles nested schemas instead of requiring top-level type-string equality. For example, list<record{id: number}> combined with list<record{label: text}> becomes list<record{optional id: number, optional label: text}>.
+- Conflicting primitive types widen only the affected nested field to any; compatible sibling fields retain their precise types.
+- Nullable input types remain nullable, and a column marked Optional by any input remains Optional in the combined schema. Missing columns continue to make the output column Optional.
+- Explicit output table types remain authoritative and continue to be enforced by row validation during consumption.
+- Added regression coverage for nested List/Record union, local field widening, nullable propagation, Optional metadata, and TypeName/structural-Type consistency.
+- Exact-HEAD gofmt, go test ./..., race, vet, fuzz, and GitHub Actions remain pending; no test pass is claimed.
