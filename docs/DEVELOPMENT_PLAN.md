@@ -2935,3 +2935,8 @@ Acceptance:
 - Multi-source impact deduplicates source names and outputs.
 
 Status: implemented; exact-HEAD validation pending.
+
+
+## P7-311 — Shared table lineage graph and dependency matrix
+
+Scope: expose one table-wide de-duplicated graph, schema-ordered output roots, terminal-source dependency matrix, and Explain integration. Acceptance: shared vertices/edges are de-duplicated, unresolved dependencies remain explicit, and matrix output is deterministic. Implementation note: current construction merges per-output traces; a fused one-pass traversal remains a performance follow-up. Status: implemented; exact-HEAD validation pending.
