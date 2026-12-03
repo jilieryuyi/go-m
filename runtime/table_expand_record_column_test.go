@@ -72,9 +72,52 @@ func TestTableExpandRecordColumnPreservesNestedFieldTypes(t *testing.T) {
 	expanded, _ := result.Table()
 	columns := expanded.Columns()
 	if len(columns) != 3 { t.Fatalf("columns = %#v", columns) }
-	for i, want := range []string{"text?", "number?"} {
+	for i, want := range []string{"text", "number"} {
 		if columns[i+1].Type == nil || columns[i+1].Type.String() != want {
 			t.Errorf("column %q type = %#v, want %s", columns[i+1].Name, columns[i+1].Type, want)
 		}
+	}
+}
+
+
+func TestTableExpandRecordColumnPreservesOptionalAndOuterNullable(t *testing.T) {
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	numberType := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
+	recordType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"required", Type:textType},
+		{Name:"optional", Type:numberType, Optional:true},
+	}}
+	nullableRecord := semantic.Type{Kind:semantic.TypeNullable, Item:&recordType}
+	table, err := NewTable([]TableColumn{
+		{Name:"payload", TypeName:nullableRecord.String(), Type:&nullableRecord},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandRecordColumn([]Value{
+		TableValue(table), TextValue("payload"),
+		ListValue(TextValue("required"), TextValue("optional")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	columns := expanded.Columns()
+	if len(columns) != 2 { t.Fatalf("columns = %#v", columns) }
+	if columns[0].Type == nil || columns[0].Type.String() != "text?" || columns[0].Optional {
+		t.Errorf("required nullable field schema = %#v", columns[0])
+	}
+	if columns[1].Type == nil || columns[1].Type.String() != "number?" || !columns[1].Optional {
+		t.Errorf("optional nullable field schema = %#v", columns[1])
+	}
+}
+
+func TestTableExpandRecordColumnUnknownNestedSchemaUsesAny(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name:"payload", TypeName:"record"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandRecordColumn([]Value{
+		TableValue(table), TextValue("payload"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	column := expanded.Columns()[0]
+	if column.Type == nil || column.Type.Kind != semantic.TypeAny || column.TypeName != "any" {
+		t.Fatalf("unknown nested schema should widen to any: %#v", column)
 	}
 }
