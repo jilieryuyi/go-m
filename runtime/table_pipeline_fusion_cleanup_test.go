@@ -147,3 +147,127 @@ func TestFusedFilterProjectDistinctClosesSourceAtEOF(t *testing.T) {
 		})
 	}
 }
+
+
+type scriptedFusionSource struct {
+	nextErrors []error
+	rows []Value
+	nextCalls int
+	closeErr error
+	closeCalls int
+}
+
+func (it *scriptedFusionSource) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if len(it.nextErrors) > 0 {
+		err := it.nextErrors[0]
+		it.nextErrors = it.nextErrors[1:]
+		if err != nil {
+			return Value{}, false, err
+		}
+	}
+	if len(it.rows) == 0 {
+		return Value{}, false, nil
+	}
+	row := it.rows[0]
+	it.rows = it.rows[1:]
+	return row, true, nil
+}
+
+func (it *scriptedFusionSource) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func fusedLifecycleBuilders() []struct {
+	name string
+	build func(TableRowIterator) TableRowIterator
+} {
+	return []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{inner: inner}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{inner: inner}
+			},
+		},
+	}
+}
+
+func TestFusedDistinctIteratorsCloseAndCachePermanentSourceErrors(t *testing.T) {
+	sourceErr := errors.New("permanent source read failure")
+	closeErr := errors.New("source cleanup failure")
+
+	for _, builder := range fusedLifecycleBuilders() {
+		t.Run(builder.name, func(t *testing.T) {
+			source := &scriptedFusionSource{
+				nextErrors: []error{sourceErr},
+				closeErr: closeErr,
+			}
+			iterator := builder.build(source)
+
+			for attempt := 1; attempt <= 2; attempt++ {
+				_, ok, err := iterator.Next(NewEvaluationContext())
+				if ok || !errors.Is(err, sourceErr) || !errors.Is(err, closeErr) {
+					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached source and cleanup errors", attempt, ok, err)
+				}
+			}
+			if source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("source calls Next=%d Close=%d, want exactly 1 each", source.nextCalls, source.closeCalls)
+			}
+			if err := iterator.Close(); !errors.Is(err, closeErr) {
+				t.Fatalf("Close after terminal source error = %v, want cleanup error", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after repeated Close=%d, want 1", source.closeCalls)
+			}
+		})
+	}
+}
+
+func TestFusedDistinctIteratorsKeepSourceOpenForTransientReadError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(73)})
+
+	for _, builder := range fusedLifecycleBuilders() {
+		t.Run(builder.name, func(t *testing.T) {
+			source := &scriptedFusionSource{
+				nextErrors: []error{context.Canceled},
+				rows: []Value{row},
+			}
+			iterator := builder.build(source)
+
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("first Next = (ok=%t, err=%v), want transient cancellation", ok, err)
+			}
+			if source.closeCalls != 0 {
+				t.Fatalf("source closed after transient error %d times, want 0", source.closeCalls)
+			}
+
+			got, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !ok {
+				t.Fatalf("retry Next = (ok=%t, err=%v), want retained source row", ok, err)
+			}
+			id, found := got.Field("id")
+			if !found || id.String() != "73" {
+				t.Fatalf("retry row id=%v found=%t, want 73", id, found)
+			}
+			if source.nextCalls != 2 || source.closeCalls != 0 {
+				t.Fatalf("source calls after retry Next=%d Close=%d, want 2 and 0", source.nextCalls, source.closeCalls)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatalf("explicit Close: %v", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after explicit cleanup=%d, want 1", source.closeCalls)
+			}
+		})
+	}
+}
