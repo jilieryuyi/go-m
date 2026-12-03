@@ -15,7 +15,7 @@ type ListIterator struct {
 	context *EvaluationContext
 	length  int64
 	index   int64
-	dynamic   bool
+	dynamic bool
 	exhausted bool
 }
 
