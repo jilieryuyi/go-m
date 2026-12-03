@@ -101,13 +101,20 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 		return Value{}, fmt.Errorf("%w: got %d argument(s), want %d..%d", ErrInvalidArity, len(arguments), required, len(parameters))
 	}
 	callEnvironment := c.captured.Child()
+	names := make([]string, len(parameters))
+	thunks := make([]*Thunk, len(parameters))
 	for index, parameter := range parameters {
-		thunk := NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+		names[index] = parameter.Name.Name
+		thunks[index] = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
 		if index < len(arguments) {
-			if arguments[index] == nil { return Value{}, fmt.Errorf("%w: nil argument thunk", ErrInvalidClosure) }
-			thunk = arguments[index]
+			if arguments[index] == nil {
+				return Value{}, fmt.Errorf("%w: nil argument thunk", ErrInvalidClosure)
+			}
+			thunks[index] = arguments[index]
 		}
-		if err := callEnvironment.DefineThunk(parameter.Name.Name, thunk); err != nil { return Value{}, err }
+	}
+	if err := callEnvironment.DefineThunks(names, thunks); err != nil {
+		return Value{}, err
 	}
 	if contextual, ok := c.evaluator.(ContextualExpressionEvaluator); ok {
 		return contextual.EvaluateWithContext(c.function.Body, callEnvironment, context)
