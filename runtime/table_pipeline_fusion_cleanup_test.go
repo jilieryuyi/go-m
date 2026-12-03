@@ -560,3 +560,51 @@ func TestDistinctHashableKeyBudgetFailureRetriesWithoutRecharging(t *testing.T) 
 		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
 	}
 }
+
+func TestDistinctFallbackResourceAccountingCountsUniqueCompositeValuesOnly(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))})
+	firstDuplicate := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))})
+	second := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))})
+	secondDuplicate := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3), NumberFromInt64(4))})
+	source := &scriptedFusionSource{rows: []Value{first, firstDuplicate, second, secondDuplicate}}
+	stats := newTableExecutionStats()
+	iterator := &distinctTableIterator{
+		inner: source,
+		keyNames: []string{"key"},
+		seen: make(map[string]struct{}),
+		stats: stats,
+	}
+	defer iterator.Close()
+
+	context := NewEvaluationContextWithLimits(nil, 10, 4096)
+	var output []Value
+	for {
+		row, ok, err := iterator.Next(context)
+		if err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+		if !ok {
+			break
+		}
+		output = append(output, row)
+	}
+	if len(output) != 2 {
+		t.Fatalf("output rows=%d, want 2 unique composite values", len(output))
+	}
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.DistinctHashIndexBytes != 64 || got.DistinctFallbackBytes != 144 {
+		t.Fatalf("Distinct resource stats=%+v, want hash=64 fallback=144", got)
+	}
+	if got.RowsIn != 4 || got.RowsOut != 2 || got.RowsRejected != 2 {
+		t.Fatalf("Distinct row stats=%+v, want in=4 out=2 rejected=2", got)
+	}
+	if source.nextCalls != 5 {
+		t.Fatalf("source Next calls=%d, want 5 including EOF", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
