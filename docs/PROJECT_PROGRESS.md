@@ -968,3 +968,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added dynamic ListIterator source cancellation/retry coverage, including stable cursor and row-budget behavior.
 - Exact-HEAD CI run #3396 was still in progress at the previous check; this new commit will trigger a separate run.
+
+
+## 2026-12-04 — P7-281 / P7-282
+
+- Added nested List.Select pipeline budget accounting and retry regressions, covering cached output after outer-stage row-budget rejection.
+- Added assertions for source and predicate call counts to detect repeated work across retries.
+- Exact-HEAD test execution is pending; no CI pass is claimed.
