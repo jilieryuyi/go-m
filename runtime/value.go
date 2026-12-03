@@ -370,48 +370,97 @@ type listConcatData struct { segments []Value; ends []int64; length int64 }
 type listZipData struct { sources []Value; length int64 }
 
 type listGeneratorData struct {
-	mu sync.Mutex
-	items []Value
-	done bool
-	err error
-	next func(*EvaluationContext, int64) (Value, bool, error)
+	mu         sync.Mutex
+	cond       *sync.Cond
+	generating bool
+	items      []Value
+	done       bool
+	err        error
+	next       func(*EvaluationContext, int64) (Value, bool, error)
 }
 
+// item returns a memoized item, allowing exactly one producer callback at a
+// time. The callback runs without g.mu held so cached reads and cancellation
+// checks by other consumers are not blocked by arbitrary producer work.
 func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, error) {
-	if index < 0 { return Value{}, ErrListIndexOutOfRange }
-	if ctx == nil { ctx = NewEvaluationContext() }
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	for int64(len(g.items)) <= index && !g.done && g.err == nil {
-		if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
-		value, ok, err := g.next(ctx, int64(len(g.items)))
-		if err != nil {
-			// These failures belong to the current evaluation context, not to the
-			// source itself. Do not memoize them: a later traversal may have a
-			// live context or a larger resource budget.
-			if isTransientEvaluationError(err) { return Value{}, err }
-			g.err = err
-			// A permanent failure is terminal. Drop the producer closure so
-			// captured environments and intermediate pipeline state can be
-			// reclaimed while the memoized error remains observable.
-			g.next = nil
-			break
-		}
-		if !ok {
-			g.done = true
-			// Completed generators never need their producer again. Releasing it
-			// avoids retaining callback closures and their captured state for as
-			// long as the returned list value remains reachable.
-			g.next = nil
-			break
-		}
-		g.items = append(g.items, value)
+	if index < 0 {
+		return Value{}, ErrListIndexOutOfRange
 	}
-	if index < int64(len(g.items)) { return g.items[index], nil }
-	if g.err != nil { return Value{}, g.err }
-	return Value{}, ErrListIndexOutOfRange
-}
+	if ctx == nil {
+		ctx = NewEvaluationContext()
+	}
 
+	g.mu.Lock()
+	if g.cond == nil {
+		g.cond = sync.NewCond(&g.mu)
+	}
+	for {
+		if index < int64(len(g.items)) {
+			value := g.items[index]
+			g.mu.Unlock()
+			return value, nil
+		}
+		if g.err != nil {
+			err := g.err
+			g.mu.Unlock()
+			return Value{}, err
+		}
+		if g.done || g.next == nil {
+			g.mu.Unlock()
+			return Value{}, ErrListIndexOutOfRange
+		}
+		if err := ctx.HostContext().Err(); err != nil {
+			g.mu.Unlock()
+			return Value{}, err
+		}
+		if g.generating {
+			hostContext := ctx.HostContext()
+			stopCancellationWake := context.AfterFunc(hostContext, func() {
+				g.mu.Lock()
+				g.cond.Broadcast()
+				g.mu.Unlock()
+			})
+			g.cond.Wait()
+			stopCancellationWake()
+			if err := hostContext.Err(); err != nil {
+				g.mu.Unlock()
+				return Value{}, err
+			}
+			continue
+		}
+
+		generatingIndex := int64(len(g.items))
+		next := g.next
+		g.generating = true
+		g.mu.Unlock()
+
+		value, ok, produceErr := next(ctx, generatingIndex)
+
+		g.mu.Lock()
+		g.generating = false
+		if produceErr != nil {
+			if !isTransientEvaluationError(produceErr) {
+				g.err = produceErr
+				// Permanent failures are terminal; release captured pipeline
+				// state while retaining the memoized error.
+				g.next = nil
+			}
+		} else if !ok {
+			g.done = true
+			// Completed generators no longer need their producer closure.
+			g.next = nil
+		} else {
+			g.items = append(g.items, value)
+		}
+		g.cond.Broadcast()
+		if produceErr != nil {
+			g.mu.Unlock()
+			return Value{}, produceErr
+		}
+		// Loop back through the published state. Another waiter may have
+		// already requested a later index and can continue producing it.
+	}
+}
 
 type listViewData struct {
 	source Value
