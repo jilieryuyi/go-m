@@ -498,3 +498,29 @@ func TestListMaxNZeroCountDoesNotForceDynamicInput(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if result.String() != "{}" || calls != 0 { t.Fatalf("result = %s, source calls = %d; want empty without forcing", result.String(), calls) }
 }
+
+func TestListTakeSkipRangeRejectNonListInput(t *testing.T) {
+	for _, expression := range []string{
+		`List.Take(source, 1)`,
+		`List.Skip(source, 1)`,
+		`List.Range(source, 0, 1)`,
+	} {
+		t.Run(expression, func(t *testing.T) {
+			program, diagnostics := parser.Parse(expression)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("source", NumberFromInt64(42)); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewEvaluator().Evaluate(program.Expression, env)
+			if !errors.Is(err, ErrTypeMismatch) {
+				t.Fatalf("evaluation error = %v, want ErrTypeMismatch", err)
+			}
+		})
+	}
+}
