@@ -1170,3 +1170,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added cross-representation list cancellation tests and eager/lazy record snapshot/lookup tests. Healthy retries remain usable.
 - Context-aware reads now consistently prioritize an already-canceled context over immediate values and terminal lookup results; non-context accessors are unchanged.
 - Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD CI validation is pending.
+
+
+## 2026-12-04 — P7-358 table iterator cancellation boundary
+
+- Stateful table iterator wrappers now check the active consumer context before reading pending rows, invoking callbacks, or returning cached terminal state.
+- Covered validating, filter, fused filter, project/filter, filter/project, transform, distinct, and project/distinct wrappers. Slice-backed iteration already checked cancellation before reads and EOF.
+- Cancellation does not close the iterator or discard retained rows; healthy callers can retry the same pending row.
+- Added transform/filter pending-row regression tests proving canceled callers do not invoke callbacks and healthy retries still commit the row.
+- Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD CI validation is pending.
