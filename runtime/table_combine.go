@@ -53,7 +53,7 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	}
 	columns := make([]TableColumn, len(names))
 	for i, name := range names {
-		columns[i] = TableColumn{Name:name, TypeName:"any", Optional:true}
+		columns[i] = TableColumn{Name:name, TypeName:"any", Type:&semantic.Type{Kind:semantic.TypeAny}, Optional:true}
 		if len(declaredSchema) > 0 {
 			columns[i] = declaredSchema[i]
 			columns[i].Optional = true
