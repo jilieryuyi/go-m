@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -31,8 +32,9 @@ func TestContextAwareColumnOperatorsHonorCanceledContext(t *testing.T) {
 		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
 	})
 	if err != nil { t.Fatal(err) }
-	ctx := NewEvaluationContext()
-	ctx.Cancel()
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithContext(host)
 	operations := []struct { name string; run func() (*Table, error) }{
 		{name: "rename", run: func() (*Table, error) { return table.RenameColumnsWithContext(ctx, [][2]string{{"key", "name"}}) }},
 		{name: "remove", run: func() (*Table, error) { return table.RemoveColumnsWithContext(ctx, []string{"key"}) }},
