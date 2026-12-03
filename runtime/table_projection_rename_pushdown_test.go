@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import ("testing"; "strings")
 
 func TestProjectionPushesThroughRenameAndSkipsUnselectedLazyFields(t *testing.T) {
 	calls := map[string]int{}
@@ -170,5 +170,60 @@ func TestProjectionLineageStopsAtFilterBarrier(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if projected.projectionSource != filtered {
 		t.Fatal("projection crossed Filter barrier and could change predicate-visible fields")
+	}
+}
+
+func TestProjectionPlanExposesStructuredColumnLineage(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"payload", Value:TextValue("value")},
+	)
+	if err != nil { t.Fatal(err) }
+	source, err := NewLazyTable([]TableColumn{{Name:"id"},{Name:"payload"}}, func()(TableRowIterator,error) {
+		return &sliceTableIterator{rows:[]Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	renamed, err := source.RenameColumnsLazy([][2]string{{"payload","body"}})
+	if err != nil { t.Fatal(err) }
+	projected, err := renamed.SelectColumnsLazy([]string{"body"})
+	if err != nil { t.Fatal(err) }
+	plan := projected.Plan()
+	if len(plan.ColumnLineage) != 1 {
+		t.Fatalf("plan lineage count=%d, want 1: %#v",len(plan.ColumnLineage),plan)
+	}
+	got := plan.ColumnLineage[0]
+	if got.OutputName!="body" || got.SourceName!="payload" || got.SourceOperation!="LazySource" {
+		t.Fatalf("column lineage=%#v, want body <- payload from LazySource",got)
+	}
+	explain := projected.Explain()
+	if !strings.Contains(explain,"body<-payload") {
+		t.Fatalf("Explain() does not expose column lineage: %s",explain)
+	}
+	cloned := projected.clone()
+	clonedPlan := cloned.Plan()
+	if len(clonedPlan.ColumnLineage)!=1 || clonedPlan.ColumnLineage[0]!=got {
+		t.Fatalf("clone lost column lineage: %#v",clonedPlan.ColumnLineage)
+	}
+}
+
+func TestRenamePlanExposesIdentityAndRenamedColumnLineage(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name:"id", Value:NumberFromInt64(1)},
+		RecordField{Name:"payload", Value:TextValue("value")},
+	)
+	if err != nil { t.Fatal(err) }
+	source, err := NewLazyTable([]TableColumn{{Name:"id"},{Name:"payload"}}, func()(TableRowIterator,error) {
+		return &sliceTableIterator{rows:[]Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	renamed, err := source.RenameColumnsLazy([][2]string{{"payload","body"}})
+	if err != nil { t.Fatal(err) }
+	lineage := renamed.Plan().ColumnLineage
+	if len(lineage)!=2 {
+		t.Fatalf("rename lineage count=%d, want 2: %#v",len(lineage),lineage)
+	}
+	if lineage[0]!=(ColumnLineage{OutputName:"id",SourceName:"id",SourceOperation:"LazySource"}) ||
+		lineage[1]!=(ColumnLineage{OutputName:"body",SourceName:"payload",SourceOperation:"LazySource"}) {
+		t.Fatalf("rename lineage=%#v",lineage)
 	}
 }
