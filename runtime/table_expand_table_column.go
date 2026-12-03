@@ -17,6 +17,8 @@ type expandTableColumnIterator struct {
 	outputNames []string
 	optionalFields map[string]bool
 	pendingOuter Value
+	pendingSourceRow Value
+	hasPendingSourceRow bool
 	pendingNestedRow Value
 	hasPendingNestedRow bool
 	nested TableRowIterator
@@ -77,12 +79,25 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			return row, true, nil
 		}
 
-		outerRow, ok, err := it.outer.Next(ctx)
-		if err != nil || !ok { return Value{}, ok, err }
+		if !it.hasPendingSourceRow {
+			outerRow, ok, err := it.outer.Next(ctx)
+			if err != nil || !ok { return Value{}, ok, err }
+			it.pendingSourceRow = outerRow
+			it.hasPendingSourceRow = true
+		}
+		outerRow := it.pendingSourceRow
 		nestedValue, found, err := outerRow.FieldWithContext(it.column, ctx)
-		if err != nil { return Value{}, false, err }
+		if err != nil {
+			// The outer iterator has advanced. Retain this row until its lazy
+			// nested-table field can be evaluated successfully on a later context.
+			return Value{}, false, err
+		}
 		if !found { return Value{}, false, fmt.Errorf("source row is missing column %q", it.column) }
-		if nestedValue.Kind() == KindNull { continue }
+		if nestedValue.Kind() == KindNull {
+			it.pendingSourceRow = Value{}
+			it.hasPendingSourceRow = false
+			continue
+		}
 		if nestedValue.Kind() != KindTable {
 			return Value{}, false, fmt.Errorf("column %q must contain tables or null", it.column)
 		}
@@ -90,6 +105,8 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 		nestedIterator, err := nestedTable.Iterate()
 		if err != nil { return Value{}, false, err }
 		it.pendingOuter = outerRow
+		it.pendingSourceRow = Value{}
+		it.hasPendingSourceRow = false
 		it.nested = nestedIterator
 	}
 }
@@ -106,6 +123,8 @@ func (it *expandTableColumnIterator) Close() error {
 	it.closed = true
 	it.pendingNestedRow = Value{}
 	it.hasPendingNestedRow = false
+	it.pendingSourceRow = Value{}
+	it.hasPendingSourceRow = false
 	it.pendingOuter = Value{}
 	nestedErr := it.closeNested()
 	var outerErr error
