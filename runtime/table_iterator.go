@@ -638,8 +638,12 @@ func (t *Table) AddColumnTypedLazy(name string, columnType *semantic.Type, gener
 	if name == "" { return nil, fmt.Errorf("column name must not be empty") }
 	if generator.Kind() != KindFunction { return nil, ErrTypeMismatch }
 	for _, column := range t.columns { if column.Name == name { return nil, fmt.Errorf("duplicate table column %q", name) } }
-	column := TableColumn{Name: name, TypeName: "any"}
-	if columnType != nil { copied := cloneType(*columnType); column.Type = &copied }
+	column := TableColumn{Name: name, TypeName: "any", Type: typePointer(semantic.AnyType())}
+	if columnType != nil {
+		copied := cloneType(*columnType)
+		column.Type = &copied
+		column.TypeName = copied.String()
+	}
 	columns := append(t.Columns(), column)
 	return NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
