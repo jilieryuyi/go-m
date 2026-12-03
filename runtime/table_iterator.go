@@ -27,17 +27,13 @@ type sliceTableIterator struct {
 }
 
 func (it *sliceTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if context == nil {
-		context = NewEvaluationContext()
-	}
-	if err := context.HostContext().Err(); err != nil {
-		return Value{}, false, err
+	if context != nil {
+		if err := context.HostContext().Err(); err != nil {
+			return Value{}, false, err
+		}
 	}
 	if it.index >= len(it.rows) {
 		return Value{}, false, nil
-	}
-	if err := context.consumeRows(1); err != nil {
-		return Value{}, false, err
 	}
 	row := it.rows[it.index]
 	it.index++
@@ -54,6 +50,7 @@ func (it *sliceTableIterator) Close() error {
 type validatingTableIterator struct {
 	inner TableRowIterator
 	columns []TableColumn
+	normalizeRows bool
 	index int
 	closed bool
 	closeErr error
@@ -120,6 +117,13 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			return Value{}, false, it.finish(err)
 		}
 		it.chargedContext = context
+	}
+	if !it.normalizeRows {
+		it.index++
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
+		it.chargedContext = nil
+		return row, true, nil
 	}
 	normalized, err := newTableWithContext(it.columns, []Value{row}, context)
 	if err != nil {
@@ -573,13 +577,9 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 		if inner == nil { return nil, fmt.Errorf("table iterator factory returned nil") }
 	}
 	// Materialized rows have already crossed a validating constructor
-	// boundary. Return the borrowed slice iterator directly: re-normalizing
-	// each immutable Record would allocate a duplicate copy and charge it again.
-	if t.iteratorFactory == nil {
-		return inner, nil
-	}
-	// Lazy producers are untrusted until each row is checked against the schema.
-	return &validatingTableIterator{inner: inner, columns: t.columns}, nil
+	// boundary. Keep the common validating wrapper for row-budget accounting,
+	// but skip the duplicate Record normalization for immutable stored rows.
+	return &validatingTableIterator{inner: inner, columns: t.columns, normalizeRows: t.iteratorFactory != nil}, nil
 }
 
 // Materialize consumes the table into a finite snapshot. maxRows <= 0 means
