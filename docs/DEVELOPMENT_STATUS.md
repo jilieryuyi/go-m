@@ -3776,3 +3776,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Added fused regression for a non-hashable projected key whose fallback retention reservation fails after one earlier key has committed. Retry with a fresh larger budget reuses the pending projection, does not re-read the source or force the key thunk again, and commits once.
 - Final assertions cover 144 fallback bytes, four comparisons including retry, 3 input / 2 output / 1 rejected, and exactly-once source cleanup. Runtime code unchanged; test execution and CI remain unverified.
+
+## P7-211 — Project/Distinct hash-index budget retry (2026-12-04)
+
+- Added a lazy scalar-key regression for hash-index reservation failure after an earlier key has committed. It verifies no byte-stat mutation on failed reservation, pending projected-row retention, no repeated source/thunk work, exactly-once hash-index accounting on retry, and EOF cleanup. Runtime unchanged; tests and CI remain unverified.
