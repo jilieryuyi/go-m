@@ -131,7 +131,14 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if err != nil { return Value{}, err }
 		if len(columns) != len(columnValues) { return Value{}, fmt.Errorf("Table.FromColumns received %d columns for schema width %d", len(columnValues), len(columns)) }
 		if args[1].Kind() == KindList {
-			for _, values := range columnValues { if len(values) < rowCount { for i := range columns { columns[i].Optional = true }; break } }
+			// Only columns that are actually padded with synthesized null values
+			// need Optional metadata. Marking every column optional weakens the
+			// resulting schema and can hide invalid nulls in complete columns.
+			for i, values := range columnValues {
+				if len(values) < rowCount {
+					columns[i].Optional = true
+				}
+			}
 		}
 	} else {
 		columns = make([]TableColumn, len(columnValues))
