@@ -273,26 +273,47 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				right:=it.rightRows.rows[ri]
 				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
 				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
+				if !equal {
+					it.candidateIndex++
+					if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
+					continue
+				}
+				// Construct the output before committing the candidate cursor.
+				// Lazy record fields can fail transiently while being forced; on
+				// retry the same candidate must still be available for emission.
+				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti {
+					row, rowErr := joinRecord(it.currentLeft,right)
+					if rowErr != nil { return Value{}, false, rowErr }
+					it.candidateIndex++
+					it.matched=true
+					if it.trackRight {it.rightMatched[ri]=true}
+					if it.stats != nil {
+						it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1, Matches: 1})
+					}
+					return row, true, nil
+				}
 				it.candidateIndex++
-				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
-				if !equal {continue}
 				it.matched=true
-				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{Matches: 1}) }
 				if it.trackRight {it.rightMatched[ri]=true}
-				if it.kind==JoinKindLeftAnti||it.kind==JoinKindRightAnti {continue}
-				row,err:=joinRecord(it.currentLeft,right)
-				return row,err==nil,err
+				if it.stats != nil {
+					it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1, Matches: 1})
+				}
 			}
 			left,matched:=it.currentLeft,it.matched
-			it.haveLeft=false
-			if !matched && it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
 			if !matched && it.kind == JoinKindLeftAnti {
+				it.haveLeft=false
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
 				return left, true, nil
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
 				row,err:=joinRecordWithNullRight(left,it.rightRows.columns)
-				return row,err==nil,err
+				if err != nil { return Value{}, false, err }
+				it.haveLeft=false
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
+				return row,true,nil
 			}
+			it.haveLeft=false
+			if !matched && it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
 		}
 		ok,err:=it.loadLeft(ctx)
 		if err!=nil{return Value{},false,err}
@@ -300,14 +321,18 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 		if !it.trackRight{return Value{},false,nil}
 		for it.rightTailIndex<len(it.rightRows.rows) {
 			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
-			i:=it.rightTailIndex;it.rightTailIndex++
-			if it.rightMatched[i] {continue}
-			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
+			i:=it.rightTailIndex
+			if it.rightMatched[i] { it.rightTailIndex++; continue }
 			if it.kind == JoinKindRightAnti {
+				it.rightTailIndex++
+				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 				return it.rightRows.rows[i], true, nil
 			}
 			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i])
-			return row,err==nil,err
+			if err != nil { return Value{}, false, err }
+			it.rightTailIndex++
+			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
+			return row,true,nil
 		}
 		return Value{},false,nil
 	}
