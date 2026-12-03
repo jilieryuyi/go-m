@@ -917,3 +917,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added concurrent same-index access coverage with sixteen callers, asserting one element evaluation and consistent results.
 - Added an independent-index laziness assertion. Overall project estimate remains approximately 38% (33–43%, low confidence); execution remains unverified.
+
+
+## 2026-12-04 — P7-273 Cross-Section dependencies
+
+- Added regression coverage for two-Section cycles, three-Section forward-reference chains, and duplicate Section names.
+- No production semantics changed. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD test execution is pending.
