@@ -33,7 +33,13 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToRows row %d column %q: %w", rowIndex, column.Name, fieldErr) }
-			if !found { return Value{}, fmt.Errorf("Table.ToRows row %d missing column %q", rowIndex, column.Name) }
+			if !found {
+				if column.Optional {
+					value = NullValue()
+				} else {
+					return Value{}, fmt.Errorf("Table.ToRows row %d missing column %q", rowIndex, column.Name)
+				}
+			}
 			values[i] = value
 		}
 		// values is newly owned by this conversion; transfer it directly
@@ -80,7 +86,13 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d column %q: %w", rowIndex, column.Name, fieldErr) }
-			if !found { return Value{}, fmt.Errorf("Table.ToColumns row %d missing column %q", rowIndex, column.Name) }
+			if !found {
+				if column.Optional {
+					value = NullValue()
+				} else {
+					return Value{}, fmt.Errorf("Table.ToColumns row %d missing column %q", rowIndex, column.Name)
+				}
+			}
 			values[i] = append(values[i], value)
 		}
 	}
