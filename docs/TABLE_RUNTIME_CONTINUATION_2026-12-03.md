@@ -100,3 +100,12 @@ small enough to tie directly to a regression fixture.
 - Added expression-level regression cases for equal-length columns, one padded column, and two empty columns.
 - Commits: `17af439a1cc4bd5135689445affb0837115312a8` (fix), `ac0358cc0bf3b37378bf7c85fab74a464ded849d` (tests).
 - Validation: committed; GitHub Actions status has not yet been confirmed. The most recent prior workflow runs failed within seconds with no runner assignment or exposed job steps/logs, suggesting an infrastructure/startup failure but not proving its cause.
+
+## P7-149 — Separate Optional field absence from Nullable values
+
+- Corrected the table schema conformance boundary: an explicitly present `null` must conform to the declared semantic type even when the record field is Optional. Optional only permits the field to be absent; Nullable permits an explicit null value.
+- `NewTable` continues to normalize an omitted Optional field to the runtime's null representation, but no longer bypasses type validation for a present null.
+- Updated `Table.FromColumns` padding: when a typed output column is Optional, a short source column now omits that field in the constructed row instead of explicitly supplying null. The table boundary then performs the normal Optional-field normalization. Non-Optional columns still receive the synthesized null and must have a nullable-compatible type.
+- Added conformance tests for present-null rejection on Optional non-nullable fields, absent Optional field acceptance, and explicit null acceptance on required Nullable fields. Existing typed FromColumns coverage exercises optional padding.
+- Commits: `bfc45f8811b85d52285edbf1284d827ad13bcacd` (schema validation), `97c4601038c600572ce2d097dfc7b87f0de2e844` (FromColumns omission), `f179dac07de1a40e991dedc8e26897c696e70273` (tests).
+- Validation: changes committed; no successful Go test run has been observed in the connected GitHub Actions environment. Prior workflow jobs failed without exposing step logs, so the behavior remains unverified by CI.
