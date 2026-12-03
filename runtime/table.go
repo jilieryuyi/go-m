@@ -218,6 +218,20 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		return nil, fmt.Errorf("table with rows requires at least one column")
 	}
 
+	// Validate the borrowed input schema before reserving or allocating the
+	// owned snapshot. A linear duplicate check avoids a temporary hash map
+	// whose allocation would otherwise sit outside the evaluation budget.
+	for i := range columns {
+		if columns[i].Name == "" {
+			return nil, fmt.Errorf("table column name must not be empty")
+		}
+		for j := 0; j < i; j++ {
+			if columns[j].Name == columns[i].Name {
+				return nil, fmt.Errorf("duplicate table column %q", columns[i].Name)
+			}
+		}
+	}
+
 	// This constructor owns a detached schema and row slice. Charge both
 	// retained containers before allocating either one. Per-row normalized
 	// records are charged separately immediately before their construction.
@@ -228,21 +242,12 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		return nil, err
 	}
 	columnCopy := cloneTableColumns(columns)
-	seen := make(map[string]struct{}, len(columnCopy))
 	for i := range columnCopy {
-		column := &columnCopy[i]
-		if column.Name == "" {
-			return nil, fmt.Errorf("table column name must not be empty")
-		}
-		if _, exists := seen[column.Name]; exists {
-			return nil, fmt.Errorf("duplicate table column %q", column.Name)
-		}
-		seen[column.Name] = struct{}{}
 		// The structural Type is authoritative when supplied. Keep the legacy
 		// TypeName field synchronized at the schema boundary so downstream
 		// operators cannot observe contradictory descriptions of one column.
-		if column.Type != nil {
-			column.TypeName = column.Type.String()
+		if columnCopy[i].Type != nil {
+			columnCopy[i].TypeName = columnCopy[i].Type.String()
 		}
 	}
 
@@ -266,7 +271,14 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 		// temporary name->value map. Resolve each schema field directly from
 		// the immutable source field slice while preserving schema order.
 		for _, field := range fields {
-			if _, exists := seen[field.Name]; !exists {
+			known := false
+			for _, column := range columnCopy {
+				if column.Name == field.Name {
+					known = true
+					break
+				}
+			}
+			if !known {
 				return nil, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
 			}
 			if !field.Value.IsValid() {
