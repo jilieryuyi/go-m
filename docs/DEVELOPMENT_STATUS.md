@@ -3581,3 +3581,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `c68b4ec`, `864b105`, `c993b2f`, `b8c77f3`.
 - Actions run `47112488081` failed without step summaries or logs; no test pass/failure attribution is possible.
 
+## P7-164 — Table.FromColumns incremental output allocation budget (2026-12-03)
+
+- Changed Table.FromColumns from one all-rows reservation to incremental per-row reservations before RecordField/Record allocation.
+- Removed eager row-slice capacity allocation; rows are appended only after the current row passes its budget check.
+- Preserved ragged-column null padding, Optional inference, explicit schema handling, and empty shapes.
+- Added a regression asserting 112 bytes consumed for the first row and rejection of the second under a 150-byte budget.
+- Commits: `f43f37a`, `16aafea`.
+- Actions run `47112807894` was queued at inspection time; no test result is claimed yet.
+- Remaining allocation limitation: source column lists are materialized to slices before output rows are built.
+
