@@ -130,3 +130,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-234 — Transactional NestedJoin index reservations](docs/P7-234.md)
 - [P7-235 — NestedJoin base index allocation budget](docs/P7-235.md)
 - [P7-236 — Transactional Table.Group working-set reservations](docs/P7-236.md)
+- [P7-237 — Transactional Table.Distinct working set](docs/P7-237.md)
