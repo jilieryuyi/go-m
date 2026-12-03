@@ -4208,3 +4208,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - GitHub Actions run #3386 for the then-current main HEAD completed with `failure`. The job metadata endpoint returned no step details and the log artifact was unavailable (404), so the failing command and cause could not be established. The failure is not attributed to these tests without diagnostic evidence.
 - The newly added regression tests have not been executed locally. A fresh workflow run will be triggered by the subsequent tracking update; its result must be checked separately.
+
+
+## P7-279 — ListIterator consumer-context switching and cancellation
+
+- Added coverage proving `NextWithContext` evaluates a dynamic item and charges row budget to the active caller context, while a later plain `Next` continues to use the iterator's construction context.
+- Added cancellation coverage proving a canceled `Next` neither advances the cursor nor charges a row; a fresh context can resume the same iterator at the same first item.
+- Added a dynamic-list budget rejection test proving the produced item is retained by the generator cache and a new context can consume it without re-running the generator.
+- These tests target the iterator's documented per-call context semantics. No production code change was made because the implementation already forwards the active context and advances only after successful budget charging. Execution is pending.
