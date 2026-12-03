@@ -228,8 +228,8 @@ func TestJoinGroupFilterProjectCompositionAcrossTraversals(t *testing.T) {
 	predicate := FunctionValue(&NativeFunction{
 		Name: "KeepGroupsWithTwoRows",
 		Parameters: []NativeParameter{{Name: "group"}},
-		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
-			count, found, fieldErr := args[0].Field("rowCount")
+		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+			count, found, fieldErr := args[0].FieldWithContext("rowCount", ctx)
 			if fieldErr != nil {
 				return Value{}, fieldErr
 			}
@@ -258,9 +258,9 @@ func TestJoinGroupFilterProjectCompositionAcrossTraversals(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("first traversal: ok=%v err=%v", ok, err)
 	}
-	region, found, err := row.Field("region")
-	if err != nil || !found {
-		t.Fatalf("first traversal region: found=%v err=%v", found, err)
+	region, found := row.Field("region")
+	if !found {
+		t.Fatal("first traversal row is missing region")
 	}
 	if got, _ := region.Text(); got != "North" {
 		t.Fatalf("first traversal region=%v, want North", region)
@@ -280,9 +280,9 @@ func TestJoinGroupFilterProjectCompositionAcrossTraversals(t *testing.T) {
 		t.Fatalf("second traversal rows=%d, want 2", result.RowCount())
 	}
 	for i, want := range []string{"North", "South"} {
-		value, found, fieldErr := result.rows[i].Field("region")
-		if fieldErr != nil || !found {
-			t.Fatalf("row %d region: found=%v err=%v", i, found, fieldErr)
+		value, found := result.rows[i].Field("region")
+		if !found {
+			t.Fatalf("row %d is missing region", i)
 		}
 		if got, _ := value.Text(); got != want {
 			t.Fatalf("row %d region=%q, want %q", i, got, want)
