@@ -3727,3 +3727,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test expects the fixed 64-byte hash-index initialization plus 72 bytes for each unique fallback entry; duplicates must not add fallback bytes. It also checks first-occurrence output order, row counters, EOF observation, and exactly-once source cleanup.
 - Test-only change; no production code changed. Local formatting/tests/race/vet were not run; exact-HEAD CI remains unverified.
 - Next: force a later fallback-entry budget failure after an earlier fallback value has committed, then verify retry preserves prior state and does not double-charge.
+
+## P7-203 — Distinct fallback reservation retry (2026-12-04)
+
+- Added a two-stage fallback budget regression: a 180-byte context commits the initial 64-byte index and first 72-byte fallback value, then rejects the second 72-byte entry.
+- A fresh larger context must resume the pending second row without rereading the source, preserve the first entry, account the second exactly once, and suppress a later duplicate without extra bytes.
+- Test-only change; no production code changed. Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
+- Next: compare fallback equality/comparison work across fused and unfused Distinct pipelines, then cover cancellation during nested composite equality.
