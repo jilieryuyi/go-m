@@ -142,3 +142,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-246 — Transactional Table.Unpivot iterator working set](docs/P7-246.md)
 - [P7-247 — Transactional Table.Combine row working set](docs/P7-247.md)
 - [P7-248 — Expand → Unpivot → Combine resource composition](docs/P7-248.md)
+- [P7-249 — Shared projection and transformation row working set](docs/P7-249.md)
