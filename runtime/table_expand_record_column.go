@@ -107,7 +107,7 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn working set size overflow")
 				}
 				workingSet := newTableWorkingSet(rowContext)
-				if reserveErr := workingSet.Reserve(48 + (outerCount+fieldCount)*24); reserveErr != nil {
+				if reserveErr := workingSet.Reserve(48); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn working set: %w", reserveErr)
 				}
 				defer workingSet.Release()
