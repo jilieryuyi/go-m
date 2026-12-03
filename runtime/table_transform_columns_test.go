@@ -117,3 +117,81 @@ func TestTransformColumnsTypeNameIsNormalizedToStructuralType(t *testing.T) {
 		t.Fatalf("normalized output type = %#v", column)
 	}
 }
+
+
+func TestTransformColumnsUseNullTypedOutputReceivesNullAndKeepsOptionalSchema(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &numberType},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenNull := false
+	toNumber := FunctionValue(&NativeFunction{
+		Name: "NullToNumber",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			if len(args) != 1 || args[0].Kind() != KindNull {
+				t.Fatalf("transform input = %#v; want explicit null", args)
+			}
+			seenNull = true
+			return NumberFromInt64(7), nil
+		},
+	})
+	result, err := source.TransformColumnsWithMissingFieldLazy([]TableColumnTransform{
+		{Column: "score", Function: toNumber, Type: &numberType},
+	}, Value{}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	columns := result.Columns()
+	if len(columns) != 2 || columns[1].Name != "score" {
+		t.Fatalf("output columns = %#v", columns)
+	}
+	if !columns[1].Optional || columns[1].Type == nil || columns[1].Type.String() != "number" || columns[1].TypeName != "number" {
+		t.Fatalf("score schema = %#v; want Optional number", columns[1])
+	}
+	rows, err := result.ToRecords().ListWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !seenNull {
+		t.Fatal("transform was not invoked with the inserted null value")
+	}
+	if len(rows) != 1 {
+		t.Fatalf("row count = %d, want 1", len(rows))
+	}
+	score, found, err := rows[0].FieldWithContext("score", NewEvaluationContext())
+	if err != nil || !found || score.String() != "7" {
+		t.Fatalf("score = %v, found=%t, err=%v; want 7", score, found, err)
+	}
+}
+
+func TestTransformColumnsUseNullTypedOutputIsValidatedOnConsumption(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[0], nil
+		},
+	})
+	result, err := source.TransformColumnsWithMissingFieldLazy([]TableColumnTransform{
+		{Column: "score", Function: identity, Type: &numberType},
+	}, Value{}, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := result.Materialize(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("expected inserted null to fail non-nullable number output validation")
+	}
+}
