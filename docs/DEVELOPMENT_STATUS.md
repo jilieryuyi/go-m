@@ -4325,3 +4325,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Verified ToRows/ToColumns expose null for absent optional cells and Buffer preserves optional schema metadata.
 - No production implementation changed in this increment.
 - Exact-HEAD tests remain unverified; Actions runner initialization is still failing before job steps.
+
+
+## P7-294 — Demand-driven lazy projection (2026-12-04)
+
+- Added regression tests for projection over lazy records: selected fields are evaluated on demand; omitted fields remain unforced.
+- Added chained projection test asserting that only the final requested source field is evaluated.
+- Confirmed by code inspection that SelectColumnsLazy currently uses FieldWithContext for selected names; this increment protects existing behavior rather than changing production code.
+- Tests remain unexecuted; recent Actions jobs fail before runner allocation and contain no test steps.
