@@ -585,3 +585,116 @@ func TestListTransformManySkipsConsecutiveEmptyCollections(t *testing.T) {
 		t.Fatal("TransformMany producer closure retained after EOF")
 	}
 }
+
+
+func TestListTransformManyRetriesCanceledCollectionTransformWithoutAdvancingOuter(t *testing.T) {
+	var sourceCalls, collectionCalls, selectorCalls int
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index >= 2 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+	collection := FunctionValue(&NativeFunction{
+		Name:       "TransformManyCanceledCollection",
+		Parameters: []NativeParameter{{Name: "outer"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			collectionCalls++
+			if collectionCalls == 1 {
+				return Value{}, context.Canceled
+			}
+			value := pipelineTestInt64(t, args[0])
+			return ListValue(NumberFromInt64(value * 10)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name:       "TransformManyCanceledCollectionSelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			selectorCalls++
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + pipelineTestInt64(t, args[1])), nil
+		},
+	})
+	result := listTransformManyValue(Value{kind: KindList, listGenerator: source}, collection, selector, NewEvaluationContext())
+
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first collection attempt error = %v, want context.Canceled", err)
+	}
+	if sourceCalls != 1 || collectionCalls != 1 || selectorCalls != 0 {
+		t.Fatalf("calls after failed collection transform: source=%d collection=%d selector=%d; want 1/1/0", sourceCalls, collectionCalls, selectorCalls)
+	}
+
+	first, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "11" {
+		t.Fatalf("retried first output = %v, %v; want 11", first, err)
+	}
+	if sourceCalls != 1 || collectionCalls != 2 || selectorCalls != 1 {
+		t.Fatalf("calls after collection retry: source=%d collection=%d selector=%d; want 1/2/1", sourceCalls, collectionCalls, selectorCalls)
+	}
+
+	second, err := result.ListItem(NewEvaluationContext(), 1)
+	if err != nil || second.String() != "22" {
+		t.Fatalf("second output = %v, %v; want 22", second, err)
+	}
+	if sourceCalls != 2 || collectionCalls != 3 || selectorCalls != 2 {
+		t.Fatalf("calls after second output: source=%d collection=%d selector=%d; want 2/3/2", sourceCalls, collectionCalls, selectorCalls)
+	}
+}
+
+func TestListTransformManyRetriesCanceledResultSelectorWithoutAdvancingInner(t *testing.T) {
+	var sourceCalls, collectionCalls, selectorCalls int
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index >= 1 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(7), true, nil
+	}
+	collection := FunctionValue(&NativeFunction{
+		Name:       "TransformManySelectorRetryCollection",
+		Parameters: []NativeParameter{{Name: "outer"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			collectionCalls++
+			value := pipelineTestInt64(t, args[0])
+			return ListValue(NumberFromInt64(value), NumberFromInt64(value+1)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name:       "TransformManySelectorRetrySelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			selectorCalls++
+			if selectorCalls == 1 {
+				return Value{}, context.Canceled
+			}
+			return NumberFromInt64(pipelineTestInt64(t, args[0])*10 + pipelineTestInt64(t, args[1])), nil
+		},
+	})
+	result := listTransformManyValue(Value{kind: KindList, listGenerator: source}, collection, selector, NewEvaluationContext())
+
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first selector attempt error = %v, want context.Canceled", err)
+	}
+	if sourceCalls != 1 || collectionCalls != 1 || selectorCalls != 1 {
+		t.Fatalf("calls after failed selector: source=%d collection=%d selector=%d; want 1/1/1", sourceCalls, collectionCalls, selectorCalls)
+	}
+
+	first, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "77" {
+		t.Fatalf("retried first output = %v, %v; want 77", first, err)
+	}
+	if sourceCalls != 1 || collectionCalls != 1 || selectorCalls != 2 {
+		t.Fatalf("calls after selector retry: source=%d collection=%d selector=%d; want 1/1/2", sourceCalls, collectionCalls, selectorCalls)
+	}
+
+	second, err := result.ListItem(NewEvaluationContext(), 1)
+	if err != nil || second.String() != "78" {
+		t.Fatalf("second output = %v, %v; want 78", second, err)
+	}
+	if sourceCalls != 1 || collectionCalls != 1 || selectorCalls != 3 {
+		t.Fatalf("calls after second output: source=%d collection=%d selector=%d; want 1/1/3", sourceCalls, collectionCalls, selectorCalls)
+	}
+}
