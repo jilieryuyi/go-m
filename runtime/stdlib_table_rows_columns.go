@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 )
 
@@ -11,7 +12,12 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	table, _ := args[0].Table()
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
-	defer func() { if closeErr := iterator.Close(); closeErr != nil { if resultErr == nil { resultErr = fmt.Errorf("table iterator close: %w", closeErr) } else { resultErr = fmt.Errorf("%w; table iterator close: %v", resultErr, closeErr) } } }()
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			closeErr = fmt.Errorf("table iterator close: %w", closeErr)
+			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
+		}
+	}()
 	columns := table.Columns()
 	rows := make([]Value, 0)
 	for rowIndex := 0; ; rowIndex++ {
@@ -43,7 +49,12 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	values := make([][]Value, len(columns))
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
-	defer func() { if closeErr := iterator.Close(); closeErr != nil { if resultErr == nil { resultErr = fmt.Errorf("table iterator close: %w", closeErr) } else { resultErr = fmt.Errorf("%w; table iterator close: %v", resultErr, closeErr) } } }()
+	defer func() {
+		if closeErr := iterator.Close(); closeErr != nil {
+			closeErr = fmt.Errorf("table iterator close: %w", closeErr)
+			if resultErr == nil { resultErr = closeErr } else { resultErr = errors.Join(resultErr, closeErr) }
+		}
+	}()
 	for rowIndex := 0; ; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, err }
