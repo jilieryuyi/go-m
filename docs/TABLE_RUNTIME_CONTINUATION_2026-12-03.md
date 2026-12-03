@@ -326,3 +326,34 @@ small enough to tie directly to a regression fixture.
 - Prioritize Table.FromRecords and Table.ToRecords source ownership, pending-row checkpoints, and idempotent cleanup.
 - Add a reusable iterator lifecycle test matrix to reduce duplicated one-off test fixtures.
 
+## P7-161 — Table.Column and Table.FromRecords error-state consistency
+
+### Runtime changes
+
+- `tableColumnListState` now retains terminal iterator read errors and cleanup errors. Repeated requests for the same failed list item return the retained error instead of silently appearing as end-of-list.
+- The Table.Column adapter continues to recover from transient evaluation failures only when its source iterator closes successfully; cached list prefixes are replayed against a fresh repeatable table iterator.
+- `Table.FromRecords` now materializes `MissingField.UseNull` as an explicit null for optional fields as well as required fields. Optionality describes whether a field may be omitted; it does not change the selected missing-field policy.
+
+### Regression coverage
+
+- Added a Table.Column test where a permanent source read error and a source Close error must both remain observable on repeated access, with Close called exactly once.
+- Existing Table.FromRecords typed-schema coverage checks that missing optional and required fields both produce explicit null values under UseNull.
+- Existing Table.Column lifecycle tests continue to cover transient retry, replay of cached prefixes, EOF cleanup, and close failures.
+
+### Commits
+
+- `0a0882f` — retain terminal Table.Column errors.
+- `13bfe46` — synthesize null for optional Table.FromRecords fields.
+- `ca0aba7` — add terminal Table.Column regression test.
+
+### Validation
+
+- GitHub Actions run `47111425594` failed before exposing any job steps. The job has no step summaries and its log artifact is unavailable (BlobNotFound); this does not establish a Go test failure or a pass.
+- A local checkout/test run was also unavailable because the execution environment could not resolve github.com. Exact-commit compilation and tests remain unverified.
+
+### Next batch
+
+- Audit eager conversion helpers (`Table.ToRows`, `Table.ToColumns`, `Table.ToList`) for primary-error/Close-error preservation and transient retry behavior.
+- Consolidate repeated iterator cleanup logic only where a shared abstraction preserves the distinct operator semantics.
+- Re-run the full workflow once Actions can provision a runner and publish logs.
+
