@@ -2805,3 +2805,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Stress shared lazy List item evaluation when callers enter through a lazy Record field.
 - Deterministically synchronize all waiters before releasing the evaluator; assert one evaluation and consistent results.
 - Verify cycle detection crosses a live Thunk → lazy Record field → lazy List item → original Thunk dependency path.
+
+
+## P7-278 — Nested-container cancellation and retry
+
+- Exercise caller cancellation while waiting through a Record → List → Thunk access path.
+- Ensure canceled waiters leave promptly and do not poison healthy waiters.
+- Ensure a canceled owner leaves the shared nested thunk pending so one healthy waiter can retry and publish the successful value.
