@@ -336,7 +336,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 				return it.rightRows.rows[i], true, nil
 			}
-			if err := chargeJoinOutputRecord(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
+			if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
 			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i],ctx)
 			if err != nil { return Value{}, false, err }
 			it.rightTailIndex++
