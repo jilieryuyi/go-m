@@ -317,3 +317,50 @@ func TestFilterProjectDistinctResumesAfterCancellationBetweenFilterAndProject(t 
 		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
 	}
 }
+
+func TestProjectFilterDistinctResumesAfterCancellationBetweenFilterAndDistinct(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(85)},
+		RecordField{Name: "keep", Value: LogicalValue(true)},
+	)
+	source := &scriptedFusionSource{rows: []Value{row}}
+	base, cancel := context.WithCancel(context.Background())
+	predicateCalls := 0
+	predicate := retryTestFunction("cancel-after-projection-filter", func([]Value) (Value, error) {
+		predicateCalls++
+		cancel()
+		return LogicalValue(true), nil
+	})
+	iterator := &filterProjectDistinctTableIterator{
+		inner: source,
+		names: []string{"id", "keep"},
+		predicates: []Value{predicate},
+		indexes: []int{0},
+		distinct: distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(base, 10, 4096)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation during distinct key construction", ok, err)
+	}
+	if predicateCalls != 1 || source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("after cancellation predicateCalls=%d source Next=%d Close=%d, want 1, 1, 0", predicateCalls, source.nextCalls, source.closeCalls)
+	}
+
+	got, ok, err := iterator.Next(NewEvaluationContextWithLimits(context.Background(), 10, 4096))
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want projected row", ok, err)
+	}
+	id, found := got.Field("id")
+	if !found || id.String() != "85" {
+		t.Fatalf("retry row id=%v found=%t, want 85", id, found)
+	}
+	if predicateCalls != 1 || source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("after retry predicateCalls=%d source Next=%d Close=%d, want 1, 1, 0", predicateCalls, source.nextCalls, source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
