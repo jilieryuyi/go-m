@@ -1,7 +1,9 @@
 package runtime
 
 import (
+	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -156,5 +158,72 @@ func TestSectionRuntimeRejectsDuplicateSectionNames(t *testing.T) {
 	}
 	if _, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil)); err == nil {
 		t.Fatal("expected duplicate section name to be rejected")
+	}
+}
+
+
+func TestSectionRuntimePropagatesAndMemoizesNestedSectionFailure(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section Alpha;
+		shared Result = Beta!Intermediate;
+		section Beta;
+		shared Intermediate = Gamma!Missing;
+		section Gamma;
+		shared Present = 42;
+	`)
+	if err != nil {
+		t.Fatalf("lazy section initialization: %v", err)
+	}
+	alpha, ok := value.Field("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha section")
+	}
+	_, found, firstErr := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if !found || !errors.Is(firstErr, ErrUnknownBinding) {
+		t.Fatalf("first nested failure = found %v, err %v; want unknown binding", found, firstErr)
+	}
+	_, found, secondErr := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if !found || secondErr != firstErr {
+		t.Fatalf("second nested failure = found %v, err %v; want memoized error identity %v", found, secondErr, firstErr)
+	}
+}
+
+func TestSectionRuntimeTransientDependencyFailureCanRetryAcrossSections(t *testing.T) {
+	program, diagnostics := parser.Parse(`section Alpha;
+		shared Result = Beta!Value + 1;
+		section Beta;
+		shared Value = Gate;
+	`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse program: %v", diagnostics)
+	}
+	var attempts int32
+	environment := NewEnvironment(nil)
+	gate := NewThunk(func(*EvaluationContext) (Value, error) {
+		if atomic.AddInt32(&attempts, 1) == 1 {
+			return Value{}, context.Canceled
+		}
+		return NumberFromInt64(41), nil
+	})
+	if err := environment.DefineThunk("Gate", gate); err != nil {
+		t.Fatal(err)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, environment)
+	if err != nil {
+		t.Fatalf("lazy section initialization: %v", err)
+	}
+	alpha, ok := value.Field("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha section")
+	}
+	_, found, firstErr := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if !found || !errors.Is(firstErr, context.Canceled) {
+		t.Fatalf("first evaluation = found %v, err %v; want context.Canceled", found, firstErr)
+	}
+	got, found, retryErr := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if retryErr != nil || !found || got.String() != "42" {
+		t.Fatalf("retry result = %v, %v, %v; want 42, true, nil", got, found, retryErr)
+	}
+	if got := atomic.LoadInt32(&attempts); got != 2 {
+		t.Fatalf("Gate evaluator attempts = %d, want 2", got)
 	}
 }
