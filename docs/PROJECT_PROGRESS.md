@@ -637,3 +637,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added a public runtime regression test for `Table.Unpivot` covering early close, exactly-once upstream cleanup, repeat traversal with a fresh source iterator, complete output cardinality, and source immutability.
 - No new intrinsic was added and no whole-project completion increase is justified. The capability-weighted estimate remains approximately 38% (33–43%, low confidence).
 - Validation is pending on the exact resulting commit; no local Go execution is claimed.
+
+## P7-126 — Unpivot terminal error correctness
+
+- Corrected error composition in the Unpivot iterator: source-read errors and upstream cleanup errors are now joined, not formatted as text, so both remain discoverable through `errors.Is`.
+- The complete joined error is cached and replayed on subsequent `Next` calls; cleanup is still performed exactly once.
+- Added regression coverage for both causes, stable replay, and exactly-once close.
+- Overall completion remains approximately 38% (33–43%, low confidence). Exact-HEAD CI validation is pending; prior Actions logs were unavailable through the integration, so the failure cause is not inferred.
