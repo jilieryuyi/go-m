@@ -98,6 +98,8 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
+	// Empty inputs bypass the row loop; observe cancellation before length resolution.
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromRows: %w", err) }
 
 	// Resolve the outer length without copying the complete input into a
 	// staging slice. Generated lists are memoized by ListLengthWithContext;
@@ -197,6 +199,8 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		return Value{}, fmt.Errorf("Table.FromColumns columns: %w", ErrTypeMismatch)
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
+	// Empty column sets skip all per-column and per-row checks.
+	if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
 
 	// The constructor retains three parallel staging arrays while it reads
 	// source columns. Reserve their combined logical storage before allocating
