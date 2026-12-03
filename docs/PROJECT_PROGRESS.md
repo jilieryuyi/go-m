@@ -842,3 +842,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added a cancellation checkpoint between retained composite-key comparisons in Distinct. It prevents launching another expensive deep equality operation after the host context has been cancelled.
 - Added a regression for unchanged pending/index state and zero comparison count on pre-comparison cancellation. This does not yet prove interruption inside one deep equality traversal; that remains the next target.
+
+## 2026-12-04 — P7-207 Project/Distinct lifecycle parity
+
+- Closed the lifecycle gap in `projectDistinctTableIterator`: deterministic upstream cleanup at EOF/permanent failure, cached terminal errors, and preserved transient retry state.
+- Extended shared lifecycle regression coverage to the Project → Distinct fused iterator. Further tests should assert no source reread/reprojection after transient cancellation.
