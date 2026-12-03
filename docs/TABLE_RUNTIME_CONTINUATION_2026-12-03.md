@@ -732,3 +732,5 @@ small enough to tie directly to a regression fixture.
 - Added `runtime/table_pipeline_fusion_terminal_error_test.go` covering permanent predicate failure and cleanup-error propagation for both pipeline orders.
 - Commits: `78ec534`, `6c11e01`, `f49b2dd`, `976a37c`, `321cd9b`, `139a664`.
 - Validation remains blocked by GitHub Actions runner allocation failures; no test execution is claimed.
+
+- Follow-up correction: both fused implementations now apply the same terminal/retryable classification to Distinct initialization, projection construction, and Distinct acceptance. Commit: `4f9da469830176a7161f8d724be4896a35fb41df`.
