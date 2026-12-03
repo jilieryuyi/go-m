@@ -325,7 +325,7 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 
 func tableColumnsFromArgument(value Value, ctx *EvaluationContext, function string) ([]TableColumn, error) {
 	if value.Kind() == KindType {
-		columns, err := tableColumnsFromTypeValue(value)
+		columns, err := tableColumnsFromTypeValueWithContext(value, ctx)
 		if err != nil { return nil, fmt.Errorf("%s schema: %w", function, err) }
 		return columns, nil
 	}
