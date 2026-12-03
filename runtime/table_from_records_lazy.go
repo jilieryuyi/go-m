@@ -161,9 +161,18 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 // tableColumnsFromTypeValue converts type table[record[...]] into the stable
 // table schema used by Table.FromRecords.
 func tableColumnsFromTypeValue(value Value) ([]TableColumn, error) {
+	return tableColumnsFromTypeValueWithContext(value, nil)
+}
+
+// tableColumnsFromTypeValueWithContext detaches the structural field types
+// before exposing them as a mutable TableColumn slice.
+func tableColumnsFromTypeValueWithContext(value Value, context *EvaluationContext) ([]TableColumn, error) {
 	typ, ok := value.TypeInfo()
 	if !ok || typ.Kind != semantic.TypeTable || typ.Row == nil || typ.Row.Kind != semantic.TypeRecord {
 		return nil, fmt.Errorf("Table.FromRecords columns must be a list of names or a table type: %w", ErrTypeMismatch)
+	}
+	if err := reserveTableSchemaBytes(context, int64(len(typ.Row.Fields)), "Table type schema snapshot"); err != nil {
+		return nil, err
 	}
 	columns := make([]TableColumn, len(typ.Row.Fields))
 	for i, field := range typ.Row.Fields {
