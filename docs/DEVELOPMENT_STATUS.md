@@ -4544,3 +4544,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added a regression test that builds the standard library, asserts exactly one `List.TransformMany` field, and checks installation.
 - Kept the public signature unchanged; no StandardLibraryVersion bump.
 - Exact-HEAD CI, formatting, full tests, race tests, and vet remain pending.
+
+
+## P7-329 — TransformMany error index accuracy (2026-12-04)
+
+- Corrected inner-iterator and result-selector diagnostics to report the zero-based outer item that owns the active inner list, rather than the next outer index.
+- Kept source advancement, flattening order, callback order, lazy demand, and retry behavior unchanged.
+- Added regressions for errors in the first inner iterator and first result-selector invocation.
+- No public API change. Local formatting, full tests, race tests, vet, and exact-HEAD CI remain unverified.
