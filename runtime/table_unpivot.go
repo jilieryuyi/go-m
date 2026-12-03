@@ -81,10 +81,15 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				if !ok { return Value{}, false, it.finish(nil) }
 			}
 			workingSet := newTableWorkingSet(ctx)
-			if err := workingSet.Reserve(48 + int64(it.sourceColumnCount)*24); err != nil {
+			if err := workingSet.Reserve(48); err != nil {
 				it.pendingRow = row
 				it.hasPendingRow = true
 				return Value{}, false, fmt.Errorf("Table.Unpivot working set: %w", err)
+			}
+			if err := workingSet.ReserveItems(it.sourceColumnCount, 24); err != nil {
+				it.pendingRow = row
+				it.hasPendingRow = true
+				return Value{}, false, fmt.Errorf("Table.Unpivot schema working set: %w", err)
 			}
 			fields, err := row.FieldsWithContext(ctx)
 			if err != nil {
@@ -97,14 +102,14 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				return Value{}, false, it.finish(err)
 			}
 			if len(fields) > it.sourceColumnCount {
-				if err := workingSet.Reserve(int64(len(fields)-it.sourceColumnCount)*24); err != nil {
+				if err := workingSet.ReserveItems(len(fields)-it.sourceColumnCount, 24); err != nil {
 					workingSet.Release()
 					it.pendingRow = row
 					it.hasPendingRow = true
 					return Value{}, false, fmt.Errorf("Table.Unpivot dynamic field working set: %w", err)
 				}
 			}
-			if err := workingSet.Reserve(int64(len(fields))*32); err != nil {
+			if err := workingSet.ReserveItems(len(fields), 32); err != nil {
 				workingSet.Release()
 				it.pendingRow = row
 				it.hasPendingRow = true
