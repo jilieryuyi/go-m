@@ -236,3 +236,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-310 — Bounded lineage tracing and multi-source impact](docs/P7-310.md)
 
 - [P7-311 — Shared table lineage graph and dependency matrix](docs/P7-311.md)
+
+- [P7-312 — Single-pass table lineage and impact paths](docs/P7-312.md)
