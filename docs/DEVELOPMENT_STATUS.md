@@ -3536,3 +3536,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test exercises the existing pending-row checkpoint; it does not claim all Table iterator families are retry-safe.
 - Exact-HEAD CI must pass before acceptance. The initial workflow attempt failed; its failed job was explicitly re-run. No passing result is claimed while the retry is pending.
 
+## P7-159 — Table.Combine terminal-error cleanup
+
+- Permanent source-read, lazy-row conversion, and output-record construction errors now enter one terminal cleanup path.
+- The active upstream iterator is closed on permanent failure; a cleanup failure is joined with the primary error rather than masking it.
+- The terminal error is retained for repeated Next calls. Context-scoped transient failures continue to preserve the active iterator and pending row for retry.
+- Added regression tests for combined read/close error causes, exactly-once cleanup, and non-repeated evaluation after a permanent lazy-field failure.
+- Commits: `7761764` (runtime state handling), `54ec9c1` (errors.Join import), `4057817` (regression tests).
+- Validation: Actions jobs for these commits report failure with zero steps; logs are unavailable. This is an infrastructure/runner signal, not proof of a source test failure, and no passing test is claimed.
+
