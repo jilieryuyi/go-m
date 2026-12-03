@@ -169,3 +169,19 @@ func TestTypeFromASTCanonicalizesNullableTopTypes(t *testing.T) {
 	}
 	for _, tc := range cases { t.Run(tc.name, func(t *testing.T) { got := TypeFromAST(&ast.NullableType{Inner: tc.inner}).String(); if got != tc.want { t.Fatalf("TypeFromAST = %q, want %q", got, tc.want) } }) }
 }
+
+
+func TestIsAssignableFunctionParameterAnyDomainIsContravariant(t *testing.T) {
+	number := primitive("number")
+	any := AnyType()
+	function := func(parameter Type) Type { return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: parameter}}, Return: typePointer(number)} }
+	if !IsAssignable(function(any), function(number)) {
+		t.Fatal("a function accepting any value should satisfy a number-only parameter contract")
+	}
+	if IsAssignable(function(number), function(any)) {
+		t.Fatal("a number-only function must not satisfy a contract whose callers may pass any value")
+	}
+	if !IsAssignable(function(number), function(UnknownType())) || !IsAssignable(function(UnknownType()), function(number)) {
+		t.Fatal("unknown parameter types should remain permissive during incomplete inference")
+	}
+}
