@@ -1115,3 +1115,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Rename lineage is preserved by `Table.clone()` and exposed in `Table.Plan()`.
 - Added a regression case for two renames, clone, then projection; it checks output aliases/order and that unselected lazy fields are not evaluated.
 - Projection → Rename → Projection across a pre-existing projection remains future work. Tests have not yet been executed.
+
+
+## 2026-12-04 — P7-300 projection/rename lineage composition
+
+- `RenameColumnsLazy` now composes field lineage from an upstream lazy projection and points at the projection's original source.
+- A following `SelectColumnsLazy` can bypass the intermediate Project and Rename stages while retaining output aliases and order.
+- Added a regression test asserting source laziness, original-source pushdown, and evaluation of only the selected field.
+- Optimization is limited to the covered lazy Project/Rename paths; arbitrary reordering across other operators is not implied. Tests have not been executed.
