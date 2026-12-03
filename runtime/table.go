@@ -192,6 +192,8 @@ type Table struct {
 	filterPredicates []Value
 	projectionSource *Table
 	projectionNames []string
+	renameSource *Table
+	renameNames map[string]string
 	windowSource *Table
 	windowOffset int
 	windowLimit int
