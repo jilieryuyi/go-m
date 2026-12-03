@@ -152,7 +152,6 @@ func TestListGeneratorConcurrentRequestsProduceEachIndexOnce(t *testing.T) {
 	}
 }
 
-
 func BenchmarkListGeneratorCachedParallel(b *testing.B) {
 	generator := &listGeneratorData{}
 	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
@@ -167,9 +166,12 @@ func BenchmarkListGeneratorCachedParallel(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
+		// EvaluationContext is scoped to this worker, not shared across
+		// independent goroutines.
+		context := NewEvaluationContext()
 		for pb.Next() {
 			index := int64(cursor.Add(1) & 255)
-			if _, err := list.ListItem(nil, index); err != nil {
+			if _, err := list.ListItem(context, index); err != nil {
 				b.Fatal(err)
 			}
 		}
