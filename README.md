@@ -117,3 +117,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-221 — Streaming Group EOF and failure cleanup](docs/P7-221.md)
 - [P7-222 — Group output-budget retry checkpoint](docs/P7-222.md)
 - [P7-223 — Table.Sort allocation-budget ownership](docs/P7-223.md)
+- [P7-224 — Sort comparer cancellation and failure semantics](docs/P7-224.md)
