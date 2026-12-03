@@ -662,3 +662,104 @@ func TestThunkCanceledWaitersDoNotBlockHealthyTakeover(t *testing.T) {
 		cancel()
 	}
 }
+
+
+func TestThunkStateTransitionMatrix(t *testing.T) {
+	permanentErr := errors.New("permanent source failure")
+	tests := []struct {
+		name string
+		evaluator ThunkEvaluator
+		firstErr error
+		firstState thunkState
+		firstCalls int32
+		retry bool
+		retryErr error
+		finalState thunkState
+		finalCalls int32
+	}{
+		{
+			name: "success is memoized",
+			evaluator: func(*EvaluationContext) (Value, error) { return NumberFromInt64(270), nil },
+			firstState: thunkEvaluated, firstCalls: 1,
+			finalState: thunkEvaluated, finalCalls: 1,
+		},
+		{
+			name: "permanent error is memoized",
+			evaluator: func(*EvaluationContext) (Value, error) { return Value{}, permanentErr },
+			firstErr: permanentErr, firstState: thunkFailed, firstCalls: 1,
+			finalState: thunkFailed, finalCalls: 1,
+		},
+		{
+			name: "panic becomes permanent error",
+			evaluator: func(*EvaluationContext) (Value, error) { panic("matrix panic") },
+			firstState: thunkFailed, firstCalls: 1,
+			finalState: thunkFailed, finalCalls: 1,
+		},
+		{
+			name: "transient error returns to pending then succeeds",
+			evaluator: func(ctx *EvaluationContext) (Value, error) {
+				evaluator: func(*EvaluationContext) (Value, error) { return NumberFromInt64(271), nil },
+			firstErr: ErrEvaluationByteLimit, firstState: thunkPending, firstCalls: 1,
+			retry: true, finalState: thunkEvaluated, finalCalls: 2,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			var calls int32
+			evaluator := test.evaluator
+			if test.name == "transient error returns to pending then succeeds" {
+				evaluator = func(*EvaluationContext) (Value, error) {
+					if atomic.AddInt32(&calls, 1) == 1 {
+						return Value{}, ErrEvaluationByteLimit
+					}
+					return NumberFromInt64(271), nil
+				}
+			} else {
+				evaluator = func(ctx *EvaluationContext) (Value, error) {
+					atomic.AddInt32(&calls, 1)
+					return test.evaluator(ctx)
+				}
+			}
+			thunk := NewThunk(evaluator)
+			if thunk.state != thunkPending {
+				t.Fatalf("initial state = %v, want pending", thunk.state)
+			}
+			_, err := thunk.Force(NewEvaluationContext())
+			if test.firstErr != nil && !errors.Is(err, test.firstErr) {
+				t.Fatalf("first error = %v, want %v", err, test.firstErr)
+			}
+			if test.firstErr == nil && err != nil {
+				t.Fatalf("first Force error = %v", err)
+			}
+			thunk.mu.Lock()
+			state := thunk.state
+			thunk.mu.Unlock()
+			if state != test.firstState {
+				t.Fatalf("state after first Force = %v, want %v", state, test.firstState)
+			}
+			if got := atomic.LoadInt32(&calls); got != test.firstCalls {
+				t.Fatalf("calls after first Force = %d, want %d", got, test.firstCalls)
+			}
+			if test.retry {
+				value, retryErr := thunk.Force(NewEvaluationContext())
+				if retryErr != nil || value.String() != "271" {
+					t.Fatalf("retry Force() = %v, %v; want 271", value, retryErr)
+				}
+			} else {
+				_, repeatedErr := thunk.Force(NewEvaluationContext())
+				if test.firstErr != nil && repeatedErr != err {
+					t.Fatalf("repeated error = %v, want identical memoized error %v", repeatedErr, err)
+				}
+			}
+			thunk.mu.Lock()
+			state = thunk.state
+			thunk.mu.Unlock()
+			if state != test.finalState {
+				t.Fatalf("final state = %v, want %v", state, test.finalState)
+			}
+			if got := atomic.LoadInt32(&calls); got != test.finalCalls {
+				t.Fatalf("final evaluator calls = %d, want %d", got, test.finalCalls)
+			}
+		})
+	}
+}
