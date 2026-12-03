@@ -6,11 +6,7 @@ import (
 )
 
 func TestTableSortComparerErrorIsPreserved(t *testing.T) {
-	table, err := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
-	})
-	if err != nil { t.Fatal(err) }
+	table := newSortTestTable(t)
 	wantErr := errors.New("comparer failed")
 	calls := 0
 	comparer := FunctionValue(&NativeFunction{
@@ -27,11 +23,7 @@ func TestTableSortComparerErrorIsPreserved(t *testing.T) {
 }
 
 func TestTableSortComparerRejectsNonNumericResult(t *testing.T) {
-	table, err := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
-	})
-	if err != nil { t.Fatal(err) }
+	table := newSortTestTable(t)
 	comparer := FunctionValue(&NativeFunction{
 		Name: "invalidComparer",
 		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
