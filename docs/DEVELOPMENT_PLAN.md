@@ -2898,3 +2898,8 @@ Record explicit field mappings for schema-changing operators that preserve a one
 ## P7-305 — Explicit multi-input column lineage
 
 Add source-child identity to column mappings. Join output fields must identify left or right input explicitly, including outer and anti join schemas. Tracing must follow the declared child and validate the source field rather than guessing from names. Acceptance: all join-kind plan assertions, right-child rename-chain trace, ExplainAnalyze JSON serialization, full tests, vet, race, and CI.
+
+
+## P7-306 — Nested expansion and grouping-key lineage
+
+Track expanded record/table fields with explicit nested source paths, retain identity mappings for unchanged columns, and trace grouping keys. Do not infer dependencies for opaque aggregation callbacks; add an explicit aggregation dependency contract in a later phase. Acceptance: detached path snapshots, JSON serialization, expansion trace tests, Group key trace tests, full tests, vet, race, and CI.
