@@ -21,6 +21,7 @@ See:
 - [P7-170 — Shared evaluation context in eager table constructors](docs/P7-170.md)
 - [P7-171 — Table.FromColumns staging allocation budget](docs/P7-171.md)
 - [P7-172 — Retained table row slot budgets](docs/P7-172.md)
+- [P7-173 — Table.FromRecords schema and row allocation budgets](docs/P7-173.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
