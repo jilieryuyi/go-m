@@ -432,3 +432,18 @@ func BenchmarkListViewDepth(b *testing.B) {
 		}
 	})
 }
+
+
+func TestListViewCompositionPreservesInnerTransform(t *testing.T) {
+	base := ListValue(NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3))
+	transform := FunctionValue(testCallable{})
+	inner := listViewValue(base, 0, 1, 3, &transform)
+	outer := listViewValue(inner, 1, 1, 2, nil)
+	if outer.listView == nil || outer.listView.source.listView != nil || outer.listView.transform == nil {
+		t.Fatal("flattened view did not retain the inner transform")
+	}
+	item, err := outer.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "3" {
+		t.Fatalf("transformed item = %v, %v; want 3", item, err)
+	}
+}
