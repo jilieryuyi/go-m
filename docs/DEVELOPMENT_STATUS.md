@@ -3630,3 +3630,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Structural source check: one package declaration, one import block, and exactly one declaration for each fused iterator type.
 - Previous HEAD `acb0890` and repaired exact HEAD `41123e5` both have failed Actions runs with `runner_id=0`, no runner name, and no job steps. This indicates runner allocation/startup failure; it does not establish a source/test failure. Local Go execution was unavailable, so formatting, unit tests, fuzzing, vet, and race remain unverified.
 - This repair does not change the overall compatibility estimate. Next: verify the repair commit through full CI, then extend differential coverage for permanent source-read failures, close-error replay, cancellation between stages, and EOF cleanup.
+
+
+## P7-192 — Fused table iterator EOF lifecycle (2026-12-04)
+
+- Fixed both fused operator orders to close the upstream iterator when it returns EOF.
+- EOF cleanup is idempotent; the first Close error is returned and cached as the terminal Next result. Repeated Next/Close calls do not close the source again.
+- Added regression coverage for both fused iterators, repeated Next, repeated Close, and exactly-once upstream cleanup.
+- Actions for test commit `83b3a518` failed before runner allocation (`runner_id=0`, no steps); the failed job has been re-queued. No Go test pass is claimed.
+- Next: verify the rerun, then cover permanent source-read errors and cancellation between pipeline stages.
