@@ -815,3 +815,64 @@ func TestProjectDistinctResumesProjectionAfterTransientFieldFailure(t *testing.T
 		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
 	}
 }
+
+
+func TestProjectDistinctResumesAfterFallbackBudgetFailure(t *testing.T) {
+	keyCalls := []int{0, 0, 0}
+	makeRow := func(index int, values ...int64) Value {
+		thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls[index]++
+			items := make([]Value, len(values))
+			for i, value := range values { items[i] = NumberFromInt64(value) }
+			return ListValue(items...), nil
+		})
+		return Value{kind: KindRecord, lazyFields: []LazyRecordField{{Name: "key", Thunk: thunk}}}
+	}
+	source := &scriptedFusionSource{rows: []Value{
+		makeRow(0, 1, 2),
+		makeRow(1, 3, 4),
+		makeRow(2, 3, 4),
+	}}
+	stats := newTableExecutionStats()
+	iterator := &projectDistinctTableIterator{
+		inner: source,
+		names: []string{"key"},
+		distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
+		stats: stats,
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v), want first row", ok, err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second Next = (ok=%t, err=%v), want fallback budget failure", ok, err)
+	}
+	if source.nextCalls != 2 || source.closeCalls != 0 || keyCalls[1] != 1 {
+		t.Fatalf("after budget failure source Next=%d Close=%d second-key forces=%d, want 2, 0, 1", source.nextCalls, source.closeCalls, keyCalls[1])
+	}
+	if !iterator.hasPendingRow || !iterator.hasProjected || iterator.distinct.index != 1 || len(iterator.distinct.fallback) != 1 {
+		t.Fatalf("state after failure pending=%t projected=%t distinct-index=%d fallback=%d", iterator.hasPendingRow, iterator.hasProjected, iterator.distinct.index, len(iterator.distinct.fallback))
+	}
+
+	second, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%t, err=%v), want second unique row", ok, err) }
+	if _, found := second.Field("key"); !found { t.Fatal("retried projection missing key field") }
+	if source.nextCalls != 2 || keyCalls[1] != 1 || iterator.distinct.index != 2 || len(iterator.distinct.fallback) != 2 {
+		t.Fatalf("after retry source Next=%d second-key forces=%d distinct-index=%d fallback=%d, want 2, 1, 2, 2", source.nextCalls, keyCalls[1], iterator.distinct.index, len(iterator.distinct.fallback))
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); ok || err != nil {
+		t.Fatalf("duplicate Next = (ok=%t, err=%v), want duplicate skipped and EOF", ok, err)
+	}
+	if keyCalls != [3]int{1, 1, 1} {
+		t.Fatalf("key thunk force counts=%v, want [1 1 1]", keyCalls)
+	}
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.DistinctFallbackBytes != 144 || got.DistinctFallbackComparisons != 4 || got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 {
+		t.Fatalf("Distinct stats=%+v, want fallback=144 comparisons=4 in=3 out=2 rejected=1", got)
+	}
+	if source.nextCalls != 4 || source.closeCalls != 1 {
+		t.Fatalf("final source Next=%d Close=%d, want 4 and 1", source.nextCalls, source.closeCalls)
+	}
+}
