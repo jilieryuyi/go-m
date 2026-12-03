@@ -16,6 +16,8 @@ func TestStandardLibraryTableRowsAndColumnsRoundTrip(t *testing.T) {
 		{ `Table.ToColumns(Table.FromRows({{1, "a"}, {2, "b"}}, {"id", "name"}))`, `{{1, 2}, {"a", "b"}}` },
 		{ `Table.ToRows(Table.FromColumns({{1, 2}, {"a", "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
 		{ `Table.ToColumns(Table.FromColumns({{1, 2}, {"a", "b"}}, {"id", "name"}))`, `{{1, 2}, {"a", "b"}}` },
+		{ `Table.ToRows(Table.FromColumns({List.Select({1, 2}, each true), {"a", "b"}}, {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
+		{ `Table.ToRows(Table.FromColumns(List.Select({{1, 2}, {"a", "b"}}, each true), {"id", "name"}))`, `{{1, "a"}, {2, "b"}}` },
 		{ `Table.ToRows(Table.FromRows({{1}, {2}}))`, `{{1}, {2}}` },
 		{ `Table.ToColumns(Table.FromRows({{1}, {2}}))`, `{{1, 2}}` },
 	}
