@@ -2873,3 +2873,8 @@ Validate cancellation and shared row-budget behavior at eager List-to-Table conv
 ## P7-290 — Dynamic List constructor interoperability
 
 Expand source-level coverage for `Table.FromRows` and `Table.FromColumns` with lazy outer and inner List.Transform outputs, including cross-constructor round trips. Follow with cancellation/error-propagation tests and semantic gaps found by running the suite.
+
+
+## P7-291 — Empty-input cancellation
+
+Completed: all three eager list-to-table constructors now check host cancellation before entering loops, including empty-input cases. Continue with dynamic-source error propagation, ragged columns, and schema-preserving empty tables.
