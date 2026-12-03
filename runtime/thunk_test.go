@@ -307,3 +307,72 @@ func TestThunkWaiterTakesOverAfterTransientOwnerFailure(t *testing.T) {
 		t.Fatalf("evaluator calls = %d, want 2", got)
 	}
 }
+
+
+func TestThunkWaiterTakesOverAfterOwnerCancellation(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	ownerHost, cancelOwner := context.WithCancel(context.Background())
+	defer cancelOwner()
+	var calls int32
+	thunk := NewThunk(func(ctx *EvaluationContext) (Value, error) {
+		call := atomic.AddInt32(&calls, 1)
+		if call == 1 {
+			close(started)
+			<-release
+			return Value{}, ctx.HostContext().Err()
+		}
+		return NumberFromInt64(126), nil
+	})
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContextWithContext(ownerHost))
+		ownerResult <- err
+	}()
+	<-started
+
+	waiterResult := make(chan struct {
+		value Value
+		err   error
+	}, 1)
+	go func() {
+		value, err := thunk.Force(NewEvaluationContext())
+		waiterResult <- struct {
+			value Value
+			err   error
+		}{value: value, err: err}
+	}()
+
+	// Give the independent caller an opportunity to wait on the active thunk.
+	time.Sleep(20 * time.Millisecond)
+	cancelOwner()
+	close(release)
+
+	select {
+	case err := <-ownerResult:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("owner error = %v, want context.Canceled", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("canceled owner did not return after release")
+	}
+	select {
+	case result := <-waiterResult:
+		if result.err != nil || result.value.String() != "126" {
+			t.Fatalf("waiter Force() = %v, %v; want 126", result.value, result.err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("healthy waiter did not take over after owner cancellation")
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("evaluator calls = %d, want 2", got)
+	}
+	value, err := thunk.Force(NewEvaluationContext())
+	if err != nil || value.String() != "126" {
+		t.Fatalf("memoized Force() = %v, %v; want 126", value, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("memoized evaluator calls = %d, want 2", got)
+	}
+}
