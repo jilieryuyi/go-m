@@ -325,6 +325,85 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 	return &Table{columns: columnCopy, rows: rowCopy}, nil
 }
 
+
+// newTableFromNormalizedRowsWithContext adopts rows that an eager Table.From*
+// converter has already constructed in schema order. The converter has charged
+// each retained row slot and Record allocation before appending it; this helper
+// owns only the detached schema snapshot and validates row shape/types without
+// rebuilding the records.
+func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (*Table, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
+	if len(columns) == 0 && len(rows) != 0 {
+		return nil, fmt.Errorf("table with rows requires at least one column")
+	}
+	indexes := make(map[string]int, len(columns))
+	for i, column := range columns {
+		if column.Name == "" {
+			return nil, fmt.Errorf("table column name must not be empty")
+		}
+		if _, exists := indexes[column.Name]; exists {
+			return nil, fmt.Errorf("duplicate table column %q", column.Name)
+		}
+		indexes[column.Name] = i
+	}
+	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
+		return nil, err
+	}
+	columnCopy := cloneTableColumns(columns)
+	for i := range columnCopy {
+		if columnCopy[i].Type != nil {
+			columnCopy[i].TypeName = columnCopy[i].Type.String()
+		}
+	}
+	for rowIndex, row := range rows {
+		if err := context.HostContext().Err(); err != nil {
+			return nil, fmt.Errorf("table row %d: %w", rowIndex, err)
+		}
+		if row.Kind() != KindRecord {
+			return nil, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
+		}
+		fields, ok := row.Fields()
+		if !ok {
+			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
+		}
+		present := make([]bool, len(columnCopy))
+		for _, field := range fields {
+			index, exists := indexes[field.Name]
+			if !exists {
+				return nil, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
+			}
+			if present[index] {
+				return nil, fmt.Errorf("table row %d has duplicate column %q", rowIndex, field.Name)
+			}
+			if !field.Value.IsValid() {
+				return nil, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name)
+			}
+			present[index] = true
+			column := columnCopy[index]
+			if column.Type != nil {
+				matches, err := valueMatchesType(field.Value, *column.Type, context)
+				if err != nil {
+					return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, field.Name, err)
+				}
+				if !matches {
+					return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, field.Name, column.Type.String(), ErrTypeMismatch)
+				}
+			}
+		}
+		for index, column := range columnCopy {
+			if !present[index] && !column.Optional {
+				return nil, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
+			}
+		}
+	}
+	return &Table{columns: columnCopy, rows: rows}, nil
+}
+
 // TableFromRecords infers an ordered schema from the first record and requires
 // subsequent records to have the same field set.
 func TableFromRecords(rows []Value) (*Table, error) {
