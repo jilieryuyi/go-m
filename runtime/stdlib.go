@@ -378,6 +378,22 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, fmt.Errorf("List.Reverse: %w", err) }
 				return listReverseView(a[0], length), nil
 			}),
+			stdlibFunctionWithOptional("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList {
+				return Value{}, fmt.Errorf("%w: List.TransformMany expects a list", ErrTypeMismatch)
+			}
+			if a[1].Kind() != KindFunction {
+				return Value{}, fmt.Errorf("%w: List.TransformMany collectionTransform expects a function", ErrTypeMismatch)
+			}
+			var resultTransform Value
+			if len(a) > 2 && a[2].Kind() != KindNull {
+				if a[2].Kind() != KindFunction {
+					return Value{}, fmt.Errorf("%w: List.TransformMany resultTransform expects a function", ErrTypeMismatch)
+				}
+				resultTransform = a[2]
+			}
+			return listTransformManyValue(a[0], a[1], resultTransform, ctx), nil
+		}),
 			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				if a[0].Kind() != KindList {
 					return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch)
