@@ -677,3 +677,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Overall project estimate remains approximately 38% (33–43%, low confidence); no percentage increase is warranted from this focused lifecycle correction.
 - Exact-HEAD CI remains unverified because GitHub Actions jobs have no executed steps and no retrievable logs.
 
+## P7-160 — Table.FromRecords iterator error contract
+
+- Added terminal error retention for permanent Table.FromRecords row/field failures and retry preservation for transient evaluation-context failures.
+- Added regression tests verifying no repeated permanent field evaluation and no row loss after transient failure.
+- Scope remains a focused reliability improvement; overall project completion estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD validation is pending; do not count this work as fully accepted until CI executes the full workflow.
+
