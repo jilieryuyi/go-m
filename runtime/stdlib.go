@@ -379,29 +379,24 @@ func NewStandardLibrary() (map[string]Value, error) {
 				return listReverseView(a[0], length), nil
 			}),
 			stdlibFunction("List.Transform", []string{"list", "transform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+				if a[0].Kind() != KindList {
+					return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch)
+				}
 				if a[0].listGenerator != nil {
-					iterator, err := NewListIterator(a[0], ctx)
-					if err != nil { return Value{}, err }
-					generator := &listGeneratorData{}
-					var pendingItem Value
-					var hasPendingItem bool
-					generator.next = func(callCtx *EvaluationContext, index int64) (Value, bool, error) {
-						if !hasPendingItem {
-							item, ok, nextErr := iterator.NextWithContext(callCtx)
-							if nextErr != nil || !ok { return Value{}, ok, nextErr }
-							pendingItem = item
-							hasPendingItem = true
-						}
-						result, callErr := invokeHostFunction(a[1], []Value{pendingItem}, callCtx)
-						if callErr != nil { return Value{}, false, fmt.Errorf("List.Transform item %d: %w", index, callErr) }
-						hasPendingItem = false
-						pendingItem = Value{}
-						return result, true, nil
+					source := a[0]
+					transforms := []Value{a[1]}
+					if existing := a[0].listGenerator.pipeline; existing != nil {
+						source = existing.source
+						transforms = make([]Value, 0, len(existing.transforms)+1)
+						transforms = append(transforms, existing.transforms...)
+						transforms = append(transforms, a[1])
 					}
-					return Value{kind:KindList, listGenerator:generator}, nil
+					return listTransformPipelineValue(source, transforms), nil
 				}
 				length, ok := a[0].ListLength()
-				if !ok { return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch) }
+				if !ok {
+					return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch)
+				}
 				return listViewValue(a[0], 0, 1, length, &a[1]), nil
 			}),
 			stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
