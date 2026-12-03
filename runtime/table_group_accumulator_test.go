@@ -7,7 +7,6 @@ import (
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
-)
 
 type testCountAccumulator struct { count int64 }
 func (a *testCountAccumulator) Add(Value, *EvaluationContext) error { a.count++; return nil }
