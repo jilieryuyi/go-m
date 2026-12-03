@@ -3283,3 +3283,18 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Exact-HEAD gofmt, `go test ./...`, race, vet, fuzz, and GitHub Actions remain pending; repository writes have not been executed in a local Go environment during this session.
 
 - Follow-up audit caught and corrected a missed propagation site in GroupLocalStreaming; all three Group execution modes now publish the declared aggregation Type in their output schema.
+
+
+## P7-132 — Table.Combine type reconciliation (2026-12-03)
+
+- Kept the existing stable union-column order and optionality rules, and made the widened fallback schema explicit as semantic `any` rather than leaving a missing structural type annotation.
+- Compatible input columns retain their common declared type; incompatible or partially unknown schemas widen to `any`. Explicit table-type schemas continue to define the requested output contract and are validated as rows are consumed.
+- Added regression coverage for preserving a shared structural type and widening mixed numeric/text inputs.
+- Runtime execution and exact-HEAD CI remain pending.
+
+## P7-133 — Pivot / Unpivot type propagation (2026-12-03)
+
+- Unpivot now derives the output value column's type from the selected source columns: identical declared types are retained; mixed or partially unknown types widen to semantic `any`. The generated attribute column now carries an explicit text type.
+- Pivot without a custom aggregator continues to preserve the source value-column type. When an arbitrary aggregation callback is supplied, the generated columns widen to `any` because the callback has no declared return-type contract; retaining the source type would be unsound.
+- Added tests for homogeneous/mixed/unknown Unpivot schemas and conservative Pivot aggregation widening.
+- Runtime execution and exact-HEAD CI remain pending.
