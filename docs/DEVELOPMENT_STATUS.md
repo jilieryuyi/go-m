@@ -4423,3 +4423,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - `Table.JoinLazy` records left/right source mappings for inner/outer joins and the correct single input for left/right anti joins.
 - `TraceColumnLineage` follows explicit child indexes and validates source-column presence; legacy mappings without explicit metadata retain the uniqueness-based fallback.
 - Added tests for Join mappings and a trace through a right-side lazy rename. Local formatting, full tests, vet, race, and CI validation remain outstanding.
+
+
+## P7-306 — Nested expansion and grouping-key lineage (2026-12-04)
+
+- Added `ColumnLineage.SourcePath` for nested record/table field dependencies, including defensive copying in plan snapshots.
+- `ExpandRecordColumn` and `ExpandTableColumn` now record expanded field paths and identity mappings for unchanged outer columns.
+- `GroupLazy` and `GroupLocalStreaming` record grouping-key lineage. Opaque aggregation callbacks intentionally remain unmapped rather than claiming unsupported dependencies.
+- Added nested expansion, JSON serialization, and Group key lineage tests. Exact-HEAD formatting, full tests, vet, race, and CI are not yet confirmed.
