@@ -209,3 +209,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-296 — Linear-time chained projection resolution](docs/P7-296.md)
 
 - [P7-297 — Linear-time wide projection lookup](docs/P7-297.md)
+
+- [P7-298 — Push projection through column rename](docs/P7-298.md)
