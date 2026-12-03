@@ -485,3 +485,49 @@ func TestMergeInferredTypesMatchesCanonicalSchemaJoin(t *testing.T) {
 		})
 	}
 }
+
+
+func TestSemanticTypeFromNameParsesCanonicalNullableSuffix(t *testing.T) {
+	cases := []struct {
+		name string
+		want string
+	}{
+		{name: "number?", want: "number?"},
+		{name: "nullable number", want: "number?"},
+		{name: "number??", want: "number??"},
+		{name: "any?", want: "any"},
+		{name: "unknown?", want: "unknown"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := semanticTypeFromName(tc.name).String(); got != tc.want {
+				t.Fatalf("semanticTypeFromName(%q) = %q, want %q", tc.name, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestTypeForValueAndSchemaChecksLegacyNullableTypeName(t *testing.T) {
+	table, err := NewTable([]TableColumn{{Name: "score", TypeName: "number?"}}, []Value{
+		mustRecord(t, RecordField{Name: "score", Value: NullValue()}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inferred, err := inferRuntimeValueType(TableValue(table), NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := inferred.String(), "table<record{score: number?}>"; got != want {
+		t.Fatalf("inferred table type = %q, want %q", got, want)
+	}
+
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{
+		Name: "score",
+		Type: semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(semantic.Type{Kind: semantic.TypePrimitive, Name: "number"})},
+	}}}
+	matches, err := valueMatchesType(TableValue(table), semantic.Type{Kind: semantic.TypeTable, Row: &rowType}, NewEvaluationContext())
+	if err != nil || !matches {
+		t.Fatalf("nullable legacy schema conformance = %v, %v; want true, nil", matches, err)
+	}
+}
