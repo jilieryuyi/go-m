@@ -2742,3 +2742,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Exercise one active owner and a dozen independent waiting callers against a transient resource-budget failure.
 - Synchronize each waiter on the cancellation wake-up registration before releasing the owner; avoid fixed sleeps.
 - Require exactly one takeover evaluation, identical successful outcomes for all waiters, stable memoization, and bounded deadlock detection.
+
+
+## P7-268 — Concurrent Thunk panic propagation
+
+- Start one evaluator and twelve independent waiters, synchronize all waiters on the condition-variable wait registration, then panic the owner.
+- Require the recovered panic error to be memoized and shared by identity with every waiter and subsequent Force calls.
+- Assert exactly one evaluator invocation, no false zero-value success, and bounded deadlock detection. Keep panic semantics separate from retryable context/resource errors.
