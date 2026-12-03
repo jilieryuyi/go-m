@@ -4218,3 +4218,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - These tests target the iterator's documented per-call context semantics. No production code change was made because the implementation already forwards the active context and advances only after successful budget charging. Execution is pending.
 
 - P7-280 adds a dynamic source cancellation/retry regression: a transient `context.Canceled` from the source generator must not poison its memoized prefix or advance the iterator; a fresh consumer context retries the same index successfully.
+
+
+## P7-281 / P7-282 — Nested streaming pipeline budget and retry
+
+- Added a Select pipeline test where the source stage consumes the final available row and the outer iterator rejects charging the produced output. The generated output must remain cached; retrying with a fresh context must return it without re-running the source or predicate.
+- Added a two-stage Select pipeline test proving row budgets account for each stage independently. A budget of two permits the source stage and inner Select output but rejects the outer output charge; a fresh one-row context resumes from the cached output.
+- These tests define budget accounting as work performed at each iterator stage rather than only final output count. No production behavior change was made; runtime execution remains pending.
