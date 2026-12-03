@@ -34,6 +34,7 @@ See:
 - [P7-183 — Nested lazy iterator cleanup](docs/P7-183.md)
 - [P7-184 — Fused pipeline close-error replay](docs/P7-184.md)
 - [P7-185 — Retry-safe projection accounting](docs/P7-185.md)
+- [P7-186 — Filter → Project → Distinct retry invariants](docs/P7-186.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
