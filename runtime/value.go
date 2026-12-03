@@ -435,7 +435,7 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		g.generating = true
 		g.mu.Unlock()
 
-		value, ok, produceErr := next(ctx, generatingIndex)
+		value, ok, produceErr := produceListGeneratorItem(next, ctx, generatingIndex)
 
 		g.mu.Lock()
 		g.generating = false
@@ -461,6 +461,17 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		// Loop back through the published state. Another waiter may have
 		// already requested a later index and can continue producing it.
 	}
+}
+
+func produceListGeneratorItem(next func(*EvaluationContext, int64) (Value, bool, error), context *EvaluationContext, index int64) (value Value, ok bool, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			value = Value{}
+			ok = false
+			err = fmt.Errorf("list generator panic: %v", recovered)
+		}
+	}()
+	return next(context, index)
 }
 
 type listViewData struct {
