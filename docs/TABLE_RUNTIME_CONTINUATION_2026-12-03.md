@@ -194,3 +194,12 @@ small enough to tie directly to a regression fixture.
 - Implementation behavior already satisfied these contracts; this increment locks the boundary down with tests rather than changing runtime semantics.
 - Commit: `a7a2de0c1b3f5edf454f0ad70368e8dce2fcac2f`.
 - Validation: no local Go test execution is available; exact-HEAD CI will be checked after the status update.
+
+
+## P7-149 — Semantic type merge: Any absorbs nullable (2026-12-03)
+
+- Fixed a type-join ordering defect in `mergeSemanticTypes`: `any` or `unknown` combined with a nullable concrete type previously produced `any?`.
+- Since the top/unknown type already admits null and arbitrary values, the correct conservative result is `any`; nullable lifting now occurs only after this absorbing case.
+- Added regression coverage for both operand orders, unknown/nullable combinations, genuine nullability, and recursive nested-record merging including optional fields.
+- Commits: `915f7a546a12a7ea22da7939365707c5005fcc92`, `2a643e591e1541be4c8e875d3908e8bfafa2e598`.
+- Validation: pending exact-HEAD CI; local Go tests were not run in this session.
