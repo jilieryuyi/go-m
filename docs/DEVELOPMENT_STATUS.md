@@ -3865,3 +3865,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Confirmed by source audit that `Table.Materialize` closes iterators on successful completion and early exits; existing tests cover joined materialization-limit and cleanup errors.
 - Confirmed that failed retained-row recharge occurs before aggregation resumes, preserving the completed aggregation checkpoint.
 - Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
+
+## P7-223 — Table.Sort allocation-budget ownership (2026-12-04)
+
+- Charged the detached row snapshot, ranking records/key vectors, and final output slice before allocation.
+- Routed result construction through the caller's EvaluationContext so row/schema validation preserves cancellation and resource limits.
+- Added byte-budget and row-budget regression tests in runtime/table_sort_budget_test.go.
+- Documented the audit in docs/P7-223.md.
+- Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
