@@ -140,64 +140,96 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromColumns columns: %w", ErrTypeMismatch)
 	}
-	inputColumns, err := args[0].ListWithContext(ctx)
-	if err != nil { return Value{}, fmt.Errorf("Table.FromColumns columns: %w", err) }
-	columnValues := make([][]Value, len(inputColumns))
-	rowCount := 0
-	for i, column := range inputColumns {
-		if column.Kind() != KindList { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w: expected list", i, ErrTypeMismatch) }
-		values, listErr := column.ListWithContext(ctx)
-		if listErr != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, listErr) }
-		columnValues[i] = values
-		if len(values) > rowCount { rowCount = len(values) }
+
+	// Keep only one Value per source column. Do not materialize every source
+	// column into [][]Value: indexed access lets us fetch each cell while
+	// constructing its output row.
+	outer := args[0]
+	outerLength, outerKnown := outer.ListLength()
+	if !outerKnown {
+		var err error
+		outerLength, err = outer.ListLengthWithContext(ctx)
+		if err != nil { return Value{}, fmt.Errorf("Table.FromColumns columns: %w", err) }
 	}
+	if outerLength > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+	inputColumns := make([]Value, int(outerLength))
+	columnLengths := make([]int64, int(outerLength))
+	columnLengthsKnown := make([]bool, int(outerLength))
+	rowCount := int64(0)
+	for i := int64(0); i < outerLength; i++ {
+		if !outerKnown && ctx != nil {
+			// ListLengthWithContext already charged each generated outer item.
+		} else if ctx != nil {
+			if err := ctx.consumeRows(1); err != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, err) }
+		}
+		column, itemErr := outer.ListItem(ctx, i)
+		if itemErr != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, itemErr) }
+		if column.Kind() != KindList {
+			return Value{}, fmt.Errorf("Table.FromColumns column %d: %w: expected list", i, ErrTypeMismatch)
+		}
+		length, known := column.ListLength()
+		if !known {
+			length, itemErr = column.ListLengthWithContext(ctx)
+			if itemErr != nil { return Value{}, fmt.Errorf("Table.FromColumns column %d: %w", i, itemErr) }
+		}
+		inputColumns[int(i)] = column
+		columnLengths[int(i)] = length
+		columnLengthsKnown[int(i)] = known
+		if length > rowCount { rowCount = length }
+	}
+
 	var columns []TableColumn
 	explicit := len(args) > 1 && args[1].Kind() != KindNull
 	if explicit {
+		var err error
 		columns, err = tableColumnsFromArgument(args[1], ctx, "Table.FromColumns")
 		if err != nil { return Value{}, err }
-		if len(columns) != len(columnValues) { return Value{}, fmt.Errorf("Table.FromColumns received %d columns for schema width %d", len(columnValues), len(columns)) }
+		if len(columns) != len(inputColumns) {
+			return Value{}, fmt.Errorf("Table.FromColumns received %d columns for schema width %d", len(inputColumns), len(columns))
+		}
 		if args[1].Kind() == KindList {
-			// Only columns that are actually padded with synthesized null values
-			// need Optional metadata. Marking every column optional weakens the
-			// resulting schema and can hide invalid nulls in complete columns.
-			for i, values := range columnValues {
-				if len(values) < rowCount {
-					columns[i].Optional = true
-				}
+			for i, length := range columnLengths {
+				if length < rowCount { columns[i].Optional = true }
 			}
 		}
 	} else {
-		columns = make([]TableColumn, len(columnValues))
+		columns = make([]TableColumn, len(inputColumns))
 		for i := range columns {
-			// Inferred columns are optional only when FromColumns must synthesize
-			// nulls to pad that specific source column to the table row count.
 			columns[i] = TableColumn{
-				Name:     fmt.Sprintf("Column%d", i+1),
+				Name: fmt.Sprintf("Column%d", i+1),
 				TypeName: "any",
-				Optional: len(columnValues[i]) < rowCount,
+				Optional: columnLengths[i] < rowCount,
 			}
 		}
 	}
-	// Build output incrementally: reserve each row before allocating its
-	// RecordField slice and record, rather than charging only after all source
-	// columns have already been materialized.
+
 	rows := make([]Value, 0)
-	for rowIndex := 0; rowIndex < rowCount; rowIndex++ {
+	for rowIndex := int64(0); rowIndex < rowCount; rowIndex++ {
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
 		}
 		fields := make([]RecordField, len(columns))
 		fieldCount := 0
 		for columnIndex, column := range columns {
-			if rowIndex >= len(columnValues[columnIndex]) && column.Optional {
-				// Preserve Optional as field absence. NewTable normalizes the
-				// omitted field to null in its row representation, but the
-				// declared non-nullable type is not weakened.
+			if rowIndex >= columnLengths[columnIndex] && column.Optional {
 				continue
 			}
 			value := NullValue()
-			if rowIndex < len(columnValues[columnIndex]) { value = columnValues[columnIndex][rowIndex] }
+			if rowIndex < columnLengths[columnIndex] {
+				if !columnLengthsKnown[columnIndex] {
+					// Dynamic source lists were fully consumed by
+					// ListLengthWithContext, which charged their items.
+				} else if ctx != nil {
+					if err := ctx.consumeRows(1); err != nil {
+						return Value{}, fmt.Errorf("row %d column %q: %w", rowIndex, column.Name, err)
+					}
+				}
+				var itemErr error
+				value, itemErr = inputColumns[columnIndex].ListItem(ctx, rowIndex)
+				if itemErr != nil {
+					return Value{}, fmt.Errorf("row %d column %q: %w", rowIndex, column.Name, itemErr)
+				}
+			}
 			fields[fieldCount] = RecordField{Name: column.Name, Value: value}
 			fieldCount++
 		}
@@ -206,8 +238,6 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, recordErr) }
 		rows = append(rows, record)
 	}
-	// Unequal source columns are padded with null, so the inferred schema must
-	// allow those synthesized values even when a typed schema was not supplied.
 	table, err := newTableWithContext(columns, rows, ctx)
 	if err != nil { return Value{}, fmt.Errorf("Table.FromColumns: %w", err) }
 	return TableValue(table), nil
