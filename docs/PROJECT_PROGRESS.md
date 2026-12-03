@@ -717,3 +717,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Dynamic list length discovery remains eager where required to determine rectangular row count and Optional schema metadata.
 - Commits: `b66da39`, `9edb4a3`. Overall progress remains approximately 38% (33–43%, low confidence).
 
+## P7-166 — Constructor input staging reduction
+
+- FromRows and FromList now use indexed list access rather than eagerly materializing complete source/splitter slices; row output allocation remains incrementally byte-budgeted.
+- Added generated-list and ExtraValues regression coverage, plus incremental FromList byte-budget coverage.
+- Commits: `bc2e554`, `f886130`, `c79f793`, `8ecccac`, `3578fbe`. Overall progress remains approximately 38% (33–43%, low confidence); test status is unverified pending a usable CI run.
+
