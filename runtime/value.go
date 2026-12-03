@@ -378,6 +378,7 @@ type listGeneratorData struct {
 	done       bool
 	err        error
 	next       func(*EvaluationContext, int64) (Value, bool, error)
+	pipeline   *listTransformPipeline
 }
 
 // item returns a memoized item, allowing exactly one producer callback at a
