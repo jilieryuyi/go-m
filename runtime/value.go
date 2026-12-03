@@ -634,6 +634,10 @@ func (v Value) Error() (*Error, bool) {
 	return &copy, true
 }
 
+// GoString implements fmt.GoStringer so %#v does not expose internal runtime state.
+// It deliberately shares String's non-evaluating diagnostic representation.
+func (v Value) GoString() string { return v.String() }
+
 // String returns a deterministic diagnostic-oriented representation. It is
 // not intended to be a complete M source serializer.
 func (v Value) String() string {
