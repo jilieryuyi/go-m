@@ -3720,3 +3720,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test verifies the pending source row survives a fresh-context retry, the failed charge is not counted, the successful key is charged once, a duplicate adds no charge, and source cleanup occurs exactly once.
 - Test-only change; no production code changed. Local gofmt, tests, race, and vet were not run; exact-HEAD Actions validation is pending.
 - Next: cover multiple composite fallback keys, duplicate comparisons, retained-byte accounting, and retry after a later fallback reservation failure.
+
+## P7-202 — Distinct fallback unique-value accounting (2026-12-04)
+
+- Added a four-row fixture containing two unique list-valued keys, each repeated once, to pin fallback equality and retained-state accounting.
+- The test expects the fixed 64-byte hash-index initialization plus 72 bytes for each unique fallback entry; duplicates must not add fallback bytes. It also checks first-occurrence output order, row counters, EOF observation, and exactly-once source cleanup.
+- Test-only change; no production code changed. Local formatting/tests/race/vet were not run; exact-HEAD CI remains unverified.
+- Next: force a later fallback-entry budget failure after an earlier fallback value has committed, then verify retry preserves prior state and does not double-charge.
