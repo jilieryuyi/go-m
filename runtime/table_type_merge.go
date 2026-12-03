@@ -117,16 +117,28 @@ func mergeFunctionSemanticTypes(left, right semantic.Type) semantic.Type {
 	merged := semantic.Type{Kind: semantic.TypeFunction}
 	for index := range left.Parameters {
 		lp, rp := left.Parameters[index], right.Parameters[index]
-		if lp.Type.String() != rp.Type.String() { return semantic.AnyType() }
+		parameterType, compatible := intersectFunctionParameterTypes(lp.Type, rp.Type)
+		if !compatible { return semantic.AnyType() }
 		name := lp.Name
 		if name != rp.Name { name = "" }
 		merged.Parameters = append(merged.Parameters, semantic.FunctionTypeParameter{
-			Name: name, Type: lp.Type, Optional: lp.Optional && rp.Optional,
+			Name: name, Type: parameterType, Optional: lp.Optional && rp.Optional,
 		})
 	}
 	result := mergeSemanticTypes(typeOrUnknownSemantic(left.Return), typeOrUnknownSemantic(right.Return))
 	merged.Return = &result
 	return merged
+}
+
+
+// intersectFunctionParameterTypes finds a safe common parameter domain. A
+// function accepting a wider domain can be used where a narrower one is
+// required, so the joined callable contract uses the narrower compatible
+// parameter type. Incomparable domains have no representable safe meet here.
+func intersectFunctionParameterTypes(left, right semantic.Type) (semantic.Type, bool) {
+	if semantic.IsAssignable(left, right) { return left, true }
+	if semantic.IsAssignable(right, left) { return right, true }
+	return semantic.UnknownType(), false
 }
 
 func typeOrUnknownSemantic(value *semantic.Type) semantic.Type {
