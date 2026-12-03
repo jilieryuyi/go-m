@@ -3886,3 +3886,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added runtime/table_sort_comparer_test.go for wrapped comparer-error preservation and non-numeric comparer rejection.
 - Documented in docs/P7-224.md.
 - P7-223 GitHub Actions failures remain undiagnosed because the job-log endpoint returns BlobNotFound; P7-224 is committed but not CI-validated.
+
+## P7-225 — Distinct allocation ownership and sort-test fixture repair (2026-12-04)
+
+- Table.Distinct now charges its retained working set and per-row field vectors, checks cancellation between rows, and constructs output with the caller's EvaluationContext.
+- Added runtime/table_distinct_budget_test.go for caller row-budget enforcement and first-seen order.
+- Repaired SortBy test fixtures: the repository exposes NewTable, not the previously referenced TableFromRecords helper.
+- The latest GitHub Actions check still reports failure with one annotation; the annotation endpoint is inaccessible through the current GitHub fetch integration and job logs return BlobNotFound. Exact failing step remains unconfirmed.
+- Details: docs/P7-225.md. Do not treat this HEAD as CI-validated.
