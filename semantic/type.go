@@ -202,7 +202,7 @@ func functionAssignable(source, target Type) bool {
 		if sp.Name != "" && tp.Name != "" && sp.Name != tp.Name { return false }
 		if !functionParameterDomainAssignable(tp.Type, sp.Type) { return false }
 	}
-	return IsAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
+	return functionReturnTypeAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
 }
 
 
@@ -217,6 +217,17 @@ func functionParameterDomainAssignable(targetArgument, sourceParameter Type) boo
 	}
 	if sourceParameter.Kind == TypeAny { return true }
 	return IsAssignable(targetArgument, sourceParameter)
+}
+
+// functionReturnTypeAssignable checks covariant return compatibility. Any is
+// permissive during ordinary expression assignment, but a function returning
+// arbitrary values cannot promise a concrete return type. Unknown remains
+// permissive while inference is incomplete.
+func functionReturnTypeAssignable(sourceResult, targetResult Type) bool {
+	if sourceResult.Kind == TypeUnknown || targetResult.Kind == TypeUnknown { return true }
+	if targetResult.Kind == TypeAny { return true }
+	if sourceResult.Kind == TypeAny { return targetResult.Kind == TypeAny }
+	return IsAssignable(sourceResult, targetResult)
 }
 
 // String returns a stable, human-readable representation for diagnostics.
