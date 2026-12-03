@@ -127,13 +127,23 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 		seenFields[name] = struct{}{}
 	}
 	optionalFields := make(map[string]bool, len(fields))
+	declaredRowType := (*semantic.Type)(nil)
 	declared := table.columns[sourceIndex].Type
 	if declared != nil {
 		nestedType := cloneType(*declared)
 		if nestedType.Kind == semantic.TypeNullable && nestedType.Item != nil { nestedType = *nestedType.Item }
 		if nestedType.Kind == semantic.TypeTable && nestedType.Row != nil && nestedType.Row.Kind == semantic.TypeRecord {
-			for _, field := range nestedType.Row.Fields {
-				if _, selected := seenFields[field.Name]; selected { optionalFields[field.Name] = field.Optional }
+			declaredRowType = nestedType.Row
+			declaredFields := make(map[string]semantic.TypeField, len(declaredRowType.Fields))
+			for _, field := range declaredRowType.Fields {
+				declaredFields[field.Name] = field
+			}
+			for _, name := range fields {
+				field, exists := declaredFields[name]
+				if !exists {
+					return Value{}, fmt.Errorf("Table.ExpandTableColumn: nested field %q is not declared in column %q", name, columnName)
+				}
+				optionalFields[name] = field.Optional
 			}
 		}
 	}
