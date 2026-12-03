@@ -60,3 +60,54 @@ func TestTableColumnImpactReportReturnsConcreteSourcePaths(t *testing.T) {
   if len(impact.Path)<3 || impact.Path[0].Column!="total" || !impact.Path[len(impact.Path)-1].Terminal { t.Fatalf("invalid impact path=%#v",impact.Path) }
  }
 }
+
+
+func TestTableLineageGraphValidateRejectsRootColumnMismatch(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "expected", NodeID: "n0::actual"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "n0::actual", PlanNodeID: "n0", Operation: "Source", Column: "actual", Terminal: true}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "points to column") {
+		t.Fatalf("expected root/column mismatch error, got %v", err)
+	}
+}
+
+func TestTableLineageGraphValidateRejectsUnreachableNodes(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "a", NodeID: "n0::a"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "n0::a", PlanNodeID: "n0", Operation: "Source", Column: "a", Terminal: true},
+			{ID: "n1::orphan", PlanNodeID: "n1", Operation: "Source", Column: "orphan", Terminal: true},
+		},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "unreachable node") {
+		t.Fatalf("expected unreachable node error, got %v", err)
+	}
+}
+
+func TestTableLineageGraphValidateRejectsNegativeInputIndex(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "n0::out"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "n0::out", PlanNodeID: "n0", Operation: "Project", Column: "out"},
+			{ID: "n1::in", PlanNodeID: "n1", Operation: "Source", Column: "in", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "n0::out", To: "n1::in", SourceInputIndex: -1}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "negative source input index") {
+		t.Fatalf("expected negative input index error, got %v", err)
+	}
+}
+
+func TestTableLineageGraphValidateRejectsDuplicateOutputRoots(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "a", NodeID: "n0::a"},
+			{OutputName: "a", NodeID: "n0::a"},
+		},
+		Nodes: []ColumnLineageGraphNode{{ID: "n0::a", PlanNodeID: "n0", Operation: "Source", Column: "a", Terminal: true}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "duplicate output") {
+		t.Fatalf("expected duplicate output error, got %v", err)
+	}
+}
