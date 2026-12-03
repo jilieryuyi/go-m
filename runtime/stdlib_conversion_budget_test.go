@@ -105,3 +105,13 @@ func TestTableFromColumnsReservesOutputIncrementally(t *testing.T) {
 	}
 }
 
+func TestTableFromListReservesOutputIncrementally(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 150)
+	_, err := evalBudgetedM(t, `Table.FromList({"a,b", "c,d"})`, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte budget error on second row", err)
+	}
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112 for the first row only", got)
+	}
+}
