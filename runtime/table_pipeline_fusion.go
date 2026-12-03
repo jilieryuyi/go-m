@@ -61,7 +61,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			it.addElapsed("Distinct", elapsed)
 		}
 	}()
-	if err := it.distinct.initialize(context); err != nil { return Value{}, false, err }
+	if err := it.distinct.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
@@ -117,7 +117,14 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		if unique { return projected, true, nil }
 	}
 }
-func (it *filterProjectDistinctTableIterator) fail(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\n\nfunc (it *filterProjectDistinctTableIterator) Close() error {
+func (it *filterProjectDistinctTableIterator) fail(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
+}
+
+func (it *filterProjectDistinctTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
@@ -248,7 +255,14 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		if unique { return projected, true, nil }
 	}
 }
-func (it *filterProjectDistinctTableIterator) fail(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\n\nfunc (it *filterProjectDistinctTableIterator) Close() error {
+func (it *filterProjectDistinctTableIterator) fail(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
+}
+
+func (it *filterProjectDistinctTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
@@ -364,7 +378,14 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		if unique { return projected, true, nil }
 	}
 }
-func (it *filterThenProjectDistinctTableIterator) fail(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\n\nfunc (it *filterThenProjectDistinctTableIterator) Close() error {
+func (it *filterThenProjectDistinctTableIterator) fail(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
+}
+
+func (it *filterThenProjectDistinctTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
