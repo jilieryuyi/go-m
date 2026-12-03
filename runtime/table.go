@@ -1035,7 +1035,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	// own retained allocation charges.
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
-	reserveWorking := func(bytes int64, operation string) error {
+	reserveWorking := func(bytes int64) error {
 		return workingSet.Reserve(bytes)
 	}
 	const maxInt64 = int64(^uint64(0) >> 1)
@@ -1043,7 +1043,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if rowCount > maxInt64/24 {
 		return nil, fmt.Errorf("Table.Sort row snapshot size overflow")
 	}
-	if err := reserveWorking(rowCount*24, "row snapshot"); err != nil {
+	if err := reserveWorking(rowCount*24); err != nil {
 		return nil, fmt.Errorf("Table.Sort row snapshot allocation: %w", err)
 	}
 	rows := t.Rows()
@@ -1059,7 +1059,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if rowCount > 0 && bytesPerRankedRow > maxInt64/rowCount {
 		return nil, fmt.Errorf("Table.Sort ranking allocation size overflow")
 	}
-	if err := reserveWorking(rowCount*bytesPerRankedRow, "ranking"); err != nil {
+	if err := reserveWorking(rowCount*bytesPerRankedRow); err != nil {
 		return nil, fmt.Errorf("Table.Sort ranking allocation: %w", err)
 	}
 	ranked := make([]rankedTableRow, len(rows))
