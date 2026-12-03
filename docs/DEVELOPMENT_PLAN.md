@@ -2843,3 +2843,8 @@ The dynamic `ListIterator` path must treat the wrapped `ErrListIndexOutOfRange` 
 After a dynamic iterator observes wrapped or unwrapped `ErrListIndexOutOfRange`, it must remember EOF locally and avoid further `ListItem` calls. Repeated `Next` and `NextWithContext` calls must be stable EOF. Fixed-length iterators retain their existing behavior. Regression assertion: `runtime/list_iterator_wrapped_eof_test.go`. This is lifecycle hardening, not a language feature.
 
 - `Remaining()` must transition from unknown (`-1`) to zero after sticky dynamic EOF.
+
+
+## P7-285 — Terminal dynamic-list producer cleanup
+
+Release the producer callback once a generated list reaches EOF or a non-transient error is memoized. Preserve the cached prefix and memoized error, and retain the callback after transient cancellation/resource failures so the same index can be retried. Regression coverage: `runtime/list_generator_lifecycle_test.go`.
