@@ -83,3 +83,12 @@ small enough to tie directly to a regression fixture.
 - Commits: `11b0d5875eff3651f048cd02a87f2c98a17f7969` (fix), `2eaa5be6f7783d11e10c6e28594d1d0ed248d87b` (tests).
 - Validation: no push workflow run or commit status was returned for the exact test commit at the time of inspection. Tests are committed but not yet confirmed passing. Previous Actions attempts on the ExpandTableColumn test commit failed without usable step logs; those failures remain undiagnosed.
 - Next: audit the same Optional/null synthesis contract across Table.FromRows, Table.FromRecords, joins, and expansion; then run the complete `go test ./...`, `go vet ./...`, and race suite in a runner with accessible logs.
+
+## P7-147 — Preserve explicit Table.FromRecords schema optionality
+
+- Fixed `TableFromRecordsValueWithSchema`: `MissingField.UseNull` previously rewrote every explicitly declared column to `Optional=true`.
+- Explicit schema metadata is now preserved. Missing values are still materialized as M `null` according to `MissingField.UseNull`; field optionality remains the contract declared by the caller.
+- The name-list convenience API continues to mark columns optional for `MissingField.UseNull`, because that API has no richer declared field contract.
+- Added a regression test covering both required and optional explicit fields and confirming that missing values are emitted as null without mutating schema metadata.
+- Commits: `d66fc7e98871ab1c3128e616c6b284f5af136dae` (fix), `8499bfa29efb12d20e4d776d8b7ee203a5a80c59` (test).
+- Validation: source and tests are committed; CI status is not yet confirmed. Earlier Go workflow runs failed without exposed job steps/logs, so no pass claim is made.
