@@ -54,6 +54,9 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 		return it.fail(fmt.Errorf("Table.FromRecords item %d: %w: expected record", it.index, ErrTypeMismatch))
 	}
 
+	if err := reserveTableConversionBytes(context, 1, int64(len(it.columns)), "Table.FromRecords row"); err != nil {
+		return Value{}, false, fmt.Errorf("Table.FromRecords item %d allocation: %w", it.index, err)
+	}
 	fields := make([]RecordField, 0, len(it.columns))
 	for _, column := range it.columns {
 		value, found, fieldErr := record.FieldWithContext(column.Name, context)
@@ -89,6 +92,10 @@ func TableFromRecordsValue(records Value, context *EvaluationContext) (*Table, e
 // With explicit columns, schema creation does not evaluate the records list.
 // MissingField.UseNull synthesizes nulls; MissingField.Ignore is unsupported.
 func TableFromRecordsValueWithOptions(records Value, columnNames []string, explicitColumns bool, missingField int64, context *EvaluationContext) (*Table, error) {
+	if context == nil { context = NewEvaluationContext() }
+	if err := reserveTableSchemaBytes(context, int64(len(columnNames)), "Table.FromRecords explicit schema"); err != nil {
+		return nil, err
+	}
 	columns := make([]TableColumn, len(columnNames))
 	for i, name := range columnNames {
 		columns[i] = TableColumn{Name: name, TypeName: "any", Optional: missingField == missingFieldUseNull}
@@ -112,7 +119,7 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 	}
 	if context == nil { context = NewEvaluationContext() }
 
-	columns := cloneTableColumns(explicitColumnsSchema)
+	columns := explicitColumnsSchema
 	if !explicitColumns {
 		first, err := records.ListItem(context, 0)
 		if err == ErrListIndexOutOfRange {
@@ -122,19 +129,35 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 		}
 		if err != nil { return nil, fmt.Errorf("Table.FromRecords first record: %w", err) }
 		if first.Kind() != KindRecord { return nil, fmt.Errorf("Table.FromRecords item 0: %w: expected record", ErrTypeMismatch) }
+		fieldCount := len(first.record)
+		if first.lazyFields != nil { fieldCount = len(first.lazyFields) }
+		if err := reserveTableSchemaBytes(context, int64(fieldCount), "Table.FromRecords inferred schema"); err != nil {
+			return nil, err
+		}
+		columns = make([]TableColumn, fieldCount)
 		if first.lazyFields != nil {
-			for _, field := range first.lazyFields {
-				columns = append(columns, TableColumn{Name: field.Name, TypeName: "any", Optional: missingField == missingFieldUseNull})
+			for i, field := range first.lazyFields {
+				columns[i] = TableColumn{Name: field.Name, TypeName: "any", Optional: missingField == missingFieldUseNull}
 			}
 		} else {
-			for _, field := range first.record {
-				columns = append(columns, TableColumn{Name: field.Name, TypeName: "any", Optional: missingField == missingFieldUseNull})
+			for i, field := range first.record {
+				columns[i] = TableColumn{Name: field.Name, TypeName: "any", Optional: missingField == missingFieldUseNull}
 			}
 		}
 	}
+	// Detach the schema retained by the lazy iterator factory. NewLazyTable
+	// creates two additional owned schema snapshots (validation and table).
+	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table.FromRecords iterator schema"); err != nil {
+		return nil, err
+	}
 	columnCopy := cloneTableColumns(columns)
+	if err := reserveTableSchemaBytes(context, 2*int64(len(columns)), "Table.FromRecords table schema"); err != nil {
+		return nil, err
+	}
 	return NewLazyTable(columnCopy, func() (TableRowIterator, error) {
-		return &recordsTableIterator{records: records, columns: cloneTableColumns(columnCopy), missingField: missingField}, nil
+		// columnCopy is immutable after construction and safely shared by
+		// independent iterators; avoid cloning it on every traversal.
+		return &recordsTableIterator{records: records, columns: columnCopy, missingField: missingField}, nil
 	})
 }
 
@@ -151,4 +174,19 @@ func tableColumnsFromTypeValue(value Value) ([]TableColumn, error) {
 		columns[i] = TableColumn{Name: field.Name, TypeName: fieldType.String(), Type: &fieldType, Optional: field.Optional}
 	}
 	return columns, nil
+}
+
+const tableSchemaColumnBudgetBytes int64 = 64
+
+// reserveTableSchemaBytes accounts for one owned TableColumn slice. Structured
+// column types are included in the logical per-column unit.
+func reserveTableSchemaBytes(context *EvaluationContext, columns int64, operation string) error {
+	if context == nil { context = NewEvaluationContext() }
+	if columns < 0 || columns > int64(^uint64(0)>>1)/tableSchemaColumnBudgetBytes {
+		return fmt.Errorf("%s size overflow", operation)
+	}
+	if err := context.consumeBytes(columns * tableSchemaColumnBudgetBytes); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
 }
