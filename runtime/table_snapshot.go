@@ -40,24 +40,6 @@ func (t *Table) RowsWithContext(context *EvaluationContext) ([]Value, error) {
 	return append([]Value(nil), t.rows...), nil
 }
 
-// ToRecordsWithContext converts the materialized rows to a list while
-// accounting for the retained list slots.
-func (t *Table) ToRecordsWithContext(context *EvaluationContext) (Value, error) {
-	if t == nil {
-		return ListValue(), nil
-	}
-	if context == nil {
-		context = NewEvaluationContext()
-	}
-	if err := context.HostContext().Err(); err != nil {
-		return Value{}, err
-	}
-	if err := reserveTableSnapshotSlots(context, int64(len(t.rows)), "Table.ToRecords output"); err != nil {
-		return Value{}, err
-	}
-	return ListValue(t.rows...), nil
-}
-
 func reserveTableSnapshotSlots(context *EvaluationContext, slots int64, operation string) error {
 	const bytesPerSlot int64 = 24
 	if slots < 0 || slots > int64(^uint64(0)>>1)/bytesPerSlot {
