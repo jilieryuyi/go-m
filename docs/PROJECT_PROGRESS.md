@@ -875,3 +875,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - The test pins ownership transfer, owner error identity, successful waiter result, exactly-once retry evaluation, and subsequent memoization.
 - This improves evidence for transient thunk failure isolation but does not increase the whole-project compatibility estimate: approximately 38% (33–43%, low confidence).
 - Validation remains pending until the exact resulting main commit completes formatting, full tests, race, vet, and configured fuzz checks.
+
+
+## 2026-12-04 — P7-266 deterministic concurrency fixtures
+
+- Thunk waiter tests now synchronize on cancellation-wakeup registration instead of fixed sleeps, ensuring owner cancellation and transient-failure handoff exercise the condition-variable wait path.
+- This improves regression determinism, not M language coverage. Whole-project estimate remains approximately 38% (33–43%, low confidence).
