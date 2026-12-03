@@ -99,6 +99,11 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	if err != nil { return nil, err }
 	result.projectionSource = source
 	result.projectionNames = append([]string(nil), sourceNames...)
+	sourceOperation := source.planNode().Operation
+	result.columnLineage = make([]ColumnLineage, len(names))
+	for i, name := range names {
+		result.columnLineage[i] = ColumnLineage{OutputName: name, SourceName: sourceNames[i], SourceOperation: sourceOperation}
+	}
 	return result, nil
 }
 
@@ -163,5 +168,14 @@ func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
 		result.renameNames[outputName] = physicalName
 	}
 	result.renameSource = renameSource
+	sourceOperation := renameSource.planNode().Operation
+	result.columnLineage = make([]ColumnLineage, len(columns))
+	for i, column := range columns {
+		result.columnLineage[i] = ColumnLineage{
+			OutputName: column.Name,
+			SourceName: result.renameNames[column.Name],
+			SourceOperation: sourceOperation,
+		}
+	}
 	return result, nil
 }
