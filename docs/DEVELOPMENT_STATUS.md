@@ -3713,3 +3713,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test also checks 3 input rows, 2 outputs, 1 duplicate rejection, source EOF observation, and exactly-once cleanup.
 - Test-only change; no production code changed. Local Go tests/gofmt/race/vet were not run and Actions runner startup remains unverified.
 - Next: add hashable-key budget failure/retry assertions and multi-row fallback equality accounting, then inspect whether comparison work needs explicit stats.
+
+## P7-201 — Distinct hashable-key budget retry (2026-12-04)
+
+- Added a regression for a scalar/hashable Distinct key whose entry reservation fails after the fixed 64-byte index initialization charge.
+- The test verifies the pending source row survives a fresh-context retry, the failed charge is not counted, the successful key is charged once, a duplicate adds no charge, and source cleanup occurs exactly once.
+- Test-only change; no production code changed. Local gofmt, tests, race, and vet were not run; exact-HEAD Actions validation is pending.
+- Next: cover multiple composite fallback keys, duplicate comparisons, retained-byte accounting, and retry after a later fallback reservation failure.
