@@ -761,3 +761,11 @@ small enough to tie directly to a regression fixture.
 - Added a projection-transform regression test for permanent transform failure, close-error propagation, and terminal replay.
 - Commits: `675ae8c` and the accompanying test commit.
 - Validation remains blocked by GitHub Actions runner allocation (`runner_id=0`, zero steps); tests have not executed in CI.
+
+
+### P7-197 follow-up review
+
+- Reviewed the committed iterator lifecycle helpers and corrected escaped indentation/newline artifacts in the generated Go source before continuing.
+- Normalized nil evaluation-context handling in standalone Filter.
+- Final source commit for this review pass: `cd1e6f0`.
+- CI remains unavailable because the hosted job terminates with `runner_id=0` and `steps=0`.
