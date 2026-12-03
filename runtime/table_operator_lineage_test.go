@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestSelectColumnsPlanRecordsOnlyPhysicalFieldLineage(t *testing.T) {
 	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "label"}}, nil)
