@@ -3491,3 +3491,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Optional field metadata continues to be read from the declared nested row schema. If the nested schema is unknown, validation remains deferred to row consumption.
 - Added a zero-row regression test.
 - Validation remains pending: GitHub Actions runs fail before runner allocation (`runner_id=0`, no steps); no local Go test result is available. No passing test claim is made.
+
+
+## P7-146 — Table.Combine absent-field semantics (2026-12-03)
+
+- The Combine iterator now omits source fields that are absent from an input row. The central table-schema boundary then normalizes Optional omissions to null.
+- This avoids confusing a missing Optional field with a present explicit null, which must still obey the declared column nullability.
+- Added a regression test for disjoint input schemas, inferred Optional non-nullable columns, successful materialization, and normalized null reads.
+- Validation is pending on exact HEAD; this session has no local Go test execution.
