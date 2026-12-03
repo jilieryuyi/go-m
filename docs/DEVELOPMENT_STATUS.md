@@ -4383,3 +4383,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Rename lineage is composed with the upstream projection's physical source names; the final projection reads from the original source and preserves renamed output labels.
 - Added regression coverage for iterator laziness and unselected-field non-evaluation.
 - Validation remains pending because the available CI runs have failed before runner startup; no test pass is claimed.
+
+
+## P7-301 — Centralized lazy field lineage (2026-12-04)
+
+- `resolveLazyTableFieldLineage` now provides shared Project/Rename lineage resolution.
+- Projection and rename composition use the same resolver; mixed chains can resolve through multiple explicit Project/Rename nodes.
+- Semantic operators such as Filter remain barriers. Regression tests cover a long mixed chain and Filter preservation.
+- Tests remain unexecuted in the current environment.
