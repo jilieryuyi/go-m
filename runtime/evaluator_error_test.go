@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -208,5 +209,25 @@ func TestMErrorFormattingDoesNotForceLazyRecordFields(t *testing.T) {
 	}
 	if evaluations != 1 {
 		t.Fatalf("explicit access evaluations = %d, want one", evaluations)
+	}
+}
+
+
+func TestMErrorGoSyntaxFormattingDoesNotForceLazyFields(t *testing.T) {
+	calls := 0
+	record := lazyRecordValue([]LazyRecordField{{
+		Name: "Reason",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return TextValue("deferred"), nil
+		}),
+	}})
+	merr := &MError{Record: record}
+	got := fmt.Sprintf("%#v", merr)
+	if got != "M error: <lazy-record:1>" {
+		t.Fatalf("MError Go-syntax diagnostic = %q", got)
+	}
+	if calls != 0 {
+		t.Fatalf("Go-syntax formatting evaluated %d fields, want zero", calls)
 	}
 }
