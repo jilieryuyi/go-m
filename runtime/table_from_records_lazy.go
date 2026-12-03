@@ -145,15 +145,12 @@ func tableFromRecordsValueWithSchema(records Value, explicitColumnsSchema []Tabl
 			}
 		}
 	}
-	// Detach the schema retained by the lazy iterator factory. NewLazyTable
-	// creates two additional owned schema snapshots (validation and table).
-	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table.FromRecords iterator schema"); err != nil {
+	// Reserve all three retained schema snapshots atomically: the iterator
+	// factory's detached schema plus NewLazyTable's validation and table copies.
+	if err := reserveTableSchemaBytes(context, 3*int64(len(columns)), "Table.FromRecords retained schema"); err != nil {
 		return nil, err
 	}
 	columnCopy := cloneTableColumns(columns)
-	if err := reserveTableSchemaBytes(context, 2*int64(len(columns)), "Table.FromRecords table schema"); err != nil {
-		return nil, err
-	}
 	return NewLazyTable(columnCopy, func() (TableRowIterator, error) {
 		// columnCopy is immutable after construction and safely shared by
 		// independent iterators; avoid cloning it on every traversal.
