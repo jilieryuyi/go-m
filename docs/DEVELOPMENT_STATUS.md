@@ -3908,3 +3908,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - `Table.AggregateTableColumn` now preserves the caller context at its final output constructor.
 - Added cancellation regression proving a Group callback cannot cancel the caller context and still return a successful result through an implicit fresh context.
 - Details: `docs/P7-227.md`. CI validation remains unavailable; do not mark as passing.
+
+## P7-228 — NestedJoin evaluation-context ownership (2026-12-04)
+
+- `Table.NestedJoin` now uses the caller EvaluationContext for matched nested tables, right-only nested tables, and the final outer result.
+- This closes another resource-budget/cancellation escape through implicit `NewTable` contexts.
+- Context ownership audit now also covers Distinct, GroupIncremental, materialized Group, and AggregateTableColumn.
+- Details: `docs/P7-228.md`. Tests and exact-HEAD CI remain unverified.
