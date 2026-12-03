@@ -876,3 +876,52 @@ func TestProjectDistinctResumesAfterFallbackBudgetFailure(t *testing.T) {
 		t.Fatalf("final source Next=%d Close=%d, want 4 and 1", source.nextCalls, source.closeCalls)
 	}
 }
+
+
+func TestProjectDistinctResumesAfterHashIndexBudgetFailure(t *testing.T) {
+	keyCalls := []int{0, 0}
+	makeRow := func(index int, value int64) Value {
+		thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls[index]++
+			return NumberFromInt64(value), nil
+		})
+		return Value{kind: KindRecord, lazyFields: []LazyRecordField{{Name: "key", Thunk: thunk}}}
+	}
+	source := &scriptedFusionSource{rows: []Value{makeRow(0, 101), makeRow(1, 202)}}
+	stats := newTableExecutionStats()
+	iterator := &projectDistinctTableIterator{
+		inner: source,
+		names: []string{"key"},
+		distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
+		stats: stats,
+	}
+	defer iterator.Close()
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%t, err=%v), want first scalar key", ok, err)
+	}
+	before := stats.Snapshot().Operators["Distinct"].DistinctHashIndexBytes
+	if before == 0 { t.Fatal("first scalar key did not reserve hash-index bytes") }
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 180)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("second Next = (ok=%t, err=%v), want hash-index budget failure", ok, err)
+	}
+	if !iterator.hasPendingRow || !iterator.hasProjected || iterator.distinct.index != 1 || keyCalls[1] != 1 {
+		t.Fatalf("state after failure pending=%t projected=%t distinct-index=%d key-forces=%d", iterator.hasPendingRow, iterator.hasProjected, iterator.distinct.index, keyCalls[1])
+	}
+	failed := stats.Snapshot().Operators["Distinct"].DistinctHashIndexBytes
+	if failed != before { t.Fatalf("hash-index bytes after failed reservation=%d, want unchanged %d", failed, before) }
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want second scalar key", ok, err)
+	}
+	after := stats.Snapshot().Operators["Distinct"].DistinctHashIndexBytes
+	if after != before*2 { t.Fatalf("hash-index bytes after retry=%d, want twice initial %d", after, before*2) }
+	if source.nextCalls != 2 || keyCalls[0] != 1 || keyCalls[1] != 1 || iterator.distinct.index != 2 {
+		t.Fatalf("after retry source Next=%d key forces=%v distinct-index=%d, want 2, [1 1], 2", source.nextCalls, keyCalls, iterator.distinct.index)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); ok || err != nil {
+		t.Fatalf("EOF Next = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls) }
+}
