@@ -164,6 +164,19 @@ func (c *EvaluationContext) consumeBytes(count int64) error {
 	return nil
 }
 
+// releaseBytes returns a previously reserved retained-resource estimate when
+// the allocation transaction is abandoned before publishing its state.
+func (c *EvaluationContext) releaseBytes(count int64) {
+	if c == nil || count <= 0 { return }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if count >= c.bytesUsed {
+		c.bytesUsed = 0
+		return
+	}
+	c.bytesUsed -= count
+}
+
 // RowLimit reports the maximum number of rows this evaluation may consume.
 func (c *EvaluationContext) RowLimit() int64 {
 	if c == nil { return DefaultEvaluationRowLimit }
