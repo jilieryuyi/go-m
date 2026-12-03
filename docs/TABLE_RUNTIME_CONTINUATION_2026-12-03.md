@@ -702,3 +702,12 @@ small enough to tie directly to a regression fixture.
 - Confirms the complete projected record is returned after retry.
 - Commit: `541b510409d00f2457b29d42664c0e1b212a90fa`.
 - Validation: pending; Actions runner initialization remains unavailable on recent runs (`runner_id=0`, no steps).
+
+
+## P7-192 — Distinct cleanup releases uncommitted row state (2026-12-04)
+
+- Fixed `distinctTableIterator.releaseState` to clear its pending row and pending flag in addition to the hash and fallback indexes.
+- This makes the shared cleanup path release the full retained state after Close, including a row retained across a transient key/index failure.
+- Added `runtime/table_distinct_cleanup_test.go` to verify pending-row/index release, idempotent source Close, and replay of the original close error.
+- Commits: `564842ad7dfa382862dbdd9f44d3308942196baa`, `1abde8c18bc95b56a76f0ddd30e4181c294217f9`.
+- Validation: pending GitHub Actions execution.
