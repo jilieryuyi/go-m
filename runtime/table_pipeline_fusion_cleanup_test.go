@@ -496,3 +496,67 @@ func TestDistinctHashableKeyResourceAccountingCountsUniqueKeysOnly(t *testing.T)
 		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
 	}
 }
+
+func TestDistinctHashableKeyBudgetFailureRetriesWithoutRecharging(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(11)})
+	duplicate := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(11)})
+	source := &scriptedFusionSource{rows: []Value{row, duplicate}}
+	stats := newTableExecutionStats()
+	iterator := &distinctTableIterator{
+		inner: source,
+		keyNames: []string{"id"},
+		seen: make(map[string]struct{}),
+		stats: stats,
+	}
+	defer iterator.Close()
+
+	firstContext := NewEvaluationContextWithLimits(nil, 10, 128)
+	if _, ok, err := iterator.Next(firstContext); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want hash-index entry budget failure", ok, err)
+	}
+	failed := stats.Snapshot().Operators["Distinct"]
+	if failed.DistinctHashIndexBytes != 64 || failed.DistinctFallbackBytes != 0 {
+		t.Fatalf("stats after failed key charge=%+v, want hash=64 fallback=0", failed)
+	}
+	if source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("source calls after failed charge Next=%d Close=%d, want 1 and 0", source.nextCalls, source.closeCalls)
+	}
+
+	key, hashable, err := tableRowKey(row, []string{"id"}, NewEvaluationContext())
+	if err != nil || !hashable {
+		t.Fatalf("row key hashable=%t err=%v, want hashable key", hashable, err)
+	}
+	wantBytes := uint64(64 + len(key) + 96)
+	got, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want retained row", ok, err)
+	}
+	id, found := got.Field("id")
+	if !found || id.String() != "11" {
+		t.Fatalf("retry row id=%v found=%t, want 11", id, found)
+	}
+	retried := stats.Snapshot().Operators["Distinct"]
+	if retried.DistinctHashIndexBytes != wantBytes || retried.DistinctFallbackBytes != 0 {
+		t.Fatalf("stats after retry=%+v, want hash=%d fallback=0", retried, wantBytes)
+	}
+	if source.nextCalls != 1 || source.closeCalls != 0 {
+		t.Fatalf("source calls after retry Next=%d Close=%d, want 1 and 0", source.nextCalls, source.closeCalls)
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); ok || err != nil {
+		t.Fatalf("duplicate/EOF Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+	final := stats.Snapshot().Operators["Distinct"]
+	if final.DistinctHashIndexBytes != wantBytes || final.RowsIn != 2 || final.RowsOut != 1 || final.RowsRejected != 1 {
+		t.Fatalf("final Distinct stats=%+v, want hash=%d in=2 out=1 rejected=1", final, wantBytes)
+	}
+	if source.nextCalls != 3 {
+		t.Fatalf("source Next calls=%d, want 3 including EOF", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
