@@ -31,6 +31,8 @@ type Task struct {
 	TabID          int       `json:"tabId,omitempty"`
 	Attempt        int       `json:"attempt"`
 	LastError      string    `json:"lastError,omitempty"`
+	LastEvent      string    `json:"lastEvent,omitempty"`
+	LastResponse   string    `json:"lastResponse,omitempty"`
 	CreatedAt      time.Time `json:"createdAt"`
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
