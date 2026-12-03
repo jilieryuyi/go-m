@@ -74,3 +74,12 @@ small enough to tie directly to a regression fixture.
 - Follow-up assertion added: the expanded optional output column must retain its declared `number` type and `Optional=true` metadata (commit `e71bb5024b1fbd5466b5afb28d18b478c6ca6189`).
 - CI for commit `4aa83af` completed as failure in approximately three seconds. The job endpoint returned a failed job but no steps; the log endpoint returned 404. This is not enough evidence to attribute the failure to the new tests. The workflow includes formatting, unit tests, Unicode table verification, a five-minute lexer fuzz campaign, vet, and race tests; the available metadata does not identify which step failed.
 - Local execution is unavailable through the connected GitHub interface. Do not mark these tests as passing until a runner with logs or a local Go toolchain validates them.
+
+## P7-146 — Fix per-column Optional inference in Table.FromColumns
+
+- Found a runtime metadata defect in `tableFromColumns`: when an explicit column-name schema was supplied and any source column was shorter than the maximum row count, the implementation marked every output column Optional.
+- Changed inference to mark only the source columns that are actually padded with synthesized null values.
+- Added M-expression regression coverage for a padded second column, a padded first column, and equal-length columns.
+- Commits: `11b0d5875eff3651f048cd02a87f2c98a17f7969` (fix), `2eaa5be6f7783d11e10c6e28594d1d0ed248d87b` (tests).
+- Validation: no push workflow run or commit status was returned for the exact test commit at the time of inspection. Tests are committed but not yet confirmed passing. Previous Actions attempts on the ExpandTableColumn test commit failed without usable step logs; those failures remain undiagnosed.
+- Next: audit the same Optional/null synthesis contract across Table.FromRows, Table.FromRecords, joins, and expansion; then run the complete `go test ./...`, `go vet ./...`, and race suite in a runner with accessible logs.
