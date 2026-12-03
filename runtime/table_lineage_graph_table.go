@@ -226,21 +226,37 @@ func (t *Table) TraceColumnImpactReport(sourceNames []string) ([]TableColumnImpa
 	for _, edge := range graph.Edges { adj[edge.From] = append(adj[edge.From], edge.To) }
 	var result []TableColumnImpact
 	for _, root := range graph.Roots {
-		type state struct { id string; path []string }
-		queue := []state{{id:root.NodeID, path:[]string{root.NodeID}}}
+		type state struct {
+			id   string
+			path []string
+		}
+		queue := []state{{id: root.NodeID, path: []string{root.NodeID}}}
 		visited := make(map[string]bool)
+		matchedSources := make(map[string]bool)
 		for len(queue) > 0 {
-			current := queue[0]; queue = queue[1:]
-			if visited[current.id] { continue }; visited[current.id] = true
-			node, ok := byID[current.id]; if !ok { continue }
-			if node.Terminal && wanted[node.Column] {
+			current := queue[0]
+			queue = queue[1:]
+			if visited[current.id] {
+				continue
+			}
+			visited[current.id] = true
+			node, ok := byID[current.id]
+			if !ok {
+				continue
+			}
+			if node.Terminal && wanted[node.Column] && !matchedSources[node.Column] {
+				matchedSources[node.Column] = true
 				path := make([]ColumnLineageGraphNode, 0, len(current.path))
-				for _, id := range current.path { path = append(path, byID[id]) }
-				result = append(result, TableColumnImpact{OutputName:root.OutputName, SourceName:node.Column, Path:path})
+				for _, id := range current.path {
+					path = append(path, byID[id])
+				}
+				result = append(result, TableColumnImpact{OutputName: root.OutputName, SourceName: node.Column, Path: path})
 			}
 			for _, next := range adj[current.id] {
-				nextPath := append(append([]string(nil), current.path...), next)
-				queue = append(queue, state{id:next, path:nextPath})
+				if !visited[next] {
+					nextPath := append(append([]string(nil), current.path...), next)
+					queue = append(queue, state{id: next, path: nextPath})
+				}
 			}
 		}
 	}
