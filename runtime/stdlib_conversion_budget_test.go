@@ -115,3 +115,16 @@ func TestTableFromListReservesOutputIncrementally(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 112 for the first row only", got)
 	}
 }
+
+func TestTableFromListExtraValuesListChargesRetainedOverflow(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 200)
+	_, err := evalBudgetedM(t, `Table.FromList({"a,b,c"}, null, {"first", "rest"}, null, ExtraValues.List)`, ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte budget error for retained overflow list", err)
+	}
+	// The two-column record is admitted; the nested overflow list must be
+	// rejected before its backing slice is allocated.
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed = %d, want 112 for the record only", got)
+	}
+}
