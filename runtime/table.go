@@ -1089,12 +1089,17 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 }
 
 // RenameColumns changes column labels without changing row values or order.
-func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
+func (t *Table) RenameColumns(t *Table) RenameColumns(renames [][2]string) (*Table, error) (*Table, error) {
+	return t.RenameColumnsWithContext(NewEvaluationContext(), renames)
+}
+
+func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][2]string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(NewEvaluationContext(), 0)
+		materialized, err := t.Materialize(context, 0)
 		if err != nil { return nil, err }
-		return materialized.RenameColumns(renames)
+		return materialized.RenameColumnsWithContext(context, renames)
 	}
 	columns := t.Columns()
 	seenSources := make(map[string]struct{}, len(renames))
@@ -1122,16 +1127,21 @@ func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 		rows[i], err = RecordValue(fields...)
 		if err != nil { return nil, err }
 	}
-	return NewTable(columns, rows)
+	return newTableWithContext(columns, rows, context)
 }
 
 // RemoveColumns drops named columns and their values from every row.
-func (t *Table) RemoveColumns(names []string) (*Table, error) {
+func (t *Table) RemoveColumns(t *Table) RemoveColumns(names []string) (*Table, error) (*Table, error) {
+	return t.RemoveColumnsWithContext(NewEvaluationContext(), names)
+}
+
+func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(NewEvaluationContext(), 0)
+		materialized, err := t.Materialize(context, 0)
 		if err != nil { return nil, err }
-		return materialized.RemoveColumns(names)
+		return materialized.RemoveColumnsWithContext(context, names)
 	}
 	remove := make(map[string]struct{}, len(names))
 	for _, name := range names {
@@ -1165,16 +1175,21 @@ func (t *Table) RemoveColumns(names []string) (*Table, error) {
 		rows[i], err = RecordValue(kept...)
 		if err != nil { return nil, err }
 	}
-	return NewTable(columns, rows)
+	return newTableWithContext(columns, rows, context)
 }
 
 // SelectColumns projects columns in the caller-specified order.
-func (t *Table) SelectColumns(names []string) (*Table, error) {
+func (t *Table) SelectColumns(t *Table) SelectColumns(names []string) (*Table, error) (*Table, error) {
+	return t.SelectColumnsWithContext(NewEvaluationContext(), names)
+}
+
+func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(NewEvaluationContext(), 0)
+		materialized, err := t.Materialize(context, 0)
 		if err != nil { return nil, err }
-		return materialized.SelectColumns(names)
+		return materialized.SelectColumnsWithContext(context, names)
 	}
 	columnsByName := make(map[string]TableColumn, len(t.columns))
 	for _, column := range t.columns { columnsByName[column.Name] = column }
@@ -1200,7 +1215,7 @@ func (t *Table) SelectColumns(names []string) (*Table, error) {
 		rows[i], err = RecordValue(fields...)
 		if err != nil { return nil, err }
 	}
-	return NewTable(columns, rows)
+	return newTableWithContext(columns, rows, context)
 }
 
 // Distinct preserves the first occurrence of each structurally equal row.
