@@ -887,3 +887,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added a deterministic 12-waiter regression for transient Thunk owner failure. The test checks a single takeover evaluation, broadcast delivery to every waiter, and memoized result stability.
 - This extends concurrency evidence but does not change the whole-project estimate: approximately 38% (33–43%, low confidence). Execution remains unverified pending a usable Go/Actions runner.
+
+
+## 2026-12-04 — P7-268 panic propagation
+
+- Added a deterministic 12-waiter panic regression. It asserts exact recovered-error identity for the owner, all waiters, and later Force calls, with one evaluator invocation and no blocked waiters.
+- This adds concurrency/lifecycle evidence rather than a new M language feature. Overall project estimate remains approximately 38% (33–43%, low confidence); runtime execution remains unverified.
