@@ -3828,3 +3828,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Fused projection/filter wrappers now finalize permanent predicate and projection errors while preserving retryable transient failures and pending-row state.
 - Added EOF cleanup regressions for both fused projection/filter orders and the transform wrapper.
 - Local gofmt, tests, race, and vet have not been run; exact-HEAD Actions validation remains unverified.
+
+## P7-218 — CountRows cleanup error consistency (2026-12-04)
+
+- Fixed `CountRows` to avoid joining the same iterator Close error twice when EOF finalization has already surfaced it from `Next`.
+- Preserved independent cleanup failures when cancellation or another primary error has already occurred.
+- Added regressions for EOF close failure (single error composition and exactly-once close) and pre-cancelled context plus close failure (both causes preserved, source not advanced).
+- Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
