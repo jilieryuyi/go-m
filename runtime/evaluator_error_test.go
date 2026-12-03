@@ -182,3 +182,31 @@ func TestEvaluatorNativeCallableErrorPropagatesOutsideTry(t *testing.T) {
 		t.Fatalf("native error returned %T %v; want *MError", err, err)
 	}
 }
+
+
+func TestMErrorFormattingDoesNotForceLazyRecordFields(t *testing.T) {
+	evaluations := 0
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "Reason", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			evaluations++
+			return TextValue("deferred reason"), nil
+		})},
+		{Name: "Detail", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			evaluations++
+			return NumberFromInt64(7), nil
+		})},
+	})
+	merr := &MError{Record: record}
+	if got := merr.Error(); got != "M error: <lazy-record:2>" {
+		t.Fatalf("MError diagnostic = %q", got)
+	}
+	if evaluations != 0 {
+		t.Fatalf("formatting MError evaluated %d fields, want zero", evaluations)
+	}
+	if _, found, err := record.FieldWithContext("Reason", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("explicit field access found=%v err=%v", found, err)
+	}
+	if evaluations != 1 {
+		t.Fatalf("explicit access evaluations = %d, want one", evaluations)
+	}
+}
