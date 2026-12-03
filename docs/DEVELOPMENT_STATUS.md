@@ -3443,3 +3443,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Arbitrary aggregation callbacks still widen their output to `any` when no return annotation is available; `any` already admits null and is not redundantly wrapped.
 - Added regression coverage for typed pivot columns and missing-cell materialization, including the distinction between Optional and Nullable metadata.
 - Validation: implementation and regression tests are committed to `main`; GitHub Actions has historically returned failed jobs with `steps: null`, so this turn does not claim a passing CI run.
+
+
+## P7-144g — Unpivot optional-field semantics (2026-12-03)
+
+- `Table.Unpivot` / `Table.UnpivotOtherColumns` now distinguish an absent Optional field from an absent required field. An absent selected Optional field is treated like a null cell and omitted from unpivot output, matching the existing null-cell behavior.
+- An absent Optional retained/key field remains absent in the emitted record rather than causing a false missing-column error. Required missing fields continue to fail.
+- Added lazy-source regression coverage for both selected and retained Optional fields.
+- Validation: implementation and tests are committed on `main`; CI status will be checked after the documentation commit. No local test execution is available in this session.
