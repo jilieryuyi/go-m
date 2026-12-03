@@ -952,10 +952,8 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	// The projected schema and per-row record-field vectors are temporary
 	// construction state. The final output table receives its own retained
 	// allocation charge from newTableWithContext.
-	var workingBytes int64
-	defer func() {
-		if workingBytes > 0 { context.releaseBytes(workingBytes) }
-	}()
+	workingSet := newTableWorkingSet(context)
+	defer workingSet.Release()
 	const maxInt64 = int64(^uint64(0) >> 1)
 	columnCount := int64(len(materialized.columns)-1+len(aggregations))
 	rowCount := int64(len(materialized.rows))
@@ -966,9 +964,8 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	if rowCount > 0 && perRow > (maxInt64-columnCount*48)/rowCount {
 		return nil, fmt.Errorf("Table.AggregateTableColumn working-set size overflow")
 	}
-	workingBytes = columnCount*48 + rowCount*perRow
-	if err := context.consumeBytes(workingBytes); err != nil {
-		workingBytes = 0
+	workingBytes := columnCount*48 + rowCount*perRow
+	if err := workingSet.Reserve(workingBytes); err != nil {
 		return nil, fmt.Errorf("Table.AggregateTableColumn working set: %w", err)
 	}
 	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(aggregations))
@@ -1036,14 +1033,10 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	// Sorting is blocking. The detached source snapshot and ranking/key
 	// vectors are temporary; output rows and the resulting table have their
 	// own retained allocation charges.
-	var workingBytes int64
-	defer func() {
-		if workingBytes > 0 { context.releaseBytes(workingBytes) }
-	}()
+	workingSet := newTableWorkingSet(context)
+	defer workingSet.Release()
 	reserveWorking := func(bytes int64, operation string) error {
-		if err := context.consumeBytes(bytes); err != nil { return err }
-		workingBytes += bytes
-		return nil
+		return workingSet.Reserve(bytes)
 	}
 	const maxInt64 = int64(^uint64(0) >> 1)
 	rowCount := int64(len(t.rows))
@@ -1329,15 +1322,9 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	// Temporary hash/fallback indexes and detached field vectors are scoped
 	// to this call. The output table has its own reservation, so release this
 	// working set on both success and failure.
-	var workingBytes int64
-	defer func() {
-		if workingBytes > 0 { context.releaseBytes(workingBytes) }
-	}()
-	reserveWorking := func(bytes int64) error {
-		if err := context.consumeBytes(bytes); err != nil { return err }
-		workingBytes += bytes
-		return nil
-	}
+	workingSet := newTableWorkingSet(context)
+	defer workingSet.Release()
+	reserveWorking := workingSet.Reserve
 	// Hashable rows use exact type-tagged keys. Composite rows use semantic
 	// equality in a separate fallback set, preserving first-seen order.
 	// Reserve the maximum-capacity output slice, hash index, and fallback
