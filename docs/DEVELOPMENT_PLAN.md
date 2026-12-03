@@ -2883,3 +2883,8 @@ Completed: all three eager list-to-table constructors now check host cancellatio
 ## P7-292 — Ragged optional columns
 
 Completed: optional fields omitted by the eager `Table.FromColumns` normalized-row path now convert to null cells consistently in `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` row-combiner input. Zero-row named schemas also have explicit regression coverage. Next: audit row-consuming table operators for the same optional-absence contract and test dynamic source errors/cancellation.
+
+
+## P7-303 — Explicit column-lineage tracing API
+
+Expose the planner's explicit column mappings through a read-only Table API. Follow only a uniquely identifiable plan-child path, preserve source-operation labels, and reject ambiguous multi-input paths. Do not infer predicate dependencies or invent identity mappings. Acceptance: focused tests for projection/rename chains, unmapped operators, multi-input ambiguity, invalid requests, exact-HEAD gofmt, full tests, race, vet, and CI.
