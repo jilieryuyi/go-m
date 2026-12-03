@@ -3499,3 +3499,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - This avoids confusing a missing Optional field with a present explicit null, which must still obey the declared column nullability.
 - Added a regression test for disjoint input schemas, inferred Optional non-nullable columns, successful materialization, and normalized null reads.
 - Validation is pending on exact HEAD; this session has no local Go test execution.
+
+
+## P7-147 — Table.Combine iterator lifecycle (2026-12-03)
+
+- Explicit Combine iterator closure now caches and replays the upstream close error; repeated Close calls do not re-close the same iterator.
+- Natural exhaustion detaches the upstream iterator before closing it, preventing duplicate cleanup when a close failure propagates through the outer validating iterator.
+- Added regression tests for close-error identity and exactly-once upstream cleanup.
+- Exact-HEAD validation is pending; this session cannot execute Go tests locally.
