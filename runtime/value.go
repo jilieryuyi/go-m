@@ -348,9 +348,20 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 			// live context or a larger resource budget.
 			if isTransientEvaluationError(err) { return Value{}, err }
 			g.err = err
+			// A permanent failure is terminal. Drop the producer closure so
+			// captured environments and intermediate pipeline state can be
+			// reclaimed while the memoized error remains observable.
+			g.next = nil
 			break
 		}
-		if !ok { g.done = true; break }
+		if !ok {
+			g.done = true
+			// Completed generators never need their producer again. Releasing it
+			// avoids retaining callback closures and their captured state for as
+			// long as the returned list value remains reachable.
+			g.next = nil
+			break
+		}
 		g.items = append(g.items, value)
 	}
 	if index < int64(len(g.items)) { return g.items[index], nil }
