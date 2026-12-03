@@ -1153,7 +1153,17 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil || !ok { return Value{}, ok, err }
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.fail(err)
+			}
+			if !ok {
+				if closeErr := it.Close(); closeErr != nil {
+					it.terminalErr = closeErr
+					return Value{}, false, it.terminalErr
+				}
+				return Value{}, false, nil
+			}
 			it.pendingRow = row
 			it.hasPendingRow = true
 			if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
@@ -1166,13 +1176,16 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			for it.projectionCursor < len(it.names) {
 				name := it.names[it.projectionCursor]
 				value, found, fieldErr := it.pendingRow.FieldWithContext(name, context)
-				if fieldErr != nil { return Value{}, false, fieldErr }
-				if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+				if fieldErr != nil {
+					if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
+					return Value{}, false, it.fail(fieldErr)
+				}
+				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
 				it.pendingFields = append(it.pendingFields, RecordField{Name: name, Value: value})
 				it.projectionCursor++
 			}
 			projected, err := RecordValue(it.pendingFields...)
-			if err != nil { return Value{}, false, err }
+			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasProjected = true
 			if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
