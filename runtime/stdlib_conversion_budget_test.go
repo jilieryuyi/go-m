@@ -227,3 +227,29 @@ func TestTableToColumnsReservesOuterColumnsBeforeRows(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 112 for outer columns", got)
 	}
 }
+
+
+func TestTableFromColumnsReservesStagingArraysBeforeAllocation(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 32)
+	_, err := evalBudgetedM(t, "Table.FromColumns({{1}})", ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit for staging arrays", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 after rejected staging reservation", got)
+	}
+}
+
+func TestTableFromColumnsRetainsStagingReservationInOperationBudget(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 120)
+	_, err := evalBudgetedM(t, "Table.FromColumns({{1}})", ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("error = %v, want byte limit after staging reservation", err)
+	}
+	// One source column reserves 33 bytes for the three staging arrays.
+	// The subsequent one-cell output row needs another 88 bytes and cannot
+	// fit into the remaining 87-byte budget.
+	if got := ctx.BytesConsumed(); got != 33 {
+		t.Fatalf("bytes consumed = %d, want 33 for staging arrays", got)
+	}
+}
