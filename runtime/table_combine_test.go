@@ -240,10 +240,10 @@ func TestTableCombineMissingOptionalFieldIsNotTreatedAsExplicitNull(t *testing.T
 	materialized, err := combined.Materialize(NewEvaluationContext(), 0)
 	if err != nil { t.Fatalf("Combine should normalize absent optional fields: %v", err) }
 	if materialized.RowCount() != 2 { t.Fatalf("row count = %d, want 2", materialized.RowCount()) }
-	for rowIndex, columnName := range []string{"id", "label"} {
-		value, found, fieldErr := materialized.rows[rowIndex].FieldWithContext(columnName, NewEvaluationContext())
+	for _, missing := range []struct { row int; column string }{{row: 0, column: "label"}, {row: 1, column: "id"}} {
+		value, found, fieldErr := materialized.rows[missing.row].FieldWithContext(missing.column, NewEvaluationContext())
 		if fieldErr != nil || !found || value.Kind() != KindNull {
-			t.Fatalf("row %d missing %q = %v found=%t err=%v; want normalized null", rowIndex, columnName, value, found, fieldErr)
+			t.Fatalf("row %d missing %q = %v found=%t err=%v; want normalized null", missing.row, missing.column, value, found, fieldErr)
 		}
 	}
 }
