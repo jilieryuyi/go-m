@@ -881,3 +881,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Thunk waiter tests now synchronize on cancellation-wakeup registration instead of fixed sleeps, ensuring owner cancellation and transient-failure handoff exercise the condition-variable wait path.
 - This improves regression determinism, not M language coverage. Whole-project estimate remains approximately 38% (33–43%, low confidence).
+
+
+## 2026-12-04 — P7-267 multi-waiter takeover
+
+- Added a deterministic 12-waiter regression for transient Thunk owner failure. The test checks a single takeover evaluation, broadcast delivery to every waiter, and memoized result stability.
+- This extends concurrency evidence but does not change the whole-project estimate: approximately 38% (33–43%, low confidence). Execution remains unverified pending a usable Go/Actions runner.
