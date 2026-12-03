@@ -3879,3 +3879,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - GitHub Actions runs #3080 (SortBy source change) and #3081 (budget regression tests) reported failure. The job-log download endpoint returned BlobNotFound, so the failing step could not be diagnosed from the available run data.
 - Run #3080 was re-queued once and again reported failure. The later documentation-only commits did not produce a new validation run.
 - Treat P7-223 as committed but not accepted. Formatting, unit tests, five-minute lexer fuzzing, vet, and race validation still require a successful exact-HEAD run.
+
+## P7-224 — Sort comparer cancellation and failure semantics (2026-12-04)
+
+- SortBy now checks the shared evaluation context immediately after a custom comparer returns and stops before additional comparisons when the comparer has cancelled evaluation.
+- Added runtime/table_sort_comparer_test.go for wrapped comparer-error preservation and non-numeric comparer rejection.
+- Documented in docs/P7-224.md.
+- P7-223 GitHub Actions failures remain undiagnosed because the job-log endpoint returns BlobNotFound; P7-224 is committed but not CI-validated.
