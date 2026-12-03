@@ -70,3 +70,7 @@ small enough to tie directly to a regression fixture.
 - Verifies that a missing required nested field is rejected during lazy result consumption rather than silently becoming null.
 - Commit: `4aa83afc50447f9ad8f19fbdd713af156ec67fb6`.
 - Validation: pending exact-commit GitHub Actions. These are committed regression tests, not yet reported as passing.
+
+- Follow-up assertion added: the expanded optional output column must retain its declared `number` type and `Optional=true` metadata (commit `e71bb5024b1fbd5466b5afb28d18b478c6ca6189`).
+- CI for commit `4aa83af` completed as failure in approximately three seconds. The job endpoint returned a failed job but no steps; the log endpoint returned 404. This is not enough evidence to attribute the failure to the new tests. The workflow includes formatting, unit tests, Unicode table verification, a five-minute lexer fuzz campaign, vet, and race tests; the available metadata does not identify which step failed.
+- Local execution is unavailable through the connected GitHub interface. Do not mark these tests as passing until a runner with logs or a local Go toolchain validates them.
