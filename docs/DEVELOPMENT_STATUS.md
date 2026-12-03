@@ -3850,3 +3850,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Cleanup releases grouped source-plan, key, and aggregation references.
 - Added regressions for EOF close-error replay, exactly-once close, reference release, and combined read/cleanup errors.
 - Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
+
+## P7-221 — Streaming Group EOF and failure cleanup (2026-12-04)
+
+- Fixed `localGroupStreamingIterator` to close its upstream source as soon as EOF is known, including empty input and the final-group path.
+- The final successful group row is preserved; a close failure is replayed by the following `Next` or explicit `Close`.
+- Permanent aggregation failures retain both the primary cause and any source cleanup failure; transient context-scoped failures remain retryable.
+- Added regressions for final-group EOF cleanup, empty-input cleanup, close-error replay, and aggregation-plus-cleanup error preservation.
+- Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation remains unverified.
