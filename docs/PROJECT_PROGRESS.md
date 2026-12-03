@@ -867,3 +867,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added the hashable-key counterpart to P7-210. Project → Distinct now has explicit retry regressions for both fallback-row retention and hash-index reservation failures.
 - Next: add equivalent coverage to fused filter/project/distinct variants and validate stats/semantics against unfused pipelines.
+
+
+## 2026-12-04 — P7-265 thunk cancellation handoff
+
+- Added a concurrency regression for an owner whose host context is canceled during evaluation while a healthy independent caller waits on the same thunk.
+- The test pins ownership transfer, owner error identity, successful waiter result, exactly-once retry evaluation, and subsequent memoization.
+- This improves evidence for transient thunk failure isolation but does not increase the whole-project compatibility estimate: approximately 38% (33–43%, low confidence).
+- Validation remains pending until the exact resulting main commit completes formatting, full tests, race, vet, and configured fuzz checks.
