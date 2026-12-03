@@ -1,0 +1,50 @@
+package runtime
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestColumnLineageGraphTraversalAndPath(t *testing.T) {
+	g:=ColumnLineageGraph{
+		OutputName:"total",
+		Nodes:[]ColumnLineageGraphNode{
+			{ID:"out",PlanNodeID:"n0",Operation:"Group",Column:"total"},
+			{ID:"join",PlanNodeID:"n0.0",Operation:"Join",Column:"amount"},
+			{ID:"source",PlanNodeID:"n0.0.0",Operation:"Source",Column:"amount",Terminal:true},
+			{ID:"other",PlanNodeID:"n0.0.1",Operation:"Source",Column:"tax",Terminal:true},
+		},
+		Edges:[]ColumnLineageGraphEdge{{From:"out",To:"join"},{From:"join",To:"source"},{From:"join",To:"other"}},
+	}
+	if err:=g.Validate(); err!=nil { t.Fatal(err) }
+	if got:=g.Upstream("out"); len(got)!=3 { t.Fatalf("upstream count=%d",len(got)) }
+	if got:=g.Downstream("source"); len(got)!=2 || got[0].ID!="out" || got[1].ID!="join" { t.Fatalf("downstream=%#v",got) }
+	path,ok:=g.FindPath("out","source")
+	if !ok || len(path)!=3 || path[0].ID!="out" || path[2].ID!="source" { t.Fatalf("path=%#v found=%v",path,ok) }
+	if _,ok:=g.FindPath("source","out"); ok { t.Fatal("reverse path should not exist") }
+}
+
+func TestColumnLineageGraphJSONRoundTripAndValidation(t *testing.T) {
+	g:=ColumnLineageGraph{OutputName:"x",Nodes:[]ColumnLineageGraphNode{{ID:"a",PlanNodeID:"n0",Column:"x",Terminal:true}}}
+	data,err:=json.Marshal(g); if err!=nil { t.Fatal(err) }
+	var decoded ColumnLineageGraph
+	if err:=json.Unmarshal(data,&decoded); err!=nil { t.Fatal(err) }
+	if decoded.OutputName!="x" || len(decoded.Nodes)!=1 || decoded.Nodes[0].ID!="a" { t.Fatalf("round trip=%#v",decoded) }
+	bad:=[]byte(`{"outputName":"x","nodes":[{"id":"a","planNodeId":"n0","column":"x"}],"edges":[{"from":"a","to":"missing"}]}`)
+	if err:=json.Unmarshal(bad,&decoded); err==nil || !strings.Contains(err.Error(),"unknown target") { t.Fatalf("expected invalid edge error, got %v",err) }
+}
+
+func TestTraceAffectedColumnsFollowsSourceLineage(t *testing.T) {
+	source,err:=NewTable([]TableColumn{{Name:"id"},{Name:"amount"},{Name:"label"}},nil)
+	if err!=nil { t.Fatal(err) }
+	value,err:=tableSelectColumns([]Value{TableValue(source),ListValue(TextValue("amount"),TextValue("id"))},NewEvaluationContext())
+	if err!=nil { t.Fatal(err) }
+	projected,_:=value.Table()
+	affected,err:=projected.TraceAffectedColumns("amount")
+	if err!=nil { t.Fatal(err) }
+	if len(affected)!=1 || affected[0]!="amount" { t.Fatalf("affected=%v",affected) }
+	affected,err=projected.TraceAffectedColumns("not_present")
+	if err!=nil { t.Fatal(err) }
+	if len(affected)!=0 { t.Fatalf("unexpected affected columns: %v",affected) }
+}
