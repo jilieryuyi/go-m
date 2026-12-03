@@ -4430,4 +4430,4 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added `ColumnLineage.SourcePath` for nested record/table field dependencies, including defensive copying in plan snapshots.
 - `ExpandRecordColumn` and `ExpandTableColumn` now record expanded field paths and identity mappings for unchanged outer columns.
 - `GroupLazy` and `GroupLocalStreaming` record grouping-key lineage. Opaque aggregation callbacks intentionally remain unmapped rather than claiming unsupported dependencies.
-- Added nested expansion, JSON serialization, and Group key lineage tests. Exact-HEAD formatting, full tests, vet, race, and CI are not yet confirmed.
+- Added nested expansion, JSON serialization, and Group key lineage tests. Exact-HEAD formatting, full tests, vet, and race are not locally executable in this session. GitHub Actions run 47198801041 also failed with no exposed job steps or logs; the failure cannot currently be attributed to the code or runner.
