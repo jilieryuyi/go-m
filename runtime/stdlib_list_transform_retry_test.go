@@ -21,7 +21,7 @@ func TestListTransformDynamicSourceIsLazyAndRetriesPendingItem(t *testing.T) {
 		Contextual: func(arguments []Value, ctx *EvaluationContext) (Value, error) {
 			attempts++
 			if attempts == 1 {
-				if err := ctx.consumeRows(1); err != nil {
+				if err := ctx.consumeRows(2); err != nil {
 					return Value{}, err
 				}
 			}
