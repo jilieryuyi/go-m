@@ -789,7 +789,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	}
 	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(aggregations))
 	for i, column := range materialized.columns {
-		if i == index { for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName, Type:cloneSemanticTypePointer(aggregation.Type)}) }; continue }
+		if i == index { for _, aggregation := range aggregations { columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type)) }; continue }
 		columns = append(columns, column)
 	}
 	rows := make([]Value, 0, len(materialized.rows))
