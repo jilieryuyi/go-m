@@ -4651,3 +4651,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - `List.Range(source, 0, 0)` returns empty without demanding source items.
 - Added regression coverage for generator non-demand, known-empty results, and identity preservation for no-op operations.
 - Validation remains pending; no Go test or formatter was run in this session.
+
+
+## P7-342 — List.Buffer allocation and retry behavior
+
+- Removed the redundant second backing-slice copy at the end of `List.Buffer`; the buffer now transfers its exclusively owned materialized slice into the eager Value directly. The public `ListValue` constructor retains its defensive-copy behavior.
+- Added a budget-failure/retry regression test for a dynamic source. It checks memoized prefix reuse, no repeated production of cached items, and the eager known-length output contract.
+- No public intrinsic signatures changed; the standard-library version was not incremented.
+- Formatting and Go tests remain pending; exact-HEAD CI has not yet validated this change.
