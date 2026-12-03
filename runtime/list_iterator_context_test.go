@@ -110,3 +110,44 @@ func TestListIteratorBudgetRejectionKeepsDynamicItemForNewContext(t *testing.T) 
 		t.Fatalf("retry rows consumed = %d, want one", retry.RowsConsumed())
 	}
 }
+
+
+func TestListIteratorRetriesDynamicSourceAfterContextCancellation(t *testing.T) {
+	calls := 0
+	generator := &listGeneratorData{}
+	generator.next = func(evalContext *EvaluationContext, index int64) (Value, bool, error) {
+		calls++
+		if index != 0 {
+			return Value{}, false, nil
+		}
+		if evalContext.HostContext().Err() != nil {
+			return Value{}, false, evalContext.HostContext().Err()
+		}
+		if calls == 1 {
+			return Value{}, false, context.Canceled
+		}
+		return NumberFromInt64(280), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	iterator, err := NewListIterator(list, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := iterator.Next(); !errors.Is(err, context.Canceled) || ok {
+		t.Fatalf("first Next = (ok=%t, err=%v), want context.Canceled", ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("generator calls after transient cancellation = %d, want one", calls)
+	}
+	retryContext := NewEvaluationContextWithContext(context.Background())
+	item, ok, err := iterator.NextWithContext(retryContext)
+	if err != nil || !ok || item.String() != "280" {
+		t.Fatalf("retry NextWithContext = (%v, %t, %v), want (280, true, nil)", item, ok, err)
+	}
+	if calls != 2 {
+		t.Fatalf("generator calls after retry = %d, want two", calls)
+	}
+	if retryContext.RowsConsumed() != 1 {
+		t.Fatalf("retry rows consumed = %d, want one", retryContext.RowsConsumed())
+	}
+}
