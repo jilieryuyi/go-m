@@ -37,3 +37,32 @@ func TestTableSortUsesCallerRowBudgetForOutput(t *testing.T) {
 		t.Fatalf("SortBy error = %v, want row budget limit", err)
 	}
 }
+
+
+func TestTableSortRollsBackTemporaryWorkingSetAndCanRetry(t *testing.T) {
+	keyCalls := 0
+	lazyRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			if keyCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return NumberFromInt64(1), nil
+		})},
+	})
+	source := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+		lazyRow,
+	}}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+
+	if _, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{}); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first SortBy error = %v; want transient key error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed SortBy = %d; want 0 temporary bytes", got)
+	}
+
+	result, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	if err != nil { t.Fatalf("same-context SortBy retry: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("sorted rows = %d; want 2", result.RowCount()) }
+	if keyCalls != 2 { t.Fatalf("lazy key evaluations = %d; want 2", keyCalls) }
+}
