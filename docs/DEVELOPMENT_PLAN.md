@@ -2705,3 +2705,8 @@ Cover the transient byte-budget failure path for composite Distinct keys in both
 ## P7-197 — Fused/composed lifecycle differential matrix
 
 Compare both fused operator orders with their unfused Project/Filter/Distinct compositions on identical fixtures. Assert full output equality, first-occurrence ordering, predicate call counts, source read counts, and exactly-once source cleanup. Keep EOF close semantics explicit: fused operators close on EOF, while the unfused composition is explicitly closed by its owner. Do not claim transient-failure parity until each wrapper's retry contract is independently established.
+
+
+## P7-198 — Fused Distinct operator-statistics semantics
+
+Pin down operator counters for both fused execution orders. Verify Filter input/evaluation/accepted/rejected counts, Distinct input/unique/duplicate counts, and the order-sensitive Project input/output counts. Follow with hash-index and fallback-retention byte-accounting checks, especially across transient budget retries.
