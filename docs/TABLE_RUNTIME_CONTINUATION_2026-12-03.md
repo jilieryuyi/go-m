@@ -241,3 +241,13 @@ small enough to tie directly to a regression fixture.
 - This explicitly guards the distinction between field absence (`Optional`) and explicit null acceptance (`Nullable`).
 - Commits: `02a5d6edbc4654eeac53a0fb2c3e1560839a92d7` (Anti Join projection assertions), `546b13c2f461e4a852f2097468acca9927b2088e` (expansion metadata matrix).
 - Validation: awaiting exact-HEAD GitHub Actions. No successful test run is claimed.
+
+
+## P7-153 — ExpandTableColumn transient retry correctness
+
+- Fixed a row-loss bug in lazy expansion: when the nested table iterator returns a context-scoped transient error (cancellation, deadline, or evaluation budget), `expandTableColumnIterator` previously closed that nested iterator unconditionally. A subsequent `Next` therefore advanced to the next outer row and silently skipped the interrupted nested row.
+- Transient nested-iterator errors now preserve the active nested iterator for retry; permanent errors still close it and retain both read and close errors.
+- The iterator also retains a nested row after a successful read while outer-record or nested-field evaluation is pending, so a transient field-evaluation failure cannot advance past that row.
+- Added a lifecycle regression test that cancels the first nested read, retries with a fresh evaluation context, confirms the same nested row is emitted exactly once, and checks the iterator is closed exactly once at exhaustion.
+- Commits: `825b7e9f9b374735588f6a63b6365321affb0199` and `9e71a37932140e9a0716d04d9f1d8ee50cd43f7a` (runtime fix); `87b63bf757098a348ccad244cfaa71f55bfbd0e6` (regression test).
+- Validation: GitHub Actions pending; no successful test run is claimed.
