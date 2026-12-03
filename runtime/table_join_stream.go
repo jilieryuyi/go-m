@@ -98,6 +98,9 @@ type streamJoinIterator struct {
 	replayTerminalErr bool
 	stats *TableExecutionStats
 	nodeID string
+	// outputReservedContext makes output construction retries idempotent
+	// within one evaluation context after the byte reservation succeeds.
+	outputReservedContext *EvaluationContext
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
@@ -282,10 +285,11 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// Lazy record fields can fail transiently while being forced; on
 				// retry the same candidate must still be available for emission.
 				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti {
-					if rowErr := chargeJoinOutputRecord(ctx, len(it.leftColumns)+len(it.rightRows.columns)); rowErr != nil { return Value{}, false, rowErr }
+					if rowErr := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); rowErr != nil { return Value{}, false, rowErr }
 					row, rowErr := joinRecord(it.currentLeft,right,ctx)
 					if rowErr != nil { return Value{}, false, rowErr }
 					it.candidateIndex++
+					it.outputReservedContext = nil
 					it.matched=true
 					if it.trackRight {it.rightMatched[ri]=true}
 					if it.stats != nil {
@@ -303,11 +307,12 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			left,matched:=it.currentLeft,it.matched
 			if !matched && it.kind == JoinKindLeftAnti {
 				it.haveLeft=false
+				it.outputReservedContext = nil
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
 				return left, true, nil
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
-				if err := chargeJoinOutputRecord(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
+				if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
 				row,err:=joinRecordWithNullRight(left,it.rightRows.columns,ctx)
 				if err != nil { return Value{}, false, err }
 				it.haveLeft=false
@@ -334,6 +339,7 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i],ctx)
 			if err != nil { return Value{}, false, err }
 			it.rightTailIndex++
+			it.outputReservedContext = nil
 			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
 			return row,true,nil
 		}
@@ -349,6 +355,13 @@ func chargeJoinOutputRecord(context *EvaluationContext, fieldCount int) error {
 		return fmt.Errorf("Table.Join output row size overflow")
 	}
 	return context.consumeBytes(24 + int64(fieldCount)*24)
+}
+
+func (it *streamJoinIterator) reserveOutput(ctx *EvaluationContext, fieldCount int) error {
+	if it.outputReservedContext == ctx { return nil }
+	if err := chargeJoinOutputRecord(ctx, fieldCount); err != nil { return err }
+	it.outputReservedContext = ctx
+	return nil
 }
 
 func joinRecord(left,right Value,ctx *EvaluationContext)(Value,error) {
@@ -389,6 +402,7 @@ func (it *streamJoinIterator) Close() error {
 	it.rightMatched = nil
 	it.candidates = nil
 	it.currentLeft = Value{}
+	it.outputReservedContext = nil
 	it.leftKeyPending = false
 	it.haveLeft = false
 	it.matched = false
