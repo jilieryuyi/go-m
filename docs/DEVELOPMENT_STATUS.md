@@ -4252,3 +4252,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added lifecycle tests for EOF cleanup, permanent-error cleanup, cached-prefix reads, and transient retry.
 - This is runtime memory-lifecycle hardening, not a new M language capability. Compatibility estimate remains unchanged.
 - Formatting, full tests, race tests, vet, and exact-HEAD CI remain unverified.
+
+
+## P7-286 — Dynamic List.Transform regression coverage (2026-12-04)
+
+- Added source-level tests confirming List.Transform remains lazy when wrapping a dynamic List.Generate source.
+- Added transient row-budget retry coverage to ensure the pending source item is not skipped and output ordering remains stable.
+- Added empty dynamic-source coverage proving the transform callback is never invoked.
+- This strengthens conformance tests for an existing function; it does not expand the standard-library surface or change the compatibility estimate.
+- Formatting, full tests, race tests, vet, and exact-HEAD CI remain unverified.
