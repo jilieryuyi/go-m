@@ -221,7 +221,9 @@ func canonicalMergedTypeKey(value semantic.Type) string {
 		return "record{" + strings.Join(fields, ",") + "}:" + boolKey(value.Open)
 	case semantic.TypeNullable, semantic.TypeList:
 		if value.Item == nil { return value.String() }
-		return value.Kind.String() + "<" + canonicalMergedTypeKey(*value.Item) + ">"
+		kind := "nullable"
+		if value.Kind == semantic.TypeList { kind = "list" }
+		return kind + "<" + canonicalMergedTypeKey(*value.Item) + ">"
 	case semantic.TypeTable:
 		if value.Row == nil { return "table<unknown>" }
 		return "table<" + canonicalMergedTypeKey(*value.Row) + ">"
@@ -249,7 +251,7 @@ func typeOrUnknownTest(value *semantic.Type) semantic.Type {
 func TestMergeSemanticTypesAlgebraicProperties(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
-	logical := semantic.Type{Kind: semantic.TypePrimitive, Name: "logical}
+	logical := semantic.Type{Kind: semantic.TypePrimitive, Name: "logical"}
 	recordA := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
 		{Name: "id", Type: number}, {Name: "name", Type: text},
 	}}
