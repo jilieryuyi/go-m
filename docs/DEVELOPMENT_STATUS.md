@@ -4265,3 +4265,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 ## P7-286 CI follow-up
 
 GitHub Actions test workflow for commit 0ef9d7d was retried, but the rerun also concluded failure. The job-log endpoint returned BlobNotFound, so the failing step and diagnostic output could not be retrieved. Treat this increment as unverified until the failure is diagnosed and the full suite passes.
+
+## CI diagnosis — runner initialization
+
+Additional CI diagnosis: the failed GitHub Actions job starts and ends within about two seconds, reports runner_id=0 and an empty steps array. The same pre-runner failure pattern is present on the preceding P7-284/P7-285 runs. This points to a workflow scheduling/runner initialization failure rather than evidence that a Go test failed; no source-level test result can be inferred. Logs are unavailable (BlobNotFound).
