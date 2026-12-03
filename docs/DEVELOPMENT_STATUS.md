@@ -3482,3 +3482,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - `Close` now releases any retained row and safely handles a nil upstream iterator.
 - Added regression tests for retry-after-budget-error, source cursor stability, successful pending-row release, and explicit-close cleanup.
 - Validation: code and tests are committed on `main`; no local Go test execution is available in this session. CI will be checked against the exact resulting commit.
+
+
+## P7-145 — ExpandTableColumn declared-field validation (2026-12-03)
+
+- `Table.ExpandTableColumn` now rejects requested fields absent from a known nested table row-record schema during lazy plan construction.
+- This closes a zero-row validation hole: an empty outer table no longer suppresses errors for misspelled or undeclared nested fields.
+- Optional field metadata continues to be read from the declared nested row schema. If the nested schema is unknown, validation remains deferred to row consumption.
+- Added a zero-row regression test.
+- Validation remains pending: GitHub Actions runs fail before runner allocation (`runner_id=0`, no steps); no local Go test result is available. No passing test claim is made.
