@@ -3474,3 +3474,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Cache the complete joined terminal error so repeated `Next` calls replay the same source and cleanup causes. A cleanup-only failure is also cached consistently.
 - Added a regression test for repeated terminal-error replay and exactly-once upstream close.
 - The earlier P7-125 lifecycle test remains committed; the corresponding Actions run failed, and the connector did not expose its logs/steps. The cause is unknown. Exact-HEAD validation for P7-126 is pending; no local Go test result is claimed.
+
+## P7-127 — Filter transient-error row retention (2026-12-03)
+
+- Updated the row-at-a-time `filterTableIterator` to retain its current source row when predicate evaluation fails. A retry with a fresh EvaluationContext now re-evaluates the same row instead of advancing past it.
+- Predicate row numbering advances only after a successful logical result; rejected rows are committed and cleared exactly once.
+- `Close` now releases any retained row and safely handles a nil upstream iterator.
+- Added regression tests for retry-after-budget-error, source cursor stability, successful pending-row release, and explicit-close cleanup.
+- Validation: code and tests are committed on `main`; no local Go test execution is available in this session. CI will be checked against the exact resulting commit.
