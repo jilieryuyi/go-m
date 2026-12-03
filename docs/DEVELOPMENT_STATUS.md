@@ -3298,3 +3298,6 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Pivot without a custom aggregator continues to preserve the source value-column type. When an arbitrary aggregation callback is supplied, the generated columns widen to `any` because the callback has no declared return-type contract; retaining the source type would be unsound.
 - Added tests for homogeneous/mixed/unknown Unpivot schemas and conservative Pivot aggregation widening.
 - Runtime execution and exact-HEAD CI remain pending.
+
+- Follow-up regression test verifies that an explicit `Table.Combine` table type is enforced when the lazy result is consumed, rather than only when the plan is constructed.
+- GitHub Actions runs for commits `35d44d2` and `fbbdebf` both failed before a runner was assigned (`runner_id=0`, no steps executed). This is an infrastructure/startup failure, not evidence of a Go test failure; local Go execution remains unavailable in this session.
