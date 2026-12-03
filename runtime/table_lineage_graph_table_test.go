@@ -18,3 +18,38 @@ func TestTraceTableLineageGraphAndDependencyMatrix(t *testing.T) {
 func TestExplainWithLineageIncludesDependencyMatrix(t *testing.T) {
  source,err:=NewTable([]TableColumn{{Name:"value"}},nil);if err!=nil{t.Fatal(err)};explanation,err:=source.ExplainWithLineage();if err!=nil{t.Fatal(err)};if !strings.Contains(explanation,"Field lineage:")||!strings.Contains(explanation,"value <- value"){t.Fatalf("explanation=%s",explanation)}
 }
+
+
+func TestTableLineageGraphUsesSharedTraversalLimits(t *testing.T) {
+ source, err := NewTable([]TableColumn{{Name:"a"},{Name:"b"}}, nil)
+ if err != nil { t.Fatal(err) }
+ projectedValue, err := tableSelectColumns([]Value{TableValue(source), ListValue(TextValue("a"),TextValue("b"))}, NewEvaluationContext())
+ if err != nil { t.Fatal(err) }
+ projected, _ := projectedValue.Table()
+ graph, err := projected.TraceTableLineageGraphWithOptions(LineageTraceOptions{MaxDepth:2,MaxNodes:3})
+ if err == nil || !strings.Contains(err.Error(),"maximum node count") { t.Fatalf("expected shared graph node limit, got %v",err) }
+ graph, err = projected.TraceTableLineageGraphWithOptions(LineageTraceOptions{MaxDepth:2,MaxNodes:4})
+ if err != nil { t.Fatal(err) }
+ if len(graph.Nodes)!=4 { t.Fatalf("shared graph nodes=%d, want 4",len(graph.Nodes)) }
+}
+
+func TestTableColumnImpactReportReturnsConcreteSourcePaths(t *testing.T) {
+ left, err := NewTable([]TableColumn{{Name:"id"},{Name:"amount"}},nil)
+ if err != nil { t.Fatal(err) }
+ right, err := NewTable([]TableColumn{{Name:"key"},{Name:"tax"}},nil)
+ if err != nil { t.Fatal(err) }
+ joined, err := left.JoinLazy(right,[]string{"id"},[]string{"key"},JoinKindInner)
+ if err != nil { t.Fatal(err) }
+ grouped, err := joined.GroupLazy([]string{"id"},[]TableAggregation{declaredCountAggregation()},GroupKindGlobal)
+ if err != nil { t.Fatal(err) }
+ projectedValue, err := tableSelectColumns([]Value{TableValue(grouped),ListValue(TextValue("total"))},NewEvaluationContext())
+ if err != nil { t.Fatal(err) }
+ projected, _ := projectedValue.Table()
+ impacts, err := projected.TraceColumnImpactReport([]string{"amount","tax","amount"})
+ if err != nil { t.Fatal(err) }
+ if len(impacts)!=2 { t.Fatalf("impacts=%#v",impacts) }
+ if impacts[0].OutputName!="total" || impacts[0].SourceName!="amount" || impacts[1].SourceName!="tax" { t.Fatalf("impact ordering=%#v",impacts) }
+ for _, impact := range impacts {
+  if len(impact.Path)<3 || impact.Path[0].Column!="total" || !impact.Path[len(impact.Path)-1].Terminal { t.Fatalf("invalid impact path=%#v",impact.Path) }
+ }
+}
