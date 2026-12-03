@@ -206,6 +206,9 @@ func formatColumnLineage(lineage []ColumnLineage) string {
 	parts := make([]string, len(lineage))
 	for i, item := range lineage {
 		parts[i] = item.OutputName + "<-" + item.SourceName
+		if len(item.SourcePath) > 0 {
+			parts[i] += "." + strings.Join(item.SourcePath, ".")
+		}
 	}
 	return strings.Join(parts, ", ")
 }
