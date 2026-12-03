@@ -37,6 +37,9 @@ func listLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("List.Last list: %w", err)
 				}
+				if list.Kind() != KindList {
+					return Value{}, fmt.Errorf("%w: List.Last expects a list", ErrTypeMismatch)
+				}
 				length, lengthErr := list.ListLengthWithContext(context)
 				if lengthErr != nil { return Value{}, fmt.Errorf("List.Last: %w", lengthErr) }
 				if length == 0 { return arguments[1].Force(context) }
