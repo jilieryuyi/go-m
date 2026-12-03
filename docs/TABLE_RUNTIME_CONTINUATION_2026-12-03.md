@@ -154,3 +154,5 @@ small enough to tie directly to a regression fixture.
 - Test commit: `e965036b6d233b84289543e630eda2dbcc57d92e`.
 - Validation: the test is committed, but has not been executed in this session. Do not treat it as passing until the exact-HEAD workflow or a local Go toolchain confirms it.
 - Next: continue the P7-144 schema matrix with zero-row ExpandTableColumn and table-producing transformations; then reconcile the table schema fixtures with a single reusable assertion helper.
+
+- CI follow-up for `e965036`: GitHub Actions run [47079891707](https://github.com/jilieryuyi/go-m/actions/runs/47079891707) failed before a runner was assigned (`runner_id=0`, empty step list, 2-second job); the job-log artifact endpoint returned 404. This is an infrastructure/startup failure signal, not evidence that the Go test failed or passed. Exact-HEAD validation remains pending.
