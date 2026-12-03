@@ -550,6 +550,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			continue
 		}
 
+		var projected Value
 		projectionErr := func() error {
 			workingSet := newTableWorkingSet(context)
 			defer workingSet.Release()
@@ -568,16 +569,15 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
 				it.projectionCursor++
 			}
-			projected, err := RecordValue(it.pendingProjectionFields...)
+			var err error
+			projected, err = RecordValue(it.pendingProjectionFields...)
 			if err != nil { return err }
-			it.pendingProjected = projected
 			return nil
 		}()
 		if projectionErr != nil {
 			if isTransientEvaluationError(projectionErr) { return Value{}, false, projectionErr }
 			return Value{}, false, it.finish(projectionErr)
 		}
-		projected := it.pendingProjected
 		if it.stats != nil {
 			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
 			it.addOperator("Project", TableOperatorStats{RowsIn: 1})
