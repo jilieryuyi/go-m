@@ -1145,3 +1145,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added regression coverage proving a caller with a canceled context cannot observe a memoized permanent Thunk error; a healthy caller still receives the original cached error without reevaluation.
 - This is correctness hardening within the evaluator/lazy-runtime capability area. It does not justify increasing the whole-project completion estimate: the existing baseline is stale relative to the P7-300+ implementation log and needs a fresh capability inventory before revision.
 - Validation is pending. Recent Actions failures occurred before runner allocation; no Go test, race, vet, or formatting pass is claimed for this HEAD.
+
+
+## 2026-12-04 — P7-355 dynamic list cache cancellation boundary
+
+- Dynamic list generator reads now check the active caller context under the generator mutex before returning cached items, memoized permanent errors, or EOF.
+- Added tests for canceled cache-hit reads of both successful values and memoized failures; healthy callers retain access to the original cached state and do not rerun the producer.
+- This aligns the dynamic-list cache boundary with the Thunk cancellation contract without changing producer ownership or allowing a canceled waiter to cancel another consumer's work.
+- Tests are committed but not executed locally; exact-HEAD CI validation is pending.
