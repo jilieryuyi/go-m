@@ -111,6 +111,7 @@ func TestFilterProjectDistinctFusionMatchesComposedIterators(t *testing.T) {
 		predicates: []Value{predicate},
 		indexes:    []int{0},
 		names:      []string{"id"},
+		distinct:   distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
 	}
 	fusedRows := collectTableIteratorRows(t, fused)
 
@@ -129,7 +130,7 @@ func TestFilterProjectDistinctFusionMatchesComposedIterators(t *testing.T) {
 			return RecordValue(RecordField{Name: "id", Value: id})
 		},
 	}
-	composed := &distinctTableIterator{inner: projected, keyNames: []string{"id"}}
+	composed := &distinctTableIterator{inner: projected, keyNames: []string{"id"}, seen: make(map[string]struct{})}
 	composedRows := collectTableIteratorRows(t, composed)
 
 	if got, want := tableRowIDs(t, fusedRows), []string{"1", "3"}; !reflect.DeepEqual(got, want) {
