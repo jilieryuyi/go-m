@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -81,4 +82,42 @@ func TestTableExpandListColumnNullableListMakesItemNullable(t *testing.T) {
 	if column.Type == nil || column.Type.String() != "text?" {
 		t.Fatalf("nullable expanded item type = %#v", column)
 	}
+}
+
+func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *testing.T) {
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name:"id", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })},
+		{Name:"items", Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return ListValue(TextValue("a"), TextValue("b")), nil
+		})},
+	})
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := result.Table()
+	iterator, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want transient byte-limit error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after failed row=%d, want 0", got) }
+	first, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first expanded row", ok, err) }
+	if got, found, fieldErr := first.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"a\"" {
+		t.Fatalf("first expanded item=%v found=%v err=%v, want a", got, found, fieldErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after first emitted row=%d, want 0 temporary bytes", got) }
+	second, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("second Next = (ok=%v, err=%v), want second expanded row", ok, err) }
+	if got, found, fieldErr := second.FieldWithContext("items", NewEvaluationContext()); fieldErr != nil || !found || got.String() != "\"b\"" {
+		t.Fatalf("second expanded item=%v found=%v err=%v, want b", got, found, fieldErr)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after second emitted row=%d, want 0 temporary bytes", got) }
+	if fieldCalls != 2 { t.Fatalf("list field evaluations=%d, want 2", fieldCalls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
