@@ -651,3 +651,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Predicate indexes now advance only after a successful logical result; successful keep/reject decisions clear the pending row exactly once.
 - Added regression coverage for transient retry, no source re-advance, and pending-row cleanup on Close.
 - Overall completion remains approximately 38% (33–43%, low confidence); this is a correctness fix in an existing capability, not a new M language feature. Exact-HEAD CI validation is pending.
+
+
+## 2026-12-03 — Nested table expansion lifecycle follow-up
+
+- `Table.ExpandTableColumn` now preserves both a nested iterator read error and a nested iterator close error through `errors.Join`; callers can inspect both causes with `errors.Is`.
+- Added a regression fixture for simultaneous read/close failure and exactly-once nested iterator cleanup.
+- This is reliability hardening within the existing table engine. It does not change the conservative overall estimate (approximately 38%, plausible range 33–43%, low confidence).
+- The workflow for code-test commit `05ebb3c67ea2b3e79f5e44d4a54426765de8f257` initially failed almost immediately; job logs were unavailable, so no source-level failure cause is inferred. A failed-job rerun was queued (attempt 2). No Go test, race, vet, or CI pass is claimed until that exact commit's rerun completes successfully.
