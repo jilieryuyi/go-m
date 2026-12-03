@@ -96,3 +96,17 @@ func TestTraceTableLineageReturnsSchemaOrderedGraphs(t *testing.T) {
 		t.Fatalf("source column should be a terminal node: %#v",graphs[0])
 	}
 }
+
+func TestTraceTableLineageMarksSynthesizedColumnsUnresolved(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.SelectColumns(Table.FromRows({{1}}, {"id"}), {"missing"}, MissingField.UseNull)`)
+	table, ok := value.Table()
+	if !ok { t.Fatal("expected table") }
+	graphs, err := table.TraceTableLineage()
+	if err != nil { t.Fatal(err) }
+	if len(graphs)!=1 || len(graphs[0].Nodes)!=1 {
+		t.Fatalf("synthesized column graph = %#v",graphs)
+	}
+	if graphs[0].Nodes[0].Terminal || !graphs[0].Nodes[0].Unresolved {
+		t.Fatalf("synthesized column must not be presented as a physical source: %#v",graphs[0].Nodes[0])
+	}
+}
