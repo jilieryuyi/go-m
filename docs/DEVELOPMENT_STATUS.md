@@ -3814,3 +3814,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Verifies repeated Next and Close calls do not replay the predicate or close the source more than once.
 - No production runtime behavior changed; this locks down the existing `errors.Join` failure path.
 - P7-214 Actions run reported a failed job, but GitHub exposed neither step summaries nor job logs; cause remains unknown. Local gofmt, tests, race, and vet have not been run.
+
+## P7-216 — Filter iterator EOF cleanup (2026-12-04)
+
+- Fixed `filterTableIterator` and `fusedFilterTableIterator` to close their upstream source when EOF is observed, matching the finalization behavior of other pipeline iterators.
+- Cleanup errors become cached terminal results and are replayed consistently; repeated Close remains idempotent.
+- Added regression coverage for both wrappers, including EOF cleanup failure and exactly-once source closure.
+- Local gofmt, unit tests, race, and vet have not been run; exact-HEAD GitHub Actions validation is pending.
