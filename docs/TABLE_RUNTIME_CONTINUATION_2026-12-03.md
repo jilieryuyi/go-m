@@ -660,3 +660,15 @@ small enough to tie directly to a regression fixture.
 - Regression test file: `runtime/table_pipeline_fusion_equivalence_test.go`.
 - This slice adds differential tests only; no runtime implementation was changed.
 - Tests have not been executed locally; CI status is checked against the resulting main HEAD.
+
+
+## P7-188 — Expand fused Filter/Project/Distinct differential matrix (2026-12-03)
+
+- Added `runtime/table_pipeline_fusion_differential_matrix_test.go` with a larger mixed input fixture: repeated keys, rejected rows, and non-adjacent duplicates.
+- Both optimized execution orders are checked against their unfused iterator compositions:
+  - Project → Filter → Distinct, where the predicate observes projected rows.
+  - Filter → Project → Distinct, where the predicate observes source rows.
+- The fixture also asserts stable first-occurrence order and verifies Distinct keys are based on the projected output key (`id`), not incidental source-row content.
+- Commit: `15e8e8c41d498a94f5674e0555c5d8ba463c73d5`.
+- Validation: committed to `main`; GitHub Actions run discovery has not yet returned a run for this exact commit. Do not claim the test passes until CI executes it.
+- Next: add retry/error-injection coverage at projection field evaluation and distinct-key construction boundaries, then run the full package and race suites when a runner is available.
