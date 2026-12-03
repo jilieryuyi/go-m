@@ -4293,3 +4293,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added pre-cancelled host-context coverage asserting cancellation and zero output-byte reservation.
 - Existing incremental byte-budget coverage remains in `runtime/stdlib_conversion_budget_test.go`.
 - Tests are committed but unexecuted; Actions jobs still fail before runner allocation.
+
+
+## P7-290 — Dynamic List table interoperability (2026-12-04)
+
+- Added M-source tests for lazy outer/inner lists consumed by `Table.FromRows` and `Table.FromColumns`.
+- Added rows/columns round-trip cases and exact ordering/value assertions.
+- Constructors remain eager; this batch adds compatibility coverage, not streaming behavior.
+- Tests are committed but unexecuted because Actions jobs fail before runner allocation.
