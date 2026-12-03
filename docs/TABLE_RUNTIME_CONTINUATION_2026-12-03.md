@@ -622,3 +622,12 @@ small enough to tie directly to a regression fixture.
 - Asserted that EOF preserves an upstream Close failure, while a read failure preserves both the primary read error and the cleanup error.
 - Repeated terminal reads must replay the stable terminal result and must not close the physical source more than once.
 - Regression test commit: `c8a7825`.
+
+
+## P7-184 — Fused pipeline close-error replay
+
+- Audited the two fused Project/Filter/Distinct iterator implementations. Unlike the ordinary lazy wrappers, their Close methods returned nil on repeated calls after an upstream Close failure.
+- Added cached close-error state to both fused wrappers. Close remains idempotent, releases pending projection/filter state once, and replays the original upstream cleanup error on subsequent calls.
+- Added regression coverage for both fusion orders, including exactly-once upstream Close and no reads after Close.
+- Runtime fix: `4cb131c`; regression test: `4ec2219`.
+- CI has not yet been confirmed for these commits.
