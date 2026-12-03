@@ -762,3 +762,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - No production runtime behavior was changed; this strengthens the execution-stage retry contract.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Validation remains pending; local Go tooling was not run and Actions infrastructure has previously failed before runner allocation.
+
+
+## 2026-12-04 — P7-195 Project-first cancellation
+
+- Added the symmetric Project → Filter → Distinct retry case. It checks projected-row retention, no predicate replay, no source reread, and successful continuation with a fresh context after cancellation reaches Distinct.
+- No production code changed; this is regression coverage, not a new compatibility feature.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Validation is pending: no local Go tooling execution; GitHub Actions jobs continue to fail before runner allocation.
