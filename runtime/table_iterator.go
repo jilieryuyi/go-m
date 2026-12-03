@@ -327,7 +327,17 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil || !ok { return Value{}, ok, err }
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.fail(err)
+			}
+			if !ok {
+				if closeErr := it.Close(); closeErr != nil {
+					it.terminalErr = closeErr
+					return Value{}, false, it.terminalErr
+				}
+				return Value{}, false, nil
+			}
 			it.pendingRow = row
 			it.hasPendingRow = true
 			it.hasPendingProjected = false
@@ -346,13 +356,16 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			for it.projectionCursor < len(it.names) {
 				name := it.names[it.projectionCursor]
 				value, found, fieldErr := row.FieldWithContext(name, context)
-				if fieldErr != nil { return Value{}, false, fieldErr }
-				if !found { return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
+				if fieldErr != nil {
+					if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
+					return Value{}, false, it.fail(fieldErr)
+				}
+				if !found { return Value{}, false, it.fail(fmt.Errorf("Table.SelectColumns row: missing column %q", name)) }
 				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name:name, Value:value})
 				it.projectionCursor++
 			}
 			projected, err := RecordValue(it.pendingProjectionFields...)
-			if err != nil { return Value{}, false, err }
+			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasPendingProjected = true
 			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
@@ -1109,6 +1122,7 @@ type projectDistinctTableIterator struct {
 	pendingFields []RecordField
 	projectionCursor int
 	closeErr error
+	terminalErr error
 }
 
 func (it *projectDistinctTableIterator) resetPending() {
@@ -1122,7 +1136,7 @@ func (it *projectDistinctTableIterator) resetPending() {
 
 func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
@@ -1131,7 +1145,10 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			it.stats.addOperatorElapsed("Distinct", elapsed)
 		}
 	}()
-	if err := it.distinct.initialize(context); err != nil { return Value{}, false, err }
+	if err := it.distinct.initialize(context); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.fail(err)
+	}
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
@@ -1161,7 +1178,10 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			if it.stats != nil { it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
 		}
 		keep, err := it.distinct.accept(it.pendingProjected, context)
-		if err != nil { return Value{}, false, err }
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.fail(err)
+		}
 		projected := it.pendingProjected
 		it.resetPending()
 		if keep { return projected, true, nil }
@@ -1169,10 +1189,18 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 	}
 }
 
+func (it *projectDistinctTableIterator) fail(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
+}
+
 func (it *projectDistinctTableIterator) Close() error {
 	if it.closed { return it.closeErr }
 	it.closed = true
 	it.resetPending()
+	it.distinct.closed = true
 	it.distinct.releaseState()
 	if it.inner != nil { it.closeErr = it.inner.Close() }
 	return it.closeErr
