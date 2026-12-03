@@ -122,6 +122,19 @@ func (t *Table) TraceColumnLineageGraph(outputName string) (ColumnLineageGraph, 
 	return graph, nil
 }
 
+// TraceTableLineage returns one dependency graph for every output column in
+// schema order. The returned graphs and their slices are detached values.
+func (t *Table) TraceTableLineage() ([]ColumnLineageGraph, error) {
+	if t == nil { return nil, fmt.Errorf("cannot trace lineage on a nil table") }
+	graphs := make([]ColumnLineageGraph, 0, len(t.columns))
+	for _, column := range t.columns {
+		graph, err := t.TraceColumnLineageGraph(column.Name)
+		if err != nil { return nil, fmt.Errorf("trace column %q: %w", column.Name, err) }
+		graphs = append(graphs, graph)
+	}
+	return graphs, nil
+}
+
 // String returns a compact deterministic representation useful in diagnostics.
 func (g ColumnLineageGraph) String() string {
 	parts := make([]string, len(g.Edges))
