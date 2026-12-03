@@ -3798,3 +3798,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Assertions cover emitted row identity, predicate invocation counts, Filter predicate-evaluation and row counters, and exactly-once explicit cleanup.
 - No production runtime code changed; this is additional coverage for the existing predicate cursor state machine.
 - Local gofmt, unit tests, race, and vet have not been run. Exact-HEAD Actions validation remains unverified.
+
+## P7-214 — Fused Filter short-circuit and permanent-error semantics (2026-12-04)
+
+- Added regression coverage for both Project → Filter → Distinct and Filter → Project → Distinct.
+- Short-circuit case verifies a false first predicate skips later predicates for that row, proceeds to the next source row, and produces consistent Filter counters.
+- Permanent-error case verifies non-transient predicate failures are terminal, repeat Next returns the cached error, and the source is closed exactly once.
+- No production runtime behavior changed; this expands semantic regression coverage for existing fused iterators.
+- Local gofmt, unit tests, race, and vet have not been run. Exact-HEAD Actions validation remains unverified.
