@@ -208,16 +208,35 @@ func NewTable(columns []TableColumn, rows []Value) (*Table, error) {
 // newTableWithContext validates and normalizes rows using the caller's shared
 // evaluation context so nested type checks cannot escape cancellation or budgets.
 func newTableWithContext(columns []TableColumn, rows []Value, context *EvaluationContext) (*Table, error) {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return nil, err
+	}
 	if len(columns) == 0 && len(rows) != 0 {
 		return nil, fmt.Errorf("table with rows requires at least one column")
+	}
+
+	// This constructor owns a detached schema and row slice. Charge both
+	// retained containers before allocating either one. Per-row normalized
+	// records are charged separately immediately before their construction.
+	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema"); err != nil {
+		return nil, err
+	}
+	if err := reserveTableSnapshotSlots(context, int64(len(rows)), "Table constructor rows"); err != nil {
+		return nil, err
 	}
 	columnCopy := cloneTableColumns(columns)
 	seen := make(map[string]struct{}, len(columnCopy))
 	for i := range columnCopy {
 		column := &columnCopy[i]
-		if column.Name == "" { return nil, fmt.Errorf("table column name must not be empty") }
-		if _, exists := seen[column.Name]; exists { return nil, fmt.Errorf("duplicate table column %q", column.Name) }
+		if column.Name == "" {
+			return nil, fmt.Errorf("table column name must not be empty")
+		}
+		if _, exists := seen[column.Name]; exists {
+			return nil, fmt.Errorf("duplicate table column %q", column.Name)
+		}
 		seen[column.Name] = struct{}{}
 		// The structural Type is authoritative when supplied. Keep the legacy
 		// TypeName field synchronized at the schema boundary so downstream
@@ -226,22 +245,48 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 			column.TypeName = column.Type.String()
 		}
 	}
+
 	rowCopy := make([]Value, len(rows))
 	for rowIndex, row := range rows {
-		if row.Kind() != KindRecord { return nil, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch) }
+		if err := context.HostContext().Err(); err != nil {
+			return nil, fmt.Errorf("table row %d: %w", rowIndex, err)
+		}
+		if row.Kind() != KindRecord {
+			return nil, fmt.Errorf("table row %d: %w: expected record", rowIndex, ErrTypeMismatch)
+		}
 		fields, ok := row.Fields()
-		if !ok { return nil, fmt.Errorf("table row %d must be materialized", rowIndex) }
-		values := make(map[string]Value, len(fields))
+		if !ok {
+			return nil, fmt.Errorf("table row %d must be materialized", rowIndex)
+		}
+		if err := reserveTableConversionBytes(context, 1, int64(len(columnCopy)), "Table constructor normalized row"); err != nil {
+			return nil, fmt.Errorf("table row %d allocation: %w", rowIndex, err)
+		}
+
+		// Validate unknown and invalid source fields without allocating a
+		// temporary name->value map. Resolve each schema field directly from
+		// the immutable source field slice while preserving schema order.
 		for _, field := range fields {
-			if _, exists := seen[field.Name]; !exists { return nil, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name) }
-			if !field.Value.IsValid() { return nil, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name) }
-			values[field.Name] = field.Value
+			if _, exists := seen[field.Name]; !exists {
+				return nil, fmt.Errorf("table row %d has unknown column %q", rowIndex, field.Name)
+			}
+			if !field.Value.IsValid() {
+				return nil, fmt.Errorf("table row %d column %q contains an invalid value", rowIndex, field.Name)
+			}
 		}
 		ordered := make([]RecordField, 0, len(columnCopy))
 		for _, column := range columnCopy {
-			value, exists := values[column.Name]
+			var value Value
+			exists := false
+			for _, field := range fields {
+				if field.Name == column.Name {
+					value, exists = field.Value, true
+					break
+				}
+			}
 			if !exists {
-				if !column.Optional { return nil, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name) }
+				if !column.Optional {
+					return nil, fmt.Errorf("table row %d is missing required column %q", rowIndex, column.Name)
+				}
 				// Optional columns are normalized to null in row records. This
 				// runtime representation treats that synthesized null as absence.
 				value = NullValue()
@@ -250,13 +295,19 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 				// not make an explicitly supplied null conform to a non-nullable
 				// field type. Nullable is represented by the semantic type itself.
 				matches, typeErr := valueMatchesType(value, *column.Type, context)
-				if typeErr != nil { return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, typeErr) }
-				if !matches { return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch) }
+				if typeErr != nil {
+					return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, typeErr)
+				}
+				if !matches {
+					return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch)
+				}
 			}
 			ordered = append(ordered, RecordField{Name: column.Name, Value: value})
 		}
 		normalized, err := RecordValue(ordered...)
-		if err != nil { return nil, err }
+		if err != nil {
+			return nil, err
+		}
 		rowCopy[rowIndex] = normalized
 	}
 	return &Table{columns: columnCopy, rows: rowCopy}, nil
