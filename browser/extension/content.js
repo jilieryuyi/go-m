@@ -40,29 +40,50 @@ async function waitFor(predicate, timeout = 15000) {
   throw new Error("timed out waiting for ChatGPT UI");
 }
 
-function observeAssistant(taskId) {
-  let lastText = "";
+function assistantTextAfterTaskPrompt(prompt) {
+  const messages = [...document.querySelectorAll('[data-message-author-role]')];
+  const prefix = prompt.trim().replace(/\\s+/g, " ").slice(0, 100);
+  const user = [...messages].reverse().find(node =>
+    node.getAttribute("data-message-author-role") === "user"
+    && (node.innerText || "").replace(/\\s+/g, " ").includes(prefix)
+  );
+  if (!user) return "";
+  const index = messages.indexOf(user);
+  return messages.slice(index + 1)
+    .filter(node => node.getAttribute("data-message-author-role") === "assistant")
+    .map(node => node.innerText || "").join("\\n").trim();
+}
+
+function observeAssistant(taskId, prompt) {
+  let lastText = assistantTextAfterTaskPrompt(prompt);
   let stableCount = 0;
-  let hadResponse = false;
+  let hadResponse = Boolean(lastText);
   const observer = new MutationObserver(() => {
-    const nodes = [...document.querySelectorAll('[data-message-author-role="assistant"]')];
-    const text = nodes.map(node => node.innerText || "").join("\n").trim();
+    const text = assistantTextAfterTaskPrompt(prompt);
     if (!text || text === lastText) return;
     hadResponse = true;
     stableCount = 0;
     lastText = text;
-    emit("response.chunk", { taskId, conversationId: conversationIdFromURL(), text });
+    emit("response.chunk", {
+      taskId,
+      conversationId: conversationIdFromURL(),
+      text: text.slice(-100000)
+    });
   });
   observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
   const timer = setInterval(() => {
     const stop = document.querySelector('button[data-testid="stop-button"]');
-    if (hadResponse && !stop) {
+    if (hadResponse && lastText && !stop) {
       stableCount++;
       if (stableCount >= 4) {
         clearInterval(timer);
         observer.disconnect();
-        emit("response.completed", { taskId, conversationId: conversationIdFromURL(), text: lastText });
+        emit("response.completed", {
+          taskId,
+          conversationId: conversationIdFromURL(),
+          text: lastText.slice(-100000)
+        });
       }
     } else if (stop) {
       hadResponse = true;
@@ -102,7 +123,7 @@ async function runTask(task) {
     return messages.some(node => (node.innerText || "").includes(task.prompt.slice(0, 80)));
   }, 10000);
   emit("message.sent", { taskId: task.id, conversationId: conversationIdFromURL() });
-  observeAssistant(task.id);
+  observeAssistant(task.id, task.prompt);
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
