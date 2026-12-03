@@ -4391,3 +4391,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Projection and rename composition use the same resolver; mixed chains can resolve through multiple explicit Project/Rename nodes.
 - Semantic operators such as Filter remain barriers. Regression tests cover a long mixed chain and Filter preservation.
 - Tests remain unexecuted in the current environment.
+
+
+## P7-302 — Structured column lineage (2026-12-04)
+
+- Table plans now expose ordered `ColumnLineage` entries for lazy Project/Rename operators.
+- `Explain` and `ExplainAnalyze` include output-to-source mappings; cloning preserves the metadata.
+- Tests cover projection/rename lineage, source operation labels, rendering, and clone behavior.
+- Validation remains pending; no test pass is claimed.
