@@ -47,7 +47,7 @@ func (it *ListIterator) Next() (Value, bool, error) {
 // This is important for lazy iterator adapters: a list may be constructed in
 // one evaluation and consumed later under a different cancellation/budget scope.
 func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool, error) {
-	if it == nil || it.exhausted || (!it.dynamic && it.index >= it.length) {
+	if it == nil {
 		return Value{}, false, nil
 	}
 	if context == nil {
@@ -56,8 +56,14 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	if context == nil {
 		context = NewEvaluationContext()
 	}
+	// Cancellation takes precedence over both cached exhaustion and a
+	// known-length EOF. This keeps the iterator's consumer contract stable:
+	// every operation observes the active context before returning a result.
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
+	}
+	if it.exhausted || (!it.dynamic && it.index >= it.length) {
+		return Value{}, false, nil
 	}
 	value, err := it.list.ListItem(context, it.index)
 	// Dynamic list implementations may wrap the exhaustion sentinel while
