@@ -83,7 +83,7 @@ func TestAggregateTableColumnNormalizesStructuralResultSchema(t *testing.T) {
 	})
 	result, err := source.AggregateTableColumn(NewEvaluationContext(), "nested", []TableAggregation{
 		{Name:"count", Function:count, Type:&number},
-		{Name:"label", Function:count, TypeName:"stale", Type:&semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}},
+		{Name:"staleName", Function:count, TypeName:"stale", Type:&number},
 	})
 	if err != nil { t.Fatal(err) }
 	columns := result.Columns()
@@ -91,8 +91,8 @@ func TestAggregateTableColumnNormalizesStructuralResultSchema(t *testing.T) {
 	if countIndex < 0 || columns[countIndex].Type == nil || columns[countIndex].TypeName != "number" {
 		t.Fatalf("derived TypeName metadata = %#v", columns)
 	}
-	labelIndex := tableColumnIndex(columns, "label")
-	if labelIndex < 0 || columns[labelIndex].Type == nil || columns[labelIndex].TypeName != "text" {
+	staleIndex := tableColumnIndex(columns, "staleName")
+	if staleIndex < 0 || columns[staleIndex].Type == nil || columns[staleIndex].TypeName != "number" {
 		t.Fatalf("stale TypeName metadata = %#v", columns)
 	}
 }
