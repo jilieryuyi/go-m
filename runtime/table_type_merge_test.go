@@ -135,6 +135,66 @@ func TestMergeFunctionTypesUsesNarrowestCompatibleParameterDomain(t *testing.T) 
 	if !semantic.IsAssignable(left, joined) || !semantic.IsAssignable(right, joined) { t.Fatalf("joined signature %s must accept both source signatures", joined.String()) }
 }
 
+
+
+// TestMergeSemanticTypesAcceptsBothInputs exercises the common-supertype
+// invariant across structural and scalar type families. A merge result must
+// accept either input according to the semantic assignability rules.
+func TestMergeSemanticTypesAcceptsBothInputs(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	nullableNumber := semantic.NullableType(number)
+	recordA := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "id", Type: number},
+		{Name: "name", Type: text},
+	}}
+	recordB := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "id", Type: nullableNumber},
+		{Name: "active", Type: semantic.Type{Kind: semantic.TypePrimitive, Name: "logical"}},
+	}}
+	openRecord := semantic.Type{Kind: semantic.TypeRecord, Open: true, Fields: []semantic.TypeField{
+		{Name: "id", Type: number},
+	}}
+	listA := semantic.Type{Kind: semantic.TypeList, Item: typePointer(recordA)}
+	listB := semantic.Type{Kind: semantic.TypeList, Item: typePointer(recordB)}
+	tableA := semantic.Type{Kind: semantic.TypeTable, Row: typePointer(recordA)}
+	tableB := semantic.Type{Kind: semantic.TypeTable, Row: typePointer(recordB)}
+	functionA := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: semantic.AnyType()}}, Return: &number}
+	functionB := semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}}, Return: &text}
+	types := []struct {
+		name string
+		typeInfo semantic.Type
+	}{
+		{"number", number},
+		{"text", text},
+		{"nullable number", nullableNumber},
+		{"record A", recordA},
+		{"record B", recordB},
+		{"open record", openRecord},
+		{"list A", listA},
+		{"list B", listB},
+		{"table A", tableA},
+		{"table B", tableB},
+		{"function A", functionA},
+		{"function B", functionB},
+		{"null", semantic.Type{Kind: semantic.TypeNull}},
+	}
+	for i := range types {
+		for j := i; j < len(types); j++ {
+			left, right := types[i], types[j]
+			t.Run(left.name+"__"+right.name, func(t *testing.T) {
+				joined := mergeSemanticTypes(left.typeInfo, right.typeInfo)
+				if !semantic.IsAssignable(left.typeInfo, joined) {
+					t.Errorf("left %s is not assignable to merged %s", left.typeInfo.String(), joined.String())
+				}
+				if !semantic.IsAssignable(right.typeInfo, joined) {
+					t.Errorf("right %s is not assignable to merged %s", right.typeInfo.String(), joined.String())
+				}
+			})
+		}
+	}
+}
+
 func TestMergeFunctionTypesRejectsIncomparableParameterDomains(t *testing.T) {
 	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	text := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
