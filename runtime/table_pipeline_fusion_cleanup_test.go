@@ -612,6 +612,31 @@ func TestDistinctFallbackResourceAccountingCountsUniqueCompositeValuesOnly(t *te
 	}
 }
 
+func TestDistinctFallbackCancellationStopsBeforeNextComparison(t *testing.T) {
+	existing := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))})
+	candidate := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))})
+	stats := newTableExecutionStats()
+	iterator := distinctTableIterator{
+		keyNames: []string{"key"},
+		seen: make(map[string]struct{}),
+		fallback: []Value{existing},
+		stats: stats,
+	}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err := iterator.accept(candidate, NewEvaluationContextWithContext(host))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("accept error=%v, want context.Canceled", err)
+	}
+	if iterator.index != 0 || len(iterator.fallback) != 1 {
+		t.Fatalf("Distinct state advanced after cancellation: index=%d fallback=%d", iterator.index, len(iterator.fallback))
+	}
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.DistinctFallbackComparisons != 0 {
+		t.Fatalf("comparison count=%d, want 0 because cancellation precedes comparison", got.DistinctFallbackComparisons)
+	}
+}
+
 func TestProjectDistinctFusionCountsFallbackComparisons(t *testing.T) {
 	first := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))}, RecordField{Name: "payload", Value: NumberFromInt64(10)})
 	firstDuplicate := mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1), NumberFromInt64(2))}, RecordField{Name: "payload", Value: NumberFromInt64(20)})
