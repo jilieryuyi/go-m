@@ -975,3 +975,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added nested List.Select pipeline budget accounting and retry regressions, covering cached output after outer-stage row-budget rejection.
 - Added assertions for source and predicate call counts to detect repeated work across retries.
 - Exact-HEAD test execution is pending; no CI pass is claimed.
+
+## 2026-12-04 — P7-283 wrapped dynamic-list exhaustion
+
+- Corrected dynamic ListIterator EOF detection to use `errors.Is`, so contextual wrapping of the exhaustion sentinel is not surfaced as a terminal runtime error.
+- Added repeated-EOF and source-probe regression coverage.
+- Whole-project estimate unchanged: approximately 38% (33–43%, low confidence). This work improves iterator correctness, not language-feature coverage.
+- Validation remains unverified: no local Go toolchain run and no exact-HEAD CI result has been confirmed.
