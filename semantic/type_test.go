@@ -144,3 +144,28 @@ func TestIsAssignableTreatsMissingNestedTypesAsUnknown(t *testing.T) {
 		t.Fatal("missing function return type should follow the permissive unknown-type rule")
 	}
 }
+
+
+func TestNullableTypeCanonicalizesTopTypesAndNestedWrappers(t *testing.T) {
+	number := primitive("number")
+	cases := []struct { name string; input Type; want string }{
+		{name: "any", input: AnyType(), want: "any"},
+		{name: "unknown", input: UnknownType(), want: "unknown"},
+		{name: "null", input: Type{Kind: TypeNull}, want: "null"},
+		{name: "number", input: number, want: "number?"},
+		{name: "already nullable", input: NullableType(number), want: "number?"},
+		{name: "nested nullable", input: Type{Kind: TypeNullable, Item: typePointer(NullableType(number))}, want: "number?"},
+		{name: "nullable with missing item", input: Type{Kind: TypeNullable}, want: "unknown"},
+	}
+	for _, tc := range cases { t.Run(tc.name, func(t *testing.T) { if got := NullableType(tc.input).String(); got != tc.want { t.Fatalf("NullableType(%s) = %q, want %q", tc.input.String(), got, tc.want) } }) }
+}
+
+func TestTypeFromASTCanonicalizesNullableTopTypes(t *testing.T) {
+	cases := []struct { name string; inner ast.TypeExpr; want string }{
+		{name: "nullable any", inner: &ast.PrimitiveType{Name: "any"}, want: "any"},
+		{name: "nullable null", inner: &ast.PrimitiveType{Name: "null"}, want: "null"},
+		{name: "nullable number", inner: &ast.PrimitiveType{Name: "number"}, want: "number?"},
+		{name: "nested nullable number", inner: &ast.NullableType{Inner: &ast.PrimitiveType{Name: "number"}}, want: "number?"},
+	}
+	for _, tc := range cases { t.Run(tc.name, func(t *testing.T) { got := TypeFromAST(&ast.NullableType{Inner: tc.inner}).String(); if got != tc.want { t.Fatalf("TypeFromAST = %q, want %q", got, tc.want) } }) }
+}
