@@ -404,7 +404,9 @@ func lazyRecordValue(fields []LazyRecordField) Value {
 	copied := append([]LazyRecordField(nil), fields...)
 	indexByName := make(map[string]int, len(copied))
 	for index, field := range copied {
-		indexByName[field.Name] = index
+		if _, exists := indexByName[field.Name]; !exists {
+			indexByName[field.Name] = index
+		}
 	}
 	return Value{kind: KindRecord, lazyFields: copied, lazyRecordIndex: indexByName}
 }
@@ -431,6 +433,16 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 			value, err := v.lazyFields[index].Thunk.Force(context)
 			return value, true, err
 		}
+		// Preserve compatibility with package-internal values constructed
+		// directly rather than through lazyRecordValue.
+		if v.lazyRecordIndex == nil {
+			for _, field := range v.lazyFields {
+				if field.Name == name {
+					value, err := field.Thunk.Force(context)
+					return value, true, err
+				}
+			}
+		}
 		return Value{}, false, nil
 	}
 	value, ok := v.Field(name)
@@ -450,6 +462,13 @@ func (v Value) Field(name string) (Value, bool) {
 	}
 	if index, exists := v.recordIndex[name]; exists && index >= 0 && index < len(v.record) {
 		return v.record[index].Value, true
+	}
+	if v.recordIndex == nil {
+		for _, field := range v.record {
+			if field.Name == name {
+				return field.Value, true
+			}
+		}
 	}
 	return Value{}, false
 }
