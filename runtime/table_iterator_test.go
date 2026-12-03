@@ -11,6 +11,42 @@ import (
 	"strings"
 )
 
+type countingTableIterator struct {
+	rows []Value
+	nextCalls int
+	closed bool
+}
+
+func (it *countingTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	if it.nextCalls > len(it.rows) { return Value{}, false, nil }
+	return it.rows[it.nextCalls-1], true, nil
+}
+func (it *countingTableIterator) Close() error { it.closed = true; return nil }
+
+func TestTableMaterializeLimitDoesNotReadPastLimit(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	var source *countingTableIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source = &countingTableIterator{rows: rows}
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	_, err = table.Materialize(NewEvaluationContext(), 1)
+	if !errors.Is(err, ErrTableMaterializationLimit) {
+		t.Fatalf("Materialize error = %v, want materialization limit", err)
+	}
+	if source == nil { t.Fatal("iterator factory was not called") }
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls = %d, want exactly 1 (must not probe beyond limit)", source.nextCalls)
+	}
+	if !source.closed { t.Fatal("source iterator was not closed after limit error") }
+}
+
 func TestLazyTableIteratorIsRepeatableAndCountsOnDemand(t *testing.T) {
 	rows := []Value{
 		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
