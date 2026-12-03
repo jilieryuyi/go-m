@@ -9,6 +9,7 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 	if len(args) == 0 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ToRows table: %w", ErrTypeMismatch)
 	}
+	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
@@ -35,17 +36,30 @@ func tableToRows(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			if !found { return Value{}, fmt.Errorf("Table.ToRows row %d missing column %q", rowIndex, column.Name) }
 			values[i] = value
 		}
-		rows = append(rows, ListValue(values...))
+		// values is newly owned by this conversion; transfer it directly
+		// rather than copying the complete row through ListValue.
+		rowValues := Value{kind: KindList, list: values}
+		if err := ctx.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("Table.ToRows result row %d: %w", rowIndex, err)
+		}
+		rows = append(rows, rowValues)
 	}
-	return ListValue(rows...), nil
+	// rows is newly owned; avoid a second full-slice copy.
+	return Value{kind: KindList, list: rows}, nil
 }
 
 func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
 	if len(args) == 0 || args[0].Kind() != KindTable {
 		return Value{}, fmt.Errorf("Table.ToColumns table: %w", ErrTypeMismatch)
 	}
+	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	columns := table.Columns()
+	// Reserve the retained outer column-list slots before allocating the
+	// per-column slice headers.
+	if err := ctx.consumeBytes(int64(len(columns)) * 24); err != nil {
+		return Value{}, fmt.Errorf("Table.ToColumns output columns: %w", err)
+	}
 	values := make([][]Value, len(columns))
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
@@ -71,8 +85,12 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		}
 	}
 	columnLists := make([]Value, len(columns))
-	for i := range columns { columnLists[i] = ListValue(values[i]...) }
-	return ListValue(columnLists...), nil
+	for i := range columns {
+		// Each inner slice was built by this function and is transferred
+		// directly to its list Value without another defensive copy.
+		columnLists[i] = Value{kind: KindList, list: values[i]}
+	}
+	return Value{kind: KindList, list: columnLists}, nil
 }
 
 func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
