@@ -3554,3 +3554,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Commits: `9438f06` runtime; `932a1df` tests.
 - Validation: the repository's workflow is configured for gofmt, full tests, Unicode reproducibility, lexer fuzzing, vet, and race tests. No workflow run is currently visible for the test commit; no passing result is claimed.
 
+## P7-161 — Table.Column / Table.FromRecords error-state consistency (2026-12-03)
+
+- Table.Column now caches terminal read and cleanup errors. Repeated access to the failed list index returns the same error instead of silently reporting exhaustion.
+- Transient Table.Column failures remain retryable only after successful iterator cleanup; the cached prefix is replayed on a fresh traversal.
+- Table.FromRecords now emits explicit null for every missing selected field under MissingField.UseNull, including optional typed columns.
+- Added regression coverage for persistent primary+cleanup error visibility and exactly-once Close.
+- Commits: `0a0882f`, `13bfe46`, `ca0aba7`, documentation `91843e3`.
+- Validation remains pending: Actions run `47111425594` exposes no job steps and no downloadable logs; local checkout was blocked by DNS resolution failure. No test pass is claimed.
+
