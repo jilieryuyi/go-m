@@ -55,6 +55,11 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 	}
 	outputColumns := cloneTableColumns(keyColumns)
 	valueColumnSchema := t.columns[valueIndex]
+	if aggregation.Kind() == KindFunction {
+		// An arbitrary callback may change the cell type; without a declared
+		// function return annotation, retaining the input type would be unsound.
+		valueColumnSchema = TableColumn{TypeName: "any", Type: &semantic.Type{Kind: semantic.TypeAny}}
+	}
 	for _, name := range pivotNames {
 		pivotColumn := TableColumn{
 			Name: name,
