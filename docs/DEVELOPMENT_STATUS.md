@@ -3221,3 +3221,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Existing retry tests remain the evidence for pending-row preservation across transient byte/row budget and lazy-field failures; this matrix complements rather than replaces those focused tests.
 - No public intrinsic changed; StandardLibraryVersion remains 68.
 - Acceptance is pending exact-HEAD gofmt, full tests, race, vet, fuzz and CI. GitHub Actions run #2334 failed twice; job log retrieval returned no artifact, so the cause is currently unknown. Do not treat the retry as validation.
+
+
+### P7-118 — Extended lazy Table lifecycle acceptance
+
+- Extended the repeatability/early-close matrix to SliceRowsLazy, RemoveRowsLazy, ReverseRowsLazy, GroupLocalStreaming, and GroupLazy, in addition to the initial Select/AddColumn/Transform/Distinct operators.
+- Every matrix case verifies deferred source opening, early-close propagation, exactly-once upstream cleanup, and a fresh complete second traversal.
+- Added close-failure acceptance for the blocking Reverse and global Group adapters; both must surface the upstream close error and must not close the source twice.
+- Exact-HEAD formatting, full Go tests, race, vet, fuzz, and CI remain required before this workstream is considered accepted.
