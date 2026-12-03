@@ -734,3 +734,12 @@ small enough to tie directly to a regression fixture.
 - Validation remains blocked by GitHub Actions runner allocation failures; no test execution is claimed.
 
 - Follow-up correction: both fused implementations now apply the same terminal/retryable classification to Distinct initialization, projection construction, and Distinct acceptance. Commit: `4f9da469830176a7161f8d724be4896a35fb41df`.
+
+
+## P7-195 — Standalone Distinct terminal-error lifecycle (2026-12-04)
+
+- Updated `distinctTableIterator` to distinguish retryable evaluation errors from permanent failures.
+- Retryable errors preserve the pending row and index state. Permanent errors close the upstream iterator, release Distinct state, join any cleanup error with the original error, and cache the complete terminal result for subsequent `Next` calls.
+- Added `runtime/table_distinct_terminal_error_test.go` to cover permanent key-evaluation failure, upstream close-error propagation, and stable terminal replay.
+- Commits: `d1e83c4`, `b36aad7`, `0f0e668`.
+- Validation: GitHub Actions continues to fail before runner allocation; no Go test execution has been confirmed.
