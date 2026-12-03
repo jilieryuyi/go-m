@@ -220,3 +220,14 @@ small enough to tie directly to a regression fixture.
 - Validation remains pending exact-HEAD CI; no test pass is claimed.
 - The recent GitHub Actions failures still show `runner_id=0` and no executed steps. The workflow itself runs checkout/setup-go before tests, so these results currently indicate a runner/provisioning failure rather than evidence of a source-level failure. Continue to distinguish infrastructure failures from Go test failures.
 
+
+## P7-150 — Flat Join zero-row schema conformance
+
+- Added an all-JoinKind regression matrix for zero-row left and right inputs: Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti.
+- Verifies output column membership and order for each join kind, including anti-join projection behavior.
+- Verifies outer-side nullability is represented in structural semantic types and that synthesized fields become Required rather than retaining input Optional metadata.
+- Verifies Optional and Nullable remain distinct on sides that are not synthesized, and that already-nullable input columns remain nullable.
+- Materialization of a zero-row join must preserve the complete declared schema and must not mutate either input table.
+- Test commit: `bd74dd88c03a9563f718fbda1fe5f6df3876d34a`.
+- Validation: pending GitHub Actions for the exact commit; no test pass is claimed.
+
