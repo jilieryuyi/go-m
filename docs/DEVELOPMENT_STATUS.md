@@ -3734,3 +3734,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - A fresh larger context must resume the pending second row without rereading the source, preserve the first entry, account the second exactly once, and suppress a later duplicate without extra bytes.
 - Test-only change; no production code changed. Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
 - Next: compare fallback equality/comparison work across fused and unfused Distinct pipelines, then cover cancellation during nested composite equality.
+
+## P7-204 — Distinct fallback comparison observability (2026-12-04)
+
+- Added `DistinctFallbackComparisons` to the public table operator statistics and wired it through stats aggregation.
+- The Distinct fallback equality loop counts each deep comparison attempt, including work repeated after a transient retry. Hash-map lookups are intentionally excluded.
+- Updated P7-202/P7-203 regressions to assert four comparisons for their respective fixtures. Production runtime and tests changed; local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
+- Next: assert fused/unfused comparison-count parity and test cancellation/error propagation during nested equality.
