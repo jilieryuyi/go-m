@@ -1186,3 +1186,31 @@ func TestTableIsEmptyShortCircuitsAndClosesIterator(t *testing.T) {
 		t.Fatalf("iterator calls = next:%d close:%d, want next:1 close:1", probe.nextCalls, probe.closeCalls)
 	}
 }
+
+
+func TestStandardLibraryRegistersTransformManyExactlyOnce(t *testing.T) {
+	modules, err := NewStandardLibrary()
+	if err != nil {
+		t.Fatalf("build standard library: %v", err)
+	}
+	listModule, ok := modules["List"]
+	if !ok {
+		t.Fatal("List module is missing")
+	}
+	fields, ok := listModule.Fields()
+	if !ok {
+		t.Fatal("List module is not a record")
+	}
+	count := 0
+	for _, field := range fields {
+		if field.Name == "TransformMany" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("List.TransformMany registrations = %d, want exactly 1", count)
+	}
+	if err := InstallStandardLibrary(NewEnvironment(nil)); err != nil {
+		t.Fatalf("install standard library: %v", err)
+	}
+}
