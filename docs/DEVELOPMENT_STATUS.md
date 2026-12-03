@@ -4508,4 +4508,4 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 
 - Added a differential regression that evaluates equivalent two-stage `List.Transform` expressions over a literal list and a dynamic `List.Generate` source.
 - Confirms the dynamic path fuses two adjacent stages and returns the same ordered values as the eager-list path (`{4, 6, 8}`).
-- The test is committed. Formatting, exact-HEAD unit tests, race tests, vet, and CI remain unverified.
+- The test is committed. Formatting, exact-HEAD unit tests, race tests, and vet remain unverified. Go Actions run 3740 failed without exposed steps/logs; retrying the failed job produced no diagnostics, so the failure is not attributed to the code.
