@@ -393,3 +393,37 @@ small enough to tie directly to a regression fixture.
 - Additional regression: all three eager conversions must also return a source Close error when row conversion itself succeeds; the iterator must still close exactly once.
 - Test commit: `232054a`.
 - No Actions run was returned for this test commit at the time of inspection.
+
+## P7-163 — Incremental Table.FromRows allocation budgeting
+
+### Runtime changes
+
+- Removed the full intermediate row-value matrix from `tableFromRows`.
+- Each input row is now validated and converted directly into its output record.
+- Output bytes are reserved one row at a time before allocating the row's `RecordField` slice and record.
+- The output record slice no longer preallocates capacity from the untrusted input row count before budget approval.
+- Preserved empty-input schema behavior, explicit table-type width checks, row-width consistency checks, and rejection of non-empty zero-column rows.
+
+### Regression coverage
+
+- Added `TestTableFromRowsReservesOutputIncrementally`: with a 150-byte output budget and two two-column rows, the first row reserves 112 bytes and the second row is rejected before its output record is allocated.
+- Existing constructor tests continue to cover empty typed tables, width mismatch, invalid rows, and schema conformance.
+
+### Commits
+
+- `c68b4ec` — stream row validation and record construction.
+- `864b105` — retain zero-column rejection.
+- `c993b2f` — incremental budget regression.
+- `b8c77f3` — defer record-slice allocation until per-row reservation.
+
+### Validation
+
+- Actions run `47112488081` completed as failure, but the job exposes no steps and no log URL. This does not establish whether Go tests ran or failed.
+- Exact-HEAD Go test execution remains unverified.
+
+### Next batch
+
+- Audit Table.FromColumns input materialization and byte-budget timing.
+- Review whether ListWithContext's temporary materialization is charged consistently for eager constructor inputs.
+- Add tests for cancellation and row-budget interruption during constructor materialization.
+
