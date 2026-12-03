@@ -3748,3 +3748,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test checks projection output shape, two unique outputs, four fallback comparisons, row counters, and exactly-once source closure.
 - This validates that the comparison counter is visible through the fused Project → Distinct path. Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
 - Next: cover Filter/Project/Distinct fused orders and cancellation during nested composite equality.
+
+## P7-206 — Distinct fallback cancellation boundary (2026-12-04)
+
+- Distinct now checks the host context before each fallback equality attempt. Cancellation returns before comparison accounting or input-index advancement, preserving the pending row for retry.
+- Added a regression asserting `context.Canceled`, unchanged fallback/index state, and zero comparisons when cancellation is already active at the comparison boundary.
+- Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified. Next: cancellation during one deeply nested equality traversal and retry through the public iterator.
