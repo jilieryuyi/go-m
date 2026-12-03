@@ -4134,3 +4134,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The owner and all waiters must receive the exact same recovered, memoized error object; no waiter may receive a zero-value success, retry the evaluator, or remain blocked. A later Force must return that same error without reevaluation.
 - This pins panic as a permanent evaluator failure, distinct from context-scoped cancellation and resource-budget failures, which remain retryable. Overall estimate remains approximately 38% (33–43%, low confidence).
 - Validation remains pending exact-HEAD gofmt, tests, race, vet, and fuzz. No local Go execution is available in this session.
+
+
+## P7-269 — Isolated cancellation across multiple Thunk waiters
+
+- Added a 12-waiter regression that cancels six callers while the owner remains inside its evaluator, then releases the owner into a transient depth-budget failure.
+- Canceled callers must return `context.Canceled` promptly without changing shared thunk state; the six healthy callers must coordinate one takeover and all receive the memoized value.
+- The test asserts exactly two evaluator invocations, successful post-takeover memoization, and bounded waits. This is lifecycle/concurrency hardening, not new M language coverage; overall estimate remains approximately 38% (33–43%, low confidence).
+- Validation remains pending exact-HEAD formatting, unit, race, vet, and fuzz checks; no local Go execution or CI pass is claimed.
