@@ -234,3 +234,43 @@ func TestFilterProjectDistinctRetriesIndexBudgetWithoutDoubleCounting(t *testing
 		t.Fatalf("distinct stats=%#v", operators["Distinct"])
 	}
 }
+
+
+func TestFilterProjectDistinctResumesAtFailingPredicate(t *testing.T) {
+	rows := []Value{retryTestRow(61)}
+	firstCalls, secondCalls := 0, 0
+	first := retryTestFunction("first-filter", func([]Value) (Value, error) {
+		firstCalls++
+		return LogicalValue(true), nil
+	})
+	second := retryTestFunction("second-filter", func([]Value) (Value, error) {
+		secondCalls++
+		if secondCalls == 1 {
+			return Value{}, context.Canceled
+		}
+		return LogicalValue(true), nil
+	})
+	iterator := &filterThenProjectDistinctTableIterator{
+		inner:      &sliceTableIterator{rows: rows},
+		predicates: []Value{first, second},
+		indexes:    []int{0, 0},
+		names:      []string{"id"},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next: ok=%t err=%v, want second predicate cancellation", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v, want row", ok, err)
+	}
+	id, _ := row.Field("id")
+	if id.String() != "61" {
+		t.Fatalf("row id=%s, want 61", id)
+	}
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("predicate calls first=%d second=%d, want 1 and 2", firstCalls, secondCalls)
+	}
+	if iterator.indexes[0] != 1 || iterator.indexes[1] != 1 {
+		t.Fatalf("predicate row indexes=%v, want [1 1]", iterator.indexes)
+	}
+}
