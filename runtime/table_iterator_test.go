@@ -359,6 +359,7 @@ type lifecycleTestIterator struct {
 	nextErr error
 	closeErr error
 	closeCalls int
+	afterNext func()
 }
 
 func (it *lifecycleTestIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -371,6 +372,7 @@ func (it *lifecycleTestIterator) Next(context *EvaluationContext) (Value, bool, 
 	}
 	row := it.rows[it.index]
 	it.index++
+	if it.afterNext != nil { it.afterNext() }
 	return row, true, nil
 }
 
@@ -1102,6 +1104,33 @@ func (it *terminalFailureTableIterator) Next(*EvaluationContext) (Value, bool, e
 func (it *terminalFailureTableIterator) Close() error {
 	it.closeCalls++
 	return it.closeErr
+}
+
+func TestValidatingIteratorCancellationClosesAndJoinsErrors(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	closeErr := errors.New("cancelled source cleanup failed")
+	inner := &lifecycleTestIterator{
+		rows: []Value{row},
+		closeErr: closeErr,
+		afterNext: cancel,
+	}
+	iterator := &validatingTableIterator{inner: inner, columns: []TableColumn{{Name: "id"}}}
+	eval := NewEvaluationContextWithContext(ctx)
+
+	if _, ok, err := iterator.Next(eval); err != nil || !ok {
+		t.Fatalf("first Next: ok=%v err=%v, want one row before cancellation", ok, err)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := iterator.Next(eval)
+		if ok || !errors.Is(err, context.Canceled) || !errors.Is(err, closeErr) {
+			t.Fatalf("cancelled Next %d: ok=%v err=%v, want cancellation and cleanup causes", attempt, ok, err)
+		}
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
+	}
 }
 
 func TestValidatingIteratorCachesJoinedTerminalAndCloseErrors(t *testing.T) {
