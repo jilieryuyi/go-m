@@ -3359,3 +3359,5 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added tests for NestedJoin nested-table schema and GroupIncremental structural aggregation metadata.
 - Existing GroupLazy and blocking Group paths already preserve `TableAggregation.Type`; this batch closes the metadata gap in the incremental API.
 - Exact-HEAD formatting and tests are pending. No local Go toolchain validation is available in this session; GitHub Actions result will be checked separately.
+
+- Centralized aggregation output-column construction across blocking Group, GroupLazy/local streaming Group, and GroupIncremental. When a structural Type is supplied without legacy TypeName, TypeName is now derived from the semantic type; absent annotations retain the `any` fallback.
