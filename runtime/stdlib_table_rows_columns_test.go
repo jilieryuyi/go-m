@@ -204,12 +204,18 @@ func TestStandardLibraryTableFromColumnsInfersOptionalityPerColumn(t *testing.T)
 }
 
 type conversionErrorIterator struct {
+	rows []Value
+	index int
 	readErr error
 	closeErr error
 	closeCalls int
 }
 func (it *conversionErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
-	return Value{}, false, it.readErr
+	if it.readErr != nil { return Value{}, false, it.readErr }
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
 }
 func (it *conversionErrorIterator) Close() error {
 	it.closeCalls++
@@ -237,6 +243,35 @@ func TestTableEagerConversionsPreserveReadAndCloseErrors(t *testing.T) {
 			_, err = test.convert(TableValue(table))
 			if !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
 				t.Fatalf("conversion error = %v, want both read and close errors", err)
+			}
+			if iterator.closeCalls != 1 {
+				t.Fatalf("source Close calls = %d, want exactly one", iterator.closeCalls)
+			}
+		})
+	}
+}
+
+func TestTableEagerConversionsReturnCloseErrorAfterSuccessfulRead(t *testing.T) {
+	tests := []struct {
+		name string
+		convert func(Value) (Value, error)
+	}{
+		{name:"ToRows", convert:func(table Value)(Value,error){ return tableToRows([]Value{table}, NewEvaluationContext()) }},
+		{name:"ToColumns", convert:func(table Value)(Value,error){ return tableToColumns([]Value{table}, NewEvaluationContext()) }},
+		{name:"ToList", convert:func(table Value)(Value,error){ return tableToList([]Value{table}, NewEvaluationContext()) }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			closeErr := errors.New("close after successful conversion")
+			row := mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(23)})
+			iterator := &conversionErrorIterator{rows:[]Value{row}, closeErr:closeErr}
+			table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator,error) {
+				return iterator, nil
+			})
+			if err != nil { t.Fatal(err) }
+			_, err = test.convert(TableValue(table))
+			if !errors.Is(err, closeErr) {
+				t.Fatalf("conversion error = %v, want close error", err)
 			}
 			if iterator.closeCalls != 1 {
 				t.Fatalf("source Close calls = %d, want exactly one", iterator.closeCalls)
