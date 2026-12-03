@@ -2841,3 +2841,5 @@ The dynamic `ListIterator` path must treat the wrapped `ErrListIndexOutOfRange` 
 ## P7-284 — Sticky dynamic-list iterator exhaustion
 
 After a dynamic iterator observes wrapped or unwrapped `ErrListIndexOutOfRange`, it must remember EOF locally and avoid further `ListItem` calls. Repeated `Next` and `NextWithContext` calls must be stable EOF. Fixed-length iterators retain their existing behavior. Regression assertion: `runtime/list_iterator_wrapped_eof_test.go`. This is lifecycle hardening, not a language feature.
+
+- `Remaining()` must transition from unknown (`-1`) to zero after sticky dynamic EOF.
