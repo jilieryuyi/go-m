@@ -153,3 +153,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-265 — Thunk waiter takeover after owner cancellation](docs/P7-265.md)
 
 - [P7-266 — Deterministic thunk waiter synchronization](docs/P7-266.md)
+
+- [P7-267 — Multi-waiter Thunk takeover](docs/P7-267.md)
