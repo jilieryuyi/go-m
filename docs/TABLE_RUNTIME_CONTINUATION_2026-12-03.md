@@ -721,3 +721,14 @@ small enough to tie directly to a regression fixture.
 - Verifies Close clears all retained references, closes the source exactly once, replays the original close error, and prevents any later source read.
 - Commit: `9da83e32784ea0724616192a09438fdabf006037`.
 - Validation: pending GitHub Actions; previous runs failed before runner allocation (`runner_id=0`, no steps).
+
+
+## P7-194 — Fused Distinct permanent-error termination (2026-12-04)
+
+- Updated both fused pipelines: Project → Filter → Distinct and Filter → Project → Distinct.
+- Transient evaluation errors remain retryable and retain the pending row/stage cursor.
+- Permanent source, projection, predicate, type, and Distinct errors now terminate the fused iterator, release retained state, close the upstream iterator once, and cache the complete terminal error.
+- Cleanup failures are joined with the original evaluation error; subsequent Next calls replay the cached terminal result.
+- Added `runtime/table_pipeline_fusion_terminal_error_test.go` covering permanent predicate failure and cleanup-error propagation for both pipeline orders.
+- Commits: `78ec534`, `6c11e01`, `f49b2dd`, `976a37c`, `321cd9b`, `139a664`.
+- Validation remains blocked by GitHub Actions runner allocation failures; no test execution is claimed.
