@@ -4142,3 +4142,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Canceled callers must return `context.Canceled` promptly without changing shared thunk state; the six healthy callers must coordinate one takeover and all receive the memoized value.
 - The test asserts exactly two evaluator invocations, successful post-takeover memoization, and bounded waits. This is lifecycle/concurrency hardening, not new M language coverage; overall estimate remains approximately 38% (33–43%, low confidence).
 - Validation remains pending exact-HEAD formatting, unit, race, vet, and fuzz checks; no local Go execution or CI pass is claimed.
+
+
+## P7-270 — Thunk state-transition matrix
+
+- Added a table-driven state-machine regression covering successful evaluation, permanent source failure, recovered evaluator panic, and transient byte-budget failure followed by successful retry.
+- The test inspects the internal state at each transition and verifies evaluator call counts plus memoized result/error identity. Expected transitions are Pending → Evaluated, Pending → Failed, and Pending → Pending → Evaluated.
+- This consolidates the Thunk state contract; it is runtime reliability coverage rather than a new M language feature. Overall estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD formatting/tests/race/vet/fuzz remain pending; no local Go execution or CI pass is claimed.
