@@ -287,3 +287,12 @@ small enough to tie directly to a regression fixture.
 - The test then expands that nested table and verifies the right payload is materialized correctly exactly once. This protects the intended boundary: join keys may be evaluated to establish matches, but unrelated nested payload fields remain deferred until expansion requests them.
 - Commit: `e84d5933a0d77d0a0f90de46dc7f0ca9f4ad602f`.
 - Validation: test source added and reviewed; Actions runner provisioning has not yet produced an executable test job.
+
+
+## P7-158 — NestedJoin duplicate-key ordering and isolation
+
+- Added a duplicate-key regression with two left rows and three right rows sharing the same key.
+- Verifies each left row receives all three right matches in stable source order, with no duplicate loss or cross-row nested-table instance reuse.
+- This covers both hash-bucket candidate ordering and the materialized nested-result boundary.
+- Test commit: `255eaaccf1140562489ebfe459f1a4ab6bf963a5`.
+- Validation remains pending execution by a GitHub Actions runner; source-level assertions are not reported as an executed test pass.
