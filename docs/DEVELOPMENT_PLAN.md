@@ -2640,3 +2640,10 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - Verify that a read/validation error and a simultaneous upstream Close error both remain observable on subsequent Next calls; Close must remain idempotent.
 - Acceptance: targeted regression, gofmt, go test ./..., race, vet, configured fuzzing, and exact-HEAD CI.
 - Status: implementation and regression test committed; hosted validation pending.
+
+
+## P7-121 — Validation failure cleanup replay
+
+- Exercise the shared validating iterator's terminal-error contract for both upstream read failures and downstream row/schema validation failures.
+- Assert stable error replay and exactly-once source cleanup when validation and Close both fail.
+- Acceptance: exact-HEAD gofmt, go test ./..., race, vet, configured fuzzing, and CI. Status: regression coverage added; hosted validation pending.

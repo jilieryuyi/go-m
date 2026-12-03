@@ -3245,3 +3245,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Repeated Next calls after terminal failure now replay the complete joined error; repeated Close remains idempotent and retains the cleanup error.
 - Added a regression test asserting both error causes remain discoverable with errors.Is across repeated Next and Close, and upstream cleanup occurs exactly once.
 - Exact-HEAD gofmt, full tests, race, vet, fuzz, and CI remain pending. The previous run failed but GitHub's job-log endpoint returned BlobNotFound, so the failure stage is still unknown.
+
+
+### P7-121 — Validation failure cleanup replay
+
+- Extended the shared iterator terminal-error regression matrix beyond source-read failures to schema/row validation failures.
+- The new case verifies that a malformed row triggers cleanup, the cleanup error remains discoverable on repeated Next calls, the terminal error text is stable, and upstream Close runs exactly once.
+- Exact-HEAD formatting, full tests, race, vet, fuzz, and CI remain pending; hosted logs have continued to return BlobNotFound.

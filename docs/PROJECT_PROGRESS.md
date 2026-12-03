@@ -607,3 +607,6 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 
 - P7-120: corrected terminal error caching in the shared validating table iterator. Cleanup failures are now joined into the cached terminal result, so repeated Next calls do not lose the upstream Close cause. Added exactly-once cleanup and repeated-error assertions. Overall completion remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
+
+
+- P7-121: expanded terminal-error replay coverage to malformed source rows, verifying that validation failure plus upstream Close failure remains stable across repeated Next calls and closes the source exactly once. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.

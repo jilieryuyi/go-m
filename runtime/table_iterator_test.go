@@ -1026,3 +1026,27 @@ func TestValidatingIteratorCachesJoinedTerminalAndCloseErrors(t *testing.T) {
 		t.Fatalf("upstream Close calls after repeated Close=%d, want exactly once", inner.closeCalls)
 	}
 }
+
+
+func TestValidatingIteratorCachesValidationAndCloseErrors(t *testing.T) {
+	invalidRow := mustRecord(t, RecordField{Name: "other", Value: NumberFromInt64(1)})
+	closeErr := errors.New("validation source close failed")
+	inner := &lifecycleTestIterator{rows: []Value{invalidRow}, closeErr: closeErr}
+	iterator := &validatingTableIterator{inner: inner, columns: []TableColumn{{Name: "id"}}}
+
+	var firstErr error
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || err == nil || !errors.Is(err, closeErr) {
+			t.Fatalf("Next attempt %d: ok=%v err=%v; want validation and close failure", attempt, ok, err)
+		}
+		if attempt == 1 {
+			firstErr = err
+		} else if err.Error() != firstErr.Error() {
+			t.Fatalf("terminal error changed on replay: first=%v second=%v", firstErr, err)
+		}
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls=%d, want exactly once", inner.closeCalls)
+	}
+}
