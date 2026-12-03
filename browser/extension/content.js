@@ -58,6 +58,7 @@ function observeAssistant(taskId, prompt) {
   let lastText = assistantTextAfterTaskPrompt(prompt);
   let stableCount = 0;
   let hadResponse = Boolean(lastText);
+  let responseStarted = false;
   const observer = new MutationObserver(() => {
     const text = assistantTextAfterTaskPrompt(prompt);
     if (!text || text === lastText) return;
@@ -88,7 +89,10 @@ function observeAssistant(taskId, prompt) {
     } else if (stop) {
       hadResponse = true;
       stableCount = 0;
-      emit("response.started", { taskId, conversationId: conversationIdFromURL() });
+      if (!responseStarted) {
+        responseStarted = true;
+        emit("response.started", { taskId, conversationId: conversationIdFromURL() });
+      }
     }
   }, 500);
   return () => { clearInterval(timer); observer.disconnect(); };
