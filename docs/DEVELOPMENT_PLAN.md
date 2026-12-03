@@ -2749,3 +2749,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Start one evaluator and twelve independent waiters, synchronize all waiters on the condition-variable wait registration, then panic the owner.
 - Require the recovered panic error to be memoized and shared by identity with every waiter and subsequent Force calls.
 - Assert exactly one evaluator invocation, no false zero-value success, and bounded deadlock detection. Keep panic semantics separate from retryable context/resource errors.
+
+
+## P7-269 — Multi-waiter cancellation isolation
+
+- Start twelve independent callers waiting on one active Thunk owner; synchronize every caller on the wait-registration hook.
+- Cancel half of the waiters before the owner returns a transient depth-budget failure. Require those callers to return `context.Canceled` without poisoning the thunk.
+- Require remaining callers to coordinate exactly one takeover, receive the shared memoized result, and complete without deadlock.
