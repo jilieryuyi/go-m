@@ -23,6 +23,7 @@ See:
 - [P7-172 — Retained table row slot budgets](docs/P7-172.md)
 - [P7-173 — Table.FromRecords schema and row allocation budgets](docs/P7-173.md)
 - [P7-174 — Table materialization allocation budgets](docs/P7-174.md)
+- [P7-175 — Budgeted table snapshot APIs](docs/P7-175.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
