@@ -260,7 +260,9 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 		if index >= v.listRange.length { return Value{}, ErrListIndexOutOfRange }
 		delta := new(big.Int).Mul(big.NewInt(index), v.listRange.step)
 		n := new(big.Int).Add(v.listRange.start, delta)
-		return NumberValue(new(big.Rat).SetInt(n)), nil
+		// n and the Rat are freshly allocated here, so transferring ownership
+		// avoids NumberValue's defensive copy without exposing mutable state.
+		return Value{kind: KindNumber, number: new(big.Rat).SetInt(n)}, nil
 	}
 	if v.listConcat != nil {
 		if index >= v.listConcat.length { return Value{}, ErrListIndexOutOfRange }
@@ -278,7 +280,8 @@ func (v Value) ListItem(context *EvaluationContext, index int64) (Value, error) 
 			if err != nil { return Value{}, err }
 			items[i] = item
 		}
-		return ListValue(items...), nil
+		// items is newly allocated and exclusively owned by this Value.
+		return Value{kind: KindList, list: items}, nil
 	}
 	if v.listView != nil {
 		if index >= v.listView.length { return Value{}, ErrListIndexOutOfRange }
