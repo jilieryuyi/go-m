@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	contextpkg "context"
 	"errors"
 	"fmt"
 	"sync"
@@ -304,7 +305,26 @@ func (t *Thunk) Force(context *EvaluationContext) (Value, error) {
 
 	t.mu.Lock()
 	for t.state == thunkEvaluating {
+		hostContext := context.HostContext()
+		if err := hostContext.Err(); err != nil {
+			t.mu.Unlock()
+			return Value{}, err
+		}
+		// A condition-variable wait alone cannot observe this caller's
+		// cancellation. Wake the waiter when its host context is canceled;
+		// the callback takes the same mutex so the broadcast cannot be lost
+		// between checking state and entering Wait.
+		stopCancellationWake := contextpkg.AfterFunc(hostContext, func() {
+			t.mu.Lock()
+			t.cond.Broadcast()
+			t.mu.Unlock()
+		})
 		t.cond.Wait()
+		stopCancellationWake()
+		if err := hostContext.Err(); err != nil {
+			t.mu.Unlock()
+			return Value{}, err
+		}
 	}
 	switch t.state {
 	case thunkEvaluated:
