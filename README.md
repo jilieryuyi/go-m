@@ -231,3 +231,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-307 — Explicit aggregation dependency metadata](docs/P7-307.md)
 
 - [P7-308 — Recursive column dependency graphs](docs/P7-308.md)
+
+- [P7-309 — Lineage graph queries and interchange](docs/P7-309.md)
+- [P7-310 — Bounded lineage tracing and multi-source impact](docs/P7-310.md)
