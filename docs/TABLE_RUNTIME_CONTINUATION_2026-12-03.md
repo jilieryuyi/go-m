@@ -251,3 +251,12 @@ small enough to tie directly to a regression fixture.
 - Added a lifecycle regression test that cancels the first nested read, retries with a fresh evaluation context, confirms the same nested row is emitted exactly once, and checks the iterator is closed exactly once at exhaustion.
 - Commits: `825b7e9f9b374735588f6a63b6365321affb0199` and `9e71a37932140e9a0716d04d9f1d8ee50cd43f7a` (runtime fix); `87b63bf757098a348ccad244cfaa71f55bfbd0e6` (regression test).
 - Validation: GitHub Actions pending; no successful test run is claimed.
+
+
+## P7-154 — ExpandTableColumn retains the outer row across lazy-field retries
+
+- Found a second cursor-loss boundary in `ExpandTableColumn`: the outer iterator advances before the nested-table column is forced. If that lazy field evaluation returns a transient context error, the previous implementation discarded the already-read outer row; retrying would move to the next row.
+- Added explicit pending-source-row state. The row is retained until the nested-table field is evaluated and its nested iterator is opened, and is cleared only for a null nested value or after successful iterator setup.
+- Added a regression test using a lazy record field whose thunk first returns `context.Canceled` and then yields a nested table. The retry must expand the same outer row without advancing the source iterator a second time.
+- Commits: `89b9634dd85d9c2b409ac4ae8d61817cbc6c3245` (runtime fix); `031c08193bd1da87c9fe720656f5dc1d944ef321` (regression test).
+- Validation: GitHub Actions status checked after push; runner provisioning remains an external blocker, so no successful test execution is claimed.
