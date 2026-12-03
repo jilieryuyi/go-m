@@ -1641,3 +1641,33 @@ func TestTableIteratorCloseReleasesOwnedExecutionState(t *testing.T) {
 		})
 	}
 }
+
+
+func TestFusedFilterClosePreservesDeferredNodeTiming(t *testing.T) {
+	stats := newTableExecutionStats()
+	source := &lifecycleTestIterator{}
+	iterator := &fusedFilterTableIterator{
+		inner: source,
+		predicates: []Value{FunctionValue(&NativeFunction{
+			Name: "NeverCalled",
+			Parameters: []NativeParameter{{Name: "row"}},
+			Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+		})},
+		indexes: []int{0},
+		stats: stats,
+		nodeIDs: map[string]string{"Filter": "filter-node"},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+		t.Fatalf("Next at EOF = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	snapshot := stats.Snapshot()
+	if snapshot.Nodes["filter-node"].ElapsedNanoseconds == 0 {
+		t.Fatalf("deferred Filter timing was not attributed to its node after EOF Close: %+v", snapshot.Nodes)
+	}
+	if iterator.nodeIDs["Filter"] != "filter-node" {
+		t.Fatal("Close cleared node routing needed by deferred timing")
+	}
+	if iterator.predicates != nil || iterator.indexes != nil {
+		t.Fatal("Close retained predicate execution state")
+	}
+}
