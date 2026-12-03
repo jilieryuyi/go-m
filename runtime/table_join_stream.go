@@ -362,6 +362,7 @@ func nullableJoinColumns(columns []TableColumn) []TableColumn {
 		inner := cloneType(*result[i].Type)
 		wrapped := semantic.Type{Kind: semantic.TypeNullable, Item: &inner}
 		result[i].Type = &wrapped
+		result[i].TypeName = wrapped.String()
 	}
 	return result
 }
