@@ -598,6 +598,9 @@ func TestDistinctFallbackResourceAccountingCountsUniqueCompositeValuesOnly(t *te
 	if got.RowsIn != 4 || got.RowsOut != 2 || got.RowsRejected != 2 {
 		t.Fatalf("Distinct row stats=%+v, want in=4 out=2 rejected=2", got)
 	}
+	if got.DistinctFallbackComparisons != 4 {
+		t.Fatalf("Distinct fallback comparisons=%d, want 4 (including duplicate checks)", got.DistinctFallbackComparisons)
+	}
 	if source.nextCalls != 5 {
 		t.Fatalf("source Next calls=%d, want 5 including EOF", source.nextCalls)
 	}
@@ -666,6 +669,9 @@ func TestDistinctFallbackBudgetFailureRetriesAfterEarlierEntryCommitted(t *testi
 	final := stats.Snapshot().Operators["Distinct"]
 	if final.DistinctFallbackBytes != 144 || final.RowsIn != 3 || final.RowsOut != 2 || final.RowsRejected != 1 {
 		t.Fatalf("final Distinct stats=%+v, want fallback=144 in=3 out=2 rejected=1", final)
+	}
+	if final.DistinctFallbackComparisons != 4 {
+		t.Fatalf("final fallback comparisons=%d, want 4 including the retried comparison", final.DistinctFallbackComparisons)
 	}
 	if source.nextCalls != 4 {
 		t.Fatalf("source Next calls=%d, want 4 including EOF", source.nextCalls)
