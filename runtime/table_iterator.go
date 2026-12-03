@@ -702,6 +702,7 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 	if missingMode < 0 || missingMode > 2 { return nil, fmt.Errorf("Table.TransformColumns: invalid missing-field mode %d", missingMode) }
 	if defaultTransform.Kind() != KindInvalid && defaultTransform.Kind() != KindNull && defaultTransform.Kind() != KindFunction { return nil, ErrTypeMismatch }
 	byName := make(map[string]TableColumnTransform, len(operations))
+	seenOperations := make(map[string]struct{}, len(operations))
 	columns := t.Columns()
 	columnIndex := make(map[string]int, len(columns))
 	for i, column := range columns { columnIndex[column.Name] = i }
@@ -709,7 +710,11 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 	for _, operation := range operations {
 		if operation.Column == "" { return nil, fmt.Errorf("transform column name must not be empty") }
 		if operation.Function.Kind() != KindFunction { return nil, ErrTypeMismatch }
-		if _, exists := byName[operation.Column]; exists { return nil, fmt.Errorf("duplicate transform column %q", operation.Column) }
+		// Duplicate operations are invalid regardless of MissingField mode.
+		// In particular, Ignore must not silently accept repeated references
+		// to a column that is absent from the input schema.
+		if _, exists := seenOperations[operation.Column]; exists { return nil, fmt.Errorf("duplicate transform column %q", operation.Column) }
+		seenOperations[operation.Column] = struct{}{}
 		index, found := columnIndex[operation.Column]
 		if !found {
 			switch missingMode {
