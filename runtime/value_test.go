@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"math/big"
+	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -135,4 +136,72 @@ func TestDynamicListLengthRequiresExplicitEvaluationContext(t *testing.T) {
 	length, err := list.ListLengthWithContext(ctx)
 	if err != nil || length != 2 { t.Fatalf("ListLengthWithContext = %d, %v", length, err) }
 	if calls != 3 { t.Fatalf("context-aware length called generator %d times, want 3", calls) }
+}
+
+
+// TestRecordFieldIndexesPreserveLookupSemantics covers indexed lookup for both
+// eager and lazy records, including misses and declaration-order preservation.
+func TestRecordFieldIndexesPreserveLookupSemantics(t *testing.T) {
+	fields := make([]RecordField, 256)
+	lazyFields := make([]LazyRecordField, 256)
+	for i := range fields {
+		name := fmt.Sprintf("field_%03d", i)
+		fields[i] = RecordField{Name: name, Value: NumberFromInt64(int64(i))}
+		value := NumberFromInt64(int64(i))
+		lazyFields[i] = LazyRecordField{Name: name, Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })}
+	}
+	eager, err := RecordValue(fields...)
+	if err != nil { t.Fatal(err) }
+	lazy := lazyRecordValue(lazyFields)
+	for _, record := range []Value{eager, lazy} {
+		for _, index := range []int{0, 63, 127, 255} {
+			name := fmt.Sprintf("field_%03d", index)
+			value, found, err := record.FieldWithContext(name, NewEvaluationContext())
+			if err != nil || !found { t.Fatalf("lookup %q: found=%v err=%v", name, found, err) }
+			number, ok := value.Number()
+			if !ok || number.RatString() != fmt.Sprint(index) { t.Fatalf("lookup %q = %v", name, value) }
+		}
+		if _, found, err := record.FieldWithContext("missing", NewEvaluationContext()); err != nil || found {
+			t.Fatalf("missing lookup: found=%v err=%v", found, err)
+		}
+		got, err := record.FieldsWithContext(NewEvaluationContext())
+		if err != nil { t.Fatal(err) }
+		if len(got) != len(fields) || got[0].Name != "field_000" || got[len(got)-1].Name != "field_255" {
+			t.Fatalf("field order changed: first/last/len = %q/%q/%d", got[0].Name, got[len(got)-1].Name, len(got))
+		}
+	}
+}
+
+func BenchmarkRecordFieldLookup(b *testing.B) {
+	for _, size := range []int{8, 128, 1024, 10000} {
+		b.Run(fmt.Sprintf("eager_%d", size), func(b *testing.B) {
+			fields := make([]RecordField, size)
+			for i := range fields {
+				fields[i] = RecordField{Name: fmt.Sprintf("field_%d", i), Value: NumberFromInt64(int64(i))}
+			}
+			record, err := RecordValue(fields...)
+			if err != nil { b.Fatal(err) }
+			name := fmt.Sprintf("field_%d", size-1)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, ok := record.Field(name); !ok { b.Fatal("field not found") }
+			}
+		})
+		b.Run(fmt.Sprintf("lazy_%d", size), func(b *testing.B) {
+			fields := make([]LazyRecordField, size)
+			for i := range fields {
+				value := NumberFromInt64(int64(i))
+				fields[i] = LazyRecordField{Name: fmt.Sprintf("field_%d", i), Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })}
+			}
+			record := lazyRecordValue(fields)
+			name := fmt.Sprintf("field_%d", size-1)
+			ctx := NewEvaluationContext()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, found, err := record.FieldWithContext(name, ctx); err != nil || !found { b.Fatalf("field lookup found=%v err=%v", found, err) }
+			}
+		})
+	}
 }
