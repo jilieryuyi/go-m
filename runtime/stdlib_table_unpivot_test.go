@@ -161,3 +161,53 @@ func TestTableUnpivotPreservesMissingOptionalRetainedFields(t *testing.T) {
 		t.Fatalf("optional retained key should remain absent, found=%v err=%v", found, err)
 	}
 }
+
+
+func TestTableUnpivotDropsNullableFromValueSchema(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	nullableNumber := semantic.Type{Kind: semantic.TypeNullable, Item: &number}
+	cases := []struct {
+		name string
+		columns []TableColumn
+	}{
+		{
+			name: "structural nullable",
+			columns: []TableColumn{
+				{Name: "id"},
+				{Name: "a", Type: &nullableNumber},
+				{Name: "b", Type: &nullableNumber},
+			},
+		},
+		{
+			name: "mixed nullable and required",
+			columns: []TableColumn{
+				{Name: "id"},
+				{Name: "a", TypeName: "number?", Type: &nullableNumber},
+				{Name: "b", TypeName: "number", Type: &number},
+			},
+		},
+		{
+			name: "legacy nullable names",
+			columns: []TableColumn{
+				{Name: "id"},
+				{Name: "a", TypeName: "number?"},
+				{Name: "b", TypeName: "number"},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			source, err := NewTable(tc.columns, nil)
+			if err != nil { t.Fatal(err) }
+			result, err := source.UnpivotLazy([]string{"a", "b"}, "attribute", "value", false)
+			if err != nil { t.Fatal(err) }
+			valueColumn := result.Columns()[tableColumnIndex(result.Columns(), "value")]
+			if valueColumn.TypeName != "number" {
+				t.Fatalf("value TypeName = %q, want number", valueColumn.TypeName)
+			}
+			if valueColumn.Type == nil || valueColumn.Type.String() != "number" {
+				t.Fatalf("value Type = %#v, want number", valueColumn.Type)
+			}
+		})
+	}
+}
