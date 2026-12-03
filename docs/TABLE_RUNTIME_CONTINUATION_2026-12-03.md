@@ -59,3 +59,6 @@ small enough to tie directly to a regression fixture.
 - Commit: `38b7f4fa958a2f03e05ff4bf8c48d8ed6bb5a87c`.
 - Validation is pending. No local Go test execution is available in this session; exact-commit CI must determine whether the fixture matches current runtime behavior before the contract is treated as accepted.
 - Next: extend the same contract matrix to TransformColumnNames, SelectColumns, RenameColumns, ExpandTableColumn, and the relational operators listed in P7-144. A repository search did not find a `Table.TransformRows` implementation, so it must not be described as implemented until an API and tests are added.
+
+- Follow-up schema coverage: `runtime/table_relational_zero_row_schema_test.go` adds zero-row metadata checks for SelectColumns, RenameColumns, and RemoveColumns, including field order, semantic type, legacy TypeName, Optional, and post-materialization stability. Commit: `e430ffba04563ed580663f4de89ad3b33bccbf53`.
+- CI for the first schema fixture commit (`38b7f4f`) completed with failure, but GitHub returned no job steps and the job-log download returned 404. The failure is therefore classified as undiagnosed infrastructure/workflow failure, not a confirmed test failure. The follow-up commit will receive its own exact-HEAD run.
