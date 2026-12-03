@@ -305,3 +305,31 @@ func TestUnpivotIteratorCachesJoinedTerminalAndCloseErrors(t *testing.T) {
 		t.Fatalf("upstream Close calls after repeated Close=%d, want exactly once", inner.closeCalls)
 	}
 }
+
+func TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow(t *testing.T) {
+	calls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name:"id", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return TextValue("k"), nil })},
+		{Name:"a", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { calls++; if calls == 1 { return Value{}, ErrEvaluationByteLimit }; return NumberFromInt64(1), nil })},
+		{Name:"b", Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil })},
+	})
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"a"}, {Name:"b"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+	result, err := source.UnpivotLazy([]string{"a", "b"}, "attribute", "value", false)
+	if err != nil { t.Fatal(err) }
+	iterator, err := result.Iterate()
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 8192)
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("first Next = (ok=%v, err=%v), want transient byte-limit error", ok, err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after transient failure=%d, want 0", got) }
+	first, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want first unpivot row", ok, err) }
+	if got := ctx.BytesConsumed(); got <= 0 { t.Fatalf("bytes while row state retained=%d, want positive", got) }
+	if value, found, fieldErr := first.FieldWithContext("value", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "1" { t.Fatalf("first unpivot value=%v found=%v err=%v, want 1", value, found, fieldErr) }
+	second, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("second Next = (ok=%v, err=%v), want second unpivot row", ok, err) }
+	if value, found, fieldErr := second.FieldWithContext("value", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "2" { t.Fatalf("second unpivot value=%v found=%v err=%v, want 2", value, found, fieldErr) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after source row completed=%d, want 0", got) }
+	if calls != 2 { t.Fatalf("lazy field evaluations=%d, want 2", calls) }
+	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("EOF = (ok=%v, err=%v), want clean EOF", ok, err) }
+}
