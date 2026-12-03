@@ -343,3 +343,43 @@ func TestListSortAndExtremaShareNullAndLogicalOrdering(t *testing.T) {
 		if got := value.String(); got != test.want { t.Errorf("%s = %s, want %s", test.source, got, test.want) }
 	}
 }
+
+
+func TestListBufferResumesAfterOutputBudgetFailure(t *testing.T) {
+	generated := 0
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		generated++
+		if index >= 3 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(index + 1), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: source}
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 24)
+	if _, err := listBufferValue(list, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited buffer error = %v, want byte limit", err)
+	}
+	if generated != 2 {
+		t.Fatalf("source generated %d items before budget failure, want 2 (including pending item)", generated)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 10, 128)
+	buffered, err := listBufferValue(list, retry)
+	if err != nil {
+		t.Fatalf("retry List.Buffer: %v", err)
+	}
+	if got := materializedListString(t, buffered); got != "{1, 2, 3}" {
+		t.Fatalf("buffered retry = %s, want {1, 2, 3}", got)
+	}
+	if generated != 4 {
+		t.Fatalf("source generator calls after retry = %d, want 4 (three values and EOF)", generated)
+	}
+	if length, known := buffered.ListLength(); !known || length != 3 {
+		t.Fatalf("buffered length = %d, known=%t; want eager length 3", length, known)
+	}
+	if buffered.listGenerator != nil {
+		t.Fatal("buffer result must not retain a generator")
+	}
+}
