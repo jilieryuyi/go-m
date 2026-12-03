@@ -4012,6 +4012,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Added an eight-worker regression that concurrently updates TableExecutionStats while snapshots are read.
 - Verifies per-counter monotonicity during concurrent observation and exact final totals for 8,000 successful Next calls.
+- Adds an exhaustive MaxUint64 regression for every TableOperatorStats field, not only representative counters.
 - Uses only the standard library and exercises the existing mutex-protected API; no runtime semantics changed.
 - Details: `docs/P7-256.md`.
 - The regression is committed but has not been locally executed; exact-HEAD CI and race validation remain outstanding.
