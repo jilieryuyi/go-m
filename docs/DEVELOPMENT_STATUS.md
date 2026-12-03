@@ -4431,3 +4431,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - `ExpandRecordColumn` and `ExpandTableColumn` now record expanded field paths and identity mappings for unchanged outer columns.
 - `GroupLazy` and `GroupLocalStreaming` record grouping-key lineage. Opaque aggregation callbacks intentionally remain unmapped rather than claiming unsupported dependencies.
 - Added nested expansion, JSON serialization, and Group key lineage tests. Exact-HEAD formatting, full tests, vet, and race are not locally executable in this session. GitHub Actions run 47198801041 also failed with no exposed job steps or logs; the failure cannot currently be attributed to the code or runner.
+
+
+## P7-307 — Explicit aggregation dependency metadata (2026-12-04)
+
+- Added `InputColumns` declarations to `TableAggregation` and `IncrementalTableAggregation`; empty declarations intentionally mean unknown dependencies.
+- Validates declared input columns against the input schema, rejecting empty, duplicate, and unknown names.
+- Materialized Group, GroupLazy, GroupLocalStreaming, and GroupIncremental record aggregate dependency sets in `ColumnLineage.SourceColumns`.
+- `TraceColumnLineage` validates declared source columns against the source plan. Explain and ExplainAnalyzeJSON expose them; plan snapshots deep-copy dependency slices.
+- Added tests for dependency declarations, invalid input, JSON/Explain output, detached snapshots, and incremental grouping. Exact-HEAD Go formatting/tests/vet/race and CI remain unconfirmed.
