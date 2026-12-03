@@ -2777,3 +2777,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Concurrent requests for one lazy list index must share one element Thunk evaluation.
 - Distinct indices must remain independently lazy; requesting one index must not force neighboring elements.
 - Use deterministic waiter synchronization, bounded completion, and evaluator call-count assertions.
+
+
+## P7-273 — Cross-Section dependency graph validation
+
+- Verify that forward references across multiple Sections resolve after the complete program scope has been assembled.
+- Verify that cross-Section mutual recursion is detected when demanded, without eagerly evaluating members during program initialization.
+- Reject duplicate Section names deterministically.
