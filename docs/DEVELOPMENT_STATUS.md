@@ -3945,3 +3945,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - A different EvaluationContext is charged independently; reservation ownership is cleared after emission or Close.
 - Applied to matched, left-outer, and right-outer output construction; added an exact-budget same-context retry regression.
 - Details: docs/P7-232.md. Local Go tests and successful exact-HEAD CI remain outstanding.
+
+## P7-233 — Transactional Join index reservations (2026-12-04)
+
+- Join index construction now rolls back successful match-tracking/hash/fallback resource reservations if initialization exits before publishing its local state.
+- The materialized right-side snapshot and its materialization budget remain retained across retries; only abandoned unpublished index reservations are refunded.
+- Added a same-EvaluationContext retry test for a transient lazy build-key failure after the hash-index header reservation.
+- Details: docs/P7-233.md. Local Go tests and exact-HEAD CI validation remain outstanding.
