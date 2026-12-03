@@ -131,3 +131,42 @@ func TestJoinOuterSchemaMarksLegacyTypeNameNullable(t *testing.T) {
 		}
 	}
 }
+
+
+func TestNestedJoinMarksSynthesizedLeftColumnsNullable(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	left, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &number, Optional: true},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{
+		{Name: "key", TypeName: "number", Type: &number},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	for _, kind := range []JoinKind{JoinKindRightOuter, JoinKindFullOuter, JoinKindRightAnti} {
+		t.Run(joinKindName(kind), func(t *testing.T) {
+			joined, joinErr := left.NestedJoin(NewEvaluationContext(), right,
+				[]string{"id"}, []string{"key"}, "matches", kind)
+			if joinErr != nil { t.Fatal(joinErr) }
+			columns := joined.Columns()
+			index := tableColumnIndex(columns, "id")
+			if index < 0 || columns[index].Type == nil ||
+				columns[index].Type.String() != "number?" || columns[index].TypeName != "number?" {
+				t.Fatalf("synthesized left key schema = %#v", columns)
+			}
+			if columns[index].Optional {
+				t.Fatalf("synthesized left key must be Required + Nullable: %#v", columns[index])
+			}
+			if joined.RowCount() != 1 { t.Fatalf("rows = %d, want 1", joined.RowCount()) }
+			value, found, fieldErr := joined.rows[0].FieldWithContext("id", NewEvaluationContext())
+			if fieldErr != nil || !found || value.Kind() != KindNull {
+				t.Fatalf("right-only left key = %v, found=%t, err=%v", value, found, fieldErr)
+			}
+		})
+	}
+}
