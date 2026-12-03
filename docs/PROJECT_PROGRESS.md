@@ -1082,3 +1082,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Verified later-stage predicate errors do not advance the successful-row counter.
 - No production code changed; this pins down semantic constraints before any future predicate reordering optimization.
 - Tests are committed but not executed; current Actions runner initialization failures prevent claiming a result.
+
+
+## 2026-12-04 — P7-296 chained projection optimization
+
+- Replaced repeated nested name scans during adjacent lazy projection collapse with one prior-schema lookup set.
+- Name resolution changes from O(requested × prior) to expected O(prior + requested), preserving requested output order and immediate-prior-schema validation.
+- Added regression coverage for reordered/narrowed chains, laziness, one source open, and rejection of columns removed by an earlier projection.
+- Committed to main; tests have not been run locally.
