@@ -5,14 +5,18 @@ import (
 	"testing"
 )
 
-func TestTableSortChargesCallerByteBudget(t *testing.T) {
-	table, err := TableFromRecords([]Value{
+func newSortTestTable(t *testing.T) *Table {
+	t.Helper()
+	table, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
 		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
+	return table
+}
+
+func TestTableSortChargesCallerByteBudget(t *testing.T) {
+	table := newSortTestTable(t)
 
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1)
 	_, err = table.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
@@ -25,13 +29,7 @@ func TestTableSortChargesCallerByteBudget(t *testing.T) {
 }
 
 func TestTableSortUsesCallerRowBudgetForOutput(t *testing.T) {
-	table, err := TableFromRecords([]Value{
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	table := newSortTestTable(t)
 
 	ctx := NewEvaluationContextWithLimits(nil, 1, 1<<20)
 	_, err = table.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
