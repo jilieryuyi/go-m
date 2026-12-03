@@ -165,3 +165,31 @@ func TestFusedPipelineCloseIsIdempotentAndReplaysError(t *testing.T) {
 		})
 	}
 }
+
+
+func TestFilterProjectDistinctDoesNotDoubleCountProjectionInputOnRetry(t *testing.T) {
+	row := retryTestRow(41)
+	stats := &TableExecutionStats{}
+	predicate := retryTestFunction("keep-for-projection-retry", func([]Value) (Value, error) {
+		return LogicalValue(true), nil
+	})
+	iterator := &filterThenProjectDistinctTableIterator{
+		inner:      &sliceTableIterator{rows: []Value{row}},
+		predicates: []Value{predicate},
+		indexes:    []int{0},
+		names:      []string{"missing"},
+		stats:      stats,
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err == nil {
+			t.Fatalf("Next attempt %d: ok=%t err=%v, want missing-column error", attempt, ok, err)
+		}
+	}
+	project := stats.Snapshot().Operators["Project"]
+	if project.RowsIn != 1 {
+		t.Fatalf("Project RowsIn=%d after retry, want 1", project.RowsIn)
+	}
+	if project.RowsOut != 0 {
+		t.Fatalf("Project RowsOut=%d after failed projection, want 0", project.RowsOut)
+	}
+}
