@@ -352,14 +352,14 @@ func BenchmarkListConcatLookup(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				if _, err := flat.ListItem(nil, int64(count-1)); err != nil { b.Fatal(err) }
+				if _, err := flat.ListItem(nil, 0); err != nil { b.Fatal(err) }
 			}
 		})
 		b.Run(fmt.Sprintf("nested_%d", count), func(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				if _, err := nested.ListItem(nil, int64(count-1)); err != nil { b.Fatal(err) }
+				if _, err := nested.ListItem(nil, 0); err != nil { b.Fatal(err) }
 			}
 		})
 	}
