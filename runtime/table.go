@@ -878,6 +878,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		seen[aggregation.Name] = struct{}{}
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+		if err := validateAggregationInputColumns(materialized.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
 	}
 	// Group descriptors, retained row references, and the optional hash
 	// index are temporary working state. Roll their byte reservations back
@@ -1009,6 +1010,19 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	}
 	result, resultErr := newTableWithContext(columns, rows, context)
 	if resultErr != nil { return nil, resultErr }
+	result.planOperation = "Group"
+	result.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keys, ","), len(aggregations))
+	result.planSources = []*Table{t}
+	for _, key := range keys {
+		result.columnLineage = append(result.columnLineage, ColumnLineage{OutputName:key, SourceName:key, SourceOperation:"Group"})
+	}
+	for _, aggregation := range aggregations {
+		if len(aggregation.InputColumns) == 0 { continue }
+		result.columnLineage = append(result.columnLineage, ColumnLineage{
+			OutputName:aggregation.Name, SourceOperation:"Group",
+			SourceColumns:append([]string(nil), aggregation.InputColumns...),
+		})
+	}
 	return result, nil
 }
 
