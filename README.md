@@ -135,3 +135,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-239 — Table.ExpandTableColumn per-row working set](docs/P7-239.md)
 - [P7-240 — Transactional Table.AggregateTableColumn working set](docs/P7-240.md)
 - [P7-241 — Shared temporary Table working-set lifecycle](docs/P7-241.md)
+- [P7-242 — Table operator resource-composition regression](docs/P7-242.md)
