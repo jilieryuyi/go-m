@@ -4448,3 +4448,5 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Aggregate `SourceColumns` now fan out into graph branches; branches recursively follow explicit Rename/Project/Join mappings and source input indexes.
 - Nested `SourcePath` is retained in graph nodes. Ambiguous legacy child resolution returns an error; terminal source nodes are explicit.
 - Added `runtime/table_lineage_graph_test.go` for aggregate fan-out through Join and Rename, nested path, ambiguous source, and whole-table order. Exact-HEAD Go formatting/tests/vet/race remain unverified.
+
+- Follow-up hardening: graph nodes distinguish physical terminal leaves from unresolved outputs with no recorded source mapping (including synthesized `MissingField.UseNull` columns); added a regression test and clarified P7-308 documentation.
