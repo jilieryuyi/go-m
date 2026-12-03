@@ -3703,3 +3703,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test also preserves prior guarantees: one source read, one predicate evaluation, no premature close, successful retry, and exactly-once explicit cleanup.
 - No production runtime code changed. Local Go tests/gofmt/race/vet were not run; Actions runner allocation remains unverified.
 - Next: audit equivalent accounting for hashable keys and multi-row fallback comparisons, then compare fused/unfused resource estimates only where retained-state contracts match.
+
+
+## P7-200 — Distinct hashable-key resource accounting (2026-12-04)
+
+- Added a direct iterator regression with two unique scalar keys and one repeated key.
+- The expected DistinctHashIndexBytes total is the fixed 64-byte initialization plus one (encoded-key length + 96-byte entry estimate) charge per unique key.
+- The repeated key must be rejected without another hash-index charge; fallback bytes remain zero.
+- The test also checks 3 input rows, 2 outputs, 1 duplicate rejection, source EOF observation, and exactly-once cleanup.
+- Test-only change; no production code changed. Local Go tests/gofmt/race/vet were not run and Actions runner startup remains unverified.
+- Next: add hashable-key budget failure/retry assertions and multi-row fallback equality accounting, then inspect whether comparison work needs explicit stats.
