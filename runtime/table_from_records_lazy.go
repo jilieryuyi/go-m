@@ -44,7 +44,10 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 			if it.missingField != missingFieldUseNull {
 				return Value{}, false, fmt.Errorf("Table.FromRecords item %d: missing required field %q", it.index, column.Name)
 			}
-			value = NullValue()
+			// MissingField.UseNull fills the logical value through the table's
+			// Optional-field normalization. Keep the field absent here so an
+			// explicitly typed non-nullable field is not mistaken for nullable.
+			continue
 		}
 		fields = append(fields, RecordField{Name: column.Name, Value: value})
 	}
