@@ -1,0 +1,79 @@
+package runtime
+
+import (
+	"encoding/json"
+	"testing"
+)
+
+func TestExpandRecordColumnTracksNestedFieldLineage(t *testing.T) {
+	payload := mustRecord(t, RecordField{Name:"name", Value:TextValue("Ada")})
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"payload"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"payload", Value:payload}),
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("payload"), ListValue(TextValue("name")), ListValue(TextValue("display_name")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := value.Table()
+	trace, err := expanded.TraceColumnLineage("display_name")
+	if err != nil { t.Fatal(err) }
+	if len(trace) != 1 || trace[0].SourceName != "payload" ||
+		len(trace[0].SourcePath) != 1 || trace[0].SourcePath[0] != "name" {
+		t.Fatalf("record expansion lineage = %#v", trace)
+	}
+	if _, err := expanded.TraceColumnLineage("id"); err != nil { t.Fatalf("pass-through lineage: %v", err) }
+	planJSON, err := json.Marshal(expanded.Plan())
+	if err != nil { t.Fatal(err) }
+	if !json.Valid(planJSON) || !containsString(string(planJSON), `"sourcePath":["name"]`) {
+		t.Fatalf("plan JSON omitted nested source path: %s", planJSON)
+	}
+}
+
+func TestExpandTableColumnTracksNestedFieldLineage(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name:"label"}}, []Value{
+		mustRecord(t, RecordField{Name:"label", Value:TextValue("nested")}),
+	})
+	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"items", Value:TableValue(nested)}),
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("items"), ListValue(TextValue("label")), ListValue(TextValue("item_label")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := value.Table()
+	trace, err := expanded.TraceColumnLineage("item_label")
+	if err != nil { t.Fatal(err) }
+	if len(trace) != 1 || trace[0].SourceName != "items" ||
+		len(trace[0].SourcePath) != 1 || trace[0].SourcePath[0] != "label" {
+		t.Fatalf("table expansion lineage = %#v", trace)
+	}
+}
+
+func TestGroupLazyTracksKeysButDoesNotInventAggregationDependencies(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"region"}, {Name:"amount"}}, nil)
+	if err != nil { t.Fatal(err) }
+	grouped, err := source.GroupLazy([]string{"region"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	trace, err := grouped.TraceColumnLineage("region")
+	if err != nil { t.Fatal(err) }
+	if len(trace) != 1 || trace[0].SourceName != "region" {
+		t.Fatalf("group key lineage = %#v", trace)
+	}
+	if _, err := grouped.TraceColumnLineage("amount"); err == nil {
+		t.Fatal("grouped output should not expose an unselected input column")
+	}
+}
+
+func containsString(value, fragment string) bool {
+	return len(fragment) == 0 || (len(value) >= len(fragment) && stringContains(value, fragment))
+}
+
+func stringContains(value, fragment string) bool {
+	for i := 0; i+len(fragment) <= len(value); i++ {
+		if value[i:i+len(fragment)] == fragment { return true }
+	}
+	return false
+}
