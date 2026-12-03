@@ -144,20 +144,38 @@ type filterTableIterator struct {
 	inner TableRowIterator
 	predicate Value
 	index int
+	pendingRow Value
+	hasPendingRow bool
 }
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
 	for {
-		row, ok, err := it.inner.Next(context)
-		if err != nil || !ok { return Value{}, ok, err }
-		result, err := invokeHostFunction(it.predicate, []Value{row}, context)
-		if err != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.index, err) }
+		if !it.hasPendingRow {
+			row, ok, err := it.inner.Next(context)
+			if err != nil || !ok { return Value{}, ok, err }
+			it.pendingRow = row
+			it.hasPendingRow = true
+		}
+		result, err := invokeHostFunction(it.predicate, []Value{it.pendingRow}, context)
+		if err != nil {
+			// The source has advanced, but a transient evaluation failure is
+			// retryable. Retain this row until its predicate commits.
+			return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.index, err)
+		}
 		keep, valid := result.Logical()
 		if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch) }
+		row := it.pendingRow
+		it.pendingRow = Value{}
+		it.hasPendingRow = false
 		it.index++
 		if keep { return row, true, nil }
 	}
 }
-func (it *filterTableIterator) Close() error { return it.inner.Close() }
+func (it *filterTableIterator) Close() error {
+	it.pendingRow = Value{}
+	it.hasPendingRow = false
+	if it.inner == nil { return nil }
+	return it.inner.Close()
+}
 
 // fusedFilterTableIterator evaluates consecutive SelectRows predicates in
 // source order without allocating one iterator wrapper per filter. Per-stage
