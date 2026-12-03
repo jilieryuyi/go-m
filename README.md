@@ -254,3 +254,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-328 — Standard Library Registration Integrity](docs/P7-328.md)
 
 - [P7-329 — TransformMany Error Index Accuracy](docs/P7-329.md)
+
+- [P7-330 — TransformMany Retry and Concurrent Consumption](docs/P7-330.md)
