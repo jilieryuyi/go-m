@@ -4667,3 +4667,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added regression tests for one-pass source consumption, iterator closure, repeatable eager snapshots, and preservation of nested lazy values under shallow buffering.
 - Added a budget-exhaustion case verifying that the partially consumed iterator is closed and a later call with a fresh context can produce a complete independent snapshot.
 - Formatting and Go tests remain pending; exact-HEAD CI has not validated the new tests.
+
+
+## P7-344 — Nested List.Buffer / Table.Buffer boundaries
+
+- Added cross-container regression tests proving that Table.Buffer does not force generated lists nested inside row records.
+- Added the inverse test proving List.Buffer does not open or materialize a nested lazy table; an explicit subsequent Table.Buffer consumes that table once.
+- These tests establish the shallow boundary for both operations: eagerly buffer the outer container while preserving nested runtime values as-is.
+- Go formatting and test execution remain pending; current CI runs have not exposed executable job steps.
