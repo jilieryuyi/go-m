@@ -90,7 +90,7 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 
 	width := -1
-	records := make([]Value, 0, len(rows))
+	records := make([]Value, 0)
 	for i, row := range rows {
 		if row.Kind() != KindList {
 			return Value{}, fmt.Errorf("Table.FromRows row %d: %w: expected list", i, ErrTypeMismatch)
