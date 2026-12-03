@@ -17,7 +17,7 @@ func TestJoinOuterSchemaMarksNullableTypesAndTypeNames(t *testing.T) {
 	)
 	if err != nil { t.Fatal(err) }
 	right, err := NewTable(
-		[]TableColumn{{Name: "rightId", TypeName: "number", Type: &number}, {Name: "rightValue", TypeName: "number", Type: &number}},
+		[]TableColumn{{Name: "rightId", TypeName: "number", Type: &number}, {Name: "rightValue", TypeName: "number", Type: &number, Optional: true}},
 		[]Value{mustRecord(t, RecordField{Name: "rightId", Value: NumberFromInt64(1)}, RecordField{Name: "rightValue", Value: NumberFromInt64(100)})},
 	)
 	if err != nil { t.Fatal(err) }
@@ -30,6 +30,12 @@ func TestJoinOuterSchemaMarksNullableTypesAndTypeNames(t *testing.T) {
 		if index < 0 || columns[index].Type == nil || columns[index].Type.String() != "number?" || columns[index].TypeName != "number?" {
 			t.Fatalf("left outer column %q metadata = %#v", name, columns[index])
 		}
+		if columns[index].Optional {
+			t.Fatalf("left outer column %q remains Optional although join materializes null for the absent side", name)
+		}
+	}
+	if right.Columns()[1].Optional != true {
+		t.Fatal("JoinLazy mutated the source table's Optional metadata")
 	}
 	materialized, err := joined.Materialize(NewEvaluationContext(), 0)
 	if err != nil { t.Fatal(err) }
