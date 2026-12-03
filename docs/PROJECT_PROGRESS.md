@@ -832,3 +832,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Extended `TableOperatorStats` with `DistinctFallbackComparisons`, merged across operator/node snapshots.
 - Distinct increments the counter for each actual context-aware equality attempt, including attempts repeated after retry; hash lookups are not counted.
 - Added assertions to the existing composite-key and budget-retry fixtures. This is a production observability improvement, not a claim of increased M language semantic coverage. Runtime validation remains pending.
+
+## 2026-12-04 — P7-205 Fused Project/Distinct metrics
+
+- Added a regression using the actual `projectDistinctTableIterator`; projected output omits payload columns and retains two unique composite keys.
+- Confirmed the expected logical comparison count is four, with four inputs, two outputs, and two duplicates rejected. This extends P7-204 observability coverage to a fused execution path. Runtime test execution remains pending.
