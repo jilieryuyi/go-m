@@ -6,6 +6,13 @@ import "github.com/jilieryuyi/go-m/semantic"
 // multiple table inputs. It preserves structural information where possible;
 // incompatible or unknown shapes widen to any.
 func mergeSemanticTypes(left, right semantic.Type) semantic.Type {
+	// Any/unknown already admit null and every concrete shape. Handle them
+	// before nullable lifting; otherwise merge(any, number?) incorrectly
+	// becomes any? and leaks a meaningless outer nullable wrapper.
+	if left.Kind == semantic.TypeAny || right.Kind == semantic.TypeAny ||
+		left.Kind == semantic.TypeUnknown || right.Kind == semantic.TypeUnknown {
+		return semantic.AnyType()
+	}
 	if left.Kind == semantic.TypeNullable || right.Kind == semantic.TypeNullable {
 		leftNullable := left.Kind == semantic.TypeNullable
 		rightNullable := right.Kind == semantic.TypeNullable
