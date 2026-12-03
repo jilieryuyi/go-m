@@ -3435,3 +3435,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Fixed Table.Schema's IsNullable field to report semantic type nullability only. An Optional field is not automatically a nullable-typed field; the two concepts remain distinct throughout schema inspection.
 - Added regression coverage for required explicit Combine columns and for Optional-but-non-nullable versus nullable type metadata.
 - Validation: source and tests are committed on main. The latest Actions job is marked failed but exposes steps: null; local Go execution is unavailable in this editing session, so no test pass is claimed.
+
+
+## P7-144f — Pivot nullability contract (2026-12-03)
+
+- Corrected `Table.Pivot` output schema: each generated pivot field is present in every output record, while key/attribute combinations without a cell carry `null`. The generated field is now required with a nullable value type (`number?`, etc.), rather than being marked Optional.
+- Arbitrary aggregation callbacks still widen their output to `any` when no return annotation is available; `any` already admits null and is not redundantly wrapped.
+- Added regression coverage for typed pivot columns and missing-cell materialization, including the distinction between Optional and Nullable metadata.
+- Validation: implementation and regression tests are committed to `main`; GitHub Actions has historically returned failed jobs with `steps: null`, so this turn does not claim a passing CI run.
