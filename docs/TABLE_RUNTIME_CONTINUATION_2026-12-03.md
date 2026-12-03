@@ -456,3 +456,32 @@ small enough to tie directly to a regression fixture.
 
 - Source column lists are still materialized before output construction because the current Value list API exposes them as slices. This change bounds output-record allocation, but does not yet eliminate the temporary source-column slices. A later iterator-backed list API can remove that copy without changing FromColumns semantics.
 
+## P7-165 — Remove Table.FromColumns source matrix materialization
+
+### Runtime changes
+
+- Replaced the eager outer-list and per-column `ListWithContext` copies with indexed list access.
+- Retain only one source `Value` and one length per input column; no `[][]Value` staging matrix is created.
+- Known-length lists are read cell-by-cell during row construction. Generated lists are completed through `ListLengthWithContext` first, then read from their memoized indexed values.
+- Preserve row-budget accounting: known-length outer/column items are charged as accessed; generated lists are charged by their length traversal and are not charged twice.
+- Output rows continue to reserve byte budget before RecordField/Record allocation.
+
+### Regression coverage
+
+- Added round-trip cases with generated outer and inner lists using `List.Select`.
+- Existing coverage continues to exercise ragged columns, schema optionality, typed schemas, empty shapes, and incremental byte reservations.
+
+### Commits
+
+- `b66da39` — indexed source-list access and removal of the source matrix.
+- `9edb4a3` — generated-list FromColumns regression cases.
+
+### Validation
+
+- No Actions run was associated with the regression-test commit at the time of the initial query. The run state must be checked again after the documentation commits.
+- Go test execution is not claimed until Actions exposes a completed test job with usable logs.
+
+### Remaining limitation
+
+- Dynamic list length discovery still fully consumes and memoizes generated items because the current table constructor must know the maximum column length before it can infer Optional metadata and construct a rectangular table. Known-length lists no longer incur a second full cell matrix copy.
+
