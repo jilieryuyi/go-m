@@ -9,15 +9,35 @@ import (
 // reserveListOutputBytes accounts for a newly allocated Value backing slice.
 // The estimate is intentionally conservative and checked before allocation.
 func reserveListOutputBytes(context *EvaluationContext, count int64, function string) error {
-	if count <= 0 { return nil }
+	return reserveListOutputBytesScaled(context, count, 1, function)
+}
+
+// reserveListOutputBytesScaled reserves a conservative number of Value slots
+// without allowing caller-side multipliers or byte conversion to overflow.
+func reserveListOutputBytesScaled(context *EvaluationContext, count, scale int64, function string) error {
+	if count <= 0 || scale <= 0 { return nil }
 	const valueSize int64 = 24
 	maxInt64 := int64(^uint64(0) >> 1)
-	if count > maxInt64/valueSize { return fmt.Errorf("%s output size overflow", function) }
+	if count > maxInt64/scale || count*scale > maxInt64/valueSize {
+		return fmt.Errorf("%s output size overflow", function)
+	}
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.consumeBytes(count * valueSize); err != nil {
+	if err := context.consumeBytes(count * scale * valueSize); err != nil {
 		return fmt.Errorf("%s output allocation: %w", function, err)
 	}
 	return nil
+}
+
+// checkedListOutputCount adds a scaled component using checked int64
+// arithmetic. It is used before reserving or allocating nested list outputs.
+func checkedListOutputCount(base, count, scale int64, function string) (int64, error) {
+	maxInt64 := int64(^uint64(0) >> 1)
+	if base < 0 || count < 0 || scale < 0 || (scale != 0 && count > maxInt64/scale) {
+		return 0, fmt.Errorf("%s output size overflow", function)
+	}
+	extra := count * scale
+	if base > maxInt64-extra { return 0, fmt.Errorf("%s output size overflow", function) }
+	return base + extra, nil
 }
 
 // standardListFunctions returns additional list intrinsics whose semantics
@@ -59,8 +79,11 @@ func standardListFunctions() []*NativeFunction {
 			if index > int64(len(items)) { return Value{}, fmt.Errorf("List.InsertRange: index %d exceeds list length %d", index, len(items)) }
 			values, err := a[2].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
-			if err := reserveListOutputBytes(ctx, 2*(int64(len(items))+int64(len(values))), "List.InsertRange"); err != nil { return Value{}, err }
-			out := make([]Value, 0, len(items)+len(values))
+			outputCount, err := checkedListOutputCount(int64(len(items)), int64(len(values)), 1, "List.InsertRange")
+			if err != nil { return Value{}, err }
+			if outputCount > int64(int(^uint(0)>>1)) { return Value{}, fmt.Errorf("List.InsertRange output size exceeds platform limit") }
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 2, "List.InsertRange"); err != nil { return Value{}, err }
+			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
 			out = append(out, values...)
 			out = append(out, items[int(index):]...)
@@ -75,7 +98,8 @@ func standardListFunctions() []*NativeFunction {
 			count, err := listCountArgument(a[2], "List.RemoveRange count")
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.RemoveRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
-			if err := reserveListOutputBytes(ctx, 2*(int64(len(items))-count), "List.RemoveRange"); err != nil { return Value{}, err }
+			outputCount := int64(len(items)) - count
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 2, "List.RemoveRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, len(items)-int(count))
 			out = append(out, items[:int(index)]...)
 			out = append(out, items[int(index+count):]...)
@@ -94,7 +118,7 @@ func standardListFunctions() []*NativeFunction {
 			replacement, err := a[3].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
 			outputCount := int64(len(items))-count+int64(len(replacement))
-			if err := reserveListOutputBytes(ctx, 2*outputCount, "List.ReplaceRange"); err != nil { return Value{}, err }
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 2, "List.ReplaceRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
 			out = append(out, replacement...)
@@ -123,7 +147,9 @@ func standardListFunctions() []*NativeFunction {
 			size := int(pageSize)
 			pageCount := 1 + (len(items)-1)/size
 			// Split copies every item into a page and allocates an outer page slice.
-			if err := reserveListOutputBytes(ctx, int64(len(items))+2*int64(pageCount), "List.Split"); err != nil { return Value{}, err }
+			reservationCount, err := checkedListOutputCount(int64(len(items)), int64(pageCount), 2, "List.Split")
+			if err != nil { return Value{}, err }
+			if err := reserveListOutputBytes(ctx, reservationCount, "List.Split"); err != nil { return Value{}, err }
 			pages := make([]Value, 0, pageCount)
 			for start := 0; start < len(items); {
 				end := len(items)
