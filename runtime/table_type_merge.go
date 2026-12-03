@@ -21,13 +21,15 @@ func mergeSemanticTypes(left, right semantic.Type) semantic.Type {
 	}
 	if left.Kind == semantic.TypeNull {
 		if right.Kind == semantic.TypeNull { return left }
-		merged := mergeSemanticTypes(semantic.UnknownType(), right)
-		if merged.Kind == semantic.TypeAny { return merged }
+		if right.Kind == semantic.TypeAny || right.Kind == semantic.TypeUnknown { return semantic.AnyType() }
+		if right.Kind == semantic.TypeNullable { return right }
+		merged := right
 		return semantic.Type{Kind: semantic.TypeNullable, Item: &merged}
 	}
 	if right.Kind == semantic.TypeNull {
-		merged := mergeSemanticTypes(left, semantic.UnknownType())
-		if merged.Kind == semantic.TypeAny { return merged }
+		if left.Kind == semantic.TypeAny || left.Kind == semantic.TypeUnknown { return semantic.AnyType() }
+		if left.Kind == semantic.TypeNullable { return left }
+		merged := left
 		return semantic.Type{Kind: semantic.TypeNullable, Item: &merged}
 	}
 	if left.Kind == semantic.TypeAny || right.Kind == semantic.TypeAny ||
