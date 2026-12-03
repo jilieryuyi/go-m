@@ -2863,3 +2863,8 @@ Release per-outer-item state as soon as the inner collection reaches EOF. Preser
 ## P7-288 — List/Table boundary conformance
 
 Cover dynamic higher-order list output through `Table.FromList`, including empty input and observable row order. Follow-up: test budget/cancellation failures at this eager boundary and verify that failure does not expose partial tables.
+
+
+## P7-289 — Conversion failure boundaries
+
+Validate cancellation and shared row-budget behavior at eager List-to-Table conversion boundaries. Next: broaden the same source-level interoperability matrix to Table.FromRows and Table.FromColumns, including dynamic columns and unequal lengths.
