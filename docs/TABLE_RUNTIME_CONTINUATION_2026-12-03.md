@@ -135,3 +135,12 @@ small enough to tie directly to a regression fixture.
 - Updated `TestTableJoinFlatOutputAndKinds` to assert exact output columns and verify the unmatched key values for both anti kinds.
 - Commits: `d5f77d138d86fe7153565255053c08c0426bed8a` (implementation), `d1425b10513a9b3fecc50bf250562d1eeff9d341` (regression tests).
 - Validation: CI status pending; local Go tests are not available in this workflow. NestedJoin anti behavior is intentionally unchanged because it returns the left-side rows with a nested match table, a different operation contract.
+
+## P7-153 — NestedJoin outer-side nullability
+
+- Audited `Table.NestedJoin` output construction for RightOuter, FullOuter, and RightAnti.
+- These join kinds synthesize left-side fields with M null for right-only rows. Previously, NestedJoin reused the left input columns unchanged, so its output schema could incorrectly retain a non-nullable type and Optional metadata even though the emitted record contained null.
+- The output left-side schema now passes through `nullableJoinColumns` for RightOuter, FullOuter, and RightAnti. This produces Required + Nullable metadata and does not mutate the input schema.
+- Added `TestNestedJoinMarksSynthesizedLeftColumnsNullable`, covering all three join kinds, structural and legacy type names, Optional-to-Required transition, and the actual null value in the right-only output row.
+- Commits: `129272c5540408d865a013c508e24b13c16ca06f` (implementation), `02ba7371e3240d58469ba426809334e233278989` (regression test).
+- Validation: pending CI; no local Go test execution is available in this workflow.
