@@ -865,7 +865,7 @@ func TestProjectDistinctResumesAfterFallbackBudgetFailure(t *testing.T) {
 	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096)); ok || err != nil {
 		t.Fatalf("duplicate Next = (ok=%t, err=%v), want duplicate skipped and EOF", ok, err)
 	}
-	if keyCalls != [3]int{1, 1, 1} {
+	if keyCalls[0] != 1 || keyCalls[1] != 1 || keyCalls[2] != 1 {
 		t.Fatalf("key thunk force counts=%v, want [1 1 1]", keyCalls)
 	}
 	got := stats.Snapshot().Operators["Distinct"]
