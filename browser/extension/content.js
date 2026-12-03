@@ -87,7 +87,7 @@ async function runTask(task) {
     .some(node => (node.innerText || "").trim() === task.prompt.trim());
   if (alreadySent) {
     emit("message.already_present", { taskId: task.id, conversationId: conversationIdFromURL() });
-    observeAssistant(task.id);
+    observeAssistant(task.id, task.prompt);
     return;
   }
   setComposerValue(composer, task.prompt);
