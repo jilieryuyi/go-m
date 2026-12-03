@@ -24,12 +24,19 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	sourceNames := append([]string(nil), names...)
 	if t.projectionSource != nil {
 		source = t.projectionSource
+		// Resolve the second projection against the immediately preceding
+		// projection schema once. The former nested scan was O(selected ×
+		// prior-columns), which became expensive for wide tables and long
+		// projection chains even though the resulting pipeline is fully fused.
+		priorNames := make(map[string]struct{}, len(t.projectionNames))
+		for _, priorName := range t.projectionNames {
+			priorNames[priorName] = struct{}{}
+		}
 		for i, name := range names {
-			found := false
-			for _, priorName := range t.projectionNames {
-				if priorName == name { sourceNames[i] = priorName; found = true; break }
+			if _, found := priorNames[name]; !found {
+				return nil, fmt.Errorf("unknown projected column %q", name)
 			}
-			if !found { return nil, fmt.Errorf("unknown projected column %q", name) }
+			sourceNames[i] = name
 		}
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
