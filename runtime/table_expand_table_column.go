@@ -32,15 +32,16 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			if ok {
 				outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
 				if err != nil { return Value{}, false, err }
-				out := make([]RecordField, 0, len(it.outputNames))
-				for _, field := range outerFields {
-					if field.Name != it.column { out = append(out, field) }
-				}
+				expanded := make([]RecordField, len(it.fields))
 				for i, name := range it.fields {
 					value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
 					if fieldErr != nil { return Value{}, false, fieldErr }
 					if !found { return Value{}, false, fmt.Errorf("nested row is missing field %q", name) }
-					out = append(out, RecordField{Name:it.outputNames[i], Value:value})
+					expanded[i] = RecordField{Name:it.outputNames[i], Value:value}
+				}
+				out := make([]RecordField, 0, len(it.outputNames))
+				for _, field := range outerFields {
+					if field.Name == it.column { out = append(out, expanded...) } else { out = append(out, field) }
 				}
 				row, rowErr := RecordValue(out...)
 				if rowErr != nil { return Value{}, false, rowErr }
