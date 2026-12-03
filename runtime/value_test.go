@@ -512,7 +512,7 @@ func TestValueFmtVerbsDoNotExposeInternalsOrForceLazyValues(t *testing.T) {
 		}),
 	}})
 	value := ListValue(lazyRecord, ErrorValue("failure", lazyRecord))
-	for _, verb := range []string{"%v", "%s", "%q", "%#v"} {
+	for _, verb := range []string{"%v", "%s", "%q", "%+v", "%#v"} {
 		got := fmt.Sprintf(verb, value)
 		if got == "" {
 			t.Fatalf("fmt verb %s returned an empty diagnostic", verb)
