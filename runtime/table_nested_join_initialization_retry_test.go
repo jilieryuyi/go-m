@@ -57,8 +57,11 @@ func TestNestedJoinRollsBackIndexBudgetAfterTransientBuildKeyFailure(t *testing.
 		t.Fatal("NestedJoin output missing matches column")
 	}
 	nested, ok := nestedValue.Table()
-	if !ok || nested.RowCount() != 1 {
-		t.Fatalf("matches value table=%t rows=%d; want one nested match", ok, func() int { if ok { return nested.RowCount() }; return -1 }())
+	if !ok {
+		t.Fatal("matches value is not a table")
+	}
+	if nested.RowCount() != 1 {
+		t.Fatalf("nested match rows = %d; want 1", nested.RowCount())
 	}
 	if keyCalls != 2 {
 		t.Fatalf("lazy right key evaluations = %d; want 2", keyCalls)
