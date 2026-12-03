@@ -171,3 +171,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-274 — Cross-Section failure propagation and retry](docs/P7-274.md)
 
 - [P7-275 — Nested Record/List dependencies across Sections](docs/P7-275.md)
+
+- [P7-276 / P7-277 — Nested-container concurrency and mixed cycles](docs/P7-276-277.md)
