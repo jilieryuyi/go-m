@@ -132,4 +132,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-236 — Transactional Table.Group working-set reservations](docs/P7-236.md)
 - [P7-237 — Transactional Table.Distinct working set](docs/P7-237.md)
 - [P7-238 — Transactional Table.Sort working set](docs/P7-238.md)
+- [P7-239 — Table.ExpandTableColumn per-row working set](docs/P7-239.md)
 - [P7-240 — Transactional Table.AggregateTableColumn working set](docs/P7-240.md)
