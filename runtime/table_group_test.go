@@ -199,7 +199,7 @@ func TestGroupAggregationTypeMismatchIsRejected(t *testing.T) {
 	wrong := FunctionValue(&NativeFunction{
 		Name: "wrongType",
 		Parameters: []NativeParameter{{Name: "rows"}},
-		Native: func([]Value) (Value, error) { return TextValue("not a number"), nil },
+		Contextual: func([]Value, *EvaluationContext) (Value, error) { return TextValue("not a number"), nil },
 	})
 	aggregation := []TableAggregation{{Name: "value", Function: wrong, Type: &number}}
 	if _, err := source.Group(NewEvaluationContext(), []string{"team"}, aggregation, GroupKindGlobal); !errors.Is(err, ErrTypeMismatch) {
