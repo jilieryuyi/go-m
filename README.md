@@ -246,3 +246,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-324 — Dynamic List.Transform semantic equivalence](docs/P7-324.md)
 
 - [P7-325 — Lazy List.TransformMany](docs/P7-325.md)
+
+- [P7-326 — TransformMany downstream transform pipeline](docs/P7-326.md)
