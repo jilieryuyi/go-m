@@ -54,7 +54,7 @@ func TestProjectFilterDistinctFusionMatchesComposedIterators(t *testing.T) {
 		names:      []string{"id", "keep"},
 		predicates: []Value{predicate},
 		indexes:    []int{0},
-		distinct:   distinctTableIterator{keyNames: []string{"id"}},
+		distinct:   distinctTableIterator{keyNames: []string{"id"}, seen: make(map[string]struct{})},
 	}
 	fusedRows := collectTableIteratorRows(t, fused)
 
@@ -76,6 +76,7 @@ func TestProjectFilterDistinctFusionMatchesComposedIterators(t *testing.T) {
 	composed := &distinctTableIterator{
 		inner: &filterTableIterator{inner: project, predicate: predicate},
 		keyNames: []string{"id"},
+		seen: make(map[string]struct{}),
 	}
 	composedRows := collectTableIteratorRows(t, composed)
 
