@@ -195,7 +195,13 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 		if keep { return row, true, nil }
 	}
 }
-func (it *filterTableIterator) finish(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\nfunc (it *filterTableIterator) Close() error {
+func (it *filterTableIterator) finish(err error) error {
+\tcloseErr := it.Close()
+\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+\tit.terminalErr = err
+\treturn err
+}
+func (it *filterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
@@ -264,7 +270,14 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	}
 }
 
-func (it *fusedFilterTableIterator) finish(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\n\nfunc (it *fusedFilterTableIterator) Close() error {
+func (it *fusedFilterTableIterator) finish(err error) error {
+\tcloseErr := it.Close()
+\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+\tit.terminalErr = err
+\treturn err
+}
+
+func (it *fusedFilterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.predicateCursor = 0
@@ -563,7 +576,13 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	}
 	return result, true, nil
 }
-func (it *transformTableIterator) finish(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\nfunc (it *transformTableIterator) Close() error {
+func (it *transformTableIterator) finish(err error) error {
+\tcloseErr := it.Close()
+\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+\tit.terminalErr = err
+\treturn err
+}
+func (it *transformTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
