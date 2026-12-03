@@ -4285,3 +4285,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Assert row count, row order/values via `Table.ToRows`, inferred column names, and empty dynamic input.
 - `Table.FromList` remains an eager conversion boundary; this batch adds coverage rather than claiming streaming behavior.
 - Tests are unexecuted; GitHub Actions currently fails before runner allocation.
+
+
+## P7-289 — Table.FromList failure boundaries (2026-12-04)
+
+- Added tests for dynamic List.Generate row-budget exhaustion before table output allocation.
+- Added pre-cancelled host-context coverage asserting cancellation and zero output-byte reservation.
+- Existing incremental byte-budget coverage remains in `runtime/stdlib_conversion_budget_test.go`.
+- Tests are committed but unexecuted; Actions jobs still fail before runner allocation.
