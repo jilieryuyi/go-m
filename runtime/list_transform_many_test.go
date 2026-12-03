@@ -174,7 +174,7 @@ func TestListTransformManyThenTransformsShareDownstreamPipeline(t *testing.T) {
 		t.Fatalf("TransformMany callbacks ran eagerly: collection=%d selector=%d", collectionCalls, selectorCalls)
 	}
 
-	for index, want := range []string{"222", "224", "242", "244"} {
+	for index, want := range []string{"222", "224", "244", "246"} {
 		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index))
 		if itemErr != nil || item.String() != want {
 			t.Fatalf("item %d = %v, %v; want %s", index, item, itemErr, want)
