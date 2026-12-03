@@ -163,3 +163,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-270 — Thunk state-transition matrix](docs/P7-270.md)
 
 - [P7-271 — Concurrent Lazy Record field access](docs/P7-271.md)
+
+- [P7-272 — Concurrent Lazy List item access](docs/P7-272.md)
