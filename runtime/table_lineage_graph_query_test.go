@@ -100,3 +100,38 @@ func TestTraceAffectedColumnsFollowsSourceLineage(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	if len(affected)!=0 { t.Fatalf("unexpected affected columns: %v",affected) }
 }
+
+
+func TestColumnLineageGraphFindPathPrefersShortestPath(t *testing.T) {
+	graph := ColumnLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "n0", Operation: "Project", Column: "out"},
+			{ID: "branch", PlanNodeID: "n1", Operation: "Join", Column: "middle"},
+			{ID: "leaf", PlanNodeID: "n2", Operation: "Source", Column: "source", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "branch"},
+			{From: "branch", To: "leaf"},
+			{From: "root", To: "leaf"},
+		},
+	}
+	path, ok := graph.FindPath("root", "leaf")
+	if !ok || len(path) != 2 || path[0].ID != "root" || path[1].ID != "leaf" {
+		t.Fatalf("FindPath should return the shortest path, got %#v (found=%v)", path, ok)
+	}
+}
+
+func TestColumnLineageGraphTraversalUnknownNodeReturnsEmpty(t *testing.T) {
+	graph := ColumnLineageGraph{
+		Nodes: []ColumnLineageGraphNode{{ID: "known", PlanNodeID: "n0", Column: "known", Terminal: true}},
+	}
+	if got := graph.Upstream("missing"); len(got) != 0 {
+		t.Fatalf("Upstream(missing)=%#v, want empty", got)
+	}
+	if got := graph.Downstream("missing"); len(got) != 0 {
+		t.Fatalf("Downstream(missing)=%#v, want empty", got)
+	}
+	if path, ok := graph.FindPath("missing", "known"); ok || len(path) != 0 {
+		t.Fatalf("FindPath with unknown start = %#v, %v", path, ok)
+	}
+}
