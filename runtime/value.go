@@ -317,7 +317,10 @@ func listConcatValue(segments []Value) (Value, bool) {
 	// This keeps repeated Combine operations from creating a tree whose lookup
 	// cost grows with the number of composition layers.
 	flat := make([]Value, 0, len(segments))
-	stack := append([]Value(nil), segments...)
+	stack := make([]Value, 0, len(segments))
+	for index := len(segments) - 1; index >= 0; index-- {
+		stack = append(stack, segments[index])
+	}
 	for len(stack) > 0 {
 		last := len(stack) - 1
 		segment := stack[last]
