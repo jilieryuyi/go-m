@@ -213,3 +213,82 @@ func TestJoinBuildBudgetFailureRetainsSourcesAndRetriesWithFreshContext(t *testi
 		t.Fatalf("after explicit close: left=%d right=%d; want one each", leftCloses, rightCloses)
 	}
 }
+
+func TestJoinGroupFilterProjectCompositionAcrossTraversals(t *testing.T) {
+	leftCloses, rightCloses := 0, 0
+	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grouped, err := joined.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepGroupsWithTwoRows",
+		Parameters: []NativeParameter{{Name: "group"}},
+		Callback: func(args []Value) (Value, error) {
+			count, found, fieldErr := args[0].Field("rowCount")
+			if fieldErr != nil {
+				return Value{}, fieldErr
+			}
+			if !found {
+				return Value{}, errors.New("group row is missing rowCount")
+			}
+			return LogicalValue(count.String() == "2"), nil
+		},
+	})
+	filtered, err := grouped.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"region"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A consumer may stop after the first group. The complete composed
+	// pipeline must still be repeatable and must reopen both source factories.
+	first, err := projected.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	row, ok, err := first.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first traversal: ok=%v err=%v", ok, err)
+	}
+	region, found, err := row.Field("region")
+	if err != nil || !found {
+		t.Fatalf("first traversal region: found=%v err=%v", found, err)
+	}
+	if got, _ := region.Text(); got != "North" {
+		t.Fatalf("first traversal region=%v, want North", region)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("after early close: left=%d right=%d, want one each", leftCloses, rightCloses)
+	}
+
+	result, err := projected.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("second traversal: %v", err)
+	}
+	if result.RowCount() != 2 {
+		t.Fatalf("second traversal rows=%d, want 2", result.RowCount())
+	}
+	for i, want := range []string{"North", "South"} {
+		value, found, fieldErr := result.rows[i].Field("region")
+		if fieldErr != nil || !found {
+			t.Fatalf("row %d region: found=%v err=%v", i, found, fieldErr)
+		}
+		if got, _ := value.Text(); got != want {
+			t.Fatalf("row %d region=%q, want %q", i, got, want)
+		}
+	}
+	if leftCloses != 2 || rightCloses != 2 {
+		t.Fatalf("after repeated traversal: left=%d right=%d, want two closes each", leftCloses, rightCloses)
+	}
+}

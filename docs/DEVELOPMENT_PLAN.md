@@ -2661,3 +2661,14 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - Scope: exercise JoinLazy as an upstream source for filtering, projection and distinct operators.
 - Acceptance: construction remains lazy; early close releases the probe source exactly once; repeat traversal opens a fresh source and yields the complete ordered, deduplicated result.
 - Status: acceptance test added; exact-HEAD validation pending.
+
+
+## P7-124 — Join/group/filter/project composition
+
+- [x] Compose JoinLazy with GroupLocalStreaming and downstream row filtering and projection.
+- [x] Verify aggregation output is visible to the filter and output ordering is stable.
+- [x] Verify early consumer close releases both join inputs exactly once.
+- [x] Verify a second traversal reopens both inputs and yields the complete expected result.
+- [ ] Extend composed pipelines with aggregation callback failures, transient budget retry and cleanup-error replay.
+- [ ] Run exact-HEAD gofmt, go test ./..., race, vet, fuzz and CI on a functioning runner.
+- Status: regression coverage committed; exact-HEAD validation pending.

@@ -3252,3 +3252,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Extended the shared iterator terminal-error regression matrix beyond source-read failures to schema/row validation failures.
 - The new case verifies that a malformed row triggers cleanup, the cleanup error remains discoverable on repeated Next calls, the terminal error text is stable, and upstream Close runs exactly once.
 - Exact-HEAD formatting, full tests, race, vet, fuzz, and CI remain pending; hosted logs have continued to return BlobNotFound.
+
+
+## P7-124 — Join/group/filter/project composition
+
+- Added an end-to-end public pipeline regression for JoinLazy → GroupLocalStreaming → SelectRowsLazy → SelectColumnsLazy.
+- Verified group aggregation output is consumed by the downstream predicate, output projection preserves the expected group order, and early Close releases both Join inputs exactly once.
+- Repeated traversal reopens both lazy source factories and returns the complete filtered/projected result; each traversal closes both sources exactly once.
+- This is composition/lifecycle coverage, not a claim of full Table.Group or Power Query compatibility.
+- Exact-HEAD Go tests, race, vet and CI remain pending; the latest Actions run is marked failed but exposes no steps or downloadable logs, so its failure stage cannot be attributed.

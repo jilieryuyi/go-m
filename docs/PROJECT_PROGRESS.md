@@ -623,3 +623,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added an end-to-end public pipeline test for JoinLazy → Filter → Project → Distinct, including lazy construction, early-close cleanup, repeat traversal, output ordering and deduplication.
 - Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
+
+
+## P7-124 — Join/group/filter/project composition
+
+- Added a public end-to-end JoinLazy → GroupLocalStreaming → Filter → Project test. The aggregation result drives the filter, and the projected output preserves first-seen group order.
+- The test covers early close, exactly-once cleanup of both join inputs, and a complete second traversal with fresh source iterators.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); this strengthens relational pipeline evidence but does not justify raising the whole-project estimate.
+- Exact-HEAD test/race/vet/CI validation remains pending. Latest Actions failure has no retrievable steps/logs, so the cause is unknown.
