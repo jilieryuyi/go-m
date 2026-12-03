@@ -4232,3 +4232,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added `runtime/list_iterator_wrapped_eof_test.go` to cover first-item delivery, repeated EOF, single exhaustion probing, and row accounting.
 - This is a correctness fix, not a new M language capability. Whole-project compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Formatting, unit tests, race tests, vet, and exact-HEAD CI have not been executed; no validation pass is claimed.
+
+
+## P7-284 — Sticky dynamic-list iterator exhaustion (2026-12-04)
+
+- `ListIterator` now remembers terminal EOF locally after a dynamic list returns `ErrListIndexOutOfRange`, including wrapped sentinels.
+- Repeated `Next` / `NextWithContext` calls return EOF without re-entering `ListItem`; fixed-length list behavior is unchanged.
+- Extended the P7-283 regression to assert the sticky terminal state.
+- This is iterator lifecycle hardening, not a new M language capability. Compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified.
