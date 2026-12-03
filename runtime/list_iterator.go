@@ -15,7 +15,8 @@ type ListIterator struct {
 	context *EvaluationContext
 	length  int64
 	index   int64
-	dynamic bool
+	dynamic   bool
+	exhausted bool
 }
 
 // NewListIterator creates an iterator over a list. It does not evaluate elements.
@@ -46,7 +47,7 @@ func (it *ListIterator) Next() (Value, bool, error) {
 // This is important for lazy iterator adapters: a list may be constructed in
 // one evaluation and consumed later under a different cancellation/budget scope.
 func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool, error) {
-	if it == nil || (!it.dynamic && it.index >= it.length) {
+	if it == nil || it.exhausted || (!it.dynamic && it.index >= it.length) {
 		return Value{}, false, nil
 	}
 	if context == nil {
@@ -63,6 +64,9 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	// adding source/index context. Treat wrapped and unwrapped sentinels alike:
 	// exhaustion is not a permanent evaluation failure.
 	if errors.Is(err, ErrListIndexOutOfRange) && it.dynamic {
+		// EOF is terminal for a dynamic list. Remember it locally so repeated
+		// Next calls do not re-enter the generator/cache lookup path.
+		it.exhausted = true
 		return Value{}, false, nil
 	}
 	if err != nil {
