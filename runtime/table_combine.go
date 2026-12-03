@@ -136,9 +136,13 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 			row, ok, err = it.current.Next(context)
 			if err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d: %w", it.index, err) }
 			if !ok {
-				if err := it.current.Close(); err != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d close: %w", it.index, err) }
+				// Detach before closing so an outer error path cannot close the
+				// same exhausted iterator a second time.
+				current := it.current
 				it.current = nil
+				closeErr := current.Close()
 				it.index++
+				if closeErr != nil { return Value{}, false, fmt.Errorf("Table.Combine input %d close: %w", it.index-1, closeErr) }
 				continue
 			}
 			it.pendingRow = row
@@ -170,10 +174,14 @@ func (it *tableCombineIterator) Next(context *EvaluationContext) (Value, bool, e
 }
 
 func (it *tableCombineIterator) Close() error {
-	if it.closed { return nil }
+	if it.closed { return it.closeErr }
 	it.closed = true
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
-	if it.current != nil { return it.current.Close() }
-	return nil
+	if it.current != nil {
+		current := it.current
+		it.current = nil
+		it.closeErr = current.Close()
+	}
+	return it.closeErr
 }
