@@ -109,3 +109,11 @@ small enough to tie directly to a regression fixture.
 - Added conformance tests for present-null rejection on Optional non-nullable fields, absent Optional field acceptance, and explicit null acceptance on required Nullable fields. Existing typed FromColumns coverage exercises optional padding.
 - Commits: `bfc45f8811b85d52285edbf1284d827ad13bcacd` (schema validation), `97c4601038c600572ce2d097dfc7b87f0de2e844` (FromColumns omission), `f179dac07de1a40e991dedc8e26897c696e70273` (tests).
 - Validation: changes committed; no successful Go test run has been observed in the connected GitHub Actions environment. Prior workflow jobs failed without exposing step logs, so the behavior remains unverified by CI.
+
+## P7-150 — Carry Optional semantics through record construction and expansion
+
+- Updated the lazy `Table.FromRecords` row adapter for `MissingField.UseNull`: missing Optional fields remain absent until the table schema boundary normalizes them; missing Required fields still receive an explicit null and therefore must satisfy their declared type. This preserves the distinction between absence and an explicit nullable value.
+- Updated `Table.ExpandRecordColumn` to preserve absent Optional nested fields instead of emitting an explicit null into a non-nullable output column. Since the current table row representation normalizes absent Optional fields to null, expansion uses the declared nested field type to distinguish Optional non-nullable normalized absence from a genuinely Nullable field.
+- Added coverage by applying an explicit structural non-nullable type to an Optional field in the existing `MissingField.UseNull` test.
+- Commits: `671b0825bca84fd8deb58de84672c0a30941a935` (FromRecords initial handling), `05b050fdea65956715d0d7f52004a59afda537b8` (record expansion), `74b9c9f600ffe26fd30872ed963036441c03f7a0` (Required UseNull correction), `ed6172a89ddea03c2238220f94b952d6d20289e4` (expansion normalization handling), `d5b857347ca0b7a165ec90834c8cabc42a29605f` (typed regression coverage).
+- Validation: committed; no successful test run has been confirmed. CI runner diagnostics have repeatedly been unavailable.
