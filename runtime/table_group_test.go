@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 
@@ -215,5 +216,29 @@ func TestGroupAggregationTypeMismatchIsRejected(t *testing.T) {
 			_, err = result.Materialize(NewEvaluationContext(), 0)
 			if !errors.Is(err, ErrTypeMismatch) { t.Fatalf("type error = %v", err) }
 		})
+	}
+}
+
+func TestTableGroupPreservesCancellationThroughOutputConstruction(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	aggregation := FunctionValue(&NativeFunction{
+		Name: "cancelDuringGroup",
+		Parameters: []NativeParameter{{Name: "group"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			cancel()
+			return NumberFromInt64(1), nil
+		},
+	})
+	ctx := NewEvaluationContextWithContext(host)
+	_, err = source.Group(ctx, []string{"key"}, []TableAggregation{{
+		Name: "count", Function: aggregation, TypeName: "number",
+	}}, GroupKindLocal)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Group error = %v, want caller cancellation", err)
 	}
 }
