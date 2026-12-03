@@ -2878,3 +2878,8 @@ Expand source-level coverage for `Table.FromRows` and `Table.FromColumns` with l
 ## P7-291 — Empty-input cancellation
 
 Completed: all three eager list-to-table constructors now check host cancellation before entering loops, including empty-input cases. Continue with dynamic-source error propagation, ragged columns, and schema-preserving empty tables.
+
+
+## P7-292 — Ragged optional columns
+
+Completed: optional fields omitted by the eager `Table.FromColumns` normalized-row path now convert to null cells consistently in `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` row-combiner input. Zero-row named schemas also have explicit regression coverage. Next: audit row-consuming table operators for the same optional-absence contract and test dynamic source errors/cancellation.
