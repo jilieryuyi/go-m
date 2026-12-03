@@ -32,7 +32,7 @@ func TestDistinctPermanentKeyErrorClosesSourceAndCachesTerminalResult(t *testing
 	iterator := &distinctTableIterator{inner: source, keyNames: []string{"missing"}}
 
 	_, ok, err := iterator.Next(NewEvaluationContext())
-	if ok || err == nil || !errors.Is(err, errDistinctTerminalClose) {
+	if ok || err == nil || !errors.Is(err, ErrTypeMismatch) || !errors.Is(err, errDistinctTerminalClose) {
 		t.Fatalf("first Next = (ok=%t, err=%v), want permanent key error joined with close failure", ok, err)
 	}
 	if source.closeCalls != 1 {
