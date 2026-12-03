@@ -93,3 +93,21 @@ func TestGroupIncrementalInitialAccumulatorBudgetFailureClosesSource(t *testing.
 		t.Fatalf("source Close calls = %d, want exactly one", sourceIterator.closeCalls)
 	}
 }
+
+func TestGroupIncrementalPreservesCallerByteBudgetForOutputConstruction(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "key"}}, []Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	// The group descriptor consumes 88 deterministic bytes. Output table
+	// construction must use this same context and fail while reserving schema.
+	ctx := NewEvaluationContextWithLimits(nil, 10, 100)
+	_, err = source.GroupIncremental(ctx, []string{"key"}, nil, GroupKindLocal)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("GroupIncremental error = %v, want caller byte-budget limit", err)
+	}
+	if ctx.BytesConsumed() != 88 {
+		t.Fatalf("charged bytes = %d, want only the 88-byte group descriptor", ctx.BytesConsumed())
+	}
+}
