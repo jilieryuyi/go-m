@@ -4000,3 +4000,9 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Prevents long-lived stats aggregation from wrapping counters into misleading small values; ordinary non-overflowing additions are unchanged.
 - Added MaxUint64 boundary and normal-addition regressions.
 - Details: `docs/P7-254.md`. Local Go tests and exact-HEAD CI validation remain outstanding.
+
+## P7-255 — Saturating iterator lifecycle counters (2026-12-04)
+
+- Extended saturating uint64 arithmetic to `NextCalls`, `RowsReturned`, and `NextErrors` in TableExecutionStats.
+- Added a boundary regression verifying lifecycle counters remain at MaxUint64 rather than wrapping.
+- Details: `docs/P7-255.md`. Local Go tests and exact-HEAD CI validation remain outstanding.
