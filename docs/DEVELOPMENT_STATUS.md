@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-03
+Last updated: 2026-12-04
 
 ## Overall
 
@@ -3780,3 +3780,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 ## P7-211 — Project/Distinct hash-index budget retry (2026-12-04)
 
 - Added a lazy scalar-key regression for hash-index reservation failure after an earlier key has committed. It verifies no byte-stat mutation on failed reservation, pending projected-row retention, no repeated source/thunk work, exactly-once hash-index accounting on retry, and EOF cleanup. Runtime unchanged; tests and CI remain unverified.
+
+
+## P7-212 — Fused Filter/Project/Distinct budget retry parity (2026-12-04)
+
+- Added a four-case regression matrix covering both fused stage orders (Project → Filter → Distinct and Filter → Project → Distinct) with hashable scalar and non-hashable composite keys.
+- Each case commits an earlier unique key, fails the next key's hash-index/fallback reservation, retries with a larger budget, and verifies the pending projection, predicate cursor, source cursor, and key thunk are not replayed.
+- The matrix then checks duplicate suppression, final Distinct row counters, resource accounting, fallback comparison accounting (including the repeated comparison after retry), and exactly-once EOF cleanup.
+- No production runtime behavior changed; this closes a focused regression-coverage gap rather than adding a new M language feature.
+- Local gofmt, unit tests, race, and vet have not been run. Exact-HEAD Actions validation remains unverified.
+
