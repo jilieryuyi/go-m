@@ -117,3 +117,15 @@ func TestTableCombineSchemaTypeMergeAndWidening(t *testing.T) {
 		t.Fatalf("mixed-type combine schema = %#v", mixedColumn)
 	}
 }
+
+
+func TestStandardLibraryTableCombineEnforcesExplicitSchemaOnConsumption(t *testing.T) {
+	source := `Table.RowCount(Table.Combine({Table.FromRows({{"not a number"}}, {"id"})}, type table [id = number]))`;
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected declared Combine schema mismatch to fail during consumption")
+	}
+}
