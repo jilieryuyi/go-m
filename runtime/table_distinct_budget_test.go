@@ -38,3 +38,29 @@ func TestTableDistinctPreservesFirstSeenOrder(t *testing.T) {
 		t.Fatalf("Distinct order = [%s, %s], want [2, 1]", first, second)
 	}
 }
+
+
+func TestTableDistinctRollsBackTemporaryWorkingSetAndCanRetry(t *testing.T) {
+	keyCalls := 0
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			if keyCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return NumberFromInt64(7), nil
+		})},
+	})
+	source := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{row}}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+
+	if _, err := source.Distinct(ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Distinct error = %v; want transient key error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed Distinct = %d; want 0 temporary bytes", got)
+	}
+
+	result, err := source.Distinct(ctx)
+	if err != nil { t.Fatalf("same-context Distinct retry: %v", err) }
+	if result.RowCount() != 1 { t.Fatalf("Distinct rows = %d; want 1", result.RowCount()) }
+	if keyCalls != 2 { t.Fatalf("lazy key evaluations = %d; want 2", keyCalls) }
+}
