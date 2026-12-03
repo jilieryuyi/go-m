@@ -494,3 +494,32 @@ func TestTableCombinePermanentLazyFieldErrorClosesCurrentInput(t *testing.T) {
 	}
 }
 
+
+func TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure(t *testing.T) {
+	calls := 0
+	row := lazyRecordValue([]LazyRecordField{{
+		Name:"id",
+		Thunk:NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return NumberFromInt64(42), nil
+		}),
+	}})
+	source := &Table{
+		columns: []TableColumn{{Name:"id", TypeName:"number"}},
+		iteratorFactory: func() (TableRowIterator, error) { return &combineSingleRowIterator{row:row}, nil },
+	}
+	iterator := &tableCombineIterator{tables:[]*Table{source}, columns:[]TableColumn{{Name:"id", TypeName:"number"}}}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want transient byte-limit error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after failed row conversion=%d, want 0", got) }
+	result, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v), want row", ok, err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after successful row conversion=%d, want 0 temporary bytes", got) }
+	if value, found, fieldErr := result.FieldWithContext("id", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "42" {
+		t.Fatalf("combined id=%v found=%v err=%v, want 42", value, found, fieldErr)
+	}
+	if calls != 2 { t.Fatalf("lazy field evaluations=%d, want 2", calls) }
+}
