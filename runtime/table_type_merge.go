@@ -33,7 +33,13 @@ func mergeSemanticTypes(left, right semantic.Type) semantic.Type {
 			if right.Item == nil { right = semantic.UnknownType() } else { right = *right.Item }
 		}
 		merged := mergeSemanticTypes(left, right)
-		if merged.Kind == semantic.TypeNull || merged.Kind == semantic.TypeNullable { return merged }
+		// An incompatible join widens to any, which already includes null.
+		// Wrapping it as nullable-any is redundant and breaks canonical type
+		// equality with the non-nullable any result.
+		if merged.Kind == semantic.TypeAny || merged.Kind == semantic.TypeUnknown ||
+			merged.Kind == semantic.TypeNull || merged.Kind == semantic.TypeNullable {
+			return merged
+		}
 		return semantic.Type{Kind: semantic.TypeNullable, Item: &merged}
 	}
 	if left.Kind == semantic.TypeNull {
