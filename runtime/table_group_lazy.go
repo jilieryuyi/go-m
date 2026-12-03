@@ -122,6 +122,7 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
 		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+		if err := validateAggregationInputColumns(t.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
 		seen[aggregation.Name] = struct{}{}
 		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
 	}
@@ -137,6 +138,13 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 	for _, key := range keyCopy {
 		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
 			OutputName: key, SourceName: key, SourceOperation: "Group",
+		})
+	}
+	for _, aggregation := range aggregationCopy {
+		if len(aggregation.InputColumns) == 0 { continue }
+		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
+			OutputName: aggregation.Name, SourceOperation: "Group",
+			SourceColumns: append([]string(nil), aggregation.InputColumns...),
 		})
 	}
 	return grouped, nil
@@ -161,6 +169,7 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
 		if _, ok := seen[aggregation.Name]; ok { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		if aggregation.Function.Kind() != KindFunction { return nil, fmt.Errorf("%w: group aggregation %q must be a function", ErrTypeMismatch, aggregation.Name) }
+		if err := validateAggregationInputColumns(t.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
 		seen[aggregation.Name] = struct{}{}
 		columns = append(columns, aggregationResultColumn(aggregation.Name, aggregation.TypeName, aggregation.Type))
 	}
@@ -178,6 +187,13 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 	for _, key := range keyCopy {
 		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
 			OutputName: key, SourceName: key, SourceOperation: "Group",
+		})
+	}
+	for _, aggregation := range aggregationCopy {
+		if len(aggregation.InputColumns) == 0 { continue }
+		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
+			OutputName: aggregation.Name, SourceOperation: "Group",
+			SourceColumns: append([]string(nil), aggregation.InputColumns...),
 		})
 	}
 	return grouped, nil
