@@ -1476,3 +1476,71 @@ func TestDistinctIteratorClosesSourceAtEOFAndReplaysCloseError(t *testing.T) {
 		t.Fatalf("source Close calls after repeated Close = %d, want 1", source.closeCalls)
 	}
 }
+
+
+func TestFusedFilterRetainsPredicateCursorAfterTransientFailure(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(23)})
+	source := &lifecycleTestIterator{rows: []Value{row}}
+	firstCalls := 0
+	secondCalls := 0
+	first := FunctionValue(&NativeFunction{
+		Name: "FirstPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			firstCalls++
+			return LogicalValue(true), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name: "SecondPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) {
+			secondCalls++
+			if secondCalls == 1 {
+				return Value{}, ErrEvaluationByteLimit
+			}
+			return LogicalValue(true), nil
+		},
+	})
+	iterator := &fusedFilterTableIterator{
+		inner: source,
+		predicates: []Value{first, second},
+		indexes: []int{0, 0},
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want retryable byte-budget error", ok, err)
+	}
+	if !iterator.hasPendingRow || iterator.predicateCursor != 1 {
+		t.Fatalf("pending execution state: hasRow=%t cursor=%d, want retained row at predicate 1",
+			iterator.hasPendingRow, iterator.predicateCursor)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v), want retained row", ok, err)
+	}
+	id, found := result.Field("id")
+	if !found || id.String() != "23" {
+		t.Fatalf("retried row id=%v, want 23", id)
+	}
+	if firstCalls != 1 {
+		t.Fatalf("first predicate calls=%d, want 1 (committed predicate must not be replayed)", firstCalls)
+	}
+	if secondCalls != 2 {
+		t.Fatalf("second predicate calls=%d, want 2 (one failed attempt and one retry)", secondCalls)
+	}
+	if source.index != 1 {
+		t.Fatalf("source advanced %d rows, want exactly 1", source.index)
+	}
+	if iterator.hasPendingRow || iterator.predicateCursor != 0 {
+		t.Fatalf("successful retry did not clear pending state: hasRow=%t cursor=%d",
+			iterator.hasPendingRow, iterator.predicateCursor)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
