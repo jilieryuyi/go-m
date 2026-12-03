@@ -119,11 +119,11 @@ func TestEagerExpandRecordColumnPreservesDeclaredSchemaForEmptyOuterTable(t *tes
 	if len(columns) != 2 {
 		t.Fatalf("columns = %#v", columns)
 	}
-	if columns[0].Type == nil || columns[0].Type.String() != "nullable text" {
-		t.Errorf("label type = %#v, want nullable text", columns[0].Type)
+	if columns[0].Type == nil || columns[0].Type.String() != "text?" {
+		t.Errorf("label type = %#v, want text?", columns[0].Type)
 	}
-	if columns[1].Type == nil || columns[1].Type.String() != "nullable number" || !columns[1].Optional {
-		t.Errorf("amount column = %#v, want optional nullable number", columns[1])
+	if columns[1].Type == nil || columns[1].Type.String() != "number?" || !columns[1].Optional {
+		t.Errorf("amount column = %#v, want optional number?", columns[1])
 	}
 }
 
