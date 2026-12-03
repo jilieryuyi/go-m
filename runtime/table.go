@@ -598,8 +598,6 @@ const (
 	GroupKindLocal
 )
 
-// TableAggregation describes one computed column in Table.Group.
-
 // cloneSemanticTypePointer detaches optional public aggregation annotations.
 func cloneSemanticTypePointer(value *semantic.Type) *semantic.Type {
 	if value == nil { return nil }
@@ -607,6 +605,7 @@ func cloneSemanticTypePointer(value *semantic.Type) *semantic.Type {
 	return &cloned
 }
 
+// TableAggregation describes one computed column in Table.Group.
 type TableAggregation struct {
 	Name string
 	Function Value
