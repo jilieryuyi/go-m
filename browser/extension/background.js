@@ -73,11 +73,25 @@ async function dispatchTask(task) {
   const completed = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
   const timer = setTimeout(() => fail(new Error("task response timeout")), 10 * 60 * 1000);
   pending.set(task.id, { tabId: tab.id, startedAt: Date.now(), finish, fail, timer });
-  const ack = await chrome.tabs.sendMessage(tab.id, { type: "GO_M_RUN_CHAT_TASK", task });
-  if (!ack?.ok) throw new Error(ack?.error || "content script rejected task");
-  await completed;
-  clearTimeout(timer);
-  pending.delete(task.id);
+  try {
+    let ack;
+    try {
+      ack = await chrome.tabs.sendMessage(tab.id, { type: "GO_M_RUN_CHAT_TASK", task });
+    } catch {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+      ack = await chrome.tabs.sendMessage(tab.id, { type: "GO_M_RUN_CHAT_TASK", task });
+    }
+    if (!ack?.ok) throw new Error(ack?.error || "content script rejected task");
+    await completed;
+  } catch (error) {
+    try {
+      forwardPageEvent({ type: "page.error", taskId: task.id, error: String(error), at: Date.now() });
+    } catch {}
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    pending.delete(task.id);
+  }
 }
 
 async function resumePersistedTasks() {
