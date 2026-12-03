@@ -161,3 +161,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-269 — Multi-waiter cancellation isolation](docs/P7-269.md)
 
 - [P7-270 — Thunk state-transition matrix](docs/P7-270.md)
+
+- [P7-271 — Concurrent Lazy Record field access](docs/P7-271.md)
