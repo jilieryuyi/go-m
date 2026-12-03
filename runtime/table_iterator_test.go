@@ -1744,3 +1744,94 @@ func TestFusedFilterMatchesNestedFiltersForRowsAndSideEffects(t *testing.T) {
 		t.Fatalf("fused output = %q, want 4", got)
 	}
 }
+
+
+func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "unused", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "unused", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "unused", Value: TextValue("c")}),
+	}
+	makeProjection := func(log *[]string) func(Value, *EvaluationContext) (Value, error) {
+		return func(row Value, context *EvaluationContext) (Value, error) {
+			id, found, err := row.FieldWithContext("id", context)
+			if err != nil { return Value{}, err }
+			if !found { return Value{}, ErrMissingField }
+			*log = append(*log, id.String())
+			return RecordValue(RecordField{Name: "id", Value: id})
+		}
+	}
+	makePredicate := func(log *[]string) Value {
+		return FunctionValue(&NativeFunction{
+			Name: "KeepNonFirst",
+			Parameters: []NativeParameter{{Name: "row"}},
+			Implementation: func(args []Value) (Value, error) {
+				id, _ := args[0].Field("id")
+				*log = append(*log, id.String())
+				return LogicalValue(id.String() != "1"), nil
+			},
+		})
+	}
+	collect := func(iterator TableRowIterator) ([]string, error) {
+		defer iterator.Close()
+		var result []string
+		for {
+			row, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil { return result, err }
+			if !ok { return result, nil }
+			id, _ := row.Field("id")
+			result = append(result, id.String())
+		}
+	}
+
+	t.Run("project then filter", func(t *testing.T) {
+		var baselineProjection, fusedProjection, baselinePredicate, fusedPredicate []string
+		baseline := TableRowIterator(&filterTableIterator{
+			inner: &transformTableIterator{inner: &sliceTableIterator{rows: rows}, transform: makeProjection(&baselineProjection), label: "test projection"},
+			predicate: makePredicate(&baselinePredicate),
+		})
+		fused := TableRowIterator(&projectFilterTableIterator{
+			inner: &sliceTableIterator{rows: rows}, names: []string{"id"},
+			predicates: []Value{makePredicate(&fusedPredicate)}, indexes: []int{0},
+		})
+		baselineRows, baselineErr := collect(baseline)
+		fusedRows, fusedErr := collect(fused)
+		if (baselineErr == nil) != (fusedErr == nil) || strings.Join(baselineRows, ",") != strings.Join(fusedRows, ",") {
+			t.Fatalf("baseline=(%v,%v), fused=(%v,%v)", baselineRows, baselineErr, fusedRows, fusedErr)
+		}
+		if strings.Join(baselineProjection, ",") != "1,2,3" || len(fusedProjection) != 0 {
+			t.Fatalf("unexpected projection instrumentation: baseline=%v fused=%v", baselineProjection, fusedProjection)
+		}
+		if strings.Join(baselinePredicate, ",") != strings.Join(fusedPredicate, ",") {
+			t.Fatalf("predicate side effects differ: baseline=%v fused=%v", baselinePredicate, fusedPredicate)
+		}
+		if got := strings.Join(fusedRows, ","); got != "2,3" { t.Fatalf("output = %q, want 2,3", got) }
+	})
+
+	t.Run("filter then project", func(t *testing.T) {
+		var baselineProjection, fusedPredicate []string
+		baseline := TableRowIterator(&transformTableIterator{
+			inner: &filterTableIterator{inner: &sliceTableIterator{rows: rows}, predicate: makePredicate(&baselineProjection)},
+			transform: func(row Value, context *EvaluationContext) (Value, error) {
+				id, found, err := row.FieldWithContext("id", context)
+				if err != nil { return Value{}, err }
+				if !found { return Value{}, ErrMissingField }
+				return RecordValue(RecordField{Name: "id", Value: id})
+			},
+			label: "test projection",
+		})
+		fused := TableRowIterator(&filterProjectTableIterator{
+			inner: &sliceTableIterator{rows: rows}, names: []string{"id"},
+			predicates: []Value{makePredicate(&fusedPredicate)}, indexes: []int{0},
+		})
+		baselineRows, baselineErr := collect(baseline)
+		fusedRows, fusedErr := collect(fused)
+		if (baselineErr == nil) != (fusedErr == nil) || strings.Join(baselineRows, ",") != strings.Join(fusedRows, ",") {
+			t.Fatalf("baseline=(%v,%v), fused=(%v,%v)", baselineRows, baselineErr, fusedRows, fusedErr)
+		}
+		if strings.Join(baselineProjection, ",") != strings.Join(fusedPredicate, ",") {
+			t.Fatalf("predicate side effects differ: baseline=%v fused=%v", baselineProjection, fusedPredicate)
+		}
+		if got := strings.Join(fusedRows, ","); got != "2,3" { t.Fatalf("output = %q, want 2,3", got) }
+	})
+}
