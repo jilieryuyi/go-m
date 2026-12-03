@@ -31,3 +31,28 @@ func TestTableFromListHonorsHostCancellationBeforeConversion(t *testing.T) {
 		t.Fatalf("bytes consumed = %d, want 0 after pre-cancellation", got)
 	}
 }
+
+func TestEmptyTableConstructorsHonorHostCancellation(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{name: "FromList", source: `Table.FromList({})`},
+		{name: "FromRows", source: `Table.FromRows({})`},
+		{name: "FromColumns", source: `Table.FromColumns({})`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			cancel()
+			ctx := NewEvaluationContextWithLimits(host, 100, 1<<20)
+			_, err := evalBudgetedM(t, test.source, ctx)
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("error = %v, want context.Canceled", err)
+			}
+			if got := ctx.BytesConsumed(); got != 0 {
+				t.Fatalf("bytes consumed = %d, want 0 after pre-cancellation", got)
+			}
+		})
+	}
+}
