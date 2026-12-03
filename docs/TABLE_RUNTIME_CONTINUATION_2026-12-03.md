@@ -587,3 +587,19 @@ small enough to tie directly to a regression fixture.
 - Exercise the same close-error composition for source read errors, cancellation, and materialization byte-budget failures.
 - Check whether iterator wrappers consistently preserve both primary and cleanup errors when closing nested pipelines.
 - Add reusable lifecycle assertions for close-once behavior across fused and non-fused operators.
+
+
+## P7-181 — Idempotent cleanup for lazy iterator wrappers
+
+- Added a shared close-once helper that caches and replays the first upstream cleanup error.
+- Applied it to filter, fused-filter, project-filter, filter-project, and transform wrappers.
+- Updated Distinct and Project-Distinct wrappers so repeated Close calls replay the original cleanup error instead of returning nil.
+- Added a table-driven regression covering all seven wrappers: two Close calls must preserve the same upstream error while invoking upstream Close exactly once.
+- Commits: `040459e` (runtime), `cb382d6` (tests).
+- CI status must be checked on the final documentation commit; no local test execution is claimed.
+
+### Follow-up
+
+- Audit Next-after-Close behavior for direct wrapper use, not only through the validating outer iterator.
+- Ensure EOF and terminal source errors consistently close nested wrappers and preserve cleanup errors.
+- Inspect the current CI failure before broadening lifecycle changes.
