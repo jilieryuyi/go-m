@@ -177,3 +177,61 @@ func BenchmarkListGeneratorCachedParallel(b *testing.B) {
 		}
 	})
 }
+
+
+func TestListGeneratorCanceledCallerCannotReadCachedItem(t *testing.T) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index > 0 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(314), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	if item, err := list.ListItem(NewEvaluationContext(), 0); err != nil || item.String() != "314" {
+		t.Fatalf("populate cache = (%v, %v), want (314, nil)", item, err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	item, err := list.ListItem(NewEvaluationContextWithContext(host), 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled cached read = (%v, %v), want context.Canceled", item, err)
+	}
+	if item.IsValid() {
+		t.Fatalf("canceled cached read returned value %v", item)
+	}
+}
+
+func TestListGeneratorCanceledCallerCannotReadMemoizedFailure(t *testing.T) {
+	permanentErr := ErrTypeMismatch
+	var calls atomic.Int32
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		calls.Add(1)
+		return Value{}, false, permanentErr
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	if _, err := list.ListItem(NewEvaluationContext(), 0); !errors.Is(err, permanentErr) {
+		t.Fatalf("initial read error = %v, want %v", err, permanentErr)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	item, err := list.ListItem(NewEvaluationContextWithContext(host), 0)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled cached failure read = (%v, %v), want context.Canceled", item, err)
+	}
+	if item.IsValid() {
+		t.Fatalf("canceled cached failure read returned value %v", item)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("producer calls = %d, want one memoized failure", got)
+	}
+	if _, err := list.ListItem(NewEvaluationContext(), 0); !errors.Is(err, permanentErr) {
+		t.Fatalf("healthy cached failure read = %v, want %v", err, permanentErr)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("producer calls after healthy cached read = %d, want one", got)
+	}
+}
