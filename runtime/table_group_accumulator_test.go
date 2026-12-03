@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 )
 
 type testCountAccumulator struct { count int64 }
@@ -301,4 +304,30 @@ func TestGroupIncrementalRejectsNegativeInitialAccumulatorMemory(t *testing.T) {
 		Name:"invalid", NewAccumulator:func() TableAccumulator { return &initiallyAllocatedAccumulator{retained:-1} },
 	}}, GroupKindGlobal)
 	if err == nil { t.Fatal("expected negative initial retained-byte estimate to fail") }
+}
+
+
+func TestGroupIncrementalPreservesStructuralAggregationType(t *testing.T) {
+	number := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
+	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{{Name:"value", Type:number}}}
+	nestedTableType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"team", Value:TextValue("A")}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"team"}, []IncrementalTableAggregation{{
+		Name:"summary",
+		TypeName:nestedTableType.String(),
+		Type:&nestedTableType,
+		NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+	}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	columns := result.Columns()
+	index := tableColumnIndex(columns, "summary")
+	if index < 0 || columns[index].Type == nil {
+		t.Fatalf("missing structural aggregation type: %#v", columns)
+	}
+	if columns[index].Type.String() != nestedTableType.String() || columns[index].TypeName != nestedTableType.String() {
+		t.Fatalf("aggregation schema = %#v, want %s", columns[index], nestedTableType.String())
+	}
 }
