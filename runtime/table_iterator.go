@@ -631,6 +631,11 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 			it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
 		}
 	}
+	workingSet := newTableWorkingSet(context)
+	if err := workingSet.Reserve(64); err != nil {
+		return Value{}, false, fmt.Errorf("%s row %d working set: %w", it.label, it.index, err)
+	}
+	defer workingSet.Release()
 	result, err := it.transform(row, context)
 	if err != nil {
 		wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
