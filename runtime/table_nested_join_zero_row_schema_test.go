@@ -192,3 +192,45 @@ func TestNestedJoinThenExpandPreservesLazyRightPayload(t *testing.T) {
 		t.Fatalf("right payload evaluations=%d, want exactly once", rightPayloadCalls)
 	}
 }
+
+
+func TestNestedJoinPreservesDuplicateMatchOrderAndIndependentNestedTables(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "seq", Value: TextValue("first")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "seq", Value: TextValue("second")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "seq", Value: TextValue("third")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if joined.RowCount() != 2 { t.Fatalf("outer rows=%d, want 2", joined.RowCount()) }
+
+	for outerIndex, outer := range joined.Rows() {
+		nestedValue, found, fieldErr := outer.FieldWithContext("matches", NewEvaluationContext())
+		if fieldErr != nil || !found { t.Fatalf("outer row %d matches found=%v err=%v", outerIndex, found, fieldErr) }
+		nested, ok := nestedValue.Table()
+		if !ok { t.Fatalf("outer row %d matches kind=%s, want table", outerIndex, nestedValue.Kind()) }
+		if nested.RowCount() != 3 { t.Fatalf("outer row %d nested rows=%d, want 3", outerIndex, nested.RowCount()) }
+		want := []string{"first", "second", "third"}
+		for i, row := range nested.Rows() {
+			value, exists, err := row.FieldWithContext("seq", NewEvaluationContext())
+			if err != nil || !exists { t.Fatalf("outer %d nested %d seq found=%v err=%v", outerIndex, i, exists, err) }
+			got, _ := value.Text()
+			if got != want[i] { t.Fatalf("outer %d nested order[%d]=%q, want %q", outerIndex, i, got, want[i]) }
+		}
+	}
+	firstNestedValue, _, _ := joined.Rows()[0].FieldWithContext("matches", NewEvaluationContext())
+	secondNestedValue, _, _ := joined.Rows()[1].FieldWithContext("matches", NewEvaluationContext())
+	firstNested, _ := firstNestedValue.Table()
+	secondNested, _ := secondNestedValue.Table()
+	if firstNested == secondNested {
+		t.Fatal("each left row must receive an independent nested table value")
+	}
+}
