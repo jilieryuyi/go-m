@@ -13,6 +13,7 @@ var (
 	ErrDuplicateBinding     = errors.New("duplicate binding")
 	ErrUninitializedBinding = errors.New("uninitialized binding")
 	ErrAlreadyInitialized  = errors.New("binding already initialized")
+	ErrInvalidThunk        = errors.New("invalid thunk")
 )
 
 type binding struct {
