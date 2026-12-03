@@ -98,3 +98,20 @@ func TestGroupIncrementalDeclaredDependenciesAppearInPlan(t *testing.T) {
 		t.Fatal("GroupIncremental accepted unknown dependency")
 	}
 }
+
+func TestMaterializedAndLocalStreamingGroupRecordDeclaredDependencies(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"key"}, {Name:"amount"}, {Name:"tax"}}, nil)
+	if err != nil { t.Fatal(err) }
+	aggregation := declaredCountAggregation()
+	materialized, err := source.Group(NewEvaluationContext(), []string{"key"}, []TableAggregation{aggregation}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	streaming, err := source.GroupLocalStreaming([]string{"key"}, []TableAggregation{aggregation})
+	if err != nil { t.Fatal(err) }
+	for name, grouped := range map[string]*Table{"materialized":materialized, "local-streaming":streaming} {
+		trace, traceErr := grouped.TraceColumnLineage("total")
+		if traceErr != nil { t.Fatalf("%s trace: %v", name, traceErr) }
+		if len(trace) != 1 || len(trace[0].SourceColumns) != 2 {
+			t.Fatalf("%s dependencies = %#v", name, trace)
+		}
+	}
+}
