@@ -76,10 +76,14 @@ function observeAssistant(taskId) {
 async function runTask(task) {
   emit("page.ready", { taskId: task.id, conversationId: conversationIdFromURL() });
   const currentConversation = conversationIdFromURL();
-  if (!currentConversation) {
+  if (task.conversationId && currentConversation !== task.conversationId) {
+    throw new Error("active conversation does not match persisted task conversation");
+  }
+  if (!task.conversationId && currentConversation) {
     const newChat = document.querySelector('a[href="/"]') || document.querySelector('button[aria-label*="New chat"]');
-    if (newChat) newChat.click();
-    await waitFor(() => findComposer());
+    if (!newChat) throw new Error("cannot locate the New chat control");
+    newChat.click();
+    await waitFor(() => !conversationIdFromURL() && findComposer());
   }
   const composer = await waitFor(() => findComposer());
   emit("chat.ready", { taskId: task.id, conversationId: conversationIdFromURL() });
