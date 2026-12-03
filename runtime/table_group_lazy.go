@@ -128,6 +128,7 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 	}
 	keyCopy := append([]string(nil), keys...)
 	aggregationCopy := append([]TableAggregation(nil), aggregations...)
+	for i := range aggregationCopy { aggregationCopy[i].InputColumns = append([]string(nil), aggregationCopy[i].InputColumns...) }
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind}, nil
 	})
