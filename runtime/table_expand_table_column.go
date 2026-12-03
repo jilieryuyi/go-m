@@ -1,0 +1,154 @@
+package runtime
+
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
+
+// expandTableColumnIterator performs a lazy one-to-many expansion. Each
+// nested row is paired with its owning outer row; empty/null nested tables
+// contribute no output rows.
+type expandTableColumnIterator struct {
+	outer TableRowIterator
+	column string
+	fields []string
+	outputNames []string
+	pendingOuter Value
+	nested TableRowIterator
+	closed bool
+}
+
+func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
+	for {
+		if it.nested != nil {
+			nestedRow, ok, err := it.nested.Next(ctx)
+			if err != nil {
+				closeErr := it.closeNested()
+				if closeErr != nil { return Value{}, false, fmt.Errorf("nested iterator: %w; close: %v", err, closeErr) }
+				return Value{}, false, fmt.Errorf("nested iterator: %w", err)
+			}
+			if ok {
+				outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
+				if err != nil { return Value{}, false, err }
+				out := make([]RecordField, 0, len(it.outputNames))
+				for _, field := range outerFields {
+					if field.Name != it.column { out = append(out, field) }
+				}
+				for i, name := range it.fields {
+					value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
+					if fieldErr != nil { return Value{}, false, fieldErr }
+					if !found { return Value{}, false, fmt.Errorf("nested row is missing field %q", name) }
+					out = append(out, RecordField{Name:it.outputNames[i], Value:value})
+				}
+				row, rowErr := RecordValue(out...)
+				if rowErr != nil { return Value{}, false, rowErr }
+				return row, true, nil
+			}
+			if err := it.closeNested(); err != nil { return Value{}, false, fmt.Errorf("nested iterator close: %w", err) }
+			it.pendingOuter = Value{}
+		}
+
+		outerRow, ok, err := it.outer.Next(ctx)
+		if err != nil || !ok { return Value{}, ok, err }
+		nestedValue, found, err := outerRow.FieldWithContext(it.column, ctx)
+		if err != nil { return Value{}, false, err }
+		if !found { return Value{}, false, fmt.Errorf("source row is missing column %q", it.column) }
+		if nestedValue.Kind() == KindNull { continue }
+		if nestedValue.Kind() != KindTable {
+			return Value{}, false, fmt.Errorf("column %q must contain tables or null", it.column)
+		}
+		nestedTable, _ := nestedValue.Table()
+		nestedIterator, err := nestedTable.Iterate()
+		if err != nil { return Value{}, false, err }
+		it.pendingOuter = outerRow
+		it.nested = nestedIterator
+	}
+}
+
+func (it *expandTableColumnIterator) closeNested() error {
+	if it.nested == nil { return nil }
+	nested := it.nested
+	it.nested = nil
+	return nested.Close()
+}
+
+func (it *expandTableColumnIterator) Close() error {
+	if it.closed { return nil }
+	it.closed = true
+	nestedErr := it.closeNested()
+	outerErr := it.outer.Close()
+	if nestedErr != nil && outerErr != nil { return fmt.Errorf("nested iterator close: %v; outer iterator close: %w", nestedErr, outerErr) }
+	if nestedErr != nil { return nestedErr }
+	return outerErr
+}
+
+func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error) {
+	if len(args) < 3 || len(args) > 4 || args[0].Kind() != KindTable {
+		return Value{}, fmt.Errorf("Table.ExpandTableColumn: %w", ErrTypeMismatch)
+	}
+	table, _ := args[0].Table()
+	columnName, ok := args[1].Text()
+	if !ok || columnName == "" { return Value{}, fmt.Errorf("Table.ExpandTableColumn column must be non-empty text") }
+	fields, err := textListOrSingle(args[2], ctx)
+	if err != nil { return Value{}, fmt.Errorf("Table.ExpandTableColumn fieldNames: %w", err) }
+	if len(fields) == 0 { return Value{}, fmt.Errorf("Table.ExpandTableColumn requires at least one field") }
+	newNames := append([]string(nil), fields...)
+	if len(args) == 4 && args[3].Kind() != KindNull {
+		newNames, err = textListOrSingle(args[3], ctx)
+		if err != nil { return Value{}, fmt.Errorf("Table.ExpandTableColumn newColumnNames: %w", err) }
+		if len(newNames) != len(fields) { return Value{}, fmt.Errorf("Table.ExpandTableColumn newColumnNames length %d does not match fieldNames length %d", len(newNames), len(fields)) }
+	}
+	sourceIndex := tableColumnIndex(table.columns, columnName)
+	if sourceIndex < 0 { return Value{}, fmt.Errorf("Table.ExpandTableColumn: column %q not found", columnName) }
+	seenFields := make(map[string]struct{}, len(fields))
+	for _, name := range fields {
+		if name == "" { return Value{}, fmt.Errorf("Table.ExpandTableColumn field name must not be empty") }
+		if _, duplicate := seenFields[name]; duplicate { return Value{}, fmt.Errorf("Table.ExpandTableColumn duplicate field %q", name) }
+		seenFields[name] = struct{}{}
+	}
+	outputColumns := make([]TableColumn, 0, len(table.columns)-1+len(newNames))
+	seenOutput := make(map[string]struct{}, cap(outputColumns))
+	appendColumn := func(column TableColumn) error {
+		if column.Name == "" { return fmt.Errorf("Table.ExpandTableColumn output name must not be empty") }
+		if _, duplicate := seenOutput[column.Name]; duplicate { return fmt.Errorf("Table.ExpandTableColumn output column %q is duplicated", column.Name) }
+		seenOutput[column.Name] = struct{}{}
+		outputColumns = append(outputColumns, column)
+		return nil
+	}
+	for i, sourceColumn := range table.columns {
+		if i != sourceIndex {
+			if err := appendColumn(sourceColumn); err != nil { return Value{}, err }
+			continue
+		}
+		nestedType := sourceColumn.Type
+		if nestedType != nil && nestedType.Kind == semantic.TypeNullable && nestedType.Item != nil { nestedType = nestedType.Item }
+		var rowType *semantic.Type
+		if nestedType != nil && nestedType.Kind == semantic.TypeTable { rowType = nestedType.Row }
+		for i, name := range newNames {
+			column := TableColumn{Name:name, TypeName:"any", Type:typePointer(semantic.AnyType())}
+			if rowType != nil && rowType.Kind == semantic.TypeRecord {
+				for _, field := range rowType.Fields {
+					if field.Name != fields[i] { continue }
+					fieldType := cloneType(field.Type)
+					column.Type = typePointer(fieldType)
+					column.TypeName = fieldType.String()
+					column.Optional = field.Optional
+					break
+				}
+			}
+			if err := appendColumn(column); err != nil { return Value{}, err }
+		}
+	}
+	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
+		outer, openErr := table.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...)}, nil
+	})
+	if err != nil { return Value{}, err }
+	result.planOperation = "ExpandTableColumn"
+	result.planDetails = fmt.Sprintf("column=%s fields=%v", columnName, fields)
+	result.planSources = []*Table{table}
+	return TableValue(result), nil
+}
