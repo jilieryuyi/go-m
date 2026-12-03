@@ -193,3 +193,44 @@ func TestFilterProjectDistinctDoesNotDoubleCountProjectionInputOnRetry(t *testin
 		t.Fatalf("Project RowsOut=%d after failed projection, want 0", project.RowsOut)
 	}
 }
+
+
+func TestFilterProjectDistinctRetriesIndexBudgetWithoutDoubleCounting(t *testing.T) {
+	rows := []Value{retryTestRow(51)}
+	consumed := 0
+	stats := newTableExecutionStats()
+	predicate := retryTestFunction("filter-project-budget-keep", func([]Value) (Value, error) {
+		return LogicalValue(true), nil
+	})
+	iterator := &filterThenProjectDistinctTableIterator{
+		inner:      &countingDistinctIterator{rows: rows, consumed: &consumed},
+		predicates: []Value{predicate},
+		indexes:    []int{0},
+		names:      []string{"id"},
+		stats:      stats,
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 64)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%t err=%v, want distinct index budget failure", ok, err)
+	}
+	row, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v, want retained row", ok, err)
+	}
+	id, _ := row.Field("id")
+	if id.String() != "51" {
+		t.Fatalf("retried id=%s, want 51", id)
+	}
+	if consumed != 1 {
+		t.Fatalf("source consumed=%d, want exactly 1", consumed)
+	}
+	operators := stats.Snapshot().Operators
+	if operators["Filter"].RowsIn != 1 || operators["Filter"].RowsOut != 1 || operators["Filter"].PredicateEvaluations != 1 {
+		t.Fatalf("filter stats=%#v", operators["Filter"])
+	}
+	if operators["Project"].RowsIn != 1 || operators["Project"].RowsOut != 1 {
+		t.Fatalf("project stats=%#v", operators["Project"])
+	}
+	if operators["Distinct"].RowsIn != 1 || operators["Distinct"].RowsOut != 1 {
+		t.Fatalf("distinct stats=%#v", operators["Distinct"])
+	}
+}
