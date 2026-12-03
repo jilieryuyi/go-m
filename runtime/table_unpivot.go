@@ -25,6 +25,8 @@ type unpivotTableIterator struct {
 	terminalErr error
 	pendingRow Value
 	hasPendingRow bool
+	workingSet *tableWorkingSet
+	sourceColumnCount int
 }
 
 func (it *unpivotTableIterator) Close() error {
@@ -34,6 +36,7 @@ func (it *unpivotTableIterator) Close() error {
 	it.hasPendingRow = false
 	it.current = nil
 	it.currentByName = nil
+	if it.workingSet != nil { it.workingSet.Release(); it.workingSet = nil }
 	if it.inner != nil {
 		it.closeErr = it.inner.Close()
 		it.inner = nil
@@ -76,8 +79,13 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				}
 				if !ok { return Value{}, false, it.finish(nil) }
 			}
+			workingSet := newTableWorkingSet(ctx)
+			if err := workingSet.Reserve(48 + int64(it.sourceColumnCount)*24); err != nil {
+				return Value{}, false, fmt.Errorf("Table.Unpivot working set: %w", err)
+			}
 			fields, err := row.FieldsWithContext(ctx)
 			if err != nil {
+				workingSet.Release()
 				if isTransientEvaluationError(err) {
 					it.pendingRow = row
 					it.hasPendingRow = true
@@ -85,6 +93,17 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 				}
 				return Value{}, false, it.finish(err)
 			}
+			if len(fields) > it.sourceColumnCount {
+				if err := workingSet.Reserve(int64(len(fields)-it.sourceColumnCount)*24); err != nil {
+					workingSet.Release()
+					return Value{}, false, fmt.Errorf("Table.Unpivot dynamic field working set: %w", err)
+				}
+			}
+			if err := workingSet.Reserve(int64(len(fields))*32); err != nil {
+				workingSet.Release()
+				return Value{}, false, fmt.Errorf("Table.Unpivot field index working set: %w", err)
+			}
+			it.workingSet = workingSet
 			it.pendingRow = Value{}
 			it.hasPendingRow = false
 			it.current = fields
@@ -102,6 +121,11 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 			}
 			// Power Query's unpivot operations omit null-valued attribute rows.
 			if value.Kind() == KindNull { continue }
+			outputWorkingSet := newTableWorkingSet(ctx)
+			if err := outputWorkingSet.Reserve(32 + int64(len(it.keepColumns)+2)*24); err != nil {
+				return Value{}, false, fmt.Errorf("Table.Unpivot output working set: %w", err)
+			}
+			defer outputWorkingSet.Release()
 			out := make([]RecordField, 0, len(it.keepColumns)+2)
 			for _, keep := range it.keepColumns {
 				keepValue, found := it.currentByName[keep]
@@ -121,6 +145,7 @@ func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error
 		}
 		it.current = nil
 		it.currentByName = nil
+		if it.workingSet != nil { it.workingSet.Release(); it.workingSet = nil }
 	}
 }
 
@@ -215,6 +240,7 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 			unpivotColumns: append([]string(nil), unpivot...),
 			attributeName: attributeName, valueName: valueName,
 			optionalColumns: optionalColumns,
+			sourceColumnCount: len(source.columns),
 		}, nil
 	})
 	if err != nil { return nil, err }
