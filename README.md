@@ -250,3 +250,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-326 — TransformMany downstream transform pipeline](docs/P7-326.md)
 
 - [P7-327 — Select, Transform, and TransformMany streaming composition](docs/P7-327.md)
+
+- [P7-328 — Standard Library Registration Integrity](docs/P7-328.md)
