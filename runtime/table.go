@@ -547,7 +547,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if _, exists := buckets[key]; !exists {
 			if err := reserveIndexBytes(int64(len(key) + 88)); err != nil { return nil, err }
 		}
-		if err := context.consumeBytes(8); err != nil { return nil, err }
+		if err := reserveIndexBytes(8); err != nil { return nil, err }
 		buckets[key] = append(buckets[key], ri)
 	}
 	outputRows := make([]Value, 0)
