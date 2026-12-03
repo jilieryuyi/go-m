@@ -4634,3 +4634,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added explicit source and secondary-list validation for `List.InsertRange`, `List.RemoveRange`, `List.ReplaceRange`, and `List.Split`.
 - Added regression coverage for six invalid source/values/replacement combinations.
 - Validation remains pending; no local Go commands were executed in this session.
+
+
+## P7-340 — Checked List output reservation arithmetic
+
+- Added overflow-safe scaled reservation for List output Value slots.
+- Added checked arithmetic for combined output capacities and applied it to List.InsertRange, List.ReplaceRange, and List.Split; List.RemoveRange uses checked scaled reservation.
+- Preserved the existing conservative memory reservation factor and added overflow regression tests.
+- Validation remains pending: no local Go toolchain was run during this session.
