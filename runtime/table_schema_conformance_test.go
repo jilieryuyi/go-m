@@ -158,3 +158,40 @@ func TestTableSchemaRejectsDuplicateAndEmptyColumnNames(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableSchemaOptionalDoesNotMakePresentNullNullable(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	columns := []TableColumn{{Name: "note", TypeName: "text", Type: &textType, Optional: true}}
+
+	_, err := NewTable(columns, []Value{
+		mustRecord(t, RecordField{Name: "note", Value: NullValue()}),
+	})
+	if err == nil || !errors.Is(err, ErrTypeMismatch) {
+		t.Fatalf("explicit null in optional non-nullable field error = %v, want type mismatch", err)
+	}
+
+	table, err := NewTable(columns, []Value{mustRecord(t)})
+	if err != nil {
+		t.Fatalf("omitted optional field should be accepted: %v", err)
+	}
+	value, found, fieldErr := table.rows[0].FieldWithContext("note", NewEvaluationContext())
+	if fieldErr != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("normalized omitted optional field = %v found=%t err=%v", value, found, fieldErr)
+	}
+}
+
+func TestTableSchemaNullableRequiredFieldAcceptsExplicitNull(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	nullableText := semantic.Type{Kind: semantic.TypeNullable, Item: &textType}
+	table, err := NewTable(
+		[]TableColumn{{Name: "note", TypeName: "text?", Type: &nullableText}},
+		[]Value{mustRecord(t, RecordField{Name: "note", Value: NullValue()})},
+	)
+	if err != nil {
+		t.Fatalf("nullable required field should accept explicit null: %v", err)
+	}
+	if table.columns[0].Optional {
+		t.Fatal("nullable required field unexpectedly became Optional")
+	}
+}
