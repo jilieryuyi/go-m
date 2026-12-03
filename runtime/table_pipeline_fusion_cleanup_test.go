@@ -383,7 +383,7 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 		},
 		{
 			name: "filter-project-distinct",
-			build: func(inner TableRowIterator, predicate Value) TableRowIterator {
+			build: func(inner TableRowIterator, predicate Value, stats *TableExecutionStats) TableRowIterator {
 				return &filterThenProjectDistinctTableIterator{
 					inner: inner, names: []string{"key"},
 					predicates: []Value{predicate}, indexes: []int{0},
