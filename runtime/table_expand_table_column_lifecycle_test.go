@@ -214,3 +214,46 @@ func TestExpandTableColumnRetainsOuterRowWhenNestedFieldEvaluationIsTransient(t 
 		t.Fatalf("outer close count=%d, want 1", outer.closed)
 	}
 }
+
+
+func TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *testing.T) {
+	fieldCalls := 0
+	nestedRow := lazyRecordValue([]LazyRecordField{
+		{Name: "value", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return TextValue("ready"), nil
+		})},
+	})
+	nested, err := NewTable([]TableColumn{{Name: "value"}}, []Value{nestedRow})
+	if err != nil { t.Fatal(err) }
+	outer, err := NewTable([]TableColumn{{Name: "id"}, {Name: "nested"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "nested", Value: TableValue(nested)}),
+	})
+	if err != nil { t.Fatal(err) }
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := expandedValue.Table()
+	iterator, err := expanded.Iterate()
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+
+	if _, ok, err := iterator.Next(ctx); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%v, err=%v); want transient field budget error", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed expansion row = %d; want zero temporary bytes", got)
+	}
+	row, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("retry Next = (ok=%v, err=%v); want row", ok, err) }
+	value, found, err := row.FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("expanded value found=%v err=%v", found, err) }
+	if got, _ := value.Text(); got != "ready" { t.Fatalf("expanded value=%q; want ready", got) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after successful expansion row = %d; want zero temporary bytes", got)
+	}
+	if fieldCalls != 2 { t.Fatalf("nested field evaluations = %d; want 2", fieldCalls) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
