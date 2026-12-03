@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestAggregateNestedTableColumn(t *testing.T) {
@@ -54,4 +55,44 @@ func TestAggregateTableColumnMIntegration(t *testing.T) {
 	if !ok || result.RowCount() != 1 { t.Fatalf("aggregate result = %v", value) }
 	count, _ := result.rows[0].Field("Count")
 	if count.String() != "2" { t.Fatalf("count = %s", count) }
+}
+
+
+func TestAggregateTableColumnNormalizesStructuralResultSchema(t *testing.T) {
+	nested, err := NewTable([]TableColumn{{Name:"value"}}, []Value{
+		mustRecord(t, RecordField{Name:"value", Value:NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+	nestedRow := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{{Name:"value", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}}}}
+	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&nestedRow}
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"nested", TypeName:nestedType.String(), Type:&nestedType}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"nested", Value:TableValue(nested)}),
+	})
+	if err != nil { t.Fatal(err) }
+	number := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
+	count := FunctionValue(&NativeFunction{
+		Name:"count",
+		Parameters:[]NativeParameter{{Name:"table"}},
+		Contextual:func(args []Value, ctx *EvaluationContext) (Value, error) {
+			table, ok := args[0].Table()
+			if !ok { return Value{}, ErrTypeMismatch }
+			n, countErr := table.CountRows(ctx)
+			if countErr != nil { return Value{}, countErr }
+			return NumberFromInt64(int64(n)), nil
+		},
+	})
+	result, err := source.AggregateTableColumn(NewEvaluationContext(), "nested", []TableAggregation{
+		{Name:"count", Function:count, Type:&number},
+		{Name:"label", Function:count, TypeName:"stale", Type:&semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}},
+	})
+	if err != nil { t.Fatal(err) }
+	columns := result.Columns()
+	countIndex := tableColumnIndex(columns, "count")
+	if countIndex < 0 || columns[countIndex].Type == nil || columns[countIndex].TypeName != "number" {
+		t.Fatalf("derived TypeName metadata = %#v", columns)
+	}
+	labelIndex := tableColumnIndex(columns, "label")
+	if labelIndex < 0 || columns[labelIndex].Type == nil || columns[labelIndex].TypeName != "text" {
+		t.Fatalf("stale TypeName metadata = %#v", columns)
+	}
 }
