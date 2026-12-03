@@ -104,3 +104,57 @@ func TestSectionRuntimeCrossSectionAccess(t *testing.T) {
 		t.Fatalf("cross-section member = %v, %v, %v", got, found, err)
 	}
 }
+
+
+func TestSectionRuntimeDetectsCrossSectionCycles(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section First;
+		shared Value = Second!Value;
+		section Second;
+		shared Value = First!Value;
+	`)
+	if err != nil {
+		t.Fatalf("initializing mutually dependent sections should remain lazy: %v", err)
+	}
+	first, ok := value.Field("First")
+	if !ok {
+		t.Fatal("missing First section")
+	}
+	_, found, err := first.FieldWithContext("Value", NewEvaluationContext())
+	if !found {
+		t.Fatal("First.Value was not exported")
+	}
+	if !errors.Is(err, ErrCyclicThunk) {
+		t.Fatalf("cross-section cycle error = %v, want ErrCyclicThunk", err)
+	}
+}
+
+func TestSectionRuntimeForwardReferenceAcrossThreeSections(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section Alpha;
+		shared Result = Beta!Intermediate + 1;
+		section Beta;
+		shared Intermediate = Gamma!Base * 2;
+		section Gamma;
+		shared Base = 20;
+	`)
+	if err != nil {
+		t.Fatalf("initializing forward-referencing sections: %v", err)
+	}
+	alpha, ok := value.Field("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha section")
+	}
+	got, found, err := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if err != nil || !found || got.String() != "41" {
+		t.Fatalf("Alpha.Result = %v, %v, %v; want 41, true, nil", got, found, err)
+	}
+}
+
+func TestSectionRuntimeRejectsDuplicateSectionNames(t *testing.T) {
+	program, diagnostics := parser.Parse(`section Repeated; shared A = 1; section Repeated; shared B = 2;`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse duplicate sections: %v", diagnostics)
+	}
+	if _, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil)); err == nil {
+		t.Fatal("expected duplicate section name to be rejected")
+	}
+}
