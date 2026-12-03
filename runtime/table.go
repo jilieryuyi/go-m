@@ -575,7 +575,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if !include { continue }
 		nestedRows := matches
 		if kind == JoinKindLeftAnti { nestedRows = nil }
-		nested, nestedErr := NewTable(rightMaterialized.columns, nestedRows)
+		nested, nestedErr := newTableWithContext(rightMaterialized.columns, nestedRows, context)
 		if nestedErr != nil { return nil, nestedErr }
 		fields, fieldErr := leftRow.FieldsWithContext(context)
 		if fieldErr != nil {
@@ -597,7 +597,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			// A right-only match is represented by a synthetic left row whose
 			// nested column contains the unmatched right row.
 			
-			nested, nestedErr := NewTable(rightMaterialized.columns, []Value{rightRow})
+			nested, nestedErr := newTableWithContext(rightMaterialized.columns, []Value{rightRow}, context)
 			if nestedErr != nil { return nil, nestedErr }
 			fields = append(fields, RecordField{Name: newColumn, Value: TableValue(nested)})
 			row, rowErr := RecordValue(fields...)
@@ -622,7 +622,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
 	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
 	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
-	return NewTable(columns, outputRows)
+	return newTableWithContext(columns, outputRows, context)
 }
 
 func tableColumnIndex(columns []TableColumn, name string) int {
