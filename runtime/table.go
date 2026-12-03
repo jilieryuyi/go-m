@@ -245,7 +245,10 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 				// Optional columns are normalized to null in row records. This
 				// runtime representation treats that synthesized null as absence.
 				value = NullValue()
-			} else if column.Type != nil && !(column.Optional && value.Kind() == KindNull) {
+			} else if column.Type != nil {
+				// Optional describes whether a record may omit the field; it does
+				// not make an explicitly supplied null conform to a non-nullable
+				// field type. Nullable is represented by the semantic type itself.
 				matches, typeErr := valueMatchesType(value, *column.Type, context)
 				if typeErr != nil { return nil, fmt.Errorf("table row %d column %q: %w", rowIndex, column.Name, typeErr) }
 				if !matches { return nil, fmt.Errorf("table row %d column %q: value does not conform to %s: %w", rowIndex, column.Name, column.Type.String(), ErrTypeMismatch) }
