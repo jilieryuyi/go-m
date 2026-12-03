@@ -112,3 +112,52 @@ func TestTableUnpivotInfersCommonValueType(t *testing.T) {
 		})
 	}
 }
+
+
+func TestTableUnpivotTreatsMissingOptionalFieldsAsNull(t *testing.T) {
+	source, err := NewLazyTable(
+		[]TableColumn{
+			{Name: "key", TypeName: "text"},
+			{Name: "a", TypeName: "number", Optional: true},
+		},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{
+				mustRecord(t, RecordField{Name: "key", Value: TextValue("missing")}),
+				mustRecord(t, RecordField{Name: "key", Value: TextValue("present")}, RecordField{Name: "a", Value: NumberFromInt64(7)}),
+			}}, nil
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	result, err := source.UnpivotLazy([]string{"a"}, "attribute", "value", false)
+	if err != nil { t.Fatal(err) }
+	materialized, err := result.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 1 { t.Fatalf("unpivot rows = %d, want 1", materialized.RowCount()) }
+	key, found, err := materialized.rows[0].FieldWithContext("key", NewEvaluationContext())
+	if err != nil || !found || key.String() != "present" {
+		t.Fatalf("remaining row key = %v, found=%v, err=%v", key, found, err)
+	}
+}
+
+func TestTableUnpivotPreservesMissingOptionalRetainedFields(t *testing.T) {
+	source, err := NewLazyTable(
+		[]TableColumn{
+			{Name: "key", TypeName: "text", Optional: true},
+			{Name: "a", TypeName: "number"},
+		},
+		func() (TableRowIterator, error) {
+			return &sliceTableIterator{rows: []Value{
+				mustRecord(t, RecordField{Name: "a", Value: NumberFromInt64(7)}),
+			}}, nil
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	result, err := source.UnpivotLazy([]string{"a"}, "attribute", "value", false)
+	if err != nil { t.Fatal(err) }
+	materialized, err := result.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 1 { t.Fatalf("unpivot rows = %d, want 1", materialized.RowCount()) }
+	if _, found, err := materialized.rows[0].FieldWithContext("key", NewEvaluationContext()); err != nil || found {
+		t.Fatalf("optional retained key should remain absent, found=%v err=%v", found, err)
+	}
+}
