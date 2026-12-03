@@ -1,0 +1,73 @@
+package runtime
+
+import "fmt"
+
+// TraceColumnLineage returns the explicit output-to-source mappings along the
+// single-input path for outputName. It follows only mappings already recorded
+// by the planner; it never inspects predicate closures or infers dependencies.
+//
+// A plan with multiple children is followed only when exactly one child
+// exposes the current source column. If multiple children expose it, the
+// lineage is ambiguous and an error is returned rather than selecting an
+// arbitrary input.
+func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
+	if t == nil {
+		return nil, fmt.Errorf("cannot trace lineage on a nil table")
+	}
+	if outputName == "" {
+		return nil, fmt.Errorf("column name must not be empty")
+	}
+
+	plan := t.Plan()
+	if !containsPlanColumn(plan.OutputColumns, outputName) {
+		return nil, fmt.Errorf("unknown output column %q", outputName)
+	}
+
+	var result []ColumnLineage
+	currentName := outputName
+	for {
+		var mapping *ColumnLineage
+		for i := range plan.ColumnLineage {
+			entry := &plan.ColumnLineage[i]
+			if entry.OutputName != currentName {
+				continue
+			}
+			if mapping != nil {
+				return nil, fmt.Errorf("ambiguous lineage for column %q at plan node %s", currentName, plan.ID)
+			}
+			mapping = entry
+		}
+		if mapping != nil {
+			result = append(result, *mapping)
+			currentName = mapping.SourceName
+		}
+
+		if len(plan.Children) == 0 {
+			break
+		}
+		childIndex := -1
+		for i := range plan.Children {
+			if !containsPlanColumn(plan.Children[i].OutputColumns, currentName) {
+				continue
+			}
+			if childIndex >= 0 {
+				return nil, fmt.Errorf("ambiguous source column %q below plan node %s", currentName, plan.ID)
+			}
+			childIndex = i
+		}
+		if childIndex < 0 {
+			break
+		}
+		plan = plan.Children[childIndex]
+	}
+	return result, nil
+}
+
+func containsPlanColumn(columns []string, name string) bool {
+	for _, column := range columns {
+		if column == name {
+			return true
+		}
+	}
+	return false
+}
