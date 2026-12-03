@@ -64,3 +64,24 @@ func TestTransformColumnsUseNullPreservesOptionalNullableSchema(t *testing.T) {
 		t.Fatalf("missing output value = %v, found=%v, err=%v; want null", value, found, err)
 	}
 }
+
+func TestNewTableCanonicalizesLegacyTypeNameFromStructuralType(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	source, err := NewTable([]TableColumn{{
+		Name: "label",
+		TypeName: "number",
+		Type: &textType,
+	}}, []Value{
+		mustRecord(t, RecordField{Name: "label", Value: TextValue("hello")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	column := source.Columns()[0]
+	if column.TypeName != "text" {
+		t.Fatalf("TypeName = %q, want text", column.TypeName)
+	}
+	if column.Type == nil || column.Type.String() != "text" {
+		t.Fatalf("Type = %#v, want text", column.Type)
+	}
+}
