@@ -205,3 +205,18 @@ func BenchmarkRecordFieldLookup(b *testing.B) {
 		})
 	}
 }
+
+
+func TestLazyRecordIndexPreservesFirstMatch(t *testing.T) {
+	first := NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })
+	second := NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil })
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "duplicate", Thunk: first},
+		{Name: "duplicate", Thunk: second},
+	})
+	value, found, err := record.FieldWithContext("duplicate", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("lookup found=%v err=%v", found, err) }
+	if number, _ := value.Number(); number.RatString() != "1" {
+		t.Fatalf("duplicate lookup = %v, want first declaration", value)
+	}
+}
