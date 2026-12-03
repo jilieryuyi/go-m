@@ -4317,3 +4317,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Preserved optional absence internally so typed optional fields are not confused with explicitly supplied null values during schema validation.
 - Added regression coverage for ragged rows/columns, typed optional columns, and zero-row explicit schemas.
 - Tests are committed but unexecuted; Actions runner allocation remains unavailable.
+
+
+## P7-293 — Optional cells across lazy table pipelines (2026-12-04)
+
+- Added M-source regressions proving optional cells remain semantically stable through lazy Table.SelectRows and the eager Table.Buffer boundary.
+- Verified ToRows/ToColumns expose null for absent optional cells and Buffer preserves optional schema metadata.
+- No production implementation changed in this increment.
+- Exact-HEAD tests remain unverified; Actions runner initialization is still failing before job steps.
