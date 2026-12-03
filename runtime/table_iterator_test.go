@@ -1415,3 +1415,21 @@ func TestTableMaterializeBudgetsOwnedSchemaAndRowSlots(t *testing.T) {
 		t.Fatalf("materialized row id = %v found=%t err=%v, want 1", value, found, err)
 	}
 }
+
+
+func TestCountRowsDoesNotDuplicateEOFCloseError(t *testing.T) {
+	closeErr := errors.New("count rows source close failed")
+	inner := &lifecycleTestIterator{closeErr: closeErr}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	count, err := table.CountRows(NewEvaluationContext())
+	if count != 0 { t.Fatalf("CountRows = %d, want 0", count) }
+	if !errors.Is(err, closeErr) { t.Fatalf("CountRows error = %v, want close error", err) }
+	if err.Error() != closeErr.Error() {
+		t.Fatalf("CountRows error = %q, want single close error %q", err, closeErr)
+	}
+	if inner.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls) }
+}
