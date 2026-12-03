@@ -1451,3 +1451,28 @@ func TestCountRowsCancellationJoinsSourceCloseError(t *testing.T) {
 	if inner.nextCalls != 0 { t.Fatalf("source Next calls = %d, want 0 after pre-cancellation", inner.nextCalls) }
 	if inner.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls) }
 }
+
+
+func TestDistinctIteratorClosesSourceAtEOFAndReplaysCloseError(t *testing.T) {
+	closeErr := errors.New("distinct source close failed")
+	source := &lifecycleTestIterator{closeErr: closeErr}
+	iterator := &distinctTableIterator{inner: source}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+			t.Fatalf("Next attempt %d = (ok=%t, err=%v), want EOF cleanup error", attempt, ok, err)
+		}
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls = %d, want exactly 1", source.nextCalls)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly 1", source.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close after EOF = %v, want original close error", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after repeated Close = %d, want 1", source.closeCalls)
+	}
+}
