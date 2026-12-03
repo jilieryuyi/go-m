@@ -123,7 +123,7 @@ func TestTableBufferBudgetFailureClosesIteratorAndCanRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	limited := NewEvaluationContextWithLimits(nil, 10, 128)
+	limited := NewEvaluationContextWithLimits(nil, 10, 100)
 	if _, err := source.Buffer(limited); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited Buffer error = %v, want byte budget error", err)
 	}
