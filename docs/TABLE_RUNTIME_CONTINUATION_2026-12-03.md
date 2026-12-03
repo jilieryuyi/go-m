@@ -156,3 +156,12 @@ small enough to tie directly to a regression fixture.
 - Next: continue the P7-144 schema matrix with zero-row ExpandTableColumn and table-producing transformations; then reconcile the table schema fixtures with a single reusable assertion helper.
 
 - CI follow-up for `e965036`: GitHub Actions run [47079891707](https://github.com/jilieryuyi/go-m/actions/runs/47079891707) failed before a runner was assigned (`runner_id=0`, empty step list, 2-second job); the job-log artifact endpoint returned 404. This is an infrastructure/startup failure signal, not evidence that the Go test failed or passed. Exact-HEAD validation remains pending.
+
+## P7-145 — ExpandTableColumn validates declared nested fields before iteration
+
+- Fixed a schema-validation hole in `Table.ExpandTableColumn`: when the source column declares a nested `table<record<...>>` schema, every requested expansion field must exist in that declared row type.
+- The check happens while constructing the lazy result, so an empty outer table can no longer hide a misspelled/nonexistent nested field.
+- Optionality for selected fields continues to come from the declared nested row schema; unknown nested schemas retain runtime validation behavior.
+- Added a regression test for an empty outer table with a known nested schema and an undeclared requested field.
+- Commits: `a04459e7637988d221c29fd008b6f66c3a69a89e` (fix), `0bc3218265a197b53950b43e9445fef405df15cb` (test).
+- Validation: the exact-HEAD Actions run is queued as [47080158729](https://github.com/jilieryuyi/go-m/actions/runs/47080158729). Earlier jobs still failed before runner allocation; no Go test pass is claimed until this run completes with an assigned runner.
