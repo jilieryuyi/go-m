@@ -1325,3 +1325,47 @@ func TestFusedFilterProjectDistinctJoinsPredicateAndCloseErrors(t *testing.T) {
 		})
 	}
 }
+
+
+// P7-216 closes both ordinary and fused filter iterators when their source
+// reaches EOF, and preserves a source cleanup error across subsequent calls.
+func TestFilterIteratorsCloseSourceAtEOF(t *testing.T) {
+	closeErr := errors.New("filter source close failed")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "ordinary-filter",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterTableIterator{inner: inner, predicate: LogicalValue(true)}
+			},
+		},
+		{
+			name: "fused-filter",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &fusedFilterTableIterator{inner: inner}
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			source := &fusionCleanupIterator{closeErr: closeErr}
+			iterator := builder.build(source)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached EOF cleanup error", attempt, ok, err)
+				}
+			}
+			if source.nextCalls != 1 || source.closeCalls != 1 {
+				t.Fatalf("source calls Next=%d Close=%d, want exactly 1 each", source.nextCalls, source.closeCalls)
+			}
+			if err := iterator.Close(); !errors.Is(err, closeErr) {
+				t.Fatalf("Close after EOF = %v, want original cleanup error", err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source Close calls after repeated Close=%d, want 1", source.closeCalls)
+			}
+		})
+	}
+}
