@@ -1073,3 +1073,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added chained-projection coverage proving only the final requested field is evaluated.
 - Audit found the current implementation already uses field-level demand; no production change was necessary. Tests are intended to protect this optimizer/runtime contract.
 - Tests are committed but unexecuted; GitHub Actions runner initialization remains unavailable, so no pass is claimed.
+
+
+## 2026-12-04 — P7-295 fused predicate stage ordering
+
+- Added multi-predicate regression coverage for Project → Filter → Distinct fusion.
+- Verified sequential short-circuit semantics: later predicates see only rows accepted by earlier predicates, and their diagnostic indexes are stage-local.
+- Verified later-stage predicate errors do not advance the successful-row counter.
+- No production code changed; this pins down semantic constraints before any future predicate reordering optimization.
+- Tests are committed but not executed; current Actions runner initialization failures prevent claiming a result.
