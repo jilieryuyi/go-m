@@ -101,14 +101,15 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 			inner: inner,
 			label: "Table.ExpandRecordColumn",
 			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
-				const maxInt64 = int64(^uint64(0) >> 1)
-				outerCount, fieldCount := int64(len(table.columns)), int64(len(fields))
-				if outerCount > (maxInt64-48)/24 || fieldCount > (maxInt64-48-outerCount*24)/24 {
-					return Value{}, fmt.Errorf("Table.ExpandRecordColumn working set size overflow")
-				}
 				workingSet := newTableWorkingSet(rowContext)
 				if reserveErr := workingSet.Reserve(48); reserveErr != nil {
 					return Value{}, fmt.Errorf("Table.ExpandRecordColumn working set: %w", reserveErr)
+				}
+				if reserveErr := workingSet.ReserveItems(len(table.columns), 24); reserveErr != nil {
+					return Value{}, fmt.Errorf("Table.ExpandRecordColumn outer fields: %w", reserveErr)
+				}
+				if reserveErr := workingSet.ReserveItems(len(fields), 24); reserveErr != nil {
+					return Value{}, fmt.Errorf("Table.ExpandRecordColumn expanded fields: %w", reserveErr)
 				}
 				defer workingSet.Release()
 				source, found, fieldErr := row.FieldWithContext(columnName, rowContext)
