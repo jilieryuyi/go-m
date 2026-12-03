@@ -3,6 +3,7 @@ package runtime
 import (
 	"testing"
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestStandardLibraryTableTransformColumnsMissingFieldModes(t *testing.T) {
@@ -37,5 +38,82 @@ func TestStandardLibraryTableTransformColumnsRejectsInvalidRequests(t *testing.T
 		program, diagnostics := parser.Parse(source); if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
 		env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Errorf("%s: expected error", source) }
+	}
+}
+
+
+func TestTransformColumnsTypedOutputIsValidatedOnConsumption(t *testing.T) {
+	for _, source := range []string{
+		`Table.ToRows(Table.TransformColumns(Table.FromRows({{"1"}}, {"id"}), {{"id", each "not a number", type number}}))`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Fatalf("%s: expected output type validation error", source)
+		}
+	}
+}
+
+func TestTransformColumnsUnannotatedCallbacksWidenSchema(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable(
+		[]TableColumn{{Name:"id", TypeName:"number", Type:&number}, {Name:"amount", TypeName:"number", Type:&number}},
+		[]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"amount", Value:NumberFromInt64(2)})},
+	)
+	if err != nil { t.Fatal(err) }
+	toText := FunctionValue(&NativeFunction{
+		Name:"toText",
+		Parameters:[]NativeParameter{{Name:"value"}},
+		Contextual:func([]Value, *EvaluationContext)(Value,error){ return TextValue("changed"), nil },
+	})
+	result, err := source.TransformColumnsLazy([]TableColumnTransform{{Column:"amount", Function:toText}}, Value{})
+	if err != nil { t.Fatal(err) }
+	columns := result.Columns()
+	if columns[0].Type == nil || columns[0].Type.String() != "number" { t.Fatalf("untouched column type = %#v", columns[0]) }
+	if columns[1].Type == nil || columns[1].Type.Kind != semantic.TypeAny || columns[1].TypeName != "any" {
+		t.Fatalf("unannotated transformed column schema = %#v", columns[1])
+	}
+	rows, err := result.ToRecords().ListWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	value, _ := rows[0].Field("amount")
+	if value.String() != "\"changed\"" { t.Fatalf("transformed value = %s", value.String()) }
+}
+
+func TestTransformColumnsDefaultCallbackWidensEveryAffectedColumn(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable(
+		[]TableColumn{{Name:"a", TypeName:"number", Type:&number}, {Name:"b", TypeName:"number", Type:&number}},
+		[]Value{mustRecord(t, RecordField{Name:"a", Value:NumberFromInt64(1)}, RecordField{Name:"b", Value:NumberFromInt64(2)})},
+	)
+	if err != nil { t.Fatal(err) }
+	identity := FunctionValue(&NativeFunction{
+		Name:"identity",
+		Parameters:[]NativeParameter{{Name:"value"}},
+		Contextual:func(args []Value, _ *EvaluationContext)(Value,error){ return args[0], nil },
+	})
+	result, err := source.TransformColumnsLazy(nil, identity)
+	if err != nil { t.Fatal(err) }
+	for _, column := range result.Columns() {
+		if column.Type == nil || column.Type.Kind != semantic.TypeAny || column.TypeName != "any" {
+			t.Fatalf("default-transformed column %q schema = %#v", column.Name, column)
+		}
+	}
+}
+
+func TestTransformColumnsTypeNameIsNormalizedToStructuralType(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"value"}}, []Value{mustRecord(t, RecordField{Name:"value", Value:NumberFromInt64(1)})})
+	if err != nil { t.Fatal(err) }
+	identity := FunctionValue(&NativeFunction{
+		Name:"identity",
+		Parameters:[]NativeParameter{{Name:"value"}},
+		Contextual:func(args []Value, _ *EvaluationContext)(Value,error){ return args[0], nil },
+	})
+	result, err := source.TransformColumnsLazy([]TableColumnTransform{{Column:"value", Function:identity, TypeName:"number"}}, Value{})
+	if err != nil { t.Fatal(err) }
+	column := result.Columns()[0]
+	if column.TypeName != "number" || column.Type == nil || column.Type.String() != "number" {
+		t.Fatalf("normalized output type = %#v", column)
 	}
 }
