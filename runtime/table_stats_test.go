@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -581,5 +582,42 @@ finished:
 	if got.NextCalls != want || got.RowsReturned != want || got.NextErrors != 0 {
 		t.Fatalf("final concurrent counters = calls:%d rows:%d errors:%d, want calls/rows=%d and errors=0",
 			got.NextCalls, got.RowsReturned, got.NextErrors, want)
+	}
+}
+
+
+func TestMergeTableOperatorStatsSaturatesEveryCounter(t *testing.T) {
+	max := ^uint64(0)
+	nearMax := max - 1
+	current := TableOperatorStats{
+		RowsIn: nearMax, RowsOut: nearMax, RowsRejected: nearMax, RowsSkipped: nearMax,
+		PredicateEvaluations: nearMax, BuildRows: nearMax, ProbeRows: nearMax,
+		CandidatePairs: nearMax, Matches: nearMax, UnmatchedLeft: nearMax,
+		UnmatchedRight: nearMax, Groups: nearMax, GroupRows: nearMax,
+		AggregationCalls: nearMax, AccumulatorAdds: nearMax,
+		GroupAccumulatorBytes: nearMax, GroupRetainedRows: nearMax,
+		GroupRetainedBytes: nearMax, GroupHashIndexBytes: nearMax,
+		DistinctHashIndexBytes: nearMax, DistinctFallbackBytes: nearMax,
+		DistinctFallbackComparisons: nearMax, JoinHashIndexBytes: nearMax,
+		JoinMatchTrackingBytes: nearMax, JoinFallbackIndexBytes: nearMax,
+		ElapsedNanoseconds: nearMax,
+	}
+	delta := current
+	got := mergeTableOperatorStats(current, delta)
+	want := TableOperatorStats{
+		RowsIn: max, RowsOut: max, RowsRejected: max, RowsSkipped: max,
+		PredicateEvaluations: max, BuildRows: max, ProbeRows: max,
+		CandidatePairs: max, Matches: max, UnmatchedLeft: max,
+		UnmatchedRight: max, Groups: max, GroupRows: max,
+		AggregationCalls: max, AccumulatorAdds: max,
+		GroupAccumulatorBytes: max, GroupRetainedRows: max,
+		GroupRetainedBytes: max, GroupHashIndexBytes: max,
+		DistinctHashIndexBytes: max, DistinctFallbackBytes: max,
+		DistinctFallbackComparisons: max, JoinHashIndexBytes: max,
+		JoinMatchTrackingBytes: max, JoinFallbackIndexBytes: max,
+		ElapsedNanoseconds: max,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("not every operator counter saturated: got=%#v want=%#v", got, want)
 	}
 }
