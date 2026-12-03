@@ -4627,3 +4627,10 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added table-driven regression coverage for non-list arguments and `ErrTypeMismatch` propagation.
 - Preserved lazy dynamic-list consumption and retry behavior.
 - Validation remains pending: no local Go commands were run; exact-HEAD CI must pass.
+
+
+## P7-339 — List range mutation input contracts
+
+- Added explicit source and secondary-list validation for `List.InsertRange`, `List.RemoveRange`, `List.ReplaceRange`, and `List.Split`.
+- Added regression coverage for six invalid source/values/replacement combinations.
+- Validation remains pending; no local Go commands were executed in this session.
