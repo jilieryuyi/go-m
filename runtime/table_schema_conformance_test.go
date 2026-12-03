@@ -46,7 +46,7 @@ func TestTableSchemaConformanceRejectsUnknownMissingAndWrongTypedFields(t *testi
 	}{
 		{
 			name: "missing required",
-			fields: []RecordField{{Name: "extra", Value: TextValue("x")}},
+			fields: nil,
 			want: "missing required column",
 		},
 		{
