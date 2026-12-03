@@ -443,7 +443,15 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 			outputRows = append(outputRows, row)
 		}
 	}
-	columns := append(left.Columns(), TableColumn{Name: newColumn, TypeName: "table"})
+	rowFields := make([]semantic.TypeField, 0, len(rightMaterialized.columns))
+	for _, column := range rightMaterialized.columns {
+		columnType := semanticTypeFromName(column.TypeName)
+		if column.Type != nil { columnType = cloneType(*column.Type) }
+		rowFields = append(rowFields, semantic.TypeField{Name:column.Name, Type:columnType, Optional:column.Optional})
+	}
+	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:rowFields}
+	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
+	columns := append(left.Columns(), TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
 	return NewTable(columns, outputRows)
 }
 
