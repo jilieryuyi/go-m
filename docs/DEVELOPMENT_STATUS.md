@@ -4570,3 +4570,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Verified the TransformMany producer closure is released after flattened EOF.
 - No public API or standard-library version change.
 - Local formatting, unit tests, race tests, and vet have not been run in this environment.
+
+
+## P7-332 — Independent ListIterator semantics (2026-12-04)
+
+- Documented and tested the single-consumer contract for an individual ListIterator cursor and the supported use of independent cursors over one immutable dynamic list.
+- Added regression coverage showing independent cursors share the generator's memoized values and producer execution rather than recomputing source items.
+- Added regression coverage proving cancellation of one cursor does not poison a separate cursor or the shared generator cache.
+- No runtime API or standard-library version change.
+- Local formatting, unit tests, race tests, and vet have not been run in this environment.
