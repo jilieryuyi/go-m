@@ -4261,3 +4261,7 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added empty dynamic-source coverage proving the transform callback is never invoked.
 - This strengthens conformance tests for an existing function; it does not expand the standard-library surface or change the compatibility estimate.
 - Formatting, full tests, race tests, vet, and exact-HEAD CI remain unverified.
+
+## P7-286 CI follow-up
+
+GitHub Actions test workflow for commit 0ef9d7d was retried, but the rerun also concluded failure. The job-log endpoint returned BlobNotFound, so the failing step and diagnostic output could not be retrieved. Treat this increment as unverified until the failure is diagnosed and the full suite passes.
