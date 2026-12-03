@@ -78,3 +78,50 @@ func TestNestedJoinPropagatesNestedTableRowSchema(t *testing.T) {
 		t.Fatalf("nested schema = Type:%v TypeName:%q, want %q", column.Type, column.TypeName, want)
 	}
 }
+
+
+func TestNullableJoinColumnsPreservesLegacyTypeNames(t *testing.T) {
+	columns := []TableColumn{
+		{Name: "legacy", TypeName: "number"},
+		{Name: "alreadyNullable", TypeName: "text?"},
+		{Name: "unknown"},
+		{Name: "structural", TypeName: "stale", Type: &semantic.Type{Kind: semantic.TypeNullable, Item: &semantic.Type{Kind: semantic.TypePrimitive, Name: "logical"}}},
+	}
+	got := nullableJoinColumns(columns)
+	if got[0].Type != nil || got[0].TypeName != "number?" {
+		t.Fatalf("legacy nullable metadata = %#v", got[0])
+	}
+	if got[1].TypeName != "text?" {
+		t.Fatalf("already nullable legacy metadata = %#v", got[1])
+	}
+	if got[2].TypeName != "" || got[2].Type != nil {
+		t.Fatalf("unknown metadata should remain unknown: %#v", got[2])
+	}
+	if got[3].Type == nil || got[3].Type.String() != "logical?" || got[3].TypeName != "logical?" {
+		t.Fatalf("structural nullable metadata = %#v", got[3])
+	}
+	if columns[0].TypeName != "number" || columns[3].TypeName != "stale" {
+		t.Fatalf("input columns were mutated: %#v", columns)
+	}
+}
+
+func TestJoinOuterSchemaMarksLegacyTypeNameNullable(t *testing.T) {
+	left, err := NewTable(
+		[]TableColumn{{Name: "id", TypeName: "number"}},
+		[]Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})},
+	)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable(
+		[]TableColumn{{Name: "rightId", TypeName: "number"}, {Name: "payload", TypeName: "text"}},
+		[]Value{mustRecord(t, RecordField{Name: "rightId", Value: NumberFromInt64(1)}, RecordField{Name: "payload", Value: TextValue("x")})},
+	)
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"rightId"}, JoinKindLeftOuter)
+	if err != nil { t.Fatal(err) }
+	for _, name := range []string{"rightId", "payload"} {
+		index := tableColumnIndex(joined.Columns(), name)
+		if index < 0 || joined.Columns()[index].TypeName == "" || joined.Columns()[index].TypeName[len(joined.Columns()[index].TypeName)-1] != '?' {
+			t.Fatalf("legacy join column %q schema = %#v", name, joined.Columns())
+		}
+	}
+}
