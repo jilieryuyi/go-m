@@ -2,9 +2,10 @@ package runtime
 
 import "fmt"
 
-// TraceColumnLineage returns the explicit output-to-source mappings along the
-// single-input path for outputName. It follows only mappings already recorded
-// by the planner; it never inspects predicate closures or infers dependencies.
+// TraceColumnLineage returns explicit output-to-source mappings for outputName.
+// Ordinary fields follow the recorded plan path. Aggregate outputs return their
+// declared SourceColumns as one dependency set. The method never inspects
+// predicate or aggregation closures and never infers dependencies.
 //
 // A plan with multiple children is followed only when exactly one child
 // exposes the current source column. If multiple children expose it, the
