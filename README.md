@@ -96,3 +96,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-200 — Distinct hashable-key accounting](docs/P7-200.md)
 - [P7-201 — Distinct hashable-key budget retry](docs/P7-201.md)
 - [P7-202 — Distinct fallback unique-value accounting](docs/P7-202.md)
+- [P7-203 — Distinct fallback reservation retry](docs/P7-203.md)
