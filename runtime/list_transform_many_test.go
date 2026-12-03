@@ -201,3 +201,91 @@ func TestListTransformManyThenTransformsShareDownstreamPipeline(t *testing.T) {
 		t.Fatalf("end error = %v, want EOF", err)
 	}
 }
+
+
+func TestListSelectTransformThenTransformManyPreservesStreamingBoundaries(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	selectCalls, transformCalls, collectionCalls, resultCalls := 0, 0, 0, 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "SelectTransformManyPredicate",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			selectCalls++
+			return LogicalValue(pipelineTestInt64(t, args[0]) > 1), nil
+		},
+	})
+	transform := FunctionValue(&NativeFunction{
+		Name: "SelectTransformManyTransform",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			transformCalls++
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + 10), nil
+		},
+	})
+	collection := FunctionValue(&NativeFunction{
+		Name: "SelectTransformManyCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			collectionCalls++
+			v := pipelineTestInt64(t, args[0])
+			return ListValue(NumberFromInt64(v), NumberFromInt64(v+1)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "SelectTransformManySelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			resultCalls++
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + pipelineTestInt64(t, args[1])), nil
+		},
+	})
+	for name, value := range map[string]Value{
+		"SelectTransformManyPredicate": predicate,
+		"SelectTransformManyTransform": transform,
+		"SelectTransformManyCollection": collection,
+		"SelectTransformManySelector": selector,
+	} {
+		if err := env.Define(name, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	source := `List.TransformMany(List.Transform(List.Select({1, 2, 3}, SelectTransformManyPredicate), SelectTransformManyTransform), SelectTransformManyCollection, SelectTransformManySelector)`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if value.listGenerator == nil || value.listGenerator.pipeline != nil {
+		t.Fatal("TransformMany output should remain a flattening generator, not a transform pipeline")
+	}
+	if selectCalls != 0 || transformCalls != 0 || collectionCalls != 0 || resultCalls != 0 {
+		t.Fatalf("callbacks ran before demand: select=%d transform=%d collection=%d result=%d", selectCalls, transformCalls, collectionCalls, resultCalls)
+	}
+
+	first, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "24" {
+		t.Fatalf("first item = %v, %v; want 24", first, err)
+	}
+	if selectCalls != 2 || transformCalls != 1 || collectionCalls != 1 || resultCalls != 1 {
+		t.Fatalf("first demand counts select=%d transform=%d collection=%d result=%d; want 2/1/1/1", selectCalls, transformCalls, collectionCalls, resultCalls)
+	}
+	for index, want := range []string{"26", "26", "28"} {
+		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index+1))
+		if itemErr != nil || item.String() != want {
+			t.Fatalf("item %d = %v, %v; want %s", index+1, item, itemErr, want)
+		}
+	}
+	if selectCalls != 3 || transformCalls != 2 || collectionCalls != 2 || resultCalls != 4 {
+		t.Fatalf("complete counts select=%d transform=%d collection=%d result=%d; want 3/2/2/4", selectCalls, transformCalls, collectionCalls, resultCalls)
+	}
+	if _, err := value.ListItem(NewEvaluationContext(), 4); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("end error = %v, want EOF", err)
+	}
+}
