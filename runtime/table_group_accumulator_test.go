@@ -316,7 +316,6 @@ func TestGroupIncrementalPreservesStructuralAggregationType(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"team"}, []IncrementalTableAggregation{{
 		Name:"summary",
-		TypeName:nestedTableType.String(),
 		Type:&nestedTableType,
 		NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
 	}}, GroupKindGlobal)
