@@ -1,0 +1,130 @@
+package runtime
+
+import (
+	"fmt"
+	"strings"
+)
+
+// ColumnLineageGraph is a detached, deterministic dependency graph for one
+// output column. Nodes represent a column at a specific plan node; edges point
+// from an output column to the input column(s) it depends on.
+type ColumnLineageGraph struct {
+	OutputName string                 `json:"outputName"`
+	Nodes      []ColumnLineageGraphNode `json:"nodes"`
+	Edges      []ColumnLineageGraphEdge `json:"edges"`
+}
+
+// ColumnLineageGraphNode identifies one column at one plan node.
+type ColumnLineageGraphNode struct {
+	ID         string   `json:"id"`
+	PlanNodeID string   `json:"planNodeId"`
+	Operation  string   `json:"operation"`
+	Column     string   `json:"column"`
+	SourcePath []string `json:"sourcePath,omitempty"`
+	Terminal   bool     `json:"terminal"`
+}
+
+// ColumnLineageGraphEdge records a dependency from an output node to an input
+// node. SourceInputIndex is the child index in the plan node.
+type ColumnLineageGraphEdge struct {
+	From             string `json:"from"`
+	To               string `json:"to"`
+	SourceInputIndex int    `json:"sourceInputIndex"`
+}
+
+// TraceColumnLineageGraph expands explicit lineage metadata recursively. It
+// follows every declared aggregate input, and uses explicit child indexes for
+// multi-input operators. Where legacy metadata lacks an input index, it only
+// follows a unique child containing the source column.
+func (t *Table) TraceColumnLineageGraph(outputName string) (ColumnLineageGraph, error) {
+	if t == nil { return ColumnLineageGraph{}, fmt.Errorf("cannot trace lineage on a nil table") }
+	if outputName == "" { return ColumnLineageGraph{}, fmt.Errorf("column name must not be empty") }
+	plan := t.Plan()
+	if !containsPlanColumn(plan.OutputColumns, outputName) {
+		return ColumnLineageGraph{}, fmt.Errorf("unknown output column %q", outputName)
+	}
+	graph := ColumnLineageGraph{OutputName: outputName}
+	seen := make(map[string]bool)
+	edges := make(map[string]bool)
+	var visit func(node TablePlanNode, column string) (string, error)
+	visit = func(node TablePlanNode, column string) (string, error) {
+		if !containsPlanColumn(node.OutputColumns, column) {
+			return "", fmt.Errorf("column %q is absent from plan node %s (%s)", column, node.ID, node.Operation)
+		}
+		id := node.ID + "::" + column
+		if seen[id] { return id, nil }
+		seen[id] = true
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+			ID:id, PlanNodeID:node.ID, Operation:node.Operation, Column:column,
+		})
+		var mapping *ColumnLineage
+		for i := range node.ColumnLineage {
+			if node.ColumnLineage[i].OutputName != column { continue }
+			if mapping != nil { return "", fmt.Errorf("ambiguous lineage for column %q at plan node %s", column, node.ID) }
+			mapping = &node.ColumnLineage[i]
+		}
+		if len(node.Children) == 0 {
+			graph.Nodes[len(graph.Nodes)-1].Terminal = true
+			return id, nil
+		}
+		addEdge := func(inputIndex int, sourceColumn string, sourcePath []string) error {
+			if inputIndex < 0 || inputIndex >= len(node.Children) {
+				return fmt.Errorf("invalid source input %d for column %q at plan node %s", inputIndex, column, node.ID)
+			}
+			child := node.Children[inputIndex]
+			if !containsPlanColumn(child.OutputColumns, sourceColumn) {
+				return fmt.Errorf("source column %q is absent from input %d at plan node %s", sourceColumn, inputIndex, node.ID)
+			}
+			to, err := visit(child, sourceColumn)
+			if err != nil { return err }
+			if len(sourcePath) > 0 {
+				for i := range graph.Nodes {
+					if graph.Nodes[i].ID == id { graph.Nodes[i].SourcePath = append([]string(nil), sourcePath...) }
+				}
+			}
+			edgeKey := id + "->" + to
+			if !edges[edgeKey] {
+				edges[edgeKey] = true
+				graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex})
+			}
+			return nil
+		}
+		if mapping != nil && len(mapping.SourceColumns) > 0 {
+			inputIndex := mapping.SourceInputIndex
+			for _, sourceColumn := range mapping.SourceColumns {
+				if err := addEdge(inputIndex, sourceColumn, nil); err != nil { return "", err }
+			}
+			return id, nil
+		}
+		if mapping != nil {
+			inputIndex := mapping.SourceInputIndex
+			if inputIndex < 0 || inputIndex >= len(node.Children) {
+				return "", fmt.Errorf("invalid source input %d for column %q at plan node %s", inputIndex, column, node.ID)
+			}
+			if err := addEdge(inputIndex, mapping.SourceName, mapping.SourcePath); err != nil { return "", err }
+			return id, nil
+		}
+		childIndex := -1
+		for i := range node.Children {
+			if containsPlanColumn(node.Children[i].OutputColumns, column) {
+				if childIndex >= 0 { return "", fmt.Errorf("ambiguous source column %q below plan node %s", column, node.ID) }
+				childIndex = i
+			}
+		}
+		if childIndex < 0 {
+			graph.Nodes[len(graph.Nodes)-1].Terminal = true
+			return id, nil
+		}
+		if err := addEdge(childIndex, column, nil); err != nil { return "", err }
+		return id, nil
+	}
+	if _, err := visit(plan, outputName); err != nil { return ColumnLineageGraph{}, err }
+	return graph, nil
+}
+
+// String returns a compact deterministic representation useful in diagnostics.
+func (g ColumnLineageGraph) String() string {
+	parts := make([]string, len(g.Edges))
+	for i, edge := range g.Edges { parts[i] = edge.From + "->" + edge.To }
+	return fmt.Sprintf("%s: %s", g.OutputName, strings.Join(parts, ", "))
+}
