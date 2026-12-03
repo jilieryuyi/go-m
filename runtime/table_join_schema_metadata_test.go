@@ -48,3 +48,33 @@ func TestJoinOuterSchemaMarksNullableTypesAndTypeNames(t *testing.T) {
 		}
 	}
 }
+
+
+func TestNestedJoinPropagatesNestedTableRowSchema(t *testing.T) {
+	number := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	left, err := NewTable(
+		[]TableColumn{{Name:"id", TypeName:"number", Type:&number}},
+		[]Value{mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)})},
+	)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable(
+		[]TableColumn{
+			{Name:"key", TypeName:"number", Type:&number},
+			{Name:"description", TypeName:"text", Type:&textType, Optional:true},
+		},
+		[]Value{mustRecord(t, RecordField{Name:"key", Value:NumberFromInt64(1)}, RecordField{Name:"description", Value:TextValue("one")})},
+	)
+	if err != nil { t.Fatal(err) }
+	joined, err := left.NestedJoin(NewEvaluationContext(), right, []string{"id"}, []string{"key"}, "details", JoinKindLeftOuter)
+	if err != nil { t.Fatal(err) }
+	columns := joined.Columns()
+	index := tableColumnIndex(columns, "details")
+	if index < 0 { t.Fatal("missing nested output column") }
+	column := columns[index]
+	if column.Type == nil { t.Fatal("NestedJoin must expose structural nested table type") }
+	want := "table<record{key: number, optional description: text}>"
+	if column.Type.String() != want || column.TypeName != want {
+		t.Fatalf("nested schema = Type:%v TypeName:%q, want %q", column.Type, column.TypeName, want)
+	}
+}
