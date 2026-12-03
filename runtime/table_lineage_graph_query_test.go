@@ -51,6 +51,42 @@ func TestColumnLineageGraphJSONRoundTripAndValidation(t *testing.T) {
 	if err:=json.Unmarshal(bad,&decoded); err==nil || !strings.Contains(err.Error(),"unknown target") { t.Fatalf("expected invalid edge error, got %v",err) }
 }
 
+func TestTraceColumnLineageGraphResourceLimits(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "amount"}}, nil)
+	if err != nil { t.Fatal(err) }
+	firstValue, err := tableSelectColumns([]Value{TableValue(source), ListValue(TextValue("amount"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	first, _ := firstValue.Table()
+	secondValue, err := tableSelectColumns([]Value{TableValue(first), ListValue(TextValue("amount"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	second, _ := secondValue.Table()
+	if _, err := second.TraceColumnLineageGraphWithOptions("amount", LineageTraceOptions{MaxDepth: 1, MaxNodes: 10}); err == nil || !strings.Contains(err.Error(), "maximum depth") {
+		t.Fatalf("expected depth limit error, got %v", err)
+	}
+	if _, err := second.TraceColumnLineageGraphWithOptions("amount", LineageTraceOptions{MaxDepth: 10, MaxNodes: 1}); err == nil || !strings.Contains(err.Error(), "maximum node count") {
+		t.Fatalf("expected node limit error, got %v", err)
+	}
+	if _, err := second.TraceColumnLineageGraphWithOptions("amount", LineageTraceOptions{}); err == nil {
+		t.Fatal("expected invalid zero limits")
+	}
+}
+
+func TestTraceAffectedColumnsByMultipleSources(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "amount"}, {Name: "label"}}, nil)
+	if err != nil { t.Fatal(err) }
+	value, err := tableSelectColumns([]Value{TableValue(source), ListValue(TextValue("amount"), TextValue("id"))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	projected, _ := value.Table()
+	affected, err := projected.TraceAffectedColumnsBySources([]string{"id", "amount", "id"})
+	if err != nil { t.Fatal(err) }
+	if len(affected) != 2 || affected[0] != "amount" || affected[1] != "id" {
+		t.Fatalf("affected columns=%v", affected)
+	}
+	if _, err := projected.TraceAffectedColumnsBySources(nil); err == nil {
+		t.Fatal("expected empty source set error")
+	}
+}
+
 func TestTraceAffectedColumnsFollowsSourceLineage(t *testing.T) {
 	source,err:=NewTable([]TableColumn{{Name:"id"},{Name:"amount"},{Name:"label"}},nil)
 	if err!=nil { t.Fatal(err) }
