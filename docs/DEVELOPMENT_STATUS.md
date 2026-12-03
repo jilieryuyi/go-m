@@ -4479,3 +4479,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added tests for shared-node de-duplication, matrix source mapping, and Explain integration.
 - Graph construction currently merges per-output traces; vertices/edges are shared in the result, but traversal work is not yet fused into a single plan walk.
 - Exact-HEAD Go tests, gofmt, vet, and race validation remain pending.
+
+
+## P7-312 — Single-pass table lineage and impact paths
+
+- Reworked `TraceTableLineageGraphWithOptions` to use one shared traversal state across all output roots. Each plan-node/column vertex is expanded once for the table graph; node/depth limits apply to the shared result.
+- Added `TraceColumnImpactReport` to return concrete output-to-terminal-source paths for requested source fields.
+- Added tests for shared graph resource limits and a Join → Group → Project impact chain with multiple source branches.
+- The impact report returns the first deterministic breadth-first path for each output/source pair; it does not claim to enumerate every alternative path.
+- Exact-HEAD Go tests, gofmt, vet, and race checks remain unverified.
