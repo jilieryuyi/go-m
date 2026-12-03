@@ -101,8 +101,9 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 				if fieldErr != nil { return Value{}, fieldErr }
 				if !found { return Value{}, fmt.Errorf("source row is missing column %q", columnName) }
 				expanded := make([]Value, len(fields))
+				expandedPresent := make([]bool, len(fields))
 				if source.Kind() == KindNull {
-					for i := range expanded { expanded[i] = NullValue() }
+					for i := range expanded { expanded[i] = NullValue(); expandedPresent[i] = true }
 				} else {
 					if source.Kind() != KindRecord { return Value{}, fmt.Errorf("column %q must contain records or null", columnName) }
 					for i, field := range fields {
@@ -110,15 +111,19 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 						if valueErr != nil { return Value{}, valueErr }
 						if !exists {
 							if !optionalFields[field] { return Value{}, fmt.Errorf("record column %q is missing field %q", columnName, field) }
-							value = NullValue()
+							continue
 						}
 						expanded[i] = value
+						expandedPresent[i] = true
 					}
 				}
 				out := make([]RecordField, 0, len(outputNames))
 				for i, sourceColumn := range table.columns {
 					if i == sourceIndex {
-						for j, newName := range newNames { out = append(out, RecordField{Name:newName, Value:expanded[j]}) }
+						for j, newName := range newNames {
+							if !expandedPresent[j] { continue }
+							out = append(out, RecordField{Name:newName, Value:expanded[j]})
+						}
 						continue
 					}
 					value, exists, valueErr := row.FieldWithContext(sourceColumn.Name, rowContext)
