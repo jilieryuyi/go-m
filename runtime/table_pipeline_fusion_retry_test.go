@@ -123,3 +123,45 @@ func TestProjectFilterDistinctRetriesIndexBudgetWithoutDoubleCounting(t *testing
 		t.Fatalf("distinct stats=%#v", operators["Distinct"])
 	}
 }
+
+
+func TestFusedPipelineCloseIsIdempotentAndReplaysError(t *testing.T) {
+	closeErr := errors.New("fused pipeline source close failed")
+	factories := []struct {
+		name string
+		wrap func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{inner: inner}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			wrap: func(inner TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{inner: inner}
+			},
+		},
+	}
+	for _, factory := range factories {
+		t.Run(factory.name, func(t *testing.T) {
+			inner := &lifecycleTestIterator{closeErr: closeErr}
+			iterator := factory.wrap(inner)
+			for attempt := 1; attempt <= 2; attempt++ {
+				if err := iterator.Close(); !errors.Is(err, closeErr) {
+					t.Fatalf("Close attempt %d = %v, want original source error", attempt, err)
+				}
+			}
+			if inner.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
+			}
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+				t.Fatalf("Next after Close = (ok=%v, err=%v), want clean exhaustion", ok, err)
+			}
+			if inner.nextCalls != 0 {
+				t.Fatalf("source Next calls=%d after Close, want 0", inner.nextCalls)
+			}
+		})
+	}
+}
