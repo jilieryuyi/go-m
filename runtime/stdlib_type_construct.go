@@ -160,25 +160,12 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 	}
 }
 
+// mergeInferredTypes uses the same canonical common-supertype rules as table
+// schema inference. Keeping one implementation prevents list inference from
+// producing nested nullable wrappers (for example any??) when heterogeneous
+// nullable elements are encountered.
 func mergeInferredTypes(left, right semantic.Type) semantic.Type {
-	if left.Kind == semantic.TypeNull {
-		if right.Kind == semantic.TypeNullable { return right }
-		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(right)}
-	}
-	if right.Kind == semantic.TypeNull {
-		if left.Kind == semantic.TypeNullable { return left }
-		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(left)}
-	}
-	if left.Kind == semantic.TypeNullable && left.Item != nil {
-		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(mergeInferredTypes(*left.Item, right))}
-	}
-	if right.Kind == semantic.TypeNullable && right.Item != nil {
-		return semantic.Type{Kind: semantic.TypeNullable, Item: typePointer(mergeInferredTypes(left, *right.Item))}
-	}
-	if semantic.IsAssignable(left, right) && semantic.IsAssignable(right, left) { return left }
-	if semantic.IsAssignable(left, right) { return right }
-	if semantic.IsAssignable(right, left) { return left }
-	return semantic.AnyType()
+	return mergeSemanticTypes(left, right)
 }
 
 
