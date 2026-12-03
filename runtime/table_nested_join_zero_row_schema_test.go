@@ -84,3 +84,65 @@ func TestNestedJoinPreservesNestedRowSchemaForZeroRowInputs(t *testing.T) {
 		})
 	}
 }
+
+
+func TestNestedJoinForcesLazyLeftOutputFieldsWithContext(t *testing.T) {
+	fieldCalls := 0
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			return TextValue("preserved"), nil
+		})},
+	})
+	left, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "payload", TypeName: "text"},
+	}, []Value{leftRow})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if joined.RowCount() != 1 { t.Fatalf("NestedJoin rows=%d, want 1", joined.RowCount()) }
+	row := joined.Rows()[0]
+	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("payload found=%v err=%v", found, err) }
+	if got, _ := payload.Text(); got != "preserved" {
+		t.Fatalf("payload=%q, want preserved", got)
+	}
+	if fieldCalls != 1 { t.Fatalf("lazy payload evaluated %d times, want 1", fieldCalls) }
+}
+
+func TestNestedJoinPropagatesLazyLeftOutputFieldError(t *testing.T) {
+	wantErr := errors.New("lazy payload failed")
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return Value{}, wantErr
+		})},
+	})
+	left, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "payload", TypeName: "text"},
+	}, []Value{leftRow})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	_, err = left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("NestedJoin error=%v, want wrapped lazy-field error", err)
+	}
+}
