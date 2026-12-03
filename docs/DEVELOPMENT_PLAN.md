@@ -2632,3 +2632,11 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - Extend JoinLazy tests to cover probe-side lazy factory semantics, early close before first output, exactly-once source cleanup, repeated traversals, and close-error propagation.
 - Keep the existing retryable build-index and candidate-comparison checkpoints intact; validate that public iterator wrappers preserve those semantics.
 - Acceptance: exact-HEAD formatting, go test ./..., race, vet, and CI. Status: regression coverage committed; exact-HEAD validation pending.
+
+
+## P7-120 — Stable terminal error and cleanup-error replay
+
+- Audit the shared validating iterator's terminal protocol and preserve the complete failure result after cleanup.
+- Verify that a read/validation error and a simultaneous upstream Close error both remain observable on subsequent Next calls; Close must remain idempotent.
+- Acceptance: targeted regression, gofmt, go test ./..., race, vet, configured fuzzing, and exact-HEAD CI.
+- Status: implementation and regression test committed; hosted validation pending.
