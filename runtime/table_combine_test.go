@@ -3,6 +3,7 @@ package runtime
 import (
 	"testing"
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestStandardLibraryTableCombineSchemaUnionAndOrder(t *testing.T) {
@@ -82,5 +83,37 @@ func TestStandardLibraryTableCombineTableTypeSelectsColumns(t *testing.T) {
 	}, type table [name = text]))`)
 	if got, want := value.String(), `{{"a"}}`; got != want {
 		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+
+func TestTableCombineSchemaTypeMergeAndWidening(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	makeTable := func(column TableColumn, value Value) *Table {
+		table, err := NewTable([]TableColumn{column}, []Value{mustRecord(t, RecordField{Name:"value", Value:value})})
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+	same, err := tableCombine([]Value{ListValue(
+		TableValue(makeTable(TableColumn{Name:"value", TypeName:"number", Type:&number}, NumberFromInt64(1))),
+		TableValue(makeTable(TableColumn{Name:"value", TypeName:"number", Type:&number}, NumberFromInt64(2))),
+	)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	sameTable, _ := same.Table()
+	sameColumn := sameTable.Columns()[0]
+	if sameColumn.TypeName != "number" || sameColumn.Type == nil || sameColumn.Type.String() != "number" || sameColumn.Optional {
+		t.Fatalf("same-type combine schema = %#v", sameColumn)
+	}
+
+	mixed, err := tableCombine([]Value{ListValue(
+		TableValue(makeTable(TableColumn{Name:"value", TypeName:"number", Type:&number}, NumberFromInt64(1))),
+		TableValue(makeTable(TableColumn{Name:"value", TypeName:"text", Type:&textType}, TextValue("two"))),
+	)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	mixedTable, _ := mixed.Table()
+	mixedColumn := mixedTable.Columns()[0]
+	if mixedColumn.TypeName != "any" || mixedColumn.Type == nil || mixedColumn.Type.Kind != semantic.TypeAny {
+		t.Fatalf("mixed-type combine schema = %#v", mixedColumn)
 	}
 }
