@@ -90,7 +90,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 				it.projectionCursor++
 			}
 			projected, err := RecordValue(it.pendingProjectionFields...)
-			if err != nil { return Value{}, false, err }
+			if err != nil { return Value{}, false, it.fail(err) }
 			it.pendingProjected = projected
 			it.hasProjected = true
 			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsOut: 1}) }
@@ -112,7 +112,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 			continue
 		}
 		unique, err := it.distinct.accept(it.pendingProjected, context)
-		if err != nil { return Value{}, false, err }
+		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }
 		if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
 		projected := it.pendingProjected
 		it.resetPending()
@@ -286,6 +286,7 @@ type filterThenProjectDistinctTableIterator struct {
 	nodeIDs map[string]string
 	closed bool
 	closeErr error
+	terminalErr error
 	pendingRow Value
 	hasPendingRow bool
 	pendingProjected Value
