@@ -923,3 +923,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added regression coverage for two-Section cycles, three-Section forward-reference chains, and duplicate Section names.
 - No production semantics changed. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD test execution is pending.
+
+
+## 2026-12-04 — P7-274 Section error propagation
+
+- Added permanent nested dependency failure propagation and memoization coverage across three Sections.
+- Added cancellation/retry coverage through a parent Environment thunk and two exported Section members.
+- Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD execution is pending.
