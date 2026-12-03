@@ -129,3 +129,64 @@ func TestStandardLibraryTableCombineEnforcesExplicitSchemaOnConsumption(t *testi
 		t.Fatal("expected declared Combine schema mismatch to fail during consumption")
 	}
 }
+
+
+func TestTableCombineRecursivelyMergesNestedRecordAndListTypes(t *testing.T) {
+	number := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	leftRecord := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{{Name:"id", Type:number}}}
+	rightRecord := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{{Name:"label", Type:textType}}}
+	leftList := semantic.Type{Kind:semantic.TypeList, Item:&leftRecord}
+	rightList := semantic.Type{Kind:semantic.TypeList, Item:&rightRecord}
+	makeEmpty := func(typ semantic.Type) *Table {
+		table, err := NewTable([]TableColumn{{Name:"payload", TypeName:typ.String(), Type:&typ}}, nil)
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+	value, err := tableCombine([]Value{ListValue(TableValue(makeEmpty(leftList)), TableValue(makeEmpty(rightList)))}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	column := table.Columns()[0]
+	if column.Type == nil { t.Fatal("expected structural merged type") }
+	if got, want := column.Type.String(), "list<record{optional id: number, optional label: text}>"; got != want {
+		t.Fatalf("merged nested type = %q, want %q", got, want)
+	}
+	if column.TypeName != column.Type.String() { t.Fatalf("TypeName %q differs from structural type %q", column.TypeName, column.Type.String()) }
+}
+
+func TestTableCombineMergesNullableAndOptionalColumnMetadata(t *testing.T) {
+	number := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
+	nullableNumber := semantic.Type{Kind:semantic.TypeNullable, Item:&number}
+	makeEmpty := func(typ semantic.Type, optional bool) *Table {
+		table, err := NewTable([]TableColumn{{Name:"value", TypeName:typ.String(), Type:&typ, Optional:optional}}, nil)
+		if err != nil { t.Fatal(err) }
+		return table
+	}
+	value, err := tableCombine([]Value{ListValue(
+		TableValue(makeEmpty(number, false)),
+		TableValue(makeEmpty(nullableNumber, true)),
+	)}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, _ := value.Table()
+	column := table.Columns()[0]
+	if column.Type == nil || column.Type.String() != "number?" || column.TypeName != "number?" {
+		t.Fatalf("nullable merged schema = %#v", column)
+	}
+	if !column.Optional { t.Fatal("optional input column must remain optional after Combine") }
+}
+
+func TestMergeSemanticTypesRecordFieldTypeConflictWidensLocally(t *testing.T) {
+	number := semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}
+	textType := semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}
+	left := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"id", Type:number}, {Name:"stable", Type:textType},
+	}}
+	right := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"id", Type:textType}, {Name:"stable", Type:textType},
+	}}
+	merged := mergeSemanticTypes(left, right)
+	if merged.Kind != semantic.TypeRecord { t.Fatalf("record merge widened entire shape: %s", merged.String()) }
+	if got, want := merged.String(), "record{id: any, stable: text}"; got != want {
+		t.Fatalf("merged type = %q, want %q", got, want)
+	}
+}
