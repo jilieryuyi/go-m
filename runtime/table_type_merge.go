@@ -136,6 +136,10 @@ func mergeFunctionSemanticTypes(left, right semantic.Type) semantic.Type {
 // required, so the joined callable contract uses the narrower compatible
 // parameter type. Incomparable domains have no representable safe meet here.
 func intersectFunctionParameterTypes(left, right semantic.Type) (semantic.Type, bool) {
+	// Any/unknown are permissive in IsAssignable for error recovery, so handle
+	// them explicitly before using assignability to identify the narrower side.
+	if left.Kind == semantic.TypeAny || left.Kind == semantic.TypeUnknown { return right, true }
+	if right.Kind == semantic.TypeAny || right.Kind == semantic.TypeUnknown { return left, true }
 	if semantic.IsAssignable(left, right) { return left, true }
 	if semantic.IsAssignable(right, left) { return right, true }
 	return semantic.UnknownType(), false
