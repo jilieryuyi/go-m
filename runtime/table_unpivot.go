@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -41,11 +42,18 @@ func (it *unpivotTableIterator) Close() error {
 }
 
 func (it *unpivotTableIterator) finish(err error) error {
-	if err != nil { it.terminalErr = err }
 	closeErr := it.Close()
-	if err != nil && closeErr != nil { return fmt.Errorf("%w; unpivot iterator close: %v", err, closeErr) }
-	if err != nil { return err }
-	return closeErr
+	if err != nil && closeErr != nil {
+		// Preserve both causes and cache the complete terminal result. A
+		// repeated Next after failure must not lose the cleanup error.
+		err = errors.Join(err, fmt.Errorf("unpivot iterator close: %w", closeErr))
+	} else if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		it.terminalErr = err
+	}
+	return err
 }
 
 func (it *unpivotTableIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
