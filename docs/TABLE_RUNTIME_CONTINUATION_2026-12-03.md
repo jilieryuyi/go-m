@@ -743,3 +743,12 @@ small enough to tie directly to a regression fixture.
 - Added `runtime/table_distinct_terminal_error_test.go` to cover permanent key-evaluation failure, upstream close-error propagation, and stable terminal replay.
 - Commits: `d1e83c4`, `b36aad7`, `0f0e668`.
 - Validation: GitHub Actions continues to fail before runner allocation; no Go test execution has been confirmed.
+
+
+## P7-196 — Filter terminal-error lifecycle parity (2026-12-04)
+
+- Updated standalone `filterTableIterator` and fused `fusedFilterTableIterator` to cache terminal failures and close their upstream iterator on permanent source/predicate/type errors.
+- Retryable predicate/source failures preserve the current row and predicate cursor; permanent failures clear retained state, join cleanup errors, and replay the same terminal error on subsequent `Next` calls.
+- Added tests for standalone Filter retry semantics, standalone and fused permanent predicate failures, upstream close-error propagation, and terminal replay. Tightened the standalone Distinct test to assert its original type-error cause as well as cleanup failure.
+- Commits: `758e702`, `f1556ce`, `50cd0f4`, `acde191`, `252e935`.
+- Validation: latest GitHub Actions job has `runner_id=0` and `steps=0`; the runner failed before executing Go tests.
