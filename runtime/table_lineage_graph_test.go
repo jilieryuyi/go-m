@@ -1,0 +1,85 @@
+package runtime
+
+import (
+	"strings"
+	"testing"
+)
+
+func lineageRenamePrefix(prefix string) Value {
+	return FunctionValue(&NativeFunction{
+		Name:"LineageRename",
+		Parameters:[]NativeParameter{{Name:"name"}},
+		Implementation:func(args []Value)(Value,error){
+			name,_:=args[0].Text()
+			return TextValue(prefix+name),nil
+		},
+	})
+}
+
+func TestTraceColumnLineageGraphExpandsAggregateAcrossJoinAndRename(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"left_id"},{Name:"region"},{Name:"amount"}}, nil)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"right_id"},{Name:"tax"}}, nil)
+	if err != nil { t.Fatal(err) }
+	leftValue, err := tableTransformColumnNames([]Value{TableValue(left),lineageRenamePrefix("l_")},NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	rightValue, err := tableTransformColumnNames([]Value{TableValue(right),lineageRenamePrefix("r_")},NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	leftRenamed,_ := leftValue.Table()
+	rightRenamed,_ := rightValue.Table()
+	joined, err := leftRenamed.JoinLazy(rightRenamed,[]string{"l_left_id"},[]string{"r_right_id"},JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	aggregation := declaredCountAggregation()
+	aggregation.InputColumns = []string{"l_amount","r_tax"}
+	grouped, err := joined.GroupLazy([]string{"l_region"},[]TableAggregation{aggregation},GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+
+	graph, err := grouped.TraceColumnLineageGraph("total")
+	if err != nil { t.Fatal(err) }
+	if len(graph.Nodes) != 7 {
+		t.Fatalf("graph nodes = %d, want 7: %#v",len(graph.Nodes),graph.Nodes)
+	}
+	if len(graph.Edges) != 6 {
+		t.Fatalf("graph edges = %d, want 6: %#v",len(graph.Edges),graph.Edges)
+	}
+	operations := make(map[string]int)
+	columns := make(map[string]int)
+	for _, node := range graph.Nodes { operations[node.Operation]++; columns[node.Column]++ }
+	if operations["Group"] != 1 || operations["Join"] != 2 || operations["TransformColumnNames"] != 2 {
+		t.Fatalf("graph did not recursively cross expected operators: %#v",operations)
+	}
+	if columns["amount"] != 1 || columns["tax"] != 1 {
+		t.Fatalf("graph did not reach both physical source fields: %#v",columns)
+	}
+	if !strings.Contains(graph.String(),"n0::total->n0.0::l_amount") {
+		t.Fatalf("unexpected deterministic graph string: %s",graph.String())
+	}
+}
+
+func TestTraceColumnLineageGraphReportsNestedSourcePath(t *testing.T) {
+	payload := mustRecord(t,RecordField{Name:"name",Value:TextValue("Ada")})
+	source, err := NewTable([]TableColumn{{Name:"payload"}},[]Value{
+		mustRecord(t,RecordField{Name:"payload",Value:payload}),
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableExpandRecordColumn([]Value{TableValue(source),TextValue("payload"),ListValue(TextValue("name")),ListValue(TextValue("display_name"))},NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded,_ := value.Table()
+	graph, err := expanded.TraceColumnLineageGraph("display_name")
+	if err != nil { t.Fatal(err) }
+	if len(graph.Nodes)!=2 || len(graph.Edges)!=1 {
+		t.Fatalf("nested graph shape = %#v",graph)
+	}
+	if len(graph.Nodes[0].SourcePath)!=1 || graph.Nodes[0].SourcePath[0]!="name" {
+		t.Fatalf("nested path missing from graph node: %#v",graph.Nodes[0])
+	}
+}
+
+func TestTraceColumnLineageGraphRejectsAmbiguousLegacyInput(t *testing.T) {
+	left := &Table{columns:[]TableColumn{{Name:"id"}}}
+	right := &Table{columns:[]TableColumn{{Name:"id"}}}
+	joined := &Table{columns:[]TableColumn{{Name:"id"}},planOperation:"LegacyJoin",planSources:[]*Table{left,right}}
+	if _,err:=joined.TraceColumnLineageGraph("id");err==nil || !strings.Contains(err.Error(),"ambiguous") {
+		t.Fatalf("expected ambiguity error, got %v",err)
+	}
+}
