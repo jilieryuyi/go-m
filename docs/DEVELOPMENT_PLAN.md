@@ -2710,3 +2710,8 @@ Compare both fused operator orders with their unfused Project/Filter/Distinct co
 ## P7-198 — Fused Distinct operator-statistics semantics
 
 Pin down operator counters for both fused execution orders. Verify Filter input/evaluation/accepted/rejected counts, Distinct input/unique/duplicate counts, and the order-sensitive Project input/output counts. Follow with hash-index and fallback-retention byte-accounting checks, especially across transient budget retries.
+
+
+## P7-199 — Distinct fallback retry accounting
+
+Verify that a failed resource-budget charge does not leak into execution statistics and that a later successful retry accounts the retained entry exactly once. Extend the same audit to hashable keys, repeated duplicates, and fallback equality comparisons; keep deterministic estimates distinct from actual heap measurements.
