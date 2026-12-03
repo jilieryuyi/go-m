@@ -661,3 +661,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - The workflow for code-test commit `05ebb3c67ea2b3e79f5e44d4a54426765de8f257` initially failed almost immediately; job logs were unavailable, so no source-level failure cause is inferred. A failed-job rerun was queued (attempt 2). No Go test, race, vet, or CI pass is claimed until that exact commit's rerun completes successfully.
 
 - CI rerun update: workflow run `47064509830` attempt 2 also failed before exposing any job steps; the job log endpoint returned 404. The failure cause remains unknown and must not be attributed to the code without evidence.
+
+## P7-148 — Table.Combine lazy-row retry regression
+
+- Added a focused end-to-end iterator test for a transient lazy field failure after the source has yielded a row. A retry with a fresh evaluation context must return that same row, not skip it.
+- The test also checks exact lazy-field invocation count and exactly-once upstream cleanup at exhaustion.
+- This is a reliability/conformance guard, not a broad M feature expansion. Overall project estimate remains approximately 38% (33–43%, low confidence).
+- Initial exact-HEAD Actions attempt failed; failed job was re-run. Acceptance remains pending until the rerun and the documentation commits' current HEAD validation complete.
+
