@@ -159,3 +159,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-268 — Concurrent Thunk panic propagation](docs/P7-268.md)
 
 - [P7-269 — Multi-waiter cancellation isolation](docs/P7-269.md)
+
+- [P7-270 — Thunk state-transition matrix](docs/P7-270.md)
