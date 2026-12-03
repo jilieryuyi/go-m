@@ -200,3 +200,23 @@ func pipelineTestInt64(t *testing.T, value Value) int64 {
 	}
 	return number.Num().Int64()
 }
+
+
+func TestListTransformPipelinePermanentErrorReleasesMetadata(t *testing.T) {
+	source := benchmarkGeneratedList(1)
+	failure := errors.New("permanent transform failure")
+	transform := FunctionValue(&NativeFunction{
+		Name:       "PipelinePermanentFailure",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return Value{}, failure
+		},
+	})
+	value := listTransformPipelineValue(source, []Value{transform})
+	if _, err := value.ListItem(NewEvaluationContext(), 0); !errors.Is(err, failure) {
+		t.Fatalf("transform error = %v, want wrapped permanent error", err)
+	}
+	if value.listGenerator.transformPipelineSnapshot() != nil {
+		t.Fatal("failed generator retained transform pipeline metadata")
+	}
+}
