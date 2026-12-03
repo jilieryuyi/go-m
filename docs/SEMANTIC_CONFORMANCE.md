@@ -146,3 +146,11 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - Duplicate formal parameter identifiers are diagnosed with MSEM008 at the repeated declaration.
 - Signature construction continues conservatively to allow downstream analysis and error recovery.
 - Other signature rules, including full normative parameter/type constraints, remain under conformance development.
+
+## P3-17 — Public structural type merge contract
+
+- `semantic.MergeTypes(left, right)` is the public conservative common-supertype operation used by schema inference and table-column reconciliation. It remains separate from directional `IsAssignable` checks.
+- Added a cross-family regression matrix covering primitive, nullable, null, any/unknown, record, list, table and function types. For every ordered pair, the merged type must accept both inputs under `IsAssignable`.
+- Added an explicit open/closed record case to ensure the merged schema remains open when either input permits additional fields, while fields absent from one input remain optional.
+- Test commit: `03cb05159b15cadd36d645aa70159b1c136c3073`.
+- Validation: exact-HEAD GitHub Actions run is queued. Earlier recent runs failed before runner allocation (`runner_id=0`, no steps); these are not treated as Go test failures or passes. Do not mark this contract validated until the current run completes with an assigned runner and visible test steps.
