@@ -309,3 +309,51 @@ func TestListTransformDynamicPipelineMatchesEagerListSemantics(t *testing.T) {
 		}
 	}
 }
+
+
+func TestListTransformPipelineRetriesCanceledStageWithoutRepeatingEarlierStages(t *testing.T) {
+	var sourceCalls, firstCalls, secondCalls int
+	source := &listGeneratorData{}
+	source.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		sourceCalls++
+		if index >= 1 {
+			return Value{}, false, nil
+		}
+		return NumberFromInt64(8), true, nil
+	}
+	first := FunctionValue(&NativeFunction{
+		Name:       "PipelineCanceledFirst",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) + 2), nil
+		},
+	})
+	second := FunctionValue(&NativeFunction{
+		Name:       "PipelineCanceledSecond",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			secondCalls++
+			if secondCalls == 1 {
+				return Value{}, context.Canceled
+			}
+			return NumberFromInt64(pipelineTestInt64(t, args[0]) * 3), nil
+		},
+	})
+	result := listTransformPipelineValue(Value{kind: KindList, listGenerator: source}, []Value{first, second})
+
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first pipeline attempt error = %v, want context.Canceled", err)
+	}
+	if sourceCalls != 1 || firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("calls after cancellation: source=%d first=%d second=%d; want 1/1/1", sourceCalls, firstCalls, secondCalls)
+	}
+
+	item, err := result.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "30" {
+		t.Fatalf("retried pipeline item = %v, %v; want 30", item, err)
+	}
+	if sourceCalls != 1 || firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("calls after retry: source=%d first=%d second=%d; want 1/1/2", sourceCalls, firstCalls, secondCalls)
+	}
+}
