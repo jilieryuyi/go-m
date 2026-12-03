@@ -284,3 +284,46 @@ func TestTablePivotMissingCellsAreNullableNotOptional(t *testing.T) {
 		t.Fatalf("materialize nullable pivot result: %v", err)
 	}
 }
+
+func TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry(t *testing.T) {
+	source, err := NewTable(
+		[]TableColumn{{Name:"key"}, {Name:"attribute"}, {Name:"value"}},
+		[]Value{
+			mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(1)}),
+			mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(2)}),
+		},
+	)
+	if err != nil { t.Fatal(err) }
+	calls := 0
+	aggregation := FunctionValue(&NativeFunction{
+		Name:"retryAggregate",
+		Parameters: []NativeParameter{{Name:"values"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 { return Value{}, ErrEvaluationByteLimit }
+			values, listErr := args[0].List()
+			if listErr != nil { return Value{}, listErr }
+			return values[0], nil
+		},
+	})
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	_, err = source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", aggregation)
+	if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("first Pivot error=%v, want byte limit", err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after transient failure=%d, want 0", got) }
+
+	beforeRetry := ctx.BytesConsumed()
+	first, err := source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", aggregation)
+	if err != nil { t.Fatalf("retry Pivot: %v", err) }
+	firstCharge := ctx.BytesConsumed()-beforeRetry
+	if firstCharge <= 0 { t.Fatalf("successful Pivot retained charge=%d, want positive output charge", firstCharge) }
+	if first.RowCount() != 1 { t.Fatalf("first Pivot rows=%d, want 1", first.RowCount()) }
+
+	beforeSecond := ctx.BytesConsumed()
+	second, err := source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", aggregation)
+	if err != nil { t.Fatalf("second Pivot: %v", err) }
+	secondCharge := ctx.BytesConsumed()-beforeSecond
+	if secondCharge != firstCharge {
+		t.Fatalf("repeated Pivot retained charge=%d, first=%d; temporary state may have leaked", secondCharge, firstCharge)
+	}
+	if second.RowCount() != 1 || calls != 3 { t.Fatalf("second rows=%d, aggregate calls=%d; want 1 row and 3 calls", second.RowCount(), calls) }
+}
