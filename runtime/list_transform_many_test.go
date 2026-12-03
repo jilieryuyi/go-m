@@ -84,3 +84,18 @@ func TestListTransformManyRejectsNonListCollectionResult(t *testing.T) {
 		t.Fatalf("item error = %v, want type mismatch", err)
 	}
 }
+
+
+func TestListTransformManyRequiresResultTransform(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`List.TransformMany({1}, each {_})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+		t.Fatal("expected missing resultTransform argument to be rejected")
+	}
+}
