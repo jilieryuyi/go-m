@@ -438,3 +438,61 @@ func TestFusedDistinctCompositeKeyRetriesAfterBudgetFailure(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDistinctHashableKeyResourceAccountingCountsUniqueKeysOnly(t *testing.T) {
+	first := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(11)})
+	duplicate := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(11)})
+	second := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(22)})
+	source := &scriptedFusionSource{rows: []Value{first, duplicate, second}}
+	stats := newTableExecutionStats()
+	iterator := &distinctTableIterator{
+		inner: source,
+		keyNames: []string{"id"},
+		seen: make(map[string]struct{}),
+		stats: stats,
+	}
+	defer iterator.Close()
+
+	context := NewEvaluationContextWithLimits(nil, 10, 4096)
+	var output []Value
+	for {
+		row, ok, err := iterator.Next(context)
+		if err != nil {
+			t.Fatalf("Next: %v", err)
+		}
+		if !ok {
+			break
+		}
+		output = append(output, row)
+	}
+	if len(output) != 2 {
+		t.Fatalf("output rows=%d, want 2", len(output))
+	}
+
+	keyOne, hashableOne, err := tableRowKey(first, []string{"id"}, NewEvaluationContext())
+	if err != nil || !hashableOne {
+		t.Fatalf("first key hashable=%t err=%v", hashableOne, err)
+	}
+	keyTwo, hashableTwo, err := tableRowKey(second, []string{"id"}, NewEvaluationContext())
+	if err != nil || !hashableTwo {
+		t.Fatalf("second key hashable=%t err=%v", hashableTwo, err)
+	}
+	wantBytes := uint64(64 + len(keyOne) + 96 + len(keyTwo) + 96)
+	got := stats.Snapshot().Operators["Distinct"]
+	if got.DistinctHashIndexBytes != wantBytes || got.DistinctFallbackBytes != 0 {
+		t.Fatalf("Distinct resource stats=%+v, want hash=%d fallback=0", got, wantBytes)
+	}
+	if got.RowsIn != 3 || got.RowsOut != 2 || got.RowsRejected != 1 {
+		t.Fatalf("Distinct row stats=%+v, want in=3 out=2 rejected=1", got)
+	}
+	if source.nextCalls != 4 {
+		t.Fatalf("source Next calls=%d, want 4 including EOF", source.nextCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly once", source.closeCalls)
+	}
+}
