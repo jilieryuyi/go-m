@@ -63,6 +63,7 @@ func listSliceFunctions() []*NativeFunction {
 			return listSliceView(a[0], 0, count), nil
 		}),
 		stdlibFunction("List.Take", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Take expects a list", ErrTypeMismatch) }
 			count, err := listSliceCount(a[1], "List.Take count")
 			if err != nil { return Value{}, err }
 			if a[0].listGenerator != nil {
@@ -92,6 +93,7 @@ func listSliceFunctions() []*NativeFunction {
 			return listSliceView(a[0], length-count, count), nil
 		}),
 		stdlibFunction("List.Skip", []string{"list", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
 			count, err := listSliceCount(a[1], "List.Skip count")
 			if err != nil { return Value{}, err }
 			if a[0].listGenerator != nil {
@@ -115,6 +117,7 @@ func listSliceFunctions() []*NativeFunction {
 			return listSliceView(a[0], count, length-count), nil
 		}),
 		stdlibFunctionWithOptional("List.Range", []string{"list", "offset", "count"}, []int{2}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Range expects a list", ErrTypeMismatch) }
 			offset, err := listSliceCount(a[1], "List.Range offset")
 			if err != nil { return Value{}, err }
 			hasCount := len(a) > 2 && a[2].Kind() != KindNull
