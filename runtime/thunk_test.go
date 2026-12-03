@@ -220,8 +220,9 @@ func TestThunkConcurrentWaitHonorsCallerCancellation(t *testing.T) {
 		waiterResult <- err
 	}()
 
-	// Give the second caller an opportunity to enter the condition wait.
-	// Cancellation must wake it even though the owner remains blocked.
+	// Let the waiter reach the condition-variable path while the owner is
+	// deliberately held inside the evaluator.
+	time.Sleep(20 * time.Millisecond)
 	cancel()
 	select {
 	case err := <-waiterResult:
