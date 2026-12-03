@@ -92,6 +92,14 @@ func (t *Table) planNode() TablePlanNode {
 			Children:[]TablePlanNode{t.projectionSource.planNode()},
 		}
 	}
+	if t.renameSource != nil {
+		return TablePlanNode{
+			Operation: "Rename",
+			Details: fmt.Sprintf("columns=%d", len(t.renameNames)),
+			OutputColumns: columns,
+			Children: []TablePlanNode{t.renameSource.planNode()},
+		}
+	}
 	source := "Materialized"
 	details := fmt.Sprintf("rows=%d", len(t.rows))
 	if t.iteratorFactory != nil {
@@ -425,9 +433,16 @@ func TableFromRecords(rows []Value) (*Table, error) {
 	return NewTable(columns, rows)
 }
 
+func cloneStringMap(values map[string]string) map[string]string {
+	if values == nil { return nil }
+	result := make(map[string]string, len(values))
+	for key, value := range values { result[key] = value }
+	return result
+}
+
 func (t *Table) clone() *Table {
 	if t == nil { return nil }
-	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...)}
+	return &Table{columns: cloneTableColumns(t.columns), rows: append([]Value(nil), t.rows...), iteratorFactory: t.iteratorFactory, filterSource: t.filterSource, filterPredicates: append([]Value(nil), t.filterPredicates...), projectionSource: t.projectionSource, projectionNames: append([]string(nil), t.projectionNames...), renameSource: t.renameSource, renameNames: cloneStringMap(t.renameNames), windowSource: t.windowSource, windowOffset: t.windowOffset, windowLimit: t.windowLimit, planOperation: t.planOperation, planDetails: t.planDetails, planSources: append([]*Table(nil), t.planSources...)}
 }
 
 func (t *Table) Columns() []TableColumn {
