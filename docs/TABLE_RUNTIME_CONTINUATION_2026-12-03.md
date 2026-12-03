@@ -184,3 +184,13 @@ small enough to tie directly to a regression fixture.
 - Added tests for repeated explicit Close with error identity preservation and for natural-exhaustion close failures being invoked exactly once.
 - Commits: `fbd382485ec028e8a074f974c9f4637b6745ef06`, `2c7b84f920254b88db0c0ce264ff3c858d5dd6ac`, `2ff302af623d7ac1a830d0b336f9072366601d14`.
 - Validation: no local Go test execution is available; exact-HEAD CI status will be checked.
+
+
+## P7-148 — TransformColumns typed MissingField.UseNull contract (2026-12-03)
+
+- Added a typed `MissingField.UseNull` regression in which the generated Optional column declares a non-nullable `number` output type, receives an inserted explicit null as callback input, and produces a valid number.
+- Asserted that the resulting schema remains `Optional number`, not `Nullable number`, and that the callback is invoked only when rows are consumed.
+- Added the complementary negative case: an identity callback returning the inserted null must fail the declared non-nullable output type during consumption.
+- Implementation behavior already satisfied these contracts; this increment locks the boundary down with tests rather than changing runtime semantics.
+- Commit: `a7a2de0c1b3f5edf454f0ad70368e8dce2fcac2f`.
+- Validation: no local Go test execution is available; exact-HEAD CI will be checked after the status update.
