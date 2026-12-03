@@ -16,3 +16,7 @@ func (e *MError) Error() string {
 	}
 	return fmt.Sprintf("M error: %s", e.Record.String())
 }
+
+// GoString implements fmt.GoStringer without exposing the structured record's
+// internal representation or forcing any lazy fields.
+func (e *MError) GoString() string { return e.Error() }
