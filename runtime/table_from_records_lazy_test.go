@@ -289,3 +289,46 @@ func TestTableToRecordsCanResumeAfterTransientCancellation(t *testing.T) {
 	if opened != 2 { t.Fatalf("source opened %d times, want initial + retry", opened) }
 }
 
+
+
+func TestTableFromRecordsUseNullPreservesExplicitSchemaOptionality(t *testing.T) {
+	missing, err := RecordValue()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := ListValue(missing)
+	columns := []TableColumn{
+		{Name: "required", TypeName: "number", Optional: false},
+		{Name: "optional", TypeName: "text", Optional: true},
+	}
+	table, err := TableFromRecordsValueWithSchema(source, columns, true, missingFieldUseNull, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotColumns := table.Columns()
+	if len(gotColumns) != 2 {
+		t.Fatalf("schema width = %d, want 2", len(gotColumns))
+	}
+	if gotColumns[0].Optional {
+		t.Errorf("required field Optional = true, want false")
+	}
+	if !gotColumns[1].Optional {
+		t.Errorf("optional field Optional = false, want true")
+	}
+
+	iterator, err := table.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first row: ok=%t err=%v", ok, err)
+	}
+	for _, name := range []string{"required", "optional"} {
+		value, found := row.Field(name)
+		if !found || value.Kind() != KindNull {
+			t.Errorf("field %q = %v found=%t, want explicit null", name, value, found)
+		}
+	}
+}
