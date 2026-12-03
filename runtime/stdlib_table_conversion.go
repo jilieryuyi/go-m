@@ -90,9 +90,11 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 			if splitErr != nil { return Value{}, fmt.Errorf("Table.FromList default splitter item %d: %w", index, splitErr) }
 			values := make([]Value, len(parts))
 			for i, part := range parts { values[i] = TextValue(part) }
-			split = ListValue(values...)
+			// The slice is newly owned here; constructing the Value directly
+			// avoids ListValue's defensive copy of the complete split result.
+			split = Value{kind: KindList, list: values}
 		} else {
-			split = ListValue(item)
+			split = Value{kind: KindList, list: []Value{item}}
 		}
 		if split.Kind() != KindList {
 			return Value{}, fmt.Errorf("Table.FromList splitter item %d must return a list: %w", index, ErrTypeMismatch)
