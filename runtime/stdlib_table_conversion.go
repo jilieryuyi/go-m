@@ -132,13 +132,26 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 			value := defaultValue
 			if int64(columnIndex) < splitLength {
 				if extraMode == 0 && columnIndex == columnCount-1 && splitLength > int64(columnCount) {
-					remaining := make([]Value, 0, int(splitLength-int64(columnIndex)))
-					for sourceIndex := int64(columnIndex); sourceIndex < splitLength; sourceIndex++ {
-						part, partErr := split.ListItem(ctx, sourceIndex)
-						if partErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, sourceIndex, partErr) }
-						remaining = append(remaining, part)
+					// ExtraValues.List retains every overflow item in a nested
+					// output list. Account for that storage before allocating it,
+					// and build the Value directly to avoid ListValue's defensive
+					// second slice copy.
+					remainingCount := splitLength - int64(columnIndex)
+					if err := reserveTableConversionBytes(ctx, 1, remainingCount, "Table.FromList ExtraValues.List"); err != nil {
+						return Value{}, fmt.Errorf("item %d: %w", index, err)
 					}
-					value = ListValue(remaining...)
+					remaining := make([]Value, int(remainingCount))
+					for offset := int64(0); offset < remainingCount; offset++ {
+						if ctx != nil {
+							if err := ctx.HostContext().Err(); err != nil {
+								return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, int64(columnIndex)+offset, err)
+							}
+						}
+						part, partErr := split.ListItem(ctx, int64(columnIndex)+offset)
+						if partErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, int64(columnIndex)+offset, partErr) }
+						remaining[offset] = part
+					}
+					value = Value{kind: KindList, list: remaining}
 				} else {
 					value, itemErr = split.ListItem(ctx, int64(columnIndex))
 					if itemErr != nil { return Value{}, fmt.Errorf("Table.FromList splitter item %d value %d: %w", index, columnIndex, itemErr) }
