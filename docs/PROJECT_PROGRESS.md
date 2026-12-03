@@ -1137,3 +1137,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added exported `ColumnLineage` metadata (output field, physical source field, source operation) to table plan nodes.
 - Lazy Project and Rename operators populate ordered lineage entries; `Explain` and `ExplainAnalyze` render them, and clones preserve the metadata.
 - Added tests for projected/renamed mappings, source labels, Explain output, and clone preservation. Go tests have not been executed.
+
+
+## 2026-12-04 — P7-354 Thunk publication cancellation boundary
+
+- Rechecked the owner host context after reacquiring the Thunk publication mutex, closing the race between the previous post-evaluator check and the state transition.
+- Added regression coverage proving a caller with a canceled context cannot observe a memoized permanent Thunk error; a healthy caller still receives the original cached error without reevaluation.
+- This is correctness hardening within the evaluator/lazy-runtime capability area. It does not justify increasing the whole-project completion estimate: the existing baseline is stale relative to the P7-300+ implementation log and needs a fresh capability inventory before revision.
+- Validation is pending. Recent Actions failures occurred before runner allocation; no Go test, race, vet, or formatting pass is claimed for this HEAD.
