@@ -117,7 +117,9 @@ func standardListFunctions() []*NativeFunction {
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.ReplaceRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
 			replacement, err := a[3].ListWithContext(ctx)
 			if err != nil { return Value{}, err }
-			outputCount := int64(len(items))-count+int64(len(replacement))
+			outputCount, err := checkedListOutputCount(int64(len(items))-count, int64(len(replacement)), 1, "List.ReplaceRange")
+			if err != nil { return Value{}, err }
+			if outputCount > int64(int(^uint(0)>>1)) { return Value{}, fmt.Errorf("List.ReplaceRange output size exceeds platform limit") }
 			if err := reserveListOutputBytesScaled(ctx, outputCount, 2, "List.ReplaceRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
