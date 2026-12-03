@@ -4488,3 +4488,17 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added tests for shared graph resource limits and a Join → Group → Project impact chain with multiple source branches.
 - The impact report returns the first deterministic breadth-first path for each output/source pair; it does not claim to enumerate every alternative path.
 - Exact-HEAD Go tests, gofmt, vet, and race checks remain unverified.
+
+
+## P7-322 — Dynamic List.Transform pipeline fusion (2026-12-04)
+
+- Consecutive `List.Transform` calls over dynamic generator-backed lists share one producer pipeline and source iterator.
+- The fused producer preserves callback order and retries from the failed stage after transient errors. Fusion stops at filtering/stateful operators such as Select, Distinct, and Skip.
+- Terminal EOF and permanent failures release retained pipeline metadata.
+- Added integration, retry, terminal cleanup, and depth benchmark coverage. Exact-HEAD local validation and benchmark measurements remain outstanding; no passing CI result is claimed.
+
+## P7-323 — Transform fusion boundary regression (2026-12-04)
+
+- Added an M-expression regression for `List.Generate → List.Transform → List.Select → List.Transform`.
+- Verifies Select remains a hard fusion boundary, the final transform creates only a one-stage pipeline, and filtered output order/exhaustion remain correct.
+- The regression is committed; gofmt, unit tests, race tests, vet, and exact-HEAD Actions validation remain pending.
