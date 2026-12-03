@@ -2903,3 +2903,8 @@ Add source-child identity to column mappings. Join output fields must identify l
 ## P7-306 — Nested expansion and grouping-key lineage
 
 Track expanded record/table fields with explicit nested source paths, retain identity mappings for unchanged columns, and trace grouping keys. Do not infer dependencies for opaque aggregation callbacks; add an explicit aggregation dependency contract in a later phase. Acceptance: detached path snapshots, JSON serialization, expansion trace tests, Group key trace tests, full tests, vet, race, and CI.
+
+
+## P7-307 — Explicit aggregation dependency metadata
+
+Add caller-declared input-column dependencies to both callback-based and incremental aggregation descriptors. Validate declarations, record them in plan metadata, expose them through lineage tracing and ExplainAnalyzeJSON, and preserve detached snapshots. Empty declarations remain unknown; never inspect closures or invent dependencies. Acceptance: Group, GroupLazy, GroupLocalStreaming, GroupIncremental coverage; schema validation; JSON/Explain; full tests, vet, race, CI.
