@@ -9,11 +9,19 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	if len(names) == 0 && len(t.columns) > 0 {
 		return nil, fmt.Errorf("cannot select zero columns from a non-empty table")
 	}
+	// Build one schema index for the whole projection. Repeated linear
+	// scans made wide, sparse projections O(schema × selected-columns).
+	// A single index keeps validation and metadata lookup linear in the
+	// input schema plus the requested output width.
+	schemaIndexes := make(map[string]int, len(t.columns))
+	for index, column := range t.columns {
+		schemaIndexes[column.Name] = index
+	}
 	columns := make([]TableColumn, len(names))
 	seen := make(map[string]struct{}, len(names))
 	for i, name := range names {
-		index := tableColumnIndex(t.columns, name)
-		if index < 0 { return nil, fmt.Errorf("unknown column %q", name) }
+		index, found := schemaIndexes[name]
+		if !found { return nil, fmt.Errorf("unknown column %q", name) }
 		if _, exists := seen[name]; exists { return nil, fmt.Errorf("duplicate selected column %q", name) }
 		seen[name] = struct{}{}
 		columns[i] = t.columns[index]
