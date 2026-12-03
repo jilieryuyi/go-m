@@ -105,3 +105,17 @@ go test, race, vet, or CI pass is asserted. Earlier project records place the
 capability-weighted overall estimate near 38% (33–43%, low confidence); these bounded
 API adapters do not justify increasing that estimate.
 
+
+
+## P7-143 lifecycle follow-up — nested expansion close errors
+
+- Audited the nested iterator error path in `Table.ExpandTableColumn`.
+- Fixed error composition so a nested source read failure and its iterator-close failure are both wrapped with `%w` and joined with `errors.Join`; callers can now inspect either cause with `errors.Is`.
+- Added a regression test that forces both failures and asserts the nested iterator is closed exactly once.
+- This is a resource-lifecycle correctness fix, not an additional M compatibility claim.
+- Implementation commit: `4979bd393b40048bbfb122bdd025b619716fe8ba`.
+- Regression test commits: `ecabb7a0e0fcae23cfb1b042a61a291fceab4bf9` and `05ebb3c67ea2b3e79f5e44d4a54426765de8f257`.
+
+## Next execution
+
+Continue P7-144 with the schema-propagation audit. Start from the public operator paths and compare declared structural types, legacy TypeName metadata, Optional, and nullability for empty and populated inputs. Add only evidence-backed corrections and regression fixtures. Exact-HEAD Go tests, race, vet, and CI must be checked before recording validation as passed.
