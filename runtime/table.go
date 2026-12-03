@@ -975,10 +975,32 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull {
 		if comparer.Kind() != KindFunction { return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch) }
 	}
+	// Sorting is blocking. Charge the detached row snapshot, ranking
+	// records, per-row key vectors, and final row slice before allocating them.
+	// The estimates are deterministic budget units, not exact heap sizes.
+	const maxInt64 = int64(^uint64(0) >> 1)
+	rowCount := int64(len(t.rows))
+	if rowCount > maxInt64/24 {
+		return nil, fmt.Errorf("Table.Sort row snapshot size overflow")
+	}
+	if err := context.consumeBytes(rowCount * 24); err != nil {
+		return nil, fmt.Errorf("Table.Sort row snapshot allocation: %w", err)
+	}
 	rows := t.Rows()
 	type rankedTableRow struct {
 		row  Value
 		keys []Value
+	}
+	keyCount := int64(len(criteria))
+	if keyCount > (maxInt64-48)/24 {
+		return nil, fmt.Errorf("Table.Sort ranking row size overflow")
+	}
+	bytesPerRankedRow := int64(48) + keyCount*24
+	if rowCount > 0 && bytesPerRankedRow > maxInt64/rowCount {
+		return nil, fmt.Errorf("Table.Sort ranking allocation size overflow")
+	}
+	if err := context.consumeBytes(rowCount * bytesPerRankedRow); err != nil {
+		return nil, fmt.Errorf("Table.Sort ranking allocation: %w", err)
 	}
 	ranked := make([]rankedTableRow, len(rows))
 	// Resolve every key once before sorting. sort.SliceStable may invoke its
@@ -1044,13 +1066,19 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 		}
 		return false
 	})
+	if sortErr != nil { return nil, sortErr }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if rowCount > maxInt64/24 {
+		return nil, fmt.Errorf("Table.Sort output row slice size overflow")
+	}
+	if err := context.consumeBytes(rowCount * 24); err != nil {
+		return nil, fmt.Errorf("Table.Sort output allocation: %w", err)
+	}
 	rows = make([]Value, len(ranked))
 	for i := range ranked {
 		rows[i] = ranked[i].row
 	}
-	if sortErr != nil { return nil, sortErr }
-	if err := context.HostContext().Err(); err != nil { return nil, err }
-	return NewTable(t.columns, rows)
+	return newTableWithContext(t.columns, rows, context)
 }
 
 // RenameColumns changes column labels without changing row values or order.
