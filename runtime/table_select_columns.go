@@ -87,5 +87,16 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	result.planOperation = "SelectColumns"
 	result.planDetails = "columns=" + fmt.Sprint(outputNames)
 	result.planSources = []*Table{table}
+	// Record only fields physically read from the source. MissingField.UseNull
+	// columns are synthesized and intentionally have no source lineage.
+	sourceOperation := table.planNode().Operation
+	for _, name := range outputNames {
+		if _, synthesized := missing[name]; synthesized {
+			continue
+		}
+		result.columnLineage = append(result.columnLineage, ColumnLineage{
+			OutputName: name, SourceName: name, SourceOperation: sourceOperation,
+		})
+	}
 	return TableValue(result), nil
 }
