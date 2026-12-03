@@ -4158,3 +4158,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a laziness assertion proving that looking up one field does not force an unrelated field, and that a missing-field lookup does not force any field.
 - This establishes field-level demand semantics and concurrent memoization at the Record boundary. Overall estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD formatting, unit, race, vet, and fuzz checks remain pending; no test pass is claimed.
+
+
+## P7-272 — Concurrent Lazy List item access
+
+- Added a 16-caller regression where all callers request the same lazy list index. The indexed Thunk must execute exactly once and every caller must observe the same value.
+- The test synchronizes all callers on the Thunk wait path before releasing the owner, then verifies that requesting a different index remains independent and does not re-evaluate index zero.
+- This pins per-element laziness and memoization for concurrent ListItem access. Overall estimate remains approximately 38% (33–43%, low confidence). Exact-HEAD validation remains pending; no test pass is claimed.
