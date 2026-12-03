@@ -258,3 +258,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-330 — TransformMany Retry and Concurrent Consumption](docs/P7-330.md)
 
 - [P7-331 — TransformMany Cancellation Recovery and Empty Collections](docs/P7-331.md)
+
+- [P7-332 — Independent List Iterator Semantics](docs/P7-332.md)
