@@ -271,3 +271,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-350 — Make Go formatting safe for runtime values](docs/P7-350.md)
 - [P7-351 — Expand diagnostic formatting coverage](docs/P7-351.md)
 - [P7-352 — Do not cache successful results after owner cancellation](docs/P7-352.md)
+- [P7-353 — Enforce caller cancellation at Thunk publication and cache-read boundaries](docs/P7-353.md)
