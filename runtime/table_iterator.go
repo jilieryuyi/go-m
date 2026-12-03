@@ -217,6 +217,7 @@ type fusedFilterTableIterator struct {
 	hasPendingRow bool
 	predicateCursor int
 	closeErr error
+	terminalErr error
 	closed bool
 }
 func (it *fusedFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -228,12 +229,13 @@ func (it *fusedFilterTableIterator) addElapsed(name string, elapsed time.Duratio
 
 
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
+	if context == nil { context = NewEvaluationContext() }
 	if it.stats != nil { started := time.Now(); defer func() { it.addElapsed("Filter", time.Since(started)) }() }
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil || !ok { return Value{}, ok, err }
+			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }; if !ok { return Value{}, false, nil }
 			it.pendingRow = row
 			it.hasPendingRow = true
 			it.predicateCursor = 0
@@ -244,9 +246,9 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		for i := it.predicateCursor; i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
 			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{row}, context)
-			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
+			if invokeErr != nil { wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr); if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped) }
 			value, valid := result.Logical()
-			if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch) }
+			if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
 			it.indexes[i]++
 			it.predicateCursor = i + 1
 			if !value { keep = false; break }
@@ -262,7 +264,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	}
 }
 
-func (it *fusedFilterTableIterator) Close() error {
+func (it *fusedFilterTableIterator) finish(err error) error {\n\tcloseErr := it.Close()\n\tif closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }\n\tit.terminalErr = err\n\treturn err\n}\n\nfunc (it *fusedFilterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.predicateCursor = 0
