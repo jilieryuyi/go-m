@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -27,7 +28,12 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			nestedRow, ok, err := it.nested.Next(ctx)
 			if err != nil {
 				closeErr := it.closeNested()
-				if closeErr != nil { return Value{}, false, fmt.Errorf("nested iterator: %w; close: %v", err, closeErr) }
+				if closeErr != nil {
+					return Value{}, false, errors.Join(
+						fmt.Errorf("nested iterator: %w", err),
+						fmt.Errorf("nested iterator close: %w", closeErr),
+					)
+				}
 				return Value{}, false, fmt.Errorf("nested iterator: %w", err)
 			}
 			if ok {
