@@ -559,6 +559,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Table.FillUp", []string{"table", "columns"}, nil, tableFillUp),
 			stdlibFunctionWithOptional("Table.ExpandRecordColumn", []string{"table", "column", "fieldNames", "newColumnNames"}, []int{3}, tableExpandRecordColumn),
 			stdlibFunction("Table.ExpandListColumn", []string{"table", "column"}, nil, tableExpandListColumn),
+			stdlibFunctionWithOptional("Table.ExpandTableColumn", []string{"table", "column", "columnNames", "newColumnNames"}, []int{3}, tableExpandTableColumn),
 			stdlibFunction("Table.ReplaceValue", []string{"table", "oldValue", "newValue", "replacer", "columnsToSearch"}, nil, tableReplaceValue),
 			stdlibFunction("Table.AggregateTableColumn", []string{"table", "column", "aggregations"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
