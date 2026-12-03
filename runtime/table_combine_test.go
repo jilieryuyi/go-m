@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/semantic"
@@ -245,5 +246,61 @@ func TestTableCombineMissingOptionalFieldIsNotTreatedAsExplicitNull(t *testing.T
 		if fieldErr != nil || !found || value.Kind() != KindNull {
 			t.Fatalf("row %d missing %q = %v found=%t err=%v; want normalized null", missing.row, missing.column, value, found, fieldErr)
 		}
+	}
+}
+
+
+type combineCloseErrorIterator struct {
+	closeErr error
+	closeCalls int
+}
+
+func (it *combineCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *combineCloseErrorIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableCombineIteratorCloseIsIdempotentAndRetainsError(t *testing.T) {
+	wantErr := errors.New("upstream close failed")
+	upstream := &combineCloseErrorIterator{closeErr: wantErr}
+	iterator := &tableCombineIterator{current: upstream}
+
+	firstErr := iterator.Close()
+	secondErr := iterator.Close()
+	if !errors.Is(firstErr, wantErr) {
+		t.Fatalf("first Close error = %v, want %v", firstErr, wantErr)
+	}
+	if !errors.Is(secondErr, wantErr) {
+		t.Fatalf("second Close error = %v, want the same close failure", secondErr)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls = %d, want exactly one", upstream.closeCalls)
+	}
+}
+
+func TestTableCombineIteratorNaturalExhaustionClosesUpstreamOnce(t *testing.T) {
+	wantErr := errors.New("upstream close failed at exhaustion")
+	upstream := &combineCloseErrorIterator{closeErr: wantErr}
+	iterator := &tableCombineIterator{
+		tables: []*Table{nil},
+		current: upstream,
+	}
+
+	_, ok, nextErr := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(nextErr, wantErr) {
+		t.Fatalf("Next = (ok=%t, err=%v), want close error", ok, nextErr)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls after exhaustion = %d, want 1", upstream.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close after natural close error = %v, want nil (upstream already detached)", err)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls after final Close = %d, want 1", upstream.closeCalls)
 	}
 }
