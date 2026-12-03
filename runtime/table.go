@@ -19,6 +19,14 @@ type TableColumn struct {
 	Optional bool
 }
 
+func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
+	result := append([]ColumnLineage(nil), lineage...)
+	for i := range result {
+		result[i].SourcePath = append([]string(nil), lineage[i].SourcePath...)
+	}
+	return result
+}
+
 func cloneTableColumns(columns []TableColumn) []TableColumn {
 	result := append([]TableColumn(nil), columns...)
 	for i := range result {
@@ -40,6 +48,8 @@ type ColumnLineage struct {
 	// SourceInputIndex identifies the child input for multi-input operators
 	// such as Join. Unary operators use the zero value.
 	SourceInputIndex int `json:"sourceInputIndex,omitempty"`
+	// SourcePath identifies nested record/table fields below SourceName.
+	SourcePath []string `json:"sourcePath,omitempty"`
 }
 
 type TablePlanNode struct {
@@ -71,7 +81,7 @@ func (t *Table) planNode() TablePlanNode {
 	if t == nil { return TablePlanNode{Operation:"NilTable"} }
 	columns := make([]string, len(t.columns))
 	for i, column := range t.columns { columns[i] = column.Name }
-	lineage := append([]ColumnLineage(nil), t.columnLineage...)
+	lineage := cloneColumnLineage(t.columnLineage)
 	if t.planOperation != "" {
 		children := make([]TablePlanNode, 0, len(t.planSources))
 		for _, source := range t.planSources { children = append(children, source.planNode()) }
@@ -140,7 +150,8 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 		}
 		if len(node.ColumnLineage) > 0 {
 			parts := make([]string, len(node.ColumnLineage))
-			for i, item := range node.ColumnLineage { parts[i] = item.OutputName + "<-" + item.SourceName }
+			for i, item := range node.ColumnLineage { parts[i] = item.OutputName + "<-" + item.SourceName
+		if len(item.SourcePath) > 0 { parts[i] += "." + strings.Join(item.SourcePath, ".") } }
 			fmt.Fprintf(&builder, " {lineage: %s}", strings.Join(parts, ", "))
 		}
 		builder.WriteByte('\n')
