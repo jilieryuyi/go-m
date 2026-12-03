@@ -134,6 +134,11 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 	grouped.planOperation = "Group"
 	grouped.planDetails = fmt.Sprintf("kind=%s, keys=[%s], aggregations=%d", groupKindName(kind), strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
+	for _, key := range keyCopy {
+		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
+			OutputName: key, SourceName: key, SourceOperation: "Group",
+		})
+	}
 	return grouped, nil
 }
 
@@ -170,6 +175,11 @@ func (t *Table) GroupLocalStreaming(keys []string, aggregations []TableAggregati
 	grouped.planOperation = "Group"
 	grouped.planDetails = fmt.Sprintf("local-streaming, keys=%s, aggregations=%d", strings.Join(keyCopy, ","), len(aggregationCopy))
 	grouped.planSources = []*Table{t}
+	for _, key := range keyCopy {
+		grouped.columnLineage = append(grouped.columnLineage, ColumnLineage{
+			OutputName: key, SourceName: key, SourceOperation: "Group",
+		})
+	}
 	return grouped, nil
 }
 
