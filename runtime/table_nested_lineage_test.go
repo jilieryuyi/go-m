@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -25,7 +26,7 @@ func TestExpandRecordColumnTracksNestedFieldLineage(t *testing.T) {
 	if _, err := expanded.TraceColumnLineage("id"); err != nil { t.Fatalf("pass-through lineage: %v", err) }
 	planJSON, err := json.Marshal(expanded.Plan())
 	if err != nil { t.Fatal(err) }
-	if !json.Valid(planJSON) || !containsString(string(planJSON), `"sourcePath":["name"]`) {
+	if !json.Valid(planJSON) || !strings.Contains(string(planJSON), `"sourcePath":["name"]`) {
 		t.Fatalf("plan JSON omitted nested source path: %s", planJSON)
 	}
 }
@@ -67,13 +68,3 @@ func TestGroupLazyTracksKeysButDoesNotInventAggregationDependencies(t *testing.T
 	}
 }
 
-func containsString(value, fragment string) bool {
-	return len(fragment) == 0 || (len(value) >= len(fragment) && stringContains(value, fragment))
-}
-
-func stringContains(value, fragment string) bool {
-	for i := 0; i+len(fragment) <= len(value); i++ {
-		if value[i:i+len(fragment)] == fragment { return true }
-	}
-	return false
-}
