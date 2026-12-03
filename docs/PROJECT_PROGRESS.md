@@ -930,3 +930,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added permanent nested dependency failure propagation and memoization coverage across three Sections.
 - Added cancellation/retry coverage through a parent Environment thunk and two exported Section members.
 - Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD execution is pending.
+
+
+## 2026-12-04 — P7-275 Nested container dependencies
+
+- Added successful cross-Section evaluation through nested lazy Record and List values.
+- Added demand-boundary coverage showing a missing dependency is not observed until the exact list element is forced.
+- Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD execution is pending.
