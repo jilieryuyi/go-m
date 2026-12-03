@@ -3603,3 +3603,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Follow-up: direct indexed access now checks host cancellation at outer-column, row, and cell boundaries (`859db09`).
 
+## P7-166 — FromRows / FromList indexed input consumption (2026-12-03)
+
+- `Table.FromRows` no longer materializes the full outer rows list or each row's values slice. It uses indexed access after resolving finite lengths and keeps incremental output byte reservations.
+- `Table.FromList` no longer materializes its full input list or each splitter result into staging slices. It preserves `ExtraValues.Error`, `Ignore`, `List`, and default padding behavior.
+- Added generated outer/inner list regression cases for FromRows and generated outer/splitter-result plus ExtraValues tests for FromList.
+- Added incremental FromList budget test: 150 bytes allows the first two-column row (112 bytes) and rejects the next.
+- Commits: `bc2e554`, `f886130`, `c79f793`, `8ecccac`, `3578fbe`.
+- Latest commit had no associated Actions run returned; local tests were not run, so test status remains unverified.
+
