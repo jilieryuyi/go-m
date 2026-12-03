@@ -11,6 +11,8 @@ This is the first browser adapter. It is deliberately separate from the M parser
 
 ## Current protocol
 
+The extension uses Chrome Native Messaging host `com.jilieryuyi.go_m` to persist tasks and forward page events. Build and register the host using [native messaging setup](../native-messaging.md) before dispatching tasks.
+
 The extension accepts `GO_M_EXECUTE_TASK` through `chrome.runtime.sendMessage`:
 
 ```js
@@ -28,4 +30,4 @@ The background worker reuses an existing ChatGPT tab and only creates one when n
 - Completion is a conservative heuristic: assistant text must have appeared, the stop button must be absent, and the content must remain stable across several checks. A Go-side verifier should still inspect the final response.
 - No private React stores or undocumented endpoints are used. A page-world fetch/XHR hook can be added as optional telemetry, not as the source of truth.
 - The extension is scoped to `https://chatgpt.com/*`. Do not expand host permissions or execute remote scripts without an explicit security review.
-- The Go task store is the durable source of truth. MV3 service-worker memory is disposable.
+- The Go task store is the durable source of truth. MV3 service-worker memory is disposable. A completed page response is recorded as `verifying`; it is not marked successful until a Go-side verifier approves it.
