@@ -214,10 +214,17 @@ func newTableWithContext(columns []TableColumn, rows []Value, context *Evaluatio
 	}
 	columnCopy := cloneTableColumns(columns)
 	seen := make(map[string]struct{}, len(columnCopy))
-	for _, column := range columnCopy {
+	for i := range columnCopy {
+		column := &columnCopy[i]
 		if column.Name == "" { return nil, fmt.Errorf("table column name must not be empty") }
 		if _, exists := seen[column.Name]; exists { return nil, fmt.Errorf("duplicate table column %q", column.Name) }
 		seen[column.Name] = struct{}{}
+		// The structural Type is authoritative when supplied. Keep the legacy
+		// TypeName field synchronized at the schema boundary so downstream
+		// operators cannot observe contradictory descriptions of one column.
+		if column.Type != nil {
+			column.TypeName = column.Type.String()
+		}
 	}
 	rowCopy := make([]Value, len(rows))
 	for rowIndex, row := range rows {
