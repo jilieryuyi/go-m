@@ -303,6 +303,10 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 	defer evalContext.leave(t)
 
 	t.mu.Lock()
+	if err := evalContext.HostContext().Err(); err != nil {
+		t.mu.Unlock()
+		return Value{}, err
+	}
 	for t.state == thunkEvaluating {
 		hostContext := evalContext.HostContext()
 		if err := hostContext.Err(); err != nil {
@@ -350,11 +354,9 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		// An evaluator may be supplied by an extension and may not poll its
 		// context. Do not publish a successful result for a caller that was
 		// canceled while the computation was running; leave the thunk retryable.
-		if err == nil {
-			if contextErr := evalContext.HostContext().Err(); contextErr != nil {
-				err = contextErr
-				value = Value{}
-			}
+		if contextErr := evalContext.HostContext().Err(); contextErr != nil {
+			err = contextErr
+			value = Value{}
 		}
 
 		t.mu.Lock()
