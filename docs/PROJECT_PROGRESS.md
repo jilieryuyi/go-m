@@ -770,3 +770,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - No production code changed; this is regression coverage, not a new compatibility feature.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Validation is pending: no local Go tooling execution; GitHub Actions jobs continue to fail before runner allocation.
+
+## 2026-12-04 — P7-196 Fused Distinct fallback budget retry
+
+- Extended composite Distinct fallback budget retry coverage to both fused iterator orders. Retry uses a fresh, larger EvaluationContext while preserving the pending row and committed predicate state.
+- No production code changed; this is regression coverage for existing transient resource-error semantics.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Local tests and formatting were not run; CI runner allocation failure means execution remains unverified.
