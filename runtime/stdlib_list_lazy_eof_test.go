@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"testing"
 	"github.com/jilieryuyi/go-m/parser"
+	"testing"
 )
 
 func TestListFirstUsesDefaultForWrappedDynamicEOF(t *testing.T) {
