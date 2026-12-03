@@ -15,6 +15,7 @@ See:
 - [Project progress and capability estimates](docs/PROJECT_PROGRESS.md)
 - [Table runtime continuation plan (2026-12-01)](docs/TABLE_RUNTIME_CONTINUATION_2026-12-01.md)
 - [Table runtime continuation plan (2026-12-02)](docs/TABLE_RUNTIME_CONTINUATION_2026-12-02.md)
+- [Table runtime continuation plan (2026-12-03)](docs/TABLE_RUNTIME_CONTINUATION_2026-12-03.md)
 - [Host protocol and stdio transport](docs/HOST_PROTOCOL.md)
 - [Initial M standard library and table runtime](docs/STANDARD_LIBRARY.md)
 - [Section runtime](docs/SECTION_RUNTIME.md)
