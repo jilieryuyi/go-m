@@ -3237,3 +3237,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added explicit probe Close error propagation coverage after a joined row has been produced.
 - Existing join tests already cover build-side budget retry, candidate-comparison retry, cancellation, terminal-error cleanup, semantic fallback, all join kinds, and build-state release; the new tests connect these cases to the public lazy Table iterator lifecycle.
 - Exact-HEAD gofmt, full tests, race, vet, fuzz, and CI remain pending; no pass is claimed from unavailable runner logs.
+
+
+### P7-120 — Stable terminal error and cleanup-error replay
+
+- Fixed the shared validating table iterator so its cached terminal error includes both the original read/validation failure and any upstream Close failure.
+- Repeated Next calls after terminal failure now replay the complete joined error; repeated Close remains idempotent and retains the cleanup error.
+- Added a regression test asserting both error causes remain discoverable with errors.Is across repeated Next and Close, and upstream cleanup occurs exactly once.
+- Exact-HEAD gofmt, full tests, race, vet, fuzz, and CI remain pending. The previous run failed but GitHub's job-log endpoint returned BlobNotFound, so the failure stage is still unknown.
