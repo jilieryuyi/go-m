@@ -98,3 +98,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-202 — Distinct fallback unique-value accounting](docs/P7-202.md)
 - [P7-203 — Distinct fallback reservation retry](docs/P7-203.md)
 - [P7-204 — Distinct fallback comparison observability](docs/P7-204.md)
+- [P7-205 — Fused Project/Distinct comparison metrics](docs/P7-205.md)
