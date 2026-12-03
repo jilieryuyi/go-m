@@ -3378,3 +3378,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Structural semantic Type now supplies a missing TypeName and overrides a stale legacy TypeName; type metadata is cloned consistently.
 - Added a regression test covering both derived and stale TypeName values on aggregation result columns.
 - Validation: committed to main. CI status and local Go tests have not been verified in this environment; no test pass is claimed.
+
+
+## P7-142 — Unify eager and lazy ExpandTableColumn semantics
+
+- Replaced the separate eager expansion algorithm with an adapter over the existing lazy operator, followed by materialization in the caller's evaluation context.
+- Eager and lazy APIs now share validation, output ordering, structural nested-row schema propagation, and one-to-many behavior.
+- Fixed behavioral divergence: null and empty nested tables now consistently contribute zero rows instead of the eager API rejecting nulls or synthesizing a null-valued output row for empty tables.
+- Fixed empty-outer-table schema loss: selected output column types and Optional flags now come from the declared nested table/record type, even when no data rows are available.
+- Added regression tests comparing eager and lazy results for populated/null/empty nested tables and checking declared schema propagation with an empty outer table.
+- Validation: commits are on main. Exact-HEAD Go formatting/tests and CI still need a working runner; no test pass is claimed.
