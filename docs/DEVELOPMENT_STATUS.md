@@ -4579,3 +4579,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added regression coverage proving cancellation of one cursor does not poison a separate cursor or the shared generator cache.
 - No runtime API or standard-library version change.
 - Local formatting, unit tests, race tests, and vet have not been run in this environment.
+
+
+## P7-333 — Lazy list cancellation retry boundaries (2026-12-04)
+
+- Added cancellation-recovery tests for a later stage in a fused List.Transform pipeline, the List.TransformMany collection transform, and the List.TransformMany result selector.
+- Tests assert that retry resumes the pending stage/pair without rereading the source item, repeating successful earlier stages, advancing the inner iterator, or invoking downstream callbacks prematurely.
+- No public API or standard-library version change.
+- Local formatting, unit tests, race tests, and vet have not been run in this environment; exact-HEAD CI remains required.
