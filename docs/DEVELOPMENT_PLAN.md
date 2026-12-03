@@ -2654,3 +2654,10 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - Scope: enforce the TableRowIterator contract at the validating boundary and make terminal/cleanup behavior stable across repeated calls.
 - Acceptance: errors never expose a row; EOF and explicit close are idempotent; cleanup failures are replayed consistently; close-before-read and repeated EOF are covered.
 - Status: implementation and regression tests committed; exact-HEAD test/race/vet/CI validation pending.
+
+
+## P7-123 — Join-to-relational pipeline composition
+
+- Scope: exercise JoinLazy as an upstream source for filtering, projection and distinct operators.
+- Acceptance: construction remains lazy; early close releases the probe source exactly once; repeat traversal opens a fresh source and yields the complete ordered, deduplicated result.
+- Status: acceptance test added; exact-HEAD validation pending.

@@ -120,3 +120,71 @@ func (it *pipelineCompositionIterator) Close() error {
 	it.rows = nil
 	return nil
 }
+
+
+func TestJoinFilterProjectDistinctCompositionAcrossTraversals(t *testing.T) {
+	leftRows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("one")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "label", Value: TextValue("two")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(3)}, RecordField{Name: "label", Value: TextValue("three")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	opened := make([]*pipelineCompositionIterator, 0, 2)
+	left, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source := &pipelineCompositionIterator{rows: append([]Value(nil), leftRows...)}
+		opened = append(opened, source)
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	filtered, err := joined.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "KeepIDsAboveOne",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			id, found := args[0].Field("id")
+			if !found { return Value{}, ErrTypeMismatch }
+			return LogicalValue(id.String() != "1"), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	distinct, err := projected.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	if len(opened) != 0 { t.Fatal("composed pipeline opened its source during planning") }
+
+	// First traversal deliberately stops after one output. The next traversal
+	// must get a fresh probe iterator and still produce the complete result.
+	first, err := distinct.Iterate()
+	if err != nil { t.Fatal(err) }
+	row, ok, err := first.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first traversal first row: ok=%v err=%v", ok, err) }
+	id, _ := row.Field("id")
+	if id.String() != "2" { t.Fatalf("first traversal id=%s, want 2", id) }
+	if err := first.Close(); err != nil { t.Fatalf("early close: %v", err) }
+	if len(opened) != 1 || opened[0].closes == nil || *opened[0].closes != 1 {
+		t.Fatalf("first traversal source lifecycle: opens=%d", len(opened))
+	}
+
+	result, err := distinct.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("second traversal: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("second traversal rows=%d, want 2", result.RowCount()) }
+	for i, want := range []string{"2", "3"} {
+		got, found := result.rows[i].Field("id")
+		if !found || got.String() != want { t.Fatalf("row %d id=%v found=%v, want %s", i, got, found, want) }
+	}
+	if len(opened) != 2 { t.Fatalf("source opens=%d, want one per traversal", len(opened)) }
+	for i, source := range opened {
+		if source.closes == nil || *source.closes != 1 {
+			t.Fatalf("traversal %d source close count=%v, want 1", i, source.closes)
+		}
+	}
+}

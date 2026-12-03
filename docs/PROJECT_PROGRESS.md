@@ -617,3 +617,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Normalized non-transient upstream read errors to `ok=false`, preventing a non-conforming source from returning a row alongside an error.
 - Added protocol coverage for close-before-read, repeated EOF, EOF close-error replay, explicit close-error replay, and value-plus-error defense.
 - Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD CI validation pending.
+
+
+## P7-123 — Join-to-relational pipeline composition
+
+- Added an end-to-end public pipeline test for JoinLazy → Filter → Project → Distinct, including lazy construction, early-close cleanup, repeat traversal, output ordering and deduplication.
+- Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
