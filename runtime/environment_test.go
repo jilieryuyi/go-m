@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -213,5 +214,28 @@ func TestEnvironmentLazyBindingErrorIsMemoized(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("lazy evaluator calls = %d, want 1", calls)
+	}
+}
+
+
+func BenchmarkEnvironmentGetLexicalDepth(b *testing.B) {
+	for _, depth := range []int{1, 8, 32, 128} {
+		b.Run(fmt.Sprintf("depth_%d", depth), func(b *testing.B) {
+			root := NewEnvironment(nil)
+			if err := root.Define("target", NumberFromInt64(42)); err != nil {
+				b.Fatal(err)
+			}
+			env := root
+			for i := 0; i < depth; i++ {
+				env = env.Child()
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := env.Get("target"); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
