@@ -210,7 +210,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		rows = append(rows, record)
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsOut:1})
 	}
-	return NewTable(columns, rows)
+	return newTableWithContext(columns, rows, context)
 }
 
 func tableGroupKeysEqual(left, right []Value, context *EvaluationContext) (bool, error) {
