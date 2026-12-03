@@ -547,3 +547,64 @@ func TestGroupLazyRetriesAfterTransientDepthFailure(t *testing.T) {
 		t.Fatalf("lazy key thunk calls = %d, want 2", fieldCalls)
 	}
 }
+
+type failingGroupResultIterator struct {
+	nextErr error
+	closeErr error
+	closeCalls int
+}
+func (it *failingGroupResultIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.nextErr
+}
+func (it *failingGroupResultIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+
+func TestGroupLazyIteratorClosesMaterializedResultAtEOF(t *testing.T) {
+	closeErr := errors.New("group result close failed")
+	source := &closeTrackingGroupIterator{closeErr: closeErr}
+	iterator := &groupLazyIterator{
+		initialized: true,
+		inner: source,
+		source: &Table{},
+		keys: []string{"key"},
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+			t.Fatalf("Next attempt %d = (ok=%t, err=%v), want EOF close error", attempt, ok, err)
+		}
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("materialized result Close calls = %d, want 1", source.closeCalls)
+	}
+	if iterator.source != nil || iterator.keys != nil {
+		t.Fatal("group iterator retained source plan references after EOF")
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close after EOF = %v, want original close error", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("Close calls after repeated Close = %d, want 1", source.closeCalls)
+	}
+}
+
+func TestGroupLazyIteratorPreservesSourceAndCleanupErrors(t *testing.T) {
+	sourceErr := errors.New("group result read failed")
+	closeErr := errors.New("group result cleanup failed")
+	source := &failingGroupResultIterator{nextErr: sourceErr, closeErr: closeErr}
+	iterator := &groupLazyIterator{initialized: true, inner: source}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, sourceErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("Next = (ok=%t, err=%v), want both source and cleanup errors", ok, err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want 1", source.closeCalls)
+	}
+	_, _, replayed := iterator.Next(NewEvaluationContext())
+	if !errors.Is(replayed, sourceErr) || !errors.Is(replayed, closeErr) {
+		t.Fatalf("replayed error = %v, want both original causes", replayed)
+	}
+}
