@@ -158,8 +158,11 @@ func TestProjectionLineageStopsAtFilterBarrier(t *testing.T) {
 		return &sliceTableIterator{rows:[]Value{RecordValue(RecordField{Name:"id",Value:NumberFromInt64(1)},RecordField{Name:"payload",Value:TextValue("x")})}},nil
 	})
 	if err != nil { t.Fatal(err) }
-	predicate := FunctionValue(func(args []Value)(Value,error){ return BoolValue(true),nil })
-	filtered, err := source.FilterLazy(predicate)
+	predicate := FunctionValue(&NativeFunction{
+		Name: "AlwaysKeep", Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := source.SelectRowsLazy(predicate)
 	if err != nil { t.Fatal(err) }
 	projected, err := filtered.SelectColumnsLazy([]string{"payload"})
 	if err != nil { t.Fatal(err) }
