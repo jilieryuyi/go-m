@@ -878,7 +878,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
-		subtable, tableErr := NewTable(materialized.columns, group.rows)
+		subtable, tableErr := newTableWithContext(materialized.columns, group.rows, context)
 		if tableErr != nil { return nil, tableErr }
 		fields := make([]RecordField, 0, len(columns))
 		for i, key := range keys { fields = append(fields, RecordField{Name:key, Value:group.keyValues[i]}) }
@@ -892,7 +892,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		if err := context.consumeRows(1); err != nil { return nil, err }
 		rows = append(rows, record)
 	}
-	return NewTable(columns, rows)
+	return newTableWithContext(columns, rows, context)
 }
 
 // AggregateTableColumn replaces a nested table column with the values
@@ -939,7 +939,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 		if err := context.consumeRows(1); err != nil { return nil, err }
 		rows = append(rows, result)
 	}
-	return NewTable(columns, rows)
+	return newTableWithContext(columns, rows, context)
 }
 
 // SortCriterion identifies one stable table sort key.
