@@ -219,3 +219,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-301 — Centralize lazy table field lineage](docs/P7-301.md)
 
 - [P7-302 — Structured column lineage in table plans](docs/P7-302.md)
+
+- [P7-303 — Explicit column-lineage tracing API](docs/P7-303.md)
