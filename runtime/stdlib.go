@@ -385,7 +385,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if a[0].listGenerator != nil {
 					source := a[0]
 					transforms := []Value{a[1]}
-					if existing := a[0].listGenerator.pipeline; existing != nil {
+					if existing := a[0].listGenerator.transformPipelineSnapshot(); existing != nil {
 						source = existing.source
 						transforms = make([]Value, 0, len(existing.transforms)+1)
 						transforms = append(transforms, existing.transforms...)
