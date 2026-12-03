@@ -13,6 +13,16 @@ func mergeSemanticTypes(left, right semantic.Type) semantic.Type {
 		left.Kind == semantic.TypeUnknown || right.Kind == semantic.TypeUnknown {
 		return semantic.AnyType()
 	}
+	// A nullable wrapper around any/unknown is redundant for the same reason:
+	// these types already include null in their accepted value domain.
+	if left.Kind == semantic.TypeNullable && left.Item != nil &&
+		(left.Item.Kind == semantic.TypeAny || left.Item.Kind == semantic.TypeUnknown) {
+		left = semantic.AnyType()
+	}
+	if right.Kind == semantic.TypeNullable && right.Item != nil &&
+		(right.Item.Kind == semantic.TypeAny || right.Item.Kind == semantic.TypeUnknown) {
+		right = semantic.AnyType()
+	}
 	if left.Kind == semantic.TypeNullable || right.Kind == semantic.TypeNullable {
 		leftNullable := left.Kind == semantic.TypeNullable
 		rightNullable := right.Kind == semantic.TypeNullable
