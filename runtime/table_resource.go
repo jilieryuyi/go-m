@@ -107,6 +107,20 @@ func (w *tableWorkingSet) Reserve(bytes int64) error {
 	return nil
 }
 
+// ReserveItems safely charges count fixed-size entries without overflowing
+// int64 when converting a collection length into a byte estimate.
+func (w *tableWorkingSet) ReserveItems(count int, bytesPerItem int64) error {
+	if count < 0 || bytesPerItem < 0 {
+		return fmt.Errorf("negative table working-set item reservation: count=%d bytesPerItem=%d", count, bytesPerItem)
+	}
+	if count == 0 || bytesPerItem == 0 { return nil }
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if uint64(count) > uint64(maxInt64/bytesPerItem) {
+		return fmt.Errorf("table working-set item reservation overflow: count=%d bytesPerItem=%d", count, bytesPerItem)
+	}
+	return w.Reserve(int64(count) * bytesPerItem)
+}
+
 // Release is idempotent so callers may safely defer it across all exits.
 func (w *tableWorkingSet) Release() {
 	if w == nil || w.context == nil || w.bytes == 0 {
