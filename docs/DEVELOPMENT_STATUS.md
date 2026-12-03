@@ -3923,3 +3923,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added deterministic working-set byte reservations, int64 overflow guards, and host-cancellation checks before/during row projection.
 - Added regression coverage for caller row budgets and canceled contexts.
 - Details: `docs/P7-229.md`. Local Go validation and successful exact-HEAD CI remain outstanding.
+
+## P7-230 — Lazy column projection resource budgets (2026-12-04)
+
+- `Table.RemoveColumns`, `Table.RenameColumns`, and `Table.DuplicateColumn` now reserve schema metadata before publishing the lazy result and reserve each transformed row's owned field vector before constructing the output record.
+- `Table.DuplicateColumn` now reads the source field from the already-materialized field vector rather than traversing the record twice.
+- Added overflow and byte-budget regression tests for all three lazy projection operators.
+- Details: `docs/P7-230.md`. Local Go tests and exact-HEAD CI validation are still outstanding.
