@@ -572,3 +572,18 @@ small enough to tie directly to a regression fixture.
 - Audit all limit/cap checks in table consumers for the same read-before-check pattern (`Take`, `FirstN`, materialization, buffering, and conversion paths).
 - Add cancellation and close-error tests at the exact boundary, including source factories that return partially initialized iterators.
 - Review byte-budget reservations around materialization's growing output slice and nested schema Type copies.
+
+
+## P7-180 — Preserve cleanup failures at the materialization boundary
+
+- Added a regression for a source iterator whose `Close` fails after `maxRows` is reached.
+- Asserted that the returned error preserves both `ErrTableMaterializationLimit` and the source cleanup error via `errors.Is`.
+- Hardened the P7-179 regression fixture to construct Records with the public `RecordValue` constructor rather than relying on a nonexistent test helper.
+- Commits: `aad9332` (fixture correction), `88d7e10` (close-error regression).
+- Validation: committed tests are not represented as passing until CI executes them.
+
+### Next batch
+
+- Exercise the same close-error composition for source read errors, cancellation, and materialization byte-budget failures.
+- Check whether iterator wrappers consistently preserve both primary and cleanup errors when closing nested pipelines.
+- Add reusable lifecycle assertions for close-once behavior across fused and non-fused operators.
