@@ -4026,3 +4026,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Uses only the standard library and exercises the existing mutex-protected API; no runtime semantics changed.
 - Details: `docs/P7-256.md`.
 - The regression is committed but has not been locally executed; exact-HEAD CI and race validation remain outstanding.
+
+
+## P7-258 — Release iterator-owned execution state on Close (2026-12-04)
+
+- Close now drops retained predicate Values, projection metadata, node-ID maps, and transform closures across fused Filter/Project/Distinct and transform iterators.
+- Distinct releases key-column metadata as well as duplicate indexes; Project-Distinct also releases projection names and nested key metadata.
+- Added table-driven coverage for six iterator families, idempotent Close, and exactly-once upstream cleanup.
+- No public API or row semantics changed.
+- Details: `docs/P7-258.md`.
+- Tests have not been executed locally; exact-HEAD CI and race validation remain outstanding.
