@@ -728,3 +728,5 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - `ExtraValues.List` overflow values now have an explicit pre-allocation byte reservation; nested list creation no longer incurs an avoidable second slice copy.
 - Added budget-limit regression coverage. Commits: `0597ff0`, `523830c`.
 - Overall progress remains approximately 38% (33–43%, low confidence); latest test execution is unverified.
+
+- Follow-up: default Table.FromList splitter avoids a duplicate slice copy (`66c536d`). Latest Actions run failed before runner allocation (no steps, runner ID 0); this is infrastructure evidence, not a test result. Overall progress remains approximately 38% (33–43%, low confidence).
