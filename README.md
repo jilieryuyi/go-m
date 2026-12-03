@@ -201,3 +201,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-292 — Optional cells in ragged table conversions](docs/P7-292.md)
 
 - [P7-293 — Optional cells across lazy table pipelines](docs/P7-293.md)
+
+- [P7-294 — Demand-driven lazy projection and field access](docs/P7-294.md)
