@@ -208,6 +208,7 @@ type localGroupStreamingIterator struct {
 	groupIndex int
 	closed bool
 	closeErr error
+	terminalErr error
 	stats *TableExecutionStats
 	nodeID string
 	resourceContext *EvaluationContext
@@ -351,7 +352,7 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 }
 
 func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value Value, ok bool, resultErr error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
 	if it.stats != nil {
 		started := time.Now()
 		defer func() { it.stats.addOperatorElapsedAtNode("Group", it.nodeID, time.Since(started)) }()
@@ -368,14 +369,25 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 		if closeErr := it.Close(); closeErr != nil {
 			resultErr = errors.Join(resultErr, fmt.Errorf("group iterator close: %w", closeErr))
 		}
+		it.terminalErr = resultErr
 	}()
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.done { return Value{}, false, nil }
+	if it.done {
+		if closeErr := it.Close(); closeErr != nil {
+			it.terminalErr = closeErr
+			return Value{}, false, it.terminalErr
+		}
+		return Value{}, false, nil
+	}
 
 	if !it.active {
 		if err := it.pullCandidate(context); err != nil { return Value{}, false, err }
 		if !it.hasCandidate {
 			it.done = true
+			if closeErr := it.Close(); closeErr != nil {
+				it.terminalErr = closeErr
+				return Value{}, false, it.terminalErr
+			}
 			return Value{}, false, nil
 		}
 		if err := it.activateCandidate(context); err != nil { return Value{}, false, err }
@@ -419,7 +431,13 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 	it.groupIndex++
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{Groups: 1, RowsOut: 1}) }
 	it.clearActiveGroup()
-	if it.sourceDone && !it.hasCandidate { it.done = true }
+	if it.sourceDone && !it.hasCandidate {
+		it.done = true
+		// EOF is already known: release the source before returning the final
+		// group. A close failure is reported on the following Next/Close so the
+		// successfully computed final row is not lost.
+		it.terminalErr = it.Close()
+	}
 	return result, true, nil
 }
 
