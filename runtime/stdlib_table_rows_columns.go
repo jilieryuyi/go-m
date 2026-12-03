@@ -156,11 +156,20 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	rows := make([]Value, rowCount)
 	for rowIndex := 0; rowIndex < rowCount; rowIndex++ {
 		fields := make([]RecordField, len(columns))
+		fieldCount := 0
 		for columnIndex, column := range columns {
+			if rowIndex >= len(columnValues[columnIndex]) && column.Optional {
+				// Preserve Optional as field absence. NewTable normalizes the
+				// omitted field to null in its row representation, but the
+				// declared non-nullable type is not weakened.
+				continue
+			}
 			value := NullValue()
 			if rowIndex < len(columnValues[columnIndex]) { value = columnValues[columnIndex][rowIndex] }
-			fields[columnIndex] = RecordField{Name: column.Name, Value: value}
+			fields[fieldCount] = RecordField{Name: column.Name, Value: value}
+			fieldCount++
 		}
+		fields = fields[:fieldCount]
 		record, recordErr := RecordValue(fields...)
 		if recordErr != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, recordErr) }
 		rows[rowIndex] = record
