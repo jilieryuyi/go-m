@@ -58,8 +58,19 @@ func TestJoinLineageSelectsRightInputWhenNamesOverlapInInputs(t *testing.T) {
 
 	// Join's public flat schema currently rejects duplicate output names. Rename
 	// the right-side field first; lineage must still follow the correct child.
-	renamed, err := right.RenameColumns([][2]string{{"shared", "right_shared"}})
+	generator := FunctionValue(&NativeFunction{
+		Name: "RenameRightField",
+		Parameters: []NativeParameter{{Name:"name"}},
+		Implementation: func(args []Value) (Value, error) {
+			name, _ := args[0].Text()
+			if name == "shared" { return TextValue("right_shared"), nil }
+			return TextValue(name), nil
+		},
+	})
+	renameValue, err := tableTransformColumnNames([]Value{TableValue(right), generator}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
+	renamed, ok := renameValue.Table()
+	if !ok { t.Fatal("rename did not return table") }
 	joined, err := left.JoinLazy(renamed, []string{"left_id"}, []string{"right_id"}, JoinKindInner)
 	if err != nil { t.Fatal(err) }
 	trace, err := joined.TraceColumnLineage("right_shared")
