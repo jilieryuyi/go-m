@@ -4075,3 +4075,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added regression coverage for insufficient budget, no leaked temporary bytes, successful retry, and exactly-once predicate side effects.
 - Details: `docs/P7-261.md`.
 - CI validation is pending for the exact latest commit; no test pass is claimed yet.
+
+
+## P7-262 — Lazy-field projection recovery (2026-12-04)
+
+- Added lazy-record regression coverage for Project → Filter and Filter → Project fused execution.
+- Exercises a transient byte-budget failure after one field has already been forced, then retries with a fresh context.
+- Verifies completed lazy fields are not evaluated again, temporary working-set bytes are released, and Filter → Project does not replay its predicate.
+- Details: `docs/P7-262.md`.
+- Validation remains pending; no local test pass or green CI result is claimed.
