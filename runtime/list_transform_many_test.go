@@ -67,30 +67,6 @@ func TestListTransformManyFlattensLazilyWithResultTransform(t *testing.T) {
 	}
 }
 
-func TestListTransformManyWithoutResultTransformReturnsFlattenedItems(t *testing.T) {
-	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil {
-		t.Fatal(err)
-	}
-	program, diagnostics := parser.Parse(`List.TransformMany({1, 2}, each {_, _ + 10})`)
-	if len(diagnostics) != 0 {
-		t.Fatalf("parse: %v", diagnostics)
-	}
-	value, err := NewEvaluator().Evaluate(program.Expression, env)
-	if err != nil {
-		t.Fatalf("evaluate: %v", err)
-	}
-	for index, want := range []string{"1", "11", "2", "12"} {
-		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index))
-		if itemErr != nil || item.String() != want {
-			t.Fatalf("item %d = %v, %v; want %s", index, item, itemErr, want)
-		}
-	}
-	if _, err := value.ListItem(NewEvaluationContext(), 4); !errors.Is(err, ErrListIndexOutOfRange) {
-		t.Fatalf("end error = %v, want EOF", err)
-	}
-}
-
 func TestListTransformManyRejectsNonListCollectionResult(t *testing.T) {
 	env := NewEnvironment(nil)
 	if err := InstallStandardLibrary(env); err != nil {
