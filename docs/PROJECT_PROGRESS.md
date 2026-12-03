@@ -697,3 +697,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added regression coverage across all three conversion paths and strengthened Table.Column terminal error assertions.
 - Exact-commit validation remains pending because the Actions job exposes no steps or logs. Overall progress estimate remains approximately 38% (33–43%, low confidence).
 
+## P7-163 — Constructor allocation budgeting
+
+- Table.FromRows now validates and constructs records row-by-row, reserving output bytes before each row's record allocations instead of allocating a complete staging matrix first.
+- Added a partial-budget regression that verifies precise incremental accounting.
+- Validation remains unconfirmed: the Actions job has no exposed steps/logs. Overall progress estimate remains approximately 38% (33–43%, low confidence).
+
