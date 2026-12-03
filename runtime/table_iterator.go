@@ -171,6 +171,7 @@ type filterTableIterator struct {
 	closed bool
 }
 func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
@@ -226,6 +227,7 @@ func (it *fusedFilterTableIterator) addElapsed(name string, elapsed time.Duratio
 
 
 func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	if it.stats != nil { started := time.Now(); defer func() { it.addElapsed("Filter", time.Since(started)) }() }
 	for {
 		if !it.hasPendingRow {
@@ -296,6 +298,7 @@ func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Durat
 
 
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	if it.stats != nil {
 		started := time.Now()
 		defer func() {
@@ -405,6 +408,7 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 
 
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -523,6 +527,7 @@ type transformTableIterator struct {
 }
 
 func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if it.closed { return Value{}, false, nil }
 	if it.stats != nil && it.label == "Table.SelectColumns" {
 		started := time.Now()
 		defer func() { it.stats.addOperatorElapsed("Project", time.Since(started)) }()
