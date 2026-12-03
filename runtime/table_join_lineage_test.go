@@ -1,6 +1,9 @@
 package runtime
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestJoinPlanRecordsExplicitLeftAndRightColumnLineage(t *testing.T) {
 	left, err := NewTable([]TableColumn{{Name: "id"}, {Name: "left_value"}}, nil)
