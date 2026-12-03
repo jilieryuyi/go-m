@@ -301,8 +301,8 @@ func TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry(t *t
 		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			calls++
 			if calls == 1 { return Value{}, ErrEvaluationByteLimit }
-			values, listErr := args[0].List()
-			if listErr != nil { return Value{}, listErr }
+			values, ok := args[0].List()
+			if !ok || len(values) == 0 { return Value{}, ErrTypeMismatch }
 			return values[0], nil
 		},
 	})
