@@ -737,4 +737,4 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Repaired duplicated/malformed source fragments in the fused Table iterator implementation. This restores a coherent source structure but does not add a new M language capability or demonstrate broader compatibility.
 - Whole-project estimate remains approximately 38% (plausible range 33–43%, low confidence). The estimate is intentionally unchanged until exact-HEAD validation and the broader conformance inventory provide stronger evidence.
 - Current Table pipeline work remains implementation hardening: retry checkpoints, semantic equivalence, terminal errors, and resource cleanup. Full M grammar/runtime conformance and differential compatibility remain the dominant unfinished work.
-- Validation: local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run. Exact-HEAD GitHub Actions for the repair is pending.
+- Validation: local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run. Exact-HEAD GitHub Actions failed before runner allocation (`runner_id=0`, no steps); no Go test result is available.
