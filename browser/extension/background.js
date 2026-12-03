@@ -3,6 +3,14 @@ const pending = new Map();
 let nativePort = null;
 let nativeSequence = 0;
 const nativeRequests = new Map();
+let dispatchChain = Promise.resolve();
+
+function enqueueTask(task) {
+  const run = () => dispatchTask(task);
+  const result = dispatchChain.then(run, run);
+  dispatchChain = result.catch(() => {});
+  return result;
+}
 
 function getNativePort() {
   if (nativePort) return nativePort;
@@ -60,8 +68,16 @@ async function dispatchTask(task) {
   if (pending.has(task.id)) return;
   await nativeRequest({ type: "task.ensure", taskId: task.id, prompt: task.prompt });
   const tab = await ensureChatGPTTab(task);
-  pending.set(task.id, { tabId: tab.id, startedAt: Date.now() });
-  await chrome.tabs.sendMessage(tab.id, { type: "GO_M_RUN_CHAT_TASK", task });
+  let finish;
+  let fail;
+  const completed = new Promise((resolve, reject) => { finish = resolve; fail = reject; });
+  const timer = setTimeout(() => fail(new Error("task response timeout")), 10 * 60 * 1000);
+  pending.set(task.id, { tabId: tab.id, startedAt: Date.now(), finish, fail, timer });
+  const ack = await chrome.tabs.sendMessage(tab.id, { type: "GO_M_RUN_CHAT_TASK", task });
+  if (!ack?.ok) throw new Error(ack?.error || "content script rejected task");
+  await completed;
+  clearTimeout(timer);
+  pending.delete(task.id);
 }
 
 async function resumePersistedTasks() {
@@ -70,7 +86,7 @@ async function resumePersistedTasks() {
     const result = await nativeRequest({ type: "task.list" });
     for (const task of result.tasks || []) {
       if (task.state === "queued" || task.state === "interrupted") {
-        dispatchTask(task).catch(error => console.warn("go-m task recovery failed", task.id, error));
+        enqueueTask(task).catch(error => console.warn("go-m task recovery failed", task.id, error));
       }
     }
   } catch (error) {
@@ -96,7 +112,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message?.type === "GO_M_EXECUTE_TASK") {
       const task = message.task;
       if (!task?.id || !task?.prompt) throw new Error("task id and prompt are required");
-      await dispatchTask(task);
+      await enqueueTask(task);
       const tab = await findChatGPTTab();
       sendResponse({ ok: true, tabId: tab?.id ?? null, reused: Boolean(tab) });
       return;
@@ -107,7 +123,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       if (event?.taskId && pending.has(event.taskId)) {
         const current = pending.get(event.taskId);
         current.lastEvent = event;
-        pending.set(event.taskId, current);
+        if (event.type === "response.completed") current.finish(event);
+        if (event.type === "page.error") current.fail(new Error(event.error || "page automation failed"));
       }
       sendResponse({ ok: true });
       return;
