@@ -500,3 +500,25 @@ func TestTablePhysicalIteratorUsesExactOnlyForOneToOneMapping(t *testing.T) {
 		t.Fatalf("one-to-one physical mapping = %#v", nodes[0])
 	}
 }
+
+func TestMergeTableOperatorStatsSaturatesInsteadOfWrapping(t *testing.T) {
+	max := ^uint64(0)
+	current := TableOperatorStats{
+		RowsIn: max - 2,
+		GroupRetainedBytes: max - 10,
+		JoinHashIndexBytes: max - 1,
+		ElapsedNanoseconds: max,
+	}
+	delta := TableOperatorStats{
+		RowsIn: 3,
+		GroupRetainedBytes: 9,
+		JoinHashIndexBytes: 2,
+		ElapsedNanoseconds: 1,
+	}
+	got := mergeTableOperatorStats(current, delta)
+	if got.RowsIn != max || got.GroupRetainedBytes != max || got.JoinHashIndexBytes != max || got.ElapsedNanoseconds != max {
+		t.Fatalf("statistics wrapped instead of saturating: %#v", got)
+	}
+	got = mergeTableOperatorStats(TableOperatorStats{RowsOut: 4}, TableOperatorStats{RowsOut: 7})
+	if got.RowsOut != 11 { t.Fatalf("non-overflowing counter=%d, want 11", got.RowsOut) }
+}
