@@ -40,8 +40,10 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	columns := table.Columns()
 	renames := make(map[string]string, len(columns))
 	outputNames := make([]string, 0, len(columns))
+	sourceNames := make([]string, len(columns))
 	for i := range columns {
 		oldName := columns[i].Name
+		sourceNames[i] = oldName
 		generated, err := invokeHostFunction(args[1], []Value{TextValue(oldName)}, context)
 		if err != nil { return Value{}, fmt.Errorf("Table.TransformColumnNames column %q: %w", oldName, err) }
 		newName, ok := generated.Text()
@@ -75,18 +77,8 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	sourceOperation := table.planNode().Operation
 	result.columnLineage = make([]ColumnLineage, len(columns))
 	for i, column := range columns {
-		oldName := ""
-		for sourceName, outputName := range renames {
-			if outputName == column.Name {
-				oldName = sourceName
-				break
-			}
-		}
-		if oldName == "" {
-			return Value{}, fmt.Errorf("Table.TransformColumnNames: missing source mapping for output column %q", column.Name)
-		}
 		result.columnLineage[i] = ColumnLineage{
-			OutputName: column.Name, SourceName: oldName, SourceOperation: sourceOperation,
+			OutputName: column.Name, SourceName: sourceNames[i], SourceOperation: sourceOperation,
 		}
 	}
 	return TableValue(result), nil
