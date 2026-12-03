@@ -134,22 +134,32 @@ func (t *Table) RenameColumnsLazy(renames [][2]string)(*Table,error){
 		}},nil
 	})
 	if err != nil { return nil, err }
-	// Collapse adjacent rename stages into one source-name mapping. This
-	// keeps a later projection from traversing each intermediate rename.
+	// Compose field lineage across adjacent Rename and Project operators.
+	// projectionNames is position-aligned with t.columns and records the
+	// physical field names read from projectionSource.
 	renameSource := t
+	lineage := make(map[string]string, len(t.columns))
+	for index, column := range t.columns {
+		lineage[column.Name] = column.Name
+		if t.renameSource != nil {
+			if mapped, ok := t.renameNames[column.Name]; ok { lineage[column.Name] = mapped }
+		}
+		if t.projectionSource != nil && index < len(t.projectionNames) {
+			lineage[column.Name] = t.projectionNames[index]
+		}
+	}
 	if t.renameSource != nil {
 		renameSource = t.renameSource
+	}
+	if t.projectionSource != nil {
+		renameSource = t.projectionSource
 	}
 	result.renameSource = renameSource
 	result.renameNames = make(map[string]string, len(columns))
 	for _, column := range t.columns {
 		outputName := column.Name
 		if renamed, ok := renameMap[column.Name]; ok { outputName = renamed }
-		originalName := column.Name
-		if t.renameSource != nil {
-			if mapped, ok := t.renameNames[column.Name]; ok { originalName = mapped }
-		}
-		result.renameNames[outputName] = originalName
+		result.renameNames[outputName] = lineage[column.Name]
 	}
 	return result, nil
 }
