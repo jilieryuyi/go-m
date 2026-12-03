@@ -358,11 +358,24 @@ func (it *streamJoinIterator) nextCandidate() bool {
 func nullableJoinColumns(columns []TableColumn) []TableColumn {
 	result := cloneTableColumns(columns)
 	for i := range result {
-		if result[i].Type == nil || result[i].Type.Kind == semantic.TypeNullable { continue }
-		inner := cloneType(*result[i].Type)
-		wrapped := semantic.Type{Kind: semantic.TypeNullable, Item: &inner}
-		result[i].Type = &wrapped
-		result[i].TypeName = wrapped.String()
+		column := &result[i]
+		if column.Type != nil {
+			if column.Type.Kind != semantic.TypeNullable {
+				inner := cloneType(*column.Type)
+				wrapped := semantic.Type{Kind: semantic.TypeNullable, Item: &inner}
+				column.Type = &wrapped
+			}
+			// Structural metadata is authoritative when present. This also
+			// repairs stale legacy names on already-nullable columns.
+			column.TypeName = column.Type.String()
+			continue
+		}
+		// Tables created by older APIs may only carry TypeName. Preserve that
+		// information instead of silently claiming the outer-join column is
+		// non-nullable. The suffix operation is idempotent.
+		if column.TypeName != "" && !strings.HasSuffix(column.TypeName, "?") {
+			column.TypeName += "?"
+		}
 	}
 	return result
 }
