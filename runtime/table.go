@@ -803,9 +803,8 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	// on every exit; the input snapshot and constructed output tables have
 	// independent lifetimes and remain charged to the evaluation context.
 	var groupWorkingBytes int64
-	groupWorkingCommitted := false
 	defer func() {
-		if !groupWorkingCommitted && groupWorkingBytes > 0 {
+		if groupWorkingBytes > 0 {
 			context.releaseBytes(groupWorkingBytes)
 		}
 	}()
@@ -929,7 +928,6 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	}
 	result, resultErr := newTableWithContext(columns, rows, context)
 	if resultErr != nil { return nil, resultErr }
-	groupWorkingCommitted = true
 	return result, nil
 }
 
