@@ -229,3 +229,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-306 — Nested expansion and grouping-key lineage](docs/P7-306.md)
 
 - [P7-307 — Explicit aggregation dependency metadata](docs/P7-307.md)
+
+- [P7-308 — Recursive column dependency graphs](docs/P7-308.md)
