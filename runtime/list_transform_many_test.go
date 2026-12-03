@@ -349,3 +349,103 @@ func TestListTransformManyResultErrorUsesZeroBasedOuterIndex(t *testing.T) {
 		t.Fatalf("result selector error = %q, want zero-based outer index 0", got)
 	}
 }
+
+
+func TestListTransformManyCollectionErrorReportsSecondOuterIndex(t *testing.T) {
+	inner := &listGeneratorData{}
+	inner.next = func(_ *EvaluationContext, _ int64) (Value, bool, error) {
+		return Value{}, false, errors.New("second inner source failed")
+	}
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManySecondFailingCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			if pipelineTestInt64(t, args[0]) == 10 {
+				return ListValue(NumberFromInt64(1)), nil
+			}
+			return Value{kind: KindList, listGenerator: inner}, nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManySecondIdentitySelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(10), NumberFromInt64(20)), collection, selector, nil)
+	first, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || first.String() != "1" {
+		t.Fatalf("first item = %v, %v; want 1", first, err)
+	}
+	_, err = value.ListItem(NewEvaluationContext(), 1)
+	if err == nil || !strings.Contains(err.Error(), "collection item 1") {
+		t.Fatalf("second outer collection error = %v, want outer index 1", err)
+	}
+}
+
+func TestListTransformManyRetriesTransientCollectionTransformError(t *testing.T) {
+	calls := 0
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManyRetryCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 {
+				return Value{}, ErrEvaluationRowLimit
+			}
+			return ListValue(args[0]), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyRetryIdentity",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(42)), collection, selector, nil)
+	if _, err := value.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first read error = %v, want transient row-limit error", err)
+	}
+	item, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "42" {
+		t.Fatalf("retry item = %v, %v; want 42", item, err)
+	}
+	if calls != 2 {
+		t.Fatalf("collection transform calls = %d, want 2", calls)
+	}
+}
+
+func TestListTransformManyRetriesTransientResultSelectorError(t *testing.T) {
+	calls := 0
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManyRetryResultCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			return ListValue(args[0]), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyRetryResultSelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 {
+				return Value{}, ErrEvaluationRowLimit
+			}
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(77)), collection, selector, nil)
+	if _, err := value.ListItem(NewEvaluationContext(), 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first read error = %v, want transient row-limit error", err)
+	}
+	item, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || item.String() != "77" {
+		t.Fatalf("retry item = %v, %v; want 77", item, err)
+	}
+	if calls != 2 {
+		t.Fatalf("result selector calls = %d, want 2", calls)
+	}
+}
