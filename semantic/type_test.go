@@ -192,3 +192,26 @@ func TestIsAssignableFunctionParameterAnyDomainIsContravariant(t *testing.T) {
 		t.Fatal("a number-only function must not satisfy a nullable-number contract")
 	}
 }
+
+
+func TestIsAssignableFunctionReturnAnyIsCovariant(t *testing.T) {
+	number := primitive("number")
+	any := AnyType()
+	function := func(result Type) Type { return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: number}}, Return: typePointer(result)} }
+	if !IsAssignable(function(number), function(any)) {
+		t.Fatal("a function returning number should satisfy a contract allowing any return value")
+	}
+	if IsAssignable(function(any), function(number)) {
+		t.Fatal("a function returning any must not promise a concrete number result")
+	}
+	if !IsAssignable(function(UnknownType()), function(number)) || !IsAssignable(function(number), function(UnknownType())) {
+		t.Fatal("unknown return types should remain permissive during incomplete inference")
+	}
+	nullableNumber := NullableType(number)
+	if !IsAssignable(function(number), function(nullableNumber)) {
+		t.Fatal("a function returning number should satisfy a nullable-number result contract")
+	}
+	if IsAssignable(function(nullableNumber), function(number)) {
+		t.Fatal("a function returning nullable number must not satisfy a non-null number result contract")
+	}
+}
