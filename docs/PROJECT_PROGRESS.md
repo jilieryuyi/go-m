@@ -837,3 +837,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Added a regression using the actual `projectDistinctTableIterator`; projected output omits payload columns and retains two unique composite keys.
 - Confirmed the expected logical comparison count is four, with four inputs, two outputs, and two duplicates rejected. This extends P7-204 observability coverage to a fused execution path. Runtime test execution remains pending.
+
+## 2026-12-04 — P7-206 Distinct fallback cancellation
+
+- Added a cancellation checkpoint between retained composite-key comparisons in Distinct. It prevents launching another expensive deep equality operation after the host context has been cancelled.
+- Added a regression for unchanged pending/index state and zero comparison count on pre-comparison cancellation. This does not yet prove interruption inside one deep equality traversal; that remains the next target.
