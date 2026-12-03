@@ -356,3 +356,71 @@ func TestTableCombineSchemaIncludesEmptyInputsAndSurvivesMaterialization(t *test
 		}
 	}
 }
+
+type combineSingleRowIterator struct {
+	row Value
+	emitted bool
+	closeCalls int
+}
+
+func (it *combineSingleRowIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.emitted { return Value{}, false, nil }
+	it.emitted = true
+	return it.row, true, nil
+}
+
+func (it *combineSingleRowIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableCombineRetainsLazyRowAfterTransientFieldFailure(t *testing.T) {
+	fieldCalls := 0
+	row := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			fieldCalls++
+			if fieldCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return NumberFromInt64(42), nil
+		}),
+	}})
+
+	upstream := &combineSingleRowIterator{row: row}
+	source := &Table{
+		columns: []TableColumn{{Name: "id", TypeName: "number"}},
+		iteratorFactory: func() (TableRowIterator, error) { return upstream, nil },
+	}
+	iterator := &tableCombineIterator{
+		tables: []*Table{source},
+		columns: []TableColumn{{Name: "id", TypeName: "number"}},
+	}
+
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-budget error", ok, err)
+	}
+
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want the retained row", ok, err)
+	}
+	value, found, err := result.FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || value.String() != "42" {
+		t.Fatalf("retried row id = %v found=%t err=%v, want 42", value, found, err)
+	}
+	if fieldCalls != 2 {
+		t.Fatalf("lazy field evaluations = %d, want 2 (one failed attempt and one retry)", fieldCalls)
+	}
+	if upstream.closeCalls != 0 {
+		t.Fatalf("upstream Close calls before exhaustion = %d, want 0", upstream.closeCalls)
+	}
+
+	_, ok, err = iterator.Next(NewEvaluationContext())
+	if err != nil || ok {
+		t.Fatalf("exhaustion Next = (ok=%t, err=%v), want clean EOF", ok, err)
+	}
+	if upstream.closeCalls != 1 {
+		t.Fatalf("upstream Close calls after exhaustion = %d, want exactly 1", upstream.closeCalls)
+	}
+}
+
