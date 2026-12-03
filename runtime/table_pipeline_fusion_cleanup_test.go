@@ -97,3 +97,53 @@ func TestFusedFilterProjectDistinctCloseReleasesAllPendingState(t *testing.T) {
 		})
 	}
 }
+
+
+func TestFusedFilterProjectDistinctClosesSourceAtEOF(t *testing.T) {
+	closeErr := errors.New("EOF source close failed")
+	builders := []struct {
+		name string
+		build func(TableRowIterator) TableRowIterator
+	}{
+		{
+			name: "project-filter-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterProjectDistinctTableIterator{
+					inner: inner,
+					distinct: distinctTableIterator{seen: make(map[string]struct{})},
+				}
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			build: func(inner TableRowIterator) TableRowIterator {
+				return &filterThenProjectDistinctTableIterator{
+					inner: inner,
+					distinct: distinctTableIterator{seen: make(map[string]struct{})},
+				}
+			},
+		},
+	}
+
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			inner := &fusionCleanupIterator{closeErr: closeErr}
+			iterator := builder.build(inner)
+
+			for attempt := 1; attempt <= 2; attempt++ {
+				if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+					t.Fatalf("Next attempt %d = (ok=%t, err=%v), want cached EOF close error", attempt, ok, err)
+				}
+			}
+			if inner.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
+			}
+			if err := iterator.Close(); !errors.Is(err, closeErr) {
+				t.Fatalf("Close after EOF = %v, want original close error", err)
+			}
+			if inner.closeCalls != 1 {
+				t.Fatalf("source Close calls after repeated Close=%d, want exactly once", inner.closeCalls)
+			}
+		})
+	}
+}
