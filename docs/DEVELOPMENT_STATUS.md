@@ -4301,3 +4301,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added rows/columns round-trip cases and exact ordering/value assertions.
 - Constructors remain eager; this batch adds compatibility coverage, not streaming behavior.
 - Tests are committed but unexecuted because Actions jobs fail before runner allocation.
+
+
+## P7-291 — Empty table constructor cancellation (2026-12-04)
+
+- Fixed `Table.FromList`, `Table.FromRows`, and `Table.FromColumns` to observe host cancellation before length resolution and output construction.
+- This closes a loop-bypass defect for known-length empty inputs.
+- Added M-source regression coverage asserting `context.Canceled` and zero output-byte reservation for all three constructors.
+- Tests are committed but unexecuted; Actions runner initialization remains unavailable.
