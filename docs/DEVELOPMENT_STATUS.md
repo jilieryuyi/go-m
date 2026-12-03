@@ -3741,3 +3741,10 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The Distinct fallback equality loop counts each deep comparison attempt, including work repeated after a transient retry. Hash-map lookups are intentionally excluded.
 - Updated P7-202/P7-203 regressions to assert four comparisons for their respective fixtures. Production runtime and tests changed; local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
 - Next: assert fused/unfused comparison-count parity and test cancellation/error propagation during nested equality.
+
+## P7-205 — Fused Project/Distinct comparison metrics (2026-12-04)
+
+- Added a regression through `projectDistinctTableIterator` using four source rows and two unique List-valued keys.
+- The test checks projection output shape, two unique outputs, four fallback comparisons, row counters, and exactly-once source closure.
+- This validates that the comparison counter is visible through the fused Project → Distinct path. Local gofmt/tests/race/vet and exact-HEAD Actions remain unverified.
+- Next: cover Filter/Project/Distinct fused orders and cancellation during nested composite equality.
