@@ -241,5 +241,17 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	result.planOperation = "ExpandTableColumn"
 	result.planDetails = fmt.Sprintf("column=%s fields=%v", columnName, fields)
 	result.planSources = []*Table{table}
+	for _, output := range outputColumns {
+		if output.Name == columnName { continue }
+		result.columnLineage = append(result.columnLineage, ColumnLineage{
+			OutputName: output.Name, SourceName: output.Name, SourceOperation: "ExpandTableColumn",
+		})
+	}
+	for i, outputName := range newNames {
+		result.columnLineage = append(result.columnLineage, ColumnLineage{
+			OutputName: outputName, SourceName: columnName,
+			SourceOperation: "ExpandTableColumn", SourcePath: []string{fields[i]},
+		})
+	}
 	return TableValue(result), nil
 }
