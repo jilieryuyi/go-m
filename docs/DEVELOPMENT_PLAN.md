@@ -2770,3 +2770,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Concurrent callers requesting the same lazy field must share one underlying Thunk evaluation and observe the same result.
 - Looking up one field must not force unrelated fields; looking up a missing field must not force any field.
 - Add bounded completion checks and exact evaluator invocation assertions. Follow with cross-field and recursive dependency tests before changing production semantics.
+
+
+## P7-272 — Lazy List concurrent element access
+
+- Concurrent requests for one lazy list index must share one element Thunk evaluation.
+- Distinct indices must remain independently lazy; requesting one index must not force neighboring elements.
+- Use deterministic waiter synchronization, bounded completion, and evaluator call-count assertions.
