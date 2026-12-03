@@ -340,6 +340,15 @@ func newTableFromNormalizedRowsWithContext(columns []TableColumn, rows []Value, 
 	if len(columns) == 0 && len(rows) != 0 {
 		return nil, fmt.Errorf("table with rows requires at least one column")
 	}
+	// Reserve the lookup index and detached schema snapshot before either
+	// structure is allocated. The eager adoption path must follow the same
+	// accounting contract as newTableWithContext.
+	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema lookup"); err != nil {
+		return nil, err
+	}
+	if err := reserveTableSchemaBytes(context, int64(len(columns)), "Table constructor schema snapshot"); err != nil {
+		return nil, err
+	}
 	indexes := make(map[string]int, len(columns))
 	for i, column := range columns {
 		if column.Name == "" {
