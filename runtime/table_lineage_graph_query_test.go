@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -133,5 +134,32 @@ func TestColumnLineageGraphTraversalUnknownNodeReturnsEmpty(t *testing.T) {
 	}
 	if path, ok := graph.FindPath("missing", "known"); ok || len(path) != 0 {
 		t.Fatalf("FindPath with unknown start = %#v, %v", path, ok)
+	}
+}
+
+
+// BenchmarkColumnLineageGraphFindPath measures traversal over large sparse
+// lineage graphs. Graph construction is excluded from the timed section.
+func BenchmarkColumnLineageGraphFindPath(b *testing.B) {
+	for _, size := range []int{10000, 100000} {
+		b.Run(fmt.Sprintf("nodes_%d", size), func(b *testing.B) {
+			graph := ColumnLineageGraph{
+				Nodes: make([]ColumnLineageGraphNode, size),
+				Edges: make([]ColumnLineageGraphEdge, 0, size-1),
+			}
+			for i := 0; i < size; i++ {
+				id := fmt.Sprintf("n%d", i)
+				graph.Nodes[i] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Column: id}
+				if i > 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: fmt.Sprintf("n%d", i-1), To: id})
+				}
+			}
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, ok := graph.FindPath("n0", fmt.Sprintf("n%d", size-1)); !ok {
+					b.Fatal("expected path to exist")
+				}
+			}
+		})
 	}
 }
