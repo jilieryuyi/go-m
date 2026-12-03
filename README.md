@@ -151,3 +151,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-255 — Saturating iterator lifecycle counters](docs/P7-255.md)
 
 - [P7-265 — Thunk waiter takeover after owner cancellation](docs/P7-265.md)
+
+- [P7-266 — Deterministic thunk waiter synchronization](docs/P7-266.md)
