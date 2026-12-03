@@ -72,7 +72,7 @@ func (t *Table) planNode() TablePlanNode {
 	if t.planOperation != "" {
 		children := make([]TablePlanNode, 0, len(t.planSources))
 		for _, source := range t.planSources { children = append(children, source.planNode()) }
-		return TablePlanNode{Operation: t.planOperation, Details: t.planDetails, OutputColumns: columns, Children: children}
+		return TablePlanNode{Operation: t.planOperation, Details: t.planDetails, OutputColumns: columns, ColumnLineage: lineage, Children: children}
 	}
 	if t.distinctSource != nil { return TablePlanNode{Operation:"Distinct", Details:"stable first-seen deduplication", OutputColumns:columns, ColumnLineage:lineage, Children:[]TablePlanNode{t.distinctSource.planNode()}} }
 	if t.windowSource != nil {
@@ -188,6 +188,14 @@ func (t *Table) ExplainAnalyze(stats *TableExecutionStats) string {
 	return strings.TrimSuffix(builder.String(), "\n")
 }
 
+func formatColumnLineage(lineage []ColumnLineage) string {
+	parts := make([]string, len(lineage))
+	for i, item := range lineage {
+		parts[i] = item.OutputName + "<-" + item.SourceName
+	}
+	return strings.Join(parts, ", ")
+}
+
 // Explain renders Plan as a stable indented tree suitable for logs and tests.
 func (t *Table) Explain() string {
 	var builder strings.Builder
@@ -198,6 +206,9 @@ func (t *Table) Explain() string {
 		if node.Details != "" { builder.WriteString(" ("); builder.WriteString(node.Details); builder.WriteByte(')') }
 		if len(node.OutputColumns) > 0 {
 			builder.WriteString(" ["); builder.WriteString(strings.Join(node.OutputColumns, ", ")); builder.WriteByte(']')
+		}
+		if len(node.ColumnLineage) > 0 {
+			builder.WriteString(" {lineage: "); builder.WriteString(formatColumnLineage(node.ColumnLineage)); builder.WriteByte('}')
 		}
 		builder.WriteByte('\n')
 		for _, child := range node.Children { render(child, depth+1) }
