@@ -4587,3 +4587,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Tests assert that retry resumes the pending stage/pair without rereading the source item, repeating successful earlier stages, advancing the inner iterator, or invoking downstream callbacks prematurely.
 - No public API or standard-library version change.
 - Local formatting, unit tests, race tests, and vet have not been run in this environment. CI runs 3804–3806 failed, but GitHub returned no job steps and the log endpoint returned `BlobNotFound`; the failing step and cause remain unknown. Exact-HEAD CI remains required.
+
+
+## P7-334 — Wrapped EOF handling in lazy list accessors
+
+- Fixed `List.First` and `List.Single` to recognize wrapped `ErrListIndexOutOfRange` with `errors.Is`.
+- Added regression coverage for empty dynamic lists, one-item dynamic lists, and cancellation propagation.
+- Implementation, tests, and focused decision record are committed on `main`.
+- Validation remains pending: this environment has not run the Go toolchain; exact-HEAD Actions must be checked and diagnosed before claiming test success.
