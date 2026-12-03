@@ -485,3 +485,8 @@ small enough to tie directly to a regression fixture.
 
 - Dynamic list length discovery still fully consumes and memoizes generated items because the current table constructor must know the maximum column length before it can infer Optional metadata and construct a rectangular table. Known-length lists no longer incur a second full cell matrix copy.
 
+### Follow-up hardening
+
+- Restored explicit host-context cancellation checks around indexed outer-column access, each output row, and each output cell. This preserves the cancellation responsiveness previously provided by `ListIterator.Next` when switching to direct `ListItem` access.
+- Commit: `859db09`.
+
