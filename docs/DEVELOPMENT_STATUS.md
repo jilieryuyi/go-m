@@ -3301,3 +3301,21 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 
 - Follow-up regression test verifies that an explicit `Table.Combine` table type is enforced when the lazy result is consumed, rather than only when the plan is constructed.
 - GitHub Actions runs for commits `35d44d2` and `fbbdebf` both failed before a runner was assigned (`runner_id=0`, no steps executed). This is an infrastructure/startup failure, not evidence of a Go test failure; local Go execution remains unavailable in this session.
+
+
+## P7-134 — TransformColumns output type contracts (2026-12-03)
+
+- `Table.TransformColumns` now normalizes declared output types into both structural `semantic.Type` and the legacy `TypeName` field. A supplied structural type is canonical; a recognized TypeName-only annotation is upgraded to a structural type.
+- An unannotated per-column callback widens only its transformed column to semantic `any`. An unannotated default callback widens every column it may transform. This avoids retaining an input type that an arbitrary callback can invalidate.
+- Explicit output types continue to be enforced by the normal lazy table row validator at consumption time, without opening the source while planning.
+- Added regression tests for wrong callback return types, typed and untyped callbacks, default transforms, and TypeName/structural metadata consistency.
+
+## P7-135 — AddColumn schema metadata parity (2026-12-03)
+
+- `AddColumnTypedLazy` now publishes the declared type in both `Type` and `TypeName`; unannotated AddColumn retains its existing unknown-type behavior for compatibility.
+- Added a regression test for typed AddColumn metadata parity.
+
+### Validation status
+
+- GitHub Actions push runs through commit `de8520b` continue to fail before runner assignment (`runner_id=0`, no steps executed). This is an Actions infrastructure/startup failure; it provides no evidence about Go compilation or test results.
+- No local Go toolchain execution was available during this session. The new and existing tests remain unverified until a runner executes them.
