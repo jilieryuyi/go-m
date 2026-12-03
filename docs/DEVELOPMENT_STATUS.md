@@ -3397,3 +3397,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added parity tests for eager versus lazy row results, null record/list cells, empty lists, selected-field type and Optional metadata, and empty outer tables with nullable structural record schemas.
 - The new methods complement P7-142's eager Table expansion adapter and establish one consistent API pattern across all three expansion kinds.
 - Validation: commits are on main. GitHub Actions for the latest test commit is queued; exact-HEAD gofmt, go test, race, vet, and CI are not yet verified. No test pass is claimed.
+
+
+## P7-144a — TransformColumns missing-field and schema consistency
+
+- Fixed duplicate operation validation in `TransformColumnsWithMissingFieldLazy`: duplicate column transformations are now rejected consistently for all MissingField modes, including Ignore when the referenced column is absent from the declared input schema.
+- Added regression coverage for the previously accepted duplicate-missing-column case.
+- Added a schema/value contract test for MissingField.UseNull: the synthesized output field remains Optional, retains its declared nullable semantic Type and matching TypeName, and materializes as null.
+- Scope is intentionally narrow: this is the first concrete correction from the P7-144 schema audit, not a claim that all table operators have completed the audit.
+- Validation: source and tests are committed on main. Exact-HEAD Go tests and CI have not yet been confirmed; no test pass is claimed.
