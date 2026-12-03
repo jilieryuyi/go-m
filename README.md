@@ -242,3 +242,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-322 — Dynamic List.Transform pipeline fusion](docs/P7-322.md)
 - [P7-323 — Preserve dynamic List.Transform fusion boundaries](docs/P7-323.md)
+
+- [P7-324 — Dynamic List.Transform semantic equivalence](docs/P7-324.md)
