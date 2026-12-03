@@ -4595,3 +4595,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added regression coverage for empty dynamic lists, one-item dynamic lists, and cancellation propagation.
 - Implementation, tests, and focused decision record are committed on `main`.
 - Validation remains pending: this environment has not run the Go toolchain; exact-HEAD Actions must be checked and diagnosed before claiming test success.
+
+
+## P7-335 — Dynamic List.Last boundary coverage
+
+- Added regression tests for empty and multi-item generator-backed `List.Last` inputs.
+- Verified cancellation is propagated rather than treated as an empty list/default case.
+- No runtime/API behavior changed; this increment expands accessor conformance coverage.
+- Local Go validation remains unavailable in this environment; check exact-HEAD Actions before accepting the tests.
