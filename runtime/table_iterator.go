@@ -318,6 +318,7 @@ type projectFilterTableIterator struct {
 	projectionCursor int
 	predicateCursor int
 	closeErr error
+	terminalErr error
 	closed bool
 }
 func (it *projectFilterTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -329,7 +330,8 @@ func (it *projectFilterTableIterator) addElapsed(name string, elapsed time.Durat
 
 
 func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
+	if context == nil { context = NewEvaluationContext() }
 	if it.stats != nil {
 		started := time.Now()
 		defer func() {
@@ -389,9 +391,13 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		for i := it.predicateCursor; i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
 			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{projected}, context)
-			if invokeErr != nil { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr) }
+			if invokeErr != nil {
+				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
+				if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
+				return Value{}, false, it.fail(wrapped)
+			}
 			value, valid := result.Logical()
-			if !valid { return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch) }
+			if !valid { return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
 			it.indexes[i]++
 			it.predicateCursor = i + 1
 			if !value { keep = false; break }
@@ -411,6 +417,13 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 }
 
+
+func (it *projectFilterTableIterator) fail(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
+}
 
 func (it *projectFilterTableIterator) Close() error {
 	it.pendingRow = Value{}
@@ -452,7 +465,7 @@ func (it *filterProjectTableIterator) addElapsed(name string, elapsed time.Durat
 
 
 func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.terminalErr }
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -467,8 +480,16 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil || !ok {
-				return Value{}, ok, err
+			if err != nil {
+				if isTransientEvaluationError(err) { return Value{}, false, err }
+				return Value{}, false, it.finish(err)
+			}
+			if !ok {
+				if closeErr := it.Close(); closeErr != nil {
+					it.terminalErr = closeErr
+					return Value{}, false, it.terminalErr
+				}
+				return Value{}, false, nil
 			}
 			it.pendingRow = row
 			it.hasPendingRow = true
@@ -486,11 +507,13 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{row}, context)
 			if invokeErr != nil {
-				return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
+				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr)
+				if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }
+				return Value{}, false, it.finish(wrapped)
 			}
 			value, valid := result.Logical()
 			if !valid {
-				return Value{}, false, fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)
+				return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch))
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
@@ -519,17 +542,18 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			name := it.names[it.projectionCursor]
 			value, found, fieldErr := row.FieldWithContext(name, context)
 			if fieldErr != nil {
-				return Value{}, false, fieldErr
+				if isTransientEvaluationError(fieldErr) { return Value{}, false, fieldErr }
+				return Value{}, false, it.finish(fieldErr)
 			}
 			if !found {
-				return Value{}, false, fmt.Errorf("Table.SelectColumns row: missing column %q", name)
+				return Value{}, false, it.finish(fmt.Errorf("Table.SelectColumns row: missing column %q", name))
 			}
 			it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
 			it.projectionCursor++
 		}
 		projected, err := RecordValue(it.pendingProjectionFields...)
 		if err != nil {
-			return Value{}, false, err
+			return Value{}, false, it.finish(err)
 		}
 		if it.stats != nil {
 			it.addOperator("Filter", TableOperatorStats{RowsOut: 1})
@@ -544,6 +568,13 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		return projected, true, nil
 	}
 }
+func (it *filterProjectTableIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil { err = errors.Join(err, fmt.Errorf("iterator close: %w", closeErr)) }
+	it.terminalErr = err
+	return err
+}
+
 func (it *filterProjectTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
@@ -585,7 +616,14 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		var ok bool
 		var err error
 		row, ok, err = it.inner.Next(context)
-		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }; if !ok { return Value{}, false, nil }
+		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
+		if !ok {
+			if closeErr := it.Close(); closeErr != nil {
+				it.terminalErr = closeErr
+				return Value{}, false, it.terminalErr
+			}
+			return Value{}, false, nil
+		}
 		it.pendingRow = row
 		it.hasPendingRow = true
 		if it.stats != nil && it.label == "Table.SelectColumns" {
