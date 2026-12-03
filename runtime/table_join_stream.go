@@ -22,13 +22,21 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 	}
 	leftColumns := t.Columns()
 	rightColumns := right.Columns()
-	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
+	if kind == JoinKindRightOuter || kind == JoinKindFullOuter {
 		leftColumns = nullableJoinColumns(leftColumns)
 	}
-	if kind == JoinKindLeftOuter || kind == JoinKindFullOuter || kind == JoinKindLeftAnti {
+	if kind == JoinKindLeftOuter || kind == JoinKindFullOuter {
 		rightColumns = nullableJoinColumns(rightColumns)
 	}
-	columns := append(leftColumns, rightColumns...)
+	var columns []TableColumn
+	switch kind {
+	case JoinKindLeftAnti:
+		columns = leftColumns
+	case JoinKindRightAnti:
+		columns = rightColumns
+	default:
+		columns = append(leftColumns, rightColumns...)
+	}
 	joined, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		left, err := t.Iterate()
 		if err != nil { return nil, err }
@@ -278,7 +286,10 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			left,matched:=it.currentLeft,it.matched
 			it.haveLeft=false
 			if !matched && it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
-			if !matched&&(it.kind==JoinKindLeftOuter||it.kind==JoinKindFullOuter||it.kind==JoinKindLeftAnti) {
+			if !matched && it.kind == JoinKindLeftAnti {
+				return left, true, nil
+			}
+			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
 				row,err:=joinRecordWithNullRight(left,it.rightRows.columns)
 				return row,err==nil,err
 			}
@@ -292,6 +303,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			i:=it.rightTailIndex;it.rightTailIndex++
 			if it.rightMatched[i] {continue}
 			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
+			if it.kind == JoinKindRightAnti {
+				return it.rightRows.rows[i], true, nil
+			}
 			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i])
 			return row,err==nil,err
 		}
