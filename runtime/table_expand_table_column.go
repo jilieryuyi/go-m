@@ -16,6 +16,7 @@ type expandTableColumnIterator struct {
 	fields []string
 	outputNames []string
 	optionalFields map[string]bool
+	outerColumnCount int
 	pendingOuter Value
 	pendingSourceRow Value
 	hasPendingSourceRow bool
@@ -56,6 +57,14 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 				}
 			}
 			nestedRow := it.pendingNestedRow
+			// This row's detached field vectors and replacement record are
+			// ephemeral: Materialize separately accounts the retained output row.
+			// Reserve before asking lazy records to allocate their field slices.
+			workingBytes := int64(48) + int64(it.outerColumnCount+len(it.fields))*24
+			if err := ctx.consumeBytes(workingBytes); err != nil {
+				return Value{}, false, fmt.Errorf("Table.ExpandTableColumn working set: %w", err)
+			}
+			defer ctx.releaseBytes(workingBytes)
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
 			if err != nil { return Value{}, false, err }
 			expanded := make([]RecordField, len(it.fields))
@@ -221,7 +230,7 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
 		outer, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...), optionalFields:optionalFields}, nil
+		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...), optionalFields:optionalFields, outerColumnCount:len(table.columns)}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "ExpandTableColumn"
