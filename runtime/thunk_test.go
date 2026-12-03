@@ -790,3 +790,66 @@ func TestThunkDoesNotCacheSuccessAfterOwnerCancellation(t *testing.T) {
 		t.Fatalf("evaluator calls = %d, want 2", got)
 	}
 }
+
+
+func TestThunkCanceledCallerDoesNotReadMemoizedValue(t *testing.T) {
+	var calls int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return NumberFromInt64(303), nil
+	})
+	if value, err := thunk.Force(NewEvaluationContext()); err != nil || value.String() != "303" {
+		t.Fatalf("initial Force() = %v, %v; want 303", value, err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	value, err := thunk.Force(NewEvaluationContextWithContext(host))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Force() with canceled caller = %v, %v; want context.Canceled", value, err)
+	}
+	if value != (Value{}) {
+		t.Fatalf("canceled caller received cached value %v, want zero value", value)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("evaluator calls = %d, want cached evaluator to remain uncalled", got)
+	}
+}
+
+func TestThunkCancellationOverridesEvaluatorErrorBeforePublication(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	permanentErr := errors.New("extension operation failed")
+	ownerHost, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		close(started)
+		<-release
+		return Value{}, permanentErr
+	})
+	result := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContextWithContext(ownerHost))
+		result <- err
+	}()
+	<-started
+	cancel()
+	close(release)
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("owner error = %v, want context.Canceled rather than evaluator error", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("canceled owner did not return")
+	}
+	thunk.mu.Lock()
+	state := thunk.state
+	thunk.mu.Unlock()
+	if state != thunkPending {
+		t.Fatalf("state after canceled evaluator error = %v, want pending", state)
+	}
+	value, err := thunk.Force(NewEvaluationContext())
+	if !errors.Is(err, permanentErr) || value != (Value{}) {
+		t.Fatalf("healthy retry = %v, %v; want original evaluator error", value, err)
+	}
+}
