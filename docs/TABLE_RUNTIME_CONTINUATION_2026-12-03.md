@@ -279,3 +279,11 @@ small enough to tie directly to a regression fixture.
 - Added regression coverage for successful lazy payload preservation and for propagation of a lazy output-field error.
 - Commit: `d2105cc801bac27ab271d42fa827e98ccc8fa8f1` (implementation); `c78ae3709b13886b8e84015a68e290d1aac98588` (tests).
 - Validation: code and test source reviewed. GitHub Actions runner provisioning remains unavailable; no passing Go test run is claimed.
+
+
+## P7-157 — Verify NestedJoin → Expand lazy payload preservation
+
+- Extended the NestedJoin lazy-record regression coverage to the full composition path: a lazy right-side key is forced for matching, while a separate lazy payload remains unevaluated in the nested result.
+- The test then expands that nested table and verifies the right payload is materialized correctly exactly once. This protects the intended boundary: join keys may be evaluated to establish matches, but unrelated nested payload fields remain deferred until expansion requests them.
+- Commit: `e84d5933a0d77d0a0f90de46dc7f0ca9f4ad602f`.
+- Validation: test source added and reviewed; Actions runner provisioning has not yet produced an executable test job.
