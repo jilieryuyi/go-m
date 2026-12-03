@@ -4180,3 +4180,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a three-Section missing-binding dependency chain and verified the originating `ErrUnknownBinding` reaches the exported Alpha field and is memoized across subsequent reads.
 - Added a transient `context.Canceled` failure injected through a parent Environment thunk. The first exported-member read must surface cancellation; a later read with a fresh context must retry the entire dependency chain and return the successful value.
 - These tests exercise error behavior through Section exports, nested member bindings, and parent lexical scope. Overall estimate remains approximately 38% (33–43%, low confidence). Runtime execution remains unverified.
+
+
+## P7-275 — Nested Record/List dependencies across Sections
+
+- Added an end-to-end dependency chain from a shared Section member through a lazy Record field and lazy List elements into another Section's exported members.
+- Added a negative-path test proving construction and selection of the outer Record/List remain lazy; a missing dependency is surfaced only when the corresponding list element is forced.
+- Both tests reuse one EvaluationContext through each container access, validating dependency-cycle/resource context continuity across nested values.
+- Overall estimate remains approximately 38% (33–43%, low confidence). Execution remains unverified.
