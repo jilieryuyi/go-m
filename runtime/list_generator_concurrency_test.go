@@ -151,3 +151,27 @@ func TestListGeneratorConcurrentRequestsProduceEachIndexOnce(t *testing.T) {
 		t.Fatalf("producer calls = %d, want 8 (indices 0 through 7)", got)
 	}
 }
+
+
+func BenchmarkListGeneratorCachedParallel(b *testing.B) {
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		return NumberFromInt64(index), true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+	if _, err := list.ListItem(nil, 255); err != nil {
+		b.Fatal(err)
+	}
+
+	var cursor atomic.Uint64
+	b.ReportAllocs()
+	b.ResetTimer()
+	b.RunParallel(func(pb *testing.PB) {
+		for pb.Next() {
+			index := int64(cursor.Add(1) & 255)
+			if _, err := list.ListItem(nil, index); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
