@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -201,3 +202,46 @@ func TestStandardLibraryTableFromColumnsInfersOptionalityPerColumn(t *testing.T)
 		})
 	}
 }
+
+type conversionErrorIterator struct {
+	readErr error
+	closeErr error
+	closeCalls int
+}
+func (it *conversionErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.readErr
+}
+func (it *conversionErrorIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableEagerConversionsPreserveReadAndCloseErrors(t *testing.T) {
+	tests := []struct {
+		name string
+		convert func(Value) (Value, error)
+	}{
+		{name:"ToRows", convert:func(table Value)(Value,error){ return tableToRows([]Value{table}, NewEvaluationContext()) }},
+		{name:"ToColumns", convert:func(table Value)(Value,error){ return tableToColumns([]Value{table}, NewEvaluationContext()) }},
+		{name:"ToList", convert:func(table Value)(Value,error){ return tableToList([]Value{table}, NewEvaluationContext()) }},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			readErr := errors.New("source read failed")
+			closeErr := errors.New("source close failed")
+			iterator := &conversionErrorIterator{readErr:readErr, closeErr:closeErr}
+			table, err := NewLazyTable([]TableColumn{{Name:"id"}}, func() (TableRowIterator,error) {
+				return iterator, nil
+			})
+			if err != nil { t.Fatal(err) }
+			_, err = test.convert(TableValue(table))
+			if !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
+				t.Fatalf("conversion error = %v, want both read and close errors", err)
+			}
+			if iterator.closeCalls != 1 {
+				t.Fatalf("source Close calls = %d, want exactly one", iterator.closeCalls)
+			}
+		})
+	}
+}
+
