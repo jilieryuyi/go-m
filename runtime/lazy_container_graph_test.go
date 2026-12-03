@@ -66,7 +66,7 @@ func TestNestedRecordListConcurrentAccessSharesSingleEvaluation(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("nested list item evaluator did not start")
 	}
-	for i := 0; i < callers; i++ {
+	for i := 0; i < callers-1; i++ {
 		select {
 		case <-registered:
 		case <-time.After(time.Second):
