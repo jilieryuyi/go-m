@@ -4093,3 +4093,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added `TestThunkConcurrentWaitHonorsCallerCancellation` to verify prompt waiter cancellation, owner completion, and preserved memoized result.
 - Details: `docs/P7-263.md`.
 - No local test execution or green CI result is claimed yet.
+
+
+## P7-264 — Thunk waiter takeover after transient owner failure (2026-12-04)
+
+- Added `TestThunkWaiterTakesOverAfterTransientOwnerFailure` to cover the handoff after an active evaluator returns a retryable byte-budget error.
+- Confirms the owner receives its transient error, a waiting caller takes over and succeeds, and the evaluator executes exactly twice rather than permanently caching the transient failure.
+- Details: `docs/P7-264.md`.
+- Test has not been executed locally; no green CI result is claimed.
