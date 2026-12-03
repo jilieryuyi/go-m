@@ -4509,3 +4509,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added a differential regression that evaluates equivalent two-stage `List.Transform` expressions over a literal list and a dynamic `List.Generate` source.
 - Confirms the dynamic path fuses two adjacent stages and returns the same ordered values as the eager-list path (`{4, 6, 8}`).
 - The test is committed. Formatting, exact-HEAD unit tests, race tests, and vet remain unverified. Go Actions run 3740 failed without exposed steps/logs; retrying the failed job produced no diagnostics, so the failure is not attributed to the code.
+
+
+## P7-325 — Lazy List.TransformMany (2026-12-04)
+
+- Added `List.TransformMany(list, collectionTransform, optional resultTransform)` as a lazy generator-backed flattening operation.
+- Streams one inner list at a time without materializing the flattened output; the optional result selector receives the outer and inner item.
+- Added laziness, ordering, selector, omitted-selector, and invalid collection-result regression tests.
+- Bumped `StandardLibraryVersion` to 69.
+- Exact-HEAD formatting, unit tests, race tests, vet, and GitHub Actions validation remain pending.
