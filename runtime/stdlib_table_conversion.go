@@ -175,6 +175,7 @@ func tableFromList(args []Value, ctx *EvaluationContext) (Value, error) {
 
 func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr error) {
 	if len(args) == 0 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.ToList table: %w", ErrTypeMismatch) }
+	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	var combiner Value
 	if len(args) > 1 && args[1].Kind() != KindNull {
@@ -209,17 +210,29 @@ func tableToList(args []Value, ctx *EvaluationContext) (result Value, resultErr 
 			if !exists { return Value{}, fmt.Errorf("Table.ToList row %d missing column %q", rowIndex, column.Name) }
 			values[i] = value
 		}
+		var output Value
 		if combiner.Kind() == KindFunction {
-			value, callErr := invokeHostFunction(combiner, []Value{ListValue(values...)}, ctx)
+			// values is newly allocated for this row and is not mutated after
+			// invocation. Transfer ownership directly instead of making the
+			// defensive second copy performed by ListValue.
+			rowValues := Value{kind: KindList, list: values}
+			value, callErr := invokeHostFunction(combiner, []Value{rowValues}, ctx)
 			if callErr != nil { return Value{}, fmt.Errorf("Table.ToList combiner row %d: %w", rowIndex, callErr) }
-			out = append(out, value)
+			output = value
 		} else {
 			combined, combineErr := combineTextValues(values, ",", 1)
 			if combineErr != nil { return Value{}, fmt.Errorf("Table.ToList default combiner row %d: %w", rowIndex, combineErr) }
-			out = append(out, TextValue(combined))
+			output = TextValue(combined)
 		}
+		// Account for the retained result-list slot before growing its backing
+		// storage. A rejected reservation leaves the output prefix unchanged.
+		if err := ctx.consumeBytes(24); err != nil {
+			return Value{}, fmt.Errorf("Table.ToList result row %d: %w", rowIndex, err)
+		}
+		out = append(out, output)
 	}
-	return ListValue(out...), nil
+	// out is a newly owned slice; transfer it without ListValue's extra copy.
+	return Value{kind: KindList, list: out}, nil
 }
 
 func combinerTextByDelimiter(args []Value, _ *EvaluationContext) (Value, error) {
