@@ -800,3 +800,11 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Failed fallback retention must not increase DistinctFallbackBytes; successful retry must account exactly 72 bytes once while preserving the original 64-byte hash-index initialization charge.
 - Both fused operator orders retain their one-read/one-predicate/no-premature-close lifecycle assertions.
 - Regression coverage only; no production code changed. Local Go tests and formatting remain unverified due to unavailable local execution and Actions runner allocation failures.
+
+
+## 2026-12-04 — P7-200 Distinct hashable-key accounting
+
+- Added a two-unique/one-duplicate scalar-key fixture.
+- Pins hash-index bytes to the 64-byte initialization plus one encoded-key/entry charge for each unique key; duplicate suppression must not charge again.
+- Confirms zero fallback bytes and matching Distinct row counters, along with source exhaustion and exactly-once cleanup.
+- Test-only coverage; no production code changed. Runtime execution and formatting remain unverified.
