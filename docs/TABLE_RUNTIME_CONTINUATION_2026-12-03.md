@@ -144,3 +144,13 @@ small enough to tie directly to a regression fixture.
 - Added `TestNestedJoinMarksSynthesizedLeftColumnsNullable`, covering all three join kinds, structural and legacy type names, Optional-to-Required transition, and the actual null value in the right-only output row.
 - Commits: `129272c5540408d865a013c508e24b13c16ca06f` (implementation), `02ba7371e3240d58469ba426809334e233278989` (regression test).
 - Validation: pending CI; no local Go test execution is available in this workflow.
+
+
+## P7-154 — NestedJoin zero-row schema contract
+
+- Added `runtime/table_nested_join_zero_row_schema_test.go` to cover all six nested join kinds when both inputs contain zero rows.
+- The fixture verifies that output schema remains available independently of row materialization, including nested-table row field order, semantic types, legacy `TypeName`, and Optional metadata.
+- It also checks the Required + Nullable contract for synthesized left-side columns in RightOuter, FullOuter, and RightAnti results.
+- Test commit: `e965036b6d233b84289543e630eda2dbcc57d92e`.
+- Validation: the test is committed, but has not been executed in this session. Do not treat it as passing until the exact-HEAD workflow or a local Go toolchain confirms it.
+- Next: continue the P7-144 schema matrix with zero-row ExpandTableColumn and table-producing transformations; then reconcile the table schema fixtures with a single reusable assertion helper.
