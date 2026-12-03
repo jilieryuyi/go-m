@@ -3350,3 +3350,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Explicit output table types remain authoritative and continue to be enforced by row validation during consumption.
 - Added regression coverage for nested List/Record union, local field widening, nullable propagation, Optional metadata, and TypeName/structural-Type consistency.
 - Exact-HEAD gofmt, go test ./..., race, vet, fuzz, and GitHub Actions remain pending; no test pass is claimed.
+
+
+## P7-139 — Group and NestedJoin structural schema propagation (2026-12-03)
+
+- Table.NestedJoin now publishes a structural `table<record{...}>` type for its nested result column, derived from the right-side table schema. Nested field types and Optional flags are retained; the schema is not reduced to the generic `table` label.
+- IncrementalTableAggregation now accepts an optional semantic result Type, and GroupIncremental preserves it on the output aggregation column. Existing TypeName-only declarations remain compatible.
+- Added tests for NestedJoin nested-table schema and GroupIncremental structural aggregation metadata.
+- Existing GroupLazy and blocking Group paths already preserve `TableAggregation.Type`; this batch closes the metadata gap in the incremental API.
+- Exact-HEAD formatting and tests are pending. No local Go toolchain validation is available in this session; GitHub Actions result will be checked separately.
