@@ -220,3 +220,44 @@ func TestListTransformPipelinePermanentErrorReleasesMetadata(t *testing.T) {
 		t.Fatal("failed generator retained transform pipeline metadata")
 	}
 }
+
+
+func TestListTransformPipelineDoesNotFuseAcrossSelect(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`List.Transform(List.Select(List.Transform(List.Generate(() => 1, each _ <= 3, each _ + 1), each _ + 1), each _ > 2), each _ * 10)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	if value.listGenerator == nil || value.listGenerator.pipeline == nil {
+		t.Fatal("expected the final dynamic transform to have its own pipeline")
+	}
+	if got := len(value.listGenerator.pipeline.transforms); got != 1 {
+		t.Fatalf("outer pipeline stages = %d, want 1; Select must be a fusion boundary", got)
+	}
+
+	filtered := value.listGenerator.pipeline.source
+	if filtered.listGenerator == nil {
+		t.Fatal("expected Select result to remain a dynamic list")
+	}
+	if filtered.listGenerator.transformPipelineSnapshot() != nil {
+		t.Fatal("transform pipeline crossed the intervening Select operator")
+	}
+
+	for index, want := range []string{"30", "40"} {
+		item, itemErr := value.ListItem(NewEvaluationContext(), int64(index))
+		if itemErr != nil || item.String() != want {
+			t.Fatalf("item %d = %v, %v; want %s", index, item, itemErr, want)
+		}
+	}
+	if _, err := value.ListItem(NewEvaluationContext(), 2); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("end error = %v, want EOF", err)
+	}
+}
