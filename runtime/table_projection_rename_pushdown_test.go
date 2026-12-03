@@ -37,3 +37,38 @@ func TestProjectionPushesThroughRenameAndSkipsUnselectedLazyFields(t *testing.T)
 	}
 	if opens!=1 { t.Fatalf("source opened %d times, want 1",opens) }
 }
+
+func TestChainedRenamesCollapseBeforeProjection(t *testing.T) {
+	calls := map[string]int{}
+	row := lazyRecordValue([]LazyRecordField{
+		{Name:"id", Thunk:NewThunk(func(*EvaluationContext)(Value,error){ calls["id"]++; return NumberFromInt64(9),nil })},
+		{Name:"payload", Thunk:NewThunk(func(*EvaluationContext)(Value,error){ calls["payload"]++; return TextValue("value"),nil })},
+		{Name:"unused", Thunk:NewThunk(func(*EvaluationContext)(Value,error){ calls["unused"]++; return TextValue("skip"),nil })},
+	})
+	source, err := NewLazyTable([]TableColumn{{Name:"id"},{Name:"payload"},{Name:"unused"}},func()(TableRowIterator,error){
+		return &sliceTableIterator{rows:[]Value{row}},nil
+	})
+	if err != nil { t.Fatal(err) }
+	first, err := source.RenameColumnsLazy([][2]string{{"payload","body"}})
+	if err != nil { t.Fatal(err) }
+	second, err := first.RenameColumnsLazy([][2]string{{"body","content"}})
+	if err != nil { t.Fatal(err) }
+	cloned := second.clone()
+	projected, err := cloned.SelectColumnsLazy([]string{"content","id"})
+	if err != nil { t.Fatal(err) }
+	if projected.projectionSource != source {
+		t.Fatal("projection did not collapse both rename stages to the original source")
+	}
+	it, err := projected.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer it.Close()
+	out, ok, err := it.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("Next = (ok=%v, err=%v)",ok,err) }
+	fields, ok := out.Fields()
+	if !ok || len(fields)!=2 || fields[0].Name!="content" || fields[1].Name!="id" {
+		t.Fatalf("projected fields = %#v, want [content id]",fields)
+	}
+	if calls["id"]!=1 || calls["payload"]!=1 || calls["unused"]!=0 {
+		t.Fatalf("field evaluations = %#v, want id=1 payload=1 unused=0",calls)
+	}
+}
