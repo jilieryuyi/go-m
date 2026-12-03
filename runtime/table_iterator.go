@@ -577,6 +577,13 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Ta
 	defer func() {
 		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) { resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr)) }
 	}()
+	// The validating iterator has already checked and normalized every row.
+	// Reserve the final owned schema once and retain those immutable row values
+	// directly instead of sending them through NewTable for a second copy.
+	if err := reserveTableSchemaBytes(context, int64(len(t.columns)), "Table.Materialize schema"); err != nil {
+		return nil, err
+	}
+	columns := cloneTableColumns(t.columns)
 	rows := make([]Value, 0)
 	for {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -584,9 +591,12 @@ func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Ta
 		if err != nil { return nil, err }
 		if !ok { break }
 		if maxRows > 0 && len(rows) >= maxRows { return nil, ErrTableMaterializationLimit }
+		if err := context.consumeBytes(24); err != nil {
+			return nil, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
+		}
 		rows = append(rows, row)
 	}
-	return NewTable(t.Columns(), rows)
+	return &Table{columns: columns, rows: rows}, nil
 }
 
 // Buffer eagerly materializes a table into an independent snapshot.
