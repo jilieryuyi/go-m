@@ -3261,3 +3261,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Repeated traversal reopens both lazy source factories and returns the complete filtered/projected result; each traversal closes both sources exactly once.
 - This is composition/lifecycle coverage, not a claim of full Table.Group or Power Query compatibility.
 - Exact-HEAD Go tests, race, vet and CI remain pending; the latest Actions run is marked failed but exposes no steps or downloadable logs, so its failure stage cannot be attributed.
+
+
+## P7-130 — Table schema conformance matrix (2026-12-03)
+
+- Added constructor-level schema cases for ordered row normalization, synthesized optional fields, explicitly nullable typed fields, unknown fields, missing required fields, and primitive type mismatches.
+- Added lazy-source acceptance proving schema validation is deferred until traversal, malformed rows close the upstream iterator, and the cached terminal error replays both the type failure and source cleanup failure.
+- This is regression coverage for existing schema enforcement; it does not claim new M-language compatibility.
+- Exact-HEAD gofmt, `go test ./...`, race, vet, fuzz, and CI remain pending. The new test commit has not been executed in a Go environment during this editing session.
