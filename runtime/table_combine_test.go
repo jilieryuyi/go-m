@@ -120,7 +120,7 @@ func TestTableCombineSchemaTypeMergeAndWidening(t *testing.T) {
 
 
 func TestStandardLibraryTableCombineEnforcesExplicitSchemaOnConsumption(t *testing.T) {
-	source := `Table.RowCount(Table.Combine({Table.FromRows({{"not a number"}}, {"id"})}, type table [id = number]))`;
+	source := `Table.ToRows(Table.Combine({Table.FromRows({{"not a number"}}, {"id"})}, type table [id = number]))`;
 	program, diagnostics := parser.Parse(source)
 	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
 	env := NewEnvironment(nil)
