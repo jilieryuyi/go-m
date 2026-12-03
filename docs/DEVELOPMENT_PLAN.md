@@ -2701,3 +2701,7 @@ Verify cancellation after Project and Filter have committed but while Distinct i
 ## P7-196 — Fused Distinct fallback budget retry
 
 Cover the transient byte-budget failure path for composite Distinct keys in both fused operator orders. Preserve the current projected row and committed filter result across retry with a fresh context. Next compare the same behavior against unfused operators and inspect resource/statistics parity.
+
+## P7-197 — Fused/composed lifecycle differential matrix
+
+Compare both fused operator orders with their unfused Project/Filter/Distinct compositions on identical fixtures. Assert full output equality, first-occurrence ordering, predicate call counts, source read counts, and exactly-once source cleanup. Keep EOF close semantics explicit: fused operators close on EOF, while the unfused composition is explicitly closed by its owner. Do not claim transient-failure parity until each wrapper's retry contract is independently established.
