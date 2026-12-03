@@ -56,7 +56,6 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 		columns[i] = TableColumn{Name:name, TypeName:"any", Type:&semantic.Type{Kind:semantic.TypeAny}, Optional:true}
 		if len(declaredSchema) > 0 {
 			columns[i] = declaredSchema[i]
-			columns[i].Optional = true
 			continue
 		}
 		var merged semantic.Type
