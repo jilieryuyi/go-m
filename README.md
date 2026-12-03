@@ -181,3 +181,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-281 / P7-282 — Nested streaming pipeline budget and retry](docs/P7-281-282.md)
 
 - [P7-283 — Wrapped dynamic-list exhaustion](docs/P7-283.md)
+
+- [P7-284 — Sticky dynamic-list iterator exhaustion](docs/P7-284.md)
