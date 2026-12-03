@@ -21,7 +21,7 @@ func TestFusedPipelinesRetryCompositeDistinctFallbackBudget(t *testing.T) {
 					names: []string{"id", "key", "keep"},
 					predicates: []Value{predicate},
 					indexes: []int{0},
-					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{})},
+					distinct: distinctTableIterator{keyNames: []string{"key"}, seen: make(map[string]struct{}), stats: stats},
 					stats: stats,
 				}
 			},
