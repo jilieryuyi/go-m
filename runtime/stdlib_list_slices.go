@@ -47,6 +47,7 @@ func listSliceFunctions() []*NativeFunction {
 			if a[1].Kind() == KindFunction { return listFirstNCondition(a[0], a[1], ctx) }
 			count, err := listSliceCount(a[1], "List.FirstN count")
 			if err != nil { return Value{}, err }
+			if count == 0 { return ListValue(), nil }
 			if a[0].listGenerator != nil {
 				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
 				generator := &listGeneratorData{}
@@ -66,6 +67,7 @@ func listSliceFunctions() []*NativeFunction {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Take expects a list", ErrTypeMismatch) }
 			count, err := listSliceCount(a[1], "List.Take count")
 			if err != nil { return Value{}, err }
+			if count == 0 { return ListValue(), nil }
 			if a[0].listGenerator != nil {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, err }
@@ -96,6 +98,7 @@ func listSliceFunctions() []*NativeFunction {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("%w: List.Skip expects a list", ErrTypeMismatch) }
 			count, err := listSliceCount(a[1], "List.Skip count")
 			if err != nil { return Value{}, err }
+			if count == 0 { return a[0], nil }
 			if a[0].listGenerator != nil {
 				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
 				generator := &listGeneratorData{}
@@ -123,6 +126,8 @@ func listSliceFunctions() []*NativeFunction {
 			hasCount := len(a) > 2 && a[2].Kind() != KindNull
 			var count int64
 			if hasCount { count, err = listSliceCount(a[2], "List.Range count"); if err != nil { return Value{}, err } }
+			if offset == 0 && hasCount && count == 0 { return ListValue(), nil }
+			if offset == 0 && !hasCount { return a[0], nil }
 			if a[0].listGenerator != nil {
 				iterator, err := NewListIterator(a[0], ctx); if err != nil { return Value{}, err }
 				generator := &listGeneratorData{}
