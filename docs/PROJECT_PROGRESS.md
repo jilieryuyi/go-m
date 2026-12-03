@@ -1153,3 +1153,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added tests for canceled cache-hit reads of both successful values and memoized failures; healthy callers retain access to the original cached state and do not rerun the producer.
 - This aligns the dynamic-list cache boundary with the Thunk cancellation contract without changing producer ownership or allowing a canceled waiter to cancel another consumer's work.
 - Tests are committed but not executed locally; exact-HEAD CI validation is pending.
+
+
+## 2026-12-04 — P7-356 iterator terminal cancellation contract
+
+- ListIterator.NextWithContext now checks the active consumer context before returning remembered dynamic EOF or known-length EOF.
+- Added regression tests for canceled reads after dynamic and finite-list exhaustion. Healthy post-EOF reads retain their normal EOF result.
+- The iterator cursor and exhausted state are unchanged by a canceled terminal read.
+- Validation is pending: no local Go test, gofmt, race, or vet run is claimed. Exact-HEAD Actions status must be checked.
