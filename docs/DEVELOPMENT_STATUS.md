@@ -4309,3 +4309,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - This closes a loop-bypass defect for known-length empty inputs.
 - Added M-source regression coverage asserting `context.Canceled` and zero output-byte reservation for all three constructors.
 - Tests are committed but unexecuted; Actions runner initialization remains unavailable.
+
+
+## P7-292 — Ragged optional column conversions (2026-12-04)
+
+- Fixed `Table.ToRows`, `Table.ToColumns`, and `Table.ToList` to synthesize `null` for absent optional cells while continuing to reject missing required columns.
+- Preserved optional absence internally so typed optional fields are not confused with explicitly supplied null values during schema validation.
+- Added regression coverage for ragged rows/columns, typed optional columns, and zero-row explicit schemas.
+- Tests are committed but unexecuted; Actions runner allocation remains unavailable.
