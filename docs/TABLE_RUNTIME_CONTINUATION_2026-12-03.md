@@ -260,3 +260,13 @@ small enough to tie directly to a regression fixture.
 - Added a regression test using a lazy record field whose thunk first returns `context.Canceled` and then yields a nested table. The retry must expand the same outer row without advancing the source iterator a second time.
 - Commits: `89b9634dd85d9c2b409ac4ae8d61817cbc6c3245` (runtime fix); `031c08193bd1da87c9fe720656f5dc1d944ef321` (regression test).
 - Validation: GitHub Actions status checked after push; runner provisioning remains an external blocker, so no successful test execution is claimed.
+
+
+## P7-155 — Join output construction is context-aware and cursor-transactional
+
+- Found that the streaming Join iterator used non-contextual `Value.Fields()` while constructing joined records. That rejected lazy records instead of evaluating them in the active EvaluationContext, preventing context-scoped cancellation/budget failures from participating in the runtime's retry contract.
+- Switched matched, left-unmatched, and right-unmatched output construction to `FieldsWithContext`.
+- Made cursor advancement transactional: a matching candidate is not committed (candidate index, match bitmap, and matched flag) until the output record has been constructed successfully. Likewise, left-outer and right-outer tail cursors advance only after their output row has been built.
+- Added a regression test where a lazy non-key field returns a transient byte-budget error on the first output construction and succeeds on retry. It verifies the same left row and candidate are retained, output is emitted once, and the source is not pulled twice.
+- Commits: `f8c7ae898d4672512d9d1ea0bb9adf7f9c98ec23` (transactional cursor commits); `c0336123f5af27ee6c7cae572cf034d9d4e589b4` (context-aware row construction); `860d46ee312f3edc738f8f5f1cec38dd1fd472c7` (regression test).
+- Validation: source-level review completed; GitHub Actions runner provisioning is still unavailable, so no passing test run is claimed.
