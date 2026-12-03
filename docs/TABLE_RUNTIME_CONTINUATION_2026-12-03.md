@@ -595,6 +595,7 @@ small enough to tie directly to a regression fixture.
 - Applied it to filter, fused-filter, project-filter, filter-project, and transform wrappers.
 - Updated Distinct and Project-Distinct wrappers so repeated Close calls replay the original cleanup error instead of returning nil.
 - Added a table-driven regression covering all seven wrappers: two Close calls must preserve the same upstream error while invoking upstream Close exactly once.
+- Direct Next calls after Close now return clean exhaustion and never advance the already-closed upstream iterator.
 - Commits: `040459e` (runtime), `cb382d6` (tests).
 - CI status must be checked on the final documentation commit; no local test execution is claimed.
 
