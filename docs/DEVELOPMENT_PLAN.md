@@ -2848,3 +2848,8 @@ After a dynamic iterator observes wrapped or unwrapped `ErrListIndexOutOfRange`,
 ## P7-285 — Terminal dynamic-list producer cleanup
 
 Release the producer callback once a generated list reaches EOF or a non-transient error is memoized. Preserve the cached prefix and memoized error, and retain the callback after transient cancellation/resource failures so the same index can be retried. Regression coverage: `runtime/list_generator_lifecycle_test.go`.
+
+
+## P7-286 — Dynamic List.Transform demand and retry behavior
+
+Add source-level regressions for laziness at construction, retry after a transient budget failure, source-order preservation, EOF, and empty dynamic input. Follow-up work should broaden this into shared conformance fixtures for all list adapters.
