@@ -2798,3 +2798,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Validate Section → Record field → List element → another Section member evaluation.
 - Ensure container construction and outer-field access do not eagerly force nested list items.
 - Verify nested failures appear only when the dependent element is demanded and preserve the original runtime error identity.
+
+
+## P7-276 / P7-277 — Cross-container concurrency and cycle graph
+
+- Stress shared lazy List item evaluation when callers enter through a lazy Record field.
+- Deterministically synchronize all waiters before releasing the evaluator; assert one evaluation and consistent results.
+- Verify cycle detection crosses a live Thunk → lazy Record field → lazy List item → original Thunk dependency path.
