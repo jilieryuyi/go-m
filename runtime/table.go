@@ -1042,6 +1042,13 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 					sortErr = fmt.Errorf("Table.Sort comparer column %q: %w", criterion.Column, err)
 					return false
 				}
+				// A comparer may perform host work that cancels the evaluation.
+				// Stop immediately instead of allowing the sort implementation to
+				// request additional comparisons after cancellation.
+				if err := context.HostContext().Err(); err != nil {
+					sortErr = err
+					return false
+				}
 				number, ok := result.Number()
 				if !ok {
 					sortErr = fmt.Errorf("%w: Table.Sort comparer must return a number", ErrTypeMismatch)
