@@ -200,9 +200,23 @@ func functionAssignable(source, target Type) bool {
 		// parameter. The source function must therefore also accept omission.
 		if tp.Optional && !sp.Optional { return false }
 		if sp.Name != "" && tp.Name != "" && sp.Name != tp.Name { return false }
-		if !IsAssignable(tp.Type, sp.Type) { return false }
+		if !functionParameterDomainAssignable(tp.Type, sp.Type) { return false }
 	}
 	return IsAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
+}
+
+
+// functionParameterDomainAssignable checks contravariant parameter safety.
+// Any is permissive for ordinary value assignment, but a function accepting
+// only a concrete type cannot satisfy a contract that allows callers to pass
+// arbitrary values. Unknown remains permissive for incomplete inference.
+func functionParameterDomainAssignable(targetArgument, sourceParameter Type) bool {
+	if targetArgument.Kind == TypeUnknown || sourceParameter.Kind == TypeUnknown { return true }
+	if targetArgument.Kind == TypeAny {
+		return sourceParameter.Kind == TypeAny
+	}
+	if sourceParameter.Kind == TypeAny { return true }
+	return IsAssignable(targetArgument, sourceParameter)
 }
 
 // String returns a stable, human-readable representation for diagnostics.
