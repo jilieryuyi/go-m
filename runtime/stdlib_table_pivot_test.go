@@ -232,3 +232,25 @@ func TestTablePivotChargesAggregationArgumentBeforeCallback(t *testing.T) {
 	}
 	if called { t.Fatal("aggregation callback ran before its argument was budgeted") }
 }
+
+
+func TestTablePivotWidensTypeForUnannotatedAggregation(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable(
+		[]TableColumn{{Name:"key", TypeName:"text"}, {Name:"attribute", TypeName:"text"}, {Name:"value", TypeName:"number", Type:&number}},
+		[]Value{mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}, RecordField{Name:"attribute", Value:TextValue("a")}, RecordField{Name:"value", Value:NumberFromInt64(1)})},
+	)
+	if err != nil { t.Fatal(err) }
+	aggregator := FunctionValue(&NativeFunction{
+		Name:"toText",
+		Parameters: []NativeParameter{{Name:"values"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) { return TextValue("aggregated"), nil },
+	})
+	result, err := source.Pivot(NewEvaluationContext(), []Value{TextValue("a")}, "attribute", "value", aggregator)
+	if err != nil { t.Fatal(err) }
+	columns := result.Columns()
+	index := tableColumnIndex(columns, "a")
+	if index < 0 || columns[index].TypeName != "any" || columns[index].Type == nil || columns[index].Type.Kind != semantic.TypeAny {
+		t.Fatalf("aggregated pivot schema = %#v", columns)
+	}
+}
