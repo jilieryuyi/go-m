@@ -4036,3 +4036,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - No public API or row semantics changed.
 - Details: `docs/P7-258.md`.
 - Tests have not been executed locally; exact-HEAD CI and race validation remain outstanding.
+
+
+## P7-259 — Differential semantics for fused filters (2026-12-04)
+
+- Added a nested-versus-fused differential regression over identical input rows.
+- Compares output rows, callback counts, callback order, and error presence with stateful predicates.
+- Exercises short-circuit rejection so later predicates see only rows accepted by earlier stages.
+- No runtime behavior changed; this locks down optimizer semantics before broader fusion work.
+- Details: `docs/P7-259.md`.
+- Tests have not been executed locally; CI status is not confirmed.
