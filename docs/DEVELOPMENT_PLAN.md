@@ -2812,3 +2812,10 @@ Verify fixed index initialization and per-unique-key entry estimates, prove dupl
 - Exercise caller cancellation while waiting through a Record → List → Thunk access path.
 - Ensure canceled waiters leave promptly and do not poison healthy waiters.
 - Ensure a canceled owner leaves the shared nested thunk pending so one healthy waiter can retry and publish the successful value.
+
+
+## P7-279 — Iterator context lifecycle
+
+- Verify per-call consumer context forwarding for generated items and row accounting.
+- Verify cancellation and budget rejection preserve the iterator cursor.
+- Verify cached dynamic items can be consumed by a later context without repeating source production.
