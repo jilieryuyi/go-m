@@ -301,3 +301,24 @@ func TestTransformIteratorCancellationReleasesWorkingSetAndResumes(t *testing.T)
 	if calls != 2 { t.Fatalf("transform calls=%d, want 2", calls) }
 	if _, ok, err := iterator.Next(secondContext); err != nil || ok { t.Fatalf("EOF = (ok=%v, err=%v), want EOF", ok, err) }
 }
+
+func TestDeepTransformPipelineReleasesNestedWorkingSets(t *testing.T) {
+	var iterator TableRowIterator = &sliceTableIterator{rows: []Value{retryTestRow(95)}}
+	const stages = 16
+	for i := 0; i < stages; i++ {
+		iterator = &transformTableIterator{
+			inner: iterator,
+			label: "Table.TransformColumns",
+			transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil },
+		}
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, stages*64)
+	result, ok, err := iterator.Next(ctx)
+	if err != nil || !ok { t.Fatalf("deep pipeline Next = (ok=%v, err=%v), want row", ok, err) }
+	id, found := result.Field("id")
+	if !found || id.String() != "95" { t.Fatalf("deep pipeline id=%v found=%v, want 95", id, found) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after nested transforms=%d, want 0", got) }
+	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("deep pipeline EOF = (ok=%v, err=%v), want EOF", ok, err) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after close=%d, want 0", got) }
+}
