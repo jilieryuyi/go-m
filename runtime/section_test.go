@@ -227,3 +227,66 @@ func TestSectionRuntimeTransientDependencyFailureCanRetryAcrossSections(t *testi
 		t.Fatalf("Gate evaluator attempts = %d, want 2", got)
 	}
 }
+
+
+func TestSectionRuntimeNestedRecordListDependencyChain(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section Alpha;
+		shared Payload = [Rows = {Beta!Value, Beta!Other}];
+		section Beta;
+		shared Value = 42;
+		shared Other = 43;
+	`)
+	if err != nil {
+		t.Fatalf("lazy section initialization: %v", err)
+	}
+	alpha, ok := value.Field("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha section")
+	}
+	context := NewEvaluationContext()
+	payload, found, err := alpha.FieldWithContext("Payload", context)
+	if err != nil || !found {
+		t.Fatalf("Alpha.Payload = %v, %v, %v", payload, found, err)
+	}
+	rows, found, err := payload.FieldWithContext("Rows", context)
+	if err != nil || !found {
+		t.Fatalf("Payload.Rows = %v, %v, %v", rows, found, err)
+	}
+	first, err := rows.ListItem(context, 0)
+	if err != nil || first.String() != "42" {
+		t.Fatalf("Rows[0] = %v, %v; want 42", first, err)
+	}
+	second, err := rows.ListItem(context, 1)
+	if err != nil || second.String() != "43" {
+		t.Fatalf("Rows[1] = %v, %v; want 43", second, err)
+	}
+}
+
+func TestSectionRuntimeNestedContainerFailureRemainsLazy(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section Alpha;
+		shared Payload = [Rows = {Beta!Missing}];
+		section Beta;
+		shared Present = 1;
+	`)
+	if err != nil {
+		t.Fatalf("container construction should remain lazy: %v", err)
+	}
+	alpha, ok := value.Field("Alpha")
+	if !ok {
+		t.Fatal("missing Alpha section")
+	}
+	context := NewEvaluationContext()
+	payload, found, err := alpha.FieldWithContext("Payload", context)
+	if err != nil || !found {
+		t.Fatalf("Alpha.Payload = %v, %v, %v", payload, found, err)
+	}
+	rows, found, err := payload.FieldWithContext("Rows", context)
+	if err != nil || !found {
+		t.Fatalf("Payload.Rows = %v, %v, %v", rows, found, err)
+	}
+	// Building the record and list must not force their element expressions.
+	_, err = rows.ListItem(context, 0)
+	if !errors.Is(err, ErrUnknownBinding) {
+		t.Fatalf("forcing nested missing dependency = %v, want ErrUnknownBinding", err)
+	}
+}
