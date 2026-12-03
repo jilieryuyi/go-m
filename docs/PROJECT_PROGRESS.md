@@ -820,3 +820,9 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added resource-accounting coverage for non-hashable list keys: two unique values and two duplicates must retain only two fallback entries (144 estimated bytes), while the fixed hash-index initialization remains 64 bytes.
 - Verifies first-occurrence output order, 4/2/2 row counters, EOF observation, and exactly-once cleanup. Test-only change; no compatibility percentage increase is claimed.
 - Runtime execution, gofmt, race, and vet remain unverified pending a usable local/Actions run.
+
+## 2026-12-04 — P7-203 Distinct fallback reservation retry
+
+- Added retry coverage where one fallback value is committed before the next entry exceeds the current byte budget.
+- The pending second row resumes under a fresh larger-budget context without another source read; fallback bytes rise from 72 to 144 once, and a later duplicate adds no charge.
+- Test-only change. No production capability or overall compatibility percentage increase is claimed; runtime execution remains unverified.
