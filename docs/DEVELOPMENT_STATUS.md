@@ -4350,3 +4350,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Preserves output order, laziness, schema validation, and projection collapse to the original source.
 - Added regression tests for ordering, source opens, and removed-column rejection.
 - Tests are committed but not executed locally; CI outcome is not yet confirmed.
+
+
+## P7-297 — Wide projection lookup (2026-12-04)
+
+- Production code now indexes the source table schema once per `SelectColumnsLazy` call instead of linearly searching it for every selected name.
+- Expected planning complexity is O(schema width + selected width); lazy row behavior and schema semantics are unchanged.
+- Added a 2,048-column / 256-column sparse projection benchmark with allocation reporting.
+- Tests and benchmark have not been executed locally.
