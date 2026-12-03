@@ -458,6 +458,7 @@ type filterProjectTableIterator struct {
 	predicates []Value
 	indexes []int
 	names []string
+	outputNames []string
 	stats *TableExecutionStats
 	nodeIDs map[string]string
 
@@ -566,7 +567,9 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 				value, found, fieldErr := row.FieldWithContext(name, context)
 				if fieldErr != nil { return fieldErr }
 				if !found { return fmt.Errorf("Table.SelectColumns row: missing column %q", name) }
-				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: name, Value: value})
+				outputName := name
+				if it.outputNames != nil && it.projectionCursor < len(it.outputNames) { outputName = it.outputNames[it.projectionCursor] }
+				it.pendingProjectionFields = append(it.pendingProjectionFields, RecordField{Name: outputName, Value: value})
 				it.projectionCursor++
 			}
 			var err error
@@ -607,6 +610,7 @@ func (it *filterProjectTableIterator) Close() error {
 	it.predicates = nil
 	it.indexes = nil
 	it.names = nil
+	it.outputNames = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
