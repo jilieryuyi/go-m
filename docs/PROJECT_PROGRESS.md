@@ -723,3 +723,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 - Added generated-list and ExtraValues regression coverage, plus incremental FromList byte-budget coverage.
 - Commits: `bc2e554`, `f886130`, `c79f793`, `8ecccac`, `3578fbe`. Overall progress remains approximately 38% (33–43%, low confidence); test status is unverified pending a usable CI run.
 
+## P7-167 — Table.FromList nested-list budget
+
+- `ExtraValues.List` overflow values now have an explicit pre-allocation byte reservation; nested list creation no longer incurs an avoidable second slice copy.
+- Added budget-limit regression coverage. Commits: `0597ff0`, `523830c`.
+- Overall progress remains approximately 38% (33–43%, low confidence); latest test execution is unverified.
