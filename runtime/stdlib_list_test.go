@@ -463,3 +463,32 @@ func TestStandardLibraryListBooleanAggregatesRejectNonLogicalItems(t *testing.T)
 		}
 	}
 }
+
+func TestListRangeMutationFunctionsRejectNonListInputs(t *testing.T) {
+	for _, expression := range []string{
+		`List.InsertRange(source, 0, {})`,
+		`List.InsertRange({}, 0, source)`,
+		`List.RemoveRange(source, 0, 1)`,
+		`List.ReplaceRange(source, 0, 1, {})`,
+		`List.ReplaceRange({}, 0, 0, source)`,
+		`List.Split(source, 1)`,
+	} {
+		t.Run(expression, func(t *testing.T) {
+			program, diagnostics := parser.Parse(expression)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatal(err)
+			}
+			if err := env.Define("source", NumberFromInt64(9)); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewEvaluator().Evaluate(program.Expression, env)
+			if !errors.Is(err, ErrTypeMismatch) {
+				t.Fatalf("evaluation error = %v, want ErrTypeMismatch", err)
+			}
+		})
+	}
+}
