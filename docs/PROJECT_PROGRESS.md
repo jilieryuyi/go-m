@@ -1023,3 +1023,9 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Clear exhausted inner iterator and completed outer/pending values before reading the next outer item.
 - Preserve pending callback inputs until successful completion.
 - This is memory-lifecycle work, not a language-surface expansion. CI jobs continue to fail before runner allocation; no tests are claimed as passed.
+
+
+## 2026-12-04 — P7-288 List/Table interop
+
+- Added source-level coverage for `List.TransformMany` and empty `List.Generate` flowing into `Table.FromList`.
+- Verified expectations encoded for row count, row ordering, values, inferred schema, and empty input; execution remains pending because Actions jobs fail before a runner starts.
