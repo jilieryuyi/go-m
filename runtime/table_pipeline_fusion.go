@@ -136,6 +136,7 @@ type filterThenProjectDistinctTableIterator struct {
 	hasProjected bool
 	pendingProjectionFields []RecordField
 	projectionCursor int
+	pendingProjectCounted bool
 	predicateCursor int
 }
 func (it *filterThenProjectDistinctTableIterator) addOperator(name string, delta TableOperatorStats) {
@@ -151,6 +152,7 @@ func (it *filterThenProjectDistinctTableIterator) resetPending() {
 	it.hasProjected = false
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
+	it.pendingProjectCounted = false
 	it.predicateCursor = 0
 }
 func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -192,7 +194,10 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 			continue
 		}
 		if !it.hasProjected {
-			if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
+			if !it.pendingProjectCounted {
+				if it.stats != nil { it.addOperator("Project", TableOperatorStats{RowsIn: 1}) }
+				it.pendingProjectCounted = true
+			}
 			if it.pendingProjectionFields == nil {
 				it.pendingProjectionFields = make([]RecordField, 0, len(it.names))
 				it.projectionCursor = 0
