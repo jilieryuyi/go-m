@@ -37,12 +37,12 @@ func TestJoinPlanRecordsExplicitLeftAndRightColumnLineage(t *testing.T) {
 				t.Fatalf("lineage = %#v, want %#v", plan.ColumnLineage, tc.want)
 			}
 			for i, want := range tc.want {
-				if plan.ColumnLineage[i] != want {
+				if !reflect.DeepEqual(plan.ColumnLineage[i], want) {
 					t.Fatalf("lineage[%d] = %#v, want %#v", i, plan.ColumnLineage[i], want)
 				}
 				trace, traceErr := joined.TraceColumnLineage(want.OutputName)
 				if traceErr != nil { t.Fatalf("trace %q: %v", want.OutputName, traceErr) }
-				if len(trace) != 1 || trace[0] != want {
+				if len(trace) != 1 || !reflect.DeepEqual(trace[0], want) {
 					t.Fatalf("trace %q = %#v, want %#v", want.OutputName, trace, want)
 				}
 			}
