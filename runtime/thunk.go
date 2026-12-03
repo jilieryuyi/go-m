@@ -347,6 +347,15 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		t.mu.Unlock()
 
 		value, err := evaluateThunk(evaluator, evalContext)
+		// An evaluator may be supplied by an extension and may not poll its
+		// context. Do not publish a successful result for a caller that was
+		// canceled while the computation was running; leave the thunk retryable.
+		if err == nil {
+			if contextErr := evalContext.HostContext().Err(); contextErr != nil {
+				err = contextErr
+				value = Value{}
+			}
+		}
 
 		t.mu.Lock()
 		if err != nil {
