@@ -4150,3 +4150,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - The test inspects the internal state at each transition and verifies evaluator call counts plus memoized result/error identity. Expected transitions are Pending → Evaluated, Pending → Failed, and Pending → Pending → Evaluated.
 - This consolidates the Thunk state contract; it is runtime reliability coverage rather than a new M language feature. Overall estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD formatting/tests/race/vet/fuzz remain pending; no local Go execution or CI pass is claimed.
+
+
+## P7-271 — Concurrent Lazy Record field access
+
+- Added a 16-caller regression against one lazy Record field. Concurrent lookups must share the field's single Thunk evaluation and all observe the same value without blocking.
+- Added a laziness assertion proving that looking up one field does not force an unrelated field, and that a missing-field lookup does not force any field.
+- This establishes field-level demand semantics and concurrent memoization at the Record boundary. Overall estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD formatting, unit, race, vet, and fuzz checks remain pending; no test pass is claimed.
