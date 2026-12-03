@@ -1119,8 +1119,11 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		targets[rename[1]] = struct{}{}
 	}
 	for i := range columns { if replacement, exists := renameMap[columns[i].Name]; exists { columns[i].Name = replacement } }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "RenameColumns"); err != nil { return nil, err }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		fields, _ := row.Fields()
 		for j := range fields { if replacement, exists := renameMap[fields[j].Name]; exists { fields[j].Name = replacement } }
 		var err error
@@ -1164,8 +1167,11 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 		}
 	}
 	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot remove every column from a non-empty table") }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "RemoveColumns"); err != nil { return nil, err }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		fields, _ := row.Fields()
 		kept := make([]RecordField, 0, len(columns))
 		for _, field := range fields {
@@ -1203,8 +1209,11 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 		columns[i] = column
 	}
 	if len(columns) == 0 && len(t.rows) > 0 { return nil, fmt.Errorf("cannot select zero columns from a non-empty table") }
+	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "SelectColumns"); err != nil { return nil, err }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		fields := make([]RecordField, len(names))
 		for j, name := range names {
 			value, found := row.Field(name)
@@ -1216,6 +1225,25 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 		if err != nil { return nil, err }
 	}
 	return newTableWithContext(columns, rows, context)
+}
+
+// reserveTableProjectionWorkingSet charges the detached row/field vectors
+// used by eager schema projection operators before those vectors are allocated.
+func reserveTableProjectionWorkingSet(context *EvaluationContext, rowCount, columnCount int, operation string) error {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	rows, columns := int64(rowCount), int64(columnCount)
+	if columns > (maxInt64-24)/24 {
+		return fmt.Errorf("Table.%s working-set size overflow", operation)
+	}
+	perRow := int64(24) + columns*24
+	if rows > 0 && perRow > (maxInt64-columns*48)/rows {
+		return fmt.Errorf("Table.%s working-set size overflow", operation)
+	}
+	bytes := columns*48 + rows*perRow
+	if err := context.consumeBytes(bytes); err != nil {
+		return fmt.Errorf("Table.%s working set: %w", operation, err)
+	}
+	return nil
 }
 
 // Distinct preserves the first occurrence of each structurally equal row.
