@@ -1433,3 +1433,21 @@ func TestCountRowsDoesNotDuplicateEOFCloseError(t *testing.T) {
 	}
 	if inner.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls) }
 }
+
+
+func TestCountRowsCancellationJoinsSourceCloseError(t *testing.T) {
+	closeErr := errors.New("cancelled count source close failed")
+	inner := &lifecycleTestIterator{closeErr: closeErr}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return inner, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, err = table.CountRows(NewEvaluationContextWithContext(hostContext))
+	if !errors.Is(err, context.Canceled) { t.Fatalf("CountRows error = %v, want cancellation", err) }
+	if !errors.Is(err, closeErr) { t.Fatalf("CountRows error = %v, want source cleanup error", err) }
+	if inner.nextCalls != 0 { t.Fatalf("source Next calls = %d, want 0 after pre-cancellation", inner.nextCalls) }
+	if inner.closeCalls != 1 { t.Fatalf("source Close calls = %d, want exactly 1", inner.closeCalls) }
+}
