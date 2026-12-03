@@ -92,3 +92,11 @@ small enough to tie directly to a regression fixture.
 - Added a regression test covering both required and optional explicit fields and confirming that missing values are emitted as null without mutating schema metadata.
 - Commits: `d66fc7e98871ab1c3128e616c6b284f5af136dae` (fix), `8499bfa29efb12d20e4d776d8b7ee203a5a80c59` (test).
 - Validation: source and tests are committed; CI status is not yet confirmed. Earlier Go workflow runs failed without exposed job steps/logs, so no pass claim is made.
+
+## P7-148 — Infer FromColumns optionality per column without an explicit schema
+
+- Follow-up audit found the inferred-schema branch still marked every column Optional, even when all source columns had equal lengths. The earlier P7-146 correction covered explicit name-list schemas only.
+- Updated inferred columns so only a source list shorter than the maximum row count is marked Optional; equal-length and empty columns remain required.
+- Added expression-level regression cases for equal-length columns, one padded column, and two empty columns.
+- Commits: `17af439a1cc4bd5135689445affb0837115312a8` (fix), `ac0358cc0bf3b37378bf7c85fab74a464ded849d` (tests).
+- Validation: committed; GitHub Actions status has not yet been confirmed. The most recent prior workflow runs failed within seconds with no runner assignment or exposed job steps/logs, suggesting an infrastructure/startup failure but not proving its cause.
