@@ -2720,3 +2720,11 @@ Verify that a failed resource-budget charge does not leak into execution statist
 ## P7-200 — Distinct hashable-key accounting
 
 Verify fixed index initialization and per-unique-key entry estimates, prove duplicate keys do not allocate or charge another entry, and check accounting through budget failure/retry. Follow with fallback duplicate comparison tests and document the current limits of comparison-work instrumentation.
+
+
+## P7-265 — Concurrent thunk cancellation handoff
+
+- Verify that a context-canceled owner does not poison a memoizing thunk.
+- Verify that a healthy waiter can take over the pending computation and publish the memoized value.
+- Keep owner cancellation, waiter cancellation, byte/row/depth budget failures, and permanent source failures as distinct regression contracts.
+- Acceptance requires exact-HEAD formatting, unit tests, race tests, vet, and configured lexer fuzz validation.
