@@ -161,10 +161,10 @@ func tableExpandRecordColumn(args []Value, ctx *EvaluationContext) (Value, error
 	result.planOperation = "ExpandRecordColumn"
 	result.planDetails = fmt.Sprintf("column=%s fields=%v", columnName, fields)
 	result.planSources = []*Table{table}
-	for _, output := range outputColumns {
-		if output.Name == columnName { continue }
+	for _, sourceColumn := range table.columns {
+		if sourceColumn.Name == columnName { continue }
 		result.columnLineage = append(result.columnLineage, ColumnLineage{
-			OutputName: output.Name, SourceName: output.Name, SourceOperation: "ExpandRecordColumn",
+			OutputName: sourceColumn.Name, SourceName: sourceColumn.Name, SourceOperation: "ExpandRecordColumn",
 		})
 	}
 	for i, outputName := range newNames {
