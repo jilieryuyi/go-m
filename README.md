@@ -265,3 +265,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-345 — Table.Buffer preserves nested lazy record fields](docs/P7-345.md)
 - [P7-346 — Table.Buffer defers nested record field errors](docs/P7-346.md)
+- [P7-347 — Preserve Distinct plan lineage in table snapshots](docs/P7-347.md)
