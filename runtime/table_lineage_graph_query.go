@@ -35,6 +35,32 @@ func (g ColumnLineageGraph) Validate() error {
 		}
 		edges[key] = true
 	}
+	// A lineage dependency graph must be acyclic. Reject malformed interchange
+	// data here so traversal APIs can rely on a finite dependency relation.
+	adjacency := make(map[string][]string, len(nodes))
+	for _, edge := range g.Edges {
+		adjacency[edge.From] = append(adjacency[edge.From], edge.To)
+	}
+	const (
+		unseen = iota
+		visiting
+		visited
+	)
+	state := make(map[string]int, len(nodes))
+	var visit func(string) error
+	visit = func(id string) error {
+		if state[id] == visiting { return fmt.Errorf("lineage graph contains a cycle through %q", id) }
+		if state[id] == visited { return nil }
+		state[id] = visiting
+		for _, next := range adjacency[id] {
+			if err := visit(next); err != nil { return err }
+		}
+		state[id] = visited
+		return nil
+	}
+	for id := range nodes {
+		if err := visit(id); err != nil { return err }
+	}
 	return nil
 }
 
