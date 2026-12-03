@@ -557,3 +557,18 @@ small enough to tie directly to a regression fixture.
 - Audit all internal table constructors and schema-transforming operators for the same reserve-before-allocation invariant, including nested structural Type snapshots.
 - Add shared boundary tests for schema lookup, schema clone, validation scratch, and retained row ownership so each constructor follows one explicit accounting model.
 - Continue from the remaining eager-to-lazy operator conversions only after constructor accounting is consistent.
+
+
+## P7-179 — Enforce materialization limits before advancing the source
+
+- Moved the `maxRows` check in `Table.Materialize` to the top of the consumption loop, before `iterator.Next`.
+- This prevents a materialization request capped at N rows from evaluating or advancing row N+1 merely to discover that the cap has been reached.
+- Added a counting iterator regression test that asserts a one-row cap performs exactly one source `Next` call and closes the iterator after returning `ErrTableMaterializationLimit`.
+- Commits: `977916e` (runtime), `1138f79` (test).
+- Validation: changes are committed; a passing Go test run is not claimed until CI executes and reports a result.
+
+### Next batch
+
+- Audit all limit/cap checks in table consumers for the same read-before-check pattern (`Take`, `FirstN`, materialization, buffering, and conversion paths).
+- Add cancellation and close-error tests at the exact boundary, including source factories that return partially initialized iterators.
+- Review byte-budget reservations around materialization's growing output slice and nested schema Type copies.
