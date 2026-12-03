@@ -523,3 +523,13 @@ small enough to tie directly to a regression fixture.
 - Dynamic list length discovery still consumes and memoizes generated items when a complete length is required to validate row widths or infer schema shape. This is necessary with the current finite-list table constructor contract.
 - CSV default splitting still creates its parser output before the row's RecordField allocation; this is a separate bounded per-item allocation and can be optimized independently.
 
+## P7-167 — Account for nested overflow storage in Table.FromList
+
+- `ExtraValues.List` creates a nested list containing splitter values beyond the declared column count. That retained slice was not separately charged to the evaluation byte budget.
+- Added a reservation for the nested list before allocating its backing slice, with overflow checks delegated to the shared table-conversion reservation helper.
+- Construct the nested `Value` directly from the newly allocated slice to avoid `ListValue` making a second defensive copy.
+- Added cancellation checks while reading retained overflow values.
+- Added `TestTableFromListExtraValuesListChargesRetainedOverflow`: with a 200-byte limit, the 2-column output Record reserves 112 bytes, then the nested overflow allocation is rejected before allocation.
+- Commits: `0597ff0` (runtime fix), `523830c` (regression test).
+- Actions did not return a run for the latest test commit; local tests were not executed. Test status remains unverified.
+
