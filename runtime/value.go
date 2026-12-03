@@ -446,11 +446,14 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 				// Permanent failures are terminal; release captured pipeline
 				// state while retaining the memoized error.
 				g.next = nil
+				g.pipeline = nil
 			}
 		} else if !ok {
 			g.done = true
-			// Completed generators no longer need their producer closure.
+			// Completed generators no longer need their producer closure or
+			// the transform metadata used only to fuse future wrappers.
 			g.next = nil
+			g.pipeline = nil
 		} else {
 			g.items = append(g.items, value)
 		}
@@ -462,6 +465,18 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		// Loop back through the published state. Another waiter may have
 		// already requested a later index and can continue producing it.
 	}
+}
+
+// transformPipelineSnapshot returns immutable fusion metadata under the
+// generator lock. Terminal generators clear this metadata to release captured
+// source values and callbacks.
+func (g *listGeneratorData) transformPipelineSnapshot() *listTransformPipeline {
+	if g == nil {
+		return nil
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.pipeline
 }
 
 func produceListGeneratorItem(next func(*EvaluationContext, int64) (Value, bool, error), context *EvaluationContext, index int64) (value Value, ok bool, err error) {
