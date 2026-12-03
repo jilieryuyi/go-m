@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -279,5 +280,28 @@ func TestTableUnpivotIteratorLifecycle(t *testing.T) {
 		if got := row.String(); got != snapshots[i] {
 			t.Fatalf("source row %d mutated: got %s, want %s", i, got, snapshots[i])
 		}
+	}
+}
+
+func TestUnpivotIteratorCachesJoinedTerminalAndCloseErrors(t *testing.T) {
+	nextErr := errors.New("unpivot source read failed")
+	closeErr := errors.New("unpivot source close failed")
+	inner := &lifecycleTestIterator{nextErr: nextErr, closeErr: closeErr}
+	iterator := &unpivotTableIterator{inner: inner, unpivotColumns: []string{"a"}}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		_, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || !errors.Is(err, nextErr) || !errors.Is(err, closeErr) {
+			t.Fatalf("Next attempt %d: ok=%v err=%v; want both source and cleanup causes", attempt, ok, err)
+		}
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls=%d, want exactly once", inner.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close after terminal error=%v, want cached cleanup error", err)
+	}
+	if inner.closeCalls != 1 {
+		t.Fatalf("upstream Close calls after repeated Close=%d, want exactly once", inner.closeCalls)
 	}
 }
