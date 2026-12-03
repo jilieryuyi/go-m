@@ -3406,3 +3406,13 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added a schema/value contract test for MissingField.UseNull: the synthesized output field remains Optional, retains its declared nullable semantic Type and matching TypeName, and materializes as null.
 - Scope is intentionally narrow: this is the first concrete correction from the P7-144 schema audit, not a claim that all table operators have completed the audit.
 - Validation: source and tests are committed on main. Exact-HEAD Go tests and CI have not yet been confirmed; no test pass is claimed.
+
+
+## P7-144b — Canonical structural column type metadata (2026-12-03)
+
+- Fixed the table schema boundary in `newTableWithContext`: when a `TableColumn.Type` is explicitly supplied, it is authoritative and the compatibility `TypeName` is normalized to `Type.String()`.
+- This prevents contradictory schema descriptions from surviving construction and later being interpreted differently by operators that consult the structural type versus the legacy name.
+- Added a regression test constructing a text-typed column with a stale legacy `TypeName: "number"`; the accepted schema now exposes consistent `Type` and `TypeName`.
+- This normalization deliberately does not infer structural types from legacy TypeName-only columns, avoiding an unrequested tightening of historical validation behavior.
+- Commits: `206f6e5ba43d675983908e7ef03a3983402d0f55` (implementation), `bde2f887962bb5259c3e0368190f379cc112e489` (regression test).
+- Validation: GitHub Actions continues to report failures, but the job log endpoint has not exposed diagnostics in this session. Exact-HEAD local Go tests, race, and vet are not verified; no pass is claimed.
