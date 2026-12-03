@@ -38,6 +38,27 @@ type ColumnLineageGraphEdge struct {
 // multi-input operators. Where legacy metadata lacks an input index, it only
 // follows a unique child containing the source column.
 func (t *Table) TraceColumnLineageGraph(outputName string) (ColumnLineageGraph, error) {
+	return t.TraceColumnLineageGraphWithOptions(outputName, DefaultLineageTraceOptions())
+}
+
+// LineageTraceOptions bounds graph expansion for callers processing untrusted or
+// unusually deep plans. Zero limits are not accepted; use the default helper.
+type LineageTraceOptions struct {
+	MaxDepth int
+	MaxNodes int
+}
+
+// DefaultLineageTraceOptions returns conservative limits for recursive tracing.
+func DefaultLineageTraceOptions() LineageTraceOptions {
+	return LineageTraceOptions{MaxDepth: 1024, MaxNodes: 100000}
+}
+
+// TraceColumnLineageGraphWithOptions expands lineage with explicit resource
+// limits. Depth counts plan-node/column nodes from the output root (root=1).
+func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options LineageTraceOptions) (ColumnLineageGraph, error) {
+	if options.MaxDepth <= 0 || options.MaxNodes <= 0 {
+		return ColumnLineageGraph{}, fmt.Errorf("lineage trace limits must be positive")
+	}
 	if t == nil { return ColumnLineageGraph{}, fmt.Errorf("cannot trace lineage on a nil table") }
 	if outputName == "" { return ColumnLineageGraph{}, fmt.Errorf("column name must not be empty") }
 	plan := t.Plan()
@@ -47,13 +68,15 @@ func (t *Table) TraceColumnLineageGraph(outputName string) (ColumnLineageGraph, 
 	graph := ColumnLineageGraph{OutputName: outputName}
 	seen := make(map[string]bool)
 	edges := make(map[string]bool)
-	var visit func(node TablePlanNode, column string) (string, error)
-	visit = func(node TablePlanNode, column string) (string, error) {
+	var visit func(node TablePlanNode, column string, depth int) (string, error)
+	visit = func(node TablePlanNode, column string, depth int) (string, error) {
+		if depth > options.MaxDepth { return "", fmt.Errorf("lineage trace exceeded maximum depth %d", options.MaxDepth) }
 		if !containsPlanColumn(node.OutputColumns, column) {
 			return "", fmt.Errorf("column %q is absent from plan node %s (%s)", column, node.ID, node.Operation)
 		}
 		id := node.ID + "::" + column
 		if seen[id] { return id, nil }
+		if len(graph.Nodes) >= options.MaxNodes { return "", fmt.Errorf("lineage trace exceeded maximum node count %d", options.MaxNodes) }
 		seen[id] = true
 		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
 			ID:id, PlanNodeID:node.ID, Operation:node.Operation, Column:column,
@@ -76,7 +99,7 @@ func (t *Table) TraceColumnLineageGraph(outputName string) (ColumnLineageGraph, 
 			if !containsPlanColumn(child.OutputColumns, sourceColumn) {
 				return fmt.Errorf("source column %q is absent from input %d at plan node %s", sourceColumn, inputIndex, node.ID)
 			}
-			to, err := visit(child, sourceColumn)
+			to, err := visit(child, sourceColumn, depth+1)
 			if err != nil { return err }
 			if len(sourcePath) > 0 {
 				for i := range graph.Nodes {
@@ -121,7 +144,7 @@ func (t *Table) TraceColumnLineageGraph(outputName string) (ColumnLineageGraph, 
 		if err := addEdge(childIndex, column, nil); err != nil { return "", err }
 		return id, nil
 	}
-	if _, err := visit(plan, outputName); err != nil { return ColumnLineageGraph{}, err }
+	if _, err := visit(plan, outputName, 1); err != nil { return ColumnLineageGraph{}, err }
 	return graph, nil
 }
 
