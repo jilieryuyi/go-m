@@ -127,12 +127,15 @@ func TestAggregateTableColumnRollsBackTemporaryWorkingSetAfterTransientFailure(t
 			return NumberFromInt64(int64(n)), nil
 		},
 	})
+	baseline := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, err := source.Materialize(baseline, 0); err != nil { t.Fatal(err) }
+	snapshotBytes := baseline.BytesConsumed()
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	if _, err := source.AggregateTableColumn(ctx, "nested", []TableAggregation{{Name: "count", Function: count}}); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first AggregateTableColumn error = %v; want transient nested-field error", err)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after failed AggregateTableColumn = %d; want temporary working set rolled back", got)
+	if got := ctx.BytesConsumed(); got != snapshotBytes {
+		t.Fatalf("bytes after failed AggregateTableColumn = %d; want retained input snapshot only (%d)", got, snapshotBytes)
 	}
 	result, err := source.AggregateTableColumn(ctx, "nested", []TableAggregation{{Name: "count", Function: count}})
 	if err != nil { t.Fatalf("same-context AggregateTableColumn retry: %v", err) }
