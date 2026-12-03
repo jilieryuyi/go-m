@@ -649,3 +649,14 @@ small enough to tie directly to a regression fixture.
 - Regression tests: `1ae3dbf`, `f30edb3`.
 - These changes add coverage; no runtime behavior was changed in this slice.
 - CI has not yet been confirmed.
+
+
+## P7-187 — Fused pipeline semantic equivalence
+
+- Added direct differential coverage for both supported three-stage fusion orders:
+  - Project → Filter → Distinct compared with composed projection, filter, and distinct iterators.
+  - Filter → Project → Distinct compared with composed filter, projection, and distinct iterators.
+- Both fixtures include a duplicate key, a rejected row, and a later surviving row. Assertions verify stable first-seen output order and exact record equality, not only matching row counts.
+- Regression test file: `runtime/table_pipeline_fusion_equivalence_test.go`.
+- This slice adds differential tests only; no runtime implementation was changed.
+- Tests have not been executed locally; CI status is checked against the resulting main HEAD.
