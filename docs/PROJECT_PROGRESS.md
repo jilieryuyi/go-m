@@ -857,3 +857,8 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 - Covered transient lazy-field failure in Project → Distinct. The regression checks source-read count, field thunk evaluation counts, cursor/buffer retention, successful retry, and exactly-once cleanup.
 - Next: transient resource-budget failure in Distinct acceptance after projection, plus committed-state/statistics parity.
+
+## 2026-12-04 — P7-210 fallback budget retry
+
+- Added Project → Distinct regression for fallback-byte reservation failure after an earlier unique key is retained. It verifies pending projected-row retention, no duplicate source/thunk work, correct retry commit, comparison/resource stats, duplicate rejection, and EOF cleanup.
+- Next: audit Filter/Project/Distinct fused variants for the same transient budget behavior and parity gaps.
