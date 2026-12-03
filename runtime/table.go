@@ -599,10 +599,22 @@ const (
 )
 
 // TableAggregation describes one computed column in Table.Group.
+
+// cloneSemanticTypePointer detaches optional public aggregation annotations.
+func cloneSemanticTypePointer(value *semantic.Type) *semantic.Type {
+	if value == nil { return nil }
+	cloned := cloneType(*value)
+	return &cloned
+}
+
 type TableAggregation struct {
 	Name string
 	Function Value
 	TypeName string
+	// Type is an optional structural result annotation. When present, group
+	// and nested-table aggregation outputs are checked against it at the
+	// materialization boundary, just like ordinary table columns.
+	Type *semantic.Type
 }
 
 // Group partitions rows by one or more key columns and invokes each aggregation
@@ -729,7 +741,7 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	}
 	columns := make([]TableColumn, 0, len(keys)+len(aggregations))
 	for i := range keys { columns = append(columns, materialized.columns[keyIndexes[i]]) }
-	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName}) }
+	for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName, Type:cloneSemanticTypePointer(aggregation.Type)}) }
 	rows := make([]Value, 0, len(groups))
 	for groupIndex, group := range groups {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
@@ -770,7 +782,7 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	}
 	columns := make([]TableColumn, 0, len(materialized.columns)-1+len(aggregations))
 	for i, column := range materialized.columns {
-		if i == index { for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName}) }; continue }
+		if i == index { for _, aggregation := range aggregations { columns = append(columns, TableColumn{Name:aggregation.Name, TypeName:aggregation.TypeName, Type:cloneSemanticTypePointer(aggregation.Type)}) }; continue }
 		columns = append(columns, column)
 	}
 	rows := make([]Value, 0, len(materialized.rows))
