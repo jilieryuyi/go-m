@@ -1050,3 +1050,86 @@ func TestValidatingIteratorCachesValidationAndCloseErrors(t *testing.T) {
 		t.Fatalf("upstream Close calls=%d, want exactly once", inner.closeCalls)
 	}
 }
+
+
+// resultTableIterator deliberately exercises the invalid-but-defensive
+// iterator case where Next reports both a value and an error.
+type resultTableIterator struct {
+	row Value
+	ok bool
+	nextErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *resultTableIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return it.row, it.ok, it.nextErr
+}
+func (it *resultTableIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestValidatingIteratorLifecycleProtocolMatrix(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	columns := []TableColumn{{Name: "id"}}
+
+	t.Run("close before first Next", func(t *testing.T) {
+		inner := &lifecycleTestIterator{rows: []Value{row}}
+		iterator := &validatingTableIterator{inner: inner, columns: columns}
+		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+			t.Fatalf("Next after Close: ok=%v err=%v, want clean closed state", ok, err)
+		}
+		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+	})
+
+	t.Run("repeated EOF", func(t *testing.T) {
+		inner := &lifecycleTestIterator{}
+		iterator := &validatingTableIterator{inner: inner, columns: columns}
+		for i := 0; i < 3; i++ {
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
+				t.Fatalf("EOF attempt %d: ok=%v err=%v", i+1, ok, err)
+			}
+		}
+		if err := iterator.Close(); err != nil { t.Fatal(err) }
+		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+	})
+
+	t.Run("EOF close error is replayed", func(t *testing.T) {
+		closeErr := errors.New("EOF cleanup failed")
+		inner := &lifecycleTestIterator{closeErr: closeErr}
+		iterator := &validatingTableIterator{inner: inner, columns: columns}
+		for i := 0; i < 3; i++ {
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+				t.Fatalf("EOF attempt %d: ok=%v err=%v, want close error", i+1, ok, err)
+			}
+		}
+		if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close=%v, want close error", err) }
+		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+	})
+
+	t.Run("explicit close error is stable", func(t *testing.T) {
+		closeErr := errors.New("early cleanup failed")
+		inner := &lifecycleTestIterator{rows: []Value{row}, closeErr: closeErr}
+		iterator := &validatingTableIterator{inner: inner, columns: columns}
+		if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("Close=%v, want close error", err) }
+		if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+			t.Fatalf("Next after failed Close: ok=%v err=%v", ok, err)
+		}
+		if err := iterator.Close(); !errors.Is(err, closeErr) { t.Fatalf("repeated Close=%v, want same close error", err) }
+		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+	})
+
+	t.Run("error never yields a row", func(t *testing.T) {
+		sourceErr := errors.New("source returned value with error")
+		inner := &resultTableIterator{row: row, ok: true, nextErr: sourceErr}
+		iterator := &validatingTableIterator{inner: inner, columns: columns}
+		value, ok, err := iterator.Next(NewEvaluationContext())
+		if ok || value.kind != 0 || !errors.Is(err, sourceErr) {
+			t.Fatalf("Next: value=%v ok=%v err=%v; an errored read must not expose a row", value, ok, err)
+		}
+		if inner.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", inner.closeCalls) }
+	})
+}

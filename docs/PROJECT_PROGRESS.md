@@ -610,3 +610,10 @@ Implemented Unicode-code-point-aware `Text.RemoveRange` and `Text.ReplaceRange`,
 
 
 - P7-121: expanded terminal-error replay coverage to malformed source rows, verifying that validation failure plus upstream Close failure remains stable across repeated Next calls and closes the source exactly once. Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD validation pending.
+
+
+## P7-122 — Validating iterator protocol matrix
+
+- Normalized non-transient upstream read errors to `ok=false`, preventing a non-conforming source from returning a row alongside an error.
+- Added protocol coverage for close-before-read, repeated EOF, EOF close-error replay, explicit close-error replay, and value-plus-error defense.
+- Overall estimate remains approximately 38% (33–43%, low confidence); exact-HEAD CI validation pending.

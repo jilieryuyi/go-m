@@ -2647,3 +2647,10 @@ The current implementation is a partial P7-115 increment, not task acceptance. K
 - Exercise the shared validating iterator's terminal-error contract for both upstream read failures and downstream row/schema validation failures.
 - Assert stable error replay and exactly-once source cleanup when validation and Close both fail.
 - Acceptance: exact-HEAD gofmt, go test ./..., race, vet, configured fuzzing, and CI. Status: regression coverage added; hosted validation pending.
+
+
+## P7-122 — Validating iterator protocol and error/value boundary
+
+- Scope: enforce the TableRowIterator contract at the validating boundary and make terminal/cleanup behavior stable across repeated calls.
+- Acceptance: errors never expose a row; EOF and explicit close are idempotent; cleanup failures are replayed consistently; close-before-read and repeated EOF are covered.
+- Status: implementation and regression tests committed; exact-HEAD test/race/vet/CI validation pending.

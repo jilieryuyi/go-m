@@ -96,7 +96,10 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 			if err != nil && isTransientEvaluationError(err) {
 				return Value{}, false, err
 			}
-			return Value{}, ok, it.finish(err)
+			if err != nil {
+				return Value{}, false, it.finish(err)
+			}
+			return Value{}, false, it.finish(nil)
 		}
 		it.pendingRow = row
 		it.hasPendingRow = true
