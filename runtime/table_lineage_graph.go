@@ -22,6 +22,7 @@ type ColumnLineageGraphNode struct {
 	Column     string   `json:"column"`
 	SourcePath []string `json:"sourcePath,omitempty"`
 	Terminal   bool     `json:"terminal"`
+	Unresolved bool     `json:"unresolved,omitempty"`
 }
 
 // ColumnLineageGraphEdge records a dependency from an output node to an input
@@ -112,7 +113,9 @@ func (t *Table) TraceColumnLineageGraph(outputName string) (ColumnLineageGraph, 
 			}
 		}
 		if childIndex < 0 {
-			graph.Nodes[len(graph.Nodes)-1].Terminal = true
+			// The output exists at this operator but has no recorded source
+			// mapping. Keep it distinct from a physical/source leaf.
+			graph.Nodes[len(graph.Nodes)-1].Unresolved = true
 			return id, nil
 		}
 		if err := addEdge(childIndex, column, nil); err != nil { return "", err }
