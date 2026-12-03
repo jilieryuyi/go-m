@@ -3930,3 +3930,11 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - `Table.DuplicateColumn` now reads the source field from the already-materialized field vector rather than traversing the record twice.
 - Added overflow and byte-budget regression tests for all three lazy projection operators.
 - Details: `docs/P7-230.md`. Local Go tests and exact-HEAD CI validation are still outstanding.
+
+## P7-231 — Streaming Join output allocation budget (2026-12-04)
+
+- Streaming Join now reserves the output Record descriptor and field-vector estimate before constructing matched and outer-join output rows.
+- The reservation checks integer overflow and is retry-safe: a failed reservation leaves the current left-row/candidate state uncommitted.
+- Anti-join pass-through rows are not charged as combined output Records because no new combined Record is allocated.
+- Added exact-budget, one-byte-short, and output-cursor preservation tests. Details: docs/P7-231.md.
+- Local Go tests and successful exact-HEAD CI validation remain outstanding.
