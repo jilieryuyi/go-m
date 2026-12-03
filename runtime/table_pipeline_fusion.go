@@ -59,7 +59,7 @@ func (it *filterProjectDistinctTableIterator) Next(context *EvaluationContext) (
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }; if !ok { return Value{}, false, nil }
+			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }; if !ok { closeErr := it.Close(); if closeErr != nil { it.terminalErr = closeErr; return Value{}, false, it.terminalErr }; return Value{}, false, nil }
 			it.pendingRow = row
 			it.hasPendingRow = true
 			if it.stats != nil {
@@ -182,7 +182,7 @@ func (it *filterThenProjectDistinctTableIterator) Next(context *EvaluationContex
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
-			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }; if !ok { return Value{}, false, nil }
+			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.fail(err) }; if !ok { closeErr := it.Close(); if closeErr != nil { it.terminalErr = closeErr; return Value{}, false, it.terminalErr }; return Value{}, false, nil }
 			it.pendingRow = row
 			it.hasPendingRow = true
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
