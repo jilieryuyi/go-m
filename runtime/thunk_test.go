@@ -558,3 +558,107 @@ func TestThunkMultipleWaitersShareRecoveredPanic(t *testing.T) {
 		t.Fatalf("evaluator calls after memoized Force = %d, want 1", got)
 	}
 }
+
+
+func TestThunkCanceledWaitersDoNotBlockHealthyTakeover(t *testing.T) {
+	const (
+		waiters = 12
+		canceledWaiters = waiters / 2
+	)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		if atomic.AddInt32(&calls, 1) == 1 {
+			close(started)
+			<-release
+			return Value{}, ErrEvaluationDepthLimit
+		}
+		return NumberFromInt64(269), nil
+	})
+
+	type result struct {
+		value Value
+		err   error
+	}
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContext())
+		ownerResult <- err
+	}()
+	<-started
+
+	registered := make(chan struct{}, waiters)
+	results := make([]chan result, waiters)
+	cancels := make([]context.CancelFunc, waiters)
+	for i := 0; i < waiters; i++ {
+		base, cancel := context.WithCancel(context.Background())
+		cancels[i] = cancel
+		host := &afterFuncObservedContext{Context: base, registered: make(chan struct{})}
+		results[i] = make(chan result, 1)
+		go func(ch chan result, ctx *afterFuncObservedContext) {
+			value, err := thunk.Force(NewEvaluationContextWithContext(ctx))
+			ch <- result{value: value, err: err}
+		}(results[i], host)
+		go func(ctx *afterFuncObservedContext) {
+			<-ctx.registered
+			registered <- struct{}{}
+		}(host)
+	}
+	for i := 0; i < waiters; i++ {
+		select {
+		case <-registered:
+		case <-time.After(time.Second):
+			t.Fatal("waiter did not reach the condition-variable wait path")
+		}
+	}
+
+	// Cancel half the callers while the owner is still evaluating. Their
+	// cancellation must be isolated to those callers, not the shared thunk.
+	for i := 0; i < canceledWaiters; i++ {
+		cancels[i]()
+	}
+	for i := 0; i < canceledWaiters; i++ {
+		select {
+		case got := <-results[i]:
+			if !errors.Is(got.err, context.Canceled) {
+				t.Fatalf("canceled waiter %d error = %v, want context.Canceled", i, got.err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("canceled waiter %d did not return promptly", i)
+		}
+	}
+
+	close(release)
+	select {
+	case err := <-ownerResult:
+		if !errors.Is(err, ErrEvaluationDepthLimit) {
+			t.Fatalf("owner error = %v, want ErrEvaluationDepthLimit", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("owner did not return after transient failure")
+	}
+	for i := canceledWaiters; i < waiters; i++ {
+		select {
+		case got := <-results[i]:
+			if got.err != nil || got.value.String() != "269" {
+				t.Fatalf("healthy waiter %d result = %v, %v; want 269", i, got.value, got.err)
+			}
+		case <-time.After(time.Second):
+			t.Fatalf("healthy waiter %d did not receive takeover result", i)
+		}
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("evaluator calls = %d, want one failed owner and one healthy takeover", got)
+	}
+	value, err := thunk.Force(NewEvaluationContext())
+	if err != nil || value.String() != "269" {
+		t.Fatalf("memoized Force() = %v, %v; want 269", value, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 2 {
+		t.Fatalf("memoized evaluator calls = %d, want 2", got)
+	}
+	for _, cancel := range cancels {
+		cancel()
+	}
+}
