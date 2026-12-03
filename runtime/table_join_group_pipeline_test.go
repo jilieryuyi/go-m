@@ -228,7 +228,7 @@ func TestJoinGroupFilterProjectCompositionAcrossTraversals(t *testing.T) {
 	predicate := FunctionValue(&NativeFunction{
 		Name: "KeepGroupsWithTwoRows",
 		Parameters: []NativeParameter{{Name: "group"}},
-		Callback: func(args []Value) (Value, error) {
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
 			count, found, fieldErr := args[0].Field("rowCount")
 			if fieldErr != nil {
 				return Value{}, fieldErr
