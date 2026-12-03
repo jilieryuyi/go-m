@@ -83,3 +83,16 @@ func TestTraceColumnLineageGraphRejectsAmbiguousLegacyInput(t *testing.T) {
 		t.Fatalf("expected ambiguity error, got %v",err)
 	}
 }
+
+func TestTraceTableLineageReturnsSchemaOrderedGraphs(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"},{Name:"label"}},nil)
+	if err != nil { t.Fatal(err) }
+	graphs, err := source.TraceTableLineage()
+	if err != nil { t.Fatal(err) }
+	if len(graphs)!=2 || graphs[0].OutputName!="id" || graphs[1].OutputName!="label" {
+		t.Fatalf("whole-table lineage graphs = %#v",graphs)
+	}
+	if len(graphs[0].Nodes)!=1 || !graphs[0].Nodes[0].Terminal {
+		t.Fatalf("source column should be a terminal node: %#v",graphs[0])
+	}
+}
