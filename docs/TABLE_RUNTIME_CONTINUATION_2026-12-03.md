@@ -270,3 +270,12 @@ small enough to tie directly to a regression fixture.
 - Added a regression test where a lazy non-key field returns a transient byte-budget error on the first output construction and succeeds on retry. It verifies the same left row and candidate are retained, output is emitted once, and the source is not pulled twice.
 - Commits: `f8c7ae898d4672512d9d1ea0bb9adf7f9c98ec23` (transactional cursor commits); `c0336123f5af27ee6c7cae572cf034d9d4e589b4` (context-aware row construction); `860d46ee312f3edc738f8f5f1cec38dd1fd472c7` (regression test).
 - Validation: source-level review completed; GitHub Actions runner provisioning is still unavailable, so no passing test run is claimed.
+
+
+## P7-156 — NestedJoin preserves and reports lazy left-row fields
+
+- Found a silent data-loss defect in eager `Table.NestedJoin`: when constructing an output row it called `leftRow.Fields()` and discarded the boolean result. Lazy records therefore produced an empty field list, and the resulting row could lose every original left-side field without returning an error.
+- Changed output construction to `FieldsWithContext(context)`, using the operation's active EvaluationContext. Errors are now returned with the left row index instead of being ignored.
+- Added regression coverage for successful lazy payload preservation and for propagation of a lazy output-field error.
+- Commit: `d2105cc801bac27ab271d42fa827e98ccc8fa8f1` (implementation); `c78ae3709b13886b8e84015a68e290d1aac98588` (tests).
+- Validation: code and test source reviewed. GitHub Actions runner provisioning remains unavailable; no passing Go test run is claimed.
