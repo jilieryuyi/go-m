@@ -193,6 +193,10 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 	if ctx == nil { ctx = NewEvaluationContext() }
 
+	// The constructor retains three parallel staging arrays while it reads
+	// source columns. Reserve their combined logical storage before allocating
+	// any of them, and reject multiplication overflow deterministically.
+
 	// Keep only one Value per source column. Do not materialize every source
 	// column into [][]Value: indexed access lets us fetch each cell while
 	// constructing its output row.
@@ -204,6 +208,13 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		if err != nil { return Value{}, fmt.Errorf("Table.FromColumns columns: %w", err) }
 	}
 	if outerLength > int64(int(^uint(0)>>1)) { return Value{}, ErrListTooLarge }
+	const stagingBytesPerColumn int64 = 24 + 8 + 1 // Value + int64 + bool
+	if outerLength > int64(^uint64(0)>>1)/stagingBytesPerColumn {
+		return Value{}, fmt.Errorf("Table.FromColumns staging size overflow")
+	}
+	if err := ctx.consumeBytes(outerLength * stagingBytesPerColumn); err != nil {
+		return Value{}, fmt.Errorf("Table.FromColumns staging allocation: %w", err)
+	}
 	inputColumns := make([]Value, int(outerLength))
 	columnLengths := make([]int64, int(outerLength))
 	columnLengthsKnown := make([]bool, int(outerLength))
