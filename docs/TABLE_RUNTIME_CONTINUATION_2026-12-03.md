@@ -604,3 +604,12 @@ small enough to tie directly to a regression fixture.
 - Audit Next-after-Close behavior for direct wrapper use, not only through the validating outer iterator.
 - Ensure EOF and terminal source errors consistently close nested wrappers and preserve cleanup errors.
 - Inspect the current CI failure before broadening lifecycle changes.
+
+
+## P7-182 — Cancellation cleanup regression
+
+- Added a deterministic cancellation test for the validating iterator: the source returns one row and cancels the host context; the next read must stop before advancing the source, close it exactly once, and preserve both `context.Canceled` and the source Close error.
+- The test retries the terminal read to ensure the joined error remains stable.
+- Existing lifecycle coverage already exercises EOF cleanup, terminal read errors, validation errors, and repeated Close; this addition closes the cancellation-specific gap.
+- Commit: `a85c8b5`.
+- CI result for the previous P7-181 head remains failed; the failure cause is not available from the job-log endpoint. The new test has not yet been confirmed by CI.
