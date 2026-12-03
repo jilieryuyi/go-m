@@ -4277,3 +4277,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Keep pending values until their callbacks succeed so transient retry behavior is preserved.
 - Runtime lifecycle optimization only; no compatibility estimate increase.
 - CI remains unavailable: preceding jobs fail before runner allocation (runner_id=0, no steps); this pattern predates P7-287.
+
+
+## P7-288 — List/Table interoperability coverage (2026-12-04)
+
+- Added M-source tests passing `List.TransformMany` and empty `List.Generate` outputs into `Table.FromList`.
+- Assert row count, row order/values via `Table.ToRows`, inferred column names, and empty dynamic input.
+- `Table.FromList` remains an eager conversion boundary; this batch adds coverage rather than claiming streaming behavior.
+- Tests are unexecuted; GitHub Actions currently fails before runner allocation.
