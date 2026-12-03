@@ -174,3 +174,13 @@ small enough to tie directly to a regression fixture.
 - Added a regression test for disjoint input schemas. It asserts that the inferred union columns remain `Optional number` / `Optional text` (not nullable types), that materialization succeeds, and that omitted values are normalized to null in the resulting table rows.
 - Commits: `1a3b7de0c7019c3f28cf4a31a8e8db7abfec7318`, `45020f250458117181c170ac5e169e270b8f68a3`, `47f430bf546839fba07ae21ff805574cbd1eb9f4`.
 - Validation: exact-HEAD CI is pending; no local Go test execution is available in this session.
+
+
+## P7-147 — Table.Combine iterator cleanup (2026-12-03)
+
+- Made explicit `tableCombineIterator.Close` idempotent while retaining the first upstream close error for repeated callers.
+- On natural source exhaustion, detach the current iterator before invoking its `Close` method. This prevents an outer terminal-error cleanup from closing the same exhausted iterator twice.
+- Advance the input index before returning a natural-exhaustion close error, so the combine iterator does not reopen the already exhausted source if an internal caller retries.
+- Added tests for repeated explicit Close with error identity preservation and for natural-exhaustion close failures being invoked exactly once.
+- Commits: `fbd382485ec028e8a074f974c9f4637b6745ef06`, `2c7b84f920254b88db0c0ce264ff3c858d5dd6ac`, `2ff302af623d7ac1a830d0b336f9072366601d14`.
+- Validation: no local Go test execution is available; exact-HEAD CI status will be checked.
