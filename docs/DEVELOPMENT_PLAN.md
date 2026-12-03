@@ -2853,3 +2853,8 @@ Release the producer callback once a generated list reaches EOF or a non-transie
 ## P7-286 — Dynamic List.Transform demand and retry behavior
 
 Add source-level regressions for laziness at construction, retry after a transient budget failure, source-order preservation, EOF, and empty dynamic input. Follow-up work should broaden this into shared conformance fixtures for all list adapters.
+
+
+## P7-287 — TransformMany memory lifecycle
+
+Release per-outer-item state as soon as the inner collection reaches EOF. Preserve pending callback inputs across transient failures. Next: expand M-source conformance tests around mixed finite/dynamic nested collections and verify on a functioning CI runner.
