@@ -33,9 +33,7 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 	if t.projectionSource != nil {
 		source = t.projectionSource
 		// Resolve the second projection against the immediately preceding
-		// projection schema once. The former nested scan was O(selected ×
-		// prior-columns), which became expensive for wide tables and long
-		// projection chains even though the resulting pipeline is fully fused.
+		// projection schema once.
 		priorNames := make(map[string]struct{}, len(t.projectionNames))
 		for _, priorName := range t.projectionNames {
 			priorNames[priorName] = struct{}{}
@@ -45,6 +43,18 @@ func (t *Table) SelectColumnsLazy(names []string) (*Table, error) {
 				return nil, fmt.Errorf("unknown projected column %q", name)
 			}
 			sourceNames[i] = name
+			}
+	} else if t.renameSource != nil {
+		// A projection immediately above RenameColumns can read the original
+		// field directly. The schema exposed by t is still used for validation
+		// and output metadata; only the physical read name is translated.
+		source = t.renameSource
+		for i, name := range names {
+			originalName, found := t.renameNames[name]
+			if !found {
+				originalName = name
+			}
+			sourceNames[i] = originalName
 		}
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
