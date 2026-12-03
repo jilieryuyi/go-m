@@ -20,14 +20,14 @@ func TestSelectColumnsPlanRecordsOnlyPhysicalFieldLineage(t *testing.T) {
 		t.Fatalf("SelectColumns plan = %#v", plan)
 	}
 	want := ColumnLineage{OutputName: "label", SourceName: "label", SourceOperation: "Materialized"}
-	if plan.ColumnLineage[0] != want {
+	if !reflect.DeepEqual(plan.ColumnLineage[0], want) {
 		t.Fatalf("lineage = %#v, want %#v", plan.ColumnLineage[0], want)
 	}
 	trace, err := selected.TraceColumnLineage("label")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(trace) != 1 || trace[0] != want {
+	if len(trace) != 1 || !reflect.DeepEqual(trace[0], want) {
 		t.Fatalf("lineage trace = %#v, want %#v", trace, want)
 	}
 }
@@ -62,7 +62,7 @@ func TestTransformColumnNamesPlanRecordsRenameLineage(t *testing.T) {
 		{OutputName: "src_region", SourceName: "region", SourceOperation: "Materialized"},
 	}
 	for i := range want {
-		if plan.ColumnLineage[i] != want[i] {
+		if !reflect.DeepEqual(plan.ColumnLineage[i], want)[i] {
 			t.Fatalf("lineage[%d] = %#v, want %#v", i, plan.ColumnLineage[i], want[i])
 		}
 	}
@@ -70,7 +70,7 @@ func TestTransformColumnNamesPlanRecordsRenameLineage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(trace) != 1 || trace[0] != want[0] {
+	if len(trace) != 1 || !reflect.DeepEqual(trace[0], want[0]) {
 		t.Fatalf("lineage trace = %#v, want %#v", trace, want[0])
 	}
 }
