@@ -3,6 +3,8 @@ package runtime
 import (
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -447,5 +449,56 @@ func TestListTransformManyRetriesTransientResultSelectorError(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("result selector calls = %d, want 2", calls)
+	}
+}
+
+
+func TestListTransformManyConcurrentReadsShareProducedItems(t *testing.T) {
+	var collectionCalls atomic.Int64
+	var selectorCalls atomic.Int64
+	collection := FunctionValue(&NativeFunction{
+		Name: "TransformManyConcurrentCollection",
+		Parameters: []NativeParameter{{Name: "value"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			collectionCalls.Add(1)
+			return ListValue(NumberFromInt64(10), NumberFromInt64(20), NumberFromInt64(30), NumberFromInt64(40)), nil
+		},
+	})
+	selector := FunctionValue(&NativeFunction{
+		Name: "TransformManyConcurrentSelector",
+		Parameters: []NativeParameter{{Name: "outer"}, {Name: "inner"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			selectorCalls.Add(1)
+			return args[1], nil
+		},
+	})
+	value := listTransformManyValue(ListValue(NumberFromInt64(1)), collection, selector, nil)
+
+	const workers = 24
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			item, err := value.ListItem(NewEvaluationContext(), 3)
+			if err == nil && item.String() != "40" {
+				err = errors.New("concurrent TransformMany read returned an unexpected value")
+			}
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := collectionCalls.Load(); got != 1 {
+		t.Fatalf("collection transform calls = %d, want 1", got)
+	}
+	if got := selectorCalls.Load(); got != 4 {
+		t.Fatalf("result selector calls = %d, want 4 generated items", got)
 	}
 }
