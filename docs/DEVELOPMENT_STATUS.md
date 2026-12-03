@@ -3639,3 +3639,12 @@ Status: implementation and regression tests committed; exact-HEAD validation pen
 - Added regression coverage for both fused iterators, repeated Next, repeated Close, and exactly-once upstream cleanup.
 - Actions for test commit `83b3a518` failed before runner allocation (`runner_id=0`, no steps); the failed job has been re-queued. No Go test pass is claimed.
 - Next: verify the rerun, then cover permanent source-read errors and cancellation between pipeline stages.
+
+
+## P7-193 — Fused iterator source-error lifecycle (2026-12-04)
+
+- Added regression tests for both fused operator orders: permanent upstream read errors close the source exactly once, combine read and cleanup errors, and replay the terminal result; transient read errors leave the source open and allow a later retry.
+- Runtime behavior was already implemented through the terminal `fail` path; this batch strengthens direct coverage rather than claiming a new runtime capability.
+- Test commit: `7be5596e8c7e7ab0ee31335a9172d99b34a00425`.
+- Local Go tests, gofmt, race, and vet were not run. Previous Actions attempts failed before runner allocation (`runner_id=0`, no steps); exact-HEAD CI remains unverified.
+- Next: cancellation at fused stage boundaries and differential lifecycle comparisons with unfused operators.
