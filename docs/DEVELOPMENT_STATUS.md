@@ -4603,3 +4603,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Verified cancellation is propagated rather than treated as an empty list/default case.
 - No runtime/API behavior changed; this increment expands accessor conformance coverage.
 - Local Go validation remains unavailable in this environment; check exact-HEAD Actions before accepting the tests.
+
+
+## P7-336 — List.FirstN predicate retry and short-circuit coverage
+
+- Added a dynamic-source regression test for the predicate overload of `List.FirstN`.
+- Covers lazy construction, retry of a pending item after transient predicate failure, and immediate termination at the first false result.
+- Confirms later source items are not requested after the prefix condition fails.
+- Test-only increment; exact-HEAD CI and local Go validation remain outstanding.
