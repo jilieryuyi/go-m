@@ -1161,3 +1161,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added regression tests for canceled reads after dynamic and finite-list exhaustion. Healthy post-EOF reads retain their normal EOF result.
 - The iterator cursor and exhausted state are unchanged by a canceled terminal read.
 - Validation is pending: no local Go test, gofmt, race, or vet run is claimed. Exact-HEAD Actions status must be checked.
+
+
+## 2026-12-04 — P7-357 unified collection-read cancellation
+
+- `Value.ListItem` now checks the active consumer context before reading any list representation, including materialized, range, concat, zip, view, lazy, and generator-backed lists.
+- `FieldsWithContext` and `FieldWithContext` now observe cancellation before returning eager snapshots, resolving missing fields, or forcing lazy fields.
+- Added cross-representation list cancellation tests and eager/lazy record snapshot/lookup tests. Healthy retries remain usable.
+- Context-aware reads now consistently prioritize an already-canceled context over immediate values and terminal lookup results; non-context accessors are unchanged.
+- Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD CI validation is pending.
