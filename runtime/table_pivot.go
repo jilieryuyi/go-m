@@ -60,14 +60,23 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 		// function return annotation, retaining the input type would be unsound.
 		valueColumnSchema = TableColumn{TypeName: "any", Type: &semantic.Type{Kind: semantic.TypeAny}}
 	}
+	// Every pivot output field is present in every result row. A missing
+	// key/attribute combination is represented by a null value, so express
+	// nullability in the value type rather than weakening field presence with
+	// Optional metadata.
+	pivotType := semanticTypeFromName(valueColumnSchema.TypeName)
+	if valueColumnSchema.Type != nil {
+		pivotType = cloneType(*valueColumnSchema.Type)
+	}
+	if pivotType.Kind != semantic.TypeAny && pivotType.Kind != semantic.TypeNull && pivotType.Kind != semantic.TypeNullable {
+		pivotType = semantic.Type{Kind: semantic.TypeNullable, Item: &pivotType}
+	}
+	pivotTypeName := pivotType.String()
 	for _, name := range pivotNames {
 		pivotColumn := TableColumn{
 			Name: name,
-			TypeName: valueColumnSchema.TypeName,
-			Type: valueColumnSchema.Type,
-			// A pivot cell can be absent for a key/attribute combination. The
-			// table representation normalizes that absence to null.
-			Optional: true,
+			TypeName: pivotTypeName,
+			Type: &pivotType,
 		}
 		outputColumns = append(outputColumns, cloneTableColumns([]TableColumn{pivotColumn})[0])
 	}
