@@ -883,3 +883,54 @@ func TestRepeatedLinkedDocumentCompositionPreservesThunkMemoization(t *testing.T
 		t.Fatalf("repeated link forced source %d times; want memoized once", got)
 	}
 }
+
+func TestLinkedDocumentExportsHonorHostCancellation(t *testing.T) {
+	var calls int32
+	environment := NewEnvironment(nil)
+	if err := environment.DefineThunk("Cancelable", NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return NumberFromInt64(5), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section Cancellation; shared Value = Cancelable;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	document, err := NewEvaluator().EvaluateLinkedDocument(program, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostContext, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, found, err := document.Value().FieldWithContext("Value", NewEvaluationContextWithContext(hostContext))
+	if found || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled linked read = found %v, err %v; want context.Canceled", found, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("canceled read evaluated host thunk %d times", got)
+	}
+}
+
+func TestLinkedDocumentSnapshotsNestedHostScopeShadowing(t *testing.T) {
+	parent := NewEnvironment(nil)
+	if err := parent.Define("HostName", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	child := parent.Child()
+	if err := child.Define("HostName", NumberFromInt64(2)); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section NestedScope; shared Captured = HostName;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	document, err := NewEvaluator().EvaluateLinkedDocument(program, child)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, found, err := document.Value().FieldWithContext("Captured", NewEvaluationContext())
+	if err != nil || !found || value.String() != "2" {
+		t.Fatalf("Captured = %v, %v, %v; want nearest host value 2", value, found, err)
+	}
+}
