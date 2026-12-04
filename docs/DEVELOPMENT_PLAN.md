@@ -3994,3 +3994,13 @@ Next: combine permanent-error publication with mixed-index consumers, distinguis
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: inspect cancellation arriving after a producer callback has returned but before terminal publication acquires the mutex; extend the deterministic publication-race coverage to both permanent errors and EOF, and fix any linearization inconsistency found.
+
+
+## P8-77 — Cancellation exactly at terminal publication boundary
+
+- [x] Deterministically pause after the producer callback returns and before terminal publication.
+- [x] Verify cancellation overrides both EOF and permanent-error callback outcomes.
+- [x] Verify no terminal state is published and a fresh consumer can take over.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: inspect shared cancellation/wakeup paths and test custom contexts that cancel while many mixed-index waiters are parked; look for missed wakeups, leaked AfterFunc registrations, or waiters that fail to observe terminal publication.
