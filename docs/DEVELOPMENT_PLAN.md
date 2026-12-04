@@ -3014,3 +3014,8 @@ Record explicit identity mappings for retained fields in `Table.ReorderColumns`,
 ## P7-482 — Lineage through value and stateful column transforms
 
 Preserve field-level lineage through `Table.ReplaceValue`, `Table.FillDown`, `Table.FillUp`, and `Table.SplitColumn`. Split outputs map to the original source field; untouched fields retain identity mappings. Document that FillDown/FillUp row-level temporal dependencies and arbitrary splitter internals are outside field-level lineage. Acceptance: deterministic plan mappings, valid lineage graphs, dependency-matrix tests, exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-483 — Pivot and Unpivot lineage propagation
+
+Record retained-column identity and many-to-one source dependencies for `Table.Unpivot` and `Table.UnpivotOtherColumns`. For `Table.Pivot`, record key identity plus both attribute and value dependencies for every generated pivot field. Validate plan mappings, graph structure, dependency matrices, empty/mixed-schema cases, and `UnpivotOtherColumns`. Keep row-level provenance and arbitrary aggregation internals explicitly out of scope. Require exact-HEAD gofmt, `go test ./...`, race, vet, and CI.
