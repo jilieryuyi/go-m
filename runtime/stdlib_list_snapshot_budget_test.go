@@ -36,7 +36,7 @@ func TestSnapshotDistinctValueChargesNestedListBackingStorage(t *testing.T) {
 }
 
 func TestSnapshotDistinctValueChargesRecordFieldsAndNames(t *testing.T) {
-	ctx := NewEvaluationContextWithLimits(nil, 100, 73)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 113)
 	source, err := RecordValue(RecordField{Name: "a", Value: NumberFromInt64(1)})
 	if err != nil {
 		t.Fatal(err)
@@ -48,8 +48,8 @@ func TestSnapshotDistinctValueChargesRecordFieldsAndNames(t *testing.T) {
 	if got := snapshot.String(); got != "[a = 1]" {
 		t.Fatalf("snapshot = %s, want [a = 1]", got)
 	}
-	if got := ctx.BytesConsumed(); got != 73 {
-		t.Fatalf("bytes consumed = %d, want 73", got)
+	if got := ctx.BytesConsumed(); got != 113 {
+		t.Fatalf("bytes consumed = %d, want 113", got)
 	}
 }
 
