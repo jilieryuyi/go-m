@@ -7186,3 +7186,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Snapshot insertion, lookup, and enumeration deeply clone nested node data to prevent caller mutation; children are returned lexically and versions in insertion order.
 - Added tests for validation, deterministic capture time, branching version history, ordering, and deep-copy isolation.
 - Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-693 — Physical execution plan structural diff (2026-12-05)
+
+- Added `DiffTablePhysicalPlanSnapshots` with deterministic added, removed, and changed physical-node records.
+- Same-ID node comparisons detect iterator, logical-operation-set, per-operation mapping, mapping-confidence, and flattened logical-node-ID changes; ordering-only changes are ignored.
+- Runtime counters and capture timestamps do not affect structural diffs.
+- Added conservative identity-change hints for unique removed/added pairs with identical structural signatures. These hints do not replace the underlying added/removed records and are not proof of runtime object continuity.
+- Diff payloads are detached from input snapshots. Tests cover structural changes, identity hints, no-op comparisons, ordering, timestamps, detachment, and invalid snapshots.
+- Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
