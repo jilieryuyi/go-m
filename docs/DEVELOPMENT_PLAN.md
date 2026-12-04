@@ -3870,3 +3870,16 @@ Define an explicit linked-document value that contains only a document's shared 
 ## Current continuation: P8-21 — Linked document lifecycle and evaluation graph
 
 Test cross-document dependency graphs, including cycles that cross a linked-record boundary. Verify repeated links preserve memoization semantics, host cancellation reaches nested linked exports, and nested host lexical scopes are captured with correct shadowing. Then add `Embedded.Value`-style retrieval only after the opaque embedding contract is stable.
+
+## P8-21 — Linked document lifecycle and evaluation graph
+
+- [x] Test a lazy dependency cycle crossing two linked documents.
+- [x] Verify shared EvaluationContext propagation through linked record fields.
+- [x] Verify repeated linking preserves export thunk memoization.
+- [x] Verify canceled host contexts stop linked export reads before forcing members.
+- [x] Verify nested host lexical scope shadowing survives environment snapshots.
+- [ ] Execute the new tests, race detector, vet, and fuzz suites on a functioning runner.
+
+## Current continuation: P8-22 — Embedded linked-document values
+
+Add a typed host API for embedding and retrieving linked-document values, reject invalid embedded values explicitly, and verify that embedded records preserve lazy exports, closure boundaries, cancellation, and error propagation. Only after this API is stable should the standard library expose an `Embedded.Value`-compatible function.
