@@ -9,15 +9,17 @@ The parser produces an `ast.Program` containing one or more `ast.Section` declar
 - `SectionName!Member` can access any member in another section, including a member not marked `shared`.
 - `shared` controls unqualified lookup from other sections. A local member shadows a shared member with the same name.
 - If multiple sections declare the same shared name, unqualified access fails with `ErrAmbiguousSharedMember` only when the name is forced. Qualified access remains section-specific.
+- A host binding and a section-shared member with the same global name currently fail lazily with `ErrAmbiguousGlobalBinding`.
 - `#sections` is a lazy global record keyed by section name; each section record contains all members, including non-shared members.
-- `#shared` is a lazy global record containing shared section members. Duplicate shared names remain ambiguous when forced.
+- `#shared` is a lazy global record containing section-shared members and visible caller-provided host bindings.
+- `#sections` and `#shared` do not force member or host thunks while the records are constructed.
 - A single-section `EvaluateProgram` call retains the host convenience behavior of returning that section's shared export record. A multi-section call returns the section record view with all members.
 - Empty sections produce an empty member record.
 - Member errors are forced lazily and participate in the shared thunk cycle/error model.
 
-## Metadata and host boundaries
+## Metadata and linking boundaries
 
-Section and member literal attributes are parsed and deep-cloned in the AST, but are not yet exposed as runtime metadata. The current `#shared` view includes section-shared members; merging arbitrary identifiers from the host environment into the M global shared record remains a separate integration task. External section loading and document linking are not implemented.
+Section and member literal attributes are parsed and deep-cloned in the AST, but are not yet exposed as runtime metadata. External section loading and opaque document-linking records are not implemented.
 
 ## Specification basis
 
