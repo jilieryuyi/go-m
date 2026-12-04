@@ -70,5 +70,5 @@ func TestTableDistinctReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := source.Distinct(ctx)
 	if err != nil { t.Fatal(err) }
-	assertOnlyOutputTableBudget(t, ctx, result, "Distinct")
+	assertOnlyOutputTableBudget(t, ctx, source, result, "Distinct")
 }
