@@ -3556,10 +3556,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 - P7-625: migrate specialized simultaneous multi-source traversal to stable-slot state and adjacency, including tombstone-aware workspace sizing and forward/reverse regression coverage.
 
-- P7-626: pure interior node deletions now use copy-on-write adjacency bucket maintenance and filtered/remapped topological order; continue with incremental dependency-row recomputation and mixed deletion/edge patch parity.
+- P7-626: pure interior node deletions use copy-on-write adjacency buckets and stable-slot tombstones; topological ordering is rebuilt deterministically for parity.
 
-- P7-627: add deterministic randomized multi-node deletion differential tests and benchmark copy-on-write deletion against full index rebuild.
+- P7-627: selective dependency-row recomputation follows reverse reachability from deleted nodes; deterministic randomized deletion parity coverage is in place.
 
-- P7-627: selective dependency-row recomputation now follows reverse reachability from deleted nodes; next expand mixed deletion/edge patch differential coverage and benchmark the update paths.
+- P7-628: benchmark copy-on-write interior deletion against full rebuild at increasing graph sizes; next add mixed deletion/edge patch differential coverage and investigate local topological-order repair.
 
 - P7-628: benchmark copy-on-write interior deletion against full rebuild at increasing graph sizes; collect Go benchmark results when CI runner capacity is restored.
