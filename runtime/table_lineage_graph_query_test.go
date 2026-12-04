@@ -792,3 +792,84 @@ func TestTableLineageGraphIndexMultiSourceMatchesBatchUnion(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableLineageGraphIndexMultiSourcePathWitness(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "seed-a", PlanNodeID: "p0", Column: "a"},
+			{ID: "seed-b", PlanNodeID: "p1", Column: "b"},
+			{ID: "left", PlanNodeID: "p2", Column: "left"},
+			{ID: "right", PlanNodeID: "p3", Column: "right"},
+			{ID: "target", PlanNodeID: "p4", Column: "target"},
+			{ID: "leaf", PlanNodeID: "p5", Column: "leaf"},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "seed-a", To: "left"},
+			{From: "seed-a", To: "right"},
+			{From: "seed-b", To: "right"},
+			{From: "left", To: "target"},
+			{From: "right", To: "target"},
+			{From: "target", To: "leaf"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create graph index: %v", err)
+	}
+	result, err := index.UpstreamMultiSourceWithContext(context.Background(), []string{"seed-a", "seed-b"}, LineageTraversalOptions{})
+	if err != nil {
+		t.Fatalf("multi-source traversal: %v", err)
+	}
+	path, found := result.PathTo("leaf")
+	if !found {
+		t.Fatal("expected a path witness for leaf")
+	}
+	want := []string{"seed-a", "left", "target", "leaf"}
+	if !reflect.DeepEqual(path, want) {
+		t.Fatalf("path = %v, want deterministic shortest path %v", path, want)
+	}
+	if result.SourceByNode["leaf"] != "seed-a" || result.DepthByNode["leaf"] != len(path)-1 {
+		t.Fatalf("leaf attribution source=%q depth=%d path=%v", result.SourceByNode["leaf"], result.DepthByNode["leaf"], path)
+	}
+	// The first equal-length route through seed-a's left edge must remain
+	// deterministic across repeated queries.
+	for attempt := 0; attempt < 5; attempt++ {
+		repeated, err := index.UpstreamMultiSourceWithContext(context.Background(), []string{"seed-a", "seed-b"}, LineageTraversalOptions{})
+		if err != nil {
+			t.Fatalf("repeat traversal: %v", err)
+		}
+		got, ok := repeated.PathTo("leaf")
+		if !ok || !reflect.DeepEqual(got, want) {
+			t.Fatalf("repeat %d path=%v found=%v, want %v", attempt, got, ok, want)
+		}
+	}
+	if _, found := result.PathTo("seed-a"); found {
+		t.Fatal("seed nodes are intentionally excluded from reached-node path lookup")
+	}
+	if _, found := result.PathTo("not-reached"); found {
+		t.Fatal("unreached node unexpectedly has a path")
+	}
+	if _, _, err := result.PathToWithContext(context.Background(), "leaf", 2); err == nil || !strings.Contains(err.Error(), "maximum node count") {
+		t.Fatalf("bounded path error = %v, want maximum node count", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := result.PathToWithContext(ctx, "leaf", 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled path error = %v, want context.Canceled", err)
+	}
+}
+
+func TestLineageMultiSourcePathWitnessRejectsCorruption(t *testing.T) {
+	result := LineageMultiSourceResult{
+		SourceByNode: map[string]string{"a": "seed", "b": "seed"},
+		PreviousByNode: map[string]string{"a": "b", "b": "a"},
+	}
+	if _, found := result.PathTo("a"); found {
+		t.Fatal("cyclic witness must not produce a path")
+	}
+	result.PreviousByNode = map[string]string{"a": "missing"}
+	if _, found := result.PathTo("a"); found {
+		t.Fatal("incomplete witness must not produce a path")
+	}
+}
