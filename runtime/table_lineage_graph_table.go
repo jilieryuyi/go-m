@@ -360,7 +360,9 @@ func (t *Table) traceColumnImpactReport(matches func(ColumnLineageGraphNode) boo
 		if !node.Terminal || !matches(node) {
 			continue
 		}
-		key := identity(node)
+		// Keep same-named terminal columns from different source plan nodes
+		// distinct; the name-only API intentionally reports all of them.
+		key := identity(node) + "\x00" + node.PlanNodeID
 		if seen[key] {
 			continue
 		}
