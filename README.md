@@ -404,3 +404,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-438 — Checked Join memory estimate aggregation](docs/P7-438.md)
 
 - [P7-439 — Guard Group retained-row and key-entry estimates](docs/P7-439.md)
+
+- [P7-440 — Linearizable retained-reservation release races](docs/P7-440.md)
