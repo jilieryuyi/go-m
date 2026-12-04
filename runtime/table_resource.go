@@ -48,12 +48,24 @@ func tableJoinMatchTrackingBytes(rowCount int) (int64, error) {
 // tableHashIndexKeyEntryBytes estimates one logical encoded-key directory
 // entry, including the key bytes and a fixed entry/header allowance. It does
 // not claim to measure Go map buckets, load-factor slack, or allocator classes.
-func tableHashIndexKeyEntryBytes(encoded string) int64 {
-	return int64(len(encoded)) + tableHashIndexKeyEntryOverheadBytes
+// tableKeyEntryBytes estimates encoded-key storage and saturates when the
+// string length plus its fixed entry overhead cannot be represented as int64.
+func tableKeyEntryBytes(encodedLength int, overhead int64) int64 {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if encodedLength < 0 || overhead < 0 || uint64(encodedLength) > uint64(maxInt64-overhead) { return maxInt64 }
+	return int64(encodedLength) + overhead
 }
 
-func distinctHashIndexKeyEntryBytes(encoded string) int64 {
-	return int64(len(encoded)) + distinctHashIndexKeyEntryOverheadBytes
+func tableHashIndexKeyEntryBytes(encoded string) int64 { return tableKeyEntryBytes(len(encoded), tableHashIndexKeyEntryOverheadBytes) }
+func distinctHashIndexKeyEntryBytes(encoded string) int64 { return tableKeyEntryBytes(len(encoded), distinctHashIndexKeyEntryOverheadBytes) }
+
+// tableRetainedRowBytes converts a retained row count into its byte estimate
+// without overflowing when a streaming operator rebinds to a new context.
+func tableRetainedRowBytes(rowCount int) (int64, error) {
+	if rowCount < 0 { return 0, fmt.Errorf("negative retained table row count: %d", rowCount) }
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if uint64(rowCount) > uint64(maxInt64/24) { return 0, fmt.Errorf("retained table row estimate overflow: rows=%d", rowCount) }
+	return int64(rowCount) * 24, nil
 }
 
 // chargeTableResource atomically applies one operator's resource charge to the

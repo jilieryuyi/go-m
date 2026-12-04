@@ -281,3 +281,13 @@ func TestTableSliceGrowthSlackSaturatesOnByteOverflow(t *testing.T) {
 		t.Fatalf("zero-size element slack=%d, want 0", slack)
 	}
 }
+
+func TestTableResourceByteEstimatesRejectIntegerOverflow(t *testing.T) {
+	maxInt64 := int64(^uint64(0) >> 1)
+	if got := tableKeyEntryBytes(int(^uint(0)>>1), tableHashIndexKeyEntryOverheadBytes); got != maxInt64 { t.Fatalf("hash key estimate=%d, want MaxInt64", got) }
+	if got := tableKeyEntryBytes(10, 20); got != 30 { t.Fatalf("normal key estimate=%d, want 30", got) }
+	if got := tableKeyEntryBytes(-1, 20); got != maxInt64 { t.Fatalf("negative key length estimate=%d, want MaxInt64", got) }
+	if got, err := tableRetainedRowBytes(int(^uint(0)>>1)); err == nil || got != 0 { t.Fatalf("overflowing retained rows=(%d,%v), want (0,error)", got, err) }
+	if got, err := tableRetainedRowBytes(7); err != nil || got != 168 { t.Fatalf("normal retained rows=(%d,%v), want (168,nil)", got, err) }
+	if got, err := tableRetainedRowBytes(-1); err == nil || got != 0 { t.Fatalf("negative retained rows=(%d,%v), want (0,error)", got, err) }
+}

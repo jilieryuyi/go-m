@@ -322,10 +322,15 @@ func (it *localGroupStreamingIterator) chargeCandidate(context *EvaluationContex
 // to a new evaluation context. Statistics remain cumulative for the iterator,
 // so recharging a fresh context deliberately does not add duplicate byte totals.
 func (it *localGroupStreamingIterator) rechargeRetainedRows(context *EvaluationContext) error {
-	rows := int64(len(it.activeRows))
-	if it.candidateCharged { rows++ }
-	if rows > 0 {
-		if err := chargeTableResource(context, nil, "Group", tableResourceGroupRetained, rows*24, 0, it.nodeID); err != nil { return err }
+	rowCount := len(it.activeRows)
+	if it.candidateCharged {
+		if rowCount == int(^uint(0)>>1) { return fmt.Errorf("retained Group row count overflow") }
+		rowCount++
+	}
+	bytes, err := tableRetainedRowBytes(rowCount)
+	if err != nil { return err }
+	if bytes > 0 {
+		if err := chargeTableResource(context, nil, "Group", tableResourceGroupRetained, bytes, 0, it.nodeID); err != nil { return err }
 	}
 	it.resourceContext = context
 	return nil
