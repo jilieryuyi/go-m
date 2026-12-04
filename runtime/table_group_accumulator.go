@@ -42,8 +42,14 @@ type IncrementalTableAggregation struct {
 	Type *semantic.Type
 	// InputColumns declares the fields consumed by this accumulator.
 	// Empty means unknown dependencies; no lineage is fabricated.
-	InputColumns []string
-	NewAccumulator func() TableAccumulator
+		InputColumns []string
+		// InitialRetainedBytes is an optional up-front byte reservation for
+		// each accumulator created by this aggregation. When positive, it is
+		// reserved before NewAccumulator runs. If the accumulator implements
+		// TableAccumulatorMemory, its initial RetainedBytes must not exceed
+		// this declaration. Zero preserves legacy post-factory accounting.
+		InitialRetainedBytes int64
+		NewAccumulator func() TableAccumulator
 }
 
 // GroupIncremental groups a table while retaining only group keys and
@@ -98,6 +104,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		if aggregation.Name == "" { return nil, fmt.Errorf("group aggregation name must not be empty") }
 		if _, exists := seen[aggregation.Name]; exists { return nil, fmt.Errorf("duplicate group output column %q", aggregation.Name) }
 		if aggregation.NewAccumulator == nil { return nil, fmt.Errorf("group aggregation %q has no accumulator factory", aggregation.Name) }
+		if aggregation.InitialRetainedBytes < 0 { return nil, fmt.Errorf("group aggregation %q has negative initial retained-byte declaration", aggregation.Name) }
 		if err := validateAggregationInputColumns(t.columns, aggregation.Name, aggregation.InputColumns); err != nil { return nil, err }
 		seen[aggregation.Name] = struct{}{}
 	}
@@ -185,7 +192,20 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				}
 			}
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
-			var initialAccumulatorBytes int64
+			var declaredInitialBytes int64
+			maxInt64 := int64(^uint64(0) >> 1)
+			for i, aggregation := range aggregations {
+				declared := aggregation.InitialRetainedBytes
+				if declared > maxInt64-declaredInitialBytes { return nil, fmt.Errorf("incremental group accumulator reservation overflow") }
+				declaredInitialBytes += declared
+				state.accountedAccumulatorBytes[i] = declared
+			}
+			// Declared initial state is admitted before any factory can allocate
+			// it. Group descriptor, index entry, and all declared accumulator
+			// reservations are one atomic budget transaction.
+			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes, hashChargeBytes, declaredInitialBytes); err != nil { return nil, err }
+
+			var legacyInitialBytes int64
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
@@ -193,14 +213,20 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
 					retained := memory.RetainedBytes()
 					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
-					if retained > 0 {
-						if initialAccumulatorBytes > int64(^uint64(0)>>1)-retained { return nil, fmt.Errorf("incremental group accumulator reservation overflow") }
-						initialAccumulatorBytes += retained
+					if aggregation.InitialRetainedBytes > 0 && retained > aggregation.InitialRetainedBytes {
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q initial retained bytes %d exceed declared reservation %d", aggregation.Name, retained, aggregation.InitialRetainedBytes)
+					}
+					if aggregation.InitialRetainedBytes == 0 && retained > 0 {
+						if legacyInitialBytes > maxInt64-retained { return nil, fmt.Errorf("incremental group accumulator reservation overflow") }
+						legacyInitialBytes += retained
 						state.accountedAccumulatorBytes[i] = retained
 					}
 				}
 			}
-			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes, hashChargeBytes, initialAccumulatorBytes); err != nil { return nil, err }
+			if legacyInitialBytes > 0 {
+				if err := workingSet.Reserve(legacyInitialBytes); err != nil { return nil, err }
+				stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes:uint64(legacyInitialBytes)})
+			}
 			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			match = len(groups)
 			if len(groups) == cap(groups) {
