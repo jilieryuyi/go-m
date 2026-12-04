@@ -340,6 +340,10 @@ func (w *tableColumnDependencyWorkspace) reset() {
 // appendPath interns each segment and returns the ID of the resulting path.
 // ID zero represents the empty path.
 func (w *tableColumnDependencyWorkspace) appendPath(parent uint32, segments []string) uint32 {
+	if len(w.pathNodes) == 0 {
+		// Reserve ID zero for the empty path.
+		w.pathNodes = append(w.pathNodes, tableColumnDependencyPathNode{})
+	}
 	for _, segment := range segments {
 		key := tableColumnDependencyPathKey{parent: parent, segment: segment}
 		if id, ok := w.pathIndex[key]; ok {
