@@ -683,3 +683,40 @@ func TestNativeAndClosureCallsShareNamedArgumentBindingSemantics(t *testing.T) {
 		})
 	}
 }
+
+
+func TestNativeInvocationModesRejectInvalidResultsConsistently(t *testing.T) {
+	tests := []struct {
+		name      string
+		configure func(*NativeFunction)
+		invoke    func(*NativeFunction) (Value, error)
+	}{
+		{
+			name: "eager",
+			configure: func(fn *NativeFunction) {
+				fn.Implementation = func([]Value) (Value, error) { return Value{}, nil }
+			},
+			invoke: func(fn *NativeFunction) (Value, error) {
+				return fn.Invoke(nil, NewEvaluationContext())
+			},
+		},
+		{
+			name: "lazy",
+			configure: func(fn *NativeFunction) {
+				fn.Lazy = func([]*Thunk, *EvaluationContext) (Value, error) { return Value{}, nil }
+			},
+			invoke: func(fn *NativeFunction) (Value, error) {
+				return fn.InvokeWithThunks(nil, NewEvaluationContext())
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fn := &NativeFunction{Name: "invalidResult"}
+			test.configure(fn)
+			if _, err := test.invoke(fn); !errors.Is(err, ErrInvalidNativeFunction) {
+				t.Fatalf("invalid result error = %v, want ErrInvalidNativeFunction", err)
+			}
+		})
+	}
+}
