@@ -2053,3 +2053,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added lifecycle ordering coverage for remove/re-add behavior and a separate structural-versus-semantic event test.
 - Commits: 28d4b5c (runtime API), 11900ae (tests).
 - Exact-HEAD tests, race, vet, gofmt, and benchmark execution remain unverified. Prior Actions jobs reported failure without downloadable logs or step details; no passing status is claimed.
+
+
+## P7-672 — Direct and indirect revision dependency classification
+
+- Added TableLineageGraphRevisionDependencyChanges with explicit added, removed, direct, indirect, and unchanged classifications for first-to-last output dependency changes.
+- Direct classification compares the output root identity and its immediate dependency edges. Indirect classification compares the downstream closure, including node metadata and edge identity, so deeper edge changes are not missed when node IDs remain stable.
+- Intermediate-only changes remain represented by the ordered transition event stream; this API intentionally classifies net endpoint changes using FinalStateAffectedOutputs.
+- Added coverage for direct versus indirect edits, output add/remove, unchanged outputs, detached results, and deeper edge mutation with stable node IDs.
+- Commits: a5e66c7 (API), 79623de (tests), 9c621c6 (deeper edge/node detection), 8fc8684 (regression).
+- Exact-HEAD go test, race, vet, gofmt, and benchmark execution remain unverified; no passing CI result is claimed.
