@@ -3667,3 +3667,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Preserve terminal fallback paths in path identity and add differential coverage.
 - [x] Add a benchmark for graphs with many distinct terminal sources.
 - [ ] Run exact-HEAD gofmt, full tests, race, vet, and benchmark matrix; obtain actionable CI diagnostics.
+
+## P7-657 — Appendable dependency result batches
+
+- [x] Add append-oriented traversal over an immutable graph index and reusable workspace.
+- [x] Preserve the existing allocating helper as a wrapper.
+- [x] Test prefix preservation, backing-array reuse, multi-batch parity, and workspace isolation.
+- [x] Benchmark allocating versus reusable result storage.
+- [ ] Run exact-HEAD gofmt, full tests, race, vet, and benchmarks; obtain actionable CI diagnostics.
