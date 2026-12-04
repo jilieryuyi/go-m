@@ -565,6 +565,16 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 	if !foundID || len(idDependency.SourceReferences) != 2 { t.Fatalf("id dependency references = %#v", idDependency) }
 	firstSource, secondSource := idDependency.SourceReferences[0], idDependency.SourceReferences[1]
 	if firstSource.PlanNodeID == secondSource.PlanNodeID { t.Fatalf("expected distinct source plan nodes: %#v", idDependency.SourceReferences) }
+	for _, tc := range []struct{ source TableColumnDependencySource; input int }{{firstSource,0},{secondSource,2}} {
+		paths, pathErr := combined.TraceColumnImpactPaths(TableColumnImpactQuery{
+			PlanNodeID:tc.source.PlanNodeID, SourceName:"id", InputPath:[]int{tc.input},
+		})
+		if pathErr != nil { t.Fatalf("trace exact input path %d: %v", tc.input, pathErr) }
+		if len(paths) != 1 || !reflect.DeepEqual(paths[0].InputPath, []int{tc.input}) || len(paths[0].EdgePath) != 1 {
+			t.Fatalf("impact paths for input %d = %#v", tc.input, paths)
+		}
+		if paths[0].EdgePath[0].SourceInputIndex != tc.input { t.Fatalf("edge path input = %#v, want %d", paths[0].EdgePath, tc.input) }
+	}
 	for _, source := range idDependency.SourceReferences {
 		impacts, impactErr := combined.TraceColumnImpactReportBySource(source.PlanNodeID, "id")
 		if impactErr != nil { t.Fatalf("impact by exact source %s: %v", source.PlanNodeID, impactErr) }
