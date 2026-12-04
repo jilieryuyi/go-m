@@ -1401,3 +1401,35 @@ func TestMetadataScopeAcrossTableCellTransformations(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataScopeAcrossTableCombineAndGroup(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "Combine preserves metadata on cells from input tables",
+			source: `Value.Metadata(Table.ToRecords(Table.Combine({Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "left-cell"])}}, {"A"}), Table.FromRows({{2}}, {"A"})})){0}.A)`,
+			want: `[Origin = "left-cell"]`,
+		},
+		{
+			name: "Group aggregation preserves metadata of explicitly returned cell",
+			source: `Value.Metadata(Table.ToRecords(Table.Group(Table.FromRows({{"k", Value.ReplaceMetadata(7, [Origin = "source-cell"])}}, {"K", "A"}), "K", {{"first", each List.First(Table.Column(_, "A")), type any}})){0}.first)`,
+			want: `[Origin = "source-cell"]`,
+		},
+		{
+			name: "Group key output retains key cell metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Group(Table.FromRows({{Value.ReplaceMetadata("k", [Origin = "key-cell"]), 7}}, {"K", "A"}), "K", {{"count", each Table.RowCount(_), Int64.Type}})){0}.K)`,
+			want: `[Origin = "key-cell"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
