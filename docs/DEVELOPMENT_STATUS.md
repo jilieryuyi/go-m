@@ -5814,3 +5814,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a batch path reconstruction allocation benchmark.
 - GitHub Actions continues to report failed runs, but job logs are unavailable (missing log blob) and job step metadata is empty. The failure cause is unknown; no passing test or static-analysis claim is made.
 - Next priority is to restore actionable CI diagnostics and validate the exact current `main` head before expanding the API further.
+
+
+## P7-526 — Concurrent batch path readers and comparative benchmarks (2026-12-04)
+
+- Added a 24-goroutine concurrent read regression test for batch path reconstruction, including mutation of caller-owned output slices to verify result isolation.
+- Added paired `batch` and `repeated_single` benchmarks for the same 64-target workload.
+- Corrected the benchmark's aggregate output budget to 65,536 nodes so it measures successful reconstruction rather than intentionally exhausting its budget.
+- Concurrent read-only access is supported; concurrent mutation of exported result maps/slices remains unsupported.
+- CI is still unverified: latest observed run 5052 failed within approximately three seconds, with no step metadata or retrievable logs. The precise failure cause remains unknown.
