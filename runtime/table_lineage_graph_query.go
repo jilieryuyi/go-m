@@ -1435,16 +1435,26 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPathsWithContext(ctx context.C
 
 // cloneColumnLineageGraphNodes detaches nested source paths from an indexed
 // graph snapshot when a query result crosses the public API boundary.
+func cloneColumnLineageGraphNode(node ColumnLineageGraphNode) ColumnLineageGraphNode {
+	node.SourcePath = append([]string(nil), node.SourcePath...)
+	return node
+}
+
 func cloneColumnLineageGraphNodes(nodes []ColumnLineageGraphNode) []ColumnLineageGraphNode {
 	if len(nodes) == 0 {
 		return nil
 	}
 	result := make([]ColumnLineageGraphNode, len(nodes))
 	for position, node := range nodes {
-		result[position] = node
-		result[position].SourcePath = append([]string(nil), node.SourcePath...)
+		result[position] = cloneColumnLineageGraphNode(node)
 	}
 	return result
+}
+
+func cloneColumnLineageGraphEdge(edge ColumnLineageGraphEdge) ColumnLineageGraphEdge {
+	edge.SourcePath = append([]string(nil), edge.SourcePath...)
+	edge.References = append([]ColumnDependencyReference(nil), edge.References...)
+	return edge
 }
 
 // TableLineageOutputChange summarizes dependency changes for one output column.
@@ -1577,20 +1587,20 @@ func DiffTableLineageGraphs(before,after TableLineageGraph) (TableLineageGraphDi
  for _,node:=range after.Nodes { afterNodes[node.ID]=node }
  for _,node:=range after.Nodes {
   old,ok:=beforeNodes[node.ID]
-  if !ok { diff.AddedNodes=append(diff.AddedNodes,cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{node})[0]); continue }
-  if !reflect.DeepEqual(old,node) { diff.ChangedNodes=append(diff.ChangedNodes,ColumnLineageGraphNodeChange{Before:cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{old})[0],After:cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{node})[0]}) }
+  if !ok { diff.AddedNodes=append(diff.AddedNodes,cloneColumnLineageGraphNode(node)); continue }
+  if !reflect.DeepEqual(old,node) { diff.ChangedNodes=append(diff.ChangedNodes,ColumnLineageGraphNodeChange{Before:cloneColumnLineageGraphNode(old),After:cloneColumnLineageGraphNode(node)}) }
  }
- for _,node:=range before.Nodes { if _,ok:=afterNodes[node.ID]; !ok { diff.RemovedNodes=append(diff.RemovedNodes,cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{node})[0]) } }
+ for _,node:=range before.Nodes { if _,ok:=afterNodes[node.ID]; !ok { diff.RemovedNodes=append(diff.RemovedNodes,cloneColumnLineageGraphNode(node)) } }
  beforeEdges:=make(map[string]ColumnLineageGraphEdge,len(before.Edges))
  afterEdges:=make(map[string]ColumnLineageGraphEdge,len(after.Edges))
  for _,edge:=range before.Edges { beforeEdges[tableLineageEdgeKey(edge)]=edge }
  for _,edge:=range after.Edges { afterEdges[tableLineageEdgeKey(edge)]=edge }
  for key,edge:=range afterEdges {
   old,ok:=beforeEdges[key]
-  if !ok { diff.AddedEdges=append(diff.AddedEdges,cloneTableLineageGraph(TableLineageGraph{Edges:[]ColumnLineageGraphEdge{edge}}).Edges[0]); continue }
-  if !reflect.DeepEqual(old,edge) { cloned:=cloneTableLineageGraph(TableLineageGraph{Edges:[]ColumnLineageGraphEdge{old,edge}}).Edges; diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:cloned[0],After:cloned[1]}) }
+  if !ok { diff.AddedEdges=append(diff.AddedEdges,cloneColumnLineageGraphEdge(edge)); continue }
+  if !reflect.DeepEqual(old,edge) { cloned:=[]ColumnLineageGraphEdge{cloneColumnLineageGraphEdge(old), cloneColumnLineageGraphEdge(edge)}; diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:cloned[0],After:cloned[1]}) }
  }
- for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,cloneTableLineageGraph(TableLineageGraph{Edges:[]ColumnLineageGraphEdge{edge}}).Edges[0]) } }
+ for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,cloneColumnLineageGraphEdge(edge)) } }
  sort.Slice(diff.ChangedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.ChangedEdges[a].After)<tableLineageEdgeKey(diff.ChangedEdges[b].After)})
  sort.Slice(diff.AddedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.AddedEdges[a])<tableLineageEdgeKey(diff.AddedEdges[b])})
  sort.Slice(diff.RemovedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.RemovedEdges[a])<tableLineageEdgeKey(diff.RemovedEdges[b])})
