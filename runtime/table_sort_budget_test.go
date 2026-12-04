@@ -72,5 +72,16 @@ func TestTableSortReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 	result, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
 	if err != nil { t.Fatal(err) }
-	assertOnlyOutputTableBudget(t, ctx, result, "SortBy")
+	expected := NewEvaluationContext()
+	if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil {
+		t.Fatalf("rebuild SortBy output budget: %v", err)
+	}
+	// SortBy retains a separate output row slice in addition to the table's
+	// schema and row-slot accounting.
+	if err := expected.consumeBytes(int64(result.RowCount()) * 24); err != nil {
+		t.Fatalf("account expected SortBy output slice: %v", err)
+	}
+	if got, want := ctx.BytesConsumed(), expected.BytesConsumed(); got != want {
+		t.Fatalf("SortBy retained bytes = %d; want output-only budget %d", got, want)
+	}
 }
