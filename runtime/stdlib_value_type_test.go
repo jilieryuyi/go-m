@@ -1230,7 +1230,7 @@ func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
 }
 
 func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
-	program, diagnostics := parser.Parse(`section DescriptorSource; shared Name = type text; shared Age = [Type = type number, Optional = true]; shared Answer = 42; shared Reason = "reason"; shared Message = "message";`)
+	program, diagnostics := parser.Parse(`section DescriptorSource; shared Name = type text; shared Age = [Type = type number, Optional = true]; shared Answer = 42; shared Reason = "reason"; shared Message = "message"; shared Detail = 9;`)
 	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
 	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
 	if err != nil { t.Fatal(err) }
@@ -1258,10 +1258,14 @@ func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
 		t.Fatalf("Error.Reason(Source) = %s, want reason", got.String())
 	}
 
+	if got := evaluate(`Error.Detail(Source)`); got.String() != "9" {
+		t.Fatalf("Error.Detail(Source) = %s, want 9", got.String())
+	}
+
 	constructed := evaluate(`Type.ForRecord(Source)`)
 	typeInfo, ok := constructed.TypeInfo()
-	if !ok || typeInfo.String() != "record{Name: text, optional Age: number, Answer: number, Reason: text, Message: text}" {
-		t.Fatalf("Type.ForRecord(Source) = %v, want record{Name: text, optional Age: number, Answer: number, Reason: text, Message: text}", constructed)
+	if !ok || typeInfo.String() != "record{Name: text, optional Age: number, Answer: number, Reason: text, Message: text, Detail: number}" {
+		t.Fatalf("Type.ForRecord(Source) = %v, want record{Name: text, optional Age: number, Answer: number, Reason: text, Message: text, Detail: number}", constructed)
 	}
 
 	tried := evaluate(`try error Source`)
