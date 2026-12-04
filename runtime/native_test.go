@@ -631,3 +631,54 @@ func TestLazyNativeInvocationPreservesMErrorBeforeReturnTypeCheck(t *testing.T) 
 		t.Fatalf("lazy M error result = %v, want original M error", err)
 	}
 }
+
+
+func TestNativeAndClosureCallsShareNamedArgumentBindingSemantics(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "pick",
+		Parameters: []NativeParameter{{Name: "first"}, {Name: "second"}},
+		Implementation: func(arguments []Value) (Value, error) { return arguments[0], nil },
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name string
+		source string
+		want string
+		wantError bool
+	}{
+		{
+			name: "reordered named arguments",
+			source: "let pick = (first, second) => first in pick(second = 2, first = 1)",
+			want: "1",
+		},
+		{
+			name: "duplicate named argument",
+			source: "let pick = (first, second) => first in pick(first = 1, first = 2)",
+			wantError: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			closureValue, closureErr := evaluateSource(t, test.source)
+			nativeSource := strings.Replace(test.source,
+				"let pick = (first, second) => first in pick",
+				"pick", 1)
+			nativeValue, nativeErr := evalWithNative(t, nativeSource, registry)
+			if test.wantError {
+				if closureErr == nil || nativeErr == nil {
+					t.Fatalf("expected both callables to reject binding; closure=%v native=%v", closureErr, nativeErr)
+				}
+				return
+			}
+			if closureErr != nil || nativeErr != nil {
+				t.Fatalf("call errors: closure=%v native=%v", closureErr, nativeErr)
+			}
+			if closureValue.String() != test.want || nativeValue.String() != test.want {
+				t.Fatalf("call results: closure=%v native=%v; want %s", closureValue, nativeValue, test.want)
+			}
+		})
+	}
+}
