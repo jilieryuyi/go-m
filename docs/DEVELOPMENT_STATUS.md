@@ -4930,3 +4930,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a Close/refund regression; matching semantics and operator statistics remain unchanged.
 - Implementation commit: `a827fe77cc2da4970e06cd955c686c7c44e815c2`; test commits: `7451c9f02f4cc9437a2f975a42f276eaf48f575d`, `b67459e989cba0b8b2530e679a3c0baae74c26e9`.
 - Exact-HEAD CI pending; runner allocation failures without executed steps remain inconclusive.
+
+
+## P7-403 — Temporary table working-set reservation ownership (2026-12-04)
+
+- Refactored `tableWorkingSet` to delegate temporary byte reservations and idempotent refunds to `retainedByteReservation`, removing a second independent owner/balance implementation.
+- Sort, GroupIncremental, and other blocking operators using the working-set helper inherit the unified ownership lifecycle without changing public APIs or result accounting.
+- Preserved nil-context behavior, including zero-byte reservation rejection; added a regression test.
+- Exact-HEAD CI remains inconclusive because the hosted runner did not allocate and no test steps executed.
