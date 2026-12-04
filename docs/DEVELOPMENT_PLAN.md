@@ -2955,3 +2955,8 @@ Cover the interaction between filtering and Distinct retention for both fused op
 ## P7-451 — Distinct null and composite-key equality
 
 Cover scalar null keys and composite List/Record keys in lazy Distinct. Verify hashable scalar behavior, structural fallback equality, first-occurrence retention, stable order, and that unequal composite values remain separate. Follow up with nested Record/List combinations and context cancellation during structural comparison. Require exact-HEAD formatting, unit, race, vet, and CI validation before closing the milestone.
+
+
+## P7-452 — Nested composite-key conformance
+
+Exercise nested Record/List keys through public `Table.Distinct`, not only the internal iterator. Cover separately allocated structural equals, differences at nested Record fields and List positions, first-seen retention, stable order, and mixed scalar/composite input. Next, add cancellation and byte-budget retry during deep structural comparison, then broaden language-level `Table.Distinct` fixtures. Require exact-HEAD gofmt, compilation, unit/race tests, vet, and CI before marking complete.
