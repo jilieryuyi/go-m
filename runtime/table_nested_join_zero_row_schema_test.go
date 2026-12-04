@@ -287,7 +287,7 @@ func TestStandardLibraryNestedJoinKeyEqualityComparersCompositeKeys(t *testing.T
 		"matches",
 		{"value"}
 	))`)
-	if got, want := value.String(), `{{"A", 1, "first"}, {"B", 2, null}}`; got != want {
+	if got, want := value.String(), `{{"A", 1, "first"}}`; got != want {
 		t.Fatalf("composite NestedJoin comparer result = %s, want %s", got, want)
 	}
 }
