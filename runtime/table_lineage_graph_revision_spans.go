@@ -11,6 +11,7 @@ type TableLineageOutputRevisionSpan struct {
 	PresentInLast bool  `json:"presentInLast"`
 	PresentRevisions []int `json:"presentRevisions,omitempty"`
 	TouchedTransitions []int `json:"touchedTransitions,omitempty"`
+	OutputChangeTransitions []int `json:"outputChangeTransitions,omitempty"`
 	Lifecycle string `json:"lifecycle"`
 }
 
@@ -29,6 +30,7 @@ type tableLineageOutputRevisionState struct {
 	first int
 	last int
 	touched []int
+	outputChanges []int
 	presentRevisions []int
 }
 
@@ -72,6 +74,7 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 			state := states[change.OutputName]
 			if state == nil { state = &tableLineageOutputRevisionState{first:-1,last:-1}; states[change.OutputName] = state; names = append(names,change.OutputName) }
 			state.touched = appendUniqueLineageRevisionTransition(state.touched, transitionIndex)
+			state.outputChanges = appendUniqueLineageRevisionTransition(state.outputChanges, transitionIndex)
 			switch change.ChangeKind {
 			case "added":
 				state.present = true
@@ -120,7 +123,8 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 			OutputName:name, FirstRevision:state.first, LastRevision:state.last,
 			PresentInFirst:firstPresent, PresentInLast:lastPresent,
 			PresentRevisions:append([]int(nil), state.presentRevisions...),
-			TouchedTransitions:append([]int(nil), state.touched...), Lifecycle:string(lifecycle),
+			TouchedTransitions:append([]int(nil), state.touched...),
+			OutputChangeTransitions:append([]int(nil), state.outputChanges...), Lifecycle:string(lifecycle),
 		})
 	}
 	return result
