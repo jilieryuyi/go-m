@@ -1,13 +1,11 @@
 package runtime
 
-import (
+import "github.com/jilieryuyi/go-m/ast"
 
-	"github.com/jilieryuyi/go-m/ast"
-)
-
-// addColumnExpressionDependencies returns field references that can be proven
-// to refer to the row parameter. It deliberately declines expressions whose
-// field selection is dynamic or whose dependency context is ambiguous.
+// addColumnExpressionDependencies extracts row-field references from a
+// supported interpreted M closure. Let-bound values are followed lazily:
+// unused bindings do not become dependencies, and recursive bindings are
+// handled conservatively.
 func addColumnExpressionDependencies(generator Value, input *Table) ([]string, bool) {
 	callable, ok := generator.Function()
 	if !ok { return nil, false }
@@ -17,14 +15,29 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 	if function == nil || function.Body == nil || len(function.Parameters) != 1 || function.Parameters[0] == nil || function.Parameters[0].Name == nil {
 		return nil, false
 	}
+
 	parameter := function.Parameters[0].Name.Name
 	fields := make(map[string]struct{})
+	letScopes := make([]map[string]ast.Expr, 0, 4)
+	resolving := make(map[string]bool)
 	complete := true
+
 	var visit func(ast.Expr)
 	visit = func(expression ast.Expr) {
 		if expression == nil || !complete { return }
 		switch node := expression.(type) {
-		case *ast.Identifier, *ast.Literal, *ast.NotImplementedExpr:
+		case *ast.Identifier:
+			if node.Name == parameter { return }
+			for i := len(letScopes)-1; i >= 0; i-- {
+				if value, exists := letScopes[i][node.Name]; exists {
+					if resolving[node.Name] { complete = false; return }
+					resolving[node.Name] = true
+					visit(value)
+					delete(resolving, node.Name)
+					return
+				}
+			}
+		case *ast.Literal, *ast.NotImplementedExpr:
 			return
 		case *ast.ParenthesizedExpr:
 			visit(node.Expression)
@@ -46,7 +59,6 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 			}
 			visit(node.Target)
 		case *ast.ItemAccessExpr:
-			// A row field selected by a computed key cannot be resolved safely.
 			if isRowParameter(node.Target, parameter) { complete = false; return }
 			visit(node.Target)
 			visit(node.Item)
@@ -57,8 +69,17 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		case *ast.IfExpr:
 			visit(node.Condition); visit(node.Then); visit(node.Else)
 		case *ast.LetExpr:
-			for _, binding := range node.Bindings { if binding != nil { visit(binding.Value) } }
+			scope := make(map[string]ast.Expr, len(node.Bindings))
+			for _, binding := range node.Bindings {
+				if binding == nil || binding.Name == nil || binding.Value == nil || binding.Name.Name == "" {
+					complete = false
+					return
+				}
+				scope[binding.Name.Name] = binding.Value
+			}
+			letScopes = append(letScopes, scope)
 			visit(node.In)
+			letScopes = letScopes[:len(letScopes)-1]
 		case *ast.AsExpr:
 			visit(node.Expression)
 		case *ast.IsExpr:
@@ -80,10 +101,8 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 			visit(node.Expression); visit(node.Otherwise)
 			if node.Catch != nil { visit(node.Catch.Body) }
 		case *ast.FunctionExpr:
-			// A nested function may execute later with a different row value.
 			complete = false
 		case *ast.EachExpr:
-			// Nested each introduces another implicit row parameter.
 			complete = false
 		case *ast.SectionAccessExpr:
 			visit(node.Section)
@@ -93,9 +112,13 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 	}
 	visit(function.Body)
 	if !complete || len(fields) == 0 { return nil, false }
+
 	ordered := make([]string, 0, len(fields))
 	for _, column := range input.columns {
-		if _, exists := fields[column.Name]; exists { ordered = append(ordered, column.Name); delete(fields, column.Name) }
+		if _, exists := fields[column.Name]; exists {
+			ordered = append(ordered, column.Name)
+			delete(fields, column.Name)
+		}
 	}
 	if len(fields) != 0 { return nil, false }
 	return ordered, true
