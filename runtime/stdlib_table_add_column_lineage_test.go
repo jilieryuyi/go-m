@@ -265,3 +265,48 @@ func TestStandardLibraryAddColumnHonorsLetShadowingOfEachParameter(t *testing.T)
 		t.Fatalf("generated lineage = %#v, want only quantity after lexical shadowing", generated)
 	}
 }
+
+
+func TestStandardLibraryAddColumnResolvesLiteralItemAccessThroughRowAlias(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "total", each let row = _ in row["id"] + row["quantity"])`, source)
+	lineage := result.Plan().ColumnLineage
+	generated := lineage[len(lineage)-1]
+	if generated.OutputName != "total" || len(generated.SourceColumns) != 2 ||
+		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "quantity" {
+		t.Fatalf("generated lineage = %#v, want literal id and quantity dependencies", generated)
+	}
+}
+
+func TestStandardLibraryAddColumnKeepsDynamicItemAccessThroughRowAliasUnresolved(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "selected", each let row = _ in row[if [id] > 0 then "quantity" else "id"])`, source)
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 2 {
+		t.Fatalf("lineage = %#v, want unresolved generated dependency", lineage)
+	}
+}
