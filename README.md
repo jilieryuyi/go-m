@@ -655,3 +655,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-593 — Whole-row dependencies in generated-column lineage](docs/P7-593.md)
 
 - [P7-594 — Cross-operator nested-field lineage](docs/P7-594.md)
+
+- [P7-638 — Table lineage root validation](docs/P7-638.md)
