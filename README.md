@@ -68,6 +68,7 @@ See:
 - [P8-84 — Mixed Thunk → Generator → Thunk evaluation](docs/P8-84.md)
 - [P8-85 — Thunk evaluator depth accounting](docs/P8-85.md)
 - [P8-86 — Callable execution depth accounting](docs/P8-86.md)
+- [P8-87 — Legacy extension callable depth accounting](docs/P8-87.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
