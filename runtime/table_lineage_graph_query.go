@@ -1671,23 +1671,21 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 	if err := validateLineageTraversal(ctx, options); err != nil {
 		return LineageMultiSourceResult{}, err
 	}
-	starts := make([]int, 0, len(nodeIDs))
-	startSet := make(map[int]struct{}, len(nodeIDs))
+	startSlots := make([]int, 0, len(nodeIDs))
+	startPositions := make(map[int]struct{}, len(nodeIDs))
+	startSlotSet := make(map[int]struct{}, len(nodeIDs))
 	for _, nodeID := range nodeIDs {
-		if err := ctx.Err(); err != nil {
-			return LineageMultiSourceResult{}, err
-		}
+		if err := ctx.Err(); err != nil { return LineageMultiSourceResult{}, err }
 		position, exists := i.positions[nodeID]
-		if !exists {
-			continue
-		}
-		if _, duplicate := startSet[position]; duplicate {
-			continue
-		}
-		startSet[position] = struct{}{}
-		starts = append(starts, position)
+		if !exists { continue }
+		slot, ok := i.StableSlotForDensePosition(position)
+		if !ok { return LineageMultiSourceResult{}, fmt.Errorf("multi-source start node %q has no stable slot", nodeID) }
+		if _, duplicate := startSlotSet[slot]; duplicate { continue }
+		startSlotSet[slot] = struct{}{}
+		startPositions[position] = struct{}{}
+		startSlots = append(startSlots, slot)
 	}
-	if len(starts) == 0 {
+	if len(startSlots) == 0 {
 		return LineageMultiSourceResult{
 			Nodes: []ColumnLineageGraphNode{},
 			SourceByNode: map[string]string{},
@@ -1696,13 +1694,11 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 	}
 
 	maxStates := options.MaxStates
-	if maxStates == 0 {
-		maxStates = len(i.graph.Nodes)
-	}
+	if maxStates == 0 { maxStates = len(i.slotIDs) }
 	workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
 	workspace.denseStateCount = 0
-	if shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
-		workspace.denseStateCount = len(i.graph.Nodes)
+	if shouldUseDenseLineageVisited(len(i.slotIDs), maxStates) {
+		workspace.denseStateCount = len(i.slotIDs)
 	}
 	defer releaseLineageIndexWorkspace(workspace)
 	workspace.reset(maxStates)
@@ -1714,7 +1710,7 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 		workspace.visitedCount = 0
 	}()
 
-	if len(starts) > maxStates {
+	if len(startSlots) > maxStates {
 		return LineageMultiSourceResult{}, fmt.Errorf("lineage traversal exceeded maximum states (%d)", maxStates)
 	}
 	depths := make([]int, len(i.graph.Nodes))
@@ -1725,66 +1721,55 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 		sources[position] = -1
 		previous[position] = -1
 	}
-	for _, start := range starts {
-		workspace.markVisited(start, start)
-		workspace.queue = append(workspace.queue, lineageTraversalState[int]{position: start, payload: 0})
-		depths[start] = 0
-		sources[start] = start
+	for _, slot := range startSlots {
+		position, live := i.DensePositionForSlot(slot)
+		if !live { return LineageMultiSourceResult{}, fmt.Errorf("multi-source start slot %d is inactive", slot) }
+		workspace.markVisited(slot, slot)
+		workspace.queue = append(workspace.queue, lineageTraversalState[int]{position: slot, payload: 0})
+		depths[position] = 0
+		sources[position] = position
 	}
 
 	for head := 0; head < len(workspace.queue); head++ {
-		if err := ctx.Err(); err != nil {
-			return LineageMultiSourceResult{}, err
-		}
+		if err := ctx.Err(); err != nil { return LineageMultiSourceResult{}, err }
 		current := workspace.queue[head]
-		currentID := i.graph.Nodes[current.position].ID
-		edges := i.forward[currentID]
-		if reverse {
-			edges = i.reverse[currentID]
-		}
+		currentPosition, live := i.DensePositionForSlot(current.position)
+		if !live { return LineageMultiSourceResult{}, fmt.Errorf("multi-source traversal reached inactive slot %d", current.position) }
+		edges := i.forwardBySlot[current.position]
+		if reverse { edges = i.reverseBySlot[current.position] }
 		for _, edge := range edges {
-			if err := ctx.Err(); err != nil {
-				return LineageMultiSourceResult{}, err
-			}
+			if err := ctx.Err(); err != nil { return LineageMultiSourceResult{}, err }
 			nextID := edge.To
-			if reverse {
-				nextID = edge.From
-			}
-			nextPosition, exists := i.positions[nextID]
-			if !exists || workspace.hasVisited(nextPosition, nextPosition) {
-				continue
-			}
+			if reverse { nextID = edge.From }
+			nextSlot, exists := i.stableSlots[nextID]
+			if !exists || workspace.hasVisited(nextSlot, nextSlot) { continue }
 			if options.MaxDepth > 0 && current.payload >= options.MaxDepth {
 				return LineageMultiSourceResult{}, fmt.Errorf("lineage traversal exceeded maximum depth (%d)", options.MaxDepth)
 			}
 			if workspace.visitedCount >= maxStates {
 				return LineageMultiSourceResult{}, fmt.Errorf("lineage traversal exceeded maximum states (%d)", maxStates)
 			}
+			nextPosition, live := i.DensePositionForSlot(nextSlot)
+			if !live { return LineageMultiSourceResult{}, fmt.Errorf("multi-source adjacency points to inactive slot %d", nextSlot) }
 			nextDepth := current.payload + 1
-			workspace.markVisited(nextPosition, nextPosition)
-			workspace.queue = append(workspace.queue, lineageTraversalState[int]{position: nextPosition, payload: nextDepth})
+			workspace.markVisited(nextSlot, nextSlot)
+			workspace.queue = append(workspace.queue, lineageTraversalState[int]{position: nextSlot, payload: nextDepth})
 			depths[nextPosition] = nextDepth
-			sources[nextPosition] = sources[current.position]
-			previous[nextPosition] = current.position
+			sources[nextPosition] = sources[currentPosition]
+			previous[nextPosition] = currentPosition
 		}
 	}
 
 	result := LineageMultiSourceResult{
-		Nodes: make([]ColumnLineageGraphNode, 0, workspace.visitedCount-len(starts)),
-		SourceByNode: make(map[string]string, workspace.visitedCount-len(starts)),
-		DepthByNode: make(map[string]int, workspace.visitedCount-len(starts)),
-		PreviousByNode: make(map[string]string, workspace.visitedCount-len(starts)),
+		Nodes: make([]ColumnLineageGraphNode, 0, workspace.visitedCount-len(startSlots)),
+		SourceByNode: make(map[string]string, workspace.visitedCount-len(startSlots)),
+		DepthByNode: make(map[string]int, workspace.visitedCount-len(startSlots)),
+		PreviousByNode: make(map[string]string, workspace.visitedCount-len(startSlots)),
 	}
 	for position, node := range i.graph.Nodes {
-		if err := ctx.Err(); err != nil {
-			return LineageMultiSourceResult{}, err
-		}
-		if depths[position] < 0 {
-			continue
-		}
-		if _, isStart := startSet[position]; isStart {
-			continue
-		}
+		if err := ctx.Err(); err != nil { return LineageMultiSourceResult{}, err }
+		if depths[position] < 0 { continue }
+		if _, isStart := startPositions[position]; isStart { continue }
 		copyNode := node
 		copyNode.SourcePath = append([]string(nil), node.SourcePath...)
 		result.Nodes = append(result.Nodes, copyNode)
@@ -1796,7 +1781,6 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 	}
 	return result, nil
 }
-
 
 // PathTo reconstructs the selected shortest path from its attributed seed to
 // nodeID. The returned slice contains node IDs, including both endpoints.
