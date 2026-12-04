@@ -1988,3 +1988,11 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added workspace reuse coverage across different graph batches to detect stale interned path state.
 - Added depth-sensitive benchmarks (2/8/32 path segments, 64 roots) against the formatted-path reference.
 - Exact-commit gofmt, full tests, race, vet, and benchmark execution remain pending; no performance claim is made.
+
+## P7-653 — Dense node-slot dependency traversal
+
+- Added a batch-local dense node index and integer forward adjacency for dependency traversal.
+- BFS queue states and generation-stamped visited keys now use uint32 node slots plus interned path IDs instead of string node IDs.
+- Preserved map-key lookup semantics, emitted node-record IDs, missing-target behavior, and edge order with targeted regression coverage.
+- CI now emits a JSON unit-test report and uploads it immediately after the test step; existing formatter behavior is retained.
+- Exact-HEAD test/race/vet/benchmark results remain pending; no speedup is claimed.
