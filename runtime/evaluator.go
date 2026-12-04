@@ -363,6 +363,21 @@ type valueEqualityPair struct {
 	depth int
 }
 
+// valueEqualityPairRetainedBytes is a conservative accounting estimate for
+// one pending structural-comparison work item. It intentionally includes the
+// two Value headers and slice/work-stack overhead.
+const valueEqualityPairRetainedBytes int64 = 96
+
+func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
+	if count <= 0 {
+		return nil
+	}
+	if int64(count) > int64(^uint64(0)>>1)/valueEqualityPairRetainedBytes {
+		return ErrEvaluationByteLimit
+	}
+	return context.consumeBytes(int64(count) * valueEqualityPairRetainedBytes)
+}
+
 type valueEqualityState struct {
 	pending []valueEqualityPair
 	done    bool
@@ -457,13 +472,17 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if err := context.HostContext().Err(); err != nil {
 				return false, err
 			}
-			state.pending = state.pending[:len(state.pending)-1]
 			if len(left) != len(right) {
+				state.pending = state.pending[:len(state.pending)-1]
 				state.done = true
 				state.equal = false
 				state.pending = nil
 				return false, nil
 			}
+			if err := reserveValueEqualityPairs(context, len(left)); err != nil {
+				return false, err
+			}
+			state.pending = state.pending[:len(state.pending)-1]
 			for i := len(left) - 1; i >= 0; i-- {
 				state.pending = append(state.pending, valueEqualityPair{left: left[i], right: right[i], depth: pair.depth + 1})
 			}
@@ -479,13 +498,17 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if err := context.HostContext().Err(); err != nil {
 				return false, err
 			}
-			state.pending = state.pending[:len(state.pending)-1]
 			if len(left) != len(right) {
+				state.pending = state.pending[:len(state.pending)-1]
 				state.done = true
 				state.equal = false
 				state.pending = nil
 				return false, nil
 			}
+			if err := reserveValueEqualityPairs(context, len(left)); err != nil {
+				return false, err
+			}
+			state.pending = state.pending[:len(state.pending)-1]
 			for i := len(left) - 1; i >= 0; i-- {
 				if left[i].Name != right[i].Name {
 					state.done = true
