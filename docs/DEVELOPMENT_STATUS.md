@@ -7643,3 +7643,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - Increased the short waiter deadline to 2 seconds, the independent long deadline to 5 seconds, and bounded registration synchronization to 1 second to reduce scheduler-related flakiness under loaded CI runners.
 - The P8-63 push workflow also failed before exposing any job steps or runner metadata; this remains an infrastructure-level failure with no test output available.
+
+
+## Latest continuation (2026-12-05, P8-64)
+
+- Added `TestListGeneratorEOFPublicationWakesAllWaiters`: 24 concurrent consumers wait behind a blocked EOF probe; all must wake with the exhaustion sentinel, while the published prefix remains intact and the producer callback is released.
+- Added `TestListGeneratorPermanentErrorPublicationWakesAllWaiters`: 24 concurrent consumers observe one memoized permanent error; the callback is released and subsequent reads do not re-run it.
+- Both tests use explicit barriers and waiter-registration observation to verify terminal publication and wake-up behavior without relying on scheduler timing.
+- See `docs/P8-64.md`. Execution of unit tests, race detector, and vet remains unverified in this environment.
