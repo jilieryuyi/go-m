@@ -471,3 +471,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-475 — Structured column dependency analysis](docs/P7-475.md)
 
 - [P7-476 — Source-aware dependency diagnostics](docs/P7-476.md)
+
+- [P7-477 — Column reference provenance](docs/P7-477.md)
