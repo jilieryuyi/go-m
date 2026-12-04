@@ -31,7 +31,7 @@ func (i *TableLineageGraphIndex) AffectedOutputsForNode(nodeID string) []string 
 	if i == nil || !i.initialized { return nil }
 	refs := i.outputRefs
 	if refs == nil {
-		refs = buildTableLineageOutputReferences(i.graph.Roots, i.reverse)
+		refs = buildTableLineageOutputReferences(i.graph.Roots, i.forward)
 	}
 	return append([]string(nil), refs[nodeID]...)
 }
