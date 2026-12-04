@@ -411,3 +411,35 @@ func BenchmarkNewTableLineageGraphIndex(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkTableLineageGraphApplyChangesVsRebuild(b *testing.B) {
+	for _, nodeCount := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("apply/nodes_%d", nodeCount), func(b *testing.B) {
+			graph, _ := benchmarkTableLineageDiffGraphs(b, nodeCount)
+			index, err := NewTableLineageGraphIndex(graph)
+			if err != nil { b.Fatal(err) }
+			node := cloneColumnLineageGraphNode(graph.Nodes[nodeCount/2])
+			node.Operation = "Filter"
+			changes := TableLineageGraphChangeSet{UpdatedNodes: []ColumnLineageGraphNode{node}}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				next, err := index.ApplyChanges(changes)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = next
+			}
+		})
+		b.Run(fmt.Sprintf("rebuild/nodes_%d", nodeCount), func(b *testing.B) {
+			graph, _ := benchmarkTableLineageDiffGraphs(b, nodeCount)
+			graph.Nodes[nodeCount/2].Operation = "Filter"
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				index, err := NewTableLineageGraphIndex(graph)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = index
+			}
+		})
+	}
+}
