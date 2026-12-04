@@ -452,3 +452,76 @@ func TestFilterIteratorCachesSuccessfulPredicateWhenContextCancelsBeforeCommit(t
 		t.Fatalf("predicate calls after retry = %d, want 1 (no duplicate callback)", calls)
 	}
 }
+
+
+func TestFusedFilterCachesEachSuccessfulPredicateAcrossCancellation(t *testing.T) {
+	row := retryTestRow(361)
+	host, cancel := context.WithCancel(context.Background())
+	calls := 0
+	predicate := retryTestFunction("fused-cancel-after-success", func([]Value) (Value, error) {
+		calls++
+		cancel()
+		return LogicalValue(true), nil
+	})
+	iterator := &fusedFilterTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		predicates: []Value{predicate},
+		indexes: []int{0},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok || result.String() != row.String() {
+		t.Fatalf("retry = (%v, %t, %v), want original row", result, ok, err)
+	}
+	if calls != 1 { t.Fatalf("predicate calls = %d, want 1", calls) }
+}
+
+func TestProjectFilterCachesPredicateDecisionAcrossCancellation(t *testing.T) {
+	row := retryTestRow(362)
+	host, cancel := context.WithCancel(context.Background())
+	calls := 0
+	predicate := retryTestFunction("project-filter-cancel-after-success", func([]Value) (Value, error) {
+		calls++
+		cancel()
+		return LogicalValue(true), nil
+	})
+	iterator := &projectFilterTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		names: []string{"id"},
+		predicates: []Value{predicate},
+		indexes: []int{0},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry = (ok=%t, err=%v), want projected row", ok, err) }
+	if _, found := result.Field("id"); !found { t.Fatalf("projected retry row missing id: %v", result) }
+	if calls != 1 { t.Fatalf("predicate calls = %d, want 1", calls) }
+}
+
+func TestFilterProjectCachesPredicateDecisionAcrossCancellation(t *testing.T) {
+	row := retryTestRow(363)
+	host, cancel := context.WithCancel(context.Background())
+	calls := 0
+	predicate := retryTestFunction("filter-project-cancel-after-success", func([]Value) (Value, error) {
+		calls++
+		cancel()
+		return LogicalValue(true), nil
+	})
+	iterator := &filterProjectTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		predicates: []Value{predicate},
+		indexes: []int{0},
+		names: []string{"id"},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation", ok, err)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry = (ok=%t, err=%v), want projected row", ok, err) }
+	if _, found := result.Field("id"); !found { t.Fatalf("projected retry row missing id: %v", result) }
+	if calls != 1 { t.Fatalf("predicate calls = %d, want 1", calls) }
+}
