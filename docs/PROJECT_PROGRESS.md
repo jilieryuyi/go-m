@@ -1197,3 +1197,13 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Existing projection field cursors and projected-row caches remain intact; source/projected row visibility and predicate order are unchanged.
 - Added regression tests for all three fused iterator variants, canceling from inside a successful predicate and retrying with a healthy context.
 - Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD Actions validation is pending.
+
+
+## 2026-12-04 — P7-361 Distinct acceptance transaction
+
+- Distinct now retains a successfully computed key and hashability across transient retries.
+- Fallback equality scans retain their comparison cursor, avoiding repeated completed comparisons after cancellation.
+- The accept/reject decision is explicit pending state. A canceled decision commit can be retried without inserting the same hash key/fallback row twice or advancing row accounting twice.
+- Hash/fallback index mutation remains after successful resource charging; Close/releaseState clears all pending transaction fields.
+- Added regression tests for cached hash acceptance, cached duplicate rejection, and pending-state cleanup.
+- Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD Actions validation is pending.
