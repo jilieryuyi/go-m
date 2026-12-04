@@ -7769,3 +7769,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The test checks registration, callback-start/completion, stop success, single producer invocation, and final cached prefix.
 - The inspected runtime wait path already stops every `AfterFunc` registration after `cond.Wait` and serializes broadcasts through the generator mutex; no runtime change was justified by the audit.
 - Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-79)
+
+- Added `TestListGeneratorMixedIndexWaitersSurviveRepeatedTransientOwnerHandoff` with 24 waiters requesting indices 0 through 4.
+- Exercises an initial transient failure, a second retry owner canceled while its callback ignores cancellation and returns another transient error, and a third live waiter taking over to publish the complete prefix.
+- Captures the actual retry-owner identity through the evaluation host context, then verifies all followers rejoin the wait path after both handoffs.
+- Asserts cancellation wins over the ignored callback error, all surviving waiters receive their requested values, and exactly seven producer calls occur (two transient attempts plus five successful indices).
+- No production change was justified; Go tests, race detector, and vet remain unexecuted in this environment.
