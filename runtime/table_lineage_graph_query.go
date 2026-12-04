@@ -1471,6 +1471,13 @@ func lineageDependencyIdentity(source TableColumnDependencySource) string {
 	return fmt.Sprintf("%s\x00%s\x00%q", source.PlanNodeID, source.ColumnName, source.Path)
 }
 
+// cloneTableColumnDependencySource detaches the nested selector path so diff
+// results remain stable when callers mutate either input graph.
+func cloneTableColumnDependencySource(source TableColumnDependencySource) TableColumnDependencySource {
+	source.Path = append([]string(nil), source.Path...)
+	return source
+}
+
 func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChange {
 	beforeRows := make(map[string]TableColumnDependency)
 	afterRows := make(map[string]TableColumnDependency)
@@ -1500,10 +1507,10 @@ func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChan
 		switch {
 		case !hadBefore:
 			change.ChangeKind = "added"
-			for _, source := range newRow.SourceReferences { change.AddedSources = append(change.AddedSources, source) }
+			for _, source := range newRow.SourceReferences { change.AddedSources = append(change.AddedSources, cloneTableColumnDependencySource(source)) }
 		case !hasAfter:
 			change.ChangeKind = "removed"
-			for _, source := range oldRow.SourceReferences { change.RemovedSources = append(change.RemovedSources, source) }
+			for _, source := range oldRow.SourceReferences { change.RemovedSources = append(change.RemovedSources, cloneTableColumnDependencySource(source)) }
 		default:
 			oldSet := make(map[string]TableColumnDependencySource, len(oldRow.SourceReferences))
 			newSet := make(map[string]TableColumnDependencySource, len(newRow.SourceReferences))
@@ -1512,10 +1519,17 @@ func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChan
 			// Iterate the graph's stable dependency order instead of ranging over
 			// maps, so JSON output is deterministic across processes.
 			for _, source := range newRow.SourceReferences {
-				if _, exists := oldSet[lineageDependencyIdentity(source)]; !exists { change.AddedSources = append(change.AddedSources, source) } else if !reflect.DeepEqual(oldSet[lineageDependencyIdentity(source)], source) { change.ChangedSources = append(change.ChangedSources, TableLineageSourceChange{Before: oldSet[lineageDependencyIdentity(source)], After: source}) }
+				if old, exists := oldSet[lineageDependencyIdentity(source)]; !exists {
+					change.AddedSources = append(change.AddedSources, cloneTableColumnDependencySource(source))
+				} else if !reflect.DeepEqual(old, source) {
+					change.ChangedSources = append(change.ChangedSources, TableLineageSourceChange{
+						Before: cloneTableColumnDependencySource(old),
+						After:  cloneTableColumnDependencySource(source),
+					})
+				}
 			}
 			for _, source := range oldRow.SourceReferences {
-				if _, exists := newSet[lineageDependencyIdentity(source)]; !exists { change.RemovedSources = append(change.RemovedSources, source) }
+				if _, exists := newSet[lineageDependencyIdentity(source)]; !exists { change.RemovedSources = append(change.RemovedSources, cloneTableColumnDependencySource(source)) }
 			}
 			if len(change.AddedSources) > 0 || len(change.RemovedSources) > 0 || len(change.ChangedSources) > 0 ||
 				change.BeforeRootID != change.AfterRootID || change.BeforeUnresolved != change.AfterUnresolved {
@@ -1563,20 +1577,20 @@ func DiffTableLineageGraphs(before,after TableLineageGraph) (TableLineageGraphDi
  for _,node:=range after.Nodes { afterNodes[node.ID]=node }
  for _,node:=range after.Nodes {
   old,ok:=beforeNodes[node.ID]
-  if !ok { diff.AddedNodes=append(diff.AddedNodes,node); continue }
-  if !reflect.DeepEqual(old,node) { diff.ChangedNodes=append(diff.ChangedNodes,ColumnLineageGraphNodeChange{Before:old,After:node}) }
+  if !ok { diff.AddedNodes=append(diff.AddedNodes,cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{node})[0]); continue }
+  if !reflect.DeepEqual(old,node) { diff.ChangedNodes=append(diff.ChangedNodes,ColumnLineageGraphNodeChange{Before:cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{old})[0],After:cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{node})[0]}) }
  }
- for _,node:=range before.Nodes { if _,ok:=afterNodes[node.ID]; !ok { diff.RemovedNodes=append(diff.RemovedNodes,node) } }
+ for _,node:=range before.Nodes { if _,ok:=afterNodes[node.ID]; !ok { diff.RemovedNodes=append(diff.RemovedNodes,cloneColumnLineageGraphNodes([]ColumnLineageGraphNode{node})[0]) } }
  beforeEdges:=make(map[string]ColumnLineageGraphEdge,len(before.Edges))
  afterEdges:=make(map[string]ColumnLineageGraphEdge,len(after.Edges))
  for _,edge:=range before.Edges { beforeEdges[tableLineageEdgeKey(edge)]=edge }
  for _,edge:=range after.Edges { afterEdges[tableLineageEdgeKey(edge)]=edge }
  for key,edge:=range afterEdges {
   old,ok:=beforeEdges[key]
-  if !ok { diff.AddedEdges=append(diff.AddedEdges,edge); continue }
-  if !reflect.DeepEqual(old,edge) { diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:old,After:edge}) }
+  if !ok { diff.AddedEdges=append(diff.AddedEdges,cloneTableLineageGraph(TableLineageGraph{Edges:[]ColumnLineageGraphEdge{edge}}).Edges[0]); continue }
+  if !reflect.DeepEqual(old,edge) { cloned:=cloneTableLineageGraph(TableLineageGraph{Edges:[]ColumnLineageGraphEdge{old,edge}}).Edges; diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:cloned[0],After:cloned[1]}) }
  }
- for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,edge) } }
+ for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,cloneTableLineageGraph(TableLineageGraph{Edges:[]ColumnLineageGraphEdge{edge}}).Edges[0]) } }
  sort.Slice(diff.ChangedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.ChangedEdges[a].After)<tableLineageEdgeKey(diff.ChangedEdges[b].After)})
  sort.Slice(diff.AddedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.AddedEdges[a])<tableLineageEdgeKey(diff.AddedEdges[b])})
  sort.Slice(diff.RemovedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.RemovedEdges[a])<tableLineageEdgeKey(diff.RemovedEdges[b])})
