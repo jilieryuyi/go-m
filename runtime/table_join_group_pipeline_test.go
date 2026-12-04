@@ -292,3 +292,71 @@ func TestJoinGroupFilterProjectCompositionAcrossTraversals(t *testing.T) {
 		t.Fatalf("after repeated traversal: left=%d right=%d, want two closes each", leftCloses, rightCloses)
 	}
 }
+
+
+func TestJoinThenGroupRetriesCompletedAggregationWithoutReplayingPipeline(t *testing.T) {
+	leftCloses, rightCloses := 0, 0
+	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	callbackCalls := 0
+	aggregation := TableAggregation{
+		Name: "rowCount",
+		Function: FunctionValue(&NativeFunction{
+			Name: "CancelFirstGroupAggregation",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+				callbackCalls++
+				group, ok := args[0].Table()
+				if !ok { return Value{}, ErrTypeMismatch }
+				count, countErr := group.CountRows(ctx)
+				if countErr != nil { return Value{}, countErr }
+				if callbackCalls == 1 { cancel() }
+				return NumberFromInt64(int64(count)), nil
+			},
+		}),
+	}
+	grouped, err := joined.GroupLocalStreaming([]string{"region"}, []TableAggregation{aggregation})
+	if err != nil { t.Fatal(err) }
+	iterator, err := grouped.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first pipeline Next: ok=%v err=%v, want cancellation after first aggregation", ok, nextErr)
+	}
+	if callbackCalls != 1 {
+		t.Fatalf("aggregation callback calls after cancellation = %d, want 1", callbackCalls)
+	}
+	// The Join and both source iterators remain owned by the Group pipeline
+	// until the consumer resumes or closes it.
+	if leftCloses != 0 || rightCloses != 1 {
+		t.Fatalf("source closes while pipeline is suspended: left=%d right=%d, want 0 and 1", leftCloses, rightCloses)
+	}
+
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry first group: ok=%v err=%v", ok, err) }
+	region, _ := first.Field("region")
+	count, _ := first.Field("rowCount")
+	if got, _ := region.Text(); got != "North" || count.String() != "2" {
+		t.Fatalf("retry first group = (%v, %v), want (North, 2)", region, count)
+	}
+
+	second, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second group: ok=%v err=%v", ok, err) }
+	region, _ = second.Field("region")
+	count, _ = second.Field("rowCount")
+	if got, _ := region.Text(); got != "South" || count.String() != "2" {
+		t.Fatalf("second group = (%v, %v), want (South, 2)", region, count)
+	}
+	if callbackCalls != 2 {
+		t.Fatalf("aggregation callback calls after both groups = %d, want exactly 2", callbackCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("pipeline EOF: ok=%v err=%v", ok, err)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source closes after pipeline completion: left=%d right=%d, want exactly one each", leftCloses, rightCloses)
+	}
+}
