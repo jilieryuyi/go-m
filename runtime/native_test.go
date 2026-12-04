@@ -568,3 +568,66 @@ func TestLazyNativeFunctionMemoizesValidationErrors(t *testing.T) {
 		t.Fatalf("validator ran %d times, want 1", validationCalls)
 	}
 }
+
+
+func TestNativeInvocationModesEnforceReturnTypeConsistently(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	tests := []struct {
+		name string
+		configure func(*NativeFunction)
+	}{
+		{
+			name: "eager",
+			configure: func(fn *NativeFunction) {
+				fn.Implementation = func([]Value) (Value, error) { return TextValue("wrong"), nil }
+			},
+		},
+		{
+			name: "contextual",
+			configure: func(fn *NativeFunction) {
+				fn.Contextual = func([]Value, *EvaluationContext) (Value, error) {
+					return TextValue("wrong"), nil
+				}
+			},
+		},
+		{
+			name: "lazy",
+			configure: func(fn *NativeFunction) {
+				fn.Lazy = func([]*Thunk, *EvaluationContext) (Value, error) {
+					return TextValue("wrong"), nil
+				}
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fn := &NativeFunction{Name: "typedResult", ReturnType: &numberType}
+			test.configure(fn)
+			var got Value
+			var err error
+			if test.name == "lazy" {
+				got, err = fn.InvokeWithThunks(nil, NewEvaluationContext())
+			} else {
+				got, err = fn.Invoke(nil, NewEvaluationContext())
+			}
+			if !errors.Is(err, ErrNativeReturnType) {
+				t.Fatalf("invocation result = %v, error = %v; want ErrNativeReturnType", got, err)
+			}
+		})
+	}
+}
+
+func TestLazyNativeInvocationPreservesMErrorBeforeReturnTypeCheck(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	fn := &NativeFunction{
+		Name: "lazyErrorResult",
+		ReturnType: &numberType,
+		Lazy: func([]*Thunk, *EvaluationContext) (Value, error) {
+			return ErrorValue("expected M error", TextValue("expected M error")), nil
+		},
+	}
+	_, err := fn.InvokeWithThunks(nil, NewEvaluationContext())
+	if err == nil || err.Error() != "expected M error" {
+		t.Fatalf("lazy M error result = %v, want original M error", err)
+	}
+}
