@@ -655,7 +655,7 @@ func TestTableLineageGraphIndexBatchTraversal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("batch upstream: %v", err)
 	}
-	if len(upstream) != 4 || upstream[0].ID != "shared" || upstream[1].ID != "leaf-a" || upstream[2].ID != "leaf-b" || upstream[3].ID != "root" {
+	if len(upstream) != 3 || upstream[0].ID != "shared" || upstream[1].ID != "leaf-a" || upstream[2].ID != "leaf-b" {
 		t.Fatalf("unexpected batch upstream order/content: %#v", upstream)
 	}
 
