@@ -4964,3 +4964,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added reservation, working-set, and end-to-end accumulator shrink regressions.
 - Accumulator byte statistics remain cumulative admitted growth; the evaluation budget now reflects the current accounted working set.
 - Hosted CI remains inconclusive because Actions has not allocated a runner and no test steps have executed.
+
+
+## P7-407 — Reconcile accumulator memory after Result (2026-12-04)
+
+- GroupIncremental now re-reads `TableAccumulatorMemory.RetainedBytes` immediately after each accumulator `Result` call.
+- Result-phase growth is admitted to the active working-set budget; shrinkage is refunded before the next accumulator's Result executes.
+- Negative estimates and failed budget adjustments are returned with aggregation context; when Result itself also fails, both errors remain discoverable.
+- Added a regression proving that a shrink performed by one group's Result is visible to the next group's Result, and that all temporary bytes are refunded on return.
+- Runtime and test commits: `4115aaeb`, `d1c7776f`.
+- Exact-HEAD hosted CI has not yet reported a push-triggered run; local Go test execution is not available in this session. Validation remains pending.
