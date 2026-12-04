@@ -6539,3 +6539,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exact-HEAD formatting, Go tests, race checks, vet, and benchmarks remain unverified because no executable Actions job result is available.
 
 - CI observation for P7-607 HEAD: GitHub Actions run #5573 was created and ended with `failure`; its job record contains no step list and the job-log endpoint returns `BlobNotFound`. This is an infrastructure/diagnostic gap, not evidence that the Go test suite passed or that a particular test failed.
+
+## P7-608 — Large graph Diff indexing and benchmarks (2026-12-04)
+
+- Reworked edge comparison to retain one before-side edge-record map plus an after-side key-membership set; the after-side no longer stores duplicate edge structs and their slice headers.
+- Edge additions, changes, and removals are scanned from graph slices, avoiding nondeterministic map iteration; lexical edge sorting remains in place to preserve the established output order.
+- Added a regression test that supplies edges in non-lexical input order and asserts lexical ordering in the diff.
+- Added `BenchmarkDiffTableLineageGraphs` for 1K, 10K, and 100K node chain graphs with a stable subset of changed node metadata. Benchmarks report allocations.
+- This is an implementation-level allocation reduction hypothesis, not a measured performance claim. Benchmark execution and exact-HEAD Go validation remain pending.
