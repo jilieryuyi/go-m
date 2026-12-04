@@ -1446,6 +1446,12 @@ func (it *distinctTableIterator) releaseState() {
 	it.fallback = nil
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingKey = ""
+	it.pendingKeyHashable = false
+	it.hasPendingKey = false
+	it.fallbackCursor = 0
+	it.pendingDuplicate = false
+	it.hasPendingDecision = false
 }
 
 func (it *distinctTableIterator) Close() error {
