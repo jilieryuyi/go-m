@@ -1652,3 +1652,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Began an explicit propagation matrix distinguishing confirmed identity/replacement behavior from list, record, table, and host-conversion behavior that still requires specification-backed decisions.
 - No runtime semantics changed and StandardLibraryVersion remains 75.
 - Exact-HEAD Go test success remains unverified because the GitHub Actions runner did not execute steps.
+
+
+## P7-573 — metadata removal and construction boundaries
+
+- Added Value.RemoveMetadata and the Value.WithoutMetadata runtime primitive; StandardLibraryVersion is now 76.
+- Added tests for metadata removal, preservation of the underlying value and declared type, and metadata loss when List.Buffer / Record.ToList construct new values.
+- Aligned the propagation policy with Microsoft's M documentation: constructed values generally receive empty metadata; identity-preserving operations retain annotations.
+- Exact-HEAD Go test status remains pending CI runner execution.
