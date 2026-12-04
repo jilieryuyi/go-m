@@ -6497,3 +6497,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - An independent test-local DFS enumerates expected routes directly from the source edge list; results are compared for node sequence, input-index path, nested source path, and every edge identity.
 - The test uses bounded path enumeration and fails with the seed and route index to make regressions reproducible.
 - Exact-HEAD Go test execution remains unverified because the available GitHub Actions run exposes no job logs or step details.
+
+## P7-603 — Consistent impact traversal budget validation (2026-12-04)
+
+- Negative MaxPaths is now rejected explicitly instead of silently selecting the default path limit, matching the validation contract for MaxDepth and MaxStates.
+- Added a multi-root convergence regression: both output roots reach the same terminal source, and MaxStates is verified as one query-wide budget across roots (three states fails; four succeeds).
+- Verified the exact-limit case returns both root-to-source routes in stable root order.
+- Exact-HEAD Go tests and CI remain unverified; no passing result is claimed.
