@@ -5941,3 +5941,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Verified that explicitly supplied null remains a supplied thunk and fails a non-nullable native validator when forced.
 - Confirmed this distinction is preserved through named-argument reordering and lazy thunk forcing.
 - Exact-HEAD CI is the acceptance gate; no passing result is claimed until a successful workflow is observed.
+
+
+## P7-540 — Lazy native demand evaluation and memoization (2026-12-04)
+
+- Added an end-to-end evaluator test proving an unused native argument containing a division-by-zero expression is not evaluated.
+- Added a direct lazy invocation test proving a forced argument thunk and its parameter validator execute once even when the lazy implementation forces the checked thunk repeatedly.
+- These tests lock in demand-driven validation: validators run on first force, not at call binding, and their result is memoized with the argument.
+- Exact-HEAD CI remains the acceptance gate; tests have not been reported as passing without workflow evidence.
