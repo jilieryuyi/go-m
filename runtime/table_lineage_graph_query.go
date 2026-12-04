@@ -501,6 +501,12 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	}
 	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.AddedEdges) == 0 && len(changes.RemovedEdges) == 0 &&
+		len(changes.UpdatedNodes) == 0 && changes.Roots != nil {
+		if err := candidate.Validate(); err != nil { return nil, err }
+		return i.reindexRoots(candidate), nil
+	}
+	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
+		len(changes.AddedEdges) == 0 && len(changes.RemovedEdges) == 0 &&
 		changes.Roots == nil {
 		if err := candidate.Validate(); err != nil { return nil, err }
 		return i.reindexNodeMetadata(candidate), nil
