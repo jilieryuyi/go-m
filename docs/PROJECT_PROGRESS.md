@@ -2217,3 +2217,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - This is the first end-to-end table-plan consumption boundary, not yet a general operator interpreter driven from serialized `TablePlanNode` values. It deliberately executes the live table pipeline because plan descriptions do not contain executable predicate closures or source handles.
 - Commits: 3e136a7 (execution boundary), 2723d38 (execution tests).
 - Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
+
+## P7-685 — Execution result carries validated column lineage
+
+- Extended `TablePlanExecutionResult` with the detached `TableLineageGraph` captured from the live table plan before materialization.
+- `ExecuteTablePlan` now traces lineage and validates the plan-node/column-lineage mapping through `BuildTablePlanLineageExecutionIndex` before consuming rows. A malformed or inconsistent provenance graph fails closed instead of returning a result whose execution plan and lineage disagree.
+- The execution result therefore keeps three related artifacts together: the pre-consumption plan snapshot, the validated column-lineage graph, and the independently materialized table.
+- Expanded the end-to-end test to assert that the output root lineage resolves to the Project plan node, in addition to checking lazy Filter → Project output and plan preservation.
+- This still executes the live Table operator pipeline; it does not reconstruct executable predicates or source handles from descriptive plan JSON. A serialized-plan operator registry remains a separate future step.
+- Commits: 3d8ffce (lineage attached and validated), 9288375 (mapping assertion).
+- Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
