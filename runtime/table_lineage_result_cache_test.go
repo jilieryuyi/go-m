@@ -138,3 +138,37 @@ func TestTableLineageGraphAffectedCacheNodesValidatesIDsAndDeduplicates(t *testi
 	if len(got)!=3 || got[0]!="a" || got[1]!="b" || got[2]!="shared" { t.Fatalf("unexpected affected nodes: %v",got) }
 	if _,err:=TableLineageGraphAffectedCacheNodes(graph,[]string{"missing"});err==nil { t.Fatal("expected unknown node error") }
 }
+
+func TestMemoryTableLineageResultCacheSetManyValidatesBeforeWriting(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	err := cache.SetMany([]TableLineageCacheEntry{
+		{Key: "valid", Value: 1},
+		{Key: "", Value: 2},
+	})
+	if err == nil {
+		t.Fatal("expected empty batch key to be rejected")
+	}
+	if stats := cache.Stats(); stats.Entries != 0 || stats.Writes != 0 {
+		t.Fatalf("invalid batch partially changed cache: %#v", stats)
+	}
+}
+
+func TestMemoryTableLineageResultCacheSetManyPublishesAndEvictsAsBatch(t *testing.T) {
+	cache := NewBoundedMemoryTableLineageResultCache(2)
+	if err := cache.SetMany([]TableLineageCacheEntry{
+		{Key: "a", Value: 1},
+		{Key: "b", Value: 2},
+		{Key: "c", Value: 3},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := cache.Get("a"); ok {
+		t.Fatal("oldest batch entry should be evicted by capacity")
+	}
+	if value, ok := cache.Get("c"); !ok || value != 3 {
+		t.Fatalf("latest batch entry = %v, %v", value, ok)
+	}
+	if stats := cache.Stats(); stats.Entries != 2 || stats.Writes != 3 || stats.Evictions != 1 {
+		t.Fatalf("unexpected batch stats: %#v", stats)
+	}
+}
