@@ -996,6 +996,10 @@ func (r LineageMultiSourceResult) PathToWithContext(ctx context.Context, nodeID 
 	if source == "" {
 		return nil, false, fmt.Errorf("lineage path witness for %q has an empty source", nodeID)
 	}
+	depth, hasDepth := r.DepthByNode[nodeID]
+	if !hasDepth || depth < 1 {
+		return nil, false, fmt.Errorf("lineage path witness for %q has an invalid depth", nodeID)
+	}
 	if maxNodes < 0 {
 		return nil, false, fmt.Errorf("lineage path maximum node count must not be negative")
 	}
@@ -1023,6 +1027,19 @@ func (r LineageMultiSourceResult) PathToWithContext(ctx context.Context, nodeID 
 		previous, exists := r.PreviousByNode[current]
 		if !exists || previous == "" {
 			return nil, false, fmt.Errorf("lineage path witness for %q is missing predecessor for %q", nodeID, current)
+		}
+		currentDepth, hasCurrentDepth := r.DepthByNode[current]
+		previousDepth, hasPreviousDepth := r.DepthByNode[previous]
+		if !hasCurrentDepth || currentDepth < 1 {
+			return nil, false, fmt.Errorf("lineage path witness for %q has invalid depth at %q", nodeID, current)
+		}
+		if previous != source {
+			previousSource, hasPreviousSource := r.SourceByNode[previous]
+			if !hasPreviousSource || previousSource != source || !hasPreviousDepth || previousDepth+1 != currentDepth {
+				return nil, false, fmt.Errorf("lineage path witness for %q has inconsistent predecessor %q", nodeID, previous)
+			}
+		} else if currentDepth != 1 {
+			return nil, false, fmt.Errorf("lineage path witness for %q does not terminate at depth one", nodeID)
 		}
 		current = previous
 	}
