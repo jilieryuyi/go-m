@@ -249,6 +249,7 @@ type TableLineageGraphIndex struct {
  reverse map[string][]ColumnLineageGraphEdge
  roots map[string]string
  positions map[string]int
+ topological []int
 }
 
 // NewTableLineageGraphIndex validates and indexes a table lineage graph.
@@ -262,6 +263,7 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
   reverse:make(map[string][]ColumnLineageGraphEdge,len(snapshot.Nodes)),
   roots:make(map[string]string,len(snapshot.Roots)),
   positions:make(map[string]int,len(snapshot.Nodes)),
+  topological:make([]int,0,len(snapshot.Nodes)),
  }
  for position, node := range snapshot.Nodes {
   index.nodes[node.ID] = node
@@ -270,6 +272,29 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
  for _, edge := range snapshot.Edges {
   index.forward[edge.From] = append(index.forward[edge.From], edge)
   index.reverse[edge.To] = append(index.reverse[edge.To], edge)
+ }
+ // Cache a deterministic topological order for shared-root reachability.
+ indegree := make([]int, len(snapshot.Nodes))
+ for _, edge := range snapshot.Edges {
+  if target, ok := index.positions[edge.To]; ok { indegree[target]++ }
+ }
+ topoQueue := make([]int, 0, len(snapshot.Nodes))
+ for position, degree := range indegree {
+  if degree == 0 { topoQueue = append(topoQueue, position) }
+ }
+ for head := 0; head < len(topoQueue); head++ {
+  position := topoQueue[head]
+  index.topological = append(index.topological, position)
+  nodeID := snapshot.Nodes[position].ID
+  for _, edge := range index.forward[nodeID] {
+   next, ok := index.positions[edge.To]
+   if !ok { continue }
+   indegree[next]--
+   if indegree[next] == 0 { topoQueue = append(topoQueue, next) }
+  }
+ }
+ if len(index.topological) != len(snapshot.Nodes) {
+  return nil, fmt.Errorf("lineage graph topological index is incomplete")
  }
  for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
  return index,nil
@@ -401,67 +426,107 @@ type TableLineageSourceImpact struct {
 // one graph pass per output root. Results preserve selector order and graph
 // root order; selectors with no matching output return an empty OutputNames.
 func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumnDependencySource) ([]TableLineageSourceImpact, error) {
-	if i == nil {
-		return nil, fmt.Errorf("cannot query sources on a nil lineage graph index")
-	}
-	type sourceKey struct {
-		planNodeID string
-		columnName string
-	}
-	indexBySource := make(map[sourceKey]int, len(sources))
-	result := make([]TableLineageSourceImpact, 0, len(sources))
-	for _, source := range sources {
-		if source.PlanNodeID == "" || source.ColumnName == "" {
-			return nil, fmt.Errorf("source plan node ID and column name must not be empty")
-		}
-		key := sourceKey{planNodeID: source.PlanNodeID, columnName: source.ColumnName}
-		if _, exists := indexBySource[key]; exists {
-			continue
-		}
-		indexBySource[key] = len(result)
-		result = append(result, TableLineageSourceImpact{
-			PlanNodeID: source.PlanNodeID,
-			ColumnName: source.ColumnName,
-			OutputNames: []string{},
-		})
-	}
-	if len(result) == 0 {
-		return result, nil
-	}
-	visitedGeneration := make([]uint32, len(i.graph.Nodes))
-	queue := make([]int, 0, len(i.graph.Nodes))
-	var generation uint32
-	for _, root := range i.graph.Roots {
-		rootPosition, exists := i.positions[root.NodeID]
-		if !exists { continue }
-		generation++
-		if generation == 0 {
-			clear(visitedGeneration)
-			generation = 1
-		}
-		queue = queue[:0]
-		queue = append(queue, rootPosition)
-		visitedGeneration[rootPosition] = generation
-		for head := 0; head < len(queue); head++ {
-			position := queue[head]
-			node := i.graph.Nodes[position]
-			if node.Terminal {
-				key := sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}
-				if resultIndex, found := indexBySource[key]; found {
-					result[resultIndex].OutputNames = append(result[resultIndex].OutputNames, root.OutputName)
-				}
-			}
-			for _, edge := range i.forward[node.ID] {
-				nextPosition, found := i.positions[edge.To]
-				if !found || visitedGeneration[nextPosition] == generation { continue }
-				visitedGeneration[nextPosition] = generation
-				queue = append(queue, nextPosition)
-			}
-		}
-	}
-	return result, nil
-}
+ if i == nil {
+  return nil, fmt.Errorf("cannot query sources on a nil lineage graph index")
+ }
+ type sourceKey struct {
+  planNodeID string
+  columnName string
+ }
+ indexBySource := make(map[sourceKey]int, len(sources))
+ result := make([]TableLineageSourceImpact, 0, len(sources))
+ for _, source := range sources {
+  if source.PlanNodeID == "" || source.ColumnName == "" {
+   return nil, fmt.Errorf("source plan node ID and column name must not be empty")
+  }
+  key := sourceKey{planNodeID: source.PlanNodeID, columnName: source.ColumnName}
+  if _, exists := indexBySource[key]; exists { continue }
+  indexBySource[key] = len(result)
+  result = append(result, TableLineageSourceImpact{
+   PlanNodeID: source.PlanNodeID,
+   ColumnName: source.ColumnName,
+   OutputNames: []string{},
+  })
+ }
+ if len(result) == 0 || len(i.graph.Roots) == 0 { return result, nil }
 
+ // Propagate output-root membership once through the DAG. The dense bitset
+ // keeps shared subgraphs from being traversed independently for every root.
+ nodeCount := len(i.graph.Nodes)
+ rootCount := len(i.graph.Roots)
+ wordsPerNode := (rootCount + 63) / 64
+ const maxRootMembershipWords = 8 * 1024 * 1024 // cap temporary storage at 64 MiB
+ if wordsPerNode > 0 && nodeCount > maxRootMembershipWords/wordsPerNode {
+  visited := make([]uint32, nodeCount)
+  queue := make([]int, 0, nodeCount)
+  var generation uint32
+  for _, root := range i.graph.Roots {
+   rootPosition, exists := i.positions[root.NodeID]
+   if !exists { continue }
+   generation++
+   if generation == 0 { clear(visited); generation = 1 }
+   queue = queue[:0]
+   queue = append(queue, rootPosition)
+   visited[rootPosition] = generation
+   for head := 0; head < len(queue); head++ {
+    position := queue[head]
+    node := i.graph.Nodes[position]
+    if node.Terminal {
+     if resultIndex, found := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]; found {
+      result[resultIndex].OutputNames = append(result[resultIndex].OutputNames, root.OutputName)
+     }
+    }
+    for _, edge := range i.forward[node.ID] {
+     next, found := i.positions[edge.To]
+     if !found || visited[next] == generation { continue }
+     visited[next] = generation
+     queue = append(queue, next)
+    }
+   }
+  }
+  return result, nil
+ }
+ memberships := make([]uint64, nodeCount*wordsPerNode)
+ for rootIndex, root := range i.graph.Roots {
+  position, ok := i.positions[root.NodeID]
+  if !ok { continue }
+  memberships[position*wordsPerNode+rootIndex/64] |= uint64(1) << uint(rootIndex%64)
+ }
+ for _, position := range i.topological {
+  sourceOffset := position * wordsPerNode
+  node := i.graph.Nodes[position]
+  for _, edge := range i.forward[node.ID] {
+   target, ok := i.positions[edge.To]
+   if !ok { continue }
+   targetOffset := target * wordsPerNode
+   for word := 0; word < wordsPerNode; word++ {
+    memberships[targetOffset+word] |= memberships[sourceOffset+word]
+   }
+  }
+ }
+ terminalPositions := make([]int, 0)
+ for position, node := range i.graph.Nodes {
+  if node.Terminal {
+   if _, found := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]; found {
+    terminalPositions = append(terminalPositions, position)
+   }
+  }
+ }
+ // Keep the public contract's selector order and output-root order. Multiple
+ // distinct terminal graph nodes with the same source identity remain visible
+ // as separate lineage matches, as in the previous per-root traversal.
+ for rootIndex, root := range i.graph.Roots {
+  wordIndex := rootIndex / 64
+  mask := uint64(1) << uint(rootIndex%64)
+  for _, position := range terminalPositions {
+   if memberships[position*wordsPerNode+wordIndex]&mask == 0 { continue }
+   node := i.graph.Nodes[position]
+   resultIndex := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]
+   result[resultIndex].OutputNames = append(result[resultIndex].OutputNames, root.OutputName)
+  }
+ }
+ return result, nil
+}
 // OutputsDependingOnSource returns output names that reach an exact terminal
 // source identity. Output order follows the graph's root order.
 func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID, sourceName string) []string {
