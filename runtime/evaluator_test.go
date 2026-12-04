@@ -143,3 +143,14 @@ func TestEvaluatorEnforcesFunctionReturnType(t *testing.T) {
 		t.Fatalf("typed function return error = %v, want ErrFunctionTypeMismatch", err)
 	}
 }
+
+
+func TestEvaluatorPassesTypedFunctionsAsHigherOrderArguments(t *testing.T) {
+	got, err := evaluateSource(t, `let apply = (f as function (value as number) as number, input as number) => f(input), increment = (value as number) as number => value + 1 in apply(increment, 41)`)
+	if err != nil || got.String() != "42" { t.Fatalf("higher-order function call = %v, %v", got, err) }
+}
+
+func TestEvaluatorRejectsHigherOrderFunctionWithDifferentParameterName(t *testing.T) {
+	_, err := evaluateSource(t, `let apply = (f as function (value as number) as number) => f(1), increment = (input as number) as number => input + 1 in apply(increment)`)
+	if !errors.Is(err, ErrFunctionTypeMismatch) { t.Fatalf("incompatible higher-order function error = %v, want ErrFunctionTypeMismatch", err) }
+}
