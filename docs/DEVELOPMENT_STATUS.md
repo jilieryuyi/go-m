@@ -7923,3 +7923,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added scalar numeric-equivalence and structural-list duplicate regression tests, asserting unchanged retained-entry counts and byte totals.
 - Source review only; Go tests, race detector, and vet remain unexecuted in this environment.
 - See `docs/P8-94.md`.
+
+
+## Latest continuation (2026-12-05, P8-95)
+
+- Audited the eager (non-generator) branch of `listSetOperation` and found it still used the pre-P8-93 unbudgeted `listValueSet.add` path. This meant ordinary eager List.Union/Intersect/Difference calls bypassed the retained-index accounting added for streaming paths.
+- Migrated eager Intersect/Difference membership construction to `addWithContext`, and routed all eager result insertion through a shared uniqueness path that reserves output-slice and retained-index bytes before publication.
+- Eager Union no longer builds membership indexes for later inputs, because its stable accumulation only needs the output index. This removes unnecessary memory retention and budget consumption.
+- Added exact-budget tests for eager Union, Intersect, and Difference, including duplicate input values, plus a pre-mutation byte-limit rejection test.
+- Source-level review only; Go tests, race detector, and vet remain unexecuted in this environment.
+- See `docs/P8-95.md`.
