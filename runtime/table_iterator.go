@@ -812,37 +812,50 @@ func (t *Table) Iterate() (TableRowIterator, error) {
 
 // Materialize consumes the table into a finite snapshot. maxRows <= 0 means
 // no additional local cap; the shared EvaluationContext row budget always applies.
-func (t *Table) Materialize(context *EvaluationContext, maxRows int) (result *Table, resultErr error) {
-	if t == nil { return nil, fmt.Errorf("nil table") }
+func (t *Table) Materialize(context *EvaluationContext, maxRows int) (*Table, error) {
+	result, _, err := t.materializeWithReservation(context, maxRows)
+	return result, err
+}
+
+// materializeWithReservation returns a snapshot together with the exact
+// retained-byte reservation for its detached schema and row-slot storage.
+// The caller owns the reservation and must release it when the snapshot is
+// discarded. Failed materialization rolls back only bytes charged by this call.
+func (t *Table) materializeWithReservation(context *EvaluationContext, maxRows int) (result *Table, reservation *retainedByteReservation, resultErr error) {
+	if t == nil { return nil, nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	iterator, err := t.Iterate()
-	if err != nil { return nil, err }
+	if err != nil { return nil, nil, err }
+	reservation = newRetainedByteReservation(context)
 	defer func() {
-		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) { resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr)) }
+		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
+			resultErr = errors.Join(resultErr, fmt.Errorf("table iterator close: %w", closeErr))
+		}
+		if resultErr != nil {
+			reservation.Release()
+			result = nil
+			reservation = nil
+		}
 	}()
-	// Materialized source rows are already validated; lazy source rows are
-	// validated by their iterator. Reserve the final owned schema once and
-	// retain those immutable row values directly instead of normalizing twice.
-	if err := reserveTableSchemaBytes(context, int64(len(t.columns)), "Table.Materialize schema"); err != nil {
-		return nil, err
+	// Schema snapshots use the same deterministic 64-byte-per-column
+	// estimate as reserveTableSchemaBytes, but charge through the owner token.
+	if err := reservation.ReserveSchema(int64(len(t.columns)), "Table.Materialize schema"); err != nil {
+		return nil, nil, err
 	}
 	columns := cloneTableColumns(t.columns)
 	rows := make([]Value, 0)
 	for {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
-		// Enforce the cap before asking the source for another row. Iterator
-		// Next may execute user code or advance an external source, so probing
-		// one row beyond the limit is observably different from stopping here.
-		if maxRows > 0 && len(rows) >= maxRows { return nil, ErrTableMaterializationLimit }
+		if err := context.HostContext().Err(); err != nil { return nil, nil, err }
+		if maxRows > 0 && len(rows) >= maxRows { return nil, nil, ErrTableMaterializationLimit }
 		row, ok, err := iterator.Next(context)
-		if err != nil { return nil, err }
+		if err != nil { return nil, nil, err }
 		if !ok { break }
-		if err := context.consumeBytes(24); err != nil {
-			return nil, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
+		if err := reservation.Reserve(24); err != nil {
+			return nil, nil, fmt.Errorf("Table.Materialize row %d result slot: %w", len(rows), err)
 		}
 		rows = append(rows, row)
 	}
-	return &Table{columns: columns, rows: rows}, nil
+	return &Table{columns: columns, rows: rows}, reservation, nil
 }
 
 // Buffer eagerly materializes a table into an independent snapshot.
