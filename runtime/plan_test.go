@@ -210,3 +210,17 @@ func TestExecutionPlanFallsBackForLazyAndClosureForms(t *testing.T) {
 		})
 	}
 }
+
+func TestExecutionPlanRejectsNestedTypedNilExpression(t *testing.T) {
+	expression := &ast.BinaryExpr{
+		Left:  (*ast.Literal)(nil),
+		Right: &ast.Literal{},
+	}
+	plan, err := NewEvaluator().CompileExpression(expression)
+	if err != nil {
+		t.Fatalf("CompileExpression should safely snapshot malformed nested node: %v", err)
+	}
+	if _, err := plan.Evaluate(NewEnvironment(nil)); err == nil {
+		t.Fatal("evaluating a plan with a nested typed-nil node should fail")
+	}
+}
