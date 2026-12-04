@@ -523,3 +523,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-514 — Release queued lineage payloads on every traversal exit](docs/P7-514.md)
 
 - [P7-515 — Unify indexed lineage traversal on the shared BFS kernel](docs/P7-515.md)
+
+- [P7-516 — Randomized differential coverage for indexed lineage queries](docs/P7-516.md)
