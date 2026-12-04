@@ -7477,3 +7477,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Direct `EvaluateSection` now uses the same typed-nil expression guard as whole-document preflight.
 - Added empty-section export and source-order duplicate-section diagnostic regressions.
 - Fresh exact-HEAD Actions results and local Go test/vet/race results remain unverified. No passing claim is made.
+
+## P8-17 — M section visibility and global introspection (2026-12-05)
+
+- Corrected the prior incorrect assumption that qualified `SectionName!Member` access is limited to shared members. The M specification permits qualified access to all members; `shared` enables unqualified cross-section lookup.
+- Section records now expose all members for qualified access and `#sections`; shared export records remain limited to shared members.
+- Added lazy program-scope bindings for unique shared names, deterministic ambiguity errors for duplicate shared names, and `#sections` / `#shared` intrinsic lookup from member expressions.
+- Added regressions for qualified private-member access, unqualified shared lookup, local shadowing, lazy ambiguous shared failures, and global introspection.
+- Exact-HEAD Actions continues to complete with no steps/logs/artifacts; source tests have not been executed in this environment. No pass claim is made.
