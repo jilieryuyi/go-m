@@ -669,3 +669,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-643 — Indexed snapshot reconciliation](docs/P7-643.md)
 
 - [P7-644 — Stable-slot compaction](docs/P7-644.md)
+
+- [P7-645 — Incremental dependency-matrix refresh for root changes](docs/P7-645.md)
