@@ -178,7 +178,20 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 				visit(node.Catch.Body)
 			}
 		case *ast.FunctionExpr:
-			complete = false
+			// A nested function can capture row values from its enclosing
+			// AddColumn expression. Its own parameters shadow outer names,
+			// but references to captured let bindings remain dependencies.
+			shadowed := make(map[string]*ast.LetBinding, len(node.Parameters))
+			for _, parameter := range node.Parameters {
+				if parameter == nil || parameter.Name == nil || parameter.Name.Name == "" {
+					complete = false
+					return
+				}
+				shadowed[parameter.Name.Name] = nil
+			}
+			letScopes = append(letScopes, shadowed)
+			visit(node.Body)
+			letScopes = letScopes[:len(letScopes)-1]
 		case *ast.EachExpr:
 			complete = false
 		case *ast.SectionAccessExpr:
