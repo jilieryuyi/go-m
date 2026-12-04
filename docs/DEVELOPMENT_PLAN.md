@@ -2980,3 +2980,8 @@ Verify M comparer behavior for scalar and composite keys, preserve `groupKind` o
 ## P7-456 — NestedJoin comparer compatibility
 
 Continue checking the internal-use-only `keyEqualityComparers` contract against representative Power Query behavior. Validate multi-key comparer ordering, all JoinKind variants, cancellation, memory-budget accounting for the linear candidate scan, and failure/retry behavior. Then verify the NestedJoin → ExpandTableColumn pipeline and run exact-HEAD gofmt, compilation, unit/race tests, vet and CI.
+
+
+## P7-457 follow-up
+
+Verify optional nested-table source-field behavior against Power Query reference examples, exercise transient cancellation during optional-field lookup, and continue the full NestedJoin/Expand/Select/Transform pipeline tests. FuzzyNestedJoin remains out of scope until its documented fuzzy matching options and algorithmic compatibility boundaries are specified.
