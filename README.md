@@ -50,6 +50,8 @@ See:
 - [Parser conformance matrix](docs/PARSER_CONFORMANCE.md)
 - [P8-01 — CI reliability and parser fuzzing](docs/P8-01.md)
 - [P8-02 — Record type field grammar](docs/P8-02.md)
+- [P8-69 — Reject lazy-list publication after owner cancellation](docs/P8-69.md)
+- [P8-70 — Prevent canceled owners from publishing generator terminal states](docs/P8-70.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
