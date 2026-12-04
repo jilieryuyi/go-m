@@ -5546,3 +5546,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Existing multi-route and snapshot-isolation tests continue to cover route semantics.
 - Documentation: [P7-497](P7-497.md).
 - Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified locally; hosted CI must be checked independently.
+
+
+## P7-498 — Position-indexed BFS and reusable batch traversal buffers (2026-12-04)
+
+- Added stable node positions to the immutable lineage index.
+- Replaced indexed reachability and shortest-path string queues/maps with integer queues and position-indexed visitation/predecessor slices.
+- Batch exact-source impact queries now reuse one queue across roots and use generation-stamped visitation rather than allocating a map per root.
+- Added differential tests against reference graph traversal and allocation-reporting benchmarks for upstream, downstream, shortest path, and batch impact.
+- Documentation: [P7-498](P7-498.md).
+- Benchmarks have not been executed; exact-HEAD formatting, full tests, race, and vet remain unverified locally.
