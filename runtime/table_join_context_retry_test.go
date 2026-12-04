@@ -34,7 +34,8 @@ func TestStreamJoinRetryAcrossContextsPreservesReservationOwners(t *testing.T) {
 	// One-column materialization requires 88 bytes. The 100-byte budget
 	// admits that snapshot but cannot also admit the 64-byte hash index.
 	first := NewEvaluationContextWithLimits(nil, 100, 100)
-	if _, ok, got := iterator.Next(first); ok || got == nil {
+	_, ok, got := iterator.Next(first)
+	if ok || got == nil {
 		t.Fatalf("first Next = (ok=%v, err=%v); want transient index-budget error", ok, got)
 	}
 	if !errors.Is(got, ErrEvaluationByteLimit) {
