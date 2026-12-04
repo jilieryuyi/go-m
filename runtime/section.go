@@ -30,27 +30,36 @@ type sharedDefinition struct {
 // document. A single section returns its shared-member record; multiple
 // sections return a record keyed by section name containing all members.
 func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environment) (Value, error) {
+	value, _, err := e.evaluateProgram(program, environment)
+	return value, err
+}
+
+// evaluateProgram returns both the legacy host-facing result and the complete
+// global shared record. Keeping both views lets linked-document APIs expose only
+// shared exports without changing EvaluateProgram's established behavior.
+func (e *Evaluator) evaluateProgram(program *ast.Program, environment *Environment) (Value, Value, error) {
 	if program == nil {
-		return Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
+		return Value{}, Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
 	}
 	if program.HasSyntaxErrors {
-		return Value{}, ErrProgramHasSyntaxErrors
+		return Value{}, Value{}, ErrProgramHasSyntaxErrors
 	}
 	if program.Expression != nil && len(program.Sections) != 0 {
-		return Value{}, fmt.Errorf("%w: document contains both an expression and sections", ErrInvalidProgramShape)
+		return Value{}, Value{}, fmt.Errorf("%w: document contains both an expression and sections", ErrInvalidProgramShape)
 	}
 	program = ast.CloneProgram(program)
 	if environment == nil {
 		environment = NewEnvironment(nil)
 	}
 	if program.Expression != nil {
-		return e.Evaluate(program.Expression, environment)
+		value, err := e.Evaluate(program.Expression, environment)
+		return value, Value{}, err
 	}
 	if len(program.Sections) == 0 {
-		return Value{}, ErrProgramHasNoExpression
+		return Value{}, Value{}, ErrProgramHasNoExpression
 	}
 	if err := validateSectionDocument(program.Sections); err != nil {
-		return Value{}, err
+		return Value{}, Value{}, err
 	}
 
 	// Every section scope closes over the same program scope. Section names,
@@ -72,16 +81,16 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 			sharedSeen[name] = struct{}{}
 			sharedOrder = append(sharedOrder, name)
 			sharedDefinitions[name] = append(sharedDefinitions[name], sharedDefinition{host: true})
-			}
 		}
+	}
 
 	for _, declaration := range program.Sections {
 		section, err := e.evaluateSectionSnapshot(declaration, programScope)
 		if err != nil {
-			return Value{}, fmt.Errorf("section %q: %w", declaration.Name.Name, err)
+			return Value{}, Value{}, fmt.Errorf("section %q: %w", declaration.Name.Name, err)
 		}
 		if err := programScope.Define(sectionBindingKey(section.Name), section.Members); err != nil {
-			return Value{}, err
+			return Value{}, Value{}, err
 		}
 		sectionEnvironments = append(sectionEnvironments, section)
 		sectionFields = append(sectionFields, RecordField{Name: section.Name, Value: section.Members})
@@ -123,27 +132,27 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 			return definition.section.Scope.GetWithContext(memberName, context)
 		})
 		if err := programScope.DefineThunk(memberName, thunk); err != nil {
-			return Value{}, err
+			return Value{}, Value{}, err
 		}
 		sharedFields = append(sharedFields, LazyRecordField{Name: memberName, Thunk: thunk})
 	}
 
 	sectionsValue, err := RecordValue(sectionFields...)
 	if err != nil {
-		return Value{}, err
+		return Value{}, Value{}, err
 	}
 	sharedValue := lazyRecordValue(sharedFields)
 	if err := programScope.Define("#sections", sectionsValue); err != nil {
-		return Value{}, err
+		return Value{}, Value{}, err
 	}
 	if err := programScope.Define("#shared", sharedValue); err != nil {
-		return Value{}, err
+		return Value{}, Value{}, err
 	}
 
 	if len(sectionEnvironments) == 1 {
-		return sectionEnvironments[0].Exports, nil
+		return sectionEnvironments[0].Exports, sharedValue, nil
 	}
-	return sectionsValue, nil
+	return sectionsValue, sharedValue, nil
 }
 
 // validateSectionDocument performs a deterministic, side-effect-free preflight
