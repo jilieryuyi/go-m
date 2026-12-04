@@ -1925,3 +1925,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 
 - Added an explicit tombstone compaction operation for long-lived immutable lineage indexes. It returns an old-to-new slot remap and a new index, leaving the original index and graph snapshot untouched.
 - Live slots are compacted in graph order, deleted slots map to `-1`, and stable-slot adjacency is validated after rebuilding.
+
+
+## P7-645 — Incremental dependency-matrix refresh for root changes
+
+- Added a root-only patch path that validates the candidate graph, preserves immutable adjacency/topology/stable-slot structures, reuses unchanged output rows, computes only added or redirected root rows, and drops removed rows.
+- Added regression tests for root addition, removal, redirection, full-matrix equivalence, snapshot immutability, and stable-slot adjacency.
