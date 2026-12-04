@@ -40,8 +40,9 @@ func (Base) node()           {}
 // expressions or section documents; parsing policy is represented explicitly.
 type Program struct {
 	Base
-	Expression Expr
-	Sections   []*Section
+	Expression       Expr
+	Sections         []*Section
+	HasSyntaxErrors  bool
 }
 
 func (*Program) node() {}
