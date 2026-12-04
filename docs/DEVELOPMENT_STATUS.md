@@ -6027,3 +6027,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Preserved callable-specific errors: `ErrFunctionTypeMismatch` for Closure annotations and `ErrNativeArgumentType` for native validators/type declarations.
 - Added tests for demand-driven validation, memoization, source-error preservation, and omitted optional null values.
 - Exact-HEAD CI is pending; local Go test execution is unavailable through the repository integration. The previous workflow failed before runner allocation and did not execute tests.
+
+
+## P7-550 — Shared callable argument frames (2026-12-04)
+
+- Added the internal `callableArgumentFrame` and `prepareCallableArgumentFrame` to normalize arity, parameter thunks, and supplied/omitted provenance.
+- Closure and Lazy NativeFunction invocation now share argument-frame construction while preserving callable-specific type validation and errors.
+- Omitted optional arguments receive the shared lazy null thunk; supplied expressions remain unevaluated during frame construction.
+- Added regression tests for supplied arguments, omitted optional arguments (short arity and nil slot), missing required arguments, and excess arguments.
+- Exact-HEAD CI status is recorded in the follow-up verification; runner-allocation failures are not treated as test results.
