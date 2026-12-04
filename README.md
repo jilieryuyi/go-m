@@ -362,3 +362,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-417 — Join and Distinct composed reservation ownership](docs/P7-417.md)
 
 - [P7-418 — Join → Distinct → GroupIncremental cancellation lifecycle](docs/P7-418.md)
+
+- [P7-419 — Table callbacks stop at source-cancellation boundary](docs/P7-419.md)
