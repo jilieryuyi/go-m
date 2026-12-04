@@ -1340,3 +1340,6 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Logical row slots remain charged per entry; extra capacity slots are charged only when a growth step leaves spare capacity. Budget is charged before allocating/copying the expanded slice.
 - Join preflight estimates now include per-key bucket and composite fallback capacity slack. Added growth-boundary and estimate/runtime parity tests.
 - Go map bucket growth is still excluded from the deterministic estimate. No Go test, race, vet, or exact-HEAD CI pass is claimed.
+
+
+P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity slack atomically; a failed third-entry growth leaves both retained fallback length and byte consumption unchanged. Group reserves each slot plus its growth slack together, and Join rolls back its temporary build-index reservations on initialization failure. Added a regression test for the Distinct failed-growth path.
