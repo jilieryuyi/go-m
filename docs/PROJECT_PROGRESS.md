@@ -1970,3 +1970,12 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Preserved path-aware traversal and distinct nested source paths across shared DAG nodes.
 - Added rollover regression coverage and benchmarks comparing generation stamps, reused maps with clear, and fresh per-root workspaces at 16/64/256 roots.
 - Exact-commit gofmt, full tests, race, vet, and benchmark execution remain pending; no measured speedup is claimed.
+
+
+## P7-651 — Structured dependency path interning
+
+- Replaced formatted path strings in dependency-matrix visited keys with compact uint32 path IDs.
+- Added a parent-linked path-node pool that interns (parent, segment) pairs and materializes string paths only for emitted terminal references.
+- Added explicit empty-path ID handling and batch-scoped pool reset to bound retained path state.
+- Added path identity/reconstruction tests, reference parity coverage, and nested-path benchmarks at 16/64/256 roots.
+- Exact-commit gofmt, full tests, race, vet, and benchmark execution remain pending; no measured speedup is claimed.
