@@ -279,10 +279,7 @@ func TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns(t *
 
 
 func TestStandardLibraryDistinctSupportsComparerFunction(t *testing.T) {
-	value := evalWithStandardLibrary(t, `Table.Distinct(
-		Table.FromRows({{1, "first"}, {1, "duplicate"}, {2, "second"}}, {"id", "label"}),
-		(x, y) => x[id] = y[id]
-	)`)
+	value := evalWithStandardLibrary(t, `Table.Distinct(Table.FromRows({{1, "first"}, {1, "duplicate"}, {2, "second"}}, {"id", "label"}), (x, y) => x[id] = y[id])`)
 	table, ok := value.Table()
 	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
 	materialized, err := table.Materialize(NewEvaluationContext(), 0)
