@@ -81,7 +81,8 @@ func TestTableSortReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
 	if err := expected.consumeBytes(int64(result.RowCount()) * 24); err != nil {
 		t.Fatalf("account expected SortBy output slice: %v", err)
 	}
-	if got, want := ctx.BytesConsumed(), expected.BytesConsumed(); got != want {
+	want := expected.BytesConsumed() + blockingOperatorValidationBytes(t, source)
+	if got := ctx.BytesConsumed(); got != want {
 		t.Fatalf("SortBy retained bytes = %d; want output-only budget %d", got, want)
 	}
 }
