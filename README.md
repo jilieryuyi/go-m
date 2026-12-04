@@ -327,3 +327,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-400 — Distinct retained-index budget lifecycle](docs/P7-400.md)
 
 - [P7-401 — Reservation ownership synchronization](docs/P7-401.md)
+
+- [P7-402 — Streaming Join index reservation ownership](docs/P7-402.md)
