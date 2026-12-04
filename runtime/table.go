@@ -763,6 +763,10 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for _, column := range rightMaterialized.columns {
 		rightSources = append(rightSources, ColumnLineageSource{
 			InputIndex: 1, ColumnName: column.Name, Operation: "NestedJoin",
+			// Path identifies the field inside the nested table value. Expand
+			// operators can preserve this selector instead of treating the
+			// entire right input as an undifferentiated dependency set.
+			Path: []string{column.Name},
 		})
 		rightColumnNames = append(rightColumnNames, column.Name)
 	}
