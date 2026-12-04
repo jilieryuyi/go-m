@@ -43,6 +43,9 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		}
 		for i := len(letScopes) - 1; i >= 0; i-- {
 			if binding, exists := letScopes[i][identifier.Name]; exists {
+				if binding == nil {
+					return false
+				}
 				if resolving[binding] {
 					return false
 				}
@@ -64,6 +67,9 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		case *ast.Identifier:
 			for i := len(letScopes) - 1; i >= 0; i-- {
 				if binding, exists := letScopes[i][node.Name]; exists {
+					if binding == nil {
+						return
+					}
 					if resolving[binding] {
 						complete = false
 						return
