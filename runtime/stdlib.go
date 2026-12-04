@@ -69,18 +69,18 @@ func NewStandardLibrary() (map[string]Value, error) {
 				n, _ := a[0].Number()
 				return NumberValue(new(big.Rat).Abs(n)), nil
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}),
-			stdlibFunction("Number.Sign", []string{"number"}, numberUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("Number.Sign", []string{"number"}, numberUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				n, _ := a[0].Number()
 				return NumberFromInt64(int64(n.Sign())), nil
-			}),
-			stdlibFunction("Number.Min", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			}),, []string{"number"}, "number")
+			typedNativeNames(stdlibFunction("Number.Min", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) <= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
-			}),
-			stdlibFunction("Number.Max", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			}),, []string{"number", "number"}, "number")
+			typedNativeNames(stdlibFunction("Number.Max", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) >= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
-			}),
+			}),, []string{"number", "number"}, "number")
 			stdlibFunctionWithOptional("Number.FromText", []string{"text", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
 				return numberFromTextValue(a)
 			}),
@@ -92,29 +92,29 @@ func NewStandardLibrary() (map[string]Value, error) {
 			comparerFunction("Comparer.OrdinalIgnoreCase", true),
 		},
 		"Logical": {
-			stdlibFunction("Logical.Not", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("Logical.Not", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				v, _ := a[0].Logical(); return LogicalValue(!v), nil
-			}),
+			}),, []string{"logical"}, "logical")
 			stdlibFunction("Logical.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				if a[0].Kind() != KindLogical { return Value{}, fmt.Errorf("%w: Logical.From requires a logical value", ErrTypeMismatch) }; return a[0], nil
 			}),
-			stdlibFunction("Logical.ToText", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("Logical.ToText", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				v, _ := a[0].Logical(); if v { return TextValue("true"), nil }; return TextValue("false"), nil
-			}),
+			}),, []string{"logical"}, "text")
 		},
 		"Text": {
 			typedNative(stdlibFunction("Text.Length", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return NumberFromInt64(int64(utf8.RuneCountInString(s))), nil
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}),
-			stdlibFunction("Text.Upper", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("Text.Upper", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.ToUpper(s)), nil
-			}),
-			stdlibFunction("Text.Lower", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			}),, []string{"text"}, "text")
+			typedNativeNames(stdlibFunction("Text.Lower", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.ToLower(s)), nil
-			}),
-			stdlibFunction("Text.Trim", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
+			}),, []string{"text"}, "text")
+			typedNativeNames(stdlibFunction("Text.Trim", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.TrimSpace(s)), nil
-			}),
+			}),, []string{"text"}, "text")
 			stdlibFunction("Text.Contains", []string{"text", "substring"}, textBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); part, _ := a[1].Text(); return LogicalValue(strings.Contains(s, part)), nil
 			}),
@@ -339,7 +339,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNative(stdlibFunction("List.Count", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx); if err != nil { return Value{}, fmt.Errorf("List.Count: %w", err) }; return NumberFromInt64(length), nil
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}),
-			stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("List.IsEmpty", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				if length, known := a[0].ListLength(); known {
 					return LogicalValue(length == 0), nil
 				}
@@ -348,7 +348,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				_, ok, err := iterator.NextWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err) }
 				return LogicalValue(!ok), nil
-			}),
+			}),, []string{"list"}, "logical")
 			stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AllTrue: %w", err) }
@@ -373,11 +373,11 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if value { return LogicalValue(true), nil }
 				}
 			}),
-			stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.Reverse: %w", err) }
 				return listReverseView(a[0], length), nil
-			}),
+			}),, []string{"list"}, "list")
 			stdlibFunction("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList {
 				return Value{}, fmt.Errorf("%w: List.TransformMany expects a list", ErrTypeMismatch)
@@ -1069,6 +1069,18 @@ func stdlibFunctionWithOptional(name string, parameters []string, optional []int
 	fn := stdlibFunction(name, parameters, nil, implementation)
 	for _, index := range optional { if index >= 0 && index < len(fn.Parameters) { fn.Parameters[index].Optional = true } }
 	return fn
+}
+
+func typedNativeNames(function *NativeFunction, parameterNames []string, returnName string) *NativeFunction {
+	if function == nil || len(function.Parameters) != len(parameterNames) { return function }
+	parameterTypes := make([]semantic.Type, len(parameterNames))
+	for index, name := range parameterNames { parameterTypes[index] = semanticTypeName(name) }
+	return typedNative(function, parameterTypes, semanticTypeName(returnName))
+}
+
+func semanticTypeName(name string) semantic.Type {
+	if name == "any" { return semantic.Type{Kind: semantic.TypeAny} }
+	return semantic.Type{Kind: semantic.TypePrimitive, Name: name}
 }
 
 func typedNative(function *NativeFunction, parameterTypes []semantic.Type, returnType semantic.Type) *NativeFunction {
