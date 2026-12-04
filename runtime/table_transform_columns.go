@@ -28,5 +28,27 @@ func tableTransformColumns(args []Value, ctx *EvaluationContext) (Value, error) 
 	if len(args) > 3 { missingMode, err = tableMissingFieldMode(args[3], "Table.TransformColumns missingField"); if err != nil { return Value{}, err } }
 	result, err := table.TransformColumnsWithMissingFieldLazy(operations, defaultTransform, missingMode)
 	if err != nil { return Value{}, err }
+
+	// TransformColumns changes cell values, not the identity or order of
+	// existing columns. Record that direct dependency for query-plan consumers.
+	// MissingField.UseNull may append optional columns with no source column;
+	// those intentionally have no source lineage entry.
+	sourceNames := make(map[string]struct{}, len(table.columns))
+	for _, column := range table.columns {
+		sourceNames[column.Name] = struct{}{}
+	}
+	sourceOperation := table.planNode().Operation
+	lineage := make([]ColumnLineage, 0, len(result.columns))
+	for _, column := range result.columns {
+		if _, exists := sourceNames[column.Name]; !exists {
+			continue
+		}
+		lineage = append(lineage, ColumnLineage{
+			OutputName: column.Name,
+			SourceName: column.Name,
+			SourceOperation: sourceOperation,
+		})
+	}
+	result.columnLineage = lineage
 	return TableValue(result), nil
 }
