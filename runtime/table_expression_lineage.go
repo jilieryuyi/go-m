@@ -297,7 +297,8 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 }
  
 // ColumnDependencyAnalysis is the conservative result of statically inspecting
-// a Table.AddColumn generator. Columns are ordered by the input table schema.
+// a row-based generated-column expression (for example, Table.AddColumn). Columns
+// are ordered by the input table schema.
 // A false Complete value means callers must not use the partial column set for
 // pruning or other correctness-sensitive optimizations.
 type ColumnDependencyDiagnostic struct {
@@ -320,10 +321,10 @@ type ColumnDependencyAnalysis struct {
 }
 
 // AnalyzeColumnDependencies inspects an interpreted M closure and reports
-// whether its row-field dependencies can be established completely. The
-// analysis never executes the closure. Unsupported syntax, dynamic field
-// selection, or an expression with no provable row-field dependency is
-// reported as incomplete.
+// whether its row-field dependencies can be established completely. Returning
+// the entire row expands to every input column. The analysis never executes the
+// closure. Unsupported syntax, dynamic field selection, or an expression with
+// no provable row-field dependency is reported as incomplete.
 func AnalyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAnalysis {
 	if input == nil {
 		return ColumnDependencyAnalysis{Reason: "input_table_nil"}
