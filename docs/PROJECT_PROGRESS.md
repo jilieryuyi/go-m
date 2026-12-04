@@ -1538,3 +1538,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added typed-nil regression tests and parser-driven clone fuzz target.
 - This improves AST safety and test coverage, not M language feature compatibility; overall estimate remains approximately **41% weighted / 38% conservative** (low confidence).
 - Fuzzing and unit tests are committed but not executed here; CI evidence is pending.
+
+
+## 2026-12-04 — P7-558 evaluator boundary hardening
+
+- Added typed-nil expression rejection and nil evaluator receiver handling with regression tests.
+- This is runtime robustness work, not additional M language compatibility; overall estimate remains approximately **41% weighted / 38% conservative** (low confidence).
+- Tests and CI have not yet been verified for this HEAD.
