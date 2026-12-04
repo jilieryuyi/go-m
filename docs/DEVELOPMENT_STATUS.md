@@ -5733,3 +5733,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Compared indexed and reference shortest paths for every ordered node pair, including disconnected pairs and same-node paths.
 - Documentation: [P7-516](P7-516.md).
 - Test source is committed; test execution, gofmt, vet, race, and benchmark validation remain unverified because hosted Actions logs are unavailable.
+
+## P7-517 — Randomized traversal-budget and cancellation conformance (2026-12-04)
+
+- Added 12 reproducible random DAG cases with 20 nodes each.
+- Compared state-budget and depth-budget boundary behavior against independently derived reachable-state counts and shortest depths.
+- Added cancellation-during-expansion coverage to ensure the shared BFS observes context cancellation between adjacency entries.
+- Documentation: [P7-517](P7-517.md).
+- Test source is committed; hosted Actions does not expose retrievable logs, so execution, formatting, vet, race, and benchmarks remain unverified.
