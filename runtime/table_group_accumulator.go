@@ -61,6 +61,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
+	workingSet := newTableWorkingSet(context)
+	defer workingSet.Release()
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.GroupIncremental requires at least one key column") }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 
@@ -92,7 +94,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	// hash lookup for every scalar key in the input.
 	unhashableGroups := make([]int, 0)
 	if kind == GroupKindGlobal {
-		if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexBaseBytes, 0); err != nil { return nil, err }
+		if err := workingSet.Reserve(tableHashIndexBaseBytes); err != nil { return nil, err }
+		stats.addOperator("GroupIncremental", TableOperatorStats{GroupHashIndexBytes:uint64(tableHashIndexBaseBytes)})
 	}
 
 	iterator, err := t.Iterate()
@@ -176,7 +179,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					}
 				}
 			}
-			if err := chargeIncrementalGroupReservation(context, stats, groupChargeBytes, hashChargeBytes, initialAccumulatorBytes); err != nil { return nil, err }
+			if err := reserveIncrementalGroupWorkingSet(workingSet, stats, groupChargeBytes, hashChargeBytes, initialAccumulatorBytes); err != nil { return nil, err }
 			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			match = len(groups)
 			if len(groups) == cap(groups) {
@@ -217,7 +220,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				previous := groups[match].accountedAccumulatorBytes[i]
 				if retained > previous {
 					delta := retained-previous
-					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupAccumulator, delta, 0); err != nil { return nil, err }
+					if err := workingSet.Reserve(delta); err != nil { return nil, err }
+					stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes:uint64(delta)})
 					groups[match].accountedAccumulatorBytes[i] = retained
 				}
 			}
@@ -261,6 +265,29 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		})
 	}
 	return result, nil
+}
+
+
+func reserveIncrementalGroupWorkingSet(workingSet *tableWorkingSet, stats *TableExecutionStats, groupBytes, indexBytes, accumulatorBytes int64) error {
+	if groupBytes < 0 || indexBytes < 0 || accumulatorBytes < 0 {
+		return fmt.Errorf("negative incremental group reservation: group=%d index=%d accumulator=%d", groupBytes, indexBytes, accumulatorBytes)
+	}
+	maxInt64 := int64(^uint64(0) >> 1)
+	if groupBytes > maxInt64-indexBytes || groupBytes+indexBytes > maxInt64-accumulatorBytes {
+		return fmt.Errorf("incremental group reservation overflow")
+	}
+	total := groupBytes + indexBytes + accumulatorBytes
+	if err := workingSet.Reserve(total); err != nil {
+		return err
+	}
+	if stats != nil && total > 0 {
+		stats.addOperator("GroupIncremental", TableOperatorStats{
+			GroupRetainedBytes: uint64(groupBytes),
+			GroupHashIndexBytes: uint64(indexBytes),
+			GroupAccumulatorBytes: uint64(accumulatorBytes),
+		})
+	}
+	return nil
 }
 
 func tableGroupKeysEqual(left, right []Value, context *EvaluationContext) (bool, error) {
