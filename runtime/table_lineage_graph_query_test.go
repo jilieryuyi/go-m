@@ -1542,11 +1542,14 @@ func TestDiffTableLineageGraphsReportsRootAndUnresolvedTransitions(t *testing.T)
 		t.Fatalf("unresolved transition missing from output diff: %#v", diff.OutputChanges)
 	}
 
-	rootChanged := cloneTableLineageGraph(before)
-	rootChanged.Roots[0].NodeID = "replacement"
-	rootChanged.Nodes = append(rootChanged.Nodes, ColumnLineageGraphNode{
-		ID: "replacement", PlanNodeID: "p2", Column: "out", Terminal: true,
-	})
+	rootChanged := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "replacement"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "replacement", PlanNodeID: "p2", Column: "out"},
+			{ID: "leaf", PlanNodeID: "p1", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "replacement", To: "leaf", SourceInputIndex: 0}},
+	}
 	rootDiff, err := DiffTableLineageGraphs(before, rootChanged)
 	if err != nil {
 		t.Fatal(err)
