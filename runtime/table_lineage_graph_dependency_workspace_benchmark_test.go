@@ -158,3 +158,54 @@ func BenchmarkTableColumnDependencyStructuredPathInterning(b *testing.B) {
 		})
 	}
 }
+
+
+func benchmarkDependencyPathDepthFixture(b *testing.B, rootCount, depth int) ([]TableLineageRoot, map[string]ColumnLineageGraphNode, map[string][]ColumnLineageGraphEdge) {
+	b.Helper()
+	roots := make([]TableLineageRoot, rootCount)
+	byID := make(map[string]ColumnLineageGraphNode, rootCount+depth+1)
+	adj := make(map[string][]ColumnLineageGraphEdge, rootCount+depth)
+	for i := 0; i < rootCount; i++ {
+		id := fmt.Sprintf("root-%d", i)
+		roots[i] = TableLineageRoot{OutputName: id, NodeID: id}
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Project", Column: id}
+		next := "depth-0"
+		adj[id] = []ColumnLineageGraphEdge{{From: id, To: next, SourcePath: []string{fmt.Sprintf("input-%d", i)}}}
+	}
+	for level := 0; level < depth; level++ {
+		id := fmt.Sprintf("depth-%d", level)
+		next := fmt.Sprintf("depth-%d", level+1)
+		if level == depth-1 {
+			next = "terminal"
+		}
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Transform", Column: id}
+		adj[id] = []ColumnLineageGraphEdge{{From: id, To: next, SourcePath: []string{fmt.Sprintf("nested-%d", level)}}}
+	}
+	byID["terminal"] = ColumnLineageGraphNode{ID: "terminal", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true}
+	return roots, byID, adj
+}
+
+func BenchmarkTableColumnDependencyStructuredPathDepth(b *testing.B) {
+	for _, depth := range []int{2, 8, 32} {
+		b.Run(fmt.Sprintf("depth_%d", depth), func(b *testing.B) {
+			roots, byID, adj := benchmarkDependencyPathDepthFixture(b, 64, depth)
+			b.Run("interned_path_ids", func(b *testing.B) {
+				workspace := &tableColumnDependencyWorkspace{}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for n := 0; n < b.N; n++ {
+					rows := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, workspace)
+					dependencyWorkspaceBenchmarkSink = len(rows)
+				}
+			})
+			b.Run("formatted_path_reference", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for n := 0; n < b.N; n++ {
+					rows := referenceTableColumnDependencyRows(roots, byID, adj)
+					dependencyWorkspaceBenchmarkSink = len(rows)
+				}
+			})
+		})
+	}
+}
