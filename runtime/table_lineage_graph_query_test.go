@@ -1996,3 +1996,53 @@ func TestTableLineageGraphIndexRandomizedMetadataPatchSequencesMatchRebuild(t *t
 		index = next
 	}
 }
+
+
+func TestTableLineageGraphIndexEdgeOnlyPatchUsesDetachedAdjacencyAndMatchesRebuild(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Operation: "Transform", Column: "left"},
+			{ID: "right", PlanNodeID: "p2", Operation: "Transform", Column: "right"},
+			{ID: "source_a", PlanNodeID: "p3", Operation: "Scan", Column: "a", Terminal: true},
+			{ID: "source_b", PlanNodeID: "p4", Operation: "Scan", Column: "b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left"},
+			{From: "left", To: "source_a", SourcePath: []string{"left_path"}},
+			{From: "root", To: "right"},
+			{From: "right", To: "source_b", SourcePath: []string{"old_path"}},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	removed := graph.Edges[3]
+	added := ColumnLineageGraphEdge{From: "right", To: "source_a", SourcePath: []string{"new_path"}}
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		RemovedEdges: []ColumnLineageGraphEdge{removed},
+		AddedEdges: []ColumnLineageGraphEdge{added},
+	})
+	if err != nil { t.Fatal(err) }
+
+	expected := cloneTableLineageGraph(graph)
+	expected.Edges = append(expected.Edges[:3], cloneColumnLineageGraphEdge(added))
+	full, err := NewTableLineageGraphIndex(expected)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) { t.Fatalf("graph mismatch:\n got %#v\nwant %#v", next.Graph(), full.Graph()) }
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) { t.Fatalf("dependency matrix mismatch:\n got %#v\nwant %#v", next.dependencyMatrix, full.dependencyMatrix) }
+	if !reflect.DeepEqual(next.topological, full.topological) { t.Fatalf("topological order mismatch: got %v want %v", next.topological, full.topological) }
+	if !reflect.DeepEqual(next.forward, full.forward) || !reflect.DeepEqual(next.reverse, full.reverse) {
+		t.Fatalf("adjacency indexes differ from full rebuild")
+	}
+	if len(base.forward["right"]) != 1 || base.forward["right"][0].To != "source_b" {
+		t.Fatalf("base forward adjacency mutated: %#v", base.forward["right"])
+	}
+	if len(base.reverse["source_b"]) != 1 || base.reverse["source_b"][0].From != "right" {
+		t.Fatalf("base reverse adjacency mutated: %#v", base.reverse["source_b"])
+	}
+	added.SourcePath[0] = "caller_mutation"
+	if next.forward["right"][0].SourcePath[0] != "new_path" {
+		t.Fatalf("added edge aliases caller data: %#v", next.forward["right"][0])
+	}
+}
