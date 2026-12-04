@@ -1512,3 +1512,55 @@ func TestMetadataScopeAcrossJoinKindsAndUnmatchedRows(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataScopeAcrossUnmatchedAndDuplicateJoinRows(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "LeftOuter unmatched left payload retains source metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{2, Value.ReplaceMetadata("left-only", [Origin = "left-cell"])}}, {"K", "A"}), "K", Table.FromRows({{1, "right"}}, {"K2", "B"}), "K2", JoinKind.LeftOuter)){0}.A)`,
+			want: `[Origin = "left-cell"]`,
+		},
+		{
+			name: "LeftOuter synthesized right null has no metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{2, "left-only"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("right", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.LeftOuter)){0}.B)`,
+			want: `[]`,
+		},
+		{
+			name: "RightOuter unmatched right payload retains source metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left"}}, {"K", "A"}), "K", Table.FromRows({{2, Value.ReplaceMetadata("right-only", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.RightOuter)){0}.B)`,
+			want: `[Origin = "right-cell"]`,
+		},
+		{
+			name: "RightOuter synthesized left null has no metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("left", [Origin = "left-cell"])}}, {"K", "A"}), "K", Table.FromRows({{2, "right-only"}}, {"K2", "B"}), "K2", JoinKind.RightOuter)){0}.A)`,
+			want: `[]`,
+		},
+		{
+			name: "FullOuter right-only row retains right payload metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left-only"}}, {"K", "A"}), "K", Table.FromRows({{2, Value.ReplaceMetadata("right-only", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.FullOuter)){1}.B)`,
+			want: `[Origin = "right-cell"]`,
+		},
+		{
+			name: "FullOuter synthesized left null has no metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left-only"}}, {"K", "A"}), "K", Table.FromRows({{2, "right-only"}}, {"K2", "B"}), "K2", JoinKind.FullOuter)){1}.A)`,
+			want: `[]`,
+		},
+		{
+			name: "duplicate matches retain metadata independently for each right payload",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("first", [Origin = "first"])}, {1, Value.ReplaceMetadata("second", [Origin = "second"])}}, {"K2", "B"}), "K2", JoinKind.Inner)){1}.B)`,
+			want: `[Origin = "second"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
