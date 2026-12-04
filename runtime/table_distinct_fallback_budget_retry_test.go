@@ -2,7 +2,7 @@ package runtime
 
 import (
 	"errors"
-	"testing"
+	"testing"\n\t"unsafe"
 )
 
 // P7-189: composite values use the semantic-equality fallback rather than
@@ -78,5 +78,36 @@ func TestDistinctFallbackChargesEveryRetainedValueSlot(t *testing.T) {
 	}
 	if len(iterator.fallback) != 2 {
 		t.Fatalf("fallback entries=%d, want 2", len(iterator.fallback))
+	}
+}
+
+
+func TestDistinctFallbackCapacityBudgetIsAtomic(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))}),
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3))}),
+	}
+	consumed := 0
+	source := &countingDistinctIterator{rows: rows, consumed: &consumed}
+	iterator := &distinctTableIterator{inner: source, keyNames: []string{"key"}, seen: make(map[string]struct{})}
+	slotBytes := int64(unsafe.Sizeof(Value{}))
+	_, growthSlack := tableSliceGrowthSlack(2, 3, slotBytes)
+	baseBytes := int64(64)
+	ctx := NewEvaluationContextWithLimits(nil, 10, baseBytes+2*distinctFallbackEntryBytes+distinctFallbackEntryBytes+growthSlack-1)
+	for i := 0; i < 2; i++ {
+		if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+			t.Fatalf("Next row %d: ok=%t err=%v", i, ok, err)
+		}
+	}
+	before := ctx.BytesConsumed()
+	if _, _, err := iterator.Next(ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("third Next error = %v, want byte limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != before {
+		t.Fatalf("failed growth reservation consumed %d bytes; want unchanged %d", got, before)
+	}
+	if len(iterator.fallback) != 2 {
+		t.Fatalf("fallback entries after failed growth = %d, want 2", len(iterator.fallback))
 	}
 }
