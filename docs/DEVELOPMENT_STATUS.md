@@ -6046,3 +6046,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a shared host-context guard and applied it before/after native execution and before/after Closure body execution, preventing successful results from escaping canceled calls.
 - Added tests for eager arity preflight, named eager source evaluation order, and cancellation during eager/lazy native and Closure execution.
 - Exact-HEAD workflow run 47303765945 failed on both attempts before runner allocation (`runner_id=0`, empty step list); no Go tests or static checks ran, so the result is inconclusive.
+
+
+## P7-552 — Function signature variance and higher-order compatibility (2026-12-04)
+
+- Added a semantic function-assignability matrix covering contravariant parameter domains, covariant results, optional parameter substitutability, named-parameter identity, and incompatible input domains.
+- Added end-to-end evaluator coverage proving native functions participate in typed higher-order calls: broad `any` input satisfies a `number` contract; narrow `text` input is rejected.
+- No public API or execution semantics changed; this phase locks down the existing structural contract across interpreted and native callables.
+- CI outcome is recorded against the exact final HEAD; runner-allocation failures are inconclusive and are not treated as test passes.
