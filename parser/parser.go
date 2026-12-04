@@ -37,7 +37,8 @@ const MaxParseDepth = 256
 func isParserRecoveryBoundary(kind token.Kind) bool {
 	switch kind {
 	case token.Comma, token.Semicolon, token.RightParen,
-		token.RightBracket, token.RightBrace, token.EOF:
+		token.RightBracket, token.RightBrace, token.EOF,
+		token.In, token.Then, token.Else, token.Otherwise, token.Catch:
 		return true
 	default:
 		return false
@@ -347,7 +348,9 @@ func (p *Parser) parsePrefix() ast.Expr {
 		return p.badExpr(t)
 	default:
 		p.report(t, "expected expression, found "+t.String())
-		if t.Kind != token.EOF { p.advance() }
+		// Leave delimiters and clause keywords to the enclosing production.
+		// This is essential for trailing commas and missing operands.
+		if !isParserRecoveryBoundary(t.Kind) { p.advance() }
 		return p.badExpr(t)
 	}
 }
@@ -689,7 +692,7 @@ func (p *Parser) parseIdentifier(message string) *ast.Identifier {
 	t := p.current()
 	if t.Kind != token.Identifier && t.Kind != token.QuotedIdentifier {
 		p.report(t, message)
-		if t.Kind != token.EOF { p.advance() }
+		if !isParserRecoveryBoundary(t.Kind) { p.advance() }
 		return &ast.Identifier{Base: ast.Base{Range: spanOf(t)}, Name: t.Literal}
 	}
 	p.advance()
