@@ -519,7 +519,7 @@ func (i *TableLineageGraphIndex) reindexRemovedIsolatedTailNodes(graph TableLine
 	}
 	roots := make(map[string]string, len(snapshot.Roots))
 	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
-	return &TableLineageGraphIndex{
+	next := &TableLineageGraphIndex{
 		graph: snapshot, nodes: nodes, forward: forward, reverse: reverse,
 		roots: roots, positions: positions, topological: topological,
 		topologicalRanks: ranks, terminalPositions: terminalPositions,
