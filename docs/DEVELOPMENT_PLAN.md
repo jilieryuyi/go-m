@@ -3144,3 +3144,7 @@ Introduce a shared deterministic BFS kernel for indexed lineage graph traversal.
 ## P7-508 — Context-aware and budgeted indexed traversal
 
 Extend the shared BFS engine with Context cancellation, explicit depth/state budgets, and opt-in predecessor tracking. Preserve existing unlimited APIs while adding context-aware bounded methods. Return errors when a budget would otherwise truncate results. Next, migrate specialized lineage walks onto the same traversal contract and add allocation benchmarks.
+
+## P7-509 — Batch lineage fallback migration
+
+Reuse the shared BFS engine in the large-graph fallback for batch source-impact queries. Preserve per-root path-independent reachability and terminal matching order. Standardize limit validation at public API boundaries. Keep path-aware reverse traversal specialized until the shared engine supports payload-aware state identity without collapsing distinct paths.
