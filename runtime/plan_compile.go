@@ -145,8 +145,8 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		// Keep one authoritative implementation for constructs whose behavior
 		// involves lexical scopes, closures, deferred collections, or section state.
 		snapshot := expression
-		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+		return func(environment *Environment, context *EvaluationContext) (Value, error) {
 			return e.EvaluateWithContext(snapshot, environment, context)
-		})
+		}
 	}
 }
