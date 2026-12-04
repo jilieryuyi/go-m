@@ -32,6 +32,22 @@ type Parser struct {
 // exhaust the Go stack. The limit applies to expressions and type expressions.
 const MaxParseDepth = 256
 
+// isParserRecoveryBoundary identifies tokens owned by an enclosing grammar
+// production. Depth-limit recovery must not consume these synchronization points.
+func isParserRecoveryBoundary(kind token.Kind) bool {
+	switch kind {
+	case token.Comma, token.Semicolon, token.RightParen,
+		token.RightBracket, token.RightBrace, token.EOF:
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *Parser) reportMaximumDepth(t token.Token) {
+	p.report(t, fmt.Sprintf("maximum parser nesting depth (%d) exceeded", MaxParseDepth))
+}
+
 // New creates a parser for source. Lexical errors are surfaced as parser diagnostics.
 func New(source string) *Parser {
 	return &Parser{tokens: lexer.New(source).Scan(), source: source}
@@ -198,8 +214,10 @@ func (p *Parser) synchronizeSection() {
 func (p *Parser) parseExpression(minPrecedence int) ast.Expr {
 	if p.depth >= MaxParseDepth {
 		t := p.current()
-		p.report(t, fmt.Sprintf("maximum parser nesting depth (%d) exceeded", MaxParseDepth))
-		if t.Kind != token.EOF { p.advance() }
+		p.reportMaximumDepth(t)
+		if !isParserRecoveryBoundary(t.Kind) {
+			p.advance()
+		}
 		return p.badExpr(t)
 	}
 	p.depth++
@@ -724,8 +742,10 @@ func isPrimitiveTypeName(t token.Token) bool {
 func (p *Parser) parseType() ast.TypeExpr {
 	if p.depth >= MaxParseDepth {
 		t := p.current()
-		p.report(t, fmt.Sprintf("maximum parser nesting depth (%d) exceeded", MaxParseDepth))
-		if t.Kind != token.EOF { p.advance() }
+		p.reportMaximumDepth(t)
+		if !isParserRecoveryBoundary(t.Kind) {
+			p.advance()
+		}
 		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
 	}
 	p.depth++
