@@ -350,6 +350,9 @@ func (t *Table) TraceColumnImpactPaths(query TableColumnImpactQuery) ([]TableCol
 	if t == nil { return nil, fmt.Errorf("cannot trace impact on a nil table") }
 	if query.PlanNodeID == "" { return nil, fmt.Errorf("source plan node ID must not be empty") }
 	if query.SourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
+	for _, inputIndex := range query.InputPath {
+		if inputIndex < 0 { return nil, fmt.Errorf("input path contains negative input index %d", inputIndex) }
+	}
 	limit := query.MaxPaths
 	if limit <= 0 { limit = 10000 }
 	graph, err := t.TraceTableLineageGraph()
