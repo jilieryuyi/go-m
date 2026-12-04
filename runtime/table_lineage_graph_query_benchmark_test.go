@@ -134,3 +134,34 @@ func BenchmarkLineageTraversalVisitedStrategy(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkTableLineageGraphIndexBFSBudgets(b *testing.B) {
+	const nodeCount = 4096
+	index := benchmarkLineageIndex(b, nodeCount, func(from int) []int {
+		if from+1 < nodeCount {
+			return []int{from + 1}
+		}
+		return nil
+	})
+	for _, benchmark := range []struct {
+		name      string
+		start     int
+		maxStates int
+	}{
+		{name: "small_local_map", start: nodeCount - 32, maxStates: 32},
+		{name: "full_graph_dense", start: 0, maxStates: nodeCount},
+	} {
+		b.Run(benchmark.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				result, err := index.breadthFirst(context.Background(), benchmark.start, false, LineageTraversalOptions{MaxStates: benchmark.maxStates}, nil)
+				if err != nil {
+					b.Fatal(err)
+				}
+				lineageBFSBenchmarkSink = len(result.order)
+			}
+		})
+	}
+}
