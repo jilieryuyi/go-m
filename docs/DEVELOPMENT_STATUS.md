@@ -6547,3 +6547,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a regression test that supplies edges in non-lexical input order and asserts lexical ordering in the diff.
 - Added `BenchmarkDiffTableLineageGraphs` for 1K, 10K, and 100K node chain graphs with a stable subset of changed node metadata. Benchmarks report allocations.
 - This is an implementation-level allocation reduction hypothesis, not a measured performance claim. Benchmark execution and exact-HEAD Go validation remain pending.
+
+- CI observation for P7-608 HEAD: Actions run #5581 completed with `failure`, but its job record has no step list and no retrievable job log. This does not identify a failing Go step and cannot be treated as test evidence; local validation remains outstanding.
