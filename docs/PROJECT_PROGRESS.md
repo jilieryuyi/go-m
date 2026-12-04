@@ -1485,3 +1485,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Traversal limit validation is consistent for unknown-node and same-node cases.
 - Reverse source traversal remains specialized to preserve distinct path prefixes.
 - Added boundary regression tests; execution awaits a working Go runner.
+
+## 2026-12-04 — P7-510 payload-aware shared traversal
+
+- Introduced generic BFS with caller-defined state keys.
+- Reverse source traversal now uses (node position, path ID) identity rather than a separate queue/visited loop.
+- Added payload identity and state-budget regression tests.
+- Full gofmt/test execution is pending: GitHub checkout failed due unavailable outbound network; no passing test claim is made.
