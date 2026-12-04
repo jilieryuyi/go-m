@@ -651,3 +651,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-591 — Table.TransformRows terminal failure cleanup](docs/P7-591.md)
 
 - [P7-592 — Unified table column lineage construction](docs/P7-592.md)
+
+- [P7-593 — Whole-row dependencies in generated-column lineage](docs/P7-593.md)
