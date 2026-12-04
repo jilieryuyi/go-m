@@ -3,6 +3,8 @@ package runtime
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"sort"
 )
 
 // Validate checks graph identity and edge integrity. It does not attempt to
@@ -234,4 +236,207 @@ func (t *Table) TraceAffectedColumnsBySources(sourceNames []string) ([]string, e
 		}
 	}
 	return affected, nil
+}
+
+
+// TableLineageGraphIndex is an immutable, reusable index over a detached table
+// lineage graph. Construction validates and deep-copies the graph; callers
+// cannot mutate the index through the input graph or returned values.
+type TableLineageGraphIndex struct {
+ graph TableLineageGraph
+ nodes map[string]ColumnLineageGraphNode
+ forward map[string][]ColumnLineageGraphEdge
+ reverse map[string][]ColumnLineageGraphEdge
+ roots map[string]string
+}
+
+// NewTableLineageGraphIndex validates and indexes a table lineage graph.
+func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex, error) {
+ if err := graph.Validate(); err != nil { return nil, err }
+ snapshot := cloneTableLineageGraph(graph)
+ index := &TableLineageGraphIndex{
+  graph:snapshot,
+  nodes:make(map[string]ColumnLineageGraphNode,len(snapshot.Nodes)),
+  forward:make(map[string][]ColumnLineageGraphEdge,len(snapshot.Nodes)),
+  reverse:make(map[string][]ColumnLineageGraphEdge,len(snapshot.Nodes)),
+  roots:make(map[string]string,len(snapshot.Roots)),
+ }
+ for _, node := range snapshot.Nodes { index.nodes[node.ID] = node }
+ for _, edge := range snapshot.Edges {
+  index.forward[edge.From] = append(index.forward[edge.From], edge)
+  index.reverse[edge.To] = append(index.reverse[edge.To], edge)
+ }
+ for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
+ return index,nil
+}
+
+func cloneTableLineageGraph(graph TableLineageGraph) TableLineageGraph {
+ result := TableLineageGraph{
+  Roots:append([]TableLineageRoot(nil),graph.Roots...),
+  Nodes:make([]ColumnLineageGraphNode,len(graph.Nodes)),
+  Edges:make([]ColumnLineageGraphEdge,len(graph.Edges)),
+ }
+ for i,node := range graph.Nodes {
+  result.Nodes[i] = node
+  result.Nodes[i].SourcePath = append([]string(nil),node.SourcePath...)
+ }
+ for i,edge := range graph.Edges {
+  result.Edges[i] = edge
+  result.Edges[i].SourcePath = append([]string(nil),edge.SourcePath...)
+  result.Edges[i].References = append([]ColumnDependencyReference(nil),edge.References...)
+ }
+ return result
+}
+
+// Graph returns a detached copy of the indexed graph.
+func (i *TableLineageGraphIndex) Graph() TableLineageGraph {
+ if i == nil { return TableLineageGraph{} }
+ return cloneTableLineageGraph(i.graph)
+}
+
+// Node returns a detached node by its stable graph ID.
+func (i *TableLineageGraphIndex) Node(id string) (ColumnLineageGraphNode,bool) {
+ if i == nil { return ColumnLineageGraphNode{},false }
+ node,ok := i.nodes[id]
+ if !ok { return ColumnLineageGraphNode{},false }
+ node.SourcePath = append([]string(nil),node.SourcePath...)
+ return node,true
+}
+
+func (i *TableLineageGraphIndex) traverse(start string, reverse bool) []ColumnLineageGraphNode {
+ if i == nil { return nil }
+ if _,ok := i.nodes[start]; !ok { return nil }
+ visited := map[string]bool{start:true}
+ queue := []string{start}
+ for len(queue)>0 {
+  current := queue[0]; queue=queue[1:]
+  edges := i.forward[current]
+  if reverse { edges=i.reverse[current] }
+  for _,edge := range edges {
+   next:=edge.To
+   if reverse { next=edge.From }
+   if visited[next] { continue }
+   visited[next]=true
+   queue=append(queue,next)
+  }
+ }
+ result:=make([]ColumnLineageGraphNode,0,len(visited)-1)
+ for _,node:=range i.graph.Nodes {
+  if visited[node.ID] && node.ID!=start {
+   copyNode:=node
+   copyNode.SourcePath=append([]string(nil),node.SourcePath...)
+   result=append(result,copyNode)
+  }
+ }
+ return result
+}
+
+// Upstream returns transitive input dependencies in graph node order.
+func (i *TableLineageGraphIndex) Upstream(nodeID string) []ColumnLineageGraphNode {
+ return i.traverse(nodeID,false)
+}
+
+// Downstream returns transitive outputs in graph node order.
+func (i *TableLineageGraphIndex) Downstream(nodeID string) []ColumnLineageGraphNode {
+ return i.traverse(nodeID,true)
+}
+
+// FindPath returns the deterministic shortest output-to-input path.
+func (i *TableLineageGraphIndex) FindPath(fromID,toID string) ([]ColumnLineageGraphNode,bool) {
+ if i==nil { return nil,false }
+ if _,ok:=i.nodes[fromID]; !ok { return nil,false }
+ if _,ok:=i.nodes[toID]; !ok { return nil,false }
+ previous:=make(map[string]string,len(i.nodes))
+ visited:=map[string]bool{fromID:true}
+ queue:=[]string{fromID}
+ found:=fromID==toID
+ for len(queue)>0 && !found {
+  current:=queue[0]; queue=queue[1:]
+  for _,edge:=range i.forward[current] {
+   if visited[edge.To] { continue }
+   visited[edge.To]=true
+   previous[edge.To]=current
+   if edge.To==toID { found=true; break }
+   queue=append(queue,edge.To)
+  }
+ }
+ if !found { return nil,false }
+ ids:=[]string{toID}
+ for current:=toID; current!=fromID; {
+  current=previous[current]
+  ids=append(ids,current)
+ }
+ result:=make([]ColumnLineageGraphNode,len(ids))
+ for n,id:=range ids {
+  node:=i.nodes[id]
+  node.SourcePath=append([]string(nil),node.SourcePath...)
+  result[len(ids)-1-n]=node
+ }
+ return result,true
+}
+
+// OutputsDependingOnSource returns output names that reach an exact terminal
+// source identity. Output order follows the graph's root order.
+func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID,sourceName string) []string {
+ if i==nil || planNodeID=="" || sourceName=="" { return nil }
+ var result []string
+ for _,root:=range i.graph.Roots {
+  visited:=map[string]bool{}
+  queue:=[]string{root.NodeID}
+  found:=false
+  for len(queue)>0 && !found {
+   id:=queue[0]; queue=queue[1:]
+   if visited[id] { continue }; visited[id]=true
+   node,ok:=i.nodes[id]; if !ok { continue }
+   if node.Terminal && node.PlanNodeID==planNodeID && node.Column==sourceName { found=true; break }
+   for _,edge:=range i.forward[id] { queue=append(queue,edge.To) }
+  }
+  if found { result=append(result,root.OutputName) }
+ }
+ return result
+}
+
+// TableLineageGraphDiff records structural changes between two graph snapshots.
+type TableLineageGraphDiff struct {
+ AddedNodes []ColumnLineageGraphNode `json:"addedNodes,omitempty"`
+ RemovedNodes []ColumnLineageGraphNode `json:"removedNodes,omitempty"`
+ ChangedNodes []ColumnLineageGraphNodeChange `json:"changedNodes,omitempty"`
+ AddedEdges []ColumnLineageGraphEdge `json:"addedEdges,omitempty"`
+ RemovedEdges []ColumnLineageGraphEdge `json:"removedEdges,omitempty"`
+}
+
+// ColumnLineageGraphNodeChange contains the before and after node records.
+type ColumnLineageGraphNodeChange struct {
+ Before ColumnLineageGraphNode `json:"before"`
+ After ColumnLineageGraphNode `json:"after"`
+}
+
+// DiffTableLineageGraphs compares node identities and complete edge identities.
+func DiffTableLineageGraphs(before,after TableLineageGraph) (TableLineageGraphDiff,error) {
+ if err:=before.Validate(); err!=nil { return TableLineageGraphDiff{},fmt.Errorf("invalid before graph: %w",err) }
+ if err:=after.Validate(); err!=nil { return TableLineageGraphDiff{},fmt.Errorf("invalid after graph: %w",err) }
+ diff:=TableLineageGraphDiff{}
+ beforeNodes:=make(map[string]ColumnLineageGraphNode,len(before.Nodes))
+ afterNodes:=make(map[string]ColumnLineageGraphNode,len(after.Nodes))
+ for _,node:=range before.Nodes { beforeNodes[node.ID]=node }
+ for _,node:=range after.Nodes { afterNodes[node.ID]=node }
+ for _,node:=range after.Nodes {
+  old,ok:=beforeNodes[node.ID]
+  if !ok { diff.AddedNodes=append(diff.AddedNodes,node); continue }
+  if !reflect.DeepEqual(old,node) { diff.ChangedNodes=append(diff.ChangedNodes,ColumnLineageGraphNodeChange{Before:old,After:node}) }
+ }
+ for _,node:=range before.Nodes { if _,ok:=afterNodes[node.ID]; !ok { diff.RemovedNodes=append(diff.RemovedNodes,node) } }
+ beforeEdges:=make(map[string]ColumnLineageGraphEdge,len(before.Edges))
+ afterEdges:=make(map[string]ColumnLineageGraphEdge,len(after.Edges))
+ for _,edge:=range before.Edges { beforeEdges[tableLineageEdgeKey(edge)]=edge }
+ for _,edge:=range after.Edges { afterEdges[tableLineageEdgeKey(edge)]=edge }
+ for key,edge:=range afterEdges { if _,ok:=beforeEdges[key]; !ok { diff.AddedEdges=append(diff.AddedEdges,edge) } }
+ for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,edge) } }
+ sort.Slice(diff.AddedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.AddedEdges[a])<tableLineageEdgeKey(diff.AddedEdges[b])})
+ sort.Slice(diff.RemovedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.RemovedEdges[a])<tableLineageEdgeKey(diff.RemovedEdges[b])})
+ return diff,nil
+}
+
+func tableLineageEdgeKey(edge ColumnLineageGraphEdge) string {
+ return fmt.Sprintf("%s\x00%s\x00%010d\x00%q",edge.From,edge.To,edge.SourceInputIndex,edge.SourcePath)
 }
