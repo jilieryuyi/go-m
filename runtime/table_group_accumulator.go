@@ -24,6 +24,15 @@ type TableAccumulatorMemory interface {
 	RetainedBytes() int64
 }
 
+// TableAccumulatorCloser is an optional lifecycle contract for accumulators
+// that own resources beyond ordinary Go-managed values. GroupIncremental
+// invokes Close exactly once for each accumulator instance it creates, after
+// result extraction or on any earlier exit. Implementations should make Close
+// idempotent and release only resources owned by that accumulator.
+type TableAccumulatorCloser interface {
+	Close() error
+}
+
 // IncrementalTableAggregation describes an aggregation that can be updated
 // row-by-row. It is an opt-in alternative to TableAggregation, whose function
 // receives the complete subgroup table.
@@ -63,6 +72,17 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	if context == nil { context = NewEvaluationContext() }
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
+	createdAccumulators := make([]TableAccumulator, 0)
+	defer func() {
+		for i := len(createdAccumulators)-1; i >= 0; i-- {
+			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
+			if !ok { continue }
+			if closeErr := closer.Close(); closeErr != nil {
+				resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental accumulator close: %w", closeErr))
+				result = nil
+			}
+		}
+	}()
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.GroupIncremental requires at least one key column") }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
 
@@ -169,6 +189,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
+				createdAccumulators = append(createdAccumulators, state.accumulators[i])
 				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
 					retained := memory.RetainedBytes()
 					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
