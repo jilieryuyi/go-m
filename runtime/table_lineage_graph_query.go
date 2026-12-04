@@ -248,6 +248,7 @@ type TableLineageGraphIndex struct {
  forward map[string][]ColumnLineageGraphEdge
  reverse map[string][]ColumnLineageGraphEdge
  roots map[string]string
+ positions map[string]int
 }
 
 // NewTableLineageGraphIndex validates and indexes a table lineage graph.
@@ -260,8 +261,12 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
   forward:make(map[string][]ColumnLineageGraphEdge,len(snapshot.Nodes)),
   reverse:make(map[string][]ColumnLineageGraphEdge,len(snapshot.Nodes)),
   roots:make(map[string]string,len(snapshot.Roots)),
+  positions:make(map[string]int,len(snapshot.Nodes)),
  }
- for _, node := range snapshot.Nodes { index.nodes[node.ID] = node }
+ for position, node := range snapshot.Nodes {
+  index.nodes[node.ID] = node
+  index.positions[node.ID] = position
+ }
  for _, edge := range snapshot.Edges {
   index.forward[edge.From] = append(index.forward[edge.From], edge)
   index.reverse[edge.To] = append(index.reverse[edge.To], edge)
@@ -305,27 +310,31 @@ func (i *TableLineageGraphIndex) Node(id string) (ColumnLineageGraphNode,bool) {
 
 func (i *TableLineageGraphIndex) traverse(start string, reverse bool) []ColumnLineageGraphNode {
  if i == nil { return nil }
- if _,ok := i.nodes[start]; !ok { return nil }
- visited := map[string]bool{start:true}
- queue := []string{start}
- for len(queue)>0 {
-  current := queue[0]; queue=queue[1:]
+ startPosition, ok := i.positions[start]
+ if !ok { return nil }
+ visited := make([]bool, len(i.graph.Nodes))
+ visited[startPosition] = true
+ queue := make([]int, 1, len(i.graph.Nodes))
+ queue[0] = startPosition
+ for head := 0; head < len(queue); head++ {
+  current := i.graph.Nodes[queue[head]].ID
   edges := i.forward[current]
-  if reverse { edges=i.reverse[current] }
-  for _,edge := range edges {
-   next:=edge.To
-   if reverse { next=edge.From }
-   if visited[next] { continue }
-   visited[next]=true
-   queue=append(queue,next)
+  if reverse { edges = i.reverse[current] }
+  for _, edge := range edges {
+   next := edge.To
+   if reverse { next = edge.From }
+   nextPosition, exists := i.positions[next]
+   if !exists || visited[nextPosition] { continue }
+   visited[nextPosition] = true
+   queue = append(queue, nextPosition)
   }
  }
- result:=make([]ColumnLineageGraphNode,0,len(visited)-1)
- for _,node:=range i.graph.Nodes {
-  if visited[node.ID] && node.ID!=start {
-   copyNode:=node
-   copyNode.SourcePath=append([]string(nil),node.SourcePath...)
-   result=append(result,copyNode)
+ result := make([]ColumnLineageGraphNode, 0, len(queue)-1)
+ for position, node := range i.graph.Nodes {
+  if visited[position] && position != startPosition {
+   copyNode := node
+   copyNode.SourcePath = append([]string(nil), node.SourcePath...)
+   result = append(result, copyNode)
   }
  }
  return result
@@ -342,37 +351,43 @@ func (i *TableLineageGraphIndex) Downstream(nodeID string) []ColumnLineageGraphN
 }
 
 // FindPath returns the deterministic shortest output-to-input path.
-func (i *TableLineageGraphIndex) FindPath(fromID,toID string) ([]ColumnLineageGraphNode,bool) {
- if i==nil { return nil,false }
- if _,ok:=i.nodes[fromID]; !ok { return nil,false }
- if _,ok:=i.nodes[toID]; !ok { return nil,false }
- previous:=make(map[string]string,len(i.nodes))
- visited:=map[string]bool{fromID:true}
- queue:=[]string{fromID}
- found:=fromID==toID
- for len(queue)>0 && !found {
-  current:=queue[0]; queue=queue[1:]
-  for _,edge:=range i.forward[current] {
-   if visited[edge.To] { continue }
-   visited[edge.To]=true
-   previous[edge.To]=current
-   if edge.To==toID { found=true; break }
-   queue=append(queue,edge.To)
+func (i *TableLineageGraphIndex) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
+ if i == nil { return nil, false }
+ fromPosition, fromOK := i.positions[fromID]
+ toPosition, toOK := i.positions[toID]
+ if !fromOK || !toOK { return nil, false }
+ previous := make([]int, len(i.graph.Nodes))
+ for position := range previous { previous[position] = -1 }
+ visited := make([]bool, len(i.graph.Nodes))
+ visited[fromPosition] = true
+ queue := make([]int, 1, len(i.graph.Nodes))
+ queue[0] = fromPosition
+ found := fromPosition == toPosition
+ for head := 0; head < len(queue) && !found; head++ {
+  currentID := i.graph.Nodes[queue[head]].ID
+  for _, edge := range i.forward[currentID] {
+   nextPosition, exists := i.positions[edge.To]
+   if !exists || visited[nextPosition] { continue }
+   visited[nextPosition] = true
+   previous[nextPosition] = queue[head]
+   if nextPosition == toPosition { found = true; break }
+   queue = append(queue, nextPosition)
   }
  }
- if !found { return nil,false }
- ids:=[]string{toID}
- for current:=toID; current!=fromID; {
-  current=previous[current]
-  ids=append(ids,current)
+ if !found { return nil, false }
+ positions := []int{toPosition}
+ for current := toPosition; current != fromPosition; {
+  current = previous[current]
+  if current < 0 { return nil, false }
+  positions = append(positions, current)
  }
- result:=make([]ColumnLineageGraphNode,len(ids))
- for n,id:=range ids {
-  node:=i.nodes[id]
-  node.SourcePath=append([]string(nil),node.SourcePath...)
-  result[len(ids)-1-n]=node
+ result := make([]ColumnLineageGraphNode, len(positions))
+ for n, position := range positions {
+  node := i.graph.Nodes[position]
+  node.SourcePath = append([]string(nil), node.SourcePath...)
+  result[len(positions)-1-n] = node
  }
- return result,true
+ return result, true
 }
 
 // TableLineageSourceImpact reports outputs affected by one exact terminal source.
@@ -413,28 +428,34 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
 	if len(result) == 0 {
 		return result, nil
 	}
+	visitedGeneration := make([]uint32, len(i.graph.Nodes))
+	queue := make([]int, 0, len(i.graph.Nodes))
+	var generation uint32
 	for _, root := range i.graph.Roots {
-		visited := make(map[string]bool)
-		queue := []string{root.NodeID}
-		for len(queue) > 0 {
-			id := queue[0]
-			queue = queue[1:]
-			if visited[id] {
-				continue
-			}
-			visited[id] = true
-			node, ok := i.nodes[id]
-			if !ok {
-				continue
-			}
+		rootPosition, exists := i.positions[root.NodeID]
+		if !exists { continue }
+		generation++
+		if generation == 0 {
+			clear(visitedGeneration)
+			generation = 1
+		}
+		queue = queue[:0]
+		queue = append(queue, rootPosition)
+		visitedGeneration[rootPosition] = generation
+		for head := 0; head < len(queue); head++ {
+			position := queue[head]
+			node := i.graph.Nodes[position]
 			if node.Terminal {
 				key := sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}
 				if resultIndex, found := indexBySource[key]; found {
 					result[resultIndex].OutputNames = append(result[resultIndex].OutputNames, root.OutputName)
 				}
 			}
-			for _, edge := range i.forward[id] {
-				queue = append(queue, edge.To)
+			for _, edge := range i.forward[node.ID] {
+				nextPosition, found := i.positions[edge.To]
+				if !found || visitedGeneration[nextPosition] == generation { continue }
+				visitedGeneration[nextPosition] = generation
+				queue = append(queue, nextPosition)
 			}
 		}
 	}
