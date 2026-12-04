@@ -225,6 +225,17 @@ func (v Value) IsRecordLike() bool {
 	return v.kind == KindRecord || (v.kind == KindEmbeddedDocument && v.embeddedDocument != nil && v.embeddedDocument.document != nil)
 }
 
+// recordBackingValue returns the record storage exposed by a record-like value.
+// It does not force lazy fields and is intended for runtime internals only.
+func (v Value) recordBackingValue() (Value, bool) {
+	if v.kind == KindRecord { return v, true }
+	if v.kind == KindEmbeddedDocument && v.embeddedDocument != nil && v.embeddedDocument.document != nil {
+		backing := v.embeddedDocument.document.exports
+		return backing, backing.kind == KindRecord
+	}
+	return Value{}, false
+}
+
 func (v Value) Logical() (bool, bool) {
 	return v.logical, v.kind == KindLogical
 }
