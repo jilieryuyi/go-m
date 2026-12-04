@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -150,4 +151,68 @@ func (it *failingTransformRowsIterator) Close() error {
 		it.onClose()
 	}
 	return nil
+}
+
+
+func TestTableTransformRowsCancellationBeforeDemandDoesNotOpenSource(t *testing.T) {
+	opens := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		opens++
+		return &countingTransformRowsIterator{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return args[0], nil },
+	})
+	result, err := tableTransformRows([]Value{TableValue(table), identity}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithHostContext(host)
+	if _, err := result.ListItem(ctx, 0); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ListItem error = %v, want context.Canceled", err)
+	}
+	if opens != 0 {
+		t.Fatalf("source iterator opened %d times after canceled pre-demand read; want 0", opens)
+	}
+}
+
+func TestTableTransformRowsPropagatesSourceCloseError(t *testing.T) {
+	closeFailure := errors.New("close failed")
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &closeErrorTransformRowsIterator{closeErr: closeFailure}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return args[0], nil },
+	})
+	result, err := tableTransformRows([]Value{TableValue(table), identity}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, closeFailure) {
+		t.Fatalf("exhaustion error = %v, want close error %v", err, closeFailure)
+	}
+}
+
+type closeErrorTransformRowsIterator struct {
+	closeErr error
+}
+
+func (it *closeErrorTransformRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+
+func (it *closeErrorTransformRowsIterator) Close() error {
+	return it.closeErr
 }
