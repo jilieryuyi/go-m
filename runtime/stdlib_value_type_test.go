@@ -1057,3 +1057,63 @@ func TestMetadataIsScopedAcrossListIndexing(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataScopeAcrossListTransforms(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "reverse preserves metadata on existing elements",
+			source: `Value.Metadata(List.Reverse({Value.ReplaceMetadata(1, [Origin = "first"]), Value.ReplaceMetadata(2, [Origin = "second"])}){0})`,
+			want:   `[Origin = "second"]`,
+		},
+		{
+			name:   "transform identity preserves returned element metadata",
+			source: `Value.Metadata(List.Transform({Value.ReplaceMetadata(1, [Origin = "item"])}, each _){0})`,
+			want:   `[Origin = "item"]`,
+		},
+		{
+			name:   "combine preserves metadata on flattened elements",
+			source: `Value.Metadata(List.Combine({{Value.ReplaceMetadata(1, [Origin = "inner"])}}){0})`,
+			want:   `[Origin = "inner"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalTypeLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestOuterListMetadataDoesNotFlowThroughTransforms(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "reverse",
+			source: `Value.Metadata(List.Reverse(Value.ReplaceMetadata({1}, [Origin = "outer"])){0})`,
+		},
+		{
+			name:   "transform",
+			source: `Value.Metadata(List.Transform(Value.ReplaceMetadata({1}, [Origin = "outer"]), each _){0})`,
+		},
+		{
+			name:   "combine",
+			source: `Value.Metadata(List.Combine({Value.ReplaceMetadata({1}, [Origin = "outer"])}){0})`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalTypeLibrary(t, test.source)
+			if got.Kind() != KindRecord || got.String() != "[]" {
+				t.Fatalf("metadata = %s, want []", got.String())
+			}
+		})
+	}
+}
