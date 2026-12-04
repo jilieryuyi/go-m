@@ -6149,3 +6149,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Closure invocation continues to use the existing argument-frame validation, delayed argument thunks, optional-parameter handling, parameter and return type checks, and cancellation checks.
 - Recursive functions work through the existing let-scope thunk and closure-capture model. InvokeExpr itself remains interpreter-backed so argument source order and named-argument binding retain one implementation.
 - Added regression tests for compiled calls, lazy unused arguments, recursive factorial, and interpreter parity. CI has not yet supplied an executable runner; no passing test claim is made.
+
+
+## P7-564 — Compiled Each, Error, and Try expressions (2026-12-04)
+
+- ExecutionPlan lowers EachExpr into a closure with a compiled body, retaining the shared closure invocation and lexical environment model.
+- ErrorExpr compiles its reason expression and preserves the structured MError record boundary.
+- TryExpr compiles the attempted expression, optional otherwise expression, and catch closure. Catch handlers receive the same error record and use the shared closure argument-frame implementation.
+- Added differential tests for try success/failure, otherwise, catch, lazy fallback, each closure capture, and catch error-record inspection.
+- InvokeExpr remains interpreter-backed to avoid duplicating source-order and named/optional argument binding. Other lazy collection and section forms remain fallback nodes.
+- Exact-HEAD CI is not available for this commit; no test pass is claimed.
