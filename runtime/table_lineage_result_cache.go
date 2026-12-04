@@ -17,6 +17,18 @@ type TableLineageResultCache interface {
 	Delete(key string) bool
 }
 
+// TableLineageCacheEntry is one value in an optional batch cache publication.
+type TableLineageCacheEntry struct {
+	Key string
+	Value any
+}
+
+// TableLineageResultCacheBatchWriter is an optional extension implemented by
+// caches that can publish a batch under one visibility boundary.
+type TableLineageResultCacheBatchWriter interface {
+	SetMany(entries []TableLineageCacheEntry) error
+}
+
 // TableLineageResultCacheStats is a point-in-time snapshot of cache operations.
 type TableLineageResultCacheStats struct {
 	Entries uint64 `json:"entries"`
@@ -77,16 +89,45 @@ func (c *MemoryTableLineageResultCache) Get(key string) (any,bool) {
 func (c *MemoryTableLineageResultCache) Set(key string,value any) {
 	if c==nil || key=="" { return }
 	c.mu.Lock(); defer c.mu.Unlock()
-	if c.values==nil { c.values=make(map[string]*list.Element) }
-	if c.lru==nil { c.lru=list.New() }
-	if el,ok:=c.values[key];ok {
-		el.Value.(*cacheEntry).value=value
+	c.setLocked(key, value)
+}
+
+// SetMany validates and publishes a batch while holding one cache lock. Readers
+// cannot observe an intermediate batch state. Duplicate keys use the last
+// supplied value and are promoted according to their final occurrence.
+func (c *MemoryTableLineageResultCache) SetMany(entries []TableLineageCacheEntry) error {
+	if c == nil {
+		return fmt.Errorf("lineage result cache must not be nil")
+	}
+	for i, entry := range entries {
+		if entry.Key == "" {
+			return fmt.Errorf("cache batch entry %d has an empty key", i)
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, entry := range entries {
+		c.setLocked(entry.Key, entry.Value)
+	}
+	return nil
+}
+
+func (c *MemoryTableLineageResultCache) setLocked(key string, value any) {
+	if c.values == nil {
+		c.values = make(map[string]*list.Element)
+	}
+	if c.lru == nil {
+		c.lru = list.New()
+	}
+	if el, ok := c.values[key]; ok {
+		el.Value.(*cacheEntry).value = value
 		c.lru.MoveToFront(el)
 		c.writes++
 		return
 	}
-	el:=c.lru.PushFront(&cacheEntry{key:key,value:value})
-	c.values[key]=el; c.writes++
+	el := c.lru.PushFront(&cacheEntry{key: key, value: value})
+	c.values[key] = el
+	c.writes++
 	c.evictOverflow()
 }
 
