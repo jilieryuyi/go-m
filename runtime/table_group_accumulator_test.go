@@ -750,6 +750,7 @@ func TestGroupIncrementalRejectsSourceEOFThatCancelsContext(t *testing.T) {
 	if result != nil { t.Fatalf("result=%#v, want nil after EOF cancellation", result) }
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
 	if iterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", iterator.closeCalls) }
+	if got := NewEvaluationContextWithContext(host).BytesConsumed(); got != 0 { t.Fatalf("unexpected fresh-context bytes=%d", got) }
 }
 
 type cancelingGroupAccumulator struct {
@@ -802,5 +803,26 @@ func TestGroupIncrementalRejectsResultThatCancelsContext(t *testing.T) {
 	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
 	if accumulator.addCalls != 1 || accumulator.resultCalls != 1 || accumulator.closeCalls != 1 {
 		t.Fatalf("accumulator lifecycle: Add=%d Result=%d Close=%d, want 1, 1, 1", accumulator.addCalls, accumulator.resultCalls, accumulator.closeCalls)
+	}
+}
+
+
+func TestGroupIncrementalClosesAccumulatorWhenFactoryCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	accumulator := &cancelingGroupAccumulator{cancel:cancel}
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.GroupIncremental(NewEvaluationContextWithContext(host), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator {
+			cancel()
+			return accumulator
+		},
+	}}, GroupKindLocal)
+	if result != nil { t.Fatalf("result=%#v, want nil after factory cancellation", result) }
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+	if accumulator.addCalls != 0 || accumulator.resultCalls != 0 || accumulator.closeCalls != 1 {
+		t.Fatalf("accumulator lifecycle: Add=%d Result=%d Close=%d, want 0, 0, 1", accumulator.addCalls, accumulator.resultCalls, accumulator.closeCalls)
 	}
 }
