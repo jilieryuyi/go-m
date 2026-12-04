@@ -5201,3 +5201,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added M-source regressions for scalar selected keys, nested composite keys, first-row retention, invalid criteria, and default all-column behavior.
 - `StandardLibraryVersion` advanced from 69 to 70.
 - GitHub Actions previously failed before runner assignment (`runner_id=0`, no steps); exact-HEAD formatting, compilation, unit/race tests and vet remain unverified.
+
+
+## P7-454 — Table.Distinct comparer functions (2026-12-04)
+
+- Implemented the comparer-function form of M `Table.Distinct` alongside the existing optional column-name list.
+- The comparer receives two row records and must return a logical value; errors and non-logical results are surfaced during row consumption.
+- Comparer-based distinct uses a linear retained-row index because arbitrary comparers cannot safely share the scalar-key hash index.
+- Propagated the comparer through projection/filter fused iterator paths and release it during iterator cleanup.
+- Added M-source tests for comparer-based key equality and invalid comparer result types.
+- `StandardLibraryVersion` advanced from 70 to 71. Exact-HEAD gofmt, compilation, unit/race tests and vet remain unverified.
