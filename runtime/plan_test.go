@@ -479,3 +479,44 @@ func TestExecutionPlanCompiledFieldAndItemAccessPreserveOptionalAndLazySemantics
 		})
 	}
 }
+
+func TestExecutionPlanCompilesProjectionAndPreservesLazyFields(t *testing.T) {
+	sources := []string{
+		"let r = [unused = missing, keep = 5, other = alsoMissing] in r[[keep]][keep]",
+		"([a = 1])[[a], [missing]]?[missing]",
+		"let r = [a = 1, b = 2] in r[[b, a]][a]",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatalf("compile: %v", err) }
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
+			}
+		})
+	}
+}
+
+func TestExecutionPlanCompilesSectionAccessAndTypeValues(t *testing.T) {
+	t.Run("section access", func(t *testing.T) {
+		plan, _ := compileSource(t, "Section1!Member")
+		environment := NewEnvironment(nil)
+		section, err := RecordValue(RecordField{Name: "Member", Value: NumberFromInt64(42)})
+		if err != nil { t.Fatal(err) }
+		if err := environment.Define("Section1", section); err != nil { t.Fatal(err) }
+		got, err := plan.Evaluate(environment)
+		if err != nil || got.String() != "42" { t.Fatalf("section member = %v, %v", got, err) }
+	})
+	t.Run("type value", func(t *testing.T) {
+		plan, _ := compileSource(t, "type number")
+		got, err := plan.Evaluate(NewEnvironment(nil))
+		if err != nil || got.Kind() != KindType { t.Fatalf("type value = %v, %v", got, err) }
+	})
+}
