@@ -6225,3 +6225,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - No public standard-library surface change; StandardLibraryVersion remains 75.
 - This does not imply metadata is preserved by all value-transforming functions or host serialization paths.
 - Exact-HEAD Go test success remains unverified due to Actions runner jobs with zero executed steps.
+
+
+## P7-572 — metadata propagation baseline (2026-12-04)
+
+- Added Value.As annotation-preservation coverage: metadata, declared type, and underlying scalar value all survive the identity-preserving conformance operation.
+- Documented confirmed behavior and open semantic questions for list, record, table transformations and host serialization.
+- No runtime code behavior changed; StandardLibraryVersion remains 75.
+- CI runner execution remains unverified (runner_id 0, no steps).
