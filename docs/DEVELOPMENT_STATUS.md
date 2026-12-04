@@ -5823,3 +5823,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Corrected the benchmark's aggregate output budget to 65,536 nodes so it measures successful reconstruction rather than intentionally exhausting its budget.
 - Concurrent read-only access is supported; concurrent mutation of exported result maps/slices remains unsupported.
 - CI is still unverified: latest observed run 5052 failed within approximately three seconds, with no step metadata or retrievable logs. The precise failure cause remains unknown.
+
+
+## P7-527 — Interpreted function parameter and return type enforcement (2026-12-04)
+
+- Added lazy parameter type enforcement for interpreted M closures. Validation runs only when a parameter is demanded, preserving unused-argument laziness.
+- Optional typed parameters accept the omitted null value through nullable invocation validation.
+- Added return type validation after successful interpreted function body evaluation.
+- Reused `valueMatchesType` for primitive and structured runtime type validation; cancellation and resource errors propagate.
+- Added closure-level and parser-to-runtime tests covering valid/invalid parameters, unused invalid arguments, optional null, and return mismatches.
+- Exact-HEAD CI remains blocked: Actions runs fail in approximately three seconds without step metadata or retrievable logs. No local test pass is claimed.
