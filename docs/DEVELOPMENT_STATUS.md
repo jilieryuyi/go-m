@@ -6953,3 +6953,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Extended allocation benchmarks to compare generation stamps, a reused-and-cleared map, and fresh per-root state.
 - The workspace remains call-local and is not retained by immutable indexes.
 - No Go commands or benchmarks have been run here; exact-HEAD CI and all required validation remain pending. No measured speedup is claimed.
+
+
+## P7-650 — Generation-stamped dependency matrix workspace (2026-12-05)
+
+- Converted the dependency-matrix workspace's visited, source-name, and qualified-reference sets to generation-stamped maps.
+- Added rollover handling and regression coverage for all maps; path-aware traversal remains intact.
+- Added a benchmark baseline for the previous reused-map-plus-clear strategy alongside generation stamps and fresh per-root workspaces.
+- Exact-commit formatting, tests, race, vet, and benchmark remain unexecuted here; no speedup is asserted.
