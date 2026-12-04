@@ -39,6 +39,27 @@ func TestIncrementalExecutionRestoreRejectsInconsistentSnapshot(t *testing.T) {
 			mutate: func(s *TableIncrementalExecutionRunSnapshot) { s.Tasks[0].Attempt = 1 },
 			want: "contains execution history",
 		},
+		{
+			name: "succeeded run with skipped task",
+			mutate: func(s *TableIncrementalExecutionRunSnapshot) {
+				s.State = TableIncrementalRunSucceeded
+				now := time.Now().UTC()
+				s.Tasks[0].State = TableIncrementalTaskSkipped
+				s.Tasks[0].FinishedAt = &now
+			},
+			want: "succeeded run contains",
+		},
+		{
+			name: "pending run with only terminal tasks",
+			mutate: func(s *TableIncrementalExecutionRunSnapshot) {
+				now := time.Now().UTC()
+				for i := range s.Tasks {
+					s.Tasks[i].State = TableIncrementalTaskSkipped
+					s.Tasks[i].FinishedAt = &now
+				}
+			},
+			want: "pending run contains no nonterminal tasks",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
