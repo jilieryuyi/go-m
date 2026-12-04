@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jilieryuyi/go-m/parser"
+
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
@@ -260,10 +262,11 @@ func TestStandardLibraryNestedJoinKeyEqualityComparersValidateArityAndResult(t *
 		`Table.NestedJoin(Table.FromRecords({[k=1]}), {"k"}, Table.FromRecords({[k=1]}), {"k"}, "m", null, {1})`,
 		`Table.NestedJoin(Table.FromRecords({[k=1]}), {"k"}, Table.FromRecords({[k=1]}), {"k"}, "m", null, {(x,y) => true})`,
 	} {
-		value := evalWithStandardLibrary(t, source)
-		table, ok := value.Table()
-		if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
-		if _, err := table.Materialize(NewEvaluationContext(), 0); err == nil {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s: expected comparer validation error", source)
 		}
 	}
