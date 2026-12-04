@@ -348,3 +348,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-410 — Preserve accumulator Result and Close errors](docs/P7-410.md)
 
 - [P7-411 — Preserve cancellation and source iterator cleanup errors](docs/P7-411.md)
+
+- [P7-412 — Reject grouped results after source cleanup failure](docs/P7-412.md)
