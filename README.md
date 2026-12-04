@@ -706,3 +706,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-703 — Revisioned checkpoint compare-and-swap](docs/P7-703.md)
 - [P7-704 — Cross-instance checkpoint locking](docs/P7-704.md)
 - [P7-705 — Checkpoint history and revision restore](docs/P7-705.md)
+- [P7-706 — Checkpoint integrity audit and retention](docs/P7-706.md)
