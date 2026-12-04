@@ -231,3 +231,15 @@ func TestEstimateJoinBuildMemoryMatchesRuntimeCapacityCharges(t *testing.T) {
 		t.Fatalf("runtime charged %d bytes; capacity-aware estimate is %d (estimate=%+v)", got, estimate.BudgetBytes(), estimate)
 	}
 }
+
+
+func TestJoinMatchTrackingBudgetFormula(t *testing.T) {
+	for _, tc := range []struct{ rows int; want int64 }{{0,64},{1,65},{3,67},{128,192}} {
+		got, err := tableJoinMatchTrackingBytes(tc.rows)
+		if err != nil { t.Fatalf("rows %d: %v", tc.rows, err) }
+		if got != tc.want { t.Fatalf("rows %d: bytes=%d want %d", tc.rows, got, tc.want) }
+	}
+	if _, err := tableJoinMatchTrackingBytes(-1); err == nil { t.Fatal("negative row count must fail") }
+	maxInt := int(^uint(0) >> 1)
+	if _, err := tableJoinMatchTrackingBytes(maxInt); err == nil { t.Fatal("overflowing row count must fail") }
+}
