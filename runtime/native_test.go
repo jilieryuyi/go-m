@@ -434,3 +434,54 @@ func TestLazyNativeOptionalArgumentDistinguishesOmissionFromNull(t *testing.T) {
 		t.Fatalf("explicit null lazy argument should be validated, got %v", err)
 	}
 }
+
+
+func TestLazyNativeFunctionDoesNotForceUnusedArguments(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyPickFirst",
+		Parameters: []NativeParameter{{Name: "first"}, {Name: "unused"}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			return arguments[0].Force(context)
+		},
+	}); err != nil { t.Fatal(err) }
+
+	got, err := evalWithNative(t, "lazyPickFirst(7, 1 / 0)", registry)
+	if err != nil || got.String() != "7" {
+		t.Fatalf("lazy native call evaluated unused argument: %v, %v", got, err)
+	}
+}
+
+func TestLazyNativeFunctionMemoizesForcedArgumentValidation(t *testing.T) {
+	calls := 0
+	fn := &NativeFunction{
+		Name: "lazyMemoized",
+		Parameters: []NativeParameter{{
+			Name: "value",
+			Validate: func(value Value) error {
+				calls++
+				if value.Kind() != KindNumber { return ErrTypeMismatch }
+				return nil
+			},
+		}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			first, err := arguments[0].Force(context)
+			if err != nil { return Value{}, err }
+			second, err := arguments[0].Force(context)
+			if err != nil { return Value{}, err }
+			if !first.Equal(second) { return Value{}, errors.New("memoized argument changed between forces") }
+			return second, nil
+		},
+	}
+	sourceCalls := 0
+	source := NewThunk(func(*EvaluationContext) (Value, error) {
+		sourceCalls++
+		return NumberFromInt64(11), nil
+	})
+	got, err := fn.InvokeWithThunks([]*Thunk{source}, NewEvaluationContext())
+	if err != nil || got.String() != "11" {
+		t.Fatalf("lazy native result = %v, %v", got, err)
+	}
+	if sourceCalls != 1 { t.Fatalf("source thunk evaluated %d times, want 1", sourceCalls) }
+	if calls != 1 { t.Fatalf("argument validator ran %d times, want 1", calls) }
+}
