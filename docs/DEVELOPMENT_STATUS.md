@@ -7373,3 +7373,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Trailing parameter commas now produce a targeted diagnostic without losing the closing parenthesis or return type.
 - Added regression tests for missing parameter types, missing `as`, missing return types, and trailing commas.
 - Exact-HEAD CI is pending; no local test pass is claimed.
+
+## P8-05 — Nested type delimiter recovery (2026-12-05)
+
+- Introduced a shared delimiter-aware type parser helper for nested type annotations.
+- Nullable type parsing now preserves commas and closing delimiters when its inner type is missing.
+- List type parsing now preserves its closing brace when the item type is missing.
+- Function type annotations use the shared helper, keeping recovery behavior consistent at the outer and nested levels.
+- Added regression coverage for missing nullable inner types, nested function types, and missing list item types.
+- Exact-HEAD CI is pending; no local test pass is claimed.
