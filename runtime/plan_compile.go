@@ -3,9 +3,10 @@ package runtime
 import (
 	"errors"
 	"fmt"
-	"math/big"\n\t"github.com/jilieryuyi/go-m/semantic"
+	"math/big"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 	"github.com/jilieryuyi/go-m/token"
 )
 
