@@ -5077,3 +5077,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Verified only the emitted four-field Join output record charge (120 logical bytes) remains; this charge belongs to the emitted value, not iterator-owned retained state.
 - Test commit: b259964527b155a184e2bb6292b22b2bedfa1785.
 - Actions run #4310 (47256146457) completed as failure, but the job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. This is infrastructure-inconclusive, not evidence of test failure or success.
+
+
+## P7-419 — Table callbacks stop at source-cancellation boundary
+
+- Added cancellation checks immediately after source-row acquisition in ordinary/fused filter, project-filter, filter-project, and transform iterators.
+- The row is retained before returning caller-local cancellation, so a healthy retry resumes without advancing the upstream source or losing input.
+- Added runtime/table_iterator_cancellation_test.go covering all five wrapper shapes; canceled turns must not invoke predicates/transforms, and healthy retries process the row exactly once.
+- Exact-HEAD Go tests, gofmt, race tests, vet, and CI remain unverified; no test-pass claim is made.
