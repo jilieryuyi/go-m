@@ -7657,3 +7657,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - Kept the terminal-publication test's AfterFunc observer local to the new test file to avoid coupling to helpers declared by unrelated test files.
 - Normalized Go source formatting and ensured producer barriers are released if waiter-registration setup times out, preventing leaked test goroutines on failure.
+
+
+## Latest continuation (2026-12-05, P8-65)
+
+- Added `TestListGeneratorPermanentErrorPreservesPublishedPrefix`: a generator publishes two values, then encounters a blocked permanent failure at index 2 while 16 consumers wait on that index.
+- The test verifies that cached prefix reads remain available during the in-flight failing callback and after terminal error publication; failed and later indexes reuse the memoized error without another producer invocation.
+- It also verifies callback release, exact prefix retention, and the distinction between permanent failure and EOF.
+- See `docs/P8-65.md`. Go tests, race detector, and vet have not been executed in this environment.
