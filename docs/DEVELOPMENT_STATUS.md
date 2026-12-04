@@ -6315,3 +6315,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Anti-join assertions cover row counts, not synthesized cells; unmatched outer-row cell metadata and nested comparer/re-enumeration behavior remain open.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
+
+## P7-583 — unmatched and duplicate join metadata (2026-12-04)
+
+- Added M-level regression cases for source-cell metadata on unmatched LeftOuter and RightOuter rows.
+- Verified synthesized absent-side null cells have empty metadata in LeftOuter, RightOuter, and FullOuter output.
+- Added a duplicate-match case confirming each emitted row retains the metadata of its corresponding right-side payload.
+- Inspected the streaming Join implementation: matched and unmatched source fields are copied as Values; absent-side fields are newly constructed Null Values. No runtime defect was found in these paths, so this batch adds regression coverage without changing implementation.
+- StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
