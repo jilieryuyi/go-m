@@ -506,3 +506,46 @@ func TestSectionRuntimeIntrinsicsExposeAllSectionsAndOnlySharedGlobals(t *testin
 	}
 }
 
+
+func TestSectionRuntimeSharedRecordIncludesHostBindingsLazily(t *testing.T) {
+	var attempts int32
+	environment := NewEnvironment(nil)
+	hostThunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&attempts, 1)
+		return NumberFromInt64(9), nil
+	})
+	if err := environment.DefineThunk("HostValue", hostThunk); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`section Host;
+		shared Globals = #shared;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	value, err := NewEvaluator().EvaluateProgram(program, environment)
+	if err != nil { t.Fatal(err) }
+	if got := atomic.LoadInt32(&attempts); got != 0 {
+		t.Fatalf("#shared forced host binding during construction: %d calls", got)
+	}
+	globals, found, err := value.FieldWithContext("Globals", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("Globals = %v, %v, %v", globals, found, err) }
+	got, found, err := globals.FieldWithContext("HostValue", NewEvaluationContext())
+	if err != nil || !found || got.String() != "9" {
+		t.Fatalf("#shared.HostValue = %v, %v, %v; want 9", got, found, err)
+	}
+	if got := atomic.LoadInt32(&attempts); got != 1 {
+		t.Fatalf("host binding evaluation count = %d, want 1", got)
+	}
+}
+
+func TestSectionRuntimeHostAndSharedNameCollisionIsLazyAmbiguity(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Value", NumberFromInt64(10)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`section Producer; shared Value = 1;
+		section Consumer; shared Result = Value;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	value, err := NewEvaluator().EvaluateProgram(program, environment)
+	if err != nil { t.Fatalf("global collision should remain lazy: %v", err) }
+	consumer, ok := value.Field("Consumer")
+	if !ok { t.Fatal("missing Consumer section") }
+	_, found, err := consumer.FieldWithContext("Result", NewEvaluationContext())
+	if !found || !errors.Is(err, ErrAmbiguousGlobalBinding) {
+		t.Fatalf("host/shared collision = found %v, err %v; want ErrAmbiguousGlobalBinding", found, err)
+	}
+}
