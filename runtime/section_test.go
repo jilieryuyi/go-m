@@ -934,3 +934,98 @@ func TestLinkedDocumentSnapshotsNestedHostScopeShadowing(t *testing.T) {
 		t.Fatalf("Captured = %v, %v, %v; want nearest host value 2", value, found, err)
 	}
 }
+
+func TestEmbedLinkedDocumentPreservesLazyExportsAndEnvironmentAccess(t *testing.T) {
+	var calls int32
+	host := NewEnvironment(nil)
+	if err := host.DefineThunk("HostValue", NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return NumberFromInt64(64), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section EmbeddedSource;
+		shared Answer = HostValue + 2;
+		Private = 999;
+	`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded, err := EmbedLinkedDocument(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("embedding forced host thunk %d times", got)
+	}
+	consumer := NewEnvironment(nil)
+	if err := consumer.DefineEmbeddedDocument("Source", embedded); err != nil {
+		t.Fatal(err)
+	}
+	value, err := consumer.GetWithContext("Source", NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, found, err := value.FieldWithContext("Answer", NewEvaluationContext())
+	if err != nil || !found || answer.String() != "66" {
+		t.Fatalf("Source.Answer = %v, %v, %v; want 66", answer, found, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("host thunk calls = %d, want exactly one", got)
+	}
+	if _, found, err := value.FieldWithContext("Private", NewEvaluationContext()); err != nil || found {
+		t.Fatalf("private member leaked through embedding: found %v, err %v", found, err)
+	}
+}
+
+func TestEmbeddedDocumentValueRejectsInvalidHandles(t *testing.T) {
+	if _, err := EmbedLinkedDocument(nil); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("nil linked document error = %v; want ErrInvalidEmbeddedDocument", err)
+	}
+	var embedded *EmbeddedDocument
+	if _, err := embedded.Value(); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("nil embedded handle error = %v; want ErrInvalidEmbeddedDocument", err)
+	}
+	if err := NewEnvironment(nil).DefineEmbeddedDocument("Missing", nil); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("nil embedded binding error = %v; want ErrInvalidEmbeddedDocument", err)
+	}
+}
+
+func TestEmbeddedDocumentValuePreservesErrorsAndCancellation(t *testing.T) {
+	host := NewEnvironment(nil)
+	if err := host.DefineThunk("Failure", NewThunk(func(*EvaluationContext) (Value, error) {
+		return Value{}, ErrUnknownBinding
+	})); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section EmbeddedFailure; shared Broken = Failure;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded, err := EmbedLinkedDocument(linked)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := embedded.Value()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, found, err := value.FieldWithContext("Broken", NewEvaluationContext())
+	if !found || !errors.Is(err, ErrUnknownBinding) {
+		t.Fatalf("embedded failure = found %v, err %v; want ErrUnknownBinding", found, err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, found, err = value.FieldWithContext("Broken", NewEvaluationContextWithContext(ctx))
+	if found || !errors.Is(err, context.Canceled) {
+		t.Fatalf("embedded canceled read = found %v, err %v; want context.Canceled", found, err)
+	}
+}
