@@ -8,12 +8,12 @@ func listRemoveNullsValue(list Value, context *EvaluationContext) (Value, error)
 	if list.Kind() != KindList {
 		return Value{}, fmt.Errorf("List.RemoveNulls: %w", ErrTypeMismatch)
 	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if list.listGenerator == nil {
 		items, err := list.ListWithContext(context)
 		if err != nil { return Value{}, err }
-		if context == nil {
-			context = NewEvaluationContext()
-		}
 		out := make([]Value, 0)
 		for index, item := range items {
 			if item.Kind() == KindNull {
@@ -56,6 +56,9 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	if list.Kind() != KindList {
 		return Value{}, fmt.Errorf("List.Select: %w", ErrTypeMismatch)
 	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if predicate.Kind() != KindFunction {
 		return Value{}, fmt.Errorf("List.Select predicate: %w", ErrTypeMismatch)
 	}
@@ -81,7 +84,7 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 				out = append(out, item)
 			}
 		}
-		return ListValue(out...), nil
+		return Value{kind: KindList, list: out}, nil
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
@@ -130,13 +133,16 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	if list.Kind() != KindList {
 		return Value{}, fmt.Errorf("List.Distinct: %w", ErrTypeMismatch)
 	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	if list.listGenerator == nil {
 		items, err := list.ListWithContext(context)
 		if err != nil { return Value{}, err }
 		if context == nil {
 			context = NewEvaluationContext()
 		}
-		out := make([]Value, 0, len(items))
+		out := make([]Value, 0)
 		seen := &listValueSet{}
 		for index, item := range items {
 			cursor := 0
