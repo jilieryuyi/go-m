@@ -135,3 +135,15 @@ func TestTableSliceGrowthSlackUsesGeometricCapacity(t *testing.T) {
 		})
 	}
 }
+
+
+func TestTableWorkingSetRejectsNilContextEvenForZeroReservation(t *testing.T) {
+	working := newTableWorkingSet(nil)
+	if err := working.Reserve(0); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("zero-byte reservation error = %v, want byte-limit error", err)
+	}
+	if err := working.Reserve(1); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("positive reservation error = %v, want byte-limit error", err)
+	}
+	working.Release()
+}
