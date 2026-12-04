@@ -375,25 +375,85 @@ func (i *TableLineageGraphIndex) FindPath(fromID,toID string) ([]ColumnLineageGr
  return result,true
 }
 
+// TableLineageSourceImpact reports outputs affected by one exact terminal source.
+type TableLineageSourceImpact struct {
+	PlanNodeID string   `json:"planNodeId"`
+	ColumnName string   `json:"columnName"`
+	OutputNames []string `json:"outputNames"`
+}
+
+// OutputsDependingOnSources resolves many exact terminal source selectors in
+// one graph pass per output root. Results preserve selector order and graph
+// root order; selectors with no matching output return an empty OutputNames.
+func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumnDependencySource) ([]TableLineageSourceImpact, error) {
+	if i == nil {
+		return nil, fmt.Errorf("cannot query sources on a nil lineage graph index")
+	}
+	type sourceKey struct {
+		planNodeID string
+		columnName string
+	}
+	indexBySource := make(map[sourceKey]int, len(sources))
+	result := make([]TableLineageSourceImpact, 0, len(sources))
+	for _, source := range sources {
+		if source.PlanNodeID == "" || source.ColumnName == "" {
+			return nil, fmt.Errorf("source plan node ID and column name must not be empty")
+		}
+		key := sourceKey{planNodeID: source.PlanNodeID, columnName: source.ColumnName}
+		if _, exists := indexBySource[key]; exists {
+			continue
+		}
+		indexBySource[key] = len(result)
+		result = append(result, TableLineageSourceImpact{
+			PlanNodeID: source.PlanNodeID,
+			ColumnName: source.ColumnName,
+			OutputNames: []string{},
+		})
+	}
+	if len(result) == 0 {
+		return result, nil
+	}
+	for _, root := range i.graph.Roots {
+		visited := make(map[string]bool)
+		queue := []string{root.NodeID}
+		for len(queue) > 0 {
+			id := queue[0]
+			queue = queue[1:]
+			if visited[id] {
+				continue
+			}
+			visited[id] = true
+			node, ok := i.nodes[id]
+			if !ok {
+				continue
+			}
+			if node.Terminal {
+				key := sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}
+				if resultIndex, found := indexBySource[key]; found {
+					result[resultIndex].OutputNames = append(result[resultIndex].OutputNames, root.OutputName)
+				}
+			}
+			for _, edge := range i.forward[id] {
+				queue = append(queue, edge.To)
+			}
+		}
+	}
+	return result, nil
+}
+
 // OutputsDependingOnSource returns output names that reach an exact terminal
 // source identity. Output order follows the graph's root order.
-func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID,sourceName string) []string {
- if i==nil || planNodeID=="" || sourceName=="" { return nil }
- var result []string
- for _,root:=range i.graph.Roots {
-  visited:=map[string]bool{}
-  queue:=[]string{root.NodeID}
-  found:=false
-  for len(queue)>0 && !found {
-   id:=queue[0]; queue=queue[1:]
-   if visited[id] { continue }; visited[id]=true
-   node,ok:=i.nodes[id]; if !ok { continue }
-   if node.Terminal && node.PlanNodeID==planNodeID && node.Column==sourceName { found=true; break }
-   for _,edge:=range i.forward[id] { queue=append(queue,edge.To) }
-  }
-  if found { result=append(result,root.OutputName) }
- }
- return result
+func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID, sourceName string) []string {
+	if i == nil || planNodeID == "" || sourceName == "" {
+		return nil
+	}
+	results, err := i.OutputsDependingOnSources([]TableColumnDependencySource{{
+		PlanNodeID: planNodeID, ColumnName: sourceName,
+	}})
+	if err != nil || len(results) == 0 {
+		return nil
+	}
+	return results[0].OutputNames
 }
 
 // TableLineageOutputChange summarizes dependency changes for one output column.
