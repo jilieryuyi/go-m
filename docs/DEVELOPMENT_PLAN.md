@@ -3188,3 +3188,9 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Typed-nil handling is now explicit at the AST clone boundary, and parser-driven fuzz coverage has been added.
 - Next audit should enumerate every concrete Expr and TypeExpr node against clone coverage, including nested pointer/slice fields, then add table-driven mutation-isolation tests.
 - After clone hardening, return focus to M conformance: standard library coverage, type semantics, error behavior, and query evaluation fixtures.
+
+
+## P7-558 follow-up
+
+- Runtime evaluation now has the same typed-nil defensive boundary as AST cloning.
+- Next, complete the AST node/clone coverage inventory and add systematic nested-mutation tests. Then prioritize missing M language semantics and standard-library coverage before introducing a broad execution-plan layer.
