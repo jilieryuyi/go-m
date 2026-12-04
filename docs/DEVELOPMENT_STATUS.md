@@ -6504,3 +6504,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a multi-root convergence regression: both output roots reach the same terminal source, and MaxStates is verified as one query-wide budget across roots (three states fails; four succeeds).
 - Verified the exact-limit case returns both root-to-source routes in stable root order.
 - Exact-HEAD Go tests and CI remain unverified; no passing result is claimed.
+
+## P7-604 — Report output dependency source metadata changes (2026-12-04)
+
+- Extended TableLineageOutputChange with ChangedSources, carrying before/after dependency source records.
+- Output diff now compares complete source records for matching stable identities, so Operation and NodeID metadata changes are no longer silently ignored.
+- Added a regression test for an Operation-only change and JSON round-trip preservation.
+- Exact-HEAD Go tests and CI remain unverified; no passing result is claimed.
