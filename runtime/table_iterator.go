@@ -1231,7 +1231,7 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 				names: append([]string(nil), filtered.projectionNames...),
 				predicates: append([]Value(nil), t.filterPredicates...),
 				indexes: make([]int, len(t.filterPredicates)),
-				distinct: distinctTableIterator{keyNames: keys, seen: make(map[string]struct{})},
+				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		if t.projectionSource != nil {
@@ -1240,7 +1240,7 @@ func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error
 			return &projectDistinctTableIterator{
 				inner: source,
 				names: append([]string(nil), t.projectionNames...),
-				distinct: distinctTableIterator{keyNames: keys, seen: make(map[string]struct{})},
+				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		source, openErr := t.Iterate()
@@ -1635,6 +1635,7 @@ func (it *distinctTableIterator) releaseState() {
 	it.hasPendingDecision = false
 	it.pendingEquality = nil
 	it.keyNames = nil
+	it.comparer = Value{}
 }
 
 func (it *distinctTableIterator) Close() error {
