@@ -633,3 +633,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-579 — Metadata through table buffering and cell transformations](docs/P7-579.md)
 
 - [P7-580 — Metadata across table combination and grouping](docs/P7-580.md)
+
+- [P7-581 — Metadata through flat and nested table joins](docs/P7-581.md)
