@@ -5958,3 +5958,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Confirmed validators are skipped when source evaluation itself fails.
 - The tests exercise the existing thunk error-cache contract without changing its transient cancellation/resource-budget retry behavior.
 - Exact-HEAD CI remains the acceptance gate; no passing result is claimed without workflow evidence.
+
+
+## P7-542 — Native return-type parity across invocation modes (2026-12-04)
+
+- Added a table-driven regression matrix for eager, contextual, and lazy NativeFunction invocation.
+- Each invocation mode is required to reject a text result when the declared return type is number, using ErrNativeReturnType.
+- Added a lazy invocation regression confirming that an M Error value is propagated as an M error before ordinary return-type validation.
+- This locks in the shared post-invocation contract without duplicating or changing the existing implementation.
+- Exact-HEAD CI remains the acceptance gate; no passing result is claimed without workflow evidence.
