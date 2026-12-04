@@ -6627,3 +6627,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Full candidate validation and topological-order recomputation remain in place. Node/root/metadata combinations still use the full rebuild fallback.
 - Added multi-root/shared-branch differential coverage for multi-edge replacement, parallel paths, dependency-matrix parity, adjacency parity, and immutable snapshot/caller-input isolation.
 - Added a 2,048-edge high-fan-out / 1,024-edge replacement benchmark. No benchmark result or test-pass claim is made before exact-HEAD CI executes.
+
+
+## 2026-12-04 — P7-616 randomized lineage patch differential coverage
+
+- Added a deterministic 80-revision randomized edge-patch test. Each revision removes and adds a small batch of DAG edges, then compares the incrementally updated immutable index with a fresh full rebuild.
+- The differential checks graph snapshots, forward/reverse adjacency, topological order, and dependency matrix after every revision. The fixed seed makes failures reproducible.
+- This is test coverage only; it does not establish a performance improvement or replace exact-HEAD CI validation.
+- CI runner diagnostics for the previous P7-615 commits remain unavailable through the current GitHub Actions job wrapper; exact-HEAD test/race/vet status remains unverified.

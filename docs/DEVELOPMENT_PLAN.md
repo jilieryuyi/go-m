@@ -3501,3 +3501,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Execute the high-fan-out benchmark and compare allocations/time against the P7-614 single-edge benchmark and a full rebuild baseline.
 - Add deterministic randomized edge-patch sequences covering repeated endpoints, parallel edges, edge replacement, and shared-root dependency rows; compare every revision with a fresh index.
 - Profile candidate validation, graph snapshot copying, and topological sorting separately before attempting further incrementalization.
+
+
+## P7-616 follow-up
+
+- Run exact-HEAD formatting, unit tests, race detection, and vet; obtain usable GitHub Actions logs or run locally to diagnose the recent opaque job failures.
+- Extend randomized differential testing to node/root patches and invalid patch atomicity.
+- Only after parity coverage is green, prototype incremental topological-order repair and compare it with the current full Kahn rebuild.

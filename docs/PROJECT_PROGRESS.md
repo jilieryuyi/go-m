@@ -1668,3 +1668,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added selective dependency-row recomputation for output roots affected by changed edge sources; unaffected rows retain detached snapshots.
 - This improves lineage-index maintenance cost, not M language grammar or runtime compatibility. Whole-project estimate remains approximately 41% weighted / 38% conservative (low confidence); no evidence supports revising the overall estimate from this optimization alone.
 - Exact-HEAD tests, race, vet, and benchmark remain pending CI execution.
+
+
+## P7-616 — Randomized incremental-index differential tests
+
+- Added deterministic multi-revision randomized DAG edge patches (80 successive revisions) and compared each incremental snapshot with a full index rebuild.
+- Checks include graph content, both adjacency indexes, topological order, and dependency matrix. The test is reproducible from a fixed random seed.
+- Overall project estimate is unchanged; a test addition does not increase implementation coverage by itself.
