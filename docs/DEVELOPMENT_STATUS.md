@@ -6141,3 +6141,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Each evaluation creates a fresh child scope, reserves all binding names first, then installs memoizing thunks. Forward references, mutual visibility, laziness, and cyclic-thunk detection reuse the established Environment/Thunk implementation.
 - Added tests for forward references, unused bindings, cyclic bindings, and interpreter/plan parity. Function expressions and invocation remain interpreter-backed.
 - Local Go tests were not executed; exact-HEAD CI remains the validation gate.
+
+
+## P7-563 — Compiled function bodies and closures (2026-12-04)
+
+- FunctionExpr now creates a closure with a precompiled body node.
+- Closure invocation continues to use the existing argument-frame validation, delayed argument thunks, optional-parameter handling, parameter and return type checks, and cancellation checks.
+- Recursive functions work through the existing let-scope thunk and closure-capture model. InvokeExpr itself remains interpreter-backed so argument source order and named-argument binding retain one implementation.
+- Added regression tests for compiled calls, lazy unused arguments, recursive factorial, and interpreter parity. CI has not yet supplied an executable runner; no passing test claim is made.
