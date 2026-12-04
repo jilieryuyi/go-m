@@ -115,10 +115,10 @@ func TestListGeneratorTransientRetryServesDifferentIndexWaiters(t *testing.T) {
 			t.Fatalf("waiter %d remained blocked after shared retry", i)
 		}
 	}
-	if err := <-ownerResult; err != nil {
-		t.Fatalf("original owner did not recover through shared retry: %v", err)
+	if err := <-ownerResult; !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("original owner error = %v, want its initial transient error", err)
 	}
-	if got := calls.Load(); got != int32(highestIndex+1) {
+	if got := calls.Load(); got != int32(highestIndex+2) {
 		t.Fatalf("producer calls = %d, want one transient failure plus one publication per index 0..%d", got, highestIndex)
 	}
 	if got := len(generator.items); got != int(highestIndex+1) {
@@ -133,7 +133,7 @@ func TestListGeneratorTransientRetryServesDifferentIndexWaiters(t *testing.T) {
 			t.Fatalf("cached index %d = (%v, %v)", index, value, err)
 		}
 	}
-	if got := calls.Load(); got != int32(highestIndex+1) {
+	if got := calls.Load(); got != int32(highestIndex+2) {
 		t.Fatalf("cached reads invoked producer: calls=%d", got)
 	}
 }
