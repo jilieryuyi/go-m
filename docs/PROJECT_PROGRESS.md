@@ -1945,3 +1945,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Dependency-row batches now reuse a call-local BFS queue and visited/deduplication maps across output roots; queue processing uses a head index rather than repeatedly dropping the first element.
 - The traversal remains path-aware so alternate nested source paths are not collapsed. The workspace is local to each call and is not shared by immutable indexes.
 - Added old-algorithm parity tests covering diamond paths, unresolved nodes, and repeated workspace use, plus a 16/64/256-root allocation benchmark.
+
+## P7-648 — Batched output-reference index workspace
+
+- Reverse output-reference index construction now reuses one call-local BFS queue and visited-node map across output roots.
+- Root order and per-node output de-duplication are preserved; the workspace is discarded after construction and is not shared by immutable indexes.
+- Added parity coverage for diamond/shared-node reachability and allocation benchmarks for 16, 64, and 256 roots.
+- Exact-HEAD formatting, unit tests, race tests, vet, and benchmark execution remain pending. The preceding pre-change CI run failed without exposing job steps or downloadable logs; no source-level failure has been established.
