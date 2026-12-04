@@ -7414,3 +7414,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added regression cases for trailing list/invocation/record commas, a missing if branch, and a missing let value; tests assert parser progress to EOF and stable diagnostic counts.
 - Added the malformed forms to parser fuzz seeds.
 - Exact-HEAD CI and local Go test execution remain unverified.
+
+## P8-10 — Explicit error-expression nodes and diagnostic stability (2026-12-05)
+
+- Parser expression recovery now emits `ast.ErrorExpr` instead of disguising malformed syntax as an ordinary `ast.Literal` with `token.Illegal`.
+- Added regression assertions for recovered list elements, invocation arguments, and missing `if` branches, including source-span sanity and diagnostic presence.
+- Added repeat-parse checks that diagnostic count, order, message, and span remain deterministic for malformed record input.
+- Expanded fuzz seeds for consecutive separators and missing conditional branches.
+- Local Go tests and exact-HEAD CI remain unverified.
