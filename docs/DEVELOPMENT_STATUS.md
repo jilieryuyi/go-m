@@ -5716,3 +5716,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a regression test that aborts traversal after enqueuing pointer payloads and verifies the entire backing array is zeroed.
 - Documentation: [P7-514](P7-514.md).
 - Source and test are committed; test execution, formatting, vet, race, and benchmarks remain unverified.
+
+## P7-515 — Unify indexed lineage traversal on the shared BFS kernel (2026-12-04)
+
+- Replaced the indexed graph's private BFS implementation with the generic traversal kernel.
+- Forward and reverse traversal now share queue cleanup, visited-state management, cancellation, and maximum-state enforcement.
+- Preserved discovery-time visitor callbacks, early stop, deterministic adjacency order, previous-node tracking, and depth limits.
+- Added forward/reverse early-stop regression coverage; existing context and budget tests cover default unlimited budgets and bounded traversals.
+- Documentation: [P7-515](P7-515.md).
+- Code and tests are committed; hosted Actions remains unverified because jobs fail without retrievable logs.
