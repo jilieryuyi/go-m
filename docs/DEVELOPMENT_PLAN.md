@@ -3608,3 +3608,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Add rollover regression coverage.
 - [x] Benchmark generation stamps against reused-map clearing and fresh per-root state.
 - [ ] Run formatting, full tests, race tests, vet, pinned Unicode verification, lexer fuzz, and benchmark on the exact commit; record measured results and inspect CI logs.
+
+
+## P7-650 — Generation-stamped dependency matrix workspace
+
+- [x] Replace per-root clearing of visited and de-duplication maps with generation stamps.
+- [x] Handle generation rollover safely.
+- [x] Preserve path-aware shared-DAG source references.
+- [x] Add rollover regression test and old-clear benchmark baseline.
+- [ ] Run gofmt, full tests, race tests, vet, and benchmark on exact HEAD; inspect CI and record measured results.
