@@ -5932,3 +5932,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Explicitly supplied null values are validated rather than being implicitly exempted because the parameter is optional.
 - Optional closure parameter annotations no longer become nullable solely because the parameter is optional.
 - Added regression tests for typed closures, native validators, and lazy thunk binding. Exact-HEAD CI validation remains pending.
+
+
+## P7-539 — Lazy native optional argument conformance (2026-12-04)
+
+- Added an end-to-end evaluator regression for a lazy native function with an optional parameter before a required named parameter.
+- Verified that omission is exposed to the lazy implementation as M null without invoking the parameter validator.
+- Verified that explicitly supplied null remains a supplied thunk and fails a non-nullable native validator when forced.
+- Confirmed this distinction is preserved through named-argument reordering and lazy thunk forcing.
+- Exact-HEAD CI is the acceptance gate; no passing result is claimed until a successful workflow is observed.
