@@ -1841,3 +1841,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added transaction-atomicity coverage for a batch containing both a valid insertion and a cycle-producing insertion.
 - Checks topology, adjacency, dependency rows, and immutable snapshot preservation against full rebuild behavior.
 - No performance claim is made; merged interval optimization awaits measured evidence.
+
+
+## P7-634 — Batch topology working-copy optimization
+
+- Removed repeated full topological-order/rank slice copies from the per-edge repair loop; working copies are now made once per batch.
+- Added a focused regression for multiple backward edges, valid returned ranks, and immutable input slices.
+- This is a reduction in explicit copying work, not a measured speedup; runtime benchmarks remain pending.
