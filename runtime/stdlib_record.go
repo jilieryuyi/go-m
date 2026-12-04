@@ -278,32 +278,43 @@ func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
 }
 
 func recordFieldNames(args []Value, _ *EvaluationContext) (Value, error) {
-	fields, err := recordFieldThunks(args[0])
-	if err != nil { return Value{}, err }
-	names := make([]Value, len(fields))
-	for i, field := range fields {
-		names[i] = TextValue(field.Name)
+	backing, ok := args[0].recordBackingValue()
+	if !ok { return Value{}, ErrTypeMismatch }
+	count := len(backing.record)
+	if backing.lazyFields != nil { count = len(backing.lazyFields) }
+	names := make([]Value, count)
+	for i := 0; i < count; i++ {
+		if backing.lazyFields != nil {
+			names[i] = TextValue(backing.lazyFields[i].Name)
+		} else {
+			names[i] = TextValue(backing.record[i].Name)
+		}
 	}
 	return ListValue(names...), nil
 }
 
-// recordHasFields checks field existence without forcing any field thunk.
-// M accepts either one field name or a list of names.
+// recordHasFields checks field existence without allocating replacement
+// thunks or forcing any field value. M accepts one name or a list of names.
 func recordHasFields(args []Value, context *EvaluationContext) (Value, error) {
-	fields, err := recordFieldThunks(args[0])
-	if err != nil { return Value{}, err }
+	backing, ok := args[0].recordBackingValue()
+	if !ok { return Value{}, ErrTypeMismatch }
 	var names []string
 	if name, ok := args[1].Text(); ok {
 		names = []string{name}
 	} else if args[1].Kind() == KindList {
+		var err error
 		names, err = textList(args[1], context)
 		if err != nil { return Value{}, fmt.Errorf("Record.HasFields fieldNames: %w", err) }
 	} else {
 		return Value{}, fmt.Errorf("Record.HasFields fieldNames must be text or a list of text")
 	}
-	available := make(map[string]struct{}, len(fields))
-	for _, field := range fields {
-		available[field.Name] = struct{}{}
+	available := make(map[string]struct{})
+	if backing.lazyFields != nil {
+		available = make(map[string]struct{}, len(backing.lazyFields))
+		for _, field := range backing.lazyFields { available[field.Name] = struct{}{} }
+	} else {
+		available = make(map[string]struct{}, len(backing.record))
+		for _, field := range backing.record { available[field.Name] = struct{}{} }
 	}
 	for _, name := range names {
 		if _, found := available[name]; !found {
