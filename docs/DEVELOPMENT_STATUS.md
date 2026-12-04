@@ -4864,3 +4864,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Verified unrelated context charges remain untouched, the original Close error is replayed, and the upstream iterator is closed once.
 - Build Snapshot charges remain retained pending a concurrency-safe reservation token in Materialize; no unsafe BytesConsumed delta accounting was introduced.
 - Local Go tests were not run; GitHub Actions failure remains unresolved because diagnostic job output is unavailable.
+
+
+## P7-386 — Owned reservations for Join build snapshots (2026-12-04)
+
+- Introduced an owner-scoped retained-byte reservation token with synchronized, idempotent release.
+- Added an internal Materialize variant that returns the token for detached schema and row-slot charges and rolls back partial work on failure; the public Materialize API remains source-compatible and cumulative.
+- Streaming Join now owns and releases its build snapshot token together with its published index, including after retryable index-build failures.
+- Added tests for concurrent release, unrelated-charge isolation, post-release rejection, partial materialization rollback, exact snapshot cost, and Join close lifecycle.
+- Local Go tests were not run; inspect the latest Actions result before claiming CI success.
