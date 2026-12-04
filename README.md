@@ -538,3 +538,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-521 — Pooled lineage workspaces and generation-stamped visited state](docs/P7-521.md)
 
 - [P7-522 — Batched lineage traversal](docs/P7-522.md)
+
+- [P7-523 — Simultaneous multi-source lineage BFS](docs/P7-523.md)
