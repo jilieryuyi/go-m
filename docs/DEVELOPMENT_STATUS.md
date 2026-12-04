@@ -4938,3 +4938,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Sort, GroupIncremental, and other blocking operators using the working-set helper inherit the unified ownership lifecycle without changing public APIs or result accounting.
 - Preserved nil-context behavior, including zero-byte reservation rejection; added a regression test.
 - Exact-HEAD CI remains inconclusive because the hosted runner did not allocate and no test steps executed.
+
+
+## P7-404 — Incremental Group reservation arithmetic (2026-12-04)
+
+- Replaced unchecked key/aggregation descriptor arithmetic with checked int64 sizing.
+- Added checked addition for group descriptor, hash key entry, bucket slot and capacity-slack reservations before the atomic working-set admission.
+- Added overflow and normal-arithmetic regression coverage.
+- No public API or grouping behavior changed.
+- Exact-HEAD CI status must be interpreted cautiously: runner allocation failures with zero executed steps are inconclusive.
