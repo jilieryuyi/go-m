@@ -305,3 +305,67 @@ func TestValueEqualityStateProcessesWideRecordsIncrementally(t *testing.T) {
 		}
 	}
 }
+
+
+func equalityGenerator(values []Value, nextError func(int64) error) Value {
+	generator := &listGeneratorData{}
+	generator.next = func(ctx *EvaluationContext, index int64) (Value, bool, error) {
+		if nextError != nil {
+			if err := nextError(index); err != nil {
+				return Value{}, false, err
+			}
+		}
+		if index >= int64(len(values)) {
+			return Value{}, false, nil
+		}
+		return values[index], true, nil
+	}
+	return Value{kind: KindList, listGenerator: generator}
+}
+
+func TestValueEqualityStateStreamsDynamicLists(t *testing.T) {
+	left := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2), NumberFromInt64(3)}, nil)
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("dynamic equality = (%t, %v), want equal", equal, err)
+	}
+}
+
+func TestValueEqualityStateDetectsDynamicListLengthMismatch(t *testing.T) {
+	left := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(1)}, nil)
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || equal {
+		t.Fatalf("dynamic length mismatch = (%t, %v), want unequal", equal, err)
+	}
+}
+
+func TestValueEqualityStateResumesAfterOneSidedDynamicRead(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	leftCalls := 0
+	rightCalls := 0
+	left := equalityGenerator([]Value{NumberFromInt64(10), NumberFromInt64(20)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(10), NumberFromInt64(20)}, func(index int64) error {
+		rightCalls++
+		if index == 0 && rightCalls == 1 {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	})
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContextWithContext(cancelled)); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first Next = (%t, %v), want cancellation after left read", equal, err)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if rightCalls != 3 {
+		t.Fatalf("right generator calls = %d, want 3 (transient failure, retry first item, second item)", rightCalls)
+	}
+	if left.listGenerator == nil || len(left.listGenerator.items) != 2 {
+		t.Fatalf("left generator produced %d items, want exactly 2", len(left.listGenerator.items))
+	}
+}
