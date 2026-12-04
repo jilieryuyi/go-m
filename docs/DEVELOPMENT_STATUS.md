@@ -5923,3 +5923,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Kept optional parameters in the middle of a signature valid; callers can omit them while supplying later required parameters by name.
 - Added regression tests for duplicate/empty signatures across both binders and for null-valued versus omitted optional slots at the binding boundary.
 - The tests have been committed, but exact-HEAD CI has not yet provided readable logs; no passing test result is claimed.
+
+
+## P7-538 — Optional argument omission provenance (2026-12-04)
+
+- Added a presence bitmap for eager call binding and propagated it into native argument validation.
+- Lazy call binding now preserves omitted slots as nil markers; closure/native lazy invocation materializes null only after recognizing omission.
+- Explicitly supplied null values are validated rather than being implicitly exempted because the parameter is optional.
+- Optional closure parameter annotations no longer become nullable solely because the parameter is optional.
+- Added regression tests for typed closures, native validators, and lazy thunk binding. Exact-HEAD CI validation remains pending.
