@@ -488,3 +488,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-495 — Batched exact-source impact queries](docs/P7-495.md)
 
 - [P7-496 — Reusable indexed impact-path queries](docs/P7-496.md)
+
+- [P7-497 — Iterative deep-graph impact traversal](docs/P7-497.md)
