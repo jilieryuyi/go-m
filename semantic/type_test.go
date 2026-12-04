@@ -371,3 +371,38 @@ func TestFunctionAssignableRequiresCompatibleNamedParameters(t *testing.T) {
 		t.Fatal("two positional-only unnamed signatures should remain compatible")
 	}
 }
+
+
+func TestFunctionAssignableVarianceMatrix(t *testing.T) {
+	number := primitive("number")
+	any := AnyType()
+	text := primitive("text")
+	fn := func(parameter Type, optional bool, result Type) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "value", Type: parameter, Optional: optional}},
+			Return: typePointer(result),
+		}
+	}
+	cases := []struct {
+		name string
+		source, target Type
+		want bool
+	}{
+		{"accepts broader parameter", fn(any, false, number), fn(number, false, any), true},
+		{"rejects narrower parameter", fn(number, false, number), fn(any, false, number), false},
+		{"returns narrower result", fn(number, false, number), fn(number, false, any), true},
+		{"rejects broader result", fn(number, false, any), fn(number, false, number), false},
+		{"optional source satisfies required target", fn(number, true, number), fn(number, false, number), true},
+		{"required source rejects optional target", fn(number, false, number), fn(number, true, number), false},
+		{"parameter name is part of named-call contract", fn(number, false, number), Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: number}}, Return: typePointer(number)}, false},
+		{"incompatible parameter type", fn(text, false, number), fn(number, false, number), false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsAssignable(tc.source, tc.target); got != tc.want {
+				t.Fatalf("IsAssignable(%s, %s) = %v, want %v", tc.source, tc.target, got, tc.want)
+			}
+		})
+	}
+}
