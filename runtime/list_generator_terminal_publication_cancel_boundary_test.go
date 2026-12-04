@@ -14,6 +14,8 @@ import (
 type publicationGateContext struct {
 	context.Context
 	errCalls atomic.Int32
+	canceled atomic.Bool
+	done     chan struct{}
 	gate     chan struct{}
 	release  chan struct{}
 }
@@ -21,6 +23,7 @@ type publicationGateContext struct {
 func newPublicationGateContext() *publicationGateContext {
 	return &publicationGateContext{
 		Context: context.Background(),
+		done:    make(chan struct{}),
 		gate:    make(chan struct{}),
 		release: make(chan struct{}),
 	}
@@ -31,8 +34,11 @@ func (c *publicationGateContext) Err() error {
 		close(c.gate)
 		<-c.release
 	}
-	return c.Context.Err()
+	if c.canceled.Load() { return context.Canceled }; return nil
 }
+
+func (c *publicationGateContext) Done() <-chan struct{} { return c.done }
+func (c *publicationGateContext) Cancel() { if c.canceled.CompareAndSwap(false, true) { close(c.done) } }
 
 func TestListGeneratorCancellationAtTerminalPublicationBoundary(t *testing.T) {
 	permanentErr := errors.New("terminal producer failure")
@@ -47,8 +53,7 @@ func TestListGeneratorCancellationAtTerminalPublicationBoundary(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			gate := newPublicationGateContext()
-			host, cancel := context.WithCancel(gate)
-			defer cancel()
+			host := gate
 			var calls atomic.Int32
 
 			generator := &listGeneratorData{}
@@ -74,7 +79,7 @@ func TestListGeneratorCancellationAtTerminalPublicationBoundary(t *testing.T) {
 
 			// The callback has returned, but the publication mutex has not yet
 			// been reacquired. Cancellation must win before EOF/error is stored.
-			cancel()
+			gate.Cancel()
 			close(gate.release)
 
 			select {
