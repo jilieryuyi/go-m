@@ -643,3 +643,29 @@ func TestGroupIncrementalPreservesCancellationAndSourceCloseErrors(t *testing.T)
 		t.Fatalf("source iterator Close calls=%d, want exactly 1", iterator.closeCalls)
 	}
 }
+
+
+func TestGroupIncrementalRejectsResultWhenSourceCloseFailsAfterExhaustion(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
+	closeErr := errors.New("source close failed after exhaustion")
+	iterator := &closeErrorRowsIterator{row: row, closeErr: closeErr}
+	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator { return &testCountAccumulator{} },
+	}}, GroupKindLocal)
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("GroupIncremental error=%v, want source Close error", err)
+	}
+	if result != nil {
+		t.Fatalf("result=%#v, want nil when source cleanup fails after successful aggregation", result)
+	}
+	if iterator.closeCalls != 1 {
+		t.Fatalf("source iterator Close calls=%d, want exactly 1", iterator.closeCalls)
+	}
+}
