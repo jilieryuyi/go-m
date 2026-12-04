@@ -4777,3 +4777,6 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Each index continues to charge logical entries; additional charges cover only unused capacity slots at growth boundaries. Growth reservation happens before allocation and append.
 - Join build-memory estimates now include per-key hash-bucket and composite-fallback slice slack, with new tests for three entries (one spare slot) and runtime/estimate parity.
 - This does not estimate Go map bucket growth itself; that remains explicitly outside the current deterministic model. Go formatting, tests, race, vet, and exact-HEAD CI are unverified.
+
+
+P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity slack atomically; a failed third-entry growth leaves both retained fallback length and byte consumption unchanged. Group reserves each slot plus its growth slack together, and Join rolls back its temporary build-index reservations on initialization failure. Added a regression test for the Distinct failed-growth path.
