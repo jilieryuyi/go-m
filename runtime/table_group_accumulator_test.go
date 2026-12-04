@@ -440,6 +440,7 @@ func TestGroupIncrementalReservesDeclaredAccumulatorBytesBeforeFactory(t *testin
 func TestGroupIncrementalDeclaredAccumulatorReservationAndLegacyAccounting(t *testing.T) {
 	source, err := TableFromRecords([]Value{
 		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
 	})
 	if err != nil { t.Fatal(err) }
 	_, stats, err := source.GroupIncrementalWithStats(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
@@ -451,8 +452,8 @@ func TestGroupIncrementalDeclaredAccumulatorReservationAndLegacyAccounting(t *te
 		NewAccumulator:func() TableAccumulator { return &initiallyAllocatedAccumulator{retained:24} },
 	}}, GroupKindLocal)
 	if err != nil { t.Fatal(err) }
-	if stats.GroupAccumulatorBytes != 64 {
-		t.Fatalf("initial accumulator bytes=%d, want declared 40 plus legacy 24", stats.GroupAccumulatorBytes)
+	if stats.GroupAccumulatorBytes != 128 {
+		t.Fatalf("initial accumulator bytes=%d, want two groups each reserving declared 40 plus legacy 24", stats.GroupAccumulatorBytes)
 	}
 }
 
