@@ -7356,3 +7356,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added negative and recovery regression tests, including preservation of later valid fields.
 - The shared implementation also enforces this syntax in table row record types.
 - Exact-HEAD CI remains pending; no local test pass is claimed.
+
+## P8-03 — Record type field recovery (2026-12-05)
+
+- Fixed record-type parsing after an explicit field assignment whose type expression is missing.
+- A comma, closing bracket, or EOF immediately after `=` now produces a targeted diagnostic without consuming the enclosing delimiter.
+- Added record-type and table-row-type regressions proving that later valid fields remain in the AST.
+- Added a closing-bracket regression proving that a missing field type does not trigger a secondary false missing-bracket diagnostic.
+- Exact-HEAD CI is pending; no local test pass is claimed.
