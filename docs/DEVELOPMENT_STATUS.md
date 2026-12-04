@@ -7432,3 +7432,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Updated the evaluator to return `ErrInvalidSyntaxExpression` when an invalid syntax node reaches execution, rather than converting it into a catchable M `MError`.
 - Added cross-stage tests proving malformed conditional syntax is rejected distinctly while `error null` retains its M error semantics.
 - Static inspection completed; local Go tests and exact-HEAD CI remain unverified.
+
+
+## P8-12 — Syntax-aware program execution boundary (2026-12-05)
+
+- Added `ast.Program.HasSyntaxErrors`, populated by the parser for both expression programs and section documents.
+- Added `Evaluator.EvaluateProgram`, which refuses to execute a program carrying parser diagnostics, preventing callers from accidentally discarding the diagnostic slice and executing a partially recovered AST.
+- Added explicit errors for syntax-damaged programs and programs without a top-level expression. Section-document evaluation remains separate.
+- Added parser and runtime regression tests, including a malformed unselected conditional branch to verify rejection occurs before lazy branch evaluation.
+- Static inspection completed; local Go tests and exact-HEAD CI remain unverified.
