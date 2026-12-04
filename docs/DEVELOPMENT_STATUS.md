@@ -5261,7 +5261,7 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 ## P7-470 — AddColumn lexical shadowing and row aliases (2026-12-04)
 
 - Static AddColumn dependency analysis now resolves lexical let bindings before recognizing the implicit each parameter, preserving M lexical shadowing.
-- Row references can be followed through direct and chained let-bound aliases (for example, `let row = _, alias = row in alias[id]`).
+- Row references can be followed through direct and chained let-bound aliases (for example, `let row = _, alias = row in alias[id]`); literal text item access through an alias (for example, `row["id"]`) is also resolved.
 - Computed item access through a row alias remains unresolved; the analyzer does not infer a dependency from a dynamic key.
 - Added M-source regressions for row alias chains and a let binding named `_` that shadows the each parameter.
 - Binding-identity cycle detection and unused-binding exclusion remain intact.
