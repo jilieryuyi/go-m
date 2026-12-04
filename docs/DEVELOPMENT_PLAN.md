@@ -3398,3 +3398,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add lineage coverage for left pass-through fields under RightOuter/FullOuter nullable schema and verify plan snapshots remain detached.
 - Characterize ordinary equality behavior for Error-valued keys only after locating the authoritative equality implementation and matching M semantics.
 - Run go test ./..., go test -race ./..., and go vet ./... on an assigned Actions runner; report exact-head execution.
+
+
+## P7-594 follow-up
+
+- Add a direct TraceColumnLineageGraph assertion for NestedJoin source-edge paths and verify JSON round-trip retains them.
+- Consider path-aware graph traversal for expanded nested fields: the current graph preserves field selectors on edges but still exposes the full nested-table dependency set at the NestedJoin node.
+- Add coverage for nested field selectors when the right input itself is a projected, renamed, or expanded plan.
+- Characterize ordinary Error-key equality only after confirming the canonical M equality implementation and expected semantics.
+- Validate the latest commit with the complete test, race, and vet workflow when an Actions runner is assigned.
