@@ -548,12 +548,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 						SourceOperation: sourceOperation,
 					}
 				}
-				if dependencies, complete := addColumnExpressionDependencies(a[2], table); complete {
+				analysis := AnalyzeColumnDependencies(a[2], table)
+				if analysis.Complete {
 					result.columnLineage = append(result.columnLineage, ColumnLineage{
 						OutputName: name,
 						SourceOperation: sourceOperation,
-					SourceInputIndex: 0,
-					SourceColumns: dependencies,
+						SourceInputIndex: 0,
+						SourceColumns: analysis.Columns,
 					})
 				}
 				return TableValue(result), nil
