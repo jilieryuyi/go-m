@@ -916,3 +916,96 @@ func TestNestedTypeParserStopsAtMaximumDepth(t *testing.T) {
 		t.Fatalf("expected maximum-depth diagnostic, got %v", diagnostics)
 	}
 }
+
+
+func TestCompoundTypeSourceSpansAreNestedAndExact(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		table  bool
+	}{
+		{
+			name:   "record with function field",
+			source: "type [Callback = function (x as number) as text]",
+		},
+		{
+			name:   "table with nullable field",
+			source: "type table [Value = nullable number]",
+			table:  true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			program, diagnostics := Parse(tt.source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("Parse diagnostics: %v", diagnostics)
+			}
+			value, ok := program.Expression.(*ast.TypeValueExpr)
+			if !ok || value.Type == nil {
+				t.Fatalf("expression = %#v, want type value", program.Expression)
+			}
+			if got, want := value.GetSpan(), (ast.Span{Start: 0, End: len(tt.source)}); got != want {
+				t.Fatalf("type-value span = %#v, want %#v", got, want)
+			}
+
+			var record *ast.RecordType
+			if tt.table {
+				table, ok := value.Type.(*ast.TableType)
+				if !ok {
+					t.Fatalf("type = %#v, want table type", value.Type)
+				}
+				if got, want := table.GetSpan(), (ast.Span{Start: strings.Index(tt.source, "table"), End: len(tt.source)}); got != want {
+					t.Fatalf("table span = %#v, want %#v", got, want)
+				}
+				record = table.Row
+			} else {
+				var ok bool
+				record, ok = value.Type.(*ast.RecordType)
+				if !ok {
+					t.Fatalf("type = %#v, want record type", value.Type)
+				}
+			}
+			if record == nil || len(record.Fields) != 1 {
+				t.Fatalf("record = %#v, want one field", record)
+			}
+			field := record.Fields[0]
+			if field.Type == nil {
+				t.Fatal("record field type is nil")
+			}
+			if field.GetSpan().Start < record.GetSpan().Start ||
+				field.GetSpan().End > record.GetSpan().End ||
+				field.GetSpan().End < field.GetSpan().Start {
+				t.Fatalf("field span %#v escapes record span %#v", field.GetSpan(), record.GetSpan())
+			}
+			if field.Type.GetSpan().Start < field.GetSpan().Start ||
+				field.Type.GetSpan().End > field.GetSpan().End ||
+				field.Type.GetSpan().End < field.Type.GetSpan().Start {
+				t.Fatalf("field type span %#v escapes field span %#v", field.Type.GetSpan(), field.GetSpan())
+			}
+			if fn, ok := field.Type.(*ast.FunctionType); ok {
+				if fn.Return == nil || len(fn.Parameters) != 1 {
+					t.Fatalf("function type is incomplete: %#v", fn)
+				}
+				if fn.Parameters[0].GetSpan().Start < fn.GetSpan().Start ||
+					fn.Parameters[0].GetSpan().End > fn.GetSpan().End {
+					t.Fatalf("parameter span %#v escapes function span %#v", fn.Parameters[0].GetSpan(), fn.GetSpan())
+				}
+			}
+		})
+	}
+}
+
+func TestTypeValueUsesGuardedTypeParser(t *testing.T) {
+	source := "type " + strings.Repeat("nullable ", MaxParseDepth+16) + "number"
+	_, diagnostics := Parse(source)
+	found := false
+	for _, diagnostic := range diagnostics {
+		if strings.Contains(diagnostic.Message, "maximum parser nesting depth") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected type-value parsing to enforce maximum depth, got %v", diagnostics)
+	}
+}
