@@ -7787,3 +7787,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Confirms cached readers bypass the active producer, cancellation remains effective on cache hits, and no duplicate producer callback or state transition occurs.
 - The existing cache-before-wait ordering already satisfies the contract; no production change was justified. See `docs/P8-80.md`.
 - Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-81)
+
+- Added `TestListGeneratorCanceledOwnerPanicDoesNotPoisonRetry`.
+- A producer owner is canceled while its callback is blocked; the callback then panics after a live waiter has joined.
+- Verifies panic recovery is followed by the owner-cancellation publication guard, so the owner receives `context.Canceled` and the panic does not become a shared permanent error.
+- The live waiter takes over at index zero and publishes exactly one successful value; the generator remains nonterminal and reusable.
+- No production change was justified by the inspected state machine. See `docs/P8-81.md`.
+- Go tests, race detector, vet, and exact-HEAD CI remain unverified.
