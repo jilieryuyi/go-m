@@ -91,3 +91,24 @@ func TestBuildTableColumnDependencyRowsWorkspaceCanBeReused(t *testing.T) {
 	second := buildTableColumnDependencyRowsWithWorkspace([]TableLineageRoot{{OutputName:"out",NodeID:"out"}},byID,adj,workspace)
 	if !reflect.DeepEqual(first,second) { t.Fatalf("workspace reuse changed output: %#v != %#v",first,second) }
 }
+
+
+func TestTableColumnDependencyWorkspaceGenerationRollover(t *testing.T) {
+	workspace := &tableColumnDependencyWorkspace{
+		queue: []tableColumnDependencyState{{nodeID: "stale"}},
+		visited: map[tableColumnDependencyVisitKey]uint64{
+			{nodeID: "stale", path: "[]"}: 7,
+		},
+		seenSources: map[string]uint64{"stale": 7},
+		seenReferences: map[string]uint64{"stale": 7},
+		generation: ^uint64(0),
+	}
+	workspace.reset()
+	if workspace.generation != 1 {
+		t.Fatalf("generation after rollover = %d, want 1", workspace.generation)
+	}
+	if len(workspace.queue) != 0 || len(workspace.visited) != 0 ||
+		len(workspace.seenSources) != 0 || len(workspace.seenReferences) != 0 {
+		t.Fatalf("stale workspace state survived rollover: %#v", workspace)
+	}
+}
