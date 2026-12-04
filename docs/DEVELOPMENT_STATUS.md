@@ -6777,3 +6777,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added invalid mixed-patch rejection coverage to verify failed updates do not mutate the source snapshot.
 - No incremental mixed-patch fast path is claimed; this combination continues to use conservative candidate validation and full index rebuilding.
 - The preceding push workflow failed, and its job-log endpoint returned BlobNotFound. The failure cause is unknown; exact-HEAD validation of P7-629 remains pending.
+
+
+## P7-630 — Incremental mixed deletion and edge patches
+
+- Added a composed fast path for pure node deletions combined with explicit edge additions/removals, when node additions, node metadata updates, and root replacement are absent.
+- The implementation first applies copy-on-write deletion, then composes the validated edge delta through copy-on-write adjacency buckets and the existing topological repair path.
+- Dependency rows are recomputed in two stages, limited to roots affected by deleted nodes and then roots affected by changed edge sources.
+- Extended the differential regression to assert that an unrelated immutable adjacency bucket is shared with the previous snapshot.
+- Unsupported mixed changes retain the validated full-rebuild fallback. Exact-HEAD tests, race detection, vet, and benchmark measurements remain unverified.
