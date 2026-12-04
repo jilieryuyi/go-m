@@ -64,3 +64,50 @@ func TestTableLineageGraphRevisionSpansEmptyImpact(t *testing.T) {
 		t.Fatalf("empty impact spans = %#v",got)
 	}
 }
+
+
+func TestTableLineageGraphRevisionSpansPreservesPresenceGaps(t *testing.T) {
+	impact := TableLineageGraphRevisionImpact{
+		AffectedOutputs: []string{"out"},
+		Before: TableLineageGraph{Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out_v0"}}},
+		After:  TableLineageGraph{Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out_v2"}}},
+		Transitions: []TableLineageGraphDiff{
+			{AffectedOutputs: []string{"out"}, OutputChanges: []TableLineageOutputChange{{OutputName: "out", ChangeKind: "removed"}}},
+			{AffectedOutputs: []string{"out"}, OutputChanges: []TableLineageOutputChange{{OutputName: "out", ChangeKind: "added"}}},
+		},
+		FinalStateAffectedOutputs: nil,
+	}
+
+	got := TableLineageGraphRevisionSpans(impact)
+	if len(got) != 1 {
+		t.Fatalf("got %d spans, want 1: %#v", len(got), got)
+	}
+	span := got[0]
+	if span.Lifecycle != string(TableLineageOutputTransient) {
+		t.Fatalf("lifecycle = %q, want transient", span.Lifecycle)
+	}
+	if span.FirstRevision != 0 || span.LastRevision != 2 {
+		t.Fatalf("presence bounds = [%d,%d], want [0,2]", span.FirstRevision, span.LastRevision)
+	}
+	if !reflect.DeepEqual(span.PresentRevisions, []int{0, 2}) {
+		t.Fatalf("present revisions = %v, want [0 2]", span.PresentRevisions)
+	}
+	if !reflect.DeepEqual(span.TouchedTransitions, []int{0, 1}) {
+		t.Fatalf("touched transitions = %v, want [0 1]", span.TouchedTransitions)
+	}
+}
+
+func TestTableLineageGraphRevisionSpansPresenceTimelineIsDetached(t *testing.T) {
+	impact := TableLineageGraphRevisionImpact{
+		AffectedOutputs: []string{"out"},
+		Before: TableLineageGraph{Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}}},
+		After: TableLineageGraph{Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}}},
+		Transitions: []TableLineageGraphDiff{{AffectedOutputs: []string{"out"}}},
+	}
+	got := TableLineageGraphRevisionSpans(impact)
+	got[0].PresentRevisions[0] = 99
+	fresh := TableLineageGraphRevisionSpans(impact)
+	if !reflect.DeepEqual(fresh[0].PresentRevisions, []int{0, 1}) {
+		t.Fatalf("presence timeline aliases internal state: %v", fresh[0].PresentRevisions)
+	}
+}
