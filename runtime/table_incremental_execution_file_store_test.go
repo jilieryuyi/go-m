@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"sync"
 	"testing"
 )
@@ -278,4 +279,60 @@ func TestIncrementalExecutionFileStoreRetentionValidatesBeforeDeleting(t *testin
 	if _, err := store.Audit(run.Snapshot().RunID); err == nil {
 		t.Fatal("audit should reject corrupt history")
 	}
+}
+
+func TestIncrementalExecutionFileStoreInspectAndCleanupTemporaryFiles(t *testing.T) {
+	directory := t.TempDir()
+	store, err := NewTableIncrementalExecutionFileStore(directory)
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("recovery-inspect", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	if err := store.Save(run.Snapshot()); err != nil { t.Fatal(err) }
+
+	rootTemp := filepath.Join(directory, ".checkpoint-orphan.tmp")
+	historyDir := store.historyDirectory(run.Snapshot().RunID)
+	historyTemp := filepath.Join(historyDir, ".history-orphan.tmp")
+	freshTemp := filepath.Join(historyDir, ".history-fresh.tmp")
+	for _, path := range []string{rootTemp, historyTemp, freshTemp} {
+		if err := os.WriteFile(path, []byte("partial"), 0o600); err != nil { t.Fatal(err) }
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	for _, path := range []string{rootTemp, historyTemp} {
+		if err := os.Chtimes(path, old, old); err != nil { t.Fatal(err) }
+	}
+	lockPath := store.snapshotPath(run.Snapshot().RunID) + ".lock"
+	if err := os.WriteFile(lockPath, []byte("pid=123\ncreated=unknown\n"), 0o600); err != nil { t.Fatal(err) }
+	inspection, err := store.InspectRecovery(run.Snapshot().RunID)
+	if err != nil { t.Fatal(err) }
+	if !inspection.LockPresent || !strings.Contains(inspection.LockContents, "pid=123") {
+		t.Fatalf("lock inspection = %#v; want lock details", inspection)
+	}
+	if len(inspection.TemporaryFiles) != 3 {
+		t.Fatalf("temporary files = %v; want 3", inspection.TemporaryFiles)
+	}
+	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
+
+	removed, err := store.CleanupTemporaryFiles(run.Snapshot().RunID, time.Hour)
+	if err != nil { t.Fatal(err) }
+	if len(removed) != 2 { t.Fatalf("removed files = %v; want two old files", removed) }
+	if _, err := os.Stat(freshTemp); err != nil { t.Fatalf("fresh temp file should remain: %v", err) }
+	if _, err := os.Stat(store.snapshotPath(run.Snapshot().RunID)); err != nil { t.Fatalf("latest checkpoint was removed: %v", err) }
+	if _, err := os.Stat(store.historyPath(run.Snapshot().RunID, 1)); err != nil { t.Fatalf("history checkpoint was removed: %v", err) }
+	if _, err := store.CleanupTemporaryFiles(run.Snapshot().RunID, 0); err == nil {
+		t.Fatal("cleanup should reject non-positive age")
+	}
+}
+
+func TestIncrementalExecutionFileStoreCleanupDoesNotDeleteRecentTemporaryFiles(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("recovery-recent", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	if err := store.Save(run.Snapshot()); err != nil { t.Fatal(err) }
+	temp := filepath.Join(store.directory, ".checkpoint-recent.tmp")
+	if err := os.WriteFile(temp, []byte("partial"), 0o600); err != nil { t.Fatal(err) }
+	removed, err := store.CleanupTemporaryFiles(run.Snapshot().RunID, time.Hour)
+	if err != nil { t.Fatal(err) }
+	if len(removed) != 0 { t.Fatalf("removed = %v; want none", removed) }
+	if _, err := os.Stat(temp); err != nil { t.Fatalf("recent temp was removed: %v", err) }
 }
