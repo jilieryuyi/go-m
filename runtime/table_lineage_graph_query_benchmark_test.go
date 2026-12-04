@@ -89,3 +89,48 @@ func BenchmarkTableLineageGraphIndexBFS(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkLineageTraversalVisitedStrategy(b *testing.B) {
+	const nodeCount = 4096
+	adjacency := make([][]int, nodeCount)
+	for position := 0; position+1 < nodeCount; position++ {
+		adjacency[position] = []int{position + 1}
+	}
+	for _, dense := range []bool{false, true} {
+		name := "map"
+		if dense {
+			name = "dense_positions"
+		}
+		b.Run(name, func(b *testing.B) {
+			workspace := &lineageTraversalWorkspace[int, int]{}
+			if dense {
+				workspace.denseStateCount = nodeCount
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				err := walkLineageStates(
+					context.Background(),
+					0,
+					0,
+					nodeCount,
+					func(position, _ int) int { return position },
+					nil,
+					func(position, depth int, enqueue *lineageStateEnqueuer[int, int]) error {
+						for _, next := range adjacency[position] {
+							if err := enqueue.enqueue(next, depth+1); err != nil {
+								return err
+							}
+						}
+						return nil
+					},
+					workspace,
+				)
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
