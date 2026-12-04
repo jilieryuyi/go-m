@@ -79,6 +79,8 @@ func lineageRevisionPathKey(path TableLineageRevisionPath) string {
 	return string(data)
 }
 
+const maxLineageRevisionPathsPerOutput = 100000
+
 func lineageRevisionPaths(graph TableLineageGraph, outputName, rootID string) ([]TableLineageRevisionPath,error) {
 	if err:=graph.Validate();err!=nil { return nil,err }
 	nodeByID:=make(map[string]ColumnLineageGraphNode,len(graph.Nodes))
@@ -96,7 +98,7 @@ func lineageRevisionPaths(graph TableLineageGraph, outputName, rootID string) ([
 			node:=nodeByID[current.id]
 			if !node.Terminal { continue }
 			path:=TableLineageRevisionPath{OutputName:outputName,NodeIDs:append([]string(nil),current.nodes...),SemanticNodes:append([]string(nil),current.semantic...),SourceKey:lineageRevisionNodeKey(node),EdgeSelectors:append([]string(nil),current.selectors...)}
-			result=append(result,path); continue
+			result=append(result,path); if len(result)>maxLineageRevisionPathsPerOutput { return nil,fmt.Errorf("path count exceeds safety limit %d",maxLineageRevisionPathsPerOutput) }; continue
 		}
 		for i:=len(outgoing)-1;i>=0;i-- {
 			edge:=outgoing[i]
