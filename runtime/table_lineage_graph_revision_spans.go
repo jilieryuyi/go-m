@@ -2,7 +2,9 @@ package runtime
 
 // TableLineageOutputRevisionSpan describes an output's presence and impact
 // across a multi-revision lineage window. Revision indexes are zero-based;
-// transition indexes identify the edge between revision i and i+1.
+// transition indexes identify the edge between revision i and i+1. PresentRevisions
+// records every snapshot containing the output, while OutputChangeTransitions
+// distinguishes explicit output changes from broader structural touches.
 type TableLineageOutputRevisionSpan struct {
 	OutputName string   `json:"outputName"`
 	FirstRevision int   `json:"firstRevision"`
@@ -38,7 +40,8 @@ type tableLineageOutputRevisionState struct {
 // lifecycle classifications from a revision impact. It preserves the first
 // appearance order in AffectedOutputs and returns detached transition slices.
 // Added/removed/changed describe endpoint state; transient means the output
-// was touched during the window but the first and final snapshots agree.
+// was touched during the window but the first and final snapshots agree. The
+// returned presence and transition slices are detached from the impact.
 func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []TableLineageOutputRevisionSpan {
 	names := append([]string(nil), impact.AffectedOutputs...)
 	seen := make(map[string]struct{}, len(names))
