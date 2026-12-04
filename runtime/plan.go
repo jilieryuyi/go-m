@@ -62,5 +62,11 @@ func (p *ExecutionPlan) EvaluateWithContext(environment *Environment, context *E
 	if p == nil || p.evaluator == nil || p.root == nil || p.execute == nil {
 		return Value{}, fmt.Errorf("invalid M execution plan")
 	}
-	if environment == nil {\n\t\treturn Value{}, ErrNilEnvironment\n\t}\n\tif context == nil {\n\t\tcontext = NewEvaluationContext()\n\t}\n\treturn p.execute(environment, context)
+	if environment == nil {
+		return Value{}, ErrNilEnvironment
+	}
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	return p.execute(environment, context)
 }
