@@ -5863,3 +5863,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added parser-to-runtime higher-order function argument tests and `Type.FunctionReturn` reflection coverage.
 - CI has not supplied actionable diagnostics; no local test pass is claimed.
 - Expanded function reflection tests to inspect parameter names, declared types, optional flags, and return types using the standard library reflection functions.
+
+
+## P7-531 — Declarative signatures for core standard-library functions (2026-12-04)
+
+- Added parameter and return type metadata to `Number.Abs`, `Text.Length`, `List.Count`, `List.Transform`, and `List.Select`.
+- Added a shared descriptor helper that preserves existing native implementations and validators while exposing metadata through `NativeFunction.FunctionType()` and enforcing declared argument/return kinds.
+- Higher-order list callbacks are declared as `function` kind only; list results are declared by kind only to preserve lazy collection behavior and avoid speculative callback contracts.
+- Added metadata reflection and wrong-argument-kind tests. Local project tests could not be run because the repository checkout is not mounted in the local Go environment; recent Actions failures still have no accessible step logs.
