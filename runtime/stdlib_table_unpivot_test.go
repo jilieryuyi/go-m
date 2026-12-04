@@ -373,3 +373,20 @@ func TestTableUnpivotOtherColumnsMapsSelectedColumnsToLongOutputs(t *testing.T) 
 		t.Fatalf("UnpivotOtherColumns lineage = %#v", lineage)
 	}
 }
+
+
+func TestTableUnpivotWithNoSelectedColumnsMarksGeneratedFieldsUnresolved(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := source.UnpivotLazy(nil, "attribute", "value", false)
+	if err != nil { t.Fatal(err) }
+	graph, err := result.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("empty Unpivot graph invalid: %v", err) }
+	matrix := graph.DependencyMatrix()
+	if len(matrix) != 3 || matrix[0].OutputName != "id" ||
+		matrix[1].OutputName != "attribute" || !matrix[1].Unresolved ||
+		matrix[2].OutputName != "value" || !matrix[2].Unresolved {
+		t.Fatalf("empty Unpivot dependency matrix = %#v", matrix)
+	}
+}
