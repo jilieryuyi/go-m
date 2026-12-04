@@ -99,20 +99,27 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			to, err := visit(child, sourceColumn, depth+1)
 			if err != nil { return err }
 			if len(sourcePath) > 0 && len(result.Nodes[nodeIndex].SourcePath) == 0 { result.Nodes[nodeIndex].SourcePath = append([]string(nil), sourcePath...) }
-			key := id + "\x00" + to
+			key := fmt.Sprintf("%s\x00%s\x00%d\x00%q", id, to, inputIndex, sourcePath)
 			references := make([]ColumnDependencyReference, 0)
 			if mapping != nil {
 				for _, reference := range mapping.References {
-					if reference.Column == sourceColumn {
-						references = append(references, reference)
-					}
+					if reference.Column == sourceColumn { references = append(references, reference) }
 				}
 			}
 			if !edgeIndexes[key] {
 				edgeIndexes[key] = true
-				result.Edges = append(result.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex, References:references})
+				result.Edges = append(result.Edges, ColumnLineageGraphEdge{
+					From:id, To:to, SourceInputIndex:inputIndex,
+					SourcePath:append([]string(nil), sourcePath...), References:references,
+				})
 			}
 			return nil
+		}
+		if mapping != nil && len(mapping.Sources) > 0 {
+			for _, source := range mapping.Sources {
+				if err := addEdge(source.InputIndex, source.ColumnName, source.Path); err != nil { return "", err }
+			}
+			return id, nil
 		}
 		if mapping != nil && len(mapping.SourceColumns) > 0 {
 			for _, sourceColumn := range mapping.SourceColumns {
