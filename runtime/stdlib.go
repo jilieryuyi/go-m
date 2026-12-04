@@ -804,9 +804,16 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.SelectColumns", []string{"table", "columns", "missingField"}, []int{2}, tableSelectColumns),
 			stdlibFunctionWithOptional("Table.RemoveColumns", []string{"table", "columns", "missingField"}, []int{2}, tableRemoveColumns),
 			stdlibFunctionWithOptional("Table.RenameColumns", []string{"table", "renames", "missingField"}, []int{2}, tableRenameColumns),
-			stdlibFunction("Table.Distinct", []string{"table"}, tableUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			stdlibFunctionWithOptional("Table.Distinct", []string{"table", "equationCriteria"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, _ := a[0].Table()
-				result, err := table.DistinctLazy()
+				var keys []string
+				if len(a) > 1 && a[1].Kind() != KindNull {
+					var err error
+					keys, err = textList(a[1], ctx)
+					if err != nil { return Value{}, fmt.Errorf("Table.Distinct equationCriteria: %w", err) }
+					if len(keys) == 0 { return Value{}, fmt.Errorf("Table.Distinct equationCriteria must not be empty") }
+				}
+				result, err := table.DistinctLazy(keys...)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
