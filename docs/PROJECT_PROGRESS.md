@@ -1604,3 +1604,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regression coverage for lazy projections, optional missing fields, section member lookup, and type values.
 - This extends compiled expression coverage; overall compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence), unchanged pending specification-derived conformance evidence.
 - Exact-HEAD CI validation remains pending; no passing test claim is made.
+
+
+## 2026-12-04 — P7-568 compiled lazy constructors
+
+- ExecutionPlan now compiles ListExpr, ListRangeExpr, and RecordExpr, constructing lazy values with compiled-expression thunks.
+- List range validation and numeric range construction are shared between interpreter and compiled execution.
+- Interpreter list literals now propagate their active EvaluationContext through the single-range special case.
+- Added differential tests for lazy lists/records, nested records, range indexing, and unused failing elements/fields.
+- This extends backend coverage; overall compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence), unchanged pending specification-based conformance evidence.
+- CI/test execution remains unverified; no passing test claim is made.
