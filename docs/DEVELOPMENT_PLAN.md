@@ -3152,3 +3152,7 @@ Reuse the shared BFS engine in the large-graph fallback for batch source-impact 
 ## P7-510 — Payload-aware shared lineage traversal
 
 Add a reusable BFS kernel with caller-defined state identity and migrate reverse output-to-source traversal using (node position, interned path ID). Preserve path interning and output semantics. Follow with shared workspace reuse, explicit cancellation/budget tests, and benchmark coverage for path-heavy graphs.
+
+## P7-511 — Path-heavy reverse lineage benchmarks
+
+Add path-heavy and many-root benchmarks plus workspace-isolation regression coverage. Once a functioning Go runner is available, collect allocation/time baselines before changing hot-path callback, key, or queue representations. Avoid performance claims until measured.
