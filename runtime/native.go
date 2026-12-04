@@ -13,6 +13,7 @@ var (
 	ErrDuplicateNative       = errors.New("native function already registered")
 	ErrUnknownNative         = errors.New("native function not registered")
 	ErrNativeArgumentType    = errors.New("native argument type mismatch")
+	ErrNativeReturnType      = errors.New("native return type mismatch")
 )
 
 // NativeParameter describes one named parameter accepted by a NativeFunction.
@@ -107,6 +108,11 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	if value.Kind() == KindError {
 		return Value{}, mErrorFromValue(value)
 	}
+	if f.ReturnType != nil {
+		matches, matchErr := valueMatchesType(value, *f.ReturnType, context)
+		if matchErr != nil { return Value{}, matchErr }
+		if !matches { return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, f.Name, f.ReturnType.String(), value.Kind()) }
+	}
 	return value, nil
 }
 
@@ -150,6 +156,11 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	if err != nil { return Value{}, err }
 	if value.Kind() == KindInvalid { return Value{}, fmt.Errorf("%w: %s returned an invalid value", ErrInvalidNativeFunction, f.Name) }
 	if value.Kind() == KindError { return Value{}, mErrorFromValue(value) }
+	if f.ReturnType != nil {
+		matches, matchErr := valueMatchesType(value, *f.ReturnType, context)
+		if matchErr != nil { return Value{}, matchErr }
+		if !matches { return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, f.Name, f.ReturnType.String(), value.Kind()) }
+	}
 	return value, nil
 }
 
