@@ -517,3 +517,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-509 — Batch lineage fallback migration](docs/P7-509.md)
 
 - [P7-510 — Payload-aware shared lineage traversal](docs/P7-510.md)
+- [P7-511 — Path-heavy reverse lineage benchmarks](docs/P7-511.md)
