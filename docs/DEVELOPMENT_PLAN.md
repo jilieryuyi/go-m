@@ -3160,3 +3160,10 @@ Add path-heavy and many-root benchmarks plus workspace-isolation regression cove
 ## P7-512 — BFS enqueue hot-path optimization
 
 Remove per-state callback closure creation and queue/map copy-back overhead while preserving cancellation, state identity, FIFO order, and budgets. Next, obtain executable benchmark baselines and compare allocations before pursuing further hot-path changes.
+
+
+## Current continuation — P7-554 follow-up
+
+- P7-554 closes the unknown-node aliasing hole in AST clone helpers. Keep this as a required invariant for every new AST node.
+- Next cohesive work: audit the entire AST surface for clone coverage and ownership boundaries, including Program/Section/member structures where snapshots may be needed, and add a table-driven mutation-isolation matrix for every expression/type node. Then resume parser/semantic conformance work; do not infer M compatibility from clone coverage.
+- Exact-HEAD validation remains mandatory before accepting the batch.
