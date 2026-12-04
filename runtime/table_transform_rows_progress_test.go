@@ -35,7 +35,7 @@ func TestTransformRowsPublishesCompletedCallbackAfterCancellation(t *testing.T) 
 			return id, nil
 		},
 	})
-	result, err = tableTransformRows([]Value{TableValue(source), callbackValue}, NewEvaluationContext())
+	result, err := tableTransformRows([]Value{TableValue(source), callbackValue}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	if _, err := result.ListItem(first, 0); err == nil {
 		t.Fatal("first demand unexpectedly succeeded after callback canceled its host context")
