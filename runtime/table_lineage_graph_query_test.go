@@ -1863,3 +1863,67 @@ func TestTableLineageGraphIndexApplyMetadataPatchMatchesFullRebuild(t *testing.T
 		t.Fatalf("base index changed after metadata patch: %#v", got)
 	}
 }
+
+
+func TestTableLineageGraphIndexMetadataPatchRecomputesOnlyAffectedRootRows(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "out_a", NodeID: "root_a"},
+			{OutputName: "out_b", NodeID: "root_b"},
+			{OutputName: "out_c", NodeID: "root_c"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root_a", PlanNodeID: "p_a", Operation: "Project", Column: "a"},
+			{ID: "root_b", PlanNodeID: "p_b", Operation: "Project", Column: "b"},
+			{ID: "root_c", PlanNodeID: "p_c", Operation: "Project", Column: "c"},
+			{ID: "shared", PlanNodeID: "p_shared", Operation: "Join", Column: "value"},
+			{ID: "source", PlanNodeID: "p_source", Operation: "Scan", Column: "input", Terminal: true, SourcePath: []string{"old"}},
+			{ID: "isolated", PlanNodeID: "p_isolated", Operation: "Scan", Column: "other", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root_a", To: "shared"},
+			{From: "root_b", To: "shared"},
+			{From: "shared", To: "source", SourcePath: []string{"nested"}},
+			{From: "root_c", To: "isolated"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	oldRows := make([]TableColumnDependency, len(base.dependencyMatrix))
+	for position, row := range base.dependencyMatrix { oldRows[position] = cloneTableColumnDependency(row) }
+
+	updated := graph.Nodes[4]
+	updated.Operation = "ExternalScan"
+	updated.SourcePath = []string{"new", "source"}
+	updated.Unresolved = true
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{UpdatedNodes: []ColumnLineageGraphNode{updated}})
+	if err != nil { t.Fatal(err) }
+
+	expectedGraph := cloneTableLineageGraph(graph)
+	expectedGraph.Nodes[4] = cloneColumnLineageGraphNode(updated)
+	full, err := NewTableLineageGraphIndex(expectedGraph)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatalf("incremental rows differ from full rebuild:\n got %#v\nwant %#v", next.dependencyMatrix, full.dependencyMatrix)
+	}
+	if len(next.dependencyMatrix) != 3 { t.Fatalf("got %d rows, want 3", len(next.dependencyMatrix)) }
+	if next.dependencyMatrix[0].OutputName != "out_a" || next.dependencyMatrix[1].OutputName != "out_b" || next.dependencyMatrix[2].OutputName != "out_c" {
+		t.Fatalf("output row order changed: %#v", next.dependencyMatrix)
+	}
+	for _, position := range []int{0, 1} {
+		row := next.dependencyMatrix[position]
+		if !row.Unresolved || len(row.SourceReferences) != 1 ||
+			!reflect.DeepEqual(row.SourceReferences[0].Path, []string{"nested", "new", "source"}) ||
+			row.SourceReferences[0].Operation != "ExternalScan" {
+			t.Fatalf("affected row %q was not refreshed: %#v", row.OutputName, row)
+		}
+	}
+	if !reflect.DeepEqual(next.dependencyMatrix[2], oldRows[2]) {
+		t.Fatalf("unaffected output row changed: got %#v want %#v", next.dependencyMatrix[2], oldRows[2])
+	}
+	if len(base.dependencyMatrix[0].SourceReferences) != 1 ||
+		base.dependencyMatrix[0].SourceReferences[0].Operation != "Scan" ||
+		!reflect.DeepEqual(base.dependencyMatrix[0].SourceReferences[0].Path, []string{"nested", "old"}) {
+		t.Fatalf("base dependency rows changed: %#v", base.dependencyMatrix[0])
+	}
+}
