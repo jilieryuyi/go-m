@@ -1760,3 +1760,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - DFS/path-specific walkers and multi-source traversal still require separate migration; arbitrary interior deletion remains rebuild-based.
 
 - `FindPath` and batched upstream/downstream queries inherit stable-slot BFS through the shared walker; tests now verify shortest-path results and disconnected paths after a tombstone.
+
+
+## P7-625 — Stable-slot multi-source traversal
+
+- Migrated simultaneous multi-source upstream/downstream traversal to stable slot IDs for seed de-duplication, visited-state tracking, queue state, and adjacency expansion.
+- Dense graph positions remain the public result/indexing representation for depth, source attribution, predecessor witnesses, and output ordering; each visited stable slot is translated at the boundary.
+- Batch traversal workspace sizing now uses total stable slot count (including tombstones), avoiding a mismatch between stable slot IDs and the dense visited-generation array.
+- Added forward and reverse multi-source tests after an interior deletion followed by node append and edge insertion; assertions cover reached nodes, depth, and nearest-seed attribution.
+- BFS-backed FindPath, UpstreamMany, and DownstreamMany also now traverse via stable-slot adjacency. The specialized multi-source walker is migrated in this phase.
+- Arbitrary interior deletion still uses safe full index rebuilding; incremental deletion-local topology and dependency-matrix maintenance remain future work.

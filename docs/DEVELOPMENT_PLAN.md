@@ -3553,3 +3553,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - P7-623: stable-slot forward/reverse adjacency views and parity validation are implemented. Next migrate selected graph walks to consume stable-slot adjacency.
 
 - P7-624: shared BFS traversal now uses stable-slot state and adjacency; continue with path/multi-source traversal migration and deletion-local index maintenance.
+
+- P7-625: migrate specialized simultaneous multi-source traversal to stable-slot state and adjacency, including tombstone-aware workspace sizing and forward/reverse regression coverage.
