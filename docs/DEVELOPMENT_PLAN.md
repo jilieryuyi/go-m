@@ -2965,3 +2965,8 @@ Exercise nested Record/List keys through public `Table.Distinct`, not only the i
 ## P7-453 — Table.Distinct equation criteria
 
 Implement M-level `Table.Distinct(table, optional equationCriteria)` for a list of key column names. Pass selected keys through every lazy/fused iterator shape, validate schema references and duplicates before consuming rows, and compare structural fallback keys without including unrelated columns. Preserve first-row retention and lazy source consumption. Add parser-to-runtime tests for scalar and nested Record/List keys, invalid criteria, and fused projection/filter plans. The custom comparer-function form remains explicitly unsupported. Require exact-HEAD gofmt, compilation, unit/race tests, vet, and CI before marking complete.
+
+
+## P7-454 — Table.Distinct comparer functions
+
+Support the M comparer-function form of `Table.Distinct`. Invoke the comparer with candidate and retained row records in the active evaluation context, require a logical result, propagate errors/cancellation, preserve first-row retention, and release captured comparer state on iterator close. Keep arbitrary comparer execution on a linear equality path unless a future comparer contract provides a compatible hash. Verify behavior through ordinary and fused projection/filter plans, then run exact-HEAD gofmt, compilation, unit/race tests, vet and CI.
