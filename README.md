@@ -784,3 +784,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-02 — Record type field grammar](docs/P8-02.md)
 
 - [P8-98 — Single-buffer ownership for eager List range operations](docs/P8-98.md)
+
+- [P8-99 — Single-buffer ownership for List.Split](docs/P8-99.md)
