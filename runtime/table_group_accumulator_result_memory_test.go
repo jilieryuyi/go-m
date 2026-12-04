@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -65,5 +66,53 @@ func TestGroupIncrementalRefundsAccumulatorMemoryAfterResult(t *testing.T) {
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("temporary GroupIncremental bytes after return=%d, want 0", got)
+	}
+}
+
+
+type resultGrowingAccumulator struct {
+	retained int64
+	closed bool
+}
+
+func (a *resultGrowingAccumulator) Add(Value, *EvaluationContext) error { return nil }
+
+func (a *resultGrowingAccumulator) Result(*EvaluationContext) (Value, error) {
+	a.retained = 2 << 20
+	return NumberFromInt64(1), nil
+}
+
+func (a *resultGrowingAccumulator) RetainedBytes() int64 { return a.retained }
+
+func (a *resultGrowingAccumulator) Close() error {
+	a.closed = true
+	return nil
+}
+
+func TestGroupIncrementalRejectsAccumulatorMemoryGrowthAfterResult(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("only")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	accumulator := &resultGrowingAccumulator{}
+	ctx := NewEvaluationContextWithLimits(nil, 1<<20, 1<<20)
+	result, err := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "value",
+		NewAccumulator: func() TableAccumulator { return accumulator },
+	}}, GroupKindGlobal)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("GroupIncremental error=%v, want ErrEvaluationByteLimit", err)
+	}
+	if result != nil {
+		t.Fatalf("result=%v, want nil when Result-phase memory growth is rejected", result)
+	}
+	if !accumulator.closed {
+		t.Fatal("accumulator Close was not called after Result-phase budget rejection")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary GroupIncremental bytes after rejected result=%d, want 0", got)
 	}
 }
