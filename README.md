@@ -92,6 +92,7 @@ See:
 - [P8-42 — Nested lazy value recovery](docs/P8-42.md)
 - [P8-43 — Concurrent nested lazy demand](docs/P8-43.md)
 - [P8-44 — EvaluationContext handoff and cancellation isolation](docs/P8-44.md)
+- [P8-45 — Resource reservation ownership across contexts](docs/P8-45.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
