@@ -639,3 +639,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-582 — Join kinds, unmatched rows, and container metadata](docs/P7-582.md)
 - [P7-583 — Metadata on unmatched and duplicate Join rows](docs/P7-583.md)
 - [P7-584 — NestedJoin metadata across duplicate rows and repeated traversal](docs/P7-584.md)
+- [P7-585 — Cell metadata through table and record expansion](docs/P7-585.md)
