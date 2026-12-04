@@ -868,7 +868,32 @@ func (t *Table) Group(context *EvaluationContext, keys []string, aggregations []
 // groupWithStats is the shared blocking implementation used by the public
 // materializing API and the deferred GroupLazy iterator. Statistics describe
 // deterministic retained-state accounting, not exact Go heap allocations.
-func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats) (*Table, error) {
+
+func tableGroupKeysEqual(left, right []Value, comparer Value, context *EvaluationContext) (bool, error) {
+	if len(left) != len(right) { return false, nil }
+	if comparer.Kind() == KindFunction {
+		var leftKey, rightKey Value
+		if len(left) == 1 {
+			leftKey, rightKey = left[0], right[0]
+		} else {
+			leftKey, rightKey = ListValue(left...), ListValue(right...)
+		}
+		result, err := invokeHostFunction(comparer, []Value{leftKey, rightKey}, context)
+		if err != nil { return false, fmt.Errorf("Table.Group comparer: %w", err) }
+		number, ok := result.Number()
+		if !ok { return false, fmt.Errorf("Table.Group comparer must return a number") }
+		return number.Sign() == 0, nil
+	}
+	for i := range left {
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		equal, err := valuesEqualWithContext(left[i], right[i], context)
+		if err != nil { return false, err }
+		if !equal { return false, nil }
+	}
+	return true, nil
+}
+
+func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggregations []TableAggregation, kind GroupKind, stats *TableExecutionStats, comparer ...Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
@@ -909,7 +934,12 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	type groupBucket struct { keyValues []Value; rows []Value }
 	groups := make([]groupBucket, 0)
 	groupBuckets := make(map[string][]int)
-	hashableGroups := kind == GroupKindGlobal
+	var groupComparer Value
+	if len(comparer) > 0 { groupComparer = comparer[0] }
+	if groupComparer.Kind() != KindInvalid && groupComparer.Kind() != KindNull && groupComparer.Kind() != KindFunction {
+		return nil, fmt.Errorf("Table.Group comparer must be a function or null")
+	}
+	hashableGroups := kind == GroupKindGlobal && groupComparer.Kind() != KindFunction
 	if hashableGroups {
 		if err := reserveGroupWorkingBytes(64); err != nil { return nil, err }
 	}
@@ -945,24 +975,15 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 		}
 		if kind == GroupKindLocal && len(groups) > 0 {
 			candidate := len(groups)-1
-			equal := true
-			for k := range values {
-				if err := context.HostContext().Err(); err != nil { return nil, err }
-				same, compareErr := valuesEqualWithContext(values[k], groups[candidate].keyValues[k], context)
-				if compareErr != nil { return nil, compareErr }
-				if !same { equal = false; break }
-			}
+			equal, compareErr := tableGroupKeysEqual(values, groups[candidate].keyValues, groupComparer, context)
+			if compareErr != nil { return nil, compareErr }
 			if equal { matchIndex = candidate }
 		}
 		if kind == GroupKindGlobal && !hashableGroups {
 			for i := range groups {
 				if err := context.HostContext().Err(); err != nil { return nil, err }
-				equal := true
-				for k := range values {
-					same, compareErr := valuesEqualWithContext(values[k], groups[i].keyValues[k], context)
-					if compareErr != nil { return nil, compareErr }
-					if !same { equal = false; break }
-				}
+				equal, compareErr := tableGroupKeysEqual(values, groups[i].keyValues, groupComparer, context)
+				if compareErr != nil { return nil, compareErr }
 				if equal { matchIndex = i; break }
 			}
 		}
