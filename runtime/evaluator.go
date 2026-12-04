@@ -364,6 +364,7 @@ type valueEqualityPair struct {
 	// Container cursors are advanced one child at a time. This keeps wide
 	// structures from being materialized into a second full slice.
 	initialized bool
+	rowCharged  bool
 	index       int64
 	length      int64
 }
@@ -417,8 +418,11 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			return false, state.terminalErr
 		}
 		if !pair.initialized {
-			if err := context.consumeRows(1); err != nil {
-				return false, err
+			if !pair.rowCharged {
+				if err := context.consumeRows(1); err != nil {
+					return false, err
+				}
+				pair.rowCharged = true
 			}
 			if pair.left.Kind() != pair.right.Kind() {
 				state.done, state.equal, state.pending = true, false, nil
@@ -509,6 +513,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		if err := reserveValueEqualityPairs(context, 1); err != nil {
 			return false, err
 		}
+		if err := context.consumeRows(1); err != nil {
+			return false, err
+		}
 		var childLeft, childRight Value
 		if pair.left.Kind() == KindList {
 			var err error
@@ -529,7 +536,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		}
 		pair.index++
 		state.pending = append(state.pending, valueEqualityPair{
-			left: childLeft, right: childRight, depth: pair.depth + 1,
+			left: childLeft, right: childRight, depth: pair.depth + 1, rowCharged: true,
 		})
 	}
 	state.done, state.equal = true, true
