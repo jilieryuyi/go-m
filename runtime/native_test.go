@@ -339,3 +339,17 @@ func TestNativeRegistryClonesDeclarativeFunctionTypeMetadata(t *testing.T) {
 		t.Fatalf("lookup metadata mutation escaped registry: %s", got)
 	}
 }
+
+
+func TestNativeFunctionEnforcesDeclarativeReturnType(t *testing.T) {
+	registry := NewNativeRegistry()
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	if err := registry.Register(&NativeFunction{
+		Name: "wrongNativeResult",
+		ReturnType: &numberType,
+		Implementation: func([]Value) (Value, error) { return TextValue("not a number"), nil },
+	}); err != nil { t.Fatal(err) }
+	if _, err := evalWithNative(t, "wrongNativeResult()", registry); !errors.Is(err, ErrNativeReturnType) {
+		t.Fatalf("invalid native return error = %v", err)
+	}
+}
