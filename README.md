@@ -53,6 +53,7 @@ See:
 - [P8-69 — Reject lazy-list publication after owner cancellation](docs/P8-69.md)
 - [P8-70 — Prevent canceled owners from publishing generator terminal states](docs/P8-70.md)
 - [P8-71 — Cancellation takes precedence over ignored transient producer errors](docs/P8-71.md)
+- [P8-72 — Preserve prefix indexing when a canceled successful owner is replaced](docs/P8-72.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
