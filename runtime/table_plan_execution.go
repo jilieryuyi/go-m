@@ -6,13 +6,13 @@ import "fmt"
 // existing lazy operator pipeline together with the immutable plan snapshot
 // that described that pipeline before consumption.
 type TablePlanExecutionResult struct {
-	Table        *Table
-	Plan         TablePlanNode
-	LineageGraph TableLineageGraph
+	Table                        *Table
+	Plan                         TablePlanNode
+	LineageGraph                 TableLineageGraph
 	// LineageNodeIDsByPlanNodeID joins execution-stat node IDs to column-lineage vertices.
 	LineageNodeIDsByPlanNodeID map[string][]string
-	Stats        TableExecutionStatsSnapshot
-	Rows         int
+	Stats                        TableExecutionStatsSnapshot
+	Rows                         int
 }
 
 // ExecuteTablePlan consumes the table through its existing row-iterator
@@ -55,11 +55,11 @@ func ExecuteTablePlan(table *Table, evaluation *EvaluationContext, maxRows int) 
 		return TablePlanExecutionResult{Plan: plan, LineageGraph: lineage, LineageNodeIDsByPlanNodeID: lineageIDsByPlanNode, Stats: stats}, err
 	}
 	return TablePlanExecutionResult{
-		Table:        materialized,
-		Plan:         plan,
-		LineageGraph: lineage,
+		Table:                        materialized,
+		Plan:                         plan,
+		LineageGraph:                 lineage,
 		LineageNodeIDsByPlanNodeID: lineageIDsByPlanNode,
-		Stats:        stats,
-		Rows:         len(materialized.rows),
+		Stats:                        stats,
+		Rows:                         len(materialized.rows),
 	}, nil
 }
