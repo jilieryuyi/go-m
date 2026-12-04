@@ -3026,3 +3026,13 @@ Record retained-column identity and many-to-one source dependencies for `Table.U
 ## P7-484 — ExpandListColumn lineage propagation
 
 Record identity mappings for the expanded list column and all pass-through columns. Add plan, trace, graph, and dependency-matrix tests. Explicitly distinguish field origin from row-level one-to-many provenance. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-485 — Nested expansion lineage verification
+
+Verify that `ExpandRecordColumn` and `ExpandTableColumn` preserve parent source columns and nested `SourcePath` values for renamed output fields. Cover typed nested record/table schemas, pass-through identity mappings, graph path propagation, and graph validation. Distinguish field-level lineage from row-level one-to-many provenance. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-486 — Group aggregate lineage graph verification
+
+Validate aggregate dependencies end-to-end through plan metadata, whole-table lineage graph edges, and `DependencyMatrix` for all declared input columns. Cover lazy, materialized, local-streaming, and incremental grouping. Treat `InputColumns` as the explicit contract for arbitrary aggregation callbacks. Require exact-HEAD gofmt, full tests, race, vet, and CI.
