@@ -2237,3 +2237,12 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Tests assert returned-row counts, closed lifecycle state, physical iterator mapping, and partial statistics after a local row-cap failure.
 - Commits: 7f6d3f9 (single-pass stats-capable materialization), 7c3191a (execution result stats), bc6dfd3 (stats and partial-error tests).
 - Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
+
+## P7-687 — Join execution statistics to column lineage
+
+- Extended `TablePlanExecutionResult` with `LineageNodeIDsByPlanNodeID`, a detached index from each logical plan node ID to the column-lineage vertex IDs produced by that node.
+- The index is built from the same validated `TablePlanLineageExecutionIndex` used by the execution boundary; it is not reconstructed from operation names, so repeated operators remain distinguishable by stable plan-node identity.
+- Consumers can now join `Stats.Nodes[planNodeID]`, `Stats.NodeOperations[planNodeID]`, and `LineageNodeIDsByPlanNodeID[planNodeID]` to inspect operator-level execution measurements alongside affected output-column lineage.
+- Added regression assertions for the root Project node's stats/lineage join and verified that mutating the returned index does not mutate the lineage graph snapshot.
+- Commits: de7e107 (expose the plan-to-lineage index), 24eb8aa (verify the execution/lineage join).
+- Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
