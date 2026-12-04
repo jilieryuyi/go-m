@@ -1442,3 +1442,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Preserved explicit resource budgets, deterministic ordering, fallback behavior, and empty path segments.
 - Added empty-segment regression coverage and an independent interned-prefix budget (default 1,000,000 segments).
 - Runtime validation remains pending; no test or performance improvement is claimed without execution.
+
+## 2026-12-04 — P7-505 reusable reverse-lineage query workspace
+
+- Reused query-local traversal and path-interning scratch maps/slices across selected output roots.
+- Kept scratch state isolated per method invocation and result snapshots independently allocated.
+- Added shared-prefix interning and multi-output isolation regression tests.
+- Runtime tests and allocation benchmarks remain unexecuted; no performance gain is claimed without measurement.
