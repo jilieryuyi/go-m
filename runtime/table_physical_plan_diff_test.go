@@ -3,6 +3,7 @@ package runtime
 import (
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestDiffTablePhysicalPlanSnapshots(t *testing.T) {
