@@ -1170,3 +1170,61 @@ func TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary(t *testing.
 		t.Fatalf("Record.AddField result kind = %v, want record-like", got.Kind())
 	}
 }
+
+func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
+	program, diagnostics := parser.Parse(`section AnnotatedSource; shared Answer = 42; shared Label = "ok"; Private = 7;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
+	if err != nil { t.Fatal(err) }
+	handle, err := EmbedLinkedDocument(linked)
+	if err != nil { t.Fatal(err) }
+	embedded, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	if err := environment.Define("Source", embedded); err != nil { t.Fatal(err) }
+	evaluate := func(source string) Value {
+		t.Helper()
+		expression, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		value, err := NewEvaluator().Evaluate(expression.Expression, environment)
+		if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+		return value
+	}
+
+	annotated := evaluate(`Value.ReplaceMetadata(Value.ReplaceType(Source, type [Answer = number, Label = text, ...]), [Origin = "host"])`)
+	if annotated.Kind() != KindEmbeddedDocument {
+		t.Fatalf("annotation changed embedded kind to %v", annotated.Kind())
+	}
+	if got, ok := annotated.EmbeddedDocument(); !ok || got != handle {
+		t.Fatal("metadata/type annotations changed embedded document identity")
+	}
+	metadata, found := annotated.Metadata()
+	if !found { t.Fatal("metadata was not retained") }
+	origin, found, err := metadata.FieldWithContext("Origin", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("metadata Origin lookup: found=%v err=%v", found, err)
+	}
+	if value, ok := origin.Text(); !ok || value != "host" {
+		t.Fatalf("metadata Origin = %v, want host", origin)
+	}
+	declared, found := annotated.DeclaredType()
+	if !found || declared.String() != "[Answer = number, Label = text, ...]" {
+		t.Fatalf("declared type = %v, found=%v", declared, found)
+	}
+
+	removed := evaluate(`Value.RemoveMetadata(Value.ReplaceMetadata(Value.ReplaceType(Source, type [Answer = number, Label = text, ...]), [Origin = "host"]))`)
+	if _, found := removed.Metadata(); found { t.Fatal("RemoveMetadata retained metadata") }
+	if _, found := removed.DeclaredType(); !found {
+		t.Fatal("RemoveMetadata unexpectedly cleared declared type")
+	}
+	if got, ok := removed.EmbeddedDocument(); !ok || got != handle {
+		t.Fatal("RemoveMetadata changed embedded document identity")
+	}
+
+	roundTripInput := annotated
+	if _, err := NewValueCodec().Encode(roundTripInput, nil); !errors.Is(err, ErrUnsupportedHostValue) {
+		t.Fatalf("encoding embedded document = %v, want ErrUnsupportedHostValue", err)
+	}
+}
