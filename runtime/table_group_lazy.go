@@ -281,7 +281,11 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 	row, ok, err := it.inner.Next(context)
 	if err != nil { return err }
 	if !ok {
+		// EOF is a source checkpoint too. A source can discover EOF and cancel
+		// the consumer in the same call; retain sourceDone, but do not proceed
+		// into aggregation or final output publication in the canceled turn.
 		it.sourceDone = true
+		if err := context.HostContext().Err(); err != nil { return err }
 		return nil
 	}
 	it.candidate = row
