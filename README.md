@@ -434,3 +434,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-454 — Table.Distinct comparer functions](docs/P7-454.md)
 - [P7-455 — Table.Group comparer support](docs/P7-455.md)
 - [P7-456 — NestedJoin key equality comparers](docs/P7-456.md)
+- [P7-457 — ExpandTableColumn optional source fields](docs/P7-457.md)
