@@ -166,3 +166,55 @@ func TestStandardLibraryAddColumnLeavesDynamicFieldAccessUnresolved(t *testing.T
 		t.Fatalf("dynamic field dependency graph = %#v, want unresolved", dependency)
 	}
 }
+
+func TestStandardLibraryAddColumnResolvesLetBoundFieldDependencies(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+		{Name: "unused", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+			RecordField{Name: "unused", Value: NumberFromInt64(99)},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "total", each let base = [id], factor = [quantity], unusedValue = [unused] in base * factor)`, source)
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 4 { t.Fatalf("lineage = %#v", lineage) }
+	generated := lineage[3]
+	if generated.OutputName != "total" || len(generated.SourceColumns) != 2 ||
+		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "quantity" {
+		t.Fatalf("generated lineage = %#v, want only id and quantity", generated)
+	}
+	graph, err := result.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	dependencies := graph.DependencyMatrix()
+	if dependencies[3].Unresolved || len(dependencies[3].SourceColumns) != 2 {
+		t.Fatalf("dependency = %#v, want resolved two-field dependency", dependencies[3])
+	}
+}
+
+func TestStandardLibraryAddColumnResolvesChainedLetBindings(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "total", each let base = [id], scaled = base * [quantity] in scaled + base)`, source)
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 3 { t.Fatalf("lineage = %#v", lineage) }
+	generated := lineage[2]
+	if generated.OutputName != "total" || len(generated.SourceColumns) != 2 ||
+		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "quantity" {
+		t.Fatalf("generated lineage = %#v, want id and quantity", generated)
+	}
+}
