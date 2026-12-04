@@ -1050,6 +1050,57 @@ func (r LineageMultiSourceResult) PathToWithContext(ctx context.Context, nodeID 
 	return path, true, nil
 }
 
+// PathToManyWithContext reconstructs paths for multiple reached nodes from one
+// detached multi-source result. Duplicate targets are ignored, unknown targets
+// are omitted, and no partial map is returned on cancellation or budget failure.
+// maxTotalNodes bounds the aggregate number of node IDs materialized; zero is
+// unlimited. Each returned path is independently allocated.
+func (r LineageMultiSourceResult) PathToManyWithContext(
+	ctx context.Context,
+	nodeIDs []string,
+	maxTotalNodes int,
+) (map[string][]string, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("lineage path context must not be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if maxTotalNodes < 0 {
+		return nil, fmt.Errorf("lineage path total node limit must not be negative")
+	}
+	paths := make(map[string][]string, len(nodeIDs))
+	totalNodes := 0
+	for _, nodeID := range nodeIDs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if _, duplicate := paths[nodeID]; duplicate {
+			continue
+		}
+		if _, reached := r.SourceByNode[nodeID]; !reached {
+			continue
+		}
+		remaining := 0
+		if maxTotalNodes > 0 {
+			remaining = maxTotalNodes - totalNodes
+			if remaining <= 0 {
+				return nil, fmt.Errorf("lineage batch paths exceeded maximum total node count (%d)", maxTotalNodes)
+			}
+		}
+		path, found, err := r.PathToWithContext(ctx, nodeID, remaining)
+		if err != nil {
+			return nil, err
+		}
+		if !found {
+			return nil, fmt.Errorf("lineage batch path for %q disappeared from detached result", nodeID)
+		}
+		totalNodes += len(path)
+		paths[nodeID] = path
+	}
+	return paths, nil
+}
+
 // UpstreamMultiSourceWithContext performs one simultaneous BFS from multiple
 // nodes and returns their union of upstream dependencies with nearest-start attribution.
 func (i *TableLineageGraphIndex) UpstreamMultiSourceWithContext(ctx context.Context, nodeIDs []string, options LineageTraversalOptions) (LineageMultiSourceResult, error) {
