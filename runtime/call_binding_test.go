@@ -93,3 +93,45 @@ func BenchmarkBindCallArgumentsNamed(b *testing.B) {
 		}
 	}
 }
+
+
+// Both eager and thunk binders must reject ambiguous callable signatures before
+// attempting to resolve named arguments. Otherwise duplicate names silently
+// resolve to whichever parameter happened to be inserted first.
+func TestCallBindersRejectDuplicateParameterNames(t *testing.T) {
+	parameters := []callParameter{{name: "value"}, {name: "value", optional: true}}
+	argument := &ast.Argument{Name: &ast.Identifier{Name: "value"}, Value: &ast.Literal{}}
+
+	if _, err := bindCallArguments(parameters, []*ast.Argument{argument}, []Value{NumberFromInt64(1)}); err == nil || !strings.Contains(err.Error(), "duplicate callable parameter") {
+		t.Fatalf("eager binder duplicate-signature error = %v", err)
+	}
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })
+	if _, err := bindCallArgumentThunks(parameters, []*ast.Argument{argument}, []*Thunk{thunk}); err == nil || !strings.Contains(err.Error(), "duplicate callable parameter") {
+		t.Fatalf("thunk binder duplicate-signature error = %v", err)
+	}
+}
+
+func TestCallBindersRejectEmptyParameterNames(t *testing.T) {
+	parameters := []callParameter{{name: ""}}
+	if _, err := bindCallArguments(parameters, nil, nil); err == nil || !strings.Contains(err.Error(), "empty name") {
+		t.Fatalf("eager binder empty-name error = %v", err)
+	}
+	if _, err := bindCallArgumentThunks(parameters, nil, nil); err == nil || !strings.Contains(err.Error(), "empty name") {
+		t.Fatalf("thunk binder empty-name error = %v", err)
+	}
+}
+
+func TestCallBindersKeepExplicitNullDistinctAtBindingBoundary(t *testing.T) {
+	parameters := []callParameter{{name: "required"}, {name: "optional", optional: true}}
+	arguments := []*ast.Argument{
+		{Name: &ast.Identifier{Name: "required"}, Value: &ast.Literal{}},
+		{Name: &ast.Identifier{Name: "optional"}, Value: &ast.Literal{}},
+	}
+	ordered, err := bindCallArguments(parameters, arguments, []Value{NumberFromInt64(1), NullValue()})
+	if err != nil { t.Fatal(err) }
+	if ordered[1].Kind() != KindNull { t.Fatalf("explicit null = %v", ordered[1]) }
+
+	omitted, err := bindCallArguments(parameters, arguments[:1], []Value{NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	if omitted[1].Kind() != KindNull { t.Fatalf("omitted optional = %v", omitted[1]) }
+}
