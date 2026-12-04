@@ -96,6 +96,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 	pathsByPosition := make(map[int]map[int]struct{})
 	pathOrderByPosition := make(map[int][]int)
 	sourceSeen := make(map[sourceKey]struct{})
+	workspace := lineageTraversalWorkspace[int, visitKey]{}
 
 	for _, name := range outputNames {
 		if err := ctx.Err(); err != nil {
@@ -180,6 +181,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 				}
 				return nil
 			},
+			&workspace,
 		)
 		if err != nil { return nil, fmt.Errorf("reverse lineage query for output %q: %w", name, err) }
 
