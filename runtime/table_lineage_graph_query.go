@@ -447,7 +447,7 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		// indexes, but its adjacency changes are limited to buckets incident to
 		// the removed nodes. Preserve unaffected immutable buckets by sharing them.
 		if changes.Roots == nil {
-			return i.reindexRemovedNodes(candidate, changes.RemovedNodeIDs), nil
+			return i.reindexRemovedNodes(candidate, changes.RemovedNodeIDs)
 		}
 	}
 	if len(changes.AddedNodes) > 0 && len(changes.RemovedNodeIDs) == 0 &&
@@ -924,7 +924,7 @@ func buildTableLineageTopologicalOrder(nodes []ColumnLineageGraphNode, forward m
 // surviving vertices in an existing topological order, so that order is
 // filtered and remapped instead of being recomputed. Dependency summaries are
 // rebuilt because every root that reached a removed vertex may have changed.
-func (i *TableLineageGraphIndex) reindexRemovedNodes(graph TableLineageGraph, removedIDs []string) *TableLineageGraphIndex {
+func (i *TableLineageGraphIndex) reindexRemovedNodes(graph TableLineageGraph, removedIDs []string) (*TableLineageGraphIndex, error) {
 	snapshot := cloneTableLineageGraph(graph)
 	removed := make(map[string]struct{}, len(removedIDs))
 	for _, id := range removedIDs { removed[id] = struct{}{} }
@@ -1052,7 +1052,7 @@ func (i *TableLineageGraphIndex) reindexRemovedNodes(graph TableLineageGraph, re
 	}
 	rebuildLineageSlotDenseMaps(next)
 	rebuildLineageStableSlotAdjacency(next)
-	return next
+	return next, nil
 }
 
 // reindexNodeMetadata reuses connectivity-derived structures from the previous
