@@ -1545,3 +1545,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added typed-nil expression rejection and nil evaluator receiver handling with regression tests.
 - This is runtime robustness work, not additional M language compatibility; overall estimate remains approximately **41% weighted / 38% conservative** (low confidence).
 - Tests and CI have not yet been verified for this HEAD.
+
+
+## 2026-12-04 — P7-559 AST clone audit
+
+- Added exhaustive Expr and TypeExpr clone node inventories.
+- Preserved nil-versus-empty slice shape throughout AST cloning.
+- This is correctness and maintainability work, not new M language support. Progress estimate remains approximately **41% weighted / 38% conservative**, low confidence.
