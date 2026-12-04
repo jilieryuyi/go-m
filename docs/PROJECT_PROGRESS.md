@@ -2162,3 +2162,11 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - The engine deliberately does not interpret M expressions or mutate the result cache. The evaluator adapter owns expression semantics; callers decide whether and when to persist successful values.
 - Commits: 98ca8ea (execution engine), 2efa9e5 (engine tests), 8af5632 (preserve originating errors).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+### P7-681 follow-up — Worker-pool and failure semantics
+
+- Replaced one-goroutine-per-node semaphore gating with a fixed worker pool per stage. Both active evaluator count and worker goroutine count are now bounded by `maxConcurrency`.
+- Workers stop starting new evaluations after stage cancellation; completed stage values are published only after the whole stage succeeds, preserving the stage barrier.
+- Concurrent failures are inspected in deterministic schedule order, preferring the originating evaluator/dependency error over sibling cancellation errors.
+- Commits: 6a85914 (fixed worker pool), 3355a8c (error classification import).
+- CI workflow runs and commit status checks were queried but returned no runs/statuses. Local Go test, race, vet, formatting, and benchmark execution remain unverified.
