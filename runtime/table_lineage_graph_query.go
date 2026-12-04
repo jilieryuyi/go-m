@@ -436,6 +436,38 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	candidate := TableLineageGraph{Roots: roots, Nodes: nodes, Edges: edges}
 	// Metadata-only node patches do not change graph connectivity. Validate the
 	// complete candidate, then reuse immutable adjacency/topology/root indexes.
+	// Compose node deletion with edge-only copy-on-write maintenance. First
+	// publish an intermediate snapshot containing only the vertex deletion,
+// then apply the explicit edge delta against that snapshot. Both stages are
+	// private immutable values; the caller sees only the fully validated result.
+	if len(changes.RemovedNodeIDs) > 0 && len(changes.AddedNodes) == 0 &&
+		len(changes.UpdatedNodes) == 0 && len(changes.AddedEdges)+len(changes.RemovedEdges) > 0 &&
+		changes.Roots == nil {
+		if err := candidate.Validate(); err != nil { return nil, err }
+		removedGraph := cloneTableLineageGraph(i.graph)
+		removedSet := make(map[string]struct{}, len(changes.RemovedNodeIDs))
+		for _, id := range changes.RemovedNodeIDs { removedSet[id] = struct{}{} }
+		filteredNodes := make([]ColumnLineageGraphNode, 0, len(removedGraph.Nodes)-len(removedSet))
+		for _, node := range removedGraph.Nodes {
+			if _, drop := removedSet[node.ID]; !drop { filteredNodes = append(filteredNodes, node) }
+		}
+		filteredEdges := make([]ColumnLineageGraphEdge, 0, len(removedGraph.Edges))
+		for _, edge := range removedGraph.Edges {
+			_, fromRemoved := removedSet[edge.From]
+			_, toRemoved := removedSet[edge.To]
+			if !fromRemoved && !toRemoved { filteredEdges = append(filteredEdges, edge) }
+		}
+		removedGraph.Nodes = filteredNodes
+		removedGraph.Edges = filteredEdges
+		filteredRoots := make([]TableLineageRoot, 0, len(removedGraph.Roots))
+		for _, root := range removedGraph.Roots {
+			if _, drop := removedSet[root.NodeID]; !drop { filteredRoots = append(filteredRoots, root) }
+		}
+		removedGraph.Roots = filteredRoots
+		intermediate, err := i.reindexRemovedNodes(removedGraph, changes.RemovedNodeIDs)
+		if err != nil { return nil, err }
+		return intermediate.reindexEdges(candidate, changes), nil
+	}
 	if len(changes.RemovedNodeIDs) > 0 && len(changes.AddedNodes) == 0 &&
 		len(changes.UpdatedNodes) == 0 && len(changes.AddedEdges) == 0 &&
 		len(changes.RemovedEdges) == 0 {
