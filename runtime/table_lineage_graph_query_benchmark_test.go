@@ -305,3 +305,64 @@ func BenchmarkTableLineageGraphIndexMultiSourcePathBatch(b *testing.B) {
 		}
 	})
 }
+
+
+var lineageDiffBenchmarkSink TableLineageGraphDiff
+
+func benchmarkTableLineageDiffGraphs(b *testing.B, nodeCount int) (TableLineageGraph, TableLineageGraph) {
+	b.Helper()
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "node-0"}},
+		Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		Edges: make([]ColumnLineageGraphEdge, 0, nodeCount-1),
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "node-0"}},
+		Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		Edges: make([]ColumnLineageGraphEdge, 0, nodeCount-1),
+	}
+	for position := 0; position < nodeCount; position++ {
+		id := fmt.Sprintf("node-%d", position)
+		column := fmt.Sprintf("column-%d", position)
+		if position == 0 {
+			column = "out"
+		}
+		node := ColumnLineageGraphNode{
+			ID: id, PlanNodeID: id, Operation: "Project", Column: column,
+			Terminal: position == nodeCount-1,
+		}
+		before.Nodes[position] = node
+		after.Nodes[position] = node
+		if position > 0 {
+			edge := ColumnLineageGraphEdge{
+				From: before.Nodes[position-1].ID,
+				To: id,
+				SourceInputIndex: 0,
+			}
+			before.Edges = append(before.Edges, edge)
+			after.Edges = append(after.Edges, edge)
+		}
+	}
+	// Change a stable subset without changing node or edge identity.
+	for position := 1; position < nodeCount; position += 8 {
+		after.Nodes[position].Operation = "Filter"
+	}
+	return before, after
+}
+
+func BenchmarkDiffTableLineageGraphs(b *testing.B) {
+	for _, nodeCount := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("nodes_%d", nodeCount), func(b *testing.B) {
+			before, after := benchmarkTableLineageDiffGraphs(b, nodeCount)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				diff, err := DiffTableLineageGraphs(before, after)
+				if err != nil {
+					b.Fatal(err)
+				}
+				lineageDiffBenchmarkSink = diff
+			}
+		})
+	}
+}
