@@ -806,7 +806,16 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 		var fieldType ast.TypeExpr
 		if p.match(token.Assign) {
 			fieldType = p.parseType()
-		} 
+		} else {
+			p.report(p.current(), "expected '=' and a type expression after record type field name")
+			// Preserve structural delimiters for the enclosing field list so a
+			// missing field type does not consume the next field or closing ']'.
+			if p.current().Kind != token.Comma &&
+				p.current().Kind != token.RightBracket &&
+				p.current().Kind != token.EOF {
+				fieldType = p.parseType()
+			}
+		}
 		end := name.GetSpan().End
 		if fieldType != nil { end = fieldType.GetSpan().End }
 		fields = append(fields, &ast.RecordTypeField{
