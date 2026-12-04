@@ -1,0 +1,76 @@
+package runtime
+
+import (
+	"reflect"
+	"testing"
+)
+
+func TestBuildTableLineageGraphRevisionExecutionPlanUsesCacheHits(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out",NodeID:"old-root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"old-root",PlanNodeID:"project",Operation:"Project",Column:"out"},
+			{ID:"old-leaf",PlanNodeID:"source",Operation:"Source",Column:"value",Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"old-root",To:"old-leaf",SourceInputIndex:0}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out",NodeID:"new-root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"new-root",PlanNodeID:"project",Operation:"Project",Column:"out"},
+			{ID:"new-leaf",PlanNodeID:"source",Operation:"Source",Column:"value",Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"new-root",To:"new-leaf",SourceInputIndex:0}},
+	}
+	cache := NewMemoryTableLineageResultCache()
+	key,err := TableLineageGraphNodeResultCacheKey(before,"old-leaf","snapshot-v1")
+	if err != nil { t.Fatal(err) }
+	cache.Set(key,"cached-leaf")
+	plan,err := BuildTableLineageGraphRevisionExecutionPlan(before,after,"snapshot-v1",cache)
+	if err != nil { t.Fatal(err) }
+	if len(plan.Reusable)!=1 || plan.Reusable[0].AfterNodeID!="new-leaf" || plan.Reusable[0].Value!="cached-leaf" {
+		t.Fatalf("unexpected reusable nodes: %#v",plan.Reusable)
+	}
+	if len(plan.Recompute)!=1 || plan.Recompute[0].NodeID!="new-root" || plan.Recompute[0].Reason!="cache_miss" {
+		t.Fatalf("unexpected recompute decisions: %#v",plan.Recompute)
+	}
+	if len(plan.RemovedNodeIDs)!=0 { t.Fatalf("unexpected removed nodes: %v",plan.RemovedNodeIDs) }
+}
+
+func TestBuildTableLineageGraphRevisionExecutionPlanMarksNewAndRemovedNodes(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"project",Operation:"Project",Column:"out"},
+			{ID:"old-source",PlanNodeID:"source-old",Operation:"Source",Column:"old",Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"root",To:"old-source",SourceInputIndex:0}},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"project",Operation:"Project",Column:"out"},
+			{ID:"new-source",PlanNodeID:"source-new",Operation:"Source",Column:"new",Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"root",To:"new-source",SourceInputIndex:0}},
+	}
+	plan,err := BuildTableLineageGraphRevisionExecutionPlan(before,after,"snapshot-v2",NewMemoryTableLineageResultCache())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(plan.RemovedNodeIDs,[]string{"old-source","root"}) {
+		t.Fatalf("removed nodes = %v",plan.RemovedNodeIDs)
+	}
+	if len(plan.Recompute)!=2 || plan.Recompute[0].Reason!="new_or_changed_node" || plan.Recompute[1].Reason!="new_or_changed_node" {
+		t.Fatalf("unexpected recompute plan: %#v",plan.Recompute)
+	}
+	if len(plan.Reusable)!=0 { t.Fatalf("unexpected reusable nodes: %#v",plan.Reusable) }
+}
+
+func TestBuildTableLineageGraphRevisionExecutionPlanRejectsInvalidInputs(t *testing.T) {
+	graph:=TableLineageGraph{
+		Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes:[]ColumnLineageGraphNode{{ID:"root",PlanNodeID:"p",Operation:"Source",Column:"out",Terminal:true}},
+	}
+	cache:=NewMemoryTableLineageResultCache()
+	if _,err:=BuildTableLineageGraphRevisionExecutionPlan(graph,graph,"",cache);err==nil { t.Fatal("expected empty context error") }
+	if _,err:=BuildTableLineageGraphRevisionExecutionPlan(graph,graph,"ctx",nil);err==nil { t.Fatal("expected nil cache error") }
+}
