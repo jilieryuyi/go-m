@@ -7449,3 +7449,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Standardized nil/empty document failures on `ErrProgramHasNoExpression`.
 - Added expression-document and section-document regressions proving parser diagnostics cannot be discarded to execute recovered syntax.
 - Exact-HEAD formatting, unit tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+## P8-14 — Section visibility and host-scope conformance (2026-12-05)
+
+- Added source-level coverage proving cross-section reads cannot access non-shared members.
+- Added host-scope fallback and local-member shadowing coverage.
+- Confirmed by static code inspection that these behaviors use the existing lazy export boundary and lexical parent environment; new tests are committed but not executed locally.
+- Exact-HEAD gofmt, tests, race, vet, and CI remain unverified.
