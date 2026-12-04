@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync/atomic"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -357,4 +358,31 @@ func TestEvaluateProgramRejectsSyntaxDamagedSectionDocument(t *testing.T) {
 	if program == nil || !program.HasSyntaxErrors { t.Fatal("parser did not retain section syntax-error state") }
 	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
 	if !errors.Is(err, ErrProgramHasSyntaxErrors) { t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasSyntaxErrors", err) }
+}
+
+func TestSectionRuntimePrivateMembersAreNotVisibleAcrossSections(t *testing.T) {
+	program, diagnostics := parser.Parse("section Alpha; shared Result = Beta!Private; section Beta; Private = 41; shared Public = 42;")
+	if len(diagnostics) != 0 { t.Fatalf("parse program: %v", diagnostics) }
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil { t.Fatalf("initialize sections lazily: %v", err) }
+	alpha, ok := value.Field("Alpha")
+	if !ok { t.Fatal("missing Alpha section") }
+	_, found, err := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if !found { t.Fatal("Alpha.Result was not exported") }
+	if err == nil { t.Fatal("expected private cross-section member lookup to fail") }
+	if !strings.Contains(err.Error(), "Private") { t.Fatalf("private lookup error = %v; want missing Private field", err) }
+}
+
+func TestSectionRuntimeUsesHostBindingsAndShadowsThemWithLocalMembers(t *testing.T) {
+	program, diagnostics := parser.Parse("section Local; shared FromHost = HostValue; shared Shadowed = Value; Value = 2;")
+	if len(diagnostics) != 0 { t.Fatalf("parse program: %v", diagnostics) }
+	environment := NewEnvironment(nil)
+	if err := environment.Define("HostValue", NumberFromInt64(40)); err != nil { t.Fatal(err) }
+	if err := environment.Define("Value", NumberFromInt64(1)); err != nil { t.Fatal(err) }
+	value, err := NewEvaluator().EvaluateProgram(program, environment)
+	if err != nil { t.Fatal(err) }
+	for name, want := range map[string]string{"FromHost": "40", "Shadowed": "2"} {
+		got, found, err := value.FieldWithContext(name, NewEvaluationContext())
+		if err != nil || !found || got.String() != want { t.Errorf("%s = %v, %v, %v; want %s", name, got, found, err, want) }
+	}
 }
