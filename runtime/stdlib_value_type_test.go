@@ -665,6 +665,8 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"List", "AllTrue", []string{"list"}, "logical"},
 		{"List", "AnyTrue", []string{"list"}, "logical"},
 		{"List", "Accumulate", []string{"list", "any", "function"}, "any"},
+		{"List", "TransformMany", []string{"list", "function", "function"}, "list"},
+		{"List", "Generate", []string{"function", "function", "function", "function"}, "list"},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
@@ -695,4 +697,13 @@ func TestCoreStandardLibraryDeclarativeSignaturesRejectWrongKinds(t *testing.T) 
 			if _, err := fn.Invoke(test.arguments, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) { t.Fatalf("invalid argument error = %v, want ErrNativeArgumentType", err) }
 		})
 	}
+}
+
+
+func TestListGenerateSignatureMarksSelectorOptional(t *testing.T) {
+	fn := standardLibraryNativeForTest(t, "List", "Generate")
+	signature := fn.FunctionType()
+	if len(signature.Parameters) != 4 { t.Fatalf("List.Generate parameter count = %d, want 4", len(signature.Parameters)) }
+	if !signature.Parameters[3].Optional { t.Fatal("List.Generate selector parameter must be optional") }
+	if signature.Parameters[0].Optional || signature.Parameters[1].Optional || signature.Parameters[2].Optional { t.Fatal("List.Generate initial, condition, and next parameters must be required") }
 }
