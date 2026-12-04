@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/rand"
 	"reflect"
 	"testing"
 )
@@ -445,5 +446,120 @@ func TestTableLineageGraphIndexSourcesDependingOnOutputsValidation(t *testing.T)
 	}
 	if _, err := index.SourcesDependingOnOutputs([]string{"missing"}); err == nil {
 		t.Fatal("expected unknown output error")
+	}
+}
+
+func TestTableLineageGraphIndexRandomDAGQueriesMatchReference(t *testing.T) {
+	rng := rand.New(rand.NewSource(501))
+	for trial := 0; trial < 40; trial++ {
+		const rootCount = 8
+		const nodeCount = 42
+		graph := TableLineageGraph{
+			Roots: make([]TableLineageRoot, rootCount),
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		}
+		for n := 0; n < nodeCount; n++ {
+			node := ColumnLineageGraphNode{
+				ID: fmt.Sprintf("trial-%02d-node-%02d", trial, n),
+				PlanNodeID: fmt.Sprintf("plan-%02d", n%7),
+				Operation: "Transform",
+				Column: fmt.Sprintf("column-%02d", n%5),
+				SourcePath: []string{fmt.Sprintf("field-%d", n%3)},
+			}
+			if n >= 27 && n < 37 {
+				node.Terminal = true
+				node.Operation = "Source"
+			}
+			graph.Nodes[n] = node
+			if n < rootCount {
+				graph.Roots[n] = TableLineageRoot{OutputName: fmt.Sprintf("output-%02d", n), NodeID: node.ID}
+			}
+		}
+		// Edges always point to a larger node index, making the generated
+		// graph acyclic while allowing sparse, dense, and shared subgraphs.
+		for from := 0; from < nodeCount-1; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(100) < 13 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+						From: graph.Nodes[from].ID,
+						To: graph.Nodes[to].ID,
+						SourceInputIndex: rng.Intn(3),
+					})
+				}
+			}
+		}
+		index, err := NewTableLineageGraphIndex(graph)
+		if err != nil { t.Fatalf("trial %d: build index: %v", trial, err) }
+
+		type exactKey struct { planNodeID, columnName string }
+		selectorsByKey := make(map[exactKey]struct{})
+		selectors := make([]TableColumnDependencySource, 0)
+		for _, node := range graph.Nodes {
+			if !node.Terminal { continue }
+			key := exactKey{node.PlanNodeID, node.Column}
+			if _, exists := selectorsByKey[key]; exists { continue }
+			selectorsByKey[key] = struct{}{}
+			selectors = append(selectors, TableColumnDependencySource{PlanNodeID: key.planNodeID, ColumnName: key.columnName})
+		}
+		gotBatch, err := index.OutputsDependingOnSources(selectors)
+		if err != nil { t.Fatalf("trial %d: batch query: %v", trial, err) }
+		wantBatch := make([]TableLineageSourceImpact, len(selectors))
+		for n, selector := range selectors {
+			wantBatch[n] = TableLineageSourceImpact{PlanNodeID: selector.PlanNodeID, ColumnName: selector.ColumnName, OutputNames: []string{}}
+			for _, root := range graph.Roots {
+				visited := make(map[string]bool)
+				queue := []string{root.NodeID}
+				visited[root.NodeID] = true
+				for head := 0; head < len(queue); head++ {
+					for _, edge := range graph.Edges {
+						if edge.From != queue[head] || visited[edge.To] { continue }
+						visited[edge.To] = true
+						queue = append(queue, edge.To)
+					}
+				}
+				for _, node := range graph.Nodes {
+					if visited[node.ID] && node.Terminal && node.PlanNodeID == selector.PlanNodeID && node.Column == selector.ColumnName {
+						wantBatch[n].OutputNames = append(wantBatch[n].OutputNames, root.OutputName)
+					}
+				}
+			}
+		}
+		if !reflect.DeepEqual(gotBatch, wantBatch) {
+			t.Fatalf("trial %d: batch query mismatch\ngot:  %#v\nwant: %#v", trial, gotBatch, wantBatch)
+		}
+
+		outputNames := make([]string, 0, rootCount)
+		for n := rootCount-1; n >= 0; n-- { outputNames = append(outputNames, graph.Roots[n].OutputName) }
+		gotReverse, err := index.SourcesDependingOnOutputs(outputNames)
+		if err != nil { t.Fatalf("trial %d: reverse query: %v", trial, err) }
+		if len(gotReverse) != len(outputNames) { t.Fatalf("trial %d: reverse result count %d, want %d", trial, len(gotReverse), len(outputNames)) }
+		for n, outputName := range outputNames {
+			rootIndex := rootCount-1-n
+			visited := make(map[string]bool)
+			queue := []string{graph.Roots[rootIndex].NodeID}
+			visited[queue[0]] = true
+			for head := 0; head < len(queue); head++ {
+				for _, edge := range graph.Edges {
+					if edge.From != queue[head] || visited[edge.To] { continue }
+					visited[edge.To] = true
+					queue = append(queue, edge.To)
+				}
+			}
+			wantSources := make([]TableColumnDependencySource, 0)
+			seenSources := make(map[string]bool)
+			for _, node := range graph.Nodes {
+				if !visited[node.ID] || !node.Terminal { continue }
+				key := fmt.Sprintf("%s\\x00%s\\x00%q", node.PlanNodeID, node.Column, node.SourcePath)
+				if seenSources[key] { continue }
+				seenSources[key] = true
+				wantSources = append(wantSources, TableColumnDependencySource{
+					NodeID: node.ID, PlanNodeID: node.PlanNodeID, Operation: node.Operation,
+					ColumnName: node.Column, Path: append([]string(nil), node.SourcePath...),
+				})
+			}
+			if gotReverse[n].OutputName != outputName || !reflect.DeepEqual(gotReverse[n].Sources, wantSources) {
+				t.Fatalf("trial %d output %q reverse mismatch\ngot:  %#v\nwant: %#v", trial, outputName, gotReverse[n], TableLineageOutputSources{OutputName: outputName, Sources: wantSources})
+			}
+		}
 	}
 }
