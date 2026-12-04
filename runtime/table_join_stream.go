@@ -279,6 +279,11 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 	if err != nil {
 		return fmt.Errorf("Table.Join left row %d: %w", it.leftIndex-1, err)
 	}
+	// Key extraction may force a lazy field that cancels this consumer while
+	// still returning a value. Publish the candidate slice only on a live turn.
+	if err := ctx.HostContext().Err(); err != nil {
+		return err
+	}
 	if canHash {
 		it.candidates = it.buckets[key]
 	} else {
@@ -303,6 +308,11 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 	it.leftKeyPending = true
 	if it.stats != nil {
 		it.stats.addOperator("Join", TableOperatorStats{ProbeRows: 1})
+	}
+	// Retain the fetched probe row before checking cancellation. A retry can
+	// resume key preparation without advancing the upstream iterator again.
+	if err := ctx.HostContext().Err(); err != nil {
+		return false, err
 	}
 	if err := it.prepareLeftKey(ctx); err != nil {
 		return false, err
