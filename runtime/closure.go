@@ -64,6 +64,28 @@ func (c *Closure) Function() *ast.FunctionExpr {
 	return c.function
 }
 
+// FunctionType returns the closure's declared M function signature.
+// Missing annotations are represented as unknown rather than any: the runtime
+// cannot promise a narrower contract than the source actually declares.
+func (c *Closure) FunctionType() semantic.Type {
+	if c == nil || c.function == nil {
+		return semantic.UnknownType()
+	}
+	typeInfo := semantic.Type{Kind: semantic.TypeFunction}
+	for _, parameter := range c.function.Parameters {
+		if parameter == nil { continue }
+		name := ""
+		if parameter.Name != nil { name = parameter.Name.Name }
+		parameterType := semantic.TypeFromAST(parameter.Type)
+		typeInfo.Parameters = append(typeInfo.Parameters, semantic.FunctionTypeParameter{
+			Name: name, Type: parameterType, Optional: parameter.Optional,
+		})
+	}
+	result := semantic.TypeFromAST(c.function.ReturnType)
+	typeInfo.Return = &result
+	return typeInfo
+}
+
 func (c *Closure) CapturedEnvironment() *Environment {
 	if c == nil { return nil }
 	return c.captured
