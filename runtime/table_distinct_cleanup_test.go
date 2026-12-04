@@ -70,7 +70,7 @@ func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
 			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
 				it := &filterProjectDistinctTableIterator{
 					inner: inner, names: []string{"complex"}, predicates: []Value{TextValue("callback")}, indexes: []int{0},
-					distinct: makeDistinct(inner),
+					distinct: makeDistinct(),
 				}
 				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool { return it.names == nil && it.predicates == nil && it.indexes == nil }
 			},
@@ -80,7 +80,7 @@ func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
 			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
 				it := &filterThenProjectDistinctTableIterator{
 					inner: inner, names: []string{"complex"}, predicates: []Value{TextValue("callback")}, indexes: []int{0},
-					distinct: makeDistinct(inner),
+					distinct: makeDistinct(),
 				}
 				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool { return it.names == nil && it.predicates == nil && it.indexes == nil }
 			},
