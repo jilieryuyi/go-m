@@ -601,3 +601,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-567 — Compiled projections, sections, and type values](docs/P7-567.md)
+
+
+- [P7-568 — Compiled lazy list and record constructors](docs/P7-568.md)
