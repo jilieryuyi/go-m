@@ -1189,3 +1189,32 @@ func TestTraceColumnImpactPathsWithContextBudgets(t *testing.T) {
 		t.Fatal("negative state budget should fail")
 	}
 }
+
+func TestDiffTableLineageGraphsReportsChangedEdgeMetadata(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"p0",Column:"out"},
+			{ID:"leaf",PlanNodeID:"p1",Column:"value",Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"root",To:"leaf",SourceInputIndex:0,References:[]ColumnDependencyReference{{Column:"old"}}}},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Edges[0].References[0].Column = "new"
+	diff,err := DiffTableLineageGraphs(before,after)
+	if err != nil { t.Fatal(err) }
+	if len(diff.ChangedEdges)!=1 || len(diff.AddedEdges)!=0 || len(diff.RemovedEdges)!=0 {
+		t.Fatalf("edge metadata diff = %#v",diff)
+	}
+	change:=diff.ChangedEdges[0]
+	if change.Before.References[0].Column!="old" || change.After.References[0].Column!="new" {
+		t.Fatalf("changed edge snapshots = %#v",change)
+	}
+	encoded,err:=json.Marshal(diff)
+	if err!=nil { t.Fatal(err) }
+	var decoded TableLineageGraphDiff
+	if err:=json.Unmarshal(encoded,&decoded); err!=nil { t.Fatal(err) }
+	if !reflect.DeepEqual(decoded.ChangedEdges,diff.ChangedEdges) {
+		t.Fatalf("JSON round trip changed edge diff: %#v",decoded.ChangedEdges)
+	}
+}
