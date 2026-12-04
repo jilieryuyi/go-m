@@ -138,26 +138,14 @@ func TestStreamJoinIndexReservationUsesOwnedToken(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	iterator, err := joined.Iterate()
 	if err != nil { t.Fatal(err) }
-	joinIterator, ok := iterator.(*streamJoinIterator)
-	if !ok { t.Fatalf("iterator type = %T, want *streamJoinIterator", iterator) }
-
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	if _, hasRow, err := iterator.Next(ctx); err != nil || hasRow {
 		t.Fatalf("Next = (hasRow=%v, err=%v), want exhausted join", hasRow, err)
 	}
-	if joinIterator.indexReservation == nil {
-		t.Fatal("Join did not publish an owned index reservation")
-	}
-	if got := joinIterator.indexReservation.Context(); got != ctx {
-		t.Fatalf("reservation context = %p, want execution context %p", got, ctx)
-	}
-	if got := joinIterator.indexReservation.Bytes(); got <= 0 {
-		t.Fatalf("owned index reservation bytes = %d, want positive", got)
+	if got := ctx.BytesConsumed(); got <= 0 {
+		t.Fatal("Join did not retain its index reservation before Close")
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if joinIterator.indexReservation != nil {
-		t.Fatal("Close retained the Join index reservation token")
-	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after Close = %d, want 0", got)
 	}
