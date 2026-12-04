@@ -3240,3 +3240,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Audit whether compiled nodes preserve identical error wrapping and context accounting at nested boundaries.
 - Keep InvokeExpr on the shared interpreter binder until argument thunks and named/optional argument ordering can be reused without a second implementation.
 - After this execution-plan slice, prioritize specification-derived grammar/runtime fixtures and compatibility validation rather than expanding compiled coverage without measured benefit.
+
+
+## P7-565 follow-up
+
+- Inspect exact-HEAD CI output and fix any compile/test regressions before expanding the compiled subset.
+- Add parity fixtures for native eager and lazy calls, native named/optional parameters, and type-annotated closure return values.
+- Verify cancellation, evaluation-depth, row/byte budget, and thunk memoization behavior across compiled nested calls.
+- Benchmark compiled invocation against interpreter dispatch with identical AST/environment workloads; do not claim speedup until measured.
+- After this call-path milestone, prioritize spec-derived M grammar/runtime compatibility fixtures and missing standard-library behavior.
