@@ -114,35 +114,20 @@ func chargeTableResource(context *EvaluationContext, stats *TableExecutionStats,
 // operator invocation. Unlike retained table allocations, these reservations
 // are always released when the operator returns, on both success and failure.
 type tableWorkingSet struct {
-	context *EvaluationContext
-	bytes   int64
+	reservation *retainedByteReservation
 }
 
 func newTableWorkingSet(context *EvaluationContext) *tableWorkingSet {
-	return &tableWorkingSet{context: context}
+	return &tableWorkingSet{reservation: newRetainedByteReservation(context)}
 }
 
 // Reserve charges bytes before the corresponding temporary allocation. A
 // failed reservation leaves the working-set balance unchanged.
 func (w *tableWorkingSet) Reserve(bytes int64) error {
-	if w == nil || w.context == nil {
+	if w == nil || w.reservation == nil {
 		return ErrEvaluationByteLimit
 	}
-	if bytes < 0 {
-		return fmt.Errorf("negative table working-set reservation: %d", bytes)
-	}
-	if bytes == 0 {
-		return nil
-	}
-	const maxInt64 = int64(^uint64(0) >> 1)
-	if w.bytes > maxInt64-bytes {
-		return fmt.Errorf("table working-set reservation overflow")
-	}
-	if err := w.context.consumeBytes(bytes); err != nil {
-		return err
-	}
-	w.bytes += bytes
-	return nil
+	return w.reservation.Reserve(bytes)
 }
 
 // ReserveItems safely charges count fixed-size entries without overflowing
@@ -161,13 +146,9 @@ func (w *tableWorkingSet) ReserveItems(count int, bytesPerItem int64) error {
 
 // Release is idempotent so callers may safely defer it across all exits.
 func (w *tableWorkingSet) Release() {
-	if w == nil || w.context == nil || w.bytes == 0 {
-		return
-	}
-	w.context.releaseBytes(w.bytes)
-	w.bytes = 0
+	if w == nil || w.reservation == nil { return }
+	w.reservation.Release()
 }
-
 
 // tableSliceGrowthSlack returns an explicit geometric capacity and the bytes
 // for its unused slots. Callers charge the slack before allocating/appending;
