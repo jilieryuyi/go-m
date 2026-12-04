@@ -587,18 +587,12 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	// lazy evaluation and must not be approximated by string formatting.
 	needsRightTracking := kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti
 	var rightMatched []bool
-	var indexReservedBytes int64
-	indexPublished := false
-	defer func() {
-		if !indexPublished && indexReservedBytes > 0 {
-			context.releaseBytes(indexReservedBytes)
-		}
-	}()
-	reserveIndexBytes := func(bytes int64) error {
-		if err := context.consumeBytes(bytes); err != nil { return err }
-		indexReservedBytes += bytes
-		return nil
-	}
+	// NestedJoin's hash index is invocation-local: unlike StreamJoin, no
+	// iterator retains it after this function returns. Keep every index charge
+	// in a temporary working set and release it on both success and failure.
+	indexWorkingSet := newTableWorkingSet(context)
+	defer indexWorkingSet.Release()
+	reserveIndexBytes := indexWorkingSet.Reserve
 	if needsRightTracking {
 		if err := reserveIndexBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
 		rightMatched = make([]bool, len(rightMaterialized.rows))
@@ -710,7 +704,6 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
 	result, resultErr := newTableWithContext(columns, outputRows, context)
 	if resultErr != nil { return nil, resultErr }
-	indexPublished = true
 	return result, nil
 }
 
