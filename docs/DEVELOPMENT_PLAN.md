@@ -3974,3 +3974,13 @@ Next: audit mixed cancellation, transient failure, and later-index demand for an
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: inspect generator lifecycle transitions around terminal EOF/permanent errors while consumers request mixed indexes; focus on any actual state inconsistency or redundant callback invocation.
+
+
+## P8-75 — Mixed future-index waiters at EOF publication
+
+- [x] Exercise multiple distinct future indexes waiting on one EOF callback.
+- [x] Verify cached-prefix reads do not block behind EOF production.
+- [x] Verify all future-index waiters receive the same out-of-range outcome and terminal references are released.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: combine permanent-error publication with mixed-index consumers, distinguishing cached-prefix reads from indexes at and beyond the terminal failure boundary; investigate any inconsistent result or unnecessary producer invocation.
