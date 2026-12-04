@@ -2017,3 +2017,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Source-reference deduplication now uses `(PlanNodeID, ColumnName, PathID)` instead of formatted identity strings, matching the existing identity contract.
 - Added parity tests for duplicate identity, distinct plan IDs, and terminal fallback paths, plus a 24-root/96-source benchmark.
 - Execution and benchmark evidence remain pending.
+
+## P7-657 — Appendable dependency result batches
+
+- Added an append-oriented traversal entry point that writes dependency rows into a caller-owned result slice.
+- Retained the existing allocating helper as a compatibility wrapper.
+- Added multi-batch append parity, prefix-preservation, backing-array reuse, and workspace-isolation coverage.
+- Added a benchmark for fresh result allocation versus reusable result storage; execution remains pending.
