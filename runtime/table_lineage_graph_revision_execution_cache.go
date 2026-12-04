@@ -52,15 +52,26 @@ func ExecuteTableLineageGraphRevisionWithCache(
 	if err != nil {
 		return result, err
 	}
-	// Persist in deterministic plan order. Cache.Set has no error result, so
-	// once execution succeeds this publication phase cannot fail part-way due
-	// to evaluator or context errors.
+	// Validate and assemble the complete publication batch before the first
+	// write. Batch-capable caches publish it under one visibility boundary.
+	entries := make([]TableLineageCacheEntry, 0, len(plan.Recompute))
 	for _, decision := range plan.Recompute {
 		value, ok := result.Values[decision.NodeID]
 		if !ok {
 			return result, fmt.Errorf("successful execution omitted recompute node %q", decision.NodeID)
 		}
-		cache.Set(keys[decision.NodeID], value)
+		entries = append(entries, TableLineageCacheEntry{Key: keys[decision.NodeID], Value: value})
+	}
+	if batchWriter, ok := cache.(TableLineageResultCacheBatchWriter); ok {
+		if err := batchWriter.SetMany(entries); err != nil {
+			return result, fmt.Errorf("publish lineage result cache batch: %w", err)
+		}
+		return result, nil
+	}
+	// Generic cache implementations retain compatibility through the base
+	// interface. All entries have already been validated before this fallback.
+	for _, entry := range entries {
+		cache.Set(entry.Key, entry.Value)
 	}
 	return result, nil
 }
