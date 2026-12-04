@@ -1800,3 +1800,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a benchmark comparing pure interior-node deletion through ApplyChanges against construction of the equivalent candidate graph from scratch.
 - The workload uses independent output roots and deletes one terminal source, isolating the benefit of copy-on-write adjacency buckets and selective dependency-row recomputation.
 - Benchmark sizes cover 100, 1,000, and 10,000 roots. Runtime measurements must be collected on a machine with a working Go toolchain; CI runner allocation has not been available in the current environment.
+
+
+## P7-629 — Mixed node deletion and edge patch parity
+
+- Added differential coverage for one atomic patch that deletes an interior node, removes a separate surviving edge, and inserts a replacement edge.
+- Verified parity against a fresh index rebuild for graph data, both adjacency directions, deterministic topology/ranks, terminal positions, dependency rows, and stable-slot invariants.
+- Added base-snapshot isolation and invalid-patch atomicity regressions.
+- This closes a correctness-test gap only. Mixed updates still use the general rebuild path; no runtime performance or overall M-compatibility increase is claimed.
+- Exact-HEAD CI remains unverified because the preceding push workflow failed and its job logs were unavailable.
