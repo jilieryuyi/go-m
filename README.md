@@ -59,6 +59,7 @@ See:
 - [P8-09 — Missing-expression and delimiter recovery](docs/P8-09.md)
 - [P8-10 — Explicit error-expression nodes and diagnostic stability](docs/P8-10.md)
 - [P8-11 — Separate parser recovery nodes from M error expressions](docs/P8-11.md)
+- [P8-12 — Syntax-aware program execution boundary](docs/P8-12.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
