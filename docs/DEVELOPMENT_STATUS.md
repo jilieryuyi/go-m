@@ -5483,3 +5483,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression tests for snapshot isolation, traversal, exact-source queries, and structural diffs.
 - Documentation: [P7-491](P7-491.md).
 - Exact-HEAD formatting and test commands have not yet been run locally; hosted CI result pending.
+
+
+## P7-492 — Lineage graph property and fuzz invariants (2026-12-04)
+
+- Added a bounded fuzz target generating acyclic lineage graphs and cross-checking indexed upstream/downstream results against reference graph traversal.
+- Added repeated-call deterministic diff assertions for changed nodes and input-qualified edge additions/removals.
+- Added invalid-graph index-construction coverage and verified that rejected construction leaves the caller's graph untouched.
+- Documentation: [P7-492](P7-492.md).
+- Exact-HEAD gofmt, full tests, race, vet, bounded fuzzing, and hosted CI remain unverified.
