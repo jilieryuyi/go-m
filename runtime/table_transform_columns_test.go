@@ -195,3 +195,40 @@ func TestTransformColumnsUseNullTypedOutputIsValidatedOnConsumption(t *testing.T
 		t.Fatal("expected inserted null to fail non-nullable number output validation")
 	}
 }
+
+func TestStandardLibraryTransformColumnsExposesIdentityLineage(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.TransformColumns(Table.FromRows({{1, "one"}}, {"id", "label"}), {{"id", each _ + 1}})`)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("expected table, got %v", value.Kind())
+	}
+	plan := table.Plan()
+	if plan.Operation != "TransformColumns" {
+		t.Fatalf("plan operation = %q", plan.Operation)
+	}
+	if len(plan.ColumnLineage) != 2 {
+		t.Fatalf("column lineage = %#v; want both original columns", plan.ColumnLineage)
+	}
+	for i, name := range []string{"id", "label"} {
+		lineage := plan.ColumnLineage[i]
+		if lineage.OutputName != name || lineage.SourceName != name {
+			t.Errorf("lineage[%d] = %#v; want identity mapping for %q", i, lineage, name)
+		}
+	}
+}
+
+func TestStandardLibraryTransformColumnsUseNullAddedColumnHasNoSourceLineage(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.TransformColumns(Table.FromRows({{1}}, {"id"}), {{"missing", each _}}, null, MissingField.UseNull)`)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("expected table, got %v", value.Kind())
+	}
+	columns := table.Columns()
+	if len(columns) != 2 || columns[1].Name != "missing" {
+		t.Fatalf("output schema = %#v", columns)
+	}
+	lineage := table.Plan().ColumnLineage
+	if len(lineage) != 1 || lineage[0].OutputName != "id" || lineage[0].SourceName != "id" {
+		t.Fatalf("column lineage = %#v; want only the original id mapping", lineage)
+	}
+}
