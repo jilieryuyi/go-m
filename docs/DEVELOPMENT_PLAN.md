@@ -3096,3 +3096,8 @@ Replace recursive DFS in indexed impact-path enumeration with an explicit stack 
 ## P7-498 — Position-indexed BFS and reusable batch traversal buffers
 
 Add stable node positions to the immutable graph index. Use integer queues and slice-backed visitation/predecessor state for indexed reachability and shortest-path queries. Reuse a batch queue across output roots and generation-stamp visitation to avoid per-root map allocation. Preserve deterministic ordering and compare index APIs with reference graph APIs. Add allocation-reporting benchmarks for upstream, downstream, shortest path, and batch impact. Require exact-HEAD gofmt, full tests, race, vet, benchmark execution, and CI.
+
+
+## P7-499 — Shared-root lineage impact propagation
+
+Cache a deterministic topological order in the immutable index and propagate output-root membership once through shared DAGs for batched exact-source impact queries. Use uint64 bitsets with a bounded temporary-memory budget and retain per-root BFS as the large-graph fallback. Preserve selector and output order, exact source identity, and prior duplicate-terminal behavior. Add multi-root tests across a 64-bit boundary and a shared-subgraph allocation benchmark. Require exact-HEAD gofmt, full tests, race, vet, benchmark execution, and CI.
