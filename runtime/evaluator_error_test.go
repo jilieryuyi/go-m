@@ -234,3 +234,34 @@ func TestMErrorGoSyntaxFormattingDoesNotForceLazyFields(t *testing.T) {
 		t.Fatalf("Go-syntax formatting evaluated %d fields, want zero", calls)
 	}
 }
+
+
+func TestEvaluatorRejectsParserRecoveryNodeWithoutTreatingItAsMError(t *testing.T) {
+	program, diagnostics := parser.Parse("if true then else 2")
+	if len(diagnostics) == 0 {
+		t.Fatal("expected parser diagnostics for malformed conditional")
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, NewEnvironment(nil))
+	if !errors.Is(err, ErrInvalidSyntaxExpression) {
+		t.Fatalf("evaluation error = %v, want ErrInvalidSyntaxExpression", err)
+	}
+	var mError *MError
+	if errors.As(err, &mError) {
+		t.Fatalf("parser recovery node was incorrectly converted to MError: %v", err)
+	}
+}
+
+func TestMErrorExpressionRemainsDistinctFromInvalidSyntaxNode(t *testing.T) {
+	program, diagnostics := parser.Parse("error null")
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, NewEnvironment(nil))
+	var mError *MError
+	if !errors.As(err, &mError) {
+		t.Fatalf("M error expression returned %T %v, want *MError", err, err)
+	}
+	if errors.Is(err, ErrInvalidSyntaxExpression) {
+		t.Fatalf("valid M error expression was classified as parser recovery: %v", err)
+	}
+}
