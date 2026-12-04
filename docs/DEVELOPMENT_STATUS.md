@@ -7159,3 +7159,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The projection preserves the impact's first-seen output order and returns detached transition-index slices.
 - Added tests for endpoint classifications, repeated touches, empty impact, and slice ownership.
 - Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result or performance claim is made.
+
+
+## P7-690 — Per-operation physical mapping coverage (2026-12-05)
+
+- Added `SummarizeTablePhysicalMappingsByOperation` to report exact, candidate, ambiguous, and unmapped physical iterator occurrences for each logical operation.
+- The result also includes the sorted union of candidate logical plan-node IDs, allowing consumers to distinguish ambiguity local to one operation from ambiguity elsewhere in a fused iterator.
+- Exact mapping remains restricted to a single logical operation mapped to one plan node; a one-candidate operation inside a fused iterator remains a candidate.
+- Added tests for mixed mapping statuses, deterministic ordering, unmapped operations, empty snapshots, and detached result ownership.
+- Exact-HEAD formatting, Go tests, race, vet, and benchmarks remain unverified in this environment.
