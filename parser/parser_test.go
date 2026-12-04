@@ -1058,3 +1058,48 @@ func TestParserDepthCounterIsRestoredAfterNestedTypeAndExpression(t *testing.T) 
 		t.Fatalf("expression parser leaked depth counter: got %d, want 0", p.depth)
 	}
 }
+
+
+func TestMissingExpressionPreservesEnclosingDelimiters(t *testing.T) {
+	tests := []struct {
+		name       string
+		source     string
+		wantErrors int
+	}{
+		{name: "trailing list comma", source: "{1,}", wantErrors: 1},
+		{name: "trailing invocation comma", source: "f(1,)", wantErrors: 1},
+		{name: "missing if branch", source: "if true then else 2", wantErrors: 1},
+		{name: "missing let value", source: "let x = in 1", wantErrors: 1},
+		{name: "trailing record comma", source: "[A = 1,]", wantErrors: 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := New(tt.source)
+			program := p.ParseProgram()
+			if got := len(p.Errors()); got != tt.wantErrors {
+				t.Fatalf("diagnostics = %v, want %d diagnostics", p.Errors(), tt.wantErrors)
+			}
+			if program == nil || program.Expression == nil {
+				t.Fatalf("ParseProgram(%q) returned no expression", tt.source)
+			}
+			if got := p.current().Kind; got != token.EOF {
+				t.Fatalf("parser stopped at %s instead of EOF after recovery", got)
+			}
+		})
+	}
+}
+
+func TestMissingIdentifierPreservesClosingDelimiter(t *testing.T) {
+	p := New("[A = 1,]")
+	program := p.ParseProgram()
+	record, ok := program.Expression.(*ast.RecordExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want record", program.Expression)
+	}
+	if len(record.Fields) != 2 {
+		t.Fatalf("record fields = %d, want recovered second field", len(record.Fields))
+	}
+	if p.current().Kind != token.EOF {
+		t.Fatalf("parser did not consume closing bracket during recovery: current=%s", p.current())
+	}
+}
