@@ -2313,3 +2313,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added an explicit lazy collision error when a host global conflicts with a section-shared name; duplicate section-shared names keep their distinct ambiguity sentinel.
 - Added regression coverage for host thunk laziness and collision timing. The changes remain unverified by executed Go tests due to Actions jobs with no steps and unavailable local execution.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
+
+## P8-19 — Isolated section qualifier namespace (2026-12-05)
+
+- Decoupled section qualification from ordinary global identifiers using an internal section binding key.
+- Section names can now coexist with host globals and shared members; qualified access remains unambiguous while unqualified lookup follows global/shared rules.
+- Added regression coverage for both collision classes. Execution evidence remains pending due to Actions jobs with no steps and unavailable local Go execution.
