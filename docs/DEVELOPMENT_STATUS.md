@@ -6125,3 +6125,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Scope is intentionally a prepared AST snapshot, not bytecode or a compiled dispatch graph. Local tests remain unexecuted; CI is pending.
 
 - Follow-up coverage now includes concurrent reuse with independent environments and a benchmark contrasting compile-once with repeated plan creation. Benchmark numbers are not available because Go execution has not been run here.
+
+
+## P7-561 — First compiled expression nodes (2026-12-04)
+
+- ExecutionPlan now lowers Literal, Identifier, Parenthesized, If, Unary, and Binary expressions into immutable evaluator closures.
+- Binary compilation preserves short-circuit behavior for `and`, `or`, and `??`; structural equality and relational operators reuse existing runtime helpers.
+- Other AST forms retain the interpreter fallback, notably let/function/lazy collection/section behavior.
+- Added interpreter-versus-plan differential tests and fallback regressions. Local Go tests remain unexecuted; exact-HEAD CI is pending.
