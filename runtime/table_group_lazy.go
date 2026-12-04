@@ -265,6 +265,7 @@ func (it *localGroupStreamingIterator) prepareCandidateKeys(context *EvaluationC
 		name := it.keys[it.candidateKeyIndex]
 		value, found, err := it.candidate.FieldWithContext(name, context)
 		if err != nil { return err }
+		if err := context.HostContext().Err(); err != nil { return err }
 		if !found { return fmt.Errorf("group row missing key %q", name) }
 		it.candidateKeys[it.candidateKeyIndex] = value
 		it.candidateKeyIndex++
@@ -289,6 +290,10 @@ func (it *localGroupStreamingIterator) pullCandidate(context *EvaluationContext)
 	it.candidateKeysReady = false
 	it.candidateCompareIndex = 0
 	if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{RowsIn: 1}) }
+	// The source may return a row while canceling the consumer. Retain the
+	// candidate checkpoint before surfacing cancellation so retry never pulls
+	// the source a second time.
+	if err := context.HostContext().Err(); err != nil { return err }
 	return nil
 }
 
@@ -366,6 +371,7 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 		if err != nil {
 			return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err)
 		}
+		if err := context.HostContext().Err(); err != nil { return err }
 		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:value})
 		it.aggregationIndex++
 	}
@@ -432,6 +438,9 @@ func (it *localGroupStreamingIterator) Next(context *EvaluationContext) (value V
 			index := it.candidateCompareIndex
 			equal, err := valuesEqualWithContext(it.activeKeys[index], it.candidateKeys[index], context)
 			if err != nil { return Value{}, false, err }
+			// Equality can force lazy values or invoke context-aware semantics.
+			// Do not advance the comparison checkpoint on a canceled turn.
+			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 			it.candidateCompareIndex++
 			if !equal { matched = false; break }
 		}
