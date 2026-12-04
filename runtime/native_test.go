@@ -405,3 +405,32 @@ func TestNativeOptionalParameterDistinguishesOmissionFromNull(t *testing.T) {
 		t.Fatalf("explicit null should be validated, got %v", err)
 	}
 }
+
+
+func TestLazyNativeOptionalArgumentDistinguishesOmissionFromNull(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyOptionalNumber",
+		Parameters: []NativeParameter{
+			{Name: "optional", Optional: true, Validate: func(value Value) error {
+				if value.Kind() != KindNumber { return ErrTypeMismatch }
+				return nil
+			}},
+			{Name: "required"},
+		},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			omitted, err := arguments[0].Force(context)
+			if err != nil { return Value{}, err }
+			if omitted.Kind() != KindNull { return Value{}, fmt.Errorf("omitted optional = %v, want null", omitted) }
+			return arguments[1].Force(context)
+		},
+	}); err != nil { t.Fatal(err) }
+
+	got, err := evalWithNative(t, "lazyOptionalNumber(required = 9)", registry)
+	if err != nil || got.String() != "9" {
+		t.Fatalf("omitted lazy optional argument = %v, %v", got, err)
+	}
+	if _, err := evalWithNative(t, "lazyOptionalNumber(optional = null, required = 9)", registry); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("explicit null lazy argument should be validated, got %v", err)
+	}
+}
