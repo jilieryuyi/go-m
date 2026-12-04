@@ -7851,3 +7851,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `runtime/extension_callable_depth_test.go`, covering nested evaluator entry through an extension that captures the active EvaluationContext.
 - See `docs/P8-87.md`.
 - CI remains unavailable for diagnosis (failed job with no steps/logs); tests and race/vet are unverified.
+
+
+## Latest continuation (2026-12-05, P8-88)
+
+- Found a second legacy Callable dispatch boundary in `invokeHostFunction` (`runtime/host_dispatcher.go`), used by List.Transform, List.TransformMany, and Table.Group callbacks.
+- Added shared EvaluationContext depth reservation around its generic Callable branch. NativeFunction and Closure retain specialized invocation.
+- Added `runtime/host_dispatcher_callable_depth_test.go` to verify nested re-entry is limited and depth frames are released.
+- See `docs/P8-88.md`.
+- CI/test/race/vet status remains unverified; latest CI jobs have failed without step logs.
