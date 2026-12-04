@@ -6090,3 +6090,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Program evaluation uses an internal already-snapshotted section path to avoid redundant per-section copies.
 - Runtime snapshots do not clone Environment values or host resources; concurrent mutation during snapshot creation remains unsupported.
 - The initial GitHub Actions run and its retry both reported failure, but the job log endpoint returned no step details; root cause is unknown. A further expression-document regression was committed afterward and awaits CI. No pass is claimed.
+
+
+## P7-557 — Typed-nil-safe AST cloning and fuzzing (2026-12-04)
+
+- `CloneExpr` and `CloneTypeExpr` now detect interfaces containing typed nil pointers before entering concrete type-switch branches; typed nil values are preserved without dereference.
+- Added regression tests for typed nil expression/type nodes.
+- Added parser-driven `FuzzCloneParsedProgram` to exercise clone coverage over parser-produced AST shapes, including partial programs with diagnostics.
+- Fuzzing and unit tests have not been executed locally. The preceding P7-556 CI run failed without usable step logs; fresh CI evidence is pending.
