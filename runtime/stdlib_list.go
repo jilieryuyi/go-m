@@ -339,13 +339,13 @@ func snapshotDistinctValueAtDepth(value Value, context *EvaluationContext, depth
 		}
 		if lazyFields != nil {
 			snapshot := make([]RecordField, 0, len(lazyFields))
-			for index, field := range lazyFields {
+			for _, field := range lazyFields {
 				if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
 					return Value{}, fmt.Errorf("record field %q: %w", field.Name, err)
 				}
 				// RecordField includes a string header and a Value. Charge a
 				// conservative fixed overhead plus the retained field name.
-				if err := context.consumeBytes(int64(24 + len(field.Name))); err != nil {
+				if err := context.consumeBytes(int64(64 + len(field.Name))); err != nil {
 					return Value{}, fmt.Errorf("record field %q allocation: %w", field.Name, err)
 				}
 				fieldValue, forceErr := field.Thunk.Force(context)
@@ -357,12 +357,11 @@ func snapshotDistinctValueAtDepth(value Value, context *EvaluationContext, depth
 					return Value{}, fmt.Errorf("record field %q: %w", field.Name, copyErr)
 				}
 				snapshot = append(snapshot, RecordField{Name: field.Name, Value: copied})
-				_ = index
 			}
 			return RecordValue(snapshot...)
 		}
 		snapshot := make([]RecordField, 0, len(fields))
-		for index, field := range fields {
+		for _, field := range fields {
 			if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
 				return Value{}, fmt.Errorf("record field %q: %w", field.Name, err)
 			}
@@ -374,7 +373,6 @@ func snapshotDistinctValueAtDepth(value Value, context *EvaluationContext, depth
 				return Value{}, fmt.Errorf("record field %q: %w", field.Name, copyErr)
 			}
 			snapshot = append(snapshot, RecordField{Name: field.Name, Value: copied})
-			_ = index
 		}
 		return RecordValue(snapshot...)
 	default:
