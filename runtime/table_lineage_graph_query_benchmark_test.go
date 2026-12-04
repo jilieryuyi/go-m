@@ -214,3 +214,47 @@ func BenchmarkTableLineageGraphIndexMultiSourceBFS(b *testing.B) {
 		lineageBFSBenchmarkSink = len(result.Nodes)
 	}
 }
+
+
+var lineagePathBenchmarkSink []string
+
+func BenchmarkTableLineageGraphIndexMultiSourcePathWitness(b *testing.B) {
+	const nodeCount = 4096
+	index := benchmarkLineageIndex(b, nodeCount, func(from int) []int {
+		if from+1 < nodeCount {
+			return []int{from + 1}
+		}
+		return nil
+	})
+	starts := make([]string, 0, 32)
+	for position := 0; position < 32; position++ {
+		starts = append(starts, index.graph.Nodes[2048+position*64].ID)
+	}
+	b.Run("traversal_with_predecessors", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			result, err := index.UpstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{MaxStates: 2048})
+			if err != nil {
+				b.Fatal(err)
+			}
+			lineageBFSBenchmarkSink = len(result.PreviousByNode)
+		}
+	})
+	result, err := index.UpstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{MaxStates: 2048})
+	if err != nil {
+		b.Fatal(err)
+	}
+	target := index.graph.Nodes[nodeCount-1].ID
+	b.Run("reconstruct_one_path", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			path, found := result.PathTo(target)
+			if !found {
+				b.Fatal("expected path witness")
+			}
+			lineagePathBenchmarkSink = path
+		}
+	})
+}
