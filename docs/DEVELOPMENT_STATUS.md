@@ -5642,3 +5642,9 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added tests for pre-cancellation, nil context, cancellation during traversal, and normal completion.
 - Documentation: [P7-506](P7-506.md).
 - Hosted Actions continues to fail before runner allocation (runner ID 0, no steps); local gofmt/tests/race/vet/benchmarks remain unverified.
+
+### P7-506 batch impact cancellation
+
+- Extended context cancellation to batched exact-source impact queries with `OutputsDependingOnSourcesWithContext`.
+- Existing `OutputsDependingOnSources` remains source-compatible.
+- Added pre-cancel, nil-context, in-propagation cancellation, and success tests.
