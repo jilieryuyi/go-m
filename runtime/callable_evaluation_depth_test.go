@@ -14,10 +14,11 @@ func TestNativeImplementationsShareEvaluationDepthBudget(t *testing.T) {
 	for _, mode := range []string{"eager", "contextual", "lazy"} {
 		t.Run(mode, func(t *testing.T) {
 			function := &NativeFunction{Name: "depth"}
+			var ctx *EvaluationContext
 			switch mode {
 			case "eager":
 				function.Implementation = func([]Value) (Value, error) {
-					return evaluator.EvaluateWithContext(expression, NewEnvironment(nil), NewEvaluationContext())
+					return evaluator.EvaluateWithContext(expression, NewEnvironment(nil), ctx)
 				}
 			case "contextual":
 				function.Contextual = func(_ []Value, ctx *EvaluationContext) (Value, error) {
@@ -29,7 +30,7 @@ func TestNativeImplementationsShareEvaluationDepthBudget(t *testing.T) {
 					return evaluator.EvaluateWithContext(expression, NewEnvironment(nil), ctx)
 				}
 			}
-			ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
+			ctx = NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
 			var got Value
 			var err error
 			if mode == "lazy" {
