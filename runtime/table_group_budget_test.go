@@ -132,12 +132,6 @@ func TestTableGroupRollsBackTemporaryWorkingSetAfterTransientKeyFailure(t *testi
 		},
 	}
 
-	baseline := NewEvaluationContextWithLimits(nil, 100, 4096)
-	if _, err := source.Materialize(baseline, 0); err != nil {
-		t.Fatal(err)
-	}
-	snapshotBytes := baseline.BytesConsumed()
-
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	if _, err := source.Group(ctx, []string{"key"}, nil, GroupKindGlobal); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Group error = %v; want transient byte-budget error", err)
