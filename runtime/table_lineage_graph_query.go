@@ -1384,12 +1384,12 @@ func (i *TableLineageGraphIndex) breadthFirst(
 ) (lineageBFSResult, error) {
 	maxStates := options.MaxStates
 	if maxStates == 0 && i != nil {
-		maxStates = len(i.graph.Nodes)
+		maxStates = len(i.slotIDs)
 	}
 	workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
 	workspace.denseStateCount = 0
-	if i != nil && shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
-		workspace.denseStateCount = len(i.graph.Nodes)
+	if i != nil && shouldUseDenseLineageVisited(len(i.slotIDs), maxStates) {
+		workspace.denseStateCount = len(i.slotIDs)
 	}
 	defer releaseLineageIndexWorkspace(workspace)
 	return i.breadthFirstWithWorkspace(ctx, startPosition, reverse, options, visitor, workspace)
@@ -1417,109 +1417,79 @@ func (i *TableLineageGraphIndex) breadthFirstWithWorkspace(
 	if err := validateLineageTraversal(ctx, options); err != nil {
 		return lineageBFSResult{}, err
 	}
-	if startPosition < 0 || startPosition >= len(i.graph.Nodes) {
+	if i == nil || startPosition < 0 || startPosition >= len(i.graph.Nodes) {
 		return lineageBFSResult{}, fmt.Errorf("lineage traversal start position %d is out of range", startPosition)
+	}
+	startSlot, ok := i.StableSlotForDensePosition(startPosition)
+	if !ok {
+		return lineageBFSResult{}, fmt.Errorf("lineage traversal start position %d has no stable slot", startPosition)
+	}
+	if workspace == nil {
+		return lineageBFSResult{}, fmt.Errorf("lineage traversal workspace must not be nil")
 	}
 
 	capacity := len(i.graph.Nodes)
 	if options.MaxStates > 0 && options.MaxStates < capacity {
 		capacity = options.MaxStates
 	}
-	if capacity < 1 {
-		capacity = 1
-	}
+	if capacity < 1 { capacity = 1 }
 	result := lineageBFSResult{order: make([]int, 1, capacity)}
 	result.order[0] = startPosition
 	if options.TrackPrevious {
 		result.previous = make([]int, len(i.graph.Nodes))
-		for position := range result.previous {
-			result.previous[position] = -1
-		}
+		for position := range result.previous { result.previous[position] = -1 }
 	}
 
-	// The generic walker owns discovery, de-duplication, cancellation, budget
-	// enforcement, and scratch cleanup. Depth is the payload; node position is
-	// the state identity, shared by forward and reverse traversals.
 	maxStates := options.MaxStates
-	if maxStates == 0 {
-		// The graph is finite and node position is the state identity, so the
-		// node count is the exact upper bound for an unlimited node traversal.
-		maxStates = len(i.graph.Nodes)
-	}
-		if workspace == nil {
-		return lineageBFSResult{}, fmt.Errorf("lineage traversal workspace must not be nil")
-	}
+	if maxStates == 0 { maxStates = len(i.slotIDs) }
 	stopErr := fmt.Errorf("lineage traversal stopped by visitor")
 	err := walkLineageStates(
 		ctx,
-		startPosition,
+		startSlot,
 		0,
 		maxStates,
-		func(position, _ int) int { return position },
+		func(slot, _ int) int { return slot },
 		nil,
-		func(currentPosition, depth int, enqueue *lineageStateEnqueuer[int, int]) error {
-			currentID := i.graph.Nodes[currentPosition].ID
-			edges := i.forward[currentID]
-			if reverse {
-				edges = i.reverse[currentID]
-			}
+		func(currentSlot, depth int, enqueue *lineageStateEnqueuer[int, int]) error {
+			currentPosition, live := i.DensePositionForSlot(currentSlot)
+			if !live { return fmt.Errorf("lineage traversal reached tombstone slot %d", currentSlot) }
+			edges := i.forwardBySlot[currentSlot]
+			if reverse { edges = i.reverseBySlot[currentSlot] }
 			if options.MaxDepth > 0 && depth >= options.MaxDepth {
 				for _, edge := range edges {
-					if err := ctx.Err(); err != nil {
-						return err
-					}
+					if err := ctx.Err(); err != nil { return err }
 					nextID := edge.To
-					if reverse {
-						nextID = edge.From
-					}
-					nextPosition, exists := i.positions[nextID]
-					if !exists {
-						continue
-					}
-					if !workspace.hasVisited(nextPosition, nextPosition) {
+					if reverse { nextID = edge.From }
+					nextSlot, exists := i.stableSlots[nextID]
+					if !exists { continue }
+					if !workspace.hasVisited(nextSlot, nextSlot) {
 						return fmt.Errorf("lineage traversal exceeded maximum depth (%d)", options.MaxDepth)
 					}
 				}
 				return nil
 			}
 			for _, edge := range edges {
-				if err := ctx.Err(); err != nil {
-					return err
-				}
+				if err := ctx.Err(); err != nil { return err }
 				nextID := edge.To
-				if reverse {
-					nextID = edge.From
-				}
-				nextPosition, exists := i.positions[nextID]
-				if !exists {
-					continue
-				}
-				if workspace.hasVisited(nextPosition, nextPosition) {
-					continue
-				}
-				if err := enqueue.enqueue(nextPosition, depth+1); err != nil {
-					return err
-				}
+				if reverse { nextID = edge.From }
+				nextSlot, exists := i.stableSlots[nextID]
+				if !exists || workspace.hasVisited(nextSlot, nextSlot) { continue }
+				nextPosition, live := i.DensePositionForSlot(nextSlot)
+				if !live { return fmt.Errorf("lineage adjacency points to inactive stable slot %d", nextSlot) }
+				if err := enqueue.enqueue(nextSlot, depth+1); err != nil { return err }
 				result.order = append(result.order, nextPosition)
-				if options.TrackPrevious {
-					result.previous[nextPosition] = currentPosition
-				}
-				if visitor != nil && !visitor(currentPosition, nextPosition) {
-					return stopErr
-				}
+				if options.TrackPrevious { result.previous[nextPosition] = currentPosition }
+				if visitor != nil && !visitor(currentPosition, nextPosition) { return stopErr }
 			}
 			return nil
 		},
 		workspace,
 	)
-	if err == stopErr {
-		return result, nil
-	}
-	if err != nil {
-		return lineageBFSResult{}, err
-	}
+	if err == stopErr { return result, nil }
+	if err != nil { return lineageBFSResult{}, err }
 	return result, nil
 }
+
 func (i *TableLineageGraphIndex) traverseWithContext(ctx context.Context, start string, reverse bool, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
 	if i == nil { return nil, nil }
 	if err := validateLineageTraversal(ctx, options); err != nil { return nil, err }

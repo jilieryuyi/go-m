@@ -715,3 +715,57 @@ func TestTableLineageGraphIndexStableSlotAdjacencyTracksEdgePatches(t *testing.T
 	old, _ := base.ForwardEdgesBySlot(rootSlot)
 	if len(old) != 1 || old[0].To != "branch" { t.Fatal("edge patch mutated base stable-slot adjacency") }
 }
+
+func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterInteriorDeletion(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "mid"},
+			{ID: "source", PlanNodeID: "p2", Operation: "Source", Column: "src", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "middle"}, {From: "middle", To: "source"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	middleSlot, _ := base.StableSlot("middle")
+	sourceSlot, _ := base.StableSlot("source")
+	deleted, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
+	if err != nil { t.Fatal(err) }
+	if err := deleted.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
+	rootPosition, _ := deleted.positions["root"]
+	result, err := deleted.breadthFirst(context.Background(), rootPosition, false, LineageTraversalOptions{}, nil)
+	if err != nil { t.Fatal(err) }
+	if len(result.order) != 1 || result.order[0] != rootPosition { t.Fatalf("root traversal crossed removed node: %v", result.order) }
+	sourcePosition, _ := deleted.positions["source"]
+	reverse, err := deleted.breadthFirst(context.Background(), sourcePosition, true, LineageTraversalOptions{}, nil)
+	if err != nil { t.Fatal(err) }
+	if len(reverse.order) != 1 || reverse.order[0] != sourcePosition { t.Fatalf("reverse traversal crossed removed node: %v", reverse.order) }
+	if _, ok := deleted.DensePositionForSlot(middleSlot); ok { t.Fatal("removed node slot unexpectedly active") }
+	if dense, ok := deleted.DensePositionForSlot(sourceSlot); !ok || dense != sourcePosition { t.Fatalf("source slot mapping = %d, %v; want %d", dense, ok, sourcePosition) }
+}
+
+func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterAppendAndEdgePatch(t *testing.T) {
+	graph := TableLineageGraph{Nodes: []ColumnLineageGraphNode{
+		{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "root"},
+		{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "middle"},
+		{ID: "source", PlanNodeID: "p2", Operation: "Source", Column: "source", Terminal: true},
+	}}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	removed, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
+	if err != nil { t.Fatal(err) }
+	added, err := removed.ApplyChanges(TableLineageGraphChangeSet{AddedNodes: []ColumnLineageGraphNode{
+		{ID: "new", PlanNodeID: "p3", Operation: "Source", Column: "new", Terminal: true},
+	}})
+	if err != nil { t.Fatal(err) }
+	patched, err := added.ApplyChanges(TableLineageGraphChangeSet{AddedEdges: []ColumnLineageGraphEdge{{From: "root", To: "new"}}})
+	if err != nil { t.Fatal(err) }
+	if err := patched.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
+	rootPosition, _ := patched.positions["root"]
+	result, err := patched.breadthFirst(context.Background(), rootPosition, false, LineageTraversalOptions{}, nil)
+	if err != nil { t.Fatal(err) }
+	if len(result.order) != 2 { t.Fatalf("stable-slot traversal returned positions %v; want root and new node", result.order) }
+	newSlot, _ := patched.StableSlot("new")
+	if got, ok := patched.DensePositionForSlot(newSlot); !ok || got != result.order[1] { t.Fatalf("new slot maps to %d, %v; traversal returned %d", got, ok, result.order[1]) }
+}

@@ -6716,3 +6716,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - New snapshots rebuild slot adjacency after identity changes; edge-only patches publish slot adjacency matching the updated copy-on-write buckets; metadata-only patches share immutable adjacency views.
 - Added tests for edge replacement, incoming/outgoing slot lookups, mapping parity, and snapshot/caller isolation.
 - Existing traversal algorithms still use canonical node-ID adjacency. This phase introduces a stable-slot adjacency view without yet changing all traversal internals.
+
+
+## P7-624 — Stable-slot BFS traversal
+
+- Migrated the shared breadth-first traversal kernel to use stable slot IDs as its visited-state identity and adjacency key.
+- Queue state, de-duplication, dense visited generations, and state budgets now operate on stable slots; public result order and predecessor arrays continue to expose compact graph positions.
+- Traversal resolves slots back to dense positions only at API/result boundaries and reports an invariant error if an adjacency points at a tombstone.
+- Added forward/reverse traversal tests after interior deletion, plus append-and-edge-patch traversal tests.
+- DFS/path-specific walkers and multi-source traversal still require separate migration; arbitrary interior deletion remains rebuild-based.
