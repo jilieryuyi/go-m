@@ -696,3 +696,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-696 — Column-level incremental recompute decisions](docs/P7-696.md)
 
 - [P7-697 — Shared incremental execution DAG and staged scheduling](docs/P7-697.md)
+
+- [P7-698 — Incremental execution run lifecycle](docs/P7-698.md)
