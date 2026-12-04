@@ -135,6 +135,39 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			}
 			return e.evaluateInvocationWithFunction(invocation, environment, context, functionValue, thunks)
 		})
+	case *ast.RecordExpr:
+		type compiledField struct {
+			name string
+			run compiledExpression
+		}
+		fields := make([]compiledField, len(node.Fields))
+		seen := make(map[string]struct{}, len(node.Fields))
+		for index, field := range node.Fields {
+			if field == nil || field.Name == nil || field.Name.Name == "" || field.Value == nil {
+				return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("invalid record field")
+				})
+			}
+			name := field.Name.Name
+			if _, exists := seen[name]; exists {
+				return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("duplicate record field %q", name)
+				})
+			}
+			seen[name] = struct{}{}
+			fields[index] = compiledField{name: name, run: e.compileExpressionNode(field.Value)}
+		}
+		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			lazyFields := make([]LazyRecordField, len(fields))
+			for index, field := range fields {
+				compiled := field.run
+				lazyFields[index] = LazyRecordField{Name: field.name, Thunk: NewThunk(func(context *EvaluationContext) (Value, error) {
+					return compiled(environment, context)
+				})}
+			}
+			return lazyRecordValue(lazyFields), nil
+		})
 	case *ast.ListExpr:
 		if len(node.Items) == 1 {
 			if rangeNode, ok := node.Items[0].(*ast.ListRangeExpr); ok {
