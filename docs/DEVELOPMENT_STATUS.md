@@ -7665,3 +7665,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The test verifies that cached prefix reads remain available during the in-flight failing callback and after terminal error publication; failed and later indexes reuse the memoized error without another producer invocation.
 - It also verifies callback release, exact prefix retention, and the distinction between permanent failure and EOF.
 - See `docs/P8-65.md`. Go tests, race detector, and vet have not been executed in this environment.
+
+
+## Latest continuation (2026-12-05, P8-66)
+
+- Added `TestListGeneratorProducerPanicIsPublishedAsPermanentError`: one blocked producer panics while 20 consumers wait on the same index.
+- Verifies panic recovery, identical memoized error delivery to owner and waiters, producer callback release, non-EOF terminal state, and no duplicate producer invocation on subsequent reads.
+- The test uses an idempotent producer-release guard and observes waiter registration before triggering the panic.
+- See `docs/P8-66.md`. Go tests, race detector, and vet remain unexecuted in this environment.
