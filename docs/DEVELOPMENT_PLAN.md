@@ -3232,3 +3232,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add compiled invocation only after reusing the established argument-thunk and named-argument binder without changing source-order semantics.
 - Extend differential tests to optional/named arguments, parameter and return annotations, cancellation, and recursive closures.
 - Add a local reproducible test run and benchmark comparison before claiming a performance improvement.
+
+
+## P7-564 follow-up
+
+- Extend differential coverage to error-record field preservation, nested try/catch, cancellation and evaluation-depth budgets.
+- Audit whether compiled nodes preserve identical error wrapping and context accounting at nested boundaries.
+- Keep InvokeExpr on the shared interpreter binder until argument thunks and named/optional argument ordering can be reused without a second implementation.
+- After this execution-plan slice, prioritize specification-derived grammar/runtime fixtures and compatibility validation rather than expanding compiled coverage without measured benefit.
