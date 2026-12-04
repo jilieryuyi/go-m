@@ -6062,4 +6062,4 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Closures now own a deep snapshot of their function expression and return a detached copy from the inspection accessor; parser AST mutation can no longer rewrite an already-created closure's body or signature.
 - Preserved shared lexical binding slots and added end-to-end tests for recursive factorial, mutually recursive even/odd functions, and returned closures capturing outer parameters.
 - Added AST clone isolation tests, including nil table-row cloning.
-- Exact-HEAD CI must be checked before claiming validation; runner allocation failures remain inconclusive.
+- Exact-HEAD workflow run 47304712007 failed on both attempts before runner allocation (`runner_id=0`, empty step list); no formatting, Go tests, fuzzing, vet, or race checks ran, so the result is inconclusive.
