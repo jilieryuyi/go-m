@@ -3332,3 +3332,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Audit metadata isolation for nested table values returned through record/list extraction and host conversion; distinguish container metadata from cell metadata.
 - Keep the implementation unchanged unless a failing M-conformance fixture demonstrates a defect.
 - Restore a functioning Actions runner and obtain exact-HEAD `go test ./...`, `go test -race ./...`, and `go vet ./...` results before claiming validation.
+
+
+## P7-585 follow-up
+
+- Extend composite-key NestedJoin metadata cases to lazy key fields and key-evaluation cancellation, asserting retry does not duplicate or cross-attach metadata.
+- Verify full nested row payloads (multiple annotated fields) across duplicate matches, not only one selected field.
+- Add differential coverage for nested Join result enumeration and materialization in independent evaluation contexts.
+- Inspect the Actions workflow and repository runner configuration; distinguish runner provisioning failures from test failures and restore exact-HEAD validation.
+- Keep StandardLibraryVersion unchanged unless a public M behavior or registration changes.
