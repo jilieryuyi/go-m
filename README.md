@@ -72,6 +72,7 @@ See:
 - [P8-22 — Embedded linked-document values](docs/P8-22.md)
 - [P8-23 — First-class embedded-document Value](docs/P8-23.md)
 - [P8-24 — Embedded record interoperability audit](docs/P8-24.md)
+- [P8-25 — Embedded-document composition and lifecycle](docs/P8-25.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
