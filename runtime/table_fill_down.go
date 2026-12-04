@@ -84,5 +84,6 @@ func tableFillDown(args []Value, ctx *EvaluationContext) (Value, error) {
 	result.planOperation = "FillDown"
 	result.planDetails = fmt.Sprintf("columns=%v", names)
 	result.planSources = []*Table{table}
+	result.columnLineage = tableIdentityColumnLineage(table, result.columns, nil)
 	return TableValue(result), nil
 }
