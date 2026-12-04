@@ -46,3 +46,26 @@ func TestExpressionAndTypeNodesSatisfyInterfaces(t *testing.T) {
 	var _ Node = (*Program)(nil)
 	var _ Node = (*Section)(nil)
 }
+
+
+func TestCloneFunctionExprDetachesNestedMutableNodes(t *testing.T) {
+	original := &FunctionExpr{
+		Parameters: []*Parameter{{Name: &Identifier{Name: "value"}, Type: &PrimitiveType{Name: "number"}}},
+		ReturnType: &PrimitiveType{Name: "number"},
+		Body: &BinaryExpr{Left: &Identifier{Name: "value"}, Right: &Literal{Kind: token.Number, Value: "1"}},
+	}
+	clone := CloneFunctionExpr(original)
+	original.Parameters[0].Name.Name = "changed"
+	original.Parameters[0].Type.(*PrimitiveType).Name = "text"
+	original.ReturnType.(*PrimitiveType).Name = "text"
+	original.Body.(*BinaryExpr).Right.(*Literal).Value = "99"
+	if clone.Parameters[0].Name.Name != "value" || clone.Parameters[0].Type.(*PrimitiveType).Name != "number" ||
+		clone.ReturnType.(*PrimitiveType).Name != "number" || clone.Body.(*BinaryExpr).Right.(*Literal).Value != "1" {
+		t.Fatalf("function clone shares mutable descendants: %#v", clone)
+	}
+}
+
+func TestCloneTypeExprPreservesNilTableRow(t *testing.T) {
+	clone := CloneTypeExpr(&TableType{}).(*TableType)
+	if clone.Row != nil { t.Fatalf("nil table row became %#v", clone.Row) }
+}
