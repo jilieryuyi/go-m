@@ -457,6 +457,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSourcesWithContext(
  indexBySource := make(map[sourceKey]int, len(sources))
  result := make([]TableLineageSourceImpact, 0, len(sources))
  for _, source := range sources {
+  if err := ctx.Err(); err != nil { return nil, err }
   if source.PlanNodeID == "" || source.ColumnName == "" {
    return nil, fmt.Errorf("source plan node ID and column name must not be empty")
   }
@@ -511,6 +512,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSourcesWithContext(
  }
  memberships := make([]uint64, nodeCount*wordsPerNode)
  for rootIndex, root := range i.graph.Roots {
+  if err := ctx.Err(); err != nil { return nil, err }
   position, ok := i.positions[root.NodeID]
   if !ok { continue }
   memberships[position*wordsPerNode+rootIndex/64] |= uint64(1) << uint(rootIndex%64)
@@ -524,12 +526,14 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSourcesWithContext(
    if !ok { continue }
    targetOffset := target * wordsPerNode
    for word := 0; word < wordsPerNode; word++ {
+    if err := ctx.Err(); err != nil { return nil, err }
     memberships[targetOffset+word] |= memberships[sourceOffset+word]
    }
   }
  }
  terminalPositions := make([]int, 0, len(i.terminalPositions))
  for _, position := range i.terminalPositions {
+  if err := ctx.Err(); err != nil { return nil, err }
   node := i.graph.Nodes[position]
   if _, found := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]; found {
    terminalPositions = append(terminalPositions, position)
@@ -543,6 +547,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSourcesWithContext(
   wordIndex := rootIndex / 64
   mask := uint64(1) << uint(rootIndex%64)
   for _, position := range terminalPositions {
+   if err := ctx.Err(); err != nil { return nil, err }
    if memberships[position*wordsPerNode+wordIndex]&mask == 0 { continue }
    node := i.graph.Nodes[position]
    resultIndex := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]
