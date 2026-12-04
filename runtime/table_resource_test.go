@@ -291,3 +291,59 @@ func TestTableResourceByteEstimatesRejectIntegerOverflow(t *testing.T) {
 	if got, err := tableRetainedRowBytes(7); err != nil || got != 168 { t.Fatalf("normal retained rows=(%d,%v), want (168,nil)", got, err) }
 	if got, err := tableRetainedRowBytes(-1); err == nil || got != 0 { t.Fatalf("negative retained rows=(%d,%v), want (0,error)", got, err) }
 }
+
+
+func TestTableWorkingSetConcurrentReserveItemsAndReleaseLifecycle(t *testing.T) {
+	const rounds = 128
+	for round := 0; round < rounds; round++ {
+		ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+		working := newTableWorkingSet(ctx)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		var reserveErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			reserveErr = working.ReserveItems(4, 8)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			working.Release()
+		}()
+		close(start)
+		wg.Wait()
+
+		if got := working.reservation.Bytes(); got != 0 {
+			t.Fatalf("round %d working-set balance after ReserveItems/Release race = %d, want 0 (ReserveItems error: %v)", round, got, reserveErr)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d context bytes after ReserveItems/Release race = %d, want 0", round, got)
+		}
+		if err := working.ReserveItems(1, 1); err == nil {
+			t.Fatalf("round %d released working set accepted a later reservation", round)
+		}
+	}
+}
+
+func TestTableWorkingSetRejectsNegativeItemEstimatesWithoutCharging(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+	working := newTableWorkingSet(ctx)
+	for _, request := range []struct {
+		count int
+		bytes int64
+	}{
+		{-1, 8},
+		{1, -8},
+		{-1, -8},
+	} {
+		if err := working.ReserveItems(request.count, request.bytes); err == nil {
+			t.Errorf("ReserveItems(%d, %d) unexpectedly succeeded", request.count, request.bytes)
+		}
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("invalid item estimates charged %d bytes, want 0", got)
+	}
+	working.Release()
+}
