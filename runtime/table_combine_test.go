@@ -523,3 +523,35 @@ func TestTableCombineReleasesRowWorkingSetAfterTransientFieldFailure(t *testing.
 	}
 	if calls != 2 { t.Fatalf("lazy field evaluations=%d, want 2", calls) }
 }
+
+func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.Combine({
+		Table.FromRows({{1, "a"}}, {"id", "shared"}),
+		Table.FromRows({{"b", true}}, {"shared", "active"}),
+		Table.FromRows({{3}}, {"id"})
+	})`)
+	combined, ok := value.Table()
+	if !ok { t.Fatal("expected combined table") }
+	plan := combined.Plan()
+	if len(plan.ColumnLineage) != 4 { t.Fatalf("lineage mappings = %#v", plan.ColumnLineage) }
+	wantSources := map[string][]int{"id": {0, 2}, "shared": {0, 1}, "active": {1}}
+	for _, mapping := range plan.ColumnLineage {
+		want := wantSources[mapping.OutputName]
+		if len(mapping.Sources) != len(want) { t.Fatalf("%s sources = %#v, want input indexes %v", mapping.OutputName, mapping.Sources, want) }
+		for i, source := range mapping.Sources {
+			if source.InputIndex != want[i] || source.ColumnName != mapping.OutputName {
+				t.Fatalf("%s source[%d] = %#v, want input=%d column=%s", mapping.OutputName, i, source, want[i], mapping.OutputName)
+			}
+		}
+	}
+	graph, err := combined.TraceTableLineageGraph()
+	if err != nil { t.Fatalf("trace combine graph: %v", err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("combine graph invalid: %v", err) }
+	dependencies := graph.DependencyMatrix()
+	wantColumns := map[string][]string{"id": {"id"}, "shared": {"shared"}, "active": {"active"}}
+	for _, dependency := range dependencies {
+		want := wantColumns[dependency.OutputName]
+		if len(dependency.SourceColumns) != len(want) { t.Fatalf("dependency %s = %#v, want %v", dependency.OutputName, dependency.SourceColumns, want) }
+		for i := range want { if dependency.SourceColumns[i] != want[i] { t.Fatalf("dependency %s = %#v, want %v", dependency.OutputName, dependency.SourceColumns, want) } }
+	}
+}
