@@ -190,3 +190,27 @@ func BenchmarkTableLineageGraphIndexBatchBFS(b *testing.B) {
 		lineageBFSBenchmarkSink = len(result)
 	}
 }
+
+
+func BenchmarkTableLineageGraphIndexMultiSourceBFS(b *testing.B) {
+	const nodeCount = 4096
+	index := benchmarkLineageIndex(b, nodeCount, func(from int) []int {
+		if from+1 < nodeCount {
+			return []int{from + 1}
+		}
+		return nil
+	})
+	starts := make([]string, 0, 32)
+	for position := 0; position < 32; position++ {
+		starts = append(starts, index.graph.Nodes[position*64].ID)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		result, err := index.UpstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{MaxStates: 2048})
+		if err != nil {
+			b.Fatal(err)
+		}
+		lineageBFSBenchmarkSink = len(result.Nodes)
+	}
+}
