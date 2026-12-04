@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -417,4 +418,48 @@ func TestTableJoinThenGroupCompletesWithSharedBudget(t *testing.T) {
 	if grouped.RowCount() != 1 { t.Fatalf("group count = %d, want 1", grouped.RowCount()) }
 	key, found := grouped.rows[0].Field("key")
 	if !found || key.String() != "A" { t.Fatalf("group key = %v, found=%t", key, found) }
+}
+
+
+func TestNestedJoinAllKindsWithPerKeyComparer(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("ALPHA")}, RecordField{Name:"side", Value:TextValue("left-a")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("BETA")}, RecordField{Name:"side", Value:TextValue("left-b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"other", Value:TextValue("alpha")}, RecordField{Name:"payload", Value:TextValue("matched")}),
+		mustRecord(t, RecordField{Name:"other", Value:TextValue("GAMMA")}, RecordField{Name:"payload", Value:TextValue("right-only")}),
+	})
+	if err != nil { t.Fatal(err) }
+	comparer := FunctionValue(&NativeFunction{
+		Name:"caseInsensitiveComparer",
+		Parameters:[]NativeParameter{{Name:"left"}, {Name:"right"}},
+		Contextual:func(args []Value, _ *EvaluationContext) (Value, error) {
+			l, _ := args[0].Text(); r, _ := args[1].Text()
+			if strings.EqualFold(l, r) { return NumberFromInt64(0), nil }
+			return NumberFromInt64(1), nil
+		},
+	})
+	cases := []struct { name string; kind JoinKind; wantRows int; wantNested []int }{
+		{"inner", JoinKindInner, 1, []int{1}},
+		{"left", JoinKindLeftOuter, 2, []int{1, 0}},
+		{"right", JoinKindRightOuter, 2, []int{1, 1}},
+		{"full", JoinKindFullOuter, 3, []int{1, 0, 1}},
+		{"leftAnti", JoinKindLeftAnti, 1, []int{0}},
+		{"rightAnti", JoinKindRightAnti, 1, []int{1}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			joined, err := left.NestedJoin(NewEvaluationContext(), right, []string{"key"}, []string{"other"}, "matches", tc.kind, []Value{comparer})
+			if err != nil { t.Fatal(err) }
+			if got := joined.RowCount(); got != tc.wantRows { t.Fatalf("rows=%d want=%d", got, tc.wantRows) }
+			for i, want := range tc.wantNested {
+				v, found := joined.rows[i].Field("matches")
+				if !found { t.Fatalf("row %d missing nested table", i) }
+				nested, ok := v.Table()
+				if !ok || nested.RowCount() != want { t.Fatalf("row %d nested=%v want rows=%d", i, v, want) }
+			}
+		})
+	}
 }
