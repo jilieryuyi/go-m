@@ -338,3 +338,34 @@ func TestTableColumnDependencyDenseIndexDeepChainParity(t *testing.T) {
 		t.Fatalf("deep path length mismatch: %#v", got)
 	}
 }
+
+
+func TestTableColumnDependencyGraphIndexReuseAcrossRootBatches(t *testing.T) {
+	byID := map[string]ColumnLineageGraphNode{
+		"root-a": {ID: "root-a", PlanNodeID: "pa", Operation: "Project", Column: "out-a"},
+		"root-b": {ID: "root-b", PlanNodeID: "pb", Operation: "Project", Column: "out-b"},
+		"source": {ID: "source", PlanNodeID: "ps", Operation: "Source", Column: "value", Terminal: true},
+	}
+	adj := map[string][]ColumnLineageGraphEdge{
+		"root-a": {{From: "root-a", To: "source", SourcePath: []string{"a", "value"}}},
+		"root-b": {{From: "root-b", To: "source", SourcePath: []string{"b", "value"}}},
+	}
+	graph := indexTableColumnDependencies(byID, adj)
+	workspace := &tableColumnDependencyWorkspace{}
+	firstRoots := []TableLineageRoot{{OutputName: "A", NodeID: "root-a"}}
+	secondRoots := []TableLineageRoot{{OutputName: "B", NodeID: "root-b"}}
+
+	first := buildTableColumnDependencyRowsWithGraphIndex(firstRoots, graph, workspace)
+	second := buildTableColumnDependencyRowsWithGraphIndex(secondRoots, graph, workspace)
+	wantFirst := referenceTableColumnDependencyRows(firstRoots, byID, adj)
+	wantSecond := referenceTableColumnDependencyRows(secondRoots, byID, adj)
+	if !reflect.DeepEqual(first, wantFirst) {
+		t.Fatalf("first indexed batch mismatch: got %#v want %#v", first, wantFirst)
+	}
+	if !reflect.DeepEqual(second, wantSecond) {
+		t.Fatalf("second indexed batch mismatch: got %#v want %#v", second, wantSecond)
+	}
+	if !reflect.DeepEqual(second[0].SourceReferences[0].Path, []string{"b", "value"}) {
+		t.Fatalf("path interning leaked state across batches: %#v", second[0].SourceReferences[0].Path)
+	}
+}
