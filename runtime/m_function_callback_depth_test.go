@@ -126,3 +126,34 @@ func TestRecordTransformFieldsLegacyCallbackSharesEvaluationDepthBudget(t *testi
 		t.Fatalf("Record.TransformFields leaked callback depth frames: %d", depth)
 	}
 }
+
+func TestRecordTransformFieldsLegacyCallbackReleasesDepthOnPanic(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
+	if err := env.Define("Transform", FunctionValue(panicLegacyCallable{})); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`Record.TransformFields([A=1], {{"A", Transform}})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != "legacy extension panic" {
+				t.Fatalf("panic = %v, want legacy extension panic", recovered)
+			}
+		}()
+		_, _, _ = value.FieldWithContext("A", ctx)
+	}()
+	if depth := ctx.DepthConsumed(); depth != 0 {
+		t.Fatalf("Record.TransformFields panic leaked callback depth frames: %d", depth)
+	}
+}
