@@ -7567,3 +7567,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestThunkWaitingCallerCancellationDoesNotCancelOwner`: a caller canceled while another context owns an in-flight thunk must return independently; the live owner still publishes the value with one evaluator invocation.
 - Added `TestThunkPanicIsRecoveredAndMemoized`: extension evaluator panics are converted to stable errors and are not re-executed on later Force calls.
 - See `docs/P8-52.md`. Tests are committed but current-HEAD execution, race detection, and vet remain unverified.
+
+## Latest continuation (2026-12-05, P8-53)
+
+- Added `TestThunkWaitersWithDifferentDeadlinesAreIsolated`: a short-deadline waiter exits independently while the owner and a longer-deadline waiter share the same successful computation.
+- Added `TestThunkCancellationWinsOverConcurrentEvaluatorPanic`: when owner cancellation is observable before result publication, it takes precedence over a recovered evaluator panic and leaves the thunk retryable.
+- Documented the Pending/Evaluating/Evaluated/Failed transitions and publication-boundary ordering in `docs/P8-53.md`.
+- Tests are committed but not executed; current-HEAD unit, race, and vet results remain unverified.
