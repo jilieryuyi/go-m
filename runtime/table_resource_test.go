@@ -110,3 +110,28 @@ func TestSharedHashIndexAccountingEstimates(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableSliceGrowthSlackUsesGeometricCapacity(t *testing.T) {
+	tests := []struct {
+		name string
+		current, required int
+		elementBytes int64
+		wantCapacity int
+		wantSlack int64
+	}{
+		{"first slot", 0, 1, 8, 1, 0},
+		{"second slot", 1, 2, 8, 2, 0},
+		{"third slot", 2, 3, 8, 4, 8},
+		{"fifth slot", 4, 5, 8, 8, 24},
+		{"already sufficient", 8, 7, 8, 8, 0},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			capacity, slack := tableSliceGrowthSlack(test.current, test.required, test.elementBytes)
+			if capacity != test.wantCapacity || slack != test.wantSlack {
+				t.Fatalf("growth(%d,%d)=(%d,%d), want (%d,%d)", test.current, test.required, capacity, slack, test.wantCapacity, test.wantSlack)
+			}
+		})
+	}
+}
