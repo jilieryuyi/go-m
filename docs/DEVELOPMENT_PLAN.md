@@ -4090,3 +4090,14 @@ Next: audit nested lazy cycle detection and evaluation-depth accounting across m
 - [ ] Run focused tests, full suite, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: audit depth accounting at lazy record fields, list transforms, table row callbacks, and native/extension invocation boundaries; ensure every user-code callback is covered exactly once.
+
+
+## P8-86 — Callable activation depth accounting
+
+- [x] Reserve shared depth for eager/contextual NativeFunction callbacks.
+- [x] Reserve shared depth for lazy NativeFunction callbacks.
+- [x] Reserve shared depth for Closure body execution and return validation.
+- [x] Add regression tests proving nested evaluator entry cannot bypass the call-frame budget and all frames are released.
+- [ ] Validate focused tests, full suite, race detector, vet, and CI on a functioning Go runner.
+
+Next: audit host extension/dispatcher execution and callbacks reached from table/list APIs, ensuring call boundaries are charged once without double-counting ordinary AST recursion.
