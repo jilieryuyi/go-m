@@ -1254,6 +1254,8 @@ type distinctTableIterator struct {
 	terminalErr error
 	pendingKey string
 	pendingKeyHashable bool
+	pendingCompositeKey Value
+	hasPendingCompositeKey bool
 	hasPendingKey bool
 	fallbackCursor int
 	pendingDuplicate bool
@@ -1330,6 +1332,8 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		it.pendingKey = ""
 		it.pendingKeyHashable = false
 		it.hasPendingKey = false
+		it.pendingCompositeKey = Value{}
+		it.hasPendingCompositeKey = false
 		it.fallbackCursor = 0
 		it.pendingDuplicate = false
 		it.hasPendingDecision = false
@@ -1346,6 +1350,12 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		it.pendingKey = key
 		it.pendingKeyHashable = hashable
 		it.hasPendingKey = true
+	}
+	if !it.pendingKeyHashable && !it.hasPendingCompositeKey {
+		key, err := tableRowKeyValue(row, it.keyNames, context)
+		if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
+		it.pendingCompositeKey = key
+		it.hasPendingCompositeKey = true
 	}
 	if it.pendingKeyHashable {
 		if _, exists := it.seen[it.pendingKey]; exists {
@@ -1366,7 +1376,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		if err := context.HostContext().Err(); err != nil { return false, err }
 		if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
 		if it.pendingEquality == nil {
-			it.pendingEquality = newValueEqualityState(row, it.fallback[it.fallbackCursor])
+			it.pendingEquality = newValueEqualityState(it.pendingCompositeKey, it.fallback[it.fallbackCursor])
 		}
 		equal, compareErr := it.pendingEquality.Next(context)
 		if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
@@ -1390,7 +1400,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		copy(grown, it.fallback)
 		it.fallback = grown
 	}
-	it.fallback = append(it.fallback, row)
+	it.fallback = append(it.fallback, it.pendingCompositeKey)
 	it.pendingDuplicate = false
 	it.hasPendingDecision = true
 	if err := context.HostContext().Err(); err != nil { return false, err }
@@ -1572,6 +1582,8 @@ func (it *distinctTableIterator) releaseState() {
 	it.pendingKey = ""
 	it.pendingKeyHashable = false
 	it.hasPendingKey = false
+	it.pendingCompositeKey = Value{}
+	it.hasPendingCompositeKey = false
 	it.fallbackCursor = 0
 	it.pendingDuplicate = false
 	it.hasPendingDecision = false
