@@ -431,3 +431,51 @@ func TestExecutionPlanCompiledInvocationRejectsInvalidNamedArgumentsLikeInterpre
 		})
 	}
 }
+
+func TestExecutionPlanCompilesFieldAndItemAccess(t *testing.T) {
+	sources := []string{
+		"let record = [answer = 42] in record[answer]",
+		"{10, 20, 30}{1}",
+		"let record = [nested = [answer = 42]] in record[nested][answer]",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatalf("compile: %v", err) }
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
+			}
+		})
+	}
+}
+
+func TestExecutionPlanCompiledFieldAndItemAccessPreserveOptionalAndLazySemantics(t *testing.T) {
+	sources := []string{
+		"let record = [present = 42] in record[present]",
+		"let values = {42, missing} in values{0}",
+		"let values = {missing, 42} in values{1}",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatal(err) }
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v, interpreter=%v", got, want)
+			}
+		})
+	}
+}
