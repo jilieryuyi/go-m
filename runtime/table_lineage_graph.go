@@ -70,6 +70,12 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 	graph := ColumnLineageGraph{OutputName: outputName}
 	seen := make(map[string]bool)
 	edges := make(map[string]bool)
+	// A graph node can have multiple outgoing dependencies. Its legacy
+	// SourcePath field is meaningful only when every outgoing edge carries
+	// the same selector; edge-level paths remain authoritative otherwise.
+	nodePaths := make(map[string][]string)
+	nodePathSeen := make(map[string]bool)
+	nodePathConflict := make(map[string]bool)
 	var visit func(node TablePlanNode, column string, depth int) (string, error)
 	visit = func(node TablePlanNode, column string, depth int) (string, error) {
 		if depth > options.MaxDepth { return "", fmt.Errorf("lineage trace exceeded maximum depth %d", options.MaxDepth) }
@@ -103,9 +109,25 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 			}
 			to, err := visit(child, sourceColumn, depth+1)
 			if err != nil { return err }
-			if len(sourcePath) > 0 {
+			if !nodePathSeen[id] {
+				nodePaths[id] = append([]string(nil), sourcePath...)
+				nodePathSeen[id] = true
+			} else if !equalStringSlices(nodePaths[id], sourcePath) {
+				nodePathConflict[id] = true
+			}
+			if !nodePathConflict[id] {
 				for i := range graph.Nodes {
-					if graph.Nodes[i].ID == id { graph.Nodes[i].SourcePath = append([]string(nil), sourcePath...) }
+					if graph.Nodes[i].ID == id {
+						graph.Nodes[i].SourcePath = append([]string(nil), nodePaths[id]...)
+						break
+					}
+				}
+			} else {
+				for i := range graph.Nodes {
+					if graph.Nodes[i].ID == id {
+						graph.Nodes[i].SourcePath = nil
+						break
+					}
 				}
 			}
 			edgeKey := fmt.Sprintf("%s->%s#%d:%q", id, to, inputIndex, sourcePath)
@@ -162,6 +184,12 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 	}
 	if _, err := visit(plan, outputName, 1); err != nil { return ColumnLineageGraph{}, err }
 	return graph, nil
+}
+
+func equalStringSlices(left, right []string) bool {
+	if len(left) != len(right) { return false }
+	for i := range left { if left[i] != right[i] { return false } }
+	return true
 }
 
 // TraceTableLineage returns one dependency graph for every output column in
