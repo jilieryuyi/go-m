@@ -86,10 +86,15 @@ func convertColumnValue(value Value, target semantic.Type) (Value, error) {
 
 func convertColumnValueWithCulture(value Value, target semantic.Type, decimalSeparator, groupingSeparator rune) (Value, error) {
 	if target.Kind == semantic.TypeNullable {
+		if target.Item == nil {
+			return Value{}, fmt.Errorf("invalid nullable target type: missing underlying type")
+		}
 		if value.Kind() == KindNull { return value, nil }
 		return convertColumnValueWithCulture(value, *target.Item, decimalSeparator, groupingSeparator)
 	}
-	if value.Kind() == KindNull { return value, nil }
+	if value.Kind() == KindNull {
+		return Value{}, fmt.Errorf("null does not conform to non-nullable type %s: %w", target.String(), ErrTypeMismatch)
+	}
 	switch target.Name {
 	case "number":
 		if value.Kind() == KindNumber { return value, nil }
