@@ -23,9 +23,9 @@ jobs:
           go-version: '1.22.x'
           cache: true
       - name: Format Go sources
-        run: gofmt -w .
+        run: find . -type f -name '*.go' -not -path './.git/*' -print0 | xargs -0 -r gofmt -w
       - name: Unit tests
-        run: go test -json ./... | tee /tmp/go-test.json
+        run: set -o pipefail; go test -json ./... | tee /tmp/go-test.json
       - name: Upload unit test report
         if: always()
         uses: actions/upload-artifact@v4
@@ -44,6 +44,8 @@ jobs:
           cmp /tmp/unicode_3_0.go lexer/unicode_3_0.go
       - name: Lexer fuzz campaign
         run: go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=5m
+      - name: Parser fuzz campaign
+        run: go test ./parser -run=^$ -fuzz=FuzzParserDoesNotPanic -fuzztime=1m
       - name: Static analysis
         run: go vet ./...
       - name: Race detector
