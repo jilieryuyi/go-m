@@ -595,3 +595,22 @@ func TestValueIsFunctionTypeAcceptsNativeCallableShape(t *testing.T) {
 		t.Fatalf("native signature %s should satisfy %s", actual.String(), expected.String())
 	}
 }
+
+
+func TestValueIsRejectsIncompatibleNamedFunctionParameters(t *testing.T) {
+	tests := []struct { source string; want bool }{
+		{`let f = (value as number) as number => value in Value.Is(f, type function (value as number) as number)`, true},
+		{`let f = (value as number) as number => value in Value.Is(f, type function (input as number) as number)`, false},
+		{`let f = (optional value as number) as number => 1 in Value.Is(f, type function (optional input as number) as number)`, false},
+	}
+	for _, test := range tests {
+		got, ok := evalTypeLibrary(t, test.source).Logical()
+		if !ok || got != test.want { t.Errorf("%s = %v, want %v", test.source, got, test.want) }
+	}
+}
+
+func TestFunctionTypeReflectionReportsDeclaredReturnType(t *testing.T) {
+	got := evalTypeLibrary(t, `Type.FunctionReturn(type function (value as number, optional fallback as text) as logical)`)
+	info, ok := got.TypeInfo()
+	if !ok || info.String() != "logical" { t.Fatalf("function return reflection = %v, want type logical", got) }
+}
