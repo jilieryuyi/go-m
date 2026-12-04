@@ -3,7 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
-	"math/big"
+	"math/big"\n\t"github.com/jilieryuyi/go-m/semantic"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/token"
@@ -188,6 +188,54 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			result, err := value.ListItem(context, index.Num().Int64())
 			if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
 			return result, err
+		})
+	case *ast.ProjectionExpr:
+		var target compiledExpression
+		if !node.Implicit {
+			if node.Target == nil {
+				return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("projection has no target")
+				})
+			}
+			target = e.compileExpressionNode(node.Target)
+		}
+		fields := append([]*ast.Identifier(nil), node.Fields...)
+		optional, implicit := node.Optional, node.Implicit
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			var value Value
+			var err error
+			if implicit { value, err = environment.GetWithContext("_", context) } else { value, err = target(environment, context) }
+			if err != nil { return Value{}, err }
+			return evaluateProjectionTarget(value, fields, optional)
+		})
+	case *ast.SectionAccessExpr:
+		if node.Section == nil || node.Member == nil || node.Member.Name == "" {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid section member selector")
+			})
+		}
+		section := e.compileExpressionNode(node.Section)
+		member := node.Member.Name
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			value, err := section(environment, context)
+			if err != nil { return Value{}, err }
+			field, found, err := value.FieldWithContext(member, context)
+			if err != nil { return Value{}, err }
+			if !found { return Value{}, fmt.Errorf("section member %q not found", member) }
+			return field, nil
+		})
+	case *ast.TypeValueExpr:
+		if node.Type == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid type value expression")
+			})
+		}
+		valueType := semantic.TypeFromAST(node.Type)
+		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			return TypeValue(valueType), nil
 		})
 	case *ast.EachExpr:
 		if node.Expression == nil {
