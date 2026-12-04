@@ -92,3 +92,21 @@ func TestTableWorkingSetReserveItemsChecksMultiplicationOverflow(t *testing.T) {
 	working.Release()
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after release=%d, want 0", got) }
 }
+
+
+func TestSharedHashIndexAccountingEstimates(t *testing.T) {
+	if tableHashIndexBaseBytes != 64 {
+		t.Fatalf("hash index base=%d, want 64", tableHashIndexBaseBytes)
+	}
+	if tableHashIndexRowSlotBytes != 8 {
+		t.Fatalf("hash index row slot=%d, want 8", tableHashIndexRowSlotBytes)
+	}
+	for _, key := range []string{"", "a", "a moderately long encoded key"} {
+		if got, want := tableHashIndexKeyEntryBytes(key), int64(len(key))+88; got != want {
+			t.Errorf("shared hash entry bytes for %q = %d, want %d", key, got, want)
+		}
+		if got, want := distinctHashIndexKeyEntryBytes(key), int64(len(key))+96; got != want {
+			t.Errorf("distinct hash entry bytes for %q = %d, want %d", key, got, want)
+		}
+	}
+}
