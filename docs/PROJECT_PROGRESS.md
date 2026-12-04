@@ -2200,3 +2200,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added tests for mapping, detached snapshots, mismatched metadata rejection, dependency value handoff, cache publication, and nil evaluator rejection.
 - Commits: fdb042e (adapter/index), 5e46a07 (adapter tests).
 - Exact-HEAD GitHub Actions, Go tests, race, vet, formatting, and benchmarks have not yet been verified.
+
+### P7-683 follow-up — Snapshot cost and cache-context safety
+
+- Changed plan indexing to deep-clone the plan tree once and traverse that detached snapshot. The index no longer deep-clones every descendant subtree for every plan node, avoiding quadratic copying on deep plans.
+- The cache-aware revision executor now rejects a caller-supplied execution context that differs from the context embedded in the revision plan. This prevents a valid cache lookup plan from being published under a different external-input identity.
+- Added a regression test ensuring a context mismatch fails before any evaluator is invoked.
+- Commits: 99b7c1b (single plan snapshot), 22eb6a3 (test cleanup), d64a3d7 (context consistency), be62792 (context mismatch test).
