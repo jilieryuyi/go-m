@@ -97,6 +97,104 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			}
 			return FunctionValue(closure), nil
 		})
+	case *ast.EachExpr:
+		if node.Expression == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid each expression")
+			})
+		}
+		body := e.compileExpressionNode(node.Expression)
+		span := node.GetSpan()
+		identifier := &ast.Identifier{Base: ast.Base{Range: span}, Name: "_"}
+		parameter := &ast.Parameter{Base: ast.Base{Range: span}, Name: identifier}
+		function := &ast.FunctionExpr{
+			Base: ast.Base{Range: span},
+			Parameters: []*ast.Parameter{parameter},
+			Body: node.Expression,
+		}
+		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
+			closure, err := newCompiledClosure(function, environment, e, body)
+			if err != nil {
+				return Value{}, err
+			}
+			return FunctionValue(closure), nil
+		})
+	case *ast.ErrorExpr:
+		var reason compiledExpression
+		if node.Reason != nil {
+			reason = e.compileExpressionNode(node.Reason)
+		}
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
+			value := NullValue()
+			if reason != nil {
+				var err error
+				value, err = reason(environment, context)
+				if err != nil {
+					return Value{}, err
+				}
+			}
+			record := value
+			if record.Kind() != KindRecord {
+				var err error
+				record, err = RecordValue(RecordField{Name: "Reason", Value: value})
+				if err != nil {
+					return Value{}, err
+				}
+			}
+			return Value{}, &MError{Record: record}
+		})
+	case *ast.TryExpr:
+		if node.Expression == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid try expression")
+			})
+		}
+		attempt := e.compileExpressionNode(node.Expression)
+		var otherwise compiledExpression
+		if node.Otherwise != nil {
+			otherwise = e.compileExpressionNode(node.Otherwise)
+		}
+		var catchBody compiledExpression
+		if node.Catch != nil && node.Catch.Body != nil {
+			catchBody = e.compileExpressionNode(node.Catch.Body)
+		}
+		catchFunction := node.Catch
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
+			value, err := attempt(environment, context)
+			if err == nil {
+				if otherwise != nil || catchFunction != nil {
+					return value, nil
+				}
+				return RecordValue(
+					RecordField{Name: "HasError", Value: LogicalValue(false)},
+					RecordField{Name: "Value", Value: value},
+				)
+			}
+			errorRecord := errorRecordFor(err)
+			if otherwise != nil {
+				return otherwise(environment, context)
+			}
+			if catchFunction != nil {
+				closure, closureErr := newCompiledClosure(catchFunction, environment, e, catchBody)
+				if closureErr != nil {
+					return Value{}, closureErr
+				}
+				return closure.InvokeWithContext([]Value{errorRecord}, context)
+			}
+			return RecordValue(
+				RecordField{Name: "HasError", Value: LogicalValue(true)},
+				RecordField{Name: "Error", Value: errorRecord},
+			)
+		})
 	case *ast.Literal:
 		snapshot := *node
 		return withDepth(func(_ *Environment, _ *EvaluationContext) (Value, error) {
