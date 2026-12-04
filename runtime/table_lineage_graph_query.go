@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
-
-	"strings"
 	"strconv"
+	"strings"
 )
 
 // Validate checks graph identity and edge integrity. It does not attempt to
