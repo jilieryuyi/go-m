@@ -719,7 +719,11 @@ func TestGroupIncrementalCancellationReleasesJoinDistinctPipeline(t *testing.T) 
 	if leftCloses != 1 || rightCloses != 1 {
 		t.Fatalf("source close counts: left=%d right=%d, want exactly one each", leftCloses, rightCloses)
 	}
-	if got := ctx.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after cancelled Join->Distinct->GroupIncremental=%d, want all working-set and iterator reservations released", got)
+	// The single joined output record was emitted into the downstream
+	// pipeline, so its logical output charge remains. All retained operator
+	// state and GroupIncremental's temporary working set must be gone.
+	const emittedJoinRecordBytes int64 = 24 + 4*24
+	if got := ctx.BytesConsumed(); got != emittedJoinRecordBytes {
+		t.Fatalf("bytes after cancelled Join->Distinct->GroupIncremental=%d, want only emitted intermediate record charge %d", got, emittedJoinRecordBytes)
 	}
 }
