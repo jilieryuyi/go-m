@@ -1711,3 +1711,80 @@ func TestDiffTableLineageGraphIndexesRejectsNil(t *testing.T) {
 		t.Fatal("expected uninitialized index error")
 	}
 }
+
+
+func TestTableLineageGraphIndexApplyChangesCreatesDetachedVersion(t *testing.T) {
+	base := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "old", PlanNodeID: "p1", Operation: "Scan", Column: "old", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "old", SourceInputIndex: 0}},
+	}
+	index, err := NewTableLineageGraphIndex(base)
+	if err != nil { t.Fatal(err) }
+	roots := []TableLineageRoot{{OutputName: "out", NodeID: "root"}}
+	updatedRoot := ColumnLineageGraphNode{ID: "root", PlanNodeID: "p0", Operation: "Filter", Column: "out"}
+	changes := TableLineageGraphChangeSet{
+		UpdatedNodes: []ColumnLineageGraphNode{updatedRoot},
+		RemovedNodeIDs: []string{"old"},
+		AddedNodes: []ColumnLineageGraphNode{
+			{ID: "new", PlanNodeID: "p2", Operation: "Scan", Column: "new", Terminal: true, SourcePath: []string{"input", "new"}},
+		},
+		AddedEdges: []ColumnLineageGraphEdge{
+			{From: "root", To: "new", SourceInputIndex: 1, SourcePath: []string{"nested"}},
+		},
+		Roots: &roots,
+	}
+	next, err := index.ApplyChanges(changes)
+	if err != nil { t.Fatal(err) }
+	got := next.Graph()
+	if len(got.Nodes) != 2 || got.Nodes[0].Operation != "Filter" || got.Nodes[1].ID != "new" {
+		t.Fatalf("unexpected updated nodes: %#v", got.Nodes)
+	}
+	if len(got.Edges) != 1 || got.Edges[0].To != "new" {
+		t.Fatalf("unexpected updated edges: %#v", got.Edges)
+	}
+	if len(got.Roots) != 1 || got.Roots[0].NodeID != "root" {
+		t.Fatalf("unexpected roots: %#v", got.Roots)
+	}
+	// The previous index remains an immutable version.
+	if old := index.Graph(); len(old.Nodes) != 2 || old.Nodes[1].ID != "old" || old.Nodes[0].Operation != "Project" {
+		t.Fatalf("base index was mutated: %#v", old)
+	}
+	// Mutating caller-owned change-set slices cannot mutate the new version.
+	changes.AddedNodes[0].SourcePath[0] = "mutated"
+	changes.AddedEdges[0].SourcePath[0] = "mutated"
+	roots[0].OutputName = "mutated"
+	detached := next.Graph()
+	if detached.Nodes[1].SourcePath[0] != "input" || detached.Edges[0].SourcePath[0] != "nested" || detached.Roots[0].OutputName != "out" {
+		t.Fatalf("new index retained change-set aliases: %#v", detached)
+	}
+}
+
+func TestTableLineageGraphIndexApplyChangesRejectsInvalidPatchAtomically(t *testing.T) {
+	base := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p1", Operation: "Scan", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source", SourceInputIndex: 0}},
+	}
+	index, err := NewTableLineageGraphIndex(base)
+	if err != nil { t.Fatal(err) }
+	_, err = index.ApplyChanges(TableLineageGraphChangeSet{
+		AddedNodes: []ColumnLineageGraphNode{{ID: "orphan", PlanNodeID: "p2", Operation: "Scan", Column: "orphan", Terminal: true}},
+	})
+	if err == nil { t.Fatal("expected unreachable-node validation error") }
+	if got := index.Graph(); !reflect.DeepEqual(got, base) {
+		t.Fatalf("failed patch mutated base index:\n got %#v\nwant %#v", got, base)
+	}
+	if _, err := index.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"missing"}}); err == nil {
+		t.Fatal("expected unknown-node removal error")
+	}
+	if _, err := (*TableLineageGraphIndex)(nil).ApplyChanges(TableLineageGraphChangeSet{}); err == nil {
+		t.Fatal("expected nil-index error")
+	}
+}
