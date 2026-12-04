@@ -10,7 +10,7 @@ const maxGeneratedListItems = 1_000_000
 // listHigherOrderFunctions provides demand-driven M list combinators.
 // A hard item budget prevents an unbounded Generate from exhausting the process.
 func listHigherOrderFunctions() []*NativeFunction {
-	return []*NativeFunction{
+	functions := []*NativeFunction{
 		stdlibFunctionWithOptional("List.Generate", []string{"initial", "condition", "next", "selector"}, []int{3}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			var state Value
 			initialized := false
@@ -53,6 +53,12 @@ func listHigherOrderFunctions() []*NativeFunction {
 			return Value{kind:KindList, listGenerator:generator}, nil
 		}),
 	}
+	for index, function := range functions {
+		if function.Name == "List.Generate" {
+			functions[index] = typedNativeNames(function, []string{"function", "function", "function", "function"}, "list")
+		}
+	}
+	return functions
 }
 
 // textRepeatFunction returns the Text.Repeat intrinsic independently from
