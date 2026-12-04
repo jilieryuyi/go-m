@@ -969,6 +969,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 
 	result := make(map[string]Value, len(modules))
 	for moduleName, functions := range modules {
+		functions = applyStandardLibrarySignatures(functions)
 		fields := make([]RecordField, 0, len(functions))
 		for _, function := range functions { fields = append(fields, RecordField{Name: function.Name[strings.IndexByte(function.Name, '.')+1:], Value: FunctionValue(function)}) }
 		module, err := RecordValue(fields...)
@@ -1035,6 +1036,80 @@ func NewStandardLibrary() (map[string]Value, error) {
 	if err != nil { return nil, err }
 	result["MissingField"] = missingFieldModule
 	return result, nil
+}
+
+
+type nativeSignatureSpec struct {
+	parameters []string
+	result string
+}
+
+func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFunction {
+	specs := map[string]nativeSignatureSpec{
+		"Number.IntegerDivide": {[]string{"number", "number"}, "number"},
+		"Number.IsEven": {[]string{"number"}, "logical"},
+		"Number.IsOdd": {[]string{"number"}, "logical"},
+		"Number.Factorial": {[]string{"number"}, "number"},
+		"Number.Combinations": {[]string{"number", "number"}, "number"},
+		"Number.Permutations": {[]string{"number", "number"}, "number"},
+		"Error.Record": {[]string{"text", "text", "any"}, "record"},
+		"Error.Reason": {[]string{"record"}, "text"},
+		"Error.Message": {[]string{"record"}, "text"},
+		"Error.Detail": {[]string{"record"}, "any"},
+		"Table.InsertRows": {[]string{"table", "number", "list"}, "table"},
+		"Table.ReplaceRows": {[]string{"table", "number", "number", "list"}, "table"},
+		"Table.RemoveRows": {[]string{"table", "number", "number"}, "table"},
+		"Table.SplitAt": {[]string{"table", "number"}, "list"},
+		"Table.Pivot": {[]string{"table", "list", "text", "text", "function"}, "table"},
+		"Table.ReverseRows": {[]string{"table"}, "table"},
+		"Table.ColumnCount": {[]string{"table"}, "number"},
+		"Table.IsEmpty": {[]string{"table"}, "logical"},
+		"Table.Transpose": {[]string{"table", "list"}, "table"},
+		"Table.Combine": {[]string{"list", "any"}, "table"},
+		"Table.ToRows": {[]string{"table"}, "list"},
+		"Table.PromoteHeaders": {[]string{"table", "record"}, "table"},
+		"Table.DemoteHeaders": {[]string{"table"}, "table"},
+		"Table.ToColumns": {[]string{"table"}, "list"},
+		"Table.FromRows": {[]string{"list", "any"}, "table"},
+		"Table.FromColumns": {[]string{"list", "any"}, "table"},
+		"Table.FromList": {[]string{"list", "function", "any", "any", "any"}, "table"},
+		"Table.SplitColumn": {[]string{"table", "text", "function", "list", "any", "any"}, "table"},
+		"Table.ReorderColumns": {[]string{"table", "list", "any"}, "table"},
+		"Table.Unpivot": {[]string{"table", "list", "text", "text"}, "table"},
+		"Table.UnpivotOtherColumns": {[]string{"table", "list", "text", "text"}, "table"},
+		"Table.DuplicateColumn": {[]string{"table", "text", "text"}, "table"},
+		"Table.RowCount": {[]string{"table"}, "number"},
+		"Table.Buffer": {[]string{"table"}, "table"},
+		"Table.Column": {[]string{"table", "text"}, "list"},
+		"Table.HasColumns": {[]string{"table", "any"}, "logical"},
+		"Table.ColumnsOfType": {[]string{"table", "list"}, "list"},
+		"Table.Schema": {[]string{"table"}, "table"},
+		"Table.ColumnNames": {[]string{"table"}, "list"},
+		"Table.ToRecords": {[]string{"table"}, "list"},
+		"Table.ToList": {[]string{"table", "function"}, "list"},
+		"Table.SelectRows": {[]string{"table", "function"}, "table"},
+		"Table.AddColumn": {[]string{"table", "text", "function", "any"}, "table"},
+		"Table.TransformColumnTypes": {[]string{"table", "list", "text"}, "table"},
+		"Table.TransformColumns": {[]string{"table", "list", "function", "any"}, "table"},
+		"Table.TransformColumnNames": {[]string{"table", "function", "record"}, "table"},
+		"Table.FillDown": {[]string{"table", "list"}, "table"},
+		"Table.FillUp": {[]string{"table", "list"}, "table"},
+		"Table.ExpandRecordColumn": {[]string{"table", "text", "list", "list"}, "table"},
+		"Table.ExpandListColumn": {[]string{"table", "text"}, "table"},
+		"Table.ExpandTableColumn": {[]string{"table", "text", "list", "list"}, "table"},
+		"Table.ReplaceValue": {[]string{"table", "any", "any", "function", "list"}, "table"},
+		"Table.AggregateTableColumn": {[]string{"table", "text", "list"}, "table"},
+		"Table.Group": {[]string{"table", "any", "list", "any", "function"}, "table"},
+		"Table.Join": {[]string{"table", "any", "table", "any", "any"}, "table"},
+		"Table.NestedJoin": {[]string{"table", "any", "table", "any", "text", "any", "any"}, "table"},
+	}
+	for index, function := range functions {
+		if function == nil { continue }
+		if spec, ok := specs[function.Name]; ok && len(function.Parameters) == len(spec.parameters) {
+			functions[index] = typedNativeNames(function, spec.parameters, spec.result)
+		}
+	}
+	return functions
 }
 
 func InstallStandardLibrary(environment *Environment) error {
