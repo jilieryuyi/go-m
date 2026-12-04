@@ -3081,3 +3081,8 @@ Make the dependency matrix consume edge-level nested source paths and accumulate
 ## P7-495 — Batched exact-source impact queries
 
 Add a batch query to the reusable lineage graph index so many exact terminal source selectors can be resolved in one pass per output root. Preserve source qualification by plan-node ID and column name, selector order, output schema order, and the existing single-source API. Test duplicate names across inputs, shared outputs, missing selectors, duplicate selectors, and invalid inputs. Require exact-HEAD formatting, full tests, race, vet, and CI.
+
+
+## P7-496 — Reusable indexed impact-path queries
+
+Move bounded exact-source impact-path traversal onto the immutable reusable lineage index. Preserve the table convenience API, support input-route and accumulated nested-path filters, enumerate distinct simple paths under a maximum-path bound, and return detached results. Verify shared-terminal multi-route graphs, filters, limit/error cases, and snapshot isolation. Require exact-HEAD formatting, full tests, race, vet, and CI.
