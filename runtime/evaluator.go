@@ -22,6 +22,7 @@ var (
 	ErrAmbiguousSharedMember = errors.New("ambiguous shared member")
 	ErrAmbiguousGlobalBinding = errors.New("ambiguous global binding")
 	ErrInvalidLinkedDocument = errors.New("invalid linked M document")
+	ErrInvalidEmbeddedDocument = errors.New("invalid embedded M document")
 	ErrInvalidLiteral        = errors.New("invalid M literal")
 	ErrTypeMismatch          = errors.New("M value type mismatch")
 	ErrDivisionByZero        = errors.New("division by zero")
