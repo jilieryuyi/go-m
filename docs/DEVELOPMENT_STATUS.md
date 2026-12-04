@@ -7511,3 +7511,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added regression coverage for private-member exclusion, host thunk laziness during evaluation and linking, multi-document composition, duplicate exports, captured host scope, embedded linked-document reuse, and expression-document rejection.
 - Existing `EvaluateProgram` behavior is preserved: its public result remains the legacy section view, while the shared/global and section-only export records are internal evaluation results.
 - CI has no usable step summaries or logs; local Go tests, vet, race, fuzz, and gofmt have not been verified. No test-pass claim is made.
+
+## P8-21 — Linked document lifecycle and evaluation graph (2026-12-05)
+
+- Added cross-document lazy-cycle regression; the same EvaluationContext is forwarded through linked-record field access and the cycle must resolve to `ErrCyclicThunk`.
+- Added repeated-link memoization regression, proving that multiple linked wrappers preserve the original export thunk identity.
+- Added cancellation and nested host-scope shadowing regressions for linked exports.
+- These tests remain unexecuted: Actions jobs fail before step summaries are available, and the local container cannot resolve `github.com` for a repository clone.
