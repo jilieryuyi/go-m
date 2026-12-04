@@ -1126,4 +1126,14 @@ func TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality(t *testin
 	if result, ok := equal.Logical(); !ok || !result {
 		t.Fatalf("embedded document equality = %v; want true", equal)
 	}
+	normalRecord, err := RecordValue(RecordField{Name: "Answer", Value: NumberFromInt64(42)})
+	if err != nil { t.Fatal(err) }
+	if err := environment.Define("Normal", normalRecord); err != nil { t.Fatal(err) }
+	crossKindProgram, diagnostics := parser.Parse("Left = Normal")
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	crossKind, err := NewEvaluator().EvaluateProgram(crossKindProgram, environment)
+	if err != nil { t.Fatal(err) }
+	if result, ok := crossKind.Logical(); !ok || !result {
+		t.Fatalf("embedded/ordinary record equality = %v; want true", crossKind)
+	}
 }
