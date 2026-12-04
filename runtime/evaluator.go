@@ -37,24 +37,6 @@ func (e *Evaluator) Evaluate(expression ast.Expr, environment *Environment) (Val
 	return e.EvaluateWithContext(expression, environment, NewEvaluationContext())
 }
 
-// EvaluateProgram evaluates a parsed expression program only when parsing
-// completed without syntax diagnostics. Parser sets HasSyntaxErrors on the
-// Program so callers cannot accidentally discard Parse's diagnostics and
-// execute a partially recovered AST.
-func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environment) (Value, error) {
-	if program == nil {
-		return Value{}, fmt.Errorf("%w: nil program", ErrProgramHasNoExpression)
-	}
-	if program.HasSyntaxErrors {
-		return Value{}, ErrProgramHasSyntaxErrors
-	}
-	if program.Expression == nil {
-		return Value{}, ErrProgramHasNoExpression
-	}
-	return e.Evaluate(program.Expression, environment)
-}
-
-
 // EvaluateWithContext evaluates expression while preserving the caller's
 // thunk dependency chain. Lazy bindings must use this method for nested work.
 func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Environment, context *EvaluationContext) (Value, error) {
