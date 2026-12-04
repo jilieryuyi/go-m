@@ -5249,3 +5249,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The matrix checks outer row counts and nested result cardinality, including unmatched right-side synthetic rows.
 - This validates comparer matching across all six currently supported JoinKind branches; M enum wiring and the undocumented comparer contract remain separate compatibility concerns.
 - Exact-HEAD test execution remains unverified.
+
+
+## P7-459 — Standard-library enum module conformance (2026-12-04)
+
+- Audited the current enum module construction and confirmed `JoinKind`, `GroupKind`, `RoundingMode`, `RelativePosition`, and `Occurrence` are already materialized as records in `NewStandardLibrary`; they were not missing implementations.
+- Added M-level regression checks for every member of those five enum records and a structural check that every declared standard-library module exists and is a non-empty record.
+- Incremented `StandardLibraryVersion` from 73 to 74 because the test-backed public surface contract is now expanded/locked. This does not add enum members; it prevents regressions in the existing module inventory.
+- Exact-HEAD execution remains pending CI.
