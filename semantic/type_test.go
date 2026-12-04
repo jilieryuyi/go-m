@@ -347,3 +347,27 @@ func TestMergeTypesOpenAndClosedRecordCompatibility(t *testing.T) {
 		t.Fatalf("extra field = %#v, exists=%v; want optional field", field, ok)
 	}
 }
+
+
+func TestFunctionAssignableRequiresCompatibleNamedParameters(t *testing.T) {
+	number := primitive("number")
+	function := func(name string) Type {
+		return Type{
+			Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: name, Type: number}},
+			Return: typePointer(number),
+		}
+	}
+	if !IsAssignable(function("value"), function("value")) {
+		t.Fatal("identical named parameter signatures should be compatible")
+	}
+	if IsAssignable(function("value"), function("input")) {
+		t.Fatal("different named parameters must not be compatible for named-argument calls")
+	}
+	if IsAssignable(function("value"), function("")) || IsAssignable(function(""), function("value")) {
+		t.Fatal("a missing parameter name must not silently satisfy a named-argument contract")
+	}
+	if !IsAssignable(function(""), function("")) {
+		t.Fatal("two positional-only unnamed signatures should remain compatible")
+	}
+}
