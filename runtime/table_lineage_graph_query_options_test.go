@@ -354,3 +354,35 @@ func TestSourcesDependingOnOutputsWithContextHonorsCancellation(t *testing.T) {
 		t.Fatalf("unexpected context query result: %#v", got)
 	}
 }
+func TestWalkLineageStatesKeepsPayloadInStateIdentity(t *testing.T) {
+	type stateKey struct { position, pathID int }
+	adjacency := map[int][]struct{ position, pathID int }{
+		0: {{position: 1, pathID: 11}, {position: 1, pathID: 22}},
+		1: {{position: 2, pathID: 33}},
+		2: {{position: 0, pathID: 0}},
+	}
+	var visited []stateKey
+	err := walkLineageStates(context.Background(), 0, 0, 8,
+		func(position, pathID int) stateKey { return stateKey{position: position, pathID: pathID} },
+		func(position, pathID int) error { visited = append(visited, stateKey{position: position, pathID: pathID}); return nil },
+		func(position, _ int, enqueue func(int, int) error) error {
+			for _, next := range adjacency[position] { if err := enqueue(next.position, next.pathID); err != nil { return err } }
+			return nil
+		},
+	)
+	if err != nil { t.Fatalf("walk lineage states: %v", err) }
+	if !reflect.DeepEqual(visited, []stateKey{{0, 0}, {1, 11}, {1, 22}, {2, 33}}) {
+		t.Fatalf("visited states = %#v", visited)
+	}
+}
+
+func TestWalkLineageStatesEnforcesStateBudget(t *testing.T) {
+	err := walkLineageStates(context.Background(), 0, 0, 1,
+		func(position, payload int) int { return position*10 + payload },
+		nil,
+		func(_ int, _ int, enqueue func(int, int) error) error { return enqueue(1, 0) },
+	)
+	if err == nil || !strings.Contains(err.Error(), "maximum state count 1") {
+		t.Fatalf("state budget error = %v, want maximum state count error", err)
+	}
+}
