@@ -3271,6 +3271,17 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 - Confirm CI runner provisioning and obtain an actual Go test run for the exact main HEAD.
 - Expand parity tests to include range-bound evaluation errors, context cancellation/budget exhaustion, duplicate and malformed record fields, and nested lazy failures.
-- Implement MetadataExpr only after defining and testing its intended value shape and metadata merge semantics; do not guess based on AST field names.
+- Add standard-library metadata accessors/replacement functions and define replacement/merge semantics from the M specification.
+- Audit metadata preservation across value transformations, serialization, equality, and host boundaries; add specification-backed conformance tests.
 - Add compiler benchmarks for list/record construction, first access, repeated access, and range indexing, with allocations reported.
 - Audit compiled closure/thunk depth accounting to ensure forcing deferred expressions remains bounded consistently with interpreter execution.
+
+
+## P7-569 follow-up
+
+- Confirm GitHub Actions runner provisioning and obtain a real test run for exact main HEAD.
+- Implement standard-library metadata retrieval and replacement functions with M-compatible signatures and error behavior.
+- Define metadata replacement/merge semantics from the language specification; test nested `meta` expressions.
+- Audit metadata retention across value transformations, table/list operations, serialization, and host interop.
+- Add differential tests for cancellation, evaluation budgets, and lazy metadata records.
+- Add execution-plan benchmarks for compiled vs interpreted list/record/metadata workloads.
