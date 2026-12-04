@@ -189,6 +189,19 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 	result.planOperation = "Pivot"
 	result.planDetails = fmt.Sprintf("attribute=%s, value=%s, pivotValues=%d, groups=%d", attributeColumn, valueColumn, len(pivotNames), len(groups))
 	result.planSources = []*Table{t}
+	sourceOperation := t.planNode().Operation
+	for _, column := range keyColumns {
+		result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, column.Name, sourceOperation))
+	}
+	// Each generated pivot field is selected by the attribute column and
+	// populated from the value column. Keep both dependencies explicit,
+	// including when an aggregation function combines duplicate cells.
+	for _, name := range pivotNames {
+		result.columnLineage = append(result.columnLineage, ColumnLineage{
+			OutputName: name, SourceOperation: "Pivot",
+			SourceColumns: []string{attributeColumn, valueColumn},
+		})
+	}
 	return result, nil
 }
 
