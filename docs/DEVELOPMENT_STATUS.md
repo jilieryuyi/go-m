@@ -7542,3 +7542,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Record standard-library operations use the shared-export backing record for field count, lazy field values, table conversion, reordering, transformation, and lazy field-or-default lookup.
 - Added end-to-end regression coverage for Value.Is/As, Type.ForValue, and Record functions. Tests are committed but remain unexecuted pending a usable Go/Actions runner.
 - ValueCodec continues to reject embedded handles as unsupported host values because their identity and lazy executable thunks are process-local; no unsafe flattening is performed.
+
+### P8-23 continuation — Embedded metadata and handle safety
+
+- Verified metadata and declared-type annotations coexist on KindEmbeddedDocument and survive Value.As / Value.RemoveMetadata without changing the underlying EmbeddedDocument handle.
+- Added an explicit codec rejection regression for process-local embedded handles.
+- Hardened all embedded record accessors against incomplete internal handles (handle exists but linked document is nil), with dedicated regression coverage.
+- CI remains the validation gate; tests are committed but not claimed as passing until a runner executes them.
