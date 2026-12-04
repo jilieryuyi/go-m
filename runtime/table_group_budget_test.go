@@ -59,8 +59,8 @@ func TestGroupIncrementalAccumulatorGrowthBudgetFailureClosesSource(t *testing.T
 	if accumulator.adds != 2 || accumulator.RetainedBytes() != 32 {
 		t.Fatalf("accumulator after rejected growth: adds=%d retained=%d, want 2 and 32", accumulator.adds, accumulator.RetainedBytes())
 	}
-	if ctx.BytesConsumed() != 168 {
-		t.Fatalf("charged bytes = %d, want 168 (descriptor 152 + first growth 16)", ctx.BytesConsumed())
+	if ctx.BytesConsumed() != 0 {
+		t.Fatalf("bytes after failed GroupIncremental = %d, want 0 after releasing temporary group state", ctx.BytesConsumed())
 	}
 	if stats.GroupAccumulatorBytes != 16 {
 		t.Fatalf("accounted accumulator bytes = %d, want 16", stats.GroupAccumulatorBytes)
@@ -85,8 +85,8 @@ func TestGroupIncrementalInitialAccumulatorBudgetFailureClosesSource(t *testing.
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("GroupIncremental error = %v, want byte budget error", err)
 	}
-	if ctx.BytesConsumed() != 152 {
-		t.Fatalf("charged bytes = %d, want descriptor charge only (152)", ctx.BytesConsumed())
+	if ctx.BytesConsumed() != 0 {
+		t.Fatalf("bytes after failed initial accumulator reservation = %d, want 0", ctx.BytesConsumed())
 	}
 	if stats.GroupAccumulatorBytes != 0 {
 		t.Fatalf("failed initial accumulator charge recorded %d bytes, want 0", stats.GroupAccumulatorBytes)
@@ -102,15 +102,15 @@ func TestGroupIncrementalPreservesCallerByteBudgetForOutputConstruction(t *testi
 	})
 	if err != nil { t.Fatal(err) }
 
-	// The group descriptor consumes 88 deterministic bytes. Output table
-	// construction must use this same context and fail while reserving schema.
+	// Temporary group state must be released before the output table is
+	// constructed; the output schema must still obey the caller's byte limit.
 	ctx := NewEvaluationContextWithLimits(nil, 10, 100)
 	_, err = source.GroupIncremental(ctx, []string{"key"}, nil, GroupKindLocal)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("GroupIncremental error = %v, want caller byte-budget limit", err)
 	}
-	if ctx.BytesConsumed() != 88 {
-		t.Fatalf("charged bytes = %d, want only the 88-byte group descriptor", ctx.BytesConsumed())
+	if ctx.BytesConsumed() != 0 {
+		t.Fatalf("bytes after failed output construction = %d, want 0 after releasing temporary group state", ctx.BytesConsumed())
 	}
 }
 
@@ -198,4 +198,32 @@ func TestTableGroupReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
 	result, err := source.Group(ctx, []string{"key"}, nil, GroupKindGlobal)
 	if err != nil { t.Fatal(err) }
 	assertOnlyOutputTableBudget(t, ctx, source, result, "Group")
+}
+
+
+func TestGroupIncrementalReleasesTemporaryStateAfterSuccessAndPreservesStats(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+	}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	expected := NewEvaluationContext()
+	if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil {
+		t.Fatalf("rebuild GroupIncremental output budget: %v", err)
+	}
+	if got, want := ctx.BytesConsumed(), expected.BytesConsumed(); got != want {
+		t.Fatalf("GroupIncremental retained bytes = %d; want output-only budget %d", got, want)
+	}
+	if stats.GroupRetainedBytes == 0 || stats.GroupHashIndexBytes == 0 {
+		t.Fatalf("temporary resource statistics were lost after release: %#v", stats)
+	}
+	if stats.Groups != 2 || stats.AccumulatorAdds != 3 || stats.AggregationCalls != 2 {
+		t.Fatalf("unexpected GroupIncremental counters after release: %#v", stats)
+	}
 }
