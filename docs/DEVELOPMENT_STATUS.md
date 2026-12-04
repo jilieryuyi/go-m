@@ -7382,3 +7382,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Function type annotations use the shared helper, keeping recovery behavior consistent at the outer and nested levels.
 - Added regression coverage for missing nullable inner types, nested function types, and missing list item types.
 - Exact-HEAD CI is pending; no local test pass is claimed.
+
+## P8-06 — Compound type dispatch and nesting (2026-12-05)
+
+- Expanded `parseType` dispatch so list, record, table, nullable, and function forms enter the compound-type parser recursively instead of being consumed as primitive names.
+- Added record/table fixtures containing nested function and nullable types, plus list-of-nullable composition.
+- Added a parser-depth regression for deeply nested nullable types.
+- Expanded parser fuzz seeds with valid and malformed nested compound type combinations.
+- Exact-HEAD CI is pending; no local test pass is claimed.
