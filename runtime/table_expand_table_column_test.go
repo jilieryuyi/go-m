@@ -188,3 +188,44 @@ func TestTableExpandTableColumnRejectsUndeclaredNestedFieldForZeroRows(t *testin
 		t.Fatalf("ExpandTableColumn error = %v; want undeclared nested-field error even with zero rows", err)
 	}
 }
+
+
+func TestExpandTableColumnLineageRetainsNestedFieldPath(t *testing.T) {
+	rowType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"label", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}},
+		{Name:"count", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}},
+	}}
+	nestedType := semantic.Type{Kind:semantic.TypeTable, Row:&rowType}
+	source, err := NewTable([]TableColumn{
+		{Name:"id", TypeName:"number"},
+		{Name:"nested", TypeName:nestedType.String(), Type:&nestedType},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	expanded, err := source.ExpandTableColumn(NewEvaluationContext(), "nested",
+		[]string{"label", "count"}, []string{"item_label", "item_count"})
+	if err != nil { t.Fatal(err) }
+	lineage := expanded.Plan().ColumnLineage
+	if len(lineage) != 3 { t.Fatalf("lineage = %#v", lineage) }
+	if lineage[0].OutputName != "id" || lineage[0].SourceName != "id" {
+		t.Fatalf("pass-through lineage = %#v", lineage[0])
+	}
+	for i, want := range []struct{name, field string}{
+		{"item_label", "label"}, {"item_count", "count"},
+	} {
+		got := lineage[i+1]
+		if got.OutputName != want.name || got.SourceName != "nested" ||
+			len(got.SourcePath) != 1 || got.SourcePath[0] != want.field {
+			t.Fatalf("nested lineage[%d] = %#v, want output=%q source=nested path=%q", i, got, want.name, want.field)
+		}
+		graph, graphErr := expanded.TraceColumnLineageGraph(want.name)
+		if graphErr != nil { t.Fatalf("trace %q: %v", want.name, graphErr) }
+		foundPath := false
+		for _, node := range graph.Nodes {
+			if node.Column == want.name {
+				foundPath = len(node.SourcePath) == 1 && node.SourcePath[0] == want.field
+			}
+		}
+		if !foundPath { t.Fatalf("graph for %q does not retain nested path %q: %#v", want.name, want.field, graph.Nodes) }
+		if err := graph.Validate(); err != nil { t.Fatalf("graph for %q invalid: %v", want.name, err) }
+	}
+}
