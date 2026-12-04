@@ -203,11 +203,13 @@ func listSetOperation(listsValue Value, context *EvaluationContext, operation st
 	}
 
 	membership := make([]listValueSet, len(materialized))
-	for listIndex := 1; listIndex < len(materialized); listIndex++ {
-		for itemIndex, candidate := range materialized[listIndex] {
-			if err := membership[listIndex].addWithContext(candidate, context,
-				fmt.Sprintf("List.%s input %d item %d", operation, listIndex, itemIndex)); err != nil {
-				return Value{}, err
+	if operation == "intersect" || operation == "difference" {
+		for listIndex := 1; listIndex < len(materialized); listIndex++ {
+			for itemIndex, candidate := range materialized[listIndex] {
+				if err := membership[listIndex].addWithContext(candidate, context,
+					fmt.Sprintf("List.%s input %d item %d", operation, listIndex, itemIndex)); err != nil {
+					return Value{}, err
+				}
 			}
 		}
 	}
