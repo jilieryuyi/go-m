@@ -82,7 +82,7 @@ func TestStreamJoinFallbackEntryAndGrowthReservationRollsBackAtomically(t *testi
 	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("limited Next = (ok=%v, err=%v); want fallback-index budget error", ok, err)
 	}
-	if iterator.inner.(*streamJoinIterator).initialized {
+	if iterator.(*validatingTableIterator).inner.(*streamJoinIterator).initialized {
 		t.Fatal("Join published an index after fallback reservation failed")
 	}
 	if got := limited.BytesConsumed(); got != 72 {
@@ -96,7 +96,8 @@ func TestStreamJoinFallbackEntryAndGrowthReservationRollsBackAtomically(t *testi
 		t.Fatalf("retry Next = (ok=%v, err=%v); want joined row", ok, err)
 	}
 	value, found := row.Field("key")
-	if !found || value.String() != "{7}" {
-		t.Fatalf("joined key = %v, found=%v; want original composite key", value, found)
+	items, isList := value.List()
+	if !found || !isList || len(items) != 1 || items[0].String() != "7" {
+		t.Fatalf("joined key = %v, found=%v; want original one-item composite key", value, found)
 	}
 }
