@@ -1,14 +1,10 @@
 package runtime
 
-import (
-	"math/rand"\n\t"strconv"
-	"reflect"
-	"testing"
-)
+import (\n\t"math/rand"\n\t"reflect"\n\t"strconv"\n\t"testing"\n)
 
 func TestTableLineageGraphIndexApplyGraphSnapshotMatchesTarget(t *testing.T) {
 	before := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "keep", NodeID: "keep"}},
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "keep", NodeID: "keep"}, {OutputName: "orphan", NodeID: "orphan"}},
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
 			{ID: "old", PlanNodeID: "p1", Operation: "Source", Column: "old", Terminal: true},
@@ -20,7 +16,7 @@ func TestTableLineageGraphIndexApplyGraphSnapshotMatchesTarget(t *testing.T) {
 	index, err := NewTableLineageGraphIndex(before)
 	if err != nil { t.Fatal(err) }
 	target := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "new", NodeID: "new"}},
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "keep", NodeID: "keep"}, {OutputName: "new", NodeID: "new"}},
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out", SourcePath: []string{"updated"}},
 			{ID: "new", PlanNodeID: "p4", Operation: "Source", Column: "new", Terminal: true},
