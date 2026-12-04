@@ -6159,3 +6159,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added differential tests for try success/failure, otherwise, catch, lazy fallback, each closure capture, and catch error-record inspection.
 - InvokeExpr remains interpreter-backed to avoid duplicating source-order and named/optional argument binding. Other lazy collection and section forms remain fallback nodes.
 - Exact-HEAD CI is not available for this commit; no test pass is claimed.
+
+
+## P7-565 — Compiled invocation and shared callable dispatch (2026-12-04)
+
+- Refactored invocation dispatch into `evaluateInvocationWithFunction`, shared by interpreted and compiled call sites.
+- ExecutionPlan now compiles InvokeExpr's function and argument expressions. Argument expressions become source-ordered lazy thunks; closure binding still uses `bindClosureArgumentThunks` and `Closure.InvokeWithThunks`.
+- This preserves named and optional argument binding, unused argument laziness, parameter/return type checks, recursion, and native callable dispatch without duplicating binder logic.
+- Added differential tests for positional calls, reordered named arguments, lazy unused named arguments, optional typed parameters, recursion, and invalid call shapes.
+- The P7-564 test commit's GitHub Actions run failed; job logs could not be retrieved through the available endpoint. P7-565 exact-HEAD CI is pending; no passing test claim is made.
