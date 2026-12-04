@@ -30,6 +30,7 @@ func BuildTablePlanLineageExecutionIndex(root TablePlanNode, graph TableLineageG
 		LineageNodesByID:    make(map[string]ColumnLineageGraphNode, len(graph.Nodes)),
 		NodeIDsByPlanNodeID: make(map[string][]string),
 	}
+	snapshot := cloneTablePlanNode(root)
 	var visit func(TablePlanNode) error
 	visit = func(node TablePlanNode) error {
 		if node.ID == "" {
@@ -41,7 +42,9 @@ func BuildTablePlanLineageExecutionIndex(root TablePlanNode, graph TableLineageG
 		if node.Operation == "" {
 			return fmt.Errorf("table plan node %q has an empty operation", node.ID)
 		}
-		index.PlanNodesByID[node.ID] = cloneTablePlanNode(node)
+		// All nodes point into the one detached tree snapshot. Copying each
+		// complete subtree here would make indexing a deep plan quadratic.
+		index.PlanNodesByID[node.ID] = node
 		for _, child := range node.Children {
 			if err := visit(child); err != nil {
 				return err
@@ -49,7 +52,7 @@ func BuildTablePlanLineageExecutionIndex(root TablePlanNode, graph TableLineageG
 		}
 		return nil
 	}
-	if err := visit(root); err != nil {
+	if err := visit(snapshot); err != nil {
 		return TablePlanLineageExecutionIndex{}, err
 	}
 
