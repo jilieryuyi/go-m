@@ -541,6 +541,9 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
   if i == nil { return nil, fmt.Errorf("cannot query outputs on a nil lineage graph index") }
   result := make([]TableLineageOutputSources, 0, len(outputNames))
   selected := make(map[string]struct{}, len(outputNames))
+  visitedGeneration := make([]uint32, len(i.graph.Nodes))
+  queue := make([]int, 0, len(i.graph.Nodes))
+  var generation uint32
   for _, name := range outputNames {
    if name == "" { return nil, fmt.Errorf("output name must not be empty") }
    if _, exists := selected[name]; exists { continue }
@@ -549,26 +552,28 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
    if !exists { return nil, fmt.Errorf("unknown lineage output %q", name) }
    rootPosition, exists := i.positions[rootID]
    if !exists { return nil, fmt.Errorf("lineage output %q references unknown root node %q", name, rootID) }
-   visited := make([]bool, len(i.graph.Nodes))
-   queue := make([]int, 1, len(i.graph.Nodes))
-   queue[0] = rootPosition
-   visited[rootPosition] = true
+   generation++
+   if generation == 0 { clear(visitedGeneration); generation = 1 }
+   queue = queue[:0]
+   queue = append(queue, rootPosition)
+   visitedGeneration[rootPosition] = generation
    for head := 0; head < len(queue); head++ {
     node := i.graph.Nodes[queue[head]]
     for _, edge := range i.forward[node.ID] {
      next, found := i.positions[edge.To]
-     if !found || visited[next] { continue }
-     visited[next] = true
+     if !found || visitedGeneration[next] == generation { continue }
+     visitedGeneration[next] = generation
      queue = append(queue, next)
     }
    }
+   type sourceKey struct { planNodeID, columnName, path string }
    sources := make([]TableColumnDependencySource, 0)
-   sourceSeen := make(map[string]struct{})
+   sourceSeen := make(map[sourceKey]struct{})
    for position, node := range i.graph.Nodes {
-    if !visited[position] || !node.Terminal { continue }
-    key := node.PlanNodeID + "\\x00" + node.Column + "\\x00" + fmt.Sprintf("%q", node.SourcePath)
+    if visitedGeneration[position] != generation || !node.Terminal { continue }
+    key := sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column, path: fmt.Sprintf("%q", node.SourcePath)}
     if _, exists := sourceSeen[key]; exists { continue }
-    sourceSeen[key] = struct{}{}
+    sourceSeen[key] = struct{}{
     sources = append(sources, TableColumnDependencySource{
      NodeID: node.ID, PlanNodeID: node.PlanNodeID, Operation: node.Operation,
      ColumnName: node.Column, Path: append([]string(nil), node.SourcePath...),
