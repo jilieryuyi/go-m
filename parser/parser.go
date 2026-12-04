@@ -744,13 +744,15 @@ func (p *Parser) parsePrimaryType() ast.TypeExpr {
 	t := p.current()
 	if p.isIdentifierWord(t, "nullable") {
 		start := p.advance()
-		inner := p.parseType()
+		inner := p.parseTypeUntil("expected type expression after 'nullable'",
+			token.Comma, token.RightParen, token.RightBracket, token.RightBrace, token.EOF)
 		return &ast.NullableType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: inner.GetSpan().End}}, Inner: inner}
 	}
 	switch t.Kind {
 	case token.LeftBrace:
 		start := p.advance()
-		item := p.parseType()
+		item := p.parseTypeUntil("expected list item type",
+			token.Comma, token.RightBrace, token.EOF)
 		end := p.expect(token.RightBrace, "expected '}' after list item type")
 		return &ast.ListType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: end.End}}, Item: item}
 	case token.LeftBracket:
@@ -889,10 +891,20 @@ func (p *Parser) parseFunctionType() ast.TypeExpr {
 // a type annotation is absent, allowing parseFunctionType to resume at the
 // next parameter or closing parenthesis.
 func (p *Parser) parseFunctionTypeAnnotation(message string) ast.TypeExpr {
+	return p.parseTypeUntil(message,
+		token.Comma, token.RightParen, token.EOF)
+}
+
+// parseTypeUntil creates a recovery type without consuming a delimiter owned
+// by the enclosing grammar production. This also protects nested nullable and
+// list types, not just their outer function/record annotation.
+func (p *Parser) parseTypeUntil(message string, delimiters ...token.Kind) ast.TypeExpr {
 	t := p.current()
-	if t.Kind == token.Comma || t.Kind == token.RightParen || t.Kind == token.EOF {
-		p.report(t, message)
-		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
+	for _, delimiter := range delimiters {
+		if t.Kind == delimiter {
+			p.report(t, message)
+			return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
+		}
 	}
 	return p.parseType()
 }
