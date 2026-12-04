@@ -2207,3 +2207,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - The cache-aware revision executor now rejects a caller-supplied execution context that differs from the context embedded in the revision plan. This prevents a valid cache lookup plan from being published under a different external-input identity.
 - Added a regression test ensuring a context mismatch fails before any evaluator is invoked.
 - Commits: 99b7c1b (single plan snapshot), 22eb6a3 (test cleanup), d64a3d7 (context consistency), be62792 (context mismatch test).
+
+## P7-684 — Table-plan execution boundary
+
+- Added `ExecuteTablePlan`, a common entry point that captures the original plan snapshot and consumes the table through its existing iterator/operator pipeline into an independent materialized result.
+- The API accepts the caller's `EvaluationContext` and delegates row production to the established operators. Cancellation, row/byte budgets, nested evaluation, and iterator retry/cleanup semantics therefore remain governed by the same context and operator implementations rather than being reimplemented in a parallel executor.
+- The optional local row cap is forwarded to the existing materialization boundary. The original lazy table is not mutated or replaced; the result carries both the pre-consumption plan and the materialized output.
+- Added tests for a real LazySource → Filter → Project pipeline, plan snapshot preservation, row-limit enforcement, and nil-table validation.
+- This is the first end-to-end table-plan consumption boundary, not yet a general operator interpreter driven from serialized `TablePlanNode` values. It deliberately executes the live table pipeline because plan descriptions do not contain executable predicate closures or source handles.
+- Commits: 3e136a7 (execution boundary), 2723d38 (execution tests).
+- Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
