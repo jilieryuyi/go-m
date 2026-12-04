@@ -2190,3 +2190,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - This is atomic visibility for the in-memory batch operation, not durable transactionality or crash consistency. Generic caches that do not implement the optional interface retain sequential publication semantics.
 - Commits: 55e7fe6 (batch writer and in-memory implementation), c058f82 (execution integration), 674ef47 (batch cache tests).
 - GitHub Actions run 6082 for the preceding P7-682 documentation commit concluded failure; job steps/logs and artifacts were unavailable, so the cause could not be isolated. The current follow-up commits' test status is pending; exact-HEAD tests, race, vet, formatting, and benchmarks are not claimed as passing.
+
+## P7-683 — Table-plan / column-lineage execution adapter
+
+- Added `TablePlanLineageExecutionIndex`, which validates and joins each column-level lineage vertex to its owning `TablePlanNode`. It rejects duplicate/empty plan IDs, unknown plan-node references, operation mismatches, and columns absent from the owning operator's output schema.
+- The index keeps detached snapshots of plan nodes and lineage-node metadata and exposes deterministic lineage-node lists grouped by plan-node ID.
+- Added `ExecuteTablePlanLineageRevision` and `ExecuteTablePlanLineageRevisionWithCache`. Both route the existing bounded revision engine through an operator-aware callback that receives the owning plan node, the exact output-column lineage node, and already-computed direct dependency values.
+- This is an execution adapter, not yet a built-in evaluator for every table operation or M AST expression. Operator semantics remain explicit in the callback; opaque predicates and host/source behavior are not guessed from plan descriptions.
+- Added tests for mapping, detached snapshots, mismatched metadata rejection, dependency value handoff, cache publication, and nil evaluator rejection.
+- Commits: fdb042e (adapter/index), 5e46a07 (adapter tests).
+- Exact-HEAD GitHub Actions, Go tests, race, vet, formatting, and benchmarks have not yet been verified.
