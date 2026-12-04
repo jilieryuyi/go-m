@@ -3635,3 +3635,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Verify workspace reuse across different graph batches.
 - [x] Add deep-path benchmarks for 2/8/32 segments and 64 roots.
 - [ ] Run gofmt, full tests, race tests, vet, and benchmarks on exact HEAD; inspect CI and record measured results.
+
+## P7-653 — Dense node-slot dependency traversal
+
+- [x] Build a batch-local mapping from graph lookup keys to dense uint32 node slots.
+- [x] Convert forward adjacency to indexed edges and compact BFS/visited state.
+- [x] Preserve unresolved/missing targets, source reference identity, and edge order.
+- [x] Add targeted key-identity regression coverage and retain randomized DAG differential tests.
+- [x] Improve CI test diagnostics with an always-uploaded JSON unit-test report.
+- [ ] Obtain artifact/log output from a subsequent CI run, then run full tests, race, vet, and benchmarks on exact HEAD.
