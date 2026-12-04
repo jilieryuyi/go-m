@@ -5700,3 +5700,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Updated reverse-query and walker tests to the new internal callback contract.
 - Static source review completed; Go tests, formatting, and benchmarks remain unexecuted because hosted Actions fails before runner allocation.
 - Documentation: [P7-512](P7-512.md).
+
+## P7-513 — Clear retained payloads in reusable lineage BFS workspaces (2026-12-04)
+
+- Fixed a duplicate `lineageTraversalState` type declaration found during exact-HEAD source inspection.
+- Workspace reset now clears live queue entries before reusing the backing array, preventing generic payload references from being retained after a traversal.
+- Added a regression test checking queue entry zeroing, empty visited state, and retained queue capacity.
+- Documentation: [P7-513](P7-513.md).
+- Source and test changes are committed; execution, gofmt, race, vet, and benchmark validation remain unverified because hosted Actions has not allocated a runner.
