@@ -30,6 +30,7 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 
 	parameter := function.Parameters[0].Name.Name
 	fields := make(map[string]struct{})
+	references := make([]ColumnDependencyReference, 0, 4)
 	letScopes := make([]map[string]*ast.LetBinding, 0, 4)
 	resolving := make(map[*ast.LetBinding]bool)
 	complete := true
@@ -69,6 +70,18 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 			}
 		}
 		return identifier.Name == parameter
+	}
+
+	accessKind := func(target ast.Expr, implicit bool) string {
+		if implicit { return "implicit_row" }
+		if identifier, ok := target.(*ast.Identifier); ok && identifier.Name == parameter { return "direct_row" }
+		return "row_alias"
+	}
+	addReference := func(name string, expression ast.Expr, kind string) {
+		fields[name] = struct{}{}
+		span := ast.Span{}
+		if expression != nil { span = expression.GetSpan() }
+		references = append(references, ColumnDependencyReference{Column: name, AccessKind: kind, Span: span})
 	}
 
 	var visit func(ast.Expr)
@@ -126,7 +139,7 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 					markIncomplete("invalid_field_access", node)
 					return
 				}
-				fields[node.Field.Name] = struct{}{}
+				addReference(node.Field.Name, node, accessKind(node.Target, node.Implicit))
 				return
 			}
 			visit(node.Target)
@@ -141,7 +154,7 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 						markIncomplete("invalid_projection_field", node)
 						return
 					}
-					fields[field.Name] = struct{}{}
+					addReference(field.Name, node, accessKind(node.Target, node.Implicit))
 				}
 				return
 			}
@@ -155,7 +168,7 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 					markIncomplete("dynamic_item_access", node)
 					return
 				}
-				fields[literal.Value] = struct{}{}
+				addReference(literal.Value, node, accessKind(node.Target, false))
 				return
 			}
 			visit(node.Target)
@@ -246,7 +259,7 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	if len(fields) != 0 {
 		return ColumnDependencyAnalysis{Reason: "unknown_source_column"}
 	}
-	return ColumnDependencyAnalysis{Columns: ordered, Complete: true}
+	return ColumnDependencyAnalysis{Columns: ordered, Complete: true, References: references}
 }
  
 // ColumnDependencyAnalysis is the conservative result of statically inspecting
@@ -258,11 +271,18 @@ type ColumnDependencyDiagnostic struct {
 	Span ast.Span
 }
 
+type ColumnDependencyReference struct {
+	Column string
+	AccessKind string
+	Span ast.Span
+}
+
 type ColumnDependencyAnalysis struct {
 	Columns []string
 	Complete bool
 	Reason string
 	Diagnostics []ColumnDependencyDiagnostic
+	References []ColumnDependencyReference
 }
 
 // AnalyzeColumnDependencies inspects an interpreted M closure and reports
@@ -277,5 +297,6 @@ func AnalyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	result := analyzeColumnDependencies(generator, input)
 	result.Columns = append([]string(nil), result.Columns...)
 	result.Diagnostics = append([]ColumnDependencyDiagnostic(nil), result.Diagnostics...)
+	result.References = append([]ColumnDependencyReference(nil), result.References...)
 	return result
 }
