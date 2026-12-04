@@ -676,3 +676,39 @@ func TestTableLineageGraphIndexStableSlotDenseMappingsSurviveEdgeAndMetadataPatc
 		}
 	}
 }
+
+func TestTableLineageGraphIndexStableSlotAdjacencyTracksEdgePatches(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "root"},
+			{ID: "branch", PlanNodeID: "p1", Operation: "Transform", Column: "branch"},
+			{ID: "source", PlanNodeID: "p2", Operation: "Source", Column: "source", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "branch", SourcePath: []string{"old"}}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	if err := base.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
+	rootSlot, _ := base.StableSlot("root")
+	branchSlot, _ := base.StableSlot("branch")
+	sourceSlot, _ := base.StableSlot("source")
+	oldEdge := graph.Edges[0]
+	newEdge := ColumnLineageGraphEdge{From: "branch", To: "source", SourcePath: []string{"new"}}
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		RemovedEdges: []ColumnLineageGraphEdge{oldEdge},
+		AddedEdges: []ColumnLineageGraphEdge{newEdge},
+	})
+	if err != nil { t.Fatal(err) }
+	if err := next.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
+	rootEdges, ok := next.ForwardEdgesBySlot(rootSlot)
+	if !ok || len(rootEdges) != 0 { t.Fatalf("root slot outgoing edges = %#v, %v", rootEdges, ok) }
+	branchEdges, ok := next.ForwardEdgesBySlot(branchSlot)
+	if !ok || len(branchEdges) != 1 || branchEdges[0].To != "source" { t.Fatalf("branch slot outgoing edges = %#v, %v", branchEdges, ok) }
+	sourceEdges, ok := next.ReverseEdgesBySlot(sourceSlot)
+	if !ok || len(sourceEdges) != 1 || sourceEdges[0].From != "branch" { t.Fatalf("source slot incoming edges = %#v, %v", sourceEdges, ok) }
+	branchEdges[0].SourcePath[0] = "caller"
+	again, _ := next.ForwardEdgesBySlot(branchSlot)
+	if again[0].SourcePath[0] != "new" { t.Fatal("stable-slot adjacency result aliases caller memory") }
+	old, _ := base.ForwardEdgesBySlot(rootSlot)
+	if len(old) != 1 || old[0].To != "branch" { t.Fatal("edge patch mutated base stable-slot adjacency") }
+}

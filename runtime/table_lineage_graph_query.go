@@ -278,6 +278,8 @@ type TableLineageGraphIndex struct {
  slotIDs []string
  slotToDense []int
  denseToSlot []int
+ forwardBySlot map[int][]ColumnLineageGraphEdge
+ reverseBySlot map[int][]ColumnLineageGraphEdge
  initialized bool
 }
 
@@ -298,6 +300,8 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
   slotIDs:make([]string,0,len(snapshot.Nodes)),
   slotToDense:make([]int,0,len(snapshot.Nodes)),
   denseToSlot:make([]int,0,len(snapshot.Nodes)),
+  forwardBySlot:make(map[int][]ColumnLineageGraphEdge,len(snapshot.Nodes)),
+  reverseBySlot:make(map[int][]ColumnLineageGraphEdge,len(snapshot.Nodes)),
  }
  for position, node := range snapshot.Nodes {
   index.nodes[node.ID] = node
@@ -338,6 +342,7 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
  index.topologicalRanks = buildTableLineageTopologicalRanks(index.topological, len(snapshot.Nodes))
  for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
  index.dependencyMatrix = snapshot.DependencyMatrix()
+ rebuildLineageStableSlotAdjacency(index)
  index.initialized = true
  return index,nil
 }
@@ -586,6 +591,7 @@ func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, a
 		initialized: true,
 	}
 	rebuildLineageSlotDenseMaps(next)
+	rebuildLineageStableSlotAdjacency(next)
 	return next
 }
 
@@ -721,6 +727,7 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
 		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
 		slotToDense: append([]int(nil), i.slotToDense...), denseToSlot: append([]int(nil), i.denseToSlot...),
+		forwardBySlot: i.forwardBySlot, reverseBySlot: i.reverseBySlot,
 		initialized: true,
 	}
 }
@@ -1038,6 +1045,13 @@ func (i *TableLineageGraphIndex) StableSlotIDs() []string {
 }
 
 // cloneLineageStableSlots detaches the identity-to-slot map for a new snapshot.
+func cloneLineageGraphEdges(edges []ColumnLineageGraphEdge) []ColumnLineageGraphEdge {
+	if len(edges) == 0 { return nil }
+	result := make([]ColumnLineageGraphEdge, len(edges))
+	for position, edge := range edges { result[position] = cloneColumnLineageGraphEdge(edge) }
+	return result
+}
+
 func cloneLineageStableSlots(slots map[string]int) map[string]int {
 	result := make(map[string]int, len(slots))
 	for id, slot := range slots { result[id] = slot }
@@ -1063,6 +1077,7 @@ func (i *TableLineageGraphIndex) inheritStableSlots(next *TableLineageGraphIndex
 		next.slotIDs = append(next.slotIDs, node.ID)
 	}
 	rebuildLineageSlotDenseMaps(next)
+	rebuildLineageStableSlotAdjacency(next)
 }
 
 
@@ -1077,6 +1092,54 @@ func rebuildLineageSlotDenseMaps(index *TableLineageGraphIndex) {
 		index.denseToSlot[dense] = slot
 	}
 }
+
+func rebuildLineageStableSlotAdjacency(index *TableLineageGraphIndex) {
+	index.forwardBySlot = make(map[int][]ColumnLineageGraphEdge, len(index.forward))
+	index.reverseBySlot = make(map[int][]ColumnLineageGraphEdge, len(index.reverse))
+	for nodeID, edges := range index.forward {
+		slot, ok := index.stableSlots[nodeID]
+		if ok { index.forwardBySlot[slot] = edges }
+	}
+	for nodeID, edges := range index.reverse {
+		slot, ok := index.stableSlots[nodeID]
+		if ok { index.reverseBySlot[slot] = edges }
+	}
+}
+
+// ForwardEdgesBySlot returns detached outgoing edges for a stable node slot.
+func (i *TableLineageGraphIndex) ForwardEdgesBySlot(slot int) ([]ColumnLineageGraphEdge, bool) {
+	if i == nil || !i.initialized || slot < 0 || slot >= len(i.slotIDs) || i.slotIDs[slot] == "" { return nil, false }
+	return cloneLineageGraphEdges(i.forwardBySlot[slot]), true
+}
+
+// ReverseEdgesBySlot returns detached incoming edges for a stable node slot.
+func (i *TableLineageGraphIndex) ReverseEdgesBySlot(slot int) ([]ColumnLineageGraphEdge, bool) {
+	if i == nil || !i.initialized || slot < 0 || slot >= len(i.slotIDs) || i.slotIDs[slot] == "" { return nil, false }
+	return cloneLineageGraphEdges(i.reverseBySlot[slot]), true
+}
+
+// ValidateStableSlotAdjacency verifies that stable-slot buckets match the
+// canonical node-ID adjacency indexes for every live node.
+func (i *TableLineageGraphIndex) ValidateStableSlotAdjacency() error {
+	if err := i.ValidateStableSlotMappings(); err != nil { return err }
+	if len(i.forwardBySlot) != len(i.forward) || len(i.reverseBySlot) != len(i.reverse) {
+		return fmt.Errorf("stable-slot adjacency dimensions do not match canonical adjacency")
+	}
+	for nodeID, edges := range i.forward {
+		slot, ok := i.stableSlots[nodeID]
+		if !ok || !reflect.DeepEqual(i.forwardBySlot[slot], edges) {
+			return fmt.Errorf("stable-slot forward adjacency mismatch for node %q", nodeID)
+		}
+	}
+	for nodeID, edges := range i.reverse {
+		slot, ok := i.stableSlots[nodeID]
+		if !ok || !reflect.DeepEqual(i.reverseBySlot[slot], edges) {
+			return fmt.Errorf("stable-slot reverse adjacency mismatch for node %q", nodeID)
+		}
+	}
+	return nil
+}
+
 func (i *TableLineageGraphIndex) DensePositionForSlot(slot int) (int, bool) {
 	if i == nil || !i.initialized || slot < 0 || slot >= len(i.slotToDense) { return 0, false }
 	dense := i.slotToDense[slot]

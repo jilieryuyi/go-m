@@ -3549,3 +3549,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - P7-621 introduces append-only identity slots with tombstones, preserved through safe full rebuilds. Dense traversal positions remain separate until slot-to-dense indirection is implemented.
 
 - P7-622: stable-slot / dense-position bidirectional translation and invariant checks are implemented; next migrate adjacency and traversal consumers before attempting incremental interior deletion.
+
+- P7-623: stable-slot forward/reverse adjacency views and parity validation are implemented. Next migrate selected graph walks to consume stable-slot adjacency.

@@ -1739,3 +1739,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Rebuilds regenerate mappings after stable-slot inheritance; append-only patches extend the maps; edge and metadata patches preserve immutable mappings.
 - Added tests for interior deletion, surviving-node position compaction, append after tombstone, bidirectional lookup, invariant validation, and detached snapshots.
 - Adjacency buckets and topological order still use dense positions/IDs internally. This phase establishes a checked translation layer; it does not yet claim all graph algorithms operate directly on stable slots.
+
+
+## P7-623 — Stable-slot adjacency views
+
+- Added forwardBySlot and reverseBySlot adjacency indexes keyed by durable stable slot IDs.
+- Added ForwardEdgesBySlot and ReverseEdgesBySlot detached accessors.
+- Added ValidateStableSlotAdjacency to cross-check slot-keyed buckets against the canonical node-ID adjacency indexes.
+- New snapshots rebuild slot adjacency after identity changes; edge-only patches publish slot adjacency matching the updated copy-on-write buckets; metadata-only patches share immutable adjacency views.
+- Added tests for edge replacement, incoming/outgoing slot lookups, mapping parity, and snapshot/caller isolation.
+- Existing traversal algorithms still use canonical node-ID adjacency. This phase introduces a stable-slot adjacency view without yet changing all traversal internals.
