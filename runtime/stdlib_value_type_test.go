@@ -1025,3 +1025,35 @@ func TestMetadataIsScopedToTheAnnotatedValue(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataIsScopedAcrossListIndexing(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "outer list metadata does not flow into an indexed item",
+			source: `Value.Metadata(Value.ReplaceMetadata({1}, [Origin = "outer"]){0})`,
+			want:   "[]",
+		},
+		{
+			name:   "removing list metadata preserves item metadata",
+			source: `Value.Metadata(Value.RemoveMetadata(Value.ReplaceMetadata({Value.ReplaceMetadata(1, [Origin = "inner"])}, [Origin = "outer"])){0})`,
+			want:   `[Origin = "inner"]`,
+		},
+		{
+			name:   "replacing list metadata does not overwrite item metadata",
+			source: `Value.Metadata(Value.ReplaceMetadata({Value.ReplaceMetadata(1, [Origin = "inner"])}, [Origin = "outer"]){0})`,
+			want:   `[Origin = "inner"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalTypeLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
