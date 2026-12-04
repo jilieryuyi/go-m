@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
@@ -82,7 +83,7 @@ func validateSectionDocument(sections []*ast.Section) error {
 		seenSections[name] = struct{}{}
 		seenMembers := make(map[string]struct{}, len(declaration.Members))
 		for memberIndex, member := range declaration.Members {
-			if member == nil || member.Name == nil || member.Name.Name == "" || member.Value == nil {
+			if member == nil || member.Name == nil || member.Name.Name == "" || isNilSectionExpression(member.Value) {
 				return fmt.Errorf("%w: section %q member at index %d is incomplete", ErrInvalidSectionDeclaration, name, memberIndex)
 			}
 			memberName := member.Name.Name
@@ -93,6 +94,14 @@ func validateSectionDocument(sections []*ast.Section) error {
 		}
 	}
 	return nil
+}
+
+func isNilSectionExpression(expression ast.Expr) bool {
+	if expression == nil {
+		return true
+	}
+	value := reflect.ValueOf(expression)
+	return value.Kind() == reflect.Ptr && value.IsNil()
 }
 
 // EvaluateSection creates mutually visible lazy member bindings. Initializing
