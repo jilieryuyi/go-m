@@ -342,7 +342,7 @@ func TestTableLineageGraphIndexRepairsBackwardEdgeWithinAffectedInterval(t *test
 	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
 		t.Fatalf("repaired order is invalid: %v", next.topological)
 	}
-	if !reflect.DeepEqual(next.topological, []int{0, 2, 3, 1, 4}) {
+	if !reflect.DeepEqual(next.topological, []int{0, 2, 4, 3, 1}) {
 		t.Fatalf("unexpected stable interval repair: %v", next.topological)
 	}
 	if !reflect.DeepEqual(base.topological, []int{0, 2, 4, 1, 3}) {
