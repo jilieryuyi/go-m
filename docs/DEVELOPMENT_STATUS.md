@@ -7890,3 +7890,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Source-level validation only. Go tests, race detector, and vet remain unexecuted; recent Actions jobs have failed before runner allocation (runner ID 0, no steps).
 
 - P8-91 follow-up: added a prefix-preservation regression proving a permanent invalid-result failure at index 1 does not discard the already published index-0 item, while all reads at/after the failure boundary reuse the same terminal error.
+
+
+## Latest continuation (2026-12-05, P8-92)
+
+- Found a resource-accounting gap in the eager paths of `List.RemoveNulls`, `List.Select`, and `List.Distinct`: output Value slices were appended without charging the caller's byte budget, unlike the lazy generator publication path.
+- Added pre-append byte reservations for each actual output item. Excluded nulls, rejected Select items, and duplicate Distinct items are not charged as output slots.
+- The eager paths now build an exclusively owned result slice and return it directly, avoiding an additional defensive-copy allocation from `ListValue`. Reservations use a conservative two-slot estimate per published Value to account for slice growth.
+- Added `runtime/stdlib_list_output_budget_test.go` covering byte-limit enforcement and proving excluded elements do not consume output-slot budget.
+- Source-level review completed; Go tests, race detector, and vet have not been run in this environment. CI history still needs inspection for the precise failure cause.
+- See `docs/P8-92.md`.
