@@ -1463,3 +1463,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added `OutputsDependingOnSourcesWithContext` for the bitset propagation and per-root fallback paths.
 - Legacy batch impact API delegates with a background context.
 - Added regression tests for cancellation and normal completion.
+
+## 2026-12-04 — P7-507 shared lineage graph BFS engine
+
+- Added a reusable deterministic BFS primitive to the immutable graph index.
+- Migrated indexed Upstream, Downstream, and FindPath.
+- Added diamond-graph, direction, order, shortest-path, and boundary-case tests.
+- No benchmark or test result claimed pending an executable CI runner.
