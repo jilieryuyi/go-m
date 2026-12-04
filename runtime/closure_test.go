@@ -159,3 +159,75 @@ func BenchmarkClosureInvokeEightParameters(b *testing.B) {
 		}
 	}
 }
+
+
+func TestClosureEnforcesParameterTypeWhenArgumentIsForced(t *testing.T) {
+	fn := function(&ast.Parameter{
+		Name: identifier("value"),
+		Type: &ast.PrimitiveType{Name: "number"},
+	})
+	closure, err := NewClosure(fn, NewEnvironment(nil), ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("value")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := closure.Invoke([]Value{NumberFromInt64(42)}); err != nil || got.String() != "42" {
+		t.Fatalf("valid typed argument = %v, %v", got, err)
+	}
+	if _, err := closure.Invoke([]Value{TextValue("42")}); !errors.Is(err, ErrFunctionTypeMismatch) {
+		t.Fatalf("invalid typed argument error = %v, want ErrFunctionTypeMismatch", err)
+	}
+}
+
+func TestClosureParameterTypeCheckPreservesLazyArguments(t *testing.T) {
+	fn := function(&ast.Parameter{
+		Name: identifier("unused"),
+		Type: &ast.PrimitiveType{Name: "number"},
+	})
+	closure, err := NewClosure(fn, NewEnvironment(nil), ExpressionEvaluatorFunc(func(ast.Expr, *Environment) (Value, error) {
+		return TextValue("not forced"), nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	argument := NewThunk(func(*EvaluationContext) (Value, error) {
+		return TextValue("wrong type"), nil
+	})
+	got, err := closure.InvokeWithThunks([]*Thunk{argument}, NewEvaluationContext())
+	if err != nil || got.String() != "\"not forced\"" {
+		t.Fatalf("unused typed argument was forced: %v, %v", got, err)
+	}
+}
+
+func TestClosureOptionalTypedParameterAcceptsOmittedNull(t *testing.T) {
+	fn := function(&ast.Parameter{
+		Name: identifier("value"),
+		Type: &ast.PrimitiveType{Name: "number"},
+		Optional: true,
+	})
+	closure, err := NewClosure(fn, NewEnvironment(nil), ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("value")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := closure.Invoke(nil)
+	if err != nil || got.Kind() != KindNull {
+		t.Fatalf("omitted optional typed parameter = %v, %v", got, err)
+	}
+}
+
+func TestClosureEnforcesReturnType(t *testing.T) {
+	fn := function()
+	fn.ReturnType = &ast.PrimitiveType{Name: "number"}
+	closure, err := NewClosure(fn, NewEnvironment(nil), ExpressionEvaluatorFunc(func(ast.Expr, *Environment) (Value, error) {
+		return TextValue("wrong"), nil
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := closure.Invoke(nil); !errors.Is(err, ErrFunctionTypeMismatch) {
+		t.Fatalf("return type mismatch error = %v, want ErrFunctionTypeMismatch", err)
+	}
+}
