@@ -147,8 +147,9 @@ func TestGroupIncrementalPropagatesSourceCloseError(t *testing.T) {
 		return &groupCloseErrorIterator{closeErr:closeFailure}, nil
 	})
 	if err != nil { t.Fatal(err) }
-	_, err = source.GroupIncremental(NewEvaluationContext(), []string{"key"}, nil, GroupKindGlobal)
+	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, nil, GroupKindGlobal)
 	if !errors.Is(err, closeFailure) { t.Fatalf("error=%v, want source close failure",err) }
+	if result != nil { t.Fatalf("result=%#v, want nil when source cleanup fails", result) }
 }
 
 type groupCloseErrorIterator struct { closed bool; closeErr error }
