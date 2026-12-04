@@ -85,3 +85,45 @@ func TestAddColumnMetadataIsStableAcrossIndependentTraversals(t *testing.T) {
 		t.Fatalf("AddColumn metadata across traversals = %s, want %s", got, want)
 	}
 }
+
+
+func TestTransformColumnsDefaultTransformationPreservesReturnedMetadata(t *testing.T) {
+	value := evalWithStandardLibrary(t, `let
+		source = Table.FromRows({
+			{
+				Value.ReplaceMetadata(1, [Origin = "first"]),
+				Value.ReplaceMetadata(2, [Origin = "second"])
+			}
+		}, {"A", "B"}),
+		result = Table.TransformColumns(source, {}, each
+			Value.ReplaceMetadata(_ + 10, [Origin = "default"]))
+	in {
+		Value.Metadata(Table.ToRecords(result){0}[A]),
+		Value.Metadata(Table.ToRecords(result){0}[B]),
+		Table.ToRows(result)
+	}`)
+	want := `{[Origin = "default"], [Origin = "default"], {{11, 12}}}`
+	if got := value.String(); got != want {
+		t.Fatalf("default transformation metadata = %s, want %s", got, want)
+	}
+}
+
+func TestTransformColumnsUseNullCallbackMetadataIsDistinctFromSiblingMetadata(t *testing.T) {
+	value := evalWithStandardLibrary(t, `let
+		source = Table.FromRows({
+			{Value.ReplaceMetadata(3, [Origin = "source"])}
+		}, {"ID"}),
+		result = Table.TransformColumns(source, {
+			{"Generated", each Value.ReplaceMetadata(_ + 1, [Origin = "missing-field-callback"])}
+		}, null, MissingField.UseNull),
+		row = Table.ToRecords(result){0}
+	in {
+		Value.Metadata(row[ID]),
+		Value.Metadata(row[Generated]),
+		row[Generated]
+	}`)
+	want := `{[Origin = "source"], [Origin = "missing-field-callback"], 1}`
+	if got := value.String(); got != want {
+		t.Fatalf("UseNull callback metadata = %s, want %s", got, want)
+	}
+}
