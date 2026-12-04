@@ -489,14 +489,16 @@ func TestSectionRuntimeIntrinsicsExposeAllSectionsAndOnlySharedGlobals(t *testin
 		shared Public = 2;
 		Private = 3;`)
 	if err != nil { t.Fatal(err) }
-	snapshot, found, err := value.FieldWithContext("Snapshot", NewEvaluationContext())
-	if err != nil || !found { t.Fatalf("Snapshot = %v, %v, %v", snapshot, found, err) }
+	alphaExports, ok := value.Field("Alpha")
+	if !ok { t.Fatal("missing Alpha section") }
+	snapshot, found, err := alphaExports.FieldWithContext("Snapshot", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("Alpha.Snapshot = %v, %v, %v", snapshot, found, err) }
 	alpha, found, err := snapshot.FieldWithContext("Alpha", NewEvaluationContext())
 	if err != nil || !found { t.Fatalf("#sections.Alpha = %v, %v, %v", alpha, found, err) }
 	if local, ok, err := alpha.FieldWithContext("Private", NewEvaluationContext()); err != nil || !ok || local.String() != "1" {
 		t.Fatalf("#sections.Alpha.Private = %v, %v, %v; want 1", local, ok, err)
 	}
-	globals, found, err := value.FieldWithContext("Globals", NewEvaluationContext())
+	globals, found, err := alphaExports.FieldWithContext("Globals", NewEvaluationContext())
 	if err != nil || !found { t.Fatalf("Globals = %v, %v, %v", globals, found, err) }
 	if _, ok, err := globals.FieldWithContext("Public", NewEvaluationContext()); err != nil || !ok {
 		t.Fatalf("#shared.Public = found %v, err %v; want present", ok, err)
