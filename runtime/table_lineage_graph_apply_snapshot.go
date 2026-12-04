@@ -39,15 +39,30 @@ func (i *TableLineageGraphIndex) ApplyGraphSnapshot(target TableLineageGraph) (*
 		// A changed edge has the same stable identity but different metadata.
 		// Avoid pretending it is a remove+add (which is intentionally rejected
 		// by ApplyChanges); rebuild the target and retain lineage-local slots.
-		next, buildErr := NewTableLineageGraphIndex(target)
+		next, buildErr := i.rebuildGraphSnapshotIndex(target)
 		if buildErr != nil { return nil, TableLineageGraphDiff{}, fmt.Errorf("rebuild index for changed edge metadata: %w", buildErr) }
-		i.inheritStableSlots(next, target)
 		return next, diff, nil
 	}
 	next, err := i.ApplyChanges(changes)
-	if err != nil { return nil, TableLineageGraphDiff{}, fmt.Errorf("apply derived lineage graph changes: %w", err) }
-	if !reflect.DeepEqual(next.graph, target) {
-		return nil, TableLineageGraphDiff{}, fmt.Errorf("incremental graph does not match target snapshot")
+	if err == nil && reflect.DeepEqual(next.graph, target) {
+		return next, diff, nil
+	}
+	// Some mixed patches cannot preserve the caller's exact node/edge ordering
+	// through the current copy-on-write primitives. Fall back to a validated
+	// rebuild rather than returning a semantically correct but reordered graph.
+	next, rebuildErr := i.rebuildGraphSnapshotIndex(target)
+	if rebuildErr != nil {
+		if err != nil { return nil, TableLineageGraphDiff{}, fmt.Errorf("apply derived changes (%v) and rebuild target: %w", err, rebuildErr) }
+		return nil, TableLineageGraphDiff{}, fmt.Errorf("incremental result differed from target and rebuild failed: %w", rebuildErr)
 	}
 	return next, diff, nil
+}
+
+// rebuildGraphSnapshotIndex validates the target and preserves lineage-local
+// stable slots across a conservative full rebuild.
+func (i *TableLineageGraphIndex) rebuildGraphSnapshotIndex(target TableLineageGraph) (*TableLineageGraphIndex, error) {
+	next, err := NewTableLineageGraphIndex(target)
+	if err != nil { return nil, err }
+	i.inheritStableSlots(next, target)
+	return next, nil
 }
