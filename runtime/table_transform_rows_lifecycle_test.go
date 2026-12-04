@@ -174,7 +174,7 @@ func TestTableTransformRowsCancellationBeforeDemandDoesNotOpenSource(t *testing.
 	}
 	host, cancel := context.WithCancel(context.Background())
 	cancel()
-	ctx := NewEvaluationContextWithHostContext(host)
+	ctx := NewEvaluationContextWithContext(host)
 	if _, err := result.ListItem(ctx, 0); !errors.Is(err, context.Canceled) {
 		t.Fatalf("ListItem error = %v, want context.Canceled", err)
 	}
