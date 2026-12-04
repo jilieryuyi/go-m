@@ -353,19 +353,25 @@ func compareValues(left, right Value) (int, error) {
 // Completed child comparisons are removed from the stack, so a transient
 // cancellation resumes at the exact unfinished child rather than restarting
 // the entire recursive comparison.
+const maxValueEqualityDepth = 1024
+
+var ErrValueEqualityDepthLimit = errors.New("M structural equality depth limit exceeded")
+
 type valueEqualityPair struct {
 	left  Value
 	right Value
+	depth int
 }
 
 type valueEqualityState struct {
 	pending []valueEqualityPair
 	done    bool
 	equal   bool
+	terminalErr error
 }
 
 func newValueEqualityState(left, right Value) *valueEqualityState {
-	return &valueEqualityState{pending: []valueEqualityPair{{left: left, right: right}}}
+	return &valueEqualityState{pending: []valueEqualityPair{{left: left, right: right, depth: 0}}}
 }
 
 // Next advances structural equality until it completes or the caller's
@@ -378,6 +384,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 	if state == nil {
 		return false, fmt.Errorf("nil value equality state")
 	}
+	if state.terminalErr != nil {
+		return false, state.terminalErr
+	}
 	if state.done {
 		return state.equal, nil
 	}
@@ -386,6 +395,10 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			return false, err
 		}
 		pair := state.pending[len(state.pending)-1]
+		if pair.depth > maxValueEqualityDepth {
+			state.terminalErr = fmt.Errorf("%w: maximum depth %d", ErrValueEqualityDepthLimit, maxValueEqualityDepth)
+			return false, state.terminalErr
+		}
 		if pair.left.Kind() != pair.right.Kind() {
 			state.pending = state.pending[:len(state.pending)-1]
 			state.done = true
@@ -446,7 +459,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				return false, nil
 			}
 			for i := len(left) - 1; i >= 0; i-- {
-				state.pending = append(state.pending, valueEqualityPair{left: left[i], right: right[i]})
+				state.pending = append(state.pending, valueEqualityPair{left: left[i], right: right[i], depth: pair.depth + 1})
 			}
 		case KindRecord:
 			left, err := pair.left.FieldsWithContext(context)
@@ -474,7 +487,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					state.pending = nil
 					return false, nil
 				}
-				state.pending = append(state.pending, valueEqualityPair{left: left[i].Value, right: right[i].Value})
+				state.pending = append(state.pending, valueEqualityPair{left: left[i].Value, right: right[i].Value, depth: pair.depth + 1})
 			}
 		default:
 			state.pending = state.pending[:len(state.pending)-1]

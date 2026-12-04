@@ -1244,3 +1244,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - The Distinct acceptance commit path now clears any pending equality state after committing a row decision.
 - GitHub Actions for P7-364 failed before exposing any job steps or logs (the job reports an empty step list and the log blob is unavailable). A local clone/test attempt could not reach GitHub because network DNS is unavailable in the execution environment.
 - Formatting, Go tests, race tests, vet, and exact-HEAD CI remain unverified; no passing validation is claimed.
+
+
+## 2026-12-04 — P7-366 bounded structural equality traversal
+
+- Added a deterministic maximum nesting depth for the explicit structural equality work stack.
+- Deeply nested and cyclic lazy List values now terminate with ErrValueEqualityDepthLimit instead of growing the pending stack indefinitely.
+- The depth limit is checked before processing each pending pair and the terminal limit error is stable across subsequent calls.
+- Added regressions for deeply nested eager Lists and a self-referential lazy List.
+- Validation remains pending; no local Go test, formatting, race, vet, or successful Actions result is claimed.

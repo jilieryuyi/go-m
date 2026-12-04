@@ -104,3 +104,31 @@ func TestDistinctFallbackResumesNestedEqualityAfterCancellation(t *testing.T) {
 		t.Fatalf("committed duplicate state: index=%d cursor=%d pending=%t", iterator.index, iterator.fallbackCursor, iterator.pendingEquality != nil)
 	}
 }
+
+
+func TestValueEqualityStateEnforcesDepthLimitWithoutGoRecursion(t *testing.T) {
+	left := NumberFromInt64(1)
+	right := NumberFromInt64(1)
+	for i := 0; i < maxValueEqualityDepth+2; i++ {
+		left = ListValue(left)
+		right = ListValue(right)
+	}
+	state := newValueEqualityState(left, right)
+	if equal, err := state.Next(NewEvaluationContext()); !errors.Is(err, ErrValueEqualityDepthLimit) || equal {
+		t.Fatalf("deep equality = (%t, %v), want depth-limit error", equal, err)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); !errors.Is(err, ErrValueEqualityDepthLimit) || equal {
+		t.Fatalf("repeated deep equality = (%t, %v), want stable depth-limit error", equal, err)
+	}
+}
+
+func TestValueEqualityStateStopsCyclicLazyList(t *testing.T) {
+	var cyclic Value
+	cyclic = lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) { return cyclic, nil }),
+	})
+	state := newValueEqualityState(cyclic, cyclic)
+	if equal, err := state.Next(NewEvaluationContext()); !errors.Is(err, ErrValueEqualityDepthLimit) || equal {
+		t.Fatalf("cyclic equality = (%t, %v), want depth-limit error", equal, err)
+	}
+}
