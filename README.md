@@ -344,3 +344,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-408 — Result-phase accumulator growth admission](docs/P7-408.md)
 
 - [P7-409 — Preserve accumulator Result and budget errors](docs/P7-409.md)
+
+- [P7-410 — Preserve accumulator Result and Close errors](docs/P7-410.md)
