@@ -277,20 +277,18 @@ func TestTableLineageGraphIndexSharedBFSVisitorStopsOnDiscovery(t *testing.T) {
 		t.Fatalf("create graph index: %v", err)
 	}
 
-	for _, reverse := range []bool{false, true} {
-		result, err := index.breadthFirst(context.Background(), func() int {
-				if reverse {
-					return index.positions["leaf"]
-				}
-				return index.positions["root"]
-			}(), reverse, LineageTraversalOptions{}, func(_, _ int) bool {
+	for _, direction := range []struct {
+		reverse bool
+		startID string
+	}{{reverse: false, startID: "root"}, {reverse: true, startID: "leaf"}} {
+		result, err := index.breadthFirst(context.Background(), index.positions[direction.startID], direction.reverse, LineageTraversalOptions{}, func(_, _ int) bool {
 			return false
 		})
 		if err != nil {
-			t.Fatalf("breadthFirst(reverse=%v): %v", reverse, err)
+			t.Fatalf("breadthFirst(reverse=%v): %v", direction.reverse, err)
 		}
 		if len(result.order) != 2 {
-			t.Fatalf("breadthFirst(reverse=%v) visited %d nodes, want start plus first discovery", reverse, len(result.order))
+			t.Fatalf("breadthFirst(reverse=%v) visited %d nodes, want start plus first discovery", direction.reverse, len(result.order))
 		}
 	}
 }
