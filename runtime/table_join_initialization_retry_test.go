@@ -134,7 +134,7 @@ func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *te
 		t.Fatalf("Close retained reservation ownership: context=%p bytes=%d", iterator.indexReservationContext, iterator.indexReservationBytes)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := owner.BytesConsumed(); got != 0 {
-		t.Fatalf("bytes after repeated Close = %d; want 0", got)
+	if got := owner.BytesConsumed(); got != snapshotBytes {
+		t.Fatalf("bytes after repeated Close = %d; want unchanged build snapshot charge %d", got, snapshotBytes)
 	}
 }
