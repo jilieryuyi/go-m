@@ -7549,3 +7549,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added an explicit codec rejection regression for process-local embedded handles.
 - Hardened all embedded record accessors against incomplete internal handles (handle exists but linked document is nil), with dedicated regression coverage.
 - CI remains the validation gate; tests are committed but not claimed as passing until a runner executes them.
+
+### P8-24 — Embedded record interoperability audit
+
+- Extended record-like handling through Type.ForRecord, Error.Reason, Error.Message, Error.Detail, explicit error expressions, and try error-record conversion.
+- Embedded error reasons now retain their shared-export field namespace rather than being wrapped or flattened.
+- Added end-to-end regression coverage for embedded type descriptors, Error accessors, and try error Source.
+- Corrected stale EmbeddedDocument API documentation. Validation remains blocked by Actions runs with missing step summaries/logs; tests are not claimed as passing.
