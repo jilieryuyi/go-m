@@ -3056,3 +3056,8 @@ Provide source-qualified reverse impact queries using terminal plan-node identit
 ## P7-490 — Multi-route lineage impact and graph integrity
 
 Enumerate distinct routes to an exact source identity; support input-branch and nested-path filters with bounded path counts. Ensure table-level graph construction uses canonical multi-source lineage metadata and retains parallel input edges. Validate graph JSON serialization and round trips. Add regression coverage for shared vertices and nested source paths.
+
+
+## P7-491 — Reusable lineage graph indexes and structural diffs
+
+Provide immutable reusable indexes for repeated graph queries and structural graph diff reports. Next, extend diffs to output-level impact summaries and add property/fuzz tests for graph validation, snapshot isolation, and deterministic query results.
