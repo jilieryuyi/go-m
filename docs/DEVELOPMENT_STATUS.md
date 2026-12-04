@@ -7913,3 +7913,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - See `docs/P8-93.md`.
 
 - Follow-up hardening: lazy Distinct, Union, Intersect, and Difference retain a successfully created candidate snapshot when index reservation fails, preventing a retry under a new budget context from repeating snapshot work or charging its nested snapshot twice.
+
+
+## Latest continuation (2026-12-05, P8-94)
+
+- Corrected retained-index accounting so `listValueSet.addWithContext` is idempotent: it checks membership before reserving memory and does not charge duplicate scalar or structurally equal composite entries.
+- This specifically prevents Intersect/Difference membership inputs containing duplicates from inflating the byte counter for entries the index does not retain.
+- Duplicate checks use the same resumable structural comparison path as lookup. If a nested comparison fails transiently, insertion returns without mutating the index or charging the new entry.
+- Added scalar numeric-equivalence and structural-list duplicate regression tests, asserting unchanged retained-entry counts and byte totals.
+- Source review only; Go tests, race detector, and vet remain unexecuted in this environment.
+- See `docs/P8-94.md`.
