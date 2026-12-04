@@ -5949,3 +5949,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a direct lazy invocation test proving a forced argument thunk and its parameter validator execute once even when the lazy implementation forces the checked thunk repeatedly.
 - These tests lock in demand-driven validation: validators run on first force, not at call binding, and their result is memoized with the argument.
 - Exact-HEAD CI remains the acceptance gate; tests have not been reported as passing without workflow evidence.
+
+
+## P7-541 — Lazy native argument error memoization (2026-12-04)
+
+- Added regressions proving a source-thunk error is propagated unchanged through lazy native invocation and repeated forcing does not re-run the source.
+- Added regressions proving a native parameter validation error is memoized by the checked argument thunk; repeated forcing does not re-run the source or validator.
+- Confirmed validators are skipped when source evaluation itself fails.
+- The tests exercise the existing thunk error-cache contract without changing its transient cancellation/resource-budget retry behavior.
+- Exact-HEAD CI remains the acceptance gate; no passing result is claimed without workflow evidence.
