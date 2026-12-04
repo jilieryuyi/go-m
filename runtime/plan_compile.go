@@ -302,6 +302,22 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			if !found { return Value{}, fmt.Errorf("section member %q not found", member) }
 			return field, nil
 		})
+	case *ast.MetadataExpr:
+		if node.Expression == nil || node.Metadata == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid metadata expression")
+			})
+		}
+		valueExpression := e.compileExpressionNode(node.Expression)
+		metadataExpression := e.compileExpressionNode(node.Metadata)
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			value, err := valueExpression(environment, context)
+			if err != nil { return Value{}, err }
+			metadata, err := metadataExpression(environment, context)
+			if err != nil { return Value{}, err }
+			return value.WithMetadata(metadata)
+		})
 	case *ast.TypeValueExpr:
 		if node.Type == nil {
 			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
