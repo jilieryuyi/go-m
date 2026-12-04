@@ -4112,3 +4112,15 @@ Next: audit host extension/dispatcher execution and callbacks reached from table
 - [ ] Run focused tests, full suite, race detector, vet, and CI on a functioning Go runner.
 
 Next: trace and test the callback dispatcher used by List.Transform/Select/TransformMany and Table.TransformRows/Columns/Group. Avoid adding redundant depth charges at both the library wrapper and callable dispatch boundary.
+
+
+## P8-88 — Higher-order callback dispatcher
+
+- [x] Audit List.Transform pipeline, List.TransformMany, and Table.Group callback dispatch.
+- [x] Find and fix legacy Callable bypass in invokeHostFunction.
+- [x] Add direct regression coverage for a context-capturing legacy extension dispatched as a higher-order callback.
+- [ ] Trace invokeMFunction and Table.TransformColumns iterator callback paths.
+- [ ] Add integration tests covering List/Table M callbacks and legacy extension callbacks across lazy/retry paths.
+- [ ] Run focused tests, full suite, race detector, vet, and CI with usable logs.
+
+Next: complete callback-path inventory and prove exactly-once depth charging, including Table.TransformRows, Table.TransformColumns, and Table.Group.
