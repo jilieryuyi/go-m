@@ -573,7 +573,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
     if visitedGeneration[position] != generation || !node.Terminal { continue }
     key := sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column, path: fmt.Sprintf("%q", node.SourcePath)}
     if _, exists := sourceSeen[key]; exists { continue }
-    sourceSeen[key] = struct{}{
+    sourceSeen[key] = struct{}{}
     sources = append(sources, TableColumnDependencySource{
      NodeID: node.ID, PlanNodeID: node.PlanNodeID, Operation: node.Operation,
      ColumnName: node.Column, Path: append([]string(nil), node.SourcePath...),
