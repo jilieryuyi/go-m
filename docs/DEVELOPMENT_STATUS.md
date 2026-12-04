@@ -6054,3 +6054,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added end-to-end evaluator coverage proving native functions participate in typed higher-order calls: broad `any` input satisfies a `number` contract; narrow `text` input is rejected.
 - No public API or execution semantics changed; this phase locks down the existing structural contract across interpreted and native callables.
 - CI outcome is recorded against the exact final HEAD; runner-allocation failures are inconclusive and are not treated as test passes.
+
+
+## P7-553 — Closure AST ownership and recursive functions (2026-12-04)
+
+- Added deep-copy helpers for function ASTs, expressions, and type expressions.
+- Closures now own a deep snapshot of their function expression and return a detached copy from the inspection accessor; parser AST mutation can no longer rewrite an already-created closure's body or signature.
+- Preserved shared lexical binding slots and added end-to-end tests for recursive factorial, mutually recursive even/odd functions, and returned closures capturing outer parameters.
+- Added AST clone isolation tests, including nil table-row cloning.
+- Exact-HEAD CI must be checked before claiming validation; runner allocation failures remain inconclusive.
