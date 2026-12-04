@@ -645,3 +645,78 @@ func TestRecordTypeFieldsRequireExplicitTypes(t *testing.T) {
 		t.Fatalf("later typed fields were not preserved during recovery: %#v", record.Fields)
 	}
 }
+
+
+func TestRecordTypeParserRecoversFromMissingFieldType(t *testing.T) {
+	tests := []struct {
+		name       string
+		source     string
+		wantFields []string
+		table      bool
+	}{
+		{
+			name:       "record type",
+			source:     "type [A =, B = number]",
+			wantFields: []string{"A", "B"},
+		},
+		{
+			name:       "table row type",
+			source:     "type table [A =, B = number]",
+			wantFields: []string{"A", "B"},
+			table:      true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			program, diagnostics := Parse(tt.source)
+			if len(diagnostics) != 1 {
+				t.Fatalf("diagnostics = %v, want exactly one missing-type diagnostic", diagnostics)
+			}
+			value, ok := program.Expression.(*ast.TypeValueExpr)
+			if !ok {
+				t.Fatalf("expression = %#v, want type value", program.Expression)
+			}
+
+			var record *ast.RecordType
+			if tt.table {
+				table, ok := value.Type.(*ast.TableType)
+				if !ok {
+					t.Fatalf("type = %#v, want table type", value.Type)
+				}
+				record = table.Row
+			} else {
+				var ok bool
+				record, ok = value.Type.(*ast.RecordType)
+				if !ok {
+					t.Fatalf("type = %#v, want record type", value.Type)
+				}
+			}
+
+			if len(record.Fields) != len(tt.wantFields) {
+				t.Fatalf("fields = %#v, want %d fields", record.Fields, len(tt.wantFields))
+			}
+			if record.Fields[0].Type != nil {
+				t.Fatalf("malformed first field type = %#v, want nil", record.Fields[0].Type)
+			}
+			for i, name := range tt.wantFields {
+				if record.Fields[i].Name.Name != name {
+					t.Errorf("field %d name = %q, want %q", i, record.Fields[i].Name.Name, name)
+				}
+			}
+			if record.Fields[1].Type == nil {
+				t.Fatal("later valid field type was lost during recovery")
+			}
+		})
+	}
+}
+
+func TestRecordTypeParserPreservesClosingBracketAfterMissingFieldType(t *testing.T) {
+	_, diagnostics := Parse("type [A =]")
+	if len(diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want only the missing-type diagnostic", diagnostics)
+	}
+	if diagnostics[0].Message != "expected type expression after '=' in record type field" {
+		t.Fatalf("diagnostic = %q, want missing field type", diagnostics[0].Message)
+	}
+}
