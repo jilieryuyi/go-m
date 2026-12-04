@@ -2960,3 +2960,8 @@ Cover scalar null keys and composite List/Record keys in lazy Distinct. Verify h
 ## P7-452 — Nested composite-key conformance
 
 Exercise nested Record/List keys through public `Table.Distinct`, not only the internal iterator. Cover separately allocated structural equals, differences at nested Record fields and List positions, first-seen retention, stable order, and mixed scalar/composite input. Next, add cancellation and byte-budget retry during deep structural comparison, then broaden language-level `Table.Distinct` fixtures. Require exact-HEAD gofmt, compilation, unit/race tests, vet, and CI before marking complete.
+
+
+## P7-453 — Table.Distinct equation criteria
+
+Implement M-level `Table.Distinct(table, optional equationCriteria)` for a list of key column names. Pass selected keys through every lazy/fused iterator shape, validate schema references and duplicates before consuming rows, and compare structural fallback keys without including unrelated columns. Preserve first-row retention and lazy source consumption. Add parser-to-runtime tests for scalar and nested Record/List keys, invalid criteria, and fused projection/filter plans. The custom comparer-function form remains explicitly unsupported. Require exact-HEAD gofmt, compilation, unit/race tests, vet, and CI before marking complete.
