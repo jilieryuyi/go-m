@@ -1409,3 +1409,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added runtime handling for outer rows that omit an optional nested-table column: skip the row, matching null/empty nested table expansion behavior.
 - Required nested-table column omissions still fail explicitly.
 - Added positive and negative M-runtime coverage. Validation pending.
+
+- Added end-to-end M-source pipeline coverage for `NestedJoin → ExpandTableColumn → SelectColumns → TransformColumns` using `Comparer.OrdinalIgnoreCase`.
