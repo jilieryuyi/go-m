@@ -6456,3 +6456,6 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a shared-source/two-branch regression fixture for the path-aware traversal contract.
 - No M standard-library API or StandardLibraryVersion change.
 - Exact-HEAD Go tests and CI remain unverified; no passing result is claimed.
+
+
+- P7-597 follow-up: preserved same-named terminal columns from different source plan nodes in the name-based compatibility report; added a two-input join regression proving both sources are reported and the qualified API selects exactly one.
