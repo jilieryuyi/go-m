@@ -130,23 +130,18 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 		if i < len(arguments) { source = arguments[i] }
 		if source == nil {
 			if !parameter.Optional { return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.Name) }
-			checked[i] = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+			checked[i] = omittedOptionalArgumentThunk()
 			continue
 		}
 		param, original := parameter, source
-		checked[i] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
-			value, err := original.Force(ctx)
-			if err != nil { return Value{}, err }
-			if param.Validate != nil {
-				if err := param.Validate(value); err != nil { return Value{}, fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, param.Name, err) }
-			}
-			if param.Type != nil {
-				matches, err := valueMatchesType(value, *param.Type, ctx)
-				if err != nil { return Value{}, err }
-				if !matches { return Value{}, fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, f.Name, param.Name, param.Type.String(), value.Kind()) }
-			}
-			return value, nil
-		})
+		functionName := f.Name
+		checked[i] = validatedArgumentThunk(original, param.Type, param.Validate,
+			func(value Value, cause error) error {
+				if cause != nil {
+					return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, functionName, param.Name, cause)
+				}
+				return fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, functionName, param.Name, param.Type.String(), value.Kind())
+			})
 	}
 	value, err := f.Lazy(checked, context)
 	if err != nil { return Value{}, err }
