@@ -66,6 +66,23 @@ func (d *HostDispatcher) fail(response HostProtocolResponse, err error) HostProt
 	return response
 }
 
+// invokeLegacyCallableWithContext centralizes depth accounting for the legacy
+// Callable interface, which cannot accept an EvaluationContext directly.
+func invokeLegacyCallableWithContext(callable Callable, arguments []Value, evaluation *EvaluationContext) (Value, error) {
+	if callable == nil {
+		return Value{}, ErrInvalidFunctionHandle
+	}
+	if evaluation == nil {
+		evaluation = NewEvaluationContext()
+	}
+	leaveDepth, err := evaluation.enterEvaluationDepth()
+	if err != nil {
+		return Value{}, err
+	}
+	defer leaveDepth()
+	return callable.Call(arguments), nil
+}
+
 func invokeHostFunction(function Value, arguments []Value, evaluation *EvaluationContext) (Value, error) {
 	if function.Kind() != KindFunction { return Value{}, ErrInvalidFunctionHandle }
 	callable, ok := function.Function()
@@ -76,21 +93,10 @@ func invokeHostFunction(function Value, arguments []Value, evaluation *Evaluatio
 	case *Closure:
 		return typed.InvokeWithContext(arguments, evaluation)
 	default:
-		if evaluation == nil {
-			evaluation = NewEvaluationContext()
+		result, invokeErr := invokeLegacyCallableWithContext(callable, arguments, evaluation)
+		if invokeErr != nil {
+			return Value{}, invokeErr
 		}
-		// Legacy extension callables do not accept an EvaluationContext. Charge
-		// their activation here as well, because List/Table higher-order
-		// operators dispatch callbacks through invokeHostFunction rather than
-		// Evaluator.evaluateInvocation.
-		leaveDepth, depthErr := evaluation.enterEvaluationDepth()
-		if depthErr != nil {
-			return Value{}, depthErr
-		}
-		result := func() Value {
-			defer leaveDepth()
-			return callable.Call(arguments)
-		}()
 		if result.Kind() == KindError { return Value{}, mErrorFromValue(result) }
 		if result.Kind() == KindInvalid { return Value{}, errors.New("host function returned an invalid value") }
 		return result, nil
