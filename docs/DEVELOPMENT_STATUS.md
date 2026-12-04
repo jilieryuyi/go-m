@@ -6186,3 +6186,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Compiled TypeValueExpr through semantic.TypeFromAST.
 - Added tests for projection laziness, optional missing fields, section access, and type-value construction.
 - Exact-HEAD CI result has not been observed; tests/race/vet/benchmarks are not claimed as passing.
+
+
+## P7-568 — Compiled lazy list and record constructors (2026-12-04)
+
+- Added compiled ListExpr, ListRangeExpr, and RecordExpr paths. Constructors create lazy list/record values backed by compiled-expression thunks.
+- Single-range list syntax routes to the compiled range expression path.
+- Shared evaluateListRangeBounds between interpreter and compiler, preserving integer/range validation and range size checks.
+- Interpreter list literals now pass the active EvaluationContext into single-range evaluation rather than allocating a fresh context.
+- Added differential tests for lists, records, nested records, ranges, laziness, and duplicate fields.
+- Exact-HEAD CI execution has not been confirmed; tests/race/vet/benchmarks are not claimed as passing.
