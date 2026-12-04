@@ -551,3 +551,42 @@ func TestSectionRuntimeHostAndSharedNameCollisionIsLazyAmbiguity(t *testing.T) {
 		t.Fatalf("host/shared collision = found %v, err %v; want ErrAmbiguousGlobalBinding", found, err)
 	}
 }
+
+
+func TestSectionRuntimeSectionNamespaceDoesNotCollideWithHostGlobal(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Target", NumberFromInt64(99)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`section Target;
+		shared Private = 7;
+		shared Qualified = Target!Private;
+		shared Host = Target;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	value, err := NewEvaluator().EvaluateProgram(program, environment)
+	if err != nil { t.Fatal(err) }
+	qualified, found, err := value.FieldWithContext("Qualified", NewEvaluationContext())
+	if err != nil || !found || qualified.String() != "7" {
+		t.Fatalf("Target!Private = %v, %v, %v; want 7", qualified, found, err)
+	}
+	host, found, err := value.FieldWithContext("Host", NewEvaluationContext())
+	if err != nil || !found || host.String() != "99" {
+		t.Fatalf("unqualified Target = %v, %v, %v; want host value 99", host, found, err)
+	}
+}
+
+func TestSectionNamespaceCanShareNameWithGlobalMember(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section SharedName;
+		shared SharedName = 10;
+		shared Qualified = SharedName!SharedName;
+		section Consumer;
+		shared Unqualified = SharedName;
+		shared Explicit = SharedName!SharedName;`)
+	if err != nil { t.Fatal(err) }
+	consumer, ok := value.Field("Consumer")
+	if !ok { t.Fatal("missing Consumer section") }
+	for name, want := range map[string]string{"Unqualified": "10", "Explicit": "10"} {
+		got, found, err := consumer.FieldWithContext(name, NewEvaluationContext())
+		if err != nil || !found || got.String() != want {
+			t.Errorf("Consumer.%s = %v, %v, %v; want %s", name, got, found, err, want)
+		}
+	}
+}
