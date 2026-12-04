@@ -6813,3 +6813,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added mixed-batch cycle rejection atomicity coverage, including verification that the original graph and indexes remain unchanged.
 - The implementation still repairs edges sequentially; merged interval repair is intentionally deferred pending benchmarks and additional proof-oriented tests.
 - Exact-HEAD Go execution and CI remain unverified.
+
+
+## P7-634 — Reduce topology repair batch copying
+
+- Changed backward-edge repair to clone topological order/ranks once per batch and mutate only those private working slices across edge insertions.
+- Added direct coverage for overlapping backward-edge intervals, returned rank consistency, valid edge order, and input-slice immutability.
+- Per-edge searches and interval allocations remain; no measured performance claim is made.
+- Exact-HEAD Go execution and CI remain unverified.
