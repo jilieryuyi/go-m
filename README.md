@@ -598,3 +598,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-566 — Compiled field and item access](docs/P7-566.md)
+
+
+- [P7-567 — Compiled projections, sections, and type values](docs/P7-567.md)
