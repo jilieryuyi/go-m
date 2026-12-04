@@ -323,3 +323,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-398 — Incremental grouping cleanup result handling](docs/P7-398.md)
 
 - [P7-399 — Join cleanup on probe-source close failure](docs/P7-399.md)
+
+- [P7-400 — Distinct retained-index budget lifecycle](docs/P7-400.md)
