@@ -1434,3 +1434,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added boundary and limit-failure regression tests.
 - Overall estimate remains approximately 41% weighted / 38% conservative (low confidence). This is a targeted lineage-query reliability milestone, not evidence of broader M grammar or runtime compatibility.
 - Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified.
+
+## 2026-12-04 — P7-504 interned reverse lineage path prefixes
+
+- Replaced repeated path-slice copies with query-local interned immutable prefixes keyed by parent ID and segment.
+- Traversal states carry compact path IDs; terminal paths are materialized only for result descriptors.
+- Preserved explicit resource budgets, deterministic ordering, fallback behavior, and empty path segments.
+- Added empty-segment regression coverage. Runtime validation remains pending; no test or performance improvement is claimed without execution.
