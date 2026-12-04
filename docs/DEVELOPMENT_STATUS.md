@@ -5804,3 +5804,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added deterministic diamond-path coverage, repeated-query stability, bounded/cancelled reconstruction, corruption checks, and randomized DAG witness-edge validation in both traversal directions.
 - Implementation and tests are committed. Current-head hosted Actions runs are reporting failure, but the GitHub job endpoint returns no step details or logs; the failure cause is therefore not established. Do not treat P7-524 as validated until a usable exact-HEAD CI run completes.
 - Next: isolate the Actions failure, then add dedicated benchmarks for predecessor bookkeeping and selective path reconstruction.
+
+
+## P7-525 — Bounded batch path reconstruction and differential validation (2026-12-04)
+
+- Added `LineageMultiSourceResult.PathToManyWithContext` with duplicate suppression, omission of unreached targets, cancellation, and an aggregate materialized-node budget. Errors return no partial result.
+- Added tests for exact paths, duplicate/unknown target handling, independent result slices, aggregate-budget atomicity, and cancellation.
+- Extended randomized DAG coverage to compare source attribution and shortest depths against independent single-source BFS references in both traversal directions.
+- Added a batch path reconstruction allocation benchmark.
+- GitHub Actions continues to report failed runs, but job logs are unavailable (missing log blob) and job step metadata is empty. The failure cause is unknown; no passing test or static-analysis claim is made.
+- Next priority is to restore actionable CI diagnostics and validate the exact current `main` head before expanding the API further.
