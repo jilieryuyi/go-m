@@ -885,3 +885,26 @@ func TestValueReplaceMetadataRejectsNonRecord(t *testing.T) {
 		t.Run(source, func(t *testing.T) { program, diagnostics := parser.Parse(source); if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }; env := NewEnvironment(nil); if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }; if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil { t.Fatal("expected metadata type error") } })
 	}
 }
+
+func TestMetadataAndDeclaredTypeCoexistAcrossReplacement(t *testing.T) {
+	cases := []string{
+		`Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Origin = "host"])`,
+		`Value.ReplaceType(Value.ReplaceMetadata(42, [Origin = "host"]), type number)`,
+	}
+	for _, source := range cases {
+		t.Run(source, func(t *testing.T) {
+			value := evalTypeLibrary(t, source)
+			metadata, found := value.Metadata()
+			if !found || metadata.String() != `[Origin = "host"]` {
+				t.Fatalf("metadata = %v, found=%v", metadata, found)
+			}
+			declared, found := value.DeclaredType()
+			if !found || declared.String() != "number" {
+				t.Fatalf("declared type = %v, found=%v", declared, found)
+			}
+			if value.Kind() != KindNumber || value.String() != "42" {
+				t.Fatalf("wrapped value changed: kind=%v value=%s", value.Kind(), value)
+			}
+		})
+	}
+}
