@@ -554,6 +554,23 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 	var idInputs []int
 	for _, edge := range graph.Edges { if edge.From == idRoot { idInputs = append(idInputs, edge.SourceInputIndex) } }
 	if !reflect.DeepEqual(idInputs, []int{0, 2}) { t.Fatalf("id graph inputs = %v, want [0 2]", idInputs) }
+	idDependency, foundID := func() (TableColumnDependency, bool) {
+		for _, dependency := range dependencies { if dependency.OutputName == "id" { return dependency, true } }
+		return TableColumnDependency{}, false
+	}()
+	if !foundID || len(idDependency.SourceReferences) != 2 { t.Fatalf("id dependency references = %#v", idDependency) }
+	firstSource, secondSource := idDependency.SourceReferences[0], idDependency.SourceReferences[1]
+	if firstSource.PlanNodeID == secondSource.PlanNodeID { t.Fatalf("expected distinct source plan nodes: %#v", idDependency.SourceReferences) }
+	for _, source := range idDependency.SourceReferences {
+		impacts, impactErr := combined.TraceColumnImpactReportBySource(source.PlanNodeID, "id")
+		if impactErr != nil { t.Fatalf("impact by exact source %s: %v", source.PlanNodeID, impactErr) }
+		if len(impacts) != 1 || impacts[0].OutputName != "id" || impacts[0].SourcePlanNodeID != source.PlanNodeID {
+			t.Fatalf("exact source impact for %s = %#v", source.PlanNodeID, impacts)
+		}
+		outputs, queryErr := graph.OutputsDependingOnSource(source.PlanNodeID, "id")
+		if queryErr != nil { t.Fatalf("query outputs by source %s: %v", source.PlanNodeID, queryErr) }
+		if !reflect.DeepEqual(outputs, []string{"id"}) { t.Fatalf("outputs for source %s = %v, want [id]", source.PlanNodeID, outputs) }
+	}
 	idTrace, err := combined.TraceColumnLineage("id")
 	if err != nil { t.Fatalf("trace id lineage: %v", err) }
 	if len(idTrace) != 1 || len(idTrace[0].Sources) != 2 { t.Fatalf("id trace = %#v, want two contributing inputs", idTrace) }
