@@ -143,14 +143,30 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			descriptorBytes := int64(64 + len(values)*24 + len(aggregations)*64)
 			nextGroupCapacity, groupSlackBytes := tableSliceGrowthSlack(cap(groups), len(groups)+1, tableGroupStateSlotBytes)
 			groupChargeBytes := descriptorBytes + tableGroupStateSlotBytes + groupSlackBytes
-			if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupRetained, groupChargeBytes, 0); err != nil { return nil, err }
+
+			// Pre-compute every slice reservation needed by this group. The
+			// group descriptor and its hash-index entry are admitted as one
+			// budget transaction before either retained structure is mutated.
+			var hashChargeBytes int64
+			var nextBucketCapacity int
+			var bucket []int
+			if kind == GroupKindGlobal {
+				if canHash {
+					bucket = buckets[encoded]
+					if _, exists := buckets[encoded]; !exists { hashChargeBytes += tableHashIndexKeyEntryBytes(encoded) }
+					nextBucketCapacity, slack := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
+					hashChargeBytes += tableHashIndexRowSlotBytes + slack
+				} else {
+					nextBucketCapacity, slack := tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
+					hashChargeBytes += tableHashIndexRowSlotBytes + slack
+				}
+			}
+			if err := chargeIncrementalGroupReservation(context, stats, groupChargeBytes, hashChargeBytes); err != nil { return nil, err }
 			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
-				// A custom accumulator may allocate retained state in its factory,
-				// before the first Add call. Account for that initial footprint too.
 				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
 					retained := memory.RetainedBytes()
 					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
@@ -169,23 +185,15 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			groups = append(groups, state)
 			if kind == GroupKindGlobal {
 				if canHash {
-					if _, exists := buckets[encoded]; !exists {
-						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexKeyEntryBytes(encoded), 0); err != nil { return nil, err }
-					}
-					bucket := buckets[encoded]
-					nextCapacity, slackBytes := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
-					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes+slackBytes, 0); err != nil { return nil, err }
 					if len(bucket) == cap(bucket) {
-						grown := make([]int, len(bucket), nextCapacity)
+						grown := make([]int, len(bucket), nextBucketCapacity)
 						copy(grown, bucket)
 						bucket = grown
 					}
 					buckets[encoded] = append(bucket, match)
 				} else {
-					nextCapacity, slackBytes := tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
-					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes+slackBytes, 0); err != nil { return nil, err }
 					if len(unhashableGroups) == cap(unhashableGroups) {
-						grown := make([]int, len(unhashableGroups), nextCapacity)
+						grown := make([]int, len(unhashableGroups), nextBucketCapacity)
 						copy(grown, unhashableGroups)
 						unhashableGroups = grown
 					}
