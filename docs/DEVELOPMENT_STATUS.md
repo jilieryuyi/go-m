@@ -5888,3 +5888,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Expanded signature reflection and invalid-kind tests, including optional parameter metadata for Table functions.
 - Repaired malformed typed registrations in the preceding standard-library batch, including the `List.TransformMany` wrapper composition.
 - No local Go test pass is claimed. Latest Actions runs still fail without accessible step details/logs; source-level signature-count checks are not a substitute for executing the Go test suite.
+
+- Added a runtime-level consistency test that walks installed standard-library modules and checks complete typed descriptors, reflected parameter names/Optional flags, and return metadata.
