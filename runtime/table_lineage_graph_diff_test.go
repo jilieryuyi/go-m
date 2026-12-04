@@ -164,7 +164,6 @@ func TestDiffTableLineageGraphsDoesNotLeakEdgeImpactThroughSharedTarget(t *testi
 			{ID: "branch", PlanNodeID: "p3", Operation: "Project", Column: "branch"},
 			{ID: "shared", PlanNodeID: "p4", Operation: "Project", Column: "shared"},
 			{ID: "leaf-a", PlanNodeID: "s1", Operation: "Source", Column: "a", Terminal: true},
-			{ID: "leaf-b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
 			{From: "first", To: "branch", SourceInputIndex: 0},
@@ -174,6 +173,7 @@ func TestDiffTableLineageGraphsDoesNotLeakEdgeImpactThroughSharedTarget(t *testi
 		},
 	}
 	after := cloneTableLineageGraph(before)
+	after.Nodes = append(after.Nodes, ColumnLineageGraphNode{ID: "leaf-b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true})
 	after.Edges[1] = ColumnLineageGraphEdge{From: "branch", To: "leaf-b", SourceInputIndex: 1}
 	diff, err := DiffTableLineageGraphs(before, after)
 	if err != nil { t.Fatal(err) }
