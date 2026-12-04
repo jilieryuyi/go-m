@@ -3181,3 +3181,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Runtime now owns detached AST snapshots for deferred Program/Section evaluation. Next, audit other APIs that retain AST beyond the call (lazy List/Record values, closures, query plans, and host callbacks).
 - Add a retention-boundary checklist and mutation-after-return regressions for each public API that retains AST.
 - Then prioritize spec-derived M language conformance gaps and executable compatibility fixtures over further infrastructure-only work.
+
+
+## P7-557 follow-up
+
+- Typed-nil handling is now explicit at the AST clone boundary, and parser-driven fuzz coverage has been added.
+- Next audit should enumerate every concrete Expr and TypeExpr node against clone coverage, including nested pointer/slice fields, then add table-driven mutation-isolation tests.
+- After clone hardening, return focus to M conformance: standard library coverage, type semantics, error behavior, and query evaluation fixtures.
