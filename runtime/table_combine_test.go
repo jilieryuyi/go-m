@@ -563,5 +563,20 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 		want := wantColumns[dependency.OutputName]
 		if len(dependency.SourceColumns) != len(want) { t.Fatalf("dependency %s = %#v, want %v", dependency.OutputName, dependency.SourceColumns, want) }
 		for i := range want { if dependency.SourceColumns[i] != want[i] { t.Fatalf("dependency %s = %#v, want %v", dependency.OutputName, dependency.SourceColumns, want) } }
+		if len(dependency.SourceReferences) != len(wantSources[dependency.OutputName]) {
+			t.Fatalf("dependency %s qualified sources = %#v, want input indexes %v", dependency.OutputName, dependency.SourceReferences, wantSources[dependency.OutputName])
+		}
+		for i, inputIndex := range wantSources[dependency.OutputName] {
+			ref := dependency.SourceReferences[i]
+			if ref.ColumnName != dependency.OutputName || ref.Operation == "" || ref.NodeID == "" || ref.PlanNodeID == "" {
+				t.Fatalf("dependency %s qualified source[%d] = %#v, missing source identity", dependency.OutputName, i, ref)
+			}
+			if inputIndex == 0 && dependency.OutputName == "id" && ref.PlanNodeID == dependency.SourceReferences[0].PlanNodeID && i == 1 {
+				t.Fatalf("same-named id inputs collapsed: %#v", dependency.SourceReferences)
+			}
+		}
+		if dependency.OutputName == "id" && dependency.SourceReferences[0].PlanNodeID == dependency.SourceReferences[1].PlanNodeID {
+			t.Fatalf("same-named id sources share plan identity: %#v", dependency.SourceReferences)
+		}
 	}
 }
