@@ -136,19 +136,20 @@ func TestDiffTableLineageGraphsDoesNotMarkDisconnectedOutputAffected(t *testing.
 			{From: "stable", To: "source-b", SourceInputIndex: 0},
 		},
 	}
-	after := cloneTableLineageGraph(before)
-	after.Nodes[2].Column = "renamed"
-	after.Edges[0].To = "source-b"
-	after.Edges[1].To = "source-a"
-	// Keep the terminal identities and roots valid while changing only the
-	// dependency routes below the first output.
-	after.Nodes[2].Column = "a"
-	after.Nodes[3].Column = "b"
-	after.Edges[0].To = "source-b"
-	after.Edges[1].To = "source-a"
+	after := TableLineageGraph{
+		Roots: before.Roots,
+		Nodes: []ColumnLineageGraphNode{
+			before.Nodes[0], before.Nodes[1], before.Nodes[3],
+			{ID: "source-c", PlanNodeID: "s3", Operation: "Source", Column: "c", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "changed", To: "source-c", SourceInputIndex: 1},
+			{From: "stable", To: "source-b", SourceInputIndex: 0},
+		},
+	}
 	diff, err := DiffTableLineageGraphs(before, after)
 	if err != nil { t.Fatal(err) }
-	if !reflect.DeepEqual(diff.AffectedOutputs, []string{"changed", "stable"}) {
-		t.Fatalf("affected outputs = %#v, want both outputs because both routes changed", diff.AffectedOutputs)
+	if !reflect.DeepEqual(diff.AffectedOutputs, []string{"changed"}) {
+		t.Fatalf("affected outputs = %#v, want [changed]", diff.AffectedOutputs)
 	}
 }
