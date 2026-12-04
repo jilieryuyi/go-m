@@ -76,10 +76,6 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 		parent  int
 		segment string
 	}
-	type traversalState struct {
-		position int
-		pathID   int
-	}
 	type visitKey struct {
 		position int
 		pathID   int
@@ -95,8 +91,6 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 
 	// Reuse query-local scratch storage across output roots. Result slices are
 	// still newly allocated so one output cannot alias another output's data.
-	queue := make([]traversalState, 0, len(i.graph.Nodes))
-	visited := make(map[visitKey]struct{})
 	pathNodes := make([]pathNode, 1)
 	pathIDs := make(map[pathSegmentKey]int)
 	pathsByPosition := make(map[int]map[int]struct{})
@@ -158,52 +152,36 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 			return path
 		}
 
-		queue = queue[:0]
-		clear(visited)
-		queue = append(queue, traversalState{position: rootPosition})
-		visited[visitKey{position: rootPosition}] = struct{}{}
-
 		for position, paths := range pathsByPosition {
 			clear(paths)
 			pathOrderByPosition[position] = pathOrderByPosition[position][:0]
 		}
-		for head := 0; head < len(queue); head++ {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			current := queue[head]
-			node := i.graph.Nodes[current.position]
-			if node.Terminal {
-				paths := pathsByPosition[current.position]
-				if paths == nil {
-					paths = make(map[int]struct{})
-					pathsByPosition[current.position] = paths
+		err = walkLineageStates(ctx, rootPosition, 0, options.MaxStates,
+			func(position int, pathID int) visitKey { return visitKey{position: position, pathID: pathID} },
+			func(position int, pathID int) error {
+				node := i.graph.Nodes[position]
+				if !node.Terminal { return nil }
+				paths := pathsByPosition[position]
+				if paths == nil { paths = make(map[int]struct{}); pathsByPosition[position] = paths }
+				if _, exists := paths[pathID]; !exists {
+					paths[pathID] = struct{}{}
+					pathOrderByPosition[position] = append(pathOrderByPosition[position], pathID)
 				}
-				if _, exists := paths[current.pathID]; !exists {
-					paths[current.pathID] = struct{}{}
-					pathOrderByPosition[current.position] = append(pathOrderByPosition[current.position], current.pathID)
+				return nil
+			},
+			func(position int, pathID int, enqueue func(int, int) error) error {
+				node := i.graph.Nodes[position]
+				for _, edge := range i.forward[node.ID] {
+					next, found := i.positions[edge.To]
+					if !found { continue }
+					nextPathID, err := internPath(pathID, edge.SourcePath)
+					if err != nil { return err }
+					if err := enqueue(next, nextPathID); err != nil { return err }
 				}
-			}
-			for _, edge := range i.forward[node.ID] {
-				next, found := i.positions[edge.To]
-				if !found {
-					continue
-				}
-				nextPathID, err := internPath(current.pathID, edge.SourcePath)
-				if err != nil {
-					return nil, err
-				}
-				key := visitKey{position: next, pathID: nextPathID}
-				if _, exists := visited[key]; exists {
-					continue
-				}
-				if len(visited) >= options.MaxStates {
-					return nil, fmt.Errorf("reverse lineage query for output %q exceeded maximum state count %d", name, options.MaxStates)
-				}
-				visited[key] = struct{}{}
-				queue = append(queue, traversalState{position: next, pathID: nextPathID})
-			}
-		}
+				return nil
+			},
+		)
+		if err != nil { return nil, fmt.Errorf("reverse lineage query for output %q: %w", name, err) }
 
 		sources := make([]TableColumnDependencySource, 0)
 		clear(sourceSeen)
