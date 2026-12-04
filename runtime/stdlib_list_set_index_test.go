@@ -99,3 +99,40 @@ func BenchmarkListValueSetScalarLookup10K(b *testing.B) {
 		}
 	}
 }
+
+
+func TestListValueSetAddWithContextReservesBeforeMutation(t *testing.T) {
+	set := &listValueSet{}
+	limited := NewEvaluationContextWithLimits(nil, 10, 64)
+	if err := set.addWithContext(NumberFromInt64(1), limited, "test set"); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("add with 64-byte budget = %v, want byte-limit error", err)
+	}
+	if len(set.scalars) != 0 || len(set.composites) != 0 {
+		t.Fatalf("failed reservation mutated set: scalars=%d composites=%d", len(set.scalars), len(set.composites))
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, 65)
+	if err := set.addWithContext(NumberFromInt64(1), allowed, "test set"); err != nil {
+		t.Fatalf("add with exact 65-byte estimate failed: %v", err)
+	}
+	if allowed.BytesConsumed() != 65 {
+		t.Fatalf("charged bytes = %d, want 65", allowed.BytesConsumed())
+	}
+	cursor := 0
+	found, err := set.contains(NumberFromInt64(1), allowed, &cursor)
+	if err != nil || !found {
+		t.Fatalf("contains after successful add = %v, err=%v; want true", found, err)
+	}
+}
+
+func TestListValueSetAddWithContextChargesCompositeSlots(t *testing.T) {
+	set := &listValueSet{}
+	value := ListValue(NumberFromInt64(1))
+	ctx := NewEvaluationContextWithLimits(nil, 10, 24)
+	if err := set.addWithContext(value, ctx, "test composite"); err != nil {
+		t.Fatalf("add composite with 24-byte budget failed: %v", err)
+	}
+	if ctx.BytesConsumed() != 24 {
+		t.Fatalf("charged bytes = %d, want 24", ctx.BytesConsumed())
+	}
+}
