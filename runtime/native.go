@@ -109,18 +109,7 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	if err != nil {
 		return Value{}, err
 	}
-	if value.Kind() == KindInvalid {
-		return Value{}, fmt.Errorf("%w: %s returned an invalid value", ErrInvalidNativeFunction, f.Name)
-	}
-	if value.Kind() == KindError {
-		return Value{}, mErrorFromValue(value)
-	}
-	if f.ReturnType != nil {
-		matches, matchErr := valueMatchesType(value, *f.ReturnType, context)
-		if matchErr != nil { return Value{}, matchErr }
-		if !matches { return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, f.Name, f.ReturnType.String(), value.Kind()) }
-	}
-	return value, nil
+	return validateNativeResult(f.Name, value, f.ReturnType, context)
 }
 
 // InvokeWithThunks invokes a native function that explicitly opted into
@@ -161,12 +150,27 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	}
 	value, err := f.Lazy(checked, context)
 	if err != nil { return Value{}, err }
-	if value.Kind() == KindInvalid { return Value{}, fmt.Errorf("%w: %s returned an invalid value", ErrInvalidNativeFunction, f.Name) }
-	if value.Kind() == KindError { return Value{}, mErrorFromValue(value) }
-	if f.ReturnType != nil {
-		matches, matchErr := valueMatchesType(value, *f.ReturnType, context)
-		if matchErr != nil { return Value{}, matchErr }
-		if !matches { return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, f.Name, f.ReturnType.String(), value.Kind()) }
+	return validateNativeResult(f.Name, value, f.ReturnType, context)
+}
+
+
+// validateNativeResult is shared by eager and lazy native invocation so that
+// invalid values, M error values, and declared return types have one contract.
+func validateNativeResult(name string, value Value, returnType *semantic.Type, context *EvaluationContext) (Value, error) {
+	if value.Kind() == KindInvalid {
+		return Value{}, fmt.Errorf("%w: %s returned an invalid value", ErrInvalidNativeFunction, name)
+	}
+	if value.Kind() == KindError {
+		return Value{}, mErrorFromValue(value)
+	}
+	if returnType != nil {
+		matches, err := valueMatchesType(value, *returnType, context)
+		if err != nil {
+			return Value{}, err
+		}
+		if !matches {
+			return Value{}, fmt.Errorf("%w: %s promises %s, got %v", ErrNativeReturnType, name, returnType.String(), value.Kind())
+		}
 	}
 	return value, nil
 }
