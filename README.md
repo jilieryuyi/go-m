@@ -465,3 +465,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-472 — Nested Record/List dependency traversal](docs/P7-472.md)
 
 - [P7-473 — Captured row dependencies in nested functions](docs/P7-473.md)
+
+- [P7-474 — Shared lexical scopes for nested functions and catch handlers](docs/P7-474.md)
