@@ -77,15 +77,37 @@ func (set *listValueSet) contains(value Value, context *EvaluationContext, curso
 // Scalar estimates include map bookkeeping and key bytes; composite values
 // are already snapshotted by callers, so only their retained slot is charged.
 func (set *listValueSet) addWithContext(value Value, context *EvaluationContext, operation string) error {
-	if context == nil { context = NewEvaluationContext() }
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+
+	// Index insertion is idempotent. Membership inputs can contain repeated
+	// values, so retained storage must be charged only for a new entry.
+	cursor := 0
+	found, err := set.contains(value, context, &cursor)
+	if err != nil {
+		return fmt.Errorf("%s index duplicate check: %w", operation, err)
+	}
+	if found {
+		return nil
+	}
+
 	const scalarEntryOverhead int64 = 64
 	const compositeEntryBytes int64 = 24
 	var bytes int64
 	if key, ok := scalarListValueKey(value); ok {
-		if int64(len(key.text)) > int64(^uint64(0)>>1)-scalarEntryOverhead { return fmt.Errorf("%s index entry size overflow", operation) }
+		if int64(len(key.text)) > int64(^uint64(0)>>1)-scalarEntryOverhead {
+			return fmt.Errorf("%s index entry size overflow", operation)
+		}
 		bytes = scalarEntryOverhead + int64(len(key.text))
-	} else if value.Kind() == KindList || value.Kind() == KindRecord { bytes = compositeEntryBytes } else { return nil }
-	if err := context.consumeBytes(bytes); err != nil { return fmt.Errorf("%s index: %w", operation, err) }
+	} else if value.Kind() == KindList || value.Kind() == KindRecord {
+		bytes = compositeEntryBytes
+	} else {
+		return nil
+	}
+	if err := context.consumeBytes(bytes); err != nil {
+		return fmt.Errorf("%s index: %w", operation, err)
+	}
 	set.add(value)
 	return nil
 }
