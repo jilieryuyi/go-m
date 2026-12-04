@@ -6835,3 +6835,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 ### P7-635 benchmark coverage
 
 Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology repair cases at 128/512/2048 nodes and batch sizes 2/4/8. It calls `b.ReportAllocs()` and isolates the repair function. Execution and baseline comparison are pending because the current Actions job fails before exposing usable step/log details.
+
+
+## P7-636 — Topology repair verification expansion
+
+- Added direct cycle-detection regression for a candidate edge whose forward and reverse searches intersect.
+- Added a multiple-backward-edge regression exercising successive epoch marks and rank updates.
+- Added 120 deterministic randomized helper-level batch cases. Each batch is generated against an evolving acyclic probe graph, then applied to the original topology and checked for a valid order and consistent ranks; a full Kahn rebuild provides an independent validity reference.
+- Allocation benchmarks remain added but unexecuted. GitHub Actions jobs continue to terminate almost immediately with failure and no accessible step/log data; root cause is unresolved.
