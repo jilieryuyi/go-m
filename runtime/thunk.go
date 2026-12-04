@@ -350,6 +350,20 @@ func (t *Thunk) Force(evalContext *EvaluationContext) (Value, error) {
 		evaluator := t.evaluator
 		t.mu.Unlock()
 
+		// A thunk evaluator is itself a nested evaluation frame. Charge the
+		// shared depth budget only for the caller that actually owns execution;
+		// cached reads and condition-variable waiters do not consume a frame.
+		leaveDepth, depthErr := evalContext.enterEvaluationDepth()
+		if depthErr != nil {
+			t.mu.Lock()
+			t.state = thunkPending
+			t.err = nil
+			t.cond.Broadcast()
+			t.mu.Unlock()
+			return Value{}, depthErr
+		}
+		defer leaveDepth()
+
 		value, err := evaluateThunk(evaluator, evalContext)
 		// An evaluator may be supplied by an extension and may not poll its
 		// context. Do not publish a successful result for a caller that was
