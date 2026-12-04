@@ -661,57 +661,86 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 		return Value{}, fmt.Errorf("cannot invoke value of kind %d", functionValue.Kind())
 	}
 
-	// Opt-in lazy native functions receive the same delayed argument
-	// representation as interpreted closures.
-	if native, ok := callable.(*NativeFunction); ok && native.Lazy != nil {
-		argumentThunks := make([]*Thunk, len(expression.Arguments))
-		for index, argument := range expression.Arguments {
-			if argument == nil || argument.Value == nil { return Value{}, fmt.Errorf("invalid invocation argument") }
-			expr := argument.Value
-			argumentThunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
-				return e.EvaluateWithContext(expr, environment, ctx)
-			})
-		}
-		ordered, err := bindNativeArgumentThunks(native.Parameters, expression.Arguments, argumentThunks)
-		if err != nil { return Value{}, err }
-		return native.InvokeWithThunks(ordered, context)
+	// Build source-order thunks once. Callable-specific binders map them to
+	// parameter order while preserving source evaluation order for eager calls.
+	argumentThunks, err := e.invocationArgumentThunks(expression.Arguments, environment)
+	if err != nil {
+		return Value{}, err
 	}
 
-	// Interpreted M functions receive delayed argument expressions. Each
-	// parameter is a memoizing thunk, so unused arguments are never evaluated.
-	if closure, ok := callable.(*Closure); ok {
-		argumentThunks := make([]*Thunk, len(expression.Arguments))
-		for index, argument := range expression.Arguments {
-			if argument == nil || argument.Value == nil { return Value{}, fmt.Errorf("invalid invocation argument") }
-			expr := argument.Value
-			argumentThunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
-				return e.EvaluateWithContext(expr, environment, ctx)
-			})
+	if native, ok := callable.(*NativeFunction); ok {
+		if native.Lazy != nil {
+			ordered, err := bindNativeArgumentThunks(native.Parameters, expression.Arguments, argumentThunks)
+			if err != nil {
+				return Value{}, err
+			}
+			return native.InvokeWithThunks(ordered, context)
 		}
+
+		// Validate the complete call shape before evaluating any eager
+		// argument. A malformed call must not trigger host-visible effects.
+		if _, err := bindNativeArgumentThunks(native.Parameters, expression.Arguments, argumentThunks); err != nil {
+			return Value{}, err
+		}
+		arguments := make([]Value, len(argumentThunks))
+		for index, thunk := range argumentThunks {
+			arguments[index], err = thunk.Force(context)
+			if err != nil {
+				return Value{}, err
+			}
+		}
+		ordered, supplied, err := bindNativeArgumentsWithPresence(native.Parameters, expression.Arguments, arguments)
+		if err != nil {
+			return Value{}, err
+		}
+		return native.invokeWithPresence(ordered, supplied, context)
+	}
+
+	if closure, ok := callable.(*Closure); ok {
 		ordered, err := bindClosureArgumentThunks(closure.Function().Parameters, expression.Arguments, argumentThunks)
-		if err != nil { return Value{}, err }
+		if err != nil {
+			return Value{}, err
+		}
 		return closure.InvokeWithThunks(ordered, context)
 	}
 
-	// Host functions retain eager argument evaluation unless their native API
-	// explicitly grows a lazy-parameter contract.
-	arguments := make([]Value, len(expression.Arguments))
-	for index, argument := range expression.Arguments {
-		if argument == nil || argument.Value == nil { return Value{}, fmt.Errorf("invalid invocation argument") }
-		arguments[index], err = e.EvaluateWithContext(argument.Value, environment, context)
-		if err != nil { return Value{}, err }
-	}
-	if native, ok := callable.(*NativeFunction); ok {
-		ordered, supplied, err := bindNativeArgumentsWithPresence(native.Parameters, expression.Arguments, arguments)
-		if err != nil { return Value{}, err }
-		return native.invokeWithPresence(ordered, supplied, context)
-	}
 	for _, argument := range expression.Arguments {
-		if argument.Name != nil { return Value{}, fmt.Errorf("named arguments are not supported by this callable") }
+		if argument == nil || argument.Value == nil {
+			return Value{}, fmt.Errorf("invalid invocation argument")
+		}
+		if argument.Name != nil {
+			return Value{}, fmt.Errorf("named arguments are not supported by this callable")
+		}
+	}
+	arguments := make([]Value, len(argumentThunks))
+	for index, thunk := range argumentThunks {
+		arguments[index], err = thunk.Force(context)
+		if err != nil {
+			return Value{}, err
+		}
 	}
 	result := callable.Call(arguments)
-	if result.Kind() == KindError { return Value{}, mErrorFromValue(result) }
+	if result.Kind() == KindError {
+		return Value{}, mErrorFromValue(result)
+	}
 	return result, nil
+}
+
+// invocationArgumentThunks captures argument expressions in source order.
+// Each thunk evaluates in the caller's lexical environment and receives the
+// active evaluation context when it is forced.
+func (e *Evaluator) invocationArgumentThunks(arguments []*ast.Argument, environment *Environment) ([]*Thunk, error) {
+	thunks := make([]*Thunk, len(arguments))
+	for index, argument := range arguments {
+		if argument == nil || argument.Value == nil {
+			return nil, fmt.Errorf("invalid invocation argument")
+		}
+		expression := argument.Value
+		thunks[index] = NewThunk(func(context *EvaluationContext) (Value, error) {
+			return e.EvaluateWithContext(expression, environment, context)
+		})
+	}
+	return thunks, nil
 }
 
 
