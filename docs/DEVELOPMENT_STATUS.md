@@ -5059,3 +5059,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regressions for duplicate/EOF and ProjectDistinct resume paths, including failed transfer atomicity and eventual cleanup.
 - Runtime commit: 2cd7704a5c49d8b81747fa3df74768dfde6f9ac4; test commit: c3b894d344f37a43778ec1137df444b45adfb9ac.
 - Actions run #4296 (47255450005) completed as failure, but its job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. This is infrastructure-inconclusive, not evidence of test failure or success.
+
+
+## P7-417 — Join and Distinct composed reservation ownership (2026-12-04)
+
+- Added a cross-operator regression for a streaming Join wrapped by Distinct and resumed under a second EvaluationContext.
+- Verified Join's materialized build snapshot/hash index remain charged to their admitting contexts while Distinct's retained duplicate index migrates to the active context.
+- Verified failed assumptions are avoided: iterator Close refunds only iterator-owned reservations; output-row charges remain because emitted records escaped to the caller.
+- Test commit: b159ba5d4c01685077c90307f583528a7251e0e5.
+- Hosted CI validation pending.
