@@ -207,3 +207,39 @@ func TestTableLineageGraphIndexSharedBFSQueries(t *testing.T) {
 		t.Fatal("FindPath should not traverse against the output-to-input edge direction")
 	}
 }
+func TestTableLineageGraphIndexContextTraversalBudgets(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "out"},
+			{ID: "middle", PlanNodeID: "p1", Column: "mid"},
+			{ID: "leaf", PlanNodeID: "p2", Column: "in", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "middle"}, {From: "middle", To: "leaf"}},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatalf("create graph index: %v", err) }
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := index.UpstreamWithContext(ctx, "root", LineageTraversalOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-cancelled traversal error = %v, want context.Canceled", err)
+	}
+	if _, _, err := index.FindPathWithContext(ctx, "root", "leaf", LineageTraversalOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("pre-cancelled path error = %v, want context.Canceled", err)
+	}
+
+	if _, err := index.UpstreamWithContext(context.Background(), "root", LineageTraversalOptions{MaxStates: 2}); err == nil || !strings.Contains(err.Error(), "maximum states") {
+		t.Fatalf("state budget error = %v, want maximum states error", err)
+	}
+	if _, _, err := index.FindPathWithContext(context.Background(), "root", "leaf", LineageTraversalOptions{MaxDepth: 1}); err == nil || !strings.Contains(err.Error(), "maximum depth") {
+		t.Fatalf("depth budget error = %v, want maximum depth error", err)
+	}
+
+	got, err := index.UpstreamWithContext(context.Background(), "root", LineageTraversalOptions{MaxDepth: 2, MaxStates: 3})
+	if err != nil || len(got) != 2 || got[0].ID != "middle" || got[1].ID != "leaf" {
+		t.Fatalf("bounded traversal = %#v, %v", got, err)
+	}
+	if _, err := index.DownstreamWithContext(nil, "leaf", LineageTraversalOptions{}); err == nil {
+		t.Fatal("nil context should be rejected")
+	}
+}
