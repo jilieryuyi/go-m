@@ -1031,8 +1031,9 @@ func (t *Table) AggregateTableColumn(context *EvaluationContext, columnName stri
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if len(aggregations) == 0 { return nil, fmt.Errorf("Table.AggregateTableColumn requires aggregations") }
-	materialized, err := t.Materialize(context, 0)
+	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
+	defer snapshotReservation.Release()
 	index := tableColumnIndex(materialized.columns, columnName)
 	if index < 0 { return nil, fmt.Errorf("unknown nested table column %q", columnName) }
 	seen := make(map[string]struct{}, len(materialized.columns)+len(aggregations))
@@ -1252,8 +1253,9 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(context, 0)
+		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
+		defer snapshotReservation.Release()
 		return materialized.RenameColumnsWithContext(context, renames)
 	}
 	columns := t.Columns()
@@ -1297,8 +1299,9 @@ func (t *Table) RemoveColumnsWithContext(context *EvaluationContext, names []str
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(context, 0)
+		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
+		defer snapshotReservation.Release()
 		return materialized.RemoveColumnsWithContext(context, names)
 	}
 	remove := make(map[string]struct{}, len(names))
@@ -1348,8 +1351,9 @@ func (t *Table) SelectColumnsWithContext(context *EvaluationContext, names []str
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(context, 0)
+		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
+		defer snapshotReservation.Release()
 		return materialized.SelectColumnsWithContext(context, names)
 	}
 	columnsByName := make(map[string]TableColumn, len(t.columns))
