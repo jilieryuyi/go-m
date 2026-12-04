@@ -4891,3 +4891,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - No public API changes or new dependencies.
 - Runtime/test commits: `fb7d1c0`, `4b7faf6`; documentation commits are recorded in Git history.
 - Validation remains pending; runner-allocation failures with no executed steps are not treated as code-test failures.
+
+
+## P7-399 — Join cleanup on probe-source close failure (2026-12-04)
+
+- Added a regression test proving streaming Join releases build snapshot and index reservations even when the probe-side iterator's `Close` returns an error.
+- The test verifies the close error remains observable, all Join-owned reservations are refunded, and repeated Close does not double-release resources.
+- Runtime implementation and public API unchanged; no external dependencies.
+- Test commit: `7ed7d58dc682d64c6cb4f96072513f4424a1c3e7`; documentation commits follow in Git history.
+- Validation pending CI; runner allocation failures with no executed steps are infrastructure-inconclusive.
