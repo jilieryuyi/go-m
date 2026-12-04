@@ -769,4 +769,7 @@ func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterAppendAndEdgePatch(t
 	if len(result.order) != 2 { t.Fatalf("stable-slot traversal returned positions %v; want root and new node", result.order) }
 	newSlot, _ := patched.StableSlot("new")
 	if got, ok := patched.DensePositionForSlot(newSlot); !ok || got != result.order[1] { t.Fatalf("new slot maps to %d, %v; traversal returned %d", got, ok, result.order[1]) }
+	batch, err := patched.DownstreamManyWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
+	if err != nil { t.Fatal(err) }
+	if len(batch) != 1 || batch[0].ID != "new" { t.Fatalf("batch traversal after tombstone returned %#v; want only new node", batch) }
 }
