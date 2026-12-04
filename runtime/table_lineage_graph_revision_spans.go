@@ -9,6 +9,7 @@ type TableLineageOutputRevisionSpan struct {
 	LastRevision int    `json:"lastRevision"`
 	PresentInFirst bool `json:"presentInFirst"`
 	PresentInLast bool  `json:"presentInLast"`
+	PresentRevisions []int `json:"presentRevisions,omitempty"`
 	TouchedTransitions []int `json:"touchedTransitions,omitempty"`
 	Lifecycle string `json:"lifecycle"`
 }
@@ -28,6 +29,7 @@ type tableLineageOutputRevisionState struct {
 	first int
 	last int
 	touched []int
+	presentRevisions []int
 }
 
 // TableLineageGraphRevisionSpans derives per-output presence spans and
@@ -50,7 +52,9 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 		present := lineageGraphHasOutput(impact.Before, name)
 		first := -1
 		if present { first = 0 }
-		states[name] = &tableLineageOutputRevisionState{present:present, first:first, last:first}
+		state := &tableLineageOutputRevisionState{present:present, first:first, last:first}
+		if present { state.presentRevisions = append(state.presentRevisions, 0) }
+		states[name] = state
 	}
 	for transitionIndex, diff := range impact.Transitions {
 		for _, state := range states {
@@ -81,11 +85,12 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 		}
 		// An output can be structurally affected without an OutputChange entry.
 		// Its presence is carried forward unchanged across that transition.
-		for _, name := range diff.AffectedOutputs {
+		for _, name := range names {
 			state := states[name]
 			if state.present {
-				if state.first < 0 { state.first = transitionIndex }
+				if state.first < 0 { state.first = transitionIndex + 1 }
 				state.last = transitionIndex + 1
+				state.presentRevisions = appendUniqueLineageRevisionTransition(state.presentRevisions, transitionIndex+1)
 			}
 		}
 	}
@@ -94,8 +99,11 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 		state := states[name]
 		finalPresent := lineageGraphHasOutput(impact.After, name)
 		state.present = finalPresent
-		if finalPresent && state.first < 0 { state.first = finalRevision }
-		if finalPresent { state.last = finalRevision }
+		if finalPresent {
+			if state.first < 0 { state.first = finalRevision }
+			state.last = finalRevision
+			state.presentRevisions = appendUniqueLineageRevisionTransition(state.presentRevisions, finalRevision)
+		}
 	}
 	result := make([]TableLineageOutputRevisionSpan, 0, len(names))
 	for _, name := range names {
@@ -111,6 +119,7 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 		result = append(result, TableLineageOutputRevisionSpan{
 			OutputName:name, FirstRevision:state.first, LastRevision:state.last,
 			PresentInFirst:firstPresent, PresentInLast:lastPresent,
+			PresentRevisions:append([]int(nil), state.presentRevisions...),
 			TouchedTransitions:append([]int(nil), state.touched...), Lifecycle:string(lifecycle),
 		})
 	}
