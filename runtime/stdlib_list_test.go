@@ -492,3 +492,39 @@ func TestListRangeMutationFunctionsRejectNonListInputs(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListRangeOperationsReserveOnlyTheirOwnedOutputBuffer(t *testing.T) {
+	tests := []struct {
+		name       string
+		expression string
+		limit      int64
+	}{
+		{name: "InsertRange", expression: `List.InsertRange({1, 2}, 1, {9})`, limit: 72},
+		{name: "RemoveRange", expression: `List.RemoveRange({1, 2, 3}, 1, 1)`, limit: 48},
+		{name: "ReplaceRange", expression: `List.ReplaceRange({1, 2, 3}, 1, 1, {9})`, limit: 72},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			program, diagnostics := parser.Parse(test.expression)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse: %v", diagnostics)
+			}
+			environment := NewEnvironment(nil)
+			if err := InstallStandardLibrary(environment); err != nil {
+				t.Fatal(err)
+			}
+			ctx := NewEvaluationContextWithLimits(nil, 100, test.limit)
+			result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, ctx)
+			if err != nil {
+				t.Fatalf("evaluate with exact output budget: %v", err)
+			}
+			if result.Kind() != KindList {
+				t.Fatalf("result kind = %v, want list", result.Kind())
+			}
+			if got := ctx.BytesConsumed(); got != test.limit {
+				t.Fatalf("charged bytes = %d, want %d", got, test.limit)
+			}
+		})
+	}
+}
