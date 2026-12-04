@@ -1874,3 +1874,11 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Hardened the incremental topology repair helper against negative node positions and invalid rank bounds.
 - Added four malformed-metadata regression cases.
 - CI remains unverified because the latest failed Actions job has no runner ID or executed steps; no code failure has been established.
+
+
+## P7-638 — Table lineage root validation
+
+- Corrected the root-validation loop to inspect `g.Roots`; previously the code iterated the empty output-name map before inserting any roots, silently skipping all root-specific checks.
+- Added tests for empty root fields and unknown root-node IDs. Existing duplicate-output and root-column-mismatch tests now exercise the repaired checks.
+- This is a graph-integrity correctness fix, not a new language feature or a compatibility-percentage increase.
+- Exact-HEAD Go tests, formatting, race checks, and vet remain unverified.
