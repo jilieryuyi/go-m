@@ -7900,3 +7900,14 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `runtime/stdlib_list_output_budget_test.go` covering byte-limit enforcement and proving excluded elements do not consume output-slot budget.
 - Source-level review completed; Go tests, race detector, and vet have not been run in this environment. CI history still needs inspection for the precise failure cause.
 - See `docs/P8-92.md`.
+
+
+## Latest continuation (2026-12-05, P8-93)
+
+- Extended byte-budget accounting from result slices to retained list-set indexes. Scalar map entries reserve a conservative 64-byte bookkeeping estimate plus key bytes; structural List/Record fallback entries reserve a 24-byte Value slot.
+- Added `listValueSet.addWithContext`, which reserves before mutating the set. A rejected reservation leaves the index unchanged and can be retried with another evaluation context.
+- Applied retained-index accounting to eager/lazy `List.Distinct`, `List.Union`, and the membership indexes used by `List.Intersect` / `List.Difference`.
+- Membership indexes are charged as they are built, and lazy seen-index insertion is charged before publishing the retained entry.
+- Updated eager Distinct budget expectations and added unit tests for scalar/composite index reservation and no-mutation-on-budget-failure.
+- Source-level review only; Go tests, race detector, and vet have not been run in this environment.
+- See `docs/P8-93.md`.
