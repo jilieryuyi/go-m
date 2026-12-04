@@ -1402,3 +1402,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added comparer-based pairwise matching and retained default hash-accelerated joins when comparers are omitted.
 - Added source-level coverage for case-insensitive join and invalid comparer forms/results.
 - StandardLibraryVersion: 73. Runtime tests are not yet verified.
+
+
+## 2026-12-04 — P7-457 ExpandTableColumn optional nested source
+
+- Added runtime handling for outer rows that omit an optional nested-table column: skip the row, matching null/empty nested table expansion behavior.
+- Required nested-table column omissions still fail explicitly.
+- Added positive and negative M-runtime coverage. Validation pending.
