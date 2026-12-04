@@ -4882,3 +4882,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime implementation and public APIs are unchanged in this regression-only slice.
 - Commit: `aec968e64af4798b9b663c52ca0e2d052560cc2a`; documentation commits: `9437ac5`, `1c7fa34`.
 - Validation: the exact test commit's Actions run [#47250542567](https://github.com/jilieryuyi/go-m/actions/runs/47250542567) failed before runner allocation (`runner_id=0`, no steps). This is not evidence of a test failure; no Go test execution is confirmed.
+
+
+## P7-398 — Incremental grouping source cleanup result handling (2026-12-04)
+
+- Fixed a lifecycle edge case: if the source iterator's `Close` returns an error after result construction, `GroupIncremental` now returns a nil result alongside the joined error instead of exposing a non-nil table.
+- Extended `TestGroupIncrementalPropagatesSourceCloseError` to assert both error propagation and nil-result semantics.
+- No public API changes or new dependencies.
+- Runtime/test commits: `fb7d1c0`, `4b7faf6`; documentation commits are recorded in Git history.
+- Validation remains pending; runner-allocation failures with no executed steps are not treated as code-test failures.
