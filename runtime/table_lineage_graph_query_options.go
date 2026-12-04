@@ -13,7 +13,7 @@ type TableLineageOutputSourcesOptions struct {
 // DefaultTableLineageOutputSourcesOptions returns conservative limits for
 // reverse lineage queries over externally supplied or unusually branching DAGs.
 func DefaultTableLineageOutputSourcesOptions() TableLineageOutputSourcesOptions {
-	return TableLineageOutputSourcesOptions{MaxStates: 250000, MaxPaths: 10000}
+	return TableLineageOutputSourcesOptions{MaxStates: 250000, MaxPaths: 10000, MaxPathSegments: 1000000}
 }
 
 // SourcesDependingOnOutputsWithOptions resolves exact terminal source
@@ -30,7 +30,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 	if i == nil {
 		return nil, fmt.Errorf("cannot query outputs on a nil lineage graph index")
 	}
-	if options.MaxStates <= 0 || options.MaxPaths <= 0 {
+	if options.MaxStates <= 0 || options.MaxPaths <= 0 || options.MaxPathSegments <= 0 {
 		return nil, fmt.Errorf("reverse lineage query limits must be positive")
 	}
 
@@ -82,12 +82,15 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		// gives each distinct segment sequence one stable, collision-free ID.
 		pathNodes := []pathNode{{}}
 		pathIDs := make(map[pathSegmentKey]int)
-		internPath := func(parent int, segments []string) int {
+		internPath := func(parent int, segments []string) (int, error) {
 			current := parent
 			for _, segment := range segments {
 				key := pathSegmentKey{parent: current, segment: segment}
 				next, found := pathIDs[key]
 				if !found {
+					if len(pathNodes)-1 >= options.MaxPathSegments {
+						return 0, fmt.Errorf("reverse lineage query for output %q exceeded maximum interned path segment count %d", name, options.MaxPathSegments)
+					}
 					next = len(pathNodes)
 					depth := pathNodes[current].depth + 1
 					pathNodes = append(pathNodes, pathNode{parent: current, segment: segment, depth: depth})
@@ -95,7 +98,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 				}
 				current = next
 			}
-			return current
+			return current, nil
 		}
 		materializePath := func(pathID int) []string {
 			if pathID == 0 {
@@ -136,7 +139,10 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 				if !found {
 					continue
 				}
-				nextPathID := internPath(current.pathID, edge.SourcePath)
+				nextPathID, err := internPath(current.pathID, edge.SourcePath)
+				if err != nil {
+					return nil, err
+				}
 				key := visitKey{position: next, pathID: nextPathID}
 				if _, exists := visited[key]; exists {
 					continue
