@@ -7094,3 +7094,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The indexed path uses stable-slot adjacency for both snapshots, preserving affected-output ordering and including outputs added or removed between snapshots.
 - Added differential parity coverage against the existing graph-based impact API, added/removed output coverage, nil-index validation, and snapshot-detachment assertions.
 - Exact-HEAD gofmt, tests, race, vet, and benchmark remain unexecuted in this environment; no passing test result or measured speedup is claimed.
+
+
+## P7-661 — Reverse-index affected-output queries (2026-12-05)
+
+- Added `TableLineageGraphIndex.AffectedOutputsForNodes`, which walks reverse stable-slot adjacency from one or more source/intermediate node IDs and returns all dependent output names in snapshot root order.
+- Duplicate query IDs are deduplicated; empty input, empty IDs, unknown/removed IDs, and uninitialized indexes return errors.
+- Added tests for shared upstream dependencies, multiple roots, root self-matches, tombstones, slot compaction, and invalid inputs.
+- Exact-HEAD formatting, unit tests, race tests, vet, and benchmarks have not been executed in this environment; no passing result or performance claim is made.
