@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/ast"\n\t"github.com/jilieryuyi/go-m/parser"\n\t"github.com/jilieryuyi/go-m/token"
 )
 
 // These integration tests exercise legacy Callable values through the same
@@ -158,7 +158,7 @@ func TestRecordTransformFieldsLegacyCallbackReleasesDepthOnPanic(t *testing.T) {
 	}
 }
 
-type fixedValueLegacyCallable struct {
+type nullArgumentLegacyCallable struct {\n\tcontext *EvaluationContext\n\tcalls int\n\tgotNull bool\n\tnestedErr error\n}\n\nfunc (callable *nullArgumentLegacyCallable) Call(arguments []Value) Value {\n\tcallable.calls++\n\tcallable.gotNull = len(arguments) == 1 && arguments[0].Kind() == KindNull\n\t_, callable.nestedErr = NewEvaluator().EvaluateWithContext(\n\t\t&ast.Literal{Kind: token.Number, Value: "1"},\n\t\tNewEnvironment(nil), callable.context,\n\t)\n\treturn NumberFromInt64(99)\n}\n\ntype fixedValueLegacyCallable struct {
 	value Value
 }
 
