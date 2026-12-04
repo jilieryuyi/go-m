@@ -227,3 +227,52 @@ func TestGroupIncrementalReleasesTemporaryStateAfterSuccessAndPreservesStats(t *
 		t.Fatalf("unexpected GroupIncremental counters after release: %#v", stats)
 	}
 }
+
+
+type failingLifecycleAccumulator struct {
+	failOnResult bool
+}
+func (a *failingLifecycleAccumulator) Add(Value, *EvaluationContext) error {
+	if !a.failOnResult { return errors.New("accumulator add failed") }
+	return nil
+}
+func (a *failingLifecycleAccumulator) Result(*EvaluationContext) (Value, error) {
+	if a.failOnResult { return Value{}, errors.New("accumulator result failed") }
+	return NumberFromInt64(1), nil
+}
+
+func TestGroupIncrementalReleasesWorkingSetAfterAccumulatorCallbackErrors(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	for _, failOnResult := range []bool{false, true} {
+		ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+		_, _, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+			Name:"value", NewAccumulator:func() TableAccumulator {
+				return &failingLifecycleAccumulator{failOnResult:failOnResult}
+			},
+		}}, GroupKindGlobal)
+		if err == nil { t.Fatalf("failOnResult=%v: expected accumulator callback error", failOnResult) }
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("failOnResult=%v: bytes after callback error = %d, want 0", failOnResult, got)
+		}
+	}
+}
+
+func TestGroupIncrementalReleasesWorkingSetAfterCancellation(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	ctx := NewEvaluationContextWithLimits(host, 100, 1<<20)
+	_, _, err = source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"count", NewAccumulator:func() TableAccumulator { return &testCountAccumulator{} },
+	}}, GroupKindGlobal)
+	if !errors.Is(err, context.Canceled) { t.Fatalf("GroupIncremental error = %v, want context.Canceled", err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cancellation = %d, want 0", got)
+	}
+}
