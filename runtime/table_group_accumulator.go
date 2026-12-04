@@ -166,9 +166,28 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexKeyEntryBytes(encoded), 0); err != nil { return nil, err }
 					}
 					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes, 0); err != nil { return nil, err }
-					buckets[encoded] = append(buckets[encoded], match)
+					bucket := buckets[encoded]
+					if len(bucket) == cap(bucket) {
+						nextCapacity, slackBytes := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
+						if slackBytes > 0 {
+							if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, slackBytes, 0); err != nil { return nil, err }
+						}
+						grown := make([]int, len(bucket), nextCapacity)
+						copy(grown, bucket)
+						bucket = grown
+					}
+					buckets[encoded] = append(bucket, match)
 				} else {
-					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, 8, 0); err != nil { return nil, err }
+					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes, 0); err != nil { return nil, err }
+					if len(unhashableGroups) == cap(unhashableGroups) {
+						nextCapacity, slackBytes := tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
+						if slackBytes > 0 {
+							if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, slackBytes, 0); err != nil { return nil, err }
+						}
+						grown := make([]int, len(unhashableGroups), nextCapacity)
+						copy(grown, unhashableGroups)
+						unhashableGroups = grown
+					}
 					unhashableGroups = append(unhashableGroups, match)
 				}
 			}
