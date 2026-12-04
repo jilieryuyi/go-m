@@ -495,3 +495,49 @@ func TestIncrementalGroupReservationArithmeticChecksOverflow(t *testing.T) {
 		t.Fatalf("reservation sum = %d, err = %v", got, err)
 	}
 }
+
+
+type shrinkingGroupAccumulator struct {
+	retained int64
+	addBudget []int64
+}
+func (a *shrinkingGroupAccumulator) Add(_ Value, context *EvaluationContext) error {
+	a.addBudget = append(a.addBudget, context.BytesConsumed())
+	switch len(a.addBudget) {
+	case 1: a.retained = 128
+	case 2: a.retained = 16
+	}
+	return nil
+}
+func (a *shrinkingGroupAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(int64(len(a.addBudget))), nil
+}
+func (a *shrinkingGroupAccumulator) RetainedBytes() int64 { return a.retained }
+
+func TestGroupIncrementalRefundsAccumulatorMemoryShrinkage(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("same")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("same")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("same")}),
+	}
+	source, err := TableFromRecords(rows)
+	if err != nil { t.Fatal(err) }
+	var accumulator *shrinkingGroupAccumulator
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := source.GroupIncremental(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"count",
+		NewAccumulator:func() TableAccumulator {
+			accumulator = &shrinkingGroupAccumulator{}
+			return accumulator
+		},
+	}}, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	if result.RowCount() != 1 { t.Fatalf("result rows=%d, want 1", result.RowCount()) }
+	if len(accumulator.addBudget) != 3 { t.Fatalf("Add calls=%d, want 3", len(accumulator.addBudget)) }
+	if got := accumulator.addBudget[1]-accumulator.addBudget[2]; got != 112 {
+		t.Fatalf("budget refunded between second and third Add = %d, want 112", got)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("temporary GroupIncremental bytes after return=%d, want 0", got)
+	}
+}
