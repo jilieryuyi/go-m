@@ -113,28 +113,16 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	parameters := c.function.Parameters
 	signature, signatureErr := closureCallParameters(parameters)
 	if signatureErr != nil { return Value{}, signatureErr }
-	required := requiredCallParameters(signature)
-	if len(arguments) < required || len(arguments) > len(parameters) {
-		return Value{}, fmt.Errorf("%w: got %d argument(s), want %d..%d", ErrInvalidArity, len(arguments), required, len(parameters))
+	frame, frameErr := prepareCallableArgumentFrame(signature, arguments, "")
+	if frameErr != nil {
+		return Value{}, frameErr
 	}
 	callEnvironment := c.captured.Child()
 	names := make([]string, len(parameters))
-	thunks := make([]*Thunk, len(parameters))
-	omitted := make([]bool, len(parameters))
+	thunks := frame.Thunks
 	for index, parameter := range parameters {
 		names[index] = parameter.Name.Name
-		if index < len(arguments) && arguments[index] != nil {
-			thunks[index] = arguments[index]
-			continue
-		}
-		if !parameter.Optional {
-			return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.Name.Name)
-		}
-		omitted[index] = true
-		thunks[index] = omittedOptionalArgumentThunk()
-	}
-	for index, parameter := range parameters {
-		if parameter.Type == nil || omitted[index] {
+		if parameter.Type == nil || !frame.Supplied[index] {
 			continue
 		}
 		expected := semantic.TypeFromAST(parameter.Type)
