@@ -7598,3 +7598,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListGeneratorConcurrentPrefixDemandPublishesEachIndexOnce`: 32 goroutines concurrently request overlapping indexes 0–7 while the first producer call is deliberately held in flight.
 - The test synchronizes all callers at the generator wait path, verifies exact values, one producer invocation per prefix index, complete cache publication, and zero producer calls on subsequent cached reads.
 - See `docs/P8-57.md`. Tests are committed but not executed; unit, race, and vet results remain unverified.
+
+## Latest continuation (2026-12-05, P8-58)
+
+- Added `TestListGeneratorTransientFailureFansOutAndWaitersShareRetry`: one initial producer returns a transient row-budget error while 24 independent waiters are blocked; one waiter takes over the retry and all others rejoin that in-flight attempt.
+- Verifies the initial owner receives the transient error, exactly one retry produces the value, all waiters receive the same published result, and the generator remains non-terminal and unpoisoned.
+- See `docs/P8-58.md`. Test committed but not executed; unit, race, and vet results remain unverified.
