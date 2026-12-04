@@ -13,6 +13,38 @@ type callParameter struct {
 	optional bool
 }
 
+// nativeCallParameters projects host descriptors onto the common M callable signature.
+func nativeCallParameters(parameters []NativeParameter) []callParameter {
+	result := make([]callParameter, len(parameters))
+	for i, parameter := range parameters {
+		result[i] = callParameter{name: parameter.Name, optional: parameter.Optional}
+	}
+	return result
+}
+
+// closureCallParameters projects AST declarations onto the common M callable signature.
+func closureCallParameters(parameters []*ast.Parameter) ([]callParameter, error) {
+	result := make([]callParameter, len(parameters))
+	for i, parameter := range parameters {
+		if parameter == nil || parameter.Name == nil || parameter.Name.Name == "" {
+			return nil, fmt.Errorf("%w: parameter name is empty at index %d", ErrInvalidClosure, i)
+		}
+		result[i] = callParameter{name: parameter.Name.Name, optional: parameter.Optional}
+	}
+	if err := validateCallParameters(result); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrDuplicateParameter, err)
+	}
+	return result, nil
+}
+
+func requiredCallParameters(parameters []callParameter) int {
+	required := 0
+	for _, parameter := range parameters {
+		if !parameter.optional { required++ }
+	}
+	return required
+}
+
 // validateCallParameters rejects ambiguous signatures before argument binding.
 // A duplicate name is especially dangerous for named calls: silently choosing
 // the first parameter makes eager and lazy invocation paths behave unpredictably.
@@ -122,30 +154,18 @@ func bindArgumentPositions(parameters []callParameter, callArguments []*ast.Argu
 }
 
 func bindNativeArgumentsWithPresence(parameters []NativeParameter, callArguments []*ast.Argument, values []Value) ([]Value, []bool, error) {
-	signature := make([]callParameter, len(parameters))
-	for i, parameter := range parameters { signature[i] = callParameter{name: parameter.Name, optional: parameter.Optional} }
-	return bindCallArgumentsWithPresence(signature, callArguments, values)
+	return bindCallArgumentsWithPresence(nativeCallParameters(parameters), callArguments, values)
 }
 
 func bindNativeArguments(parameters []NativeParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
-	signature := make([]callParameter, len(parameters))
-	for i, parameter := range parameters {
-		signature[i] = callParameter{name: parameter.Name, optional: parameter.Optional}
-	}
-	return bindCallArguments(signature, callArguments, values)
+	return bindCallArguments(nativeCallParameters(parameters), callArguments, values)
 }
 
 func bindClosureArguments(parameters []*ast.Parameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
-	signature := make([]callParameter, len(parameters))
-	for i, parameter := range parameters {
-		if parameter == nil || parameter.Name == nil || parameter.Name.Name == "" {
-			return nil, fmt.Errorf("invalid closure parameter at index %d", i)
-		}
-		signature[i] = callParameter{name: parameter.Name.Name, optional: parameter.Optional}
-	}
+	signature, err := closureCallParameters(parameters)
+	if err != nil { return nil, err }
 	return bindCallArguments(signature, callArguments, values)
 }
-
 
 // bindCallArgumentThunks binds delayed argument expressions without forcing
 // them. Each parameter receives its own memoizing thunk; omitted optional
@@ -179,20 +199,11 @@ func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Arg
 }
 
 func bindClosureArgumentThunks(parameters []*ast.Parameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
-	signature := make([]callParameter, len(parameters))
-	for i, parameter := range parameters {
-		if parameter == nil || parameter.Name == nil || parameter.Name.Name == "" {
-			return nil, fmt.Errorf("invalid closure parameter at index %d", i)
-		}
-		signature[i] = callParameter{name: parameter.Name.Name, optional: parameter.Optional}
-	}
+	signature, err := closureCallParameters(parameters)
+	if err != nil { return nil, err }
 	return bindCallArgumentThunks(signature, callArguments, values)
 }
 
 func bindNativeArgumentThunks(parameters []NativeParameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
-	signature := make([]callParameter, len(parameters))
-	for i, parameter := range parameters {
-		signature[i] = callParameter{name: parameter.Name, optional: parameter.Optional}
-	}
-	return bindCallArgumentThunks(signature, callArguments, values)
+	return bindCallArgumentThunks(nativeCallParameters(parameters), callArguments, values)
 }
