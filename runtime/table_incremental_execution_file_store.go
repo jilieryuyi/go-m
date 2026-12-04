@@ -26,8 +26,8 @@ type incrementalExecutionFileEnvelope struct {
 }
 
 // TableIncrementalExecutionFileStore persists checksummed snapshots. Revision
-// operations are serialized within this store instance; separate processes
-// must coordinate externally until a portable inter-process lock is provided.
+// operations are serialized within the instance and by a per-run lock file
+// across cooperating processes on filesystems with atomic exclusive creation.
 type TableIncrementalExecutionFileStore struct {
 	mu sync.Mutex
 	directory string
@@ -178,6 +178,7 @@ func syncDirectory(directory string) error {
 // operator inspection and removal.
 func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(), error) {
 	if runID == "" { return nil, fmt.Errorf("execution run ID must not be empty") }
+	if err := os.MkdirAll(s.directory, 0o700); err != nil { return nil, fmt.Errorf("create execution snapshot directory for lock: %w", err) }
 	lockPath := s.snapshotPath(runID) + ".lock"
 	deadline := time.Now().Add(incrementalExecutionLockWait)
 	for {
