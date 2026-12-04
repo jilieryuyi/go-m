@@ -102,7 +102,6 @@ func TestDiffTableLineageGraphsReportsStructurallyAffectedOutputs(t *testing.T) 
 			{ID: "second", PlanNodeID: "p2", Operation: "Project", Column: "second"},
 			{ID: "shared", PlanNodeID: "p3", Operation: "Project", Column: "shared"},
 			{ID: "source-a", PlanNodeID: "s1", Operation: "Source", Column: "a", Terminal: true},
-			{ID: "source-b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
 			{From: "first", To: "shared", SourceInputIndex: 0},
@@ -111,11 +110,8 @@ func TestDiffTableLineageGraphsReportsStructurallyAffectedOutputs(t *testing.T) 
 		},
 	}
 	after := cloneTableLineageGraph(before)
-	after.Edges = []ColumnLineageGraphEdge{
-		{From: "first", To: "shared", SourceInputIndex: 0},
-		{From: "second", To: "shared", SourceInputIndex: 0},
-		{From: "shared", To: "source-b", SourceInputIndex: 1},
-	}
+	after.Nodes = append(after.Nodes[:3], ColumnLineageGraphNode{ID: "source-b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true})
+	after.Edges[2] = ColumnLineageGraphEdge{From: "shared", To: "source-b", SourceInputIndex: 1}
 	diff, err := DiffTableLineageGraphs(before, after)
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(diff.AffectedOutputs, []string{"first", "second"}) {
