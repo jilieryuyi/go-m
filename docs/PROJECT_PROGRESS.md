@@ -1358,3 +1358,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regression coverage for null-key deduplication and structural equality of independently allocated List keys.
 - Verified the expected first-occurrence order and that a different composite value remains distinct.
 - README and development records are indexed. Exact-HEAD Go validation remains pending.
+
+
+## 2026-12-04 — P7-452 nested Record/List Distinct keys
+
+- Added an end-to-end Table.Distinct regression for nested Record + List keys.
+- Covered structural equality across independent allocations, nested inequality, first-seen retention, and stable ordering.
+- Indexed the milestone in README. Exact-HEAD Go validation remains pending.
