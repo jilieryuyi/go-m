@@ -6851,3 +6851,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Reject negative and out-of-range source/target ranks before calculating affected intervals.
 - Added regression cases for negative source/target positions, negative source rank, and out-of-range rank.
 - Latest Actions job has `runner_id: 0` and no step records; this is an infrastructure/runner allocation symptom, not evidence of a Go test failure. Exact-HEAD test execution remains pending.
+
+
+## P7-638 — Table lineage root validation
+
+- Fixed `TableLineageGraph.Validate` to iterate the graph's actual root slice rather than an initially empty lookup map.
+- Root validation now executes for empty output/node IDs, duplicate output names, unknown node references, and root/output-column mismatches. Existing duplicate and mismatch tests now cover the previously skipped branches.
+- Added explicit empty-root-field and unknown-root-node regressions.
+- Source, tests, and task note are committed on `main`. Exact-HEAD formatting, unit tests, race tests, and vet remain unverified; no passing test result is claimed.
