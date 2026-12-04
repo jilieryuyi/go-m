@@ -234,3 +234,37 @@ func TestNestedJoinPreservesDuplicateMatchOrderAndIndependentNestedTables(t *tes
 		t.Fatal("each left row must receive an independent nested table value")
 	}
 }
+
+
+func TestStandardLibraryNestedJoinKeyEqualityComparers(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(Table.ExpandTableColumn(
+		Table.NestedJoin(
+			Table.FromRecords({[key = "ALPHA"], [key = "Beta"]}),
+			{"key"},
+			Table.FromRecords({[other = "alpha", value = 1], [other = "BETA", value = 2], [other = "gamma", value = 3]}),
+			{"other"},
+			"matches",
+			null,
+			{(x, y) => if Text.Lower(x) = Text.Lower(y) then 0 else 1}
+		),
+		"matches",
+		{"value"}
+	))`)
+	if got, want := value.String(), `{{"ALPHA", 1}, {"Beta", 2}}`; got != want {
+		t.Fatalf("NestedJoin comparer result = %s, want %s", got, want)
+	}
+}
+
+func TestStandardLibraryNestedJoinKeyEqualityComparersValidateArityAndResult(t *testing.T) {
+	for _, source := range []string{
+		`Table.NestedJoin(Table.FromRecords({[k=1]}), {"k"}, Table.FromRecords({[k=1]}), {"k"}, "m", null, {1})`,
+		`Table.NestedJoin(Table.FromRecords({[k=1]}), {"k"}, Table.FromRecords({[k=1]}), {"k"}, "m", null, {(x,y) => true})`,
+	} {
+		value := evalWithStandardLibrary(t, source)
+		table, ok := value.Table()
+		if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+		if _, err := table.Materialize(NewEvaluationContext(), 0); err == nil {
+			t.Errorf("%s: expected comparer validation error", source)
+		}
+	}
+}
