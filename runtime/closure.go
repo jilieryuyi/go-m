@@ -38,6 +38,7 @@ type Closure struct {
 	function  *ast.FunctionExpr
 	captured  *Environment
 	evaluator ExpressionEvaluator
+	compiledBody compiledExpression
 }
 
 // NewClosure creates a closure for a function expression.
@@ -50,6 +51,21 @@ func NewClosure(function *ast.FunctionExpr, captured *Environment, evaluator Exp
 		return nil, err
 	}
 	return &Closure{function: snapshot, captured: captured, evaluator: evaluator}, nil
+}
+
+// newCompiledClosure creates a normal closure whose body is executed by an
+// immutable compiled expression node. Argument-frame construction and all
+// signature checks remain shared with the interpreter-backed Closure.
+func newCompiledClosure(function *ast.FunctionExpr, captured *Environment, evaluator ExpressionEvaluator, body compiledExpression) (*Closure, error) {
+	closure, err := NewClosure(function, captured, evaluator)
+	if err != nil {
+		return nil, err
+	}
+	if body == nil {
+		return nil, ErrInvalidClosure
+	}
+	closure.compiledBody = body
+	return closure, nil
 }
 
 func (c *Closure) Function() *ast.FunctionExpr {
@@ -139,7 +155,9 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	}
 	var result Value
 	var err error
-	if contextual, ok := c.evaluator.(ContextualExpressionEvaluator); ok {
+	if c.compiledBody != nil {
+		result, err = c.compiledBody(callEnvironment, context)
+	} else if contextual, ok := c.evaluator.(ContextualExpressionEvaluator); ok {
 		result, err = contextual.EvaluateWithContext(c.function.Body, callEnvironment, context)
 	} else {
 		result, err = c.evaluator.Evaluate(c.function.Body, callEnvironment)
