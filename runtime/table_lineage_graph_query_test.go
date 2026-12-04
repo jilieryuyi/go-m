@@ -458,3 +458,64 @@ func TestTableLineageGraphIndexTraversalCancellationDuringExpansion(t *testing.T
 		t.Fatalf("traversal cancellation error = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestLineageTraversalWorkspaceDenseVisitedMatchesMap(t *testing.T) {
+	adjacency := [][]int{
+		{1, 2, 3},
+		{4, 5},
+		{5, 6},
+		{6},
+		{7},
+		{7},
+		{7},
+		nil,
+	}
+	run := func(dense bool, maxStates int) ([]int, error, *lineageTraversalWorkspace[int, int]) {
+		workspace := &lineageTraversalWorkspace[int, int]{}
+		if dense {
+			workspace.denseStateCount = len(adjacency)
+		}
+		order := make([]int, 0, len(adjacency))
+		err := walkLineageStates(
+			context.Background(),
+			0,
+			0,
+			maxStates,
+			func(position, _ int) int { return position },
+			func(position, _ int) error {
+				order = append(order, position)
+				return nil
+			},
+			func(position, depth int, enqueue *lineageStateEnqueuer[int, int]) error {
+				for _, next := range adjacency[position] {
+					if err := enqueue.enqueue(next, depth+1); err != nil {
+						return err
+					}
+				}
+				return nil
+			},
+			workspace,
+		)
+		return order, err, workspace
+	}
+
+	for _, maxStates := range []int{1, 2, 4, 7, 8} {
+		mapOrder, mapErr, _ := run(false, maxStates)
+		denseOrder, denseErr, denseWorkspace := run(true, maxStates)
+		if !reflect.DeepEqual(denseOrder, mapOrder) {
+			t.Fatalf("maxStates %d: dense order %v, map order %v", maxStates, denseOrder, mapOrder)
+		}
+		if (denseErr == nil) != (mapErr == nil) {
+			t.Fatalf("maxStates %d: dense error %v, map error %v", maxStates, denseErr, mapErr)
+		}
+		if len(denseWorkspace.visited) != 0 || denseWorkspace.visitedCount != 0 {
+			t.Fatalf("maxStates %d: dense workspace retained visited state: map=%d count=%d", maxStates, len(denseWorkspace.visited), denseWorkspace.visitedCount)
+		}
+		for position, seen := range denseWorkspace.denseVisited {
+			if seen {
+				t.Fatalf("maxStates %d: dense workspace retained position %d", maxStates, position)
+			}
+		}
+	}
+}
