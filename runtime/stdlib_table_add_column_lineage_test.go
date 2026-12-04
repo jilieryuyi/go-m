@@ -519,3 +519,45 @@ func TestAnalyzeColumnDependenciesRejectsNilInputTable(t *testing.T) {
 		t.Fatalf("analysis = %#v, want explicit nil-input diagnostic", analysis)
 	}
 }
+
+func TestAnalyzeColumnDependenciesReportsDynamicAccessDiagnostic(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	generator := evalWithStandardLibrary(t, `each _[if [id] > 0 then "quantity" else "id"]`)
+	analysis := AnalyzeColumnDependencies(generator, source)
+	if analysis.Complete || analysis.Reason != "dynamic_item_access" || len(analysis.Diagnostics) != 1 {
+		t.Fatalf("analysis = %#v, want dynamic_item_access diagnostic", analysis)
+	}
+	if analysis.Diagnostics[0].Code != "dynamic_item_access" || analysis.Diagnostics[0].Span.Start.Line == 0 {
+		t.Fatalf("diagnostic = %#v, want source span", analysis.Diagnostics[0])
+	}
+	analysis.Diagnostics[0].Code = "mutated"
+	again := AnalyzeColumnDependencies(generator, source)
+	if again.Diagnostics[0].Code != "dynamic_item_access" {
+		t.Fatalf("diagnostic result was not detached: %#v", again.Diagnostics)
+	}
+}
+
+func TestAnalyzeColumnDependenciesDistinguishesNonFunctionGenerator(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	analysis := AnalyzeColumnDependencies(NumberFromInt64(1), source)
+	if analysis.Complete || analysis.Reason != "generator_not_function" {
+		t.Fatalf("analysis = %#v, want generator_not_function", analysis)
+	}
+}
