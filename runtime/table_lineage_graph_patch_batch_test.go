@@ -1383,3 +1383,43 @@ func TestTableLineageGraphIndexMixedBatchCycleRejectionIsAtomic(t *testing.T) {
 		t.Fatal("rejected batch mutated the original immutable snapshot")
 	}
 }
+
+
+func TestRepairTableLineageTopologicalOrderCopiesWorkingStateOnceWithoutMutatingInputs(t *testing.T) {
+	nodes := []ColumnLineageGraphNode{
+		{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"},
+	}
+	positions := map[string]int{"a": 0, "b": 1, "c": 2, "d": 3}
+	order := []int{0, 1, 2, 3}
+	ranks := []int{0, 1, 2, 3}
+	added := []ColumnLineageGraphEdge{
+		{From: "d", To: "b"},
+		{From: "c", To: "a"},
+	}
+	forward := map[string][]ColumnLineageGraphEdge{
+		"d": {added[0]},
+		"c": {added[1]},
+	}
+	reverse := map[string][]ColumnLineageGraphEdge{
+		"b": {added[0]},
+		"a": {added[1]},
+	}
+	originalOrder := append([]int(nil), order...)
+	originalRanks := append([]int(nil), ranks...)
+
+	repaired, repairedRanks, ok := repairTableLineageTopologicalOrder(
+		order, ranks, added, nodes, forward, reverse, positions,
+	)
+	if !ok {
+		t.Fatal("expected backward-edge batch to be repaired")
+	}
+	if !isValidTableLineageTopologicalOrder(repaired, nodes, forward, positions) {
+		t.Fatalf("repaired order is invalid: %v", repaired)
+	}
+	if !reflect.DeepEqual(repairedRanks, buildTableLineageTopologicalRanks(repaired, len(nodes))) {
+		t.Fatalf("repaired ranks do not match order: order=%v ranks=%v", repaired, repairedRanks)
+	}
+	if !reflect.DeepEqual(order, originalOrder) || !reflect.DeepEqual(ranks, originalRanks) {
+		t.Fatal("repair mutated caller-owned order or rank slices")
+	}
+}
