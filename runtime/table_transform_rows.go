@@ -74,7 +74,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 
 		if !pendingRowCharged {
 			if err := callCtx.consumeRows(1); err != nil {
-				return Value{}, false, err
+				if isTransientEvaluationError(err) {
+					return Value{}, false, err
+				}
+				pendingRow = nil
+				return Value{}, false, errors.Join(fmt.Errorf("Table.TransformRows row %d budget: %w", index, err), closeIterator())
 			}
 			pendingRowCharged = true
 		}
