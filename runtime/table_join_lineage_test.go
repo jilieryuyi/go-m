@@ -17,18 +17,18 @@ func TestJoinPlanRecordsExplicitLeftAndRightColumnLineage(t *testing.T) {
 		want []ColumnLineage
 	}{
 		{"inner", JoinKindInner, []ColumnLineage{
-			{OutputName:"id", SourceName:"id", SourceOperation:"Materialized"},
-			{OutputName:"left_value", SourceName:"left_value", SourceOperation:"Materialized"},
-			{OutputName:"key", SourceName:"key", SourceOperation:"Materialized", SourceInputIndex:1},
-			{OutputName:"right_value", SourceName:"right_value", SourceOperation:"Materialized", SourceInputIndex:1},
+			{OutputName:"id", SourceName:"id", SourceOperation:"Materialized", Sources:[]ColumnLineageSource{{InputIndex:0, ColumnName:"id", Operation:"Materialized"}}},
+			{OutputName:"left_value", SourceName:"left_value", SourceOperation:"Materialized", Sources:[]ColumnLineageSource{{InputIndex:0, ColumnName:"left_value", Operation:"Materialized"}}},
+			{OutputName:"key", SourceName:"key", SourceOperation:"Materialized", SourceInputIndex:1, Sources:[]ColumnLineageSource{{InputIndex:1, ColumnName:"key", Operation:"Materialized"}}},
+			{OutputName:"right_value", SourceName:"right_value", SourceOperation:"Materialized", SourceInputIndex:1, Sources:[]ColumnLineageSource{{InputIndex:1, ColumnName:"right_value", Operation:"Materialized"}}},
 		}},
 		{"left anti", JoinKindLeftAnti, []ColumnLineage{
-			{OutputName:"id", SourceName:"id", SourceOperation:"Materialized"},
-			{OutputName:"left_value", SourceName:"left_value", SourceOperation:"Materialized"},
+			{OutputName:"id", SourceName:"id", SourceOperation:"Materialized", Sources:[]ColumnLineageSource{{InputIndex:0, ColumnName:"id", Operation:"Materialized"}}},
+			{OutputName:"left_value", SourceName:"left_value", SourceOperation:"Materialized", Sources:[]ColumnLineageSource{{InputIndex:0, ColumnName:"left_value", Operation:"Materialized"}}},
 		}},
 		{"right anti", JoinKindRightAnti, []ColumnLineage{
-			{OutputName:"key", SourceName:"key", SourceOperation:"Materialized", SourceInputIndex:1},
-			{OutputName:"right_value", SourceName:"right_value", SourceOperation:"Materialized", SourceInputIndex:1},
+			{OutputName:"key", SourceName:"key", SourceOperation:"Materialized", SourceInputIndex:1, Sources:[]ColumnLineageSource{{InputIndex:1, ColumnName:"key", Operation:"Materialized"}}},
+			{OutputName:"right_value", SourceName:"right_value", SourceOperation:"Materialized", SourceInputIndex:1, Sources:[]ColumnLineageSource{{InputIndex:1, ColumnName:"right_value", Operation:"Materialized"}}},
 		}},
 	}
 	for _, tc := range cases {
