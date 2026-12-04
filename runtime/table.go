@@ -561,7 +561,7 @@ const (
 // NestedJoin matches rows using one or more key columns. The result contains
 // all left columns plus a nested-table column holding matching right rows.
 // Key columns are paired by position and may have different names.
-func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, newColumn string, kind JoinKind) (*Table, error) {
+func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, rightKeys []string, newColumn string, kind JoinKind, keyComparers ...[]Value) (*Table, error) {
 	if t == nil || right == nil { return nil, fmt.Errorf("Table.NestedJoin requires two tables") }
 	if context == nil { context = NewEvaluationContext() }
 	if len(leftKeys) == 0 || len(leftKeys) != len(rightKeys) {
@@ -569,6 +569,16 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	if newColumn == "" { return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty") }
 	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
+	var comparers []Value
+	if len(keyComparers) > 0 { comparers = keyComparers[0] }
+	if len(comparers) > 0 && len(comparers) != len(leftKeys) {
+		return nil, fmt.Errorf("Table.NestedJoin keyEqualityComparers must contain one comparer per key column")
+	}
+	for i, comparer := range comparers {
+		if comparer.Kind() != KindFunction {
+			return nil, fmt.Errorf("Table.NestedJoin keyEqualityComparers[%d] must be a function", i)
+		}
+	}
 	left, leftSnapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
 	defer leftSnapshotReservation.Release()
@@ -608,6 +618,7 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	for ri, row := range rightMaterialized.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		key, ok, keyErr := tableRowKey(row, rightKeys, context)
+		if len(comparers) > 0 { ok = false }
 		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
 		if !ok {
 			if err := reserveIndexBytes(8); err != nil { return nil, err }
@@ -626,16 +637,20 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		matches := make([]Value, 0)
 		var candidates []int
 		key, hashable, keyErr := tableRowKey(leftRow, leftKeys, context)
+		if len(comparers) > 0 { hashable = false }
 		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr) }
 		if hashable {
 			candidates = buckets[key]
+		} else if len(comparers) > 0 {
+			candidates = make([]int, len(rightMaterialized.rows))
+			for i := range candidates { candidates[i] = i }
 		} else {
 			candidates = compositeRows
 		}
 		for _, ri := range candidates {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
 			rightRow := rightMaterialized.rows[ri]
-			equal, compareErr := tableRowsMatch(leftRow, rightRow, leftKeys, rightKeys, context)
+			equal, compareErr := tableRowsMatchWithComparers(leftRow, rightRow, leftKeys, rightKeys, comparers, context)
 			if compareErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d right row %d: %w", li, ri, compareErr) }
 			if equal {
 				if err := context.consumeRows(1); err != nil { return nil, err }
@@ -768,6 +783,32 @@ func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, 
 	}
 	return tableValuesKey(values)
 }
+
+
+func tableRowsMatchWithComparers(left, right Value, leftKeys, rightKeys []string, comparers []Value, context *EvaluationContext) (bool, error) {
+	if len(comparers) == 0 { return tableRowsMatch(left, right, leftKeys, rightKeys, context) }
+	for i := range leftKeys {
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		lv, lok, err := left.FieldWithContext(leftKeys[i], context)
+		if err != nil { return false, err }
+		rv, rok, err := right.FieldWithContext(rightKeys[i], context)
+		if err != nil { return false, err }
+		if !lok || !rok { return false, fmt.Errorf("join key missing from row") }
+		result, err := invokeMFunction(comparers[i], []Value{lv, rv}, context)
+		if err != nil { return false, fmt.Errorf("key comparer %d: %w", i, err) }
+		number, ok := result.Number()
+		if !ok || !number.IsInt() { return false, fmt.Errorf("key comparer %d must return integer -1, 0, or 1", i) }
+		switch number.RatString() {
+		case "0":
+		case "-1", "1":
+			return false, nil
+		default:
+			return false, fmt.Errorf("key comparer %d must return -1, 0, or 1; got %s", i, number.RatString())
+		}
+	}
+	return true, nil
+}
+
 
 func tableRowsMatch(left, right Value, leftKeys, rightKeys []string, context *EvaluationContext) (bool, error) {
 	for i := range leftKeys {
