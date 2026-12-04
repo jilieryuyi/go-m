@@ -7508,6 +7508,6 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `LinkedDocument`, `Evaluator.EvaluateLinkedDocument`, and `LinkDocuments` APIs.
 - Linked-document evaluation snapshots the caller's visible lexical binding tables and AST; section members remain lazy and linked exports contain only section-shared members.
 - Linking composes export thunks without forcing them and rejects duplicate export names with `ErrAmbiguousSharedMember`.
-- Added regression coverage for private-member exclusion, host thunk laziness, multi-document composition, duplicate exports, captured host scope, embedded linked-document reuse, and expression-document rejection.
+- Added regression coverage for private-member exclusion, host thunk laziness during evaluation and linking, multi-document composition, duplicate exports, captured host scope, embedded linked-document reuse, and expression-document rejection.
 - Existing `EvaluateProgram` behavior is preserved: its public result remains the legacy section view, while the shared/global and section-only export records are internal evaluation results.
 - CI has no usable step summaries or logs; local Go tests, vet, race, fuzz, and gofmt have not been verified. No test-pass claim is made.
