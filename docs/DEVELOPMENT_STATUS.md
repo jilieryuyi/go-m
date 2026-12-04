@@ -5288,7 +5288,7 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 
 - Nested function bodies in AddColumn expressions are now traversed for captured row-field references.
 - Nested function parameters form a shadow-only lexical scope; a nested parameter named `_` correctly shadows the outer each parameter.
-- Added M-source regressions for captured row aliases and nested parameter shadowing.
+- Added M-source regressions for captured row aliases, nested `_` shadowing, and nested parameters shadowing captured row aliases; shadowed dependencies remain conservatively unresolved.
 - Dependencies in nested closures are treated as potential dependencies of the generated value; invocation timing is not inferred.
 - Documentation: [P7-473](P7-473.md).
 - Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified.
