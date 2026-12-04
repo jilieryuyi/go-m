@@ -1979,3 +1979,12 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added explicit empty-path ID handling and batch-scoped pool reset to bound retained path state.
 - Added path identity/reconstruction tests, reference parity coverage, and nested-path benchmarks at 16/64/256 roots.
 - Exact-commit gofmt, full tests, race, vet, and benchmark execution remain pending; no measured speedup is claimed.
+
+
+## P7-652 — Structured lineage path differential stress coverage
+
+- Added deterministic randomized DAG parity tests (40 fixed seeds) comparing the optimized path-ID traversal with the formatted-path reference implementation.
+- Generated cases cover converging/shared routes, repeated path segments, terminal and unresolved nodes, and empty edge-path segments.
+- Added workspace reuse coverage across different graph batches to detect stale interned path state.
+- Added depth-sensitive benchmarks (2/8/32 path segments, 64 roots) against the formatted-path reference.
+- Exact-commit gofmt, full tests, race, vet, and benchmark execution remain pending; no performance claim is made.
