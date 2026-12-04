@@ -370,3 +370,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-421 — Retry-safe streaming Join probe-key preparation](docs/P7-421.md)
 
 - [P7-422 — Retry-safe Join build-index key evaluation](docs/P7-422.md)
+
+- [P7-423 — Retry-safe local streaming Group checkpoints](docs/P7-423.md)
