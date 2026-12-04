@@ -1289,3 +1289,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added coverage for dynamic equal lists, length mismatch, one-sided transient failure, row-budget interruption between side reads, and `Table.Distinct` fallback resumption.
 - Dynamic and known-length List values can now be compared through the same resumable cursor path when either side has unknown length. Both known and unknown List paths retain independent side buffers so budget failures cannot lose a completed read.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-371 equality frame lifecycle
+
+- Equality stack pops now zero the removed frame before reducing the slice length.
+- Terminal completion clears all remaining frames before dropping the pending slice, releasing references to nested Lists, Records, and buffered generator values.
+- Resumable cancellation and budget failures keep their pending state intact.
+- Added tests that inspect retained stack backing storage after successful comparison and early inequality.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
