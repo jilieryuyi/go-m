@@ -7651,3 +7651,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListGeneratorPermanentErrorPublicationWakesAllWaiters`: 24 concurrent consumers observe one memoized permanent error; the callback is released and subsequent reads do not re-run it.
 - Both tests use explicit barriers and waiter-registration observation to verify terminal publication and wake-up behavior without relying on scheduler timing.
 - See `docs/P8-64.md`. Execution of unit tests, race detector, and vet remains unverified in this environment.
+
+
+### P8-64 test-harness follow-up
+
+- Kept the terminal-publication test's AfterFunc observer local to the new test file to avoid coupling to helpers declared by unrelated test files.
+- Normalized Go source formatting and ensured producer barriers are released if waiter-registration setup times out, preventing leaked test goroutines on failure.
