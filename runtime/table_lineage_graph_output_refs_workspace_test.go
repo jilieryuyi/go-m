@@ -58,3 +58,19 @@ func TestBuildTableLineageOutputReferencesWorkspaceMatchesReference(t *testing.T
 		t.Fatalf("unrelated branch outputs = %#v, want %#v", got["unrelated"], want)
 	}
 }
+
+
+func TestTableLineageOutputReferenceWorkspaceGenerationRollover(t *testing.T) {
+	workspace := tableLineageOutputReferenceWorkspace{
+		queue: []string{"stale"},
+		visited: map[string]uint64{"stale": 9},
+		generation: ^uint64(0),
+	}
+	workspace.nextGeneration()
+	if workspace.generation != 1 {
+		t.Fatalf("generation after rollover = %d, want 1", workspace.generation)
+	}
+	if len(workspace.visited) != 0 {
+		t.Fatalf("stale visit stamps survived generation rollover: %#v", workspace.visited)
+	}
+}
