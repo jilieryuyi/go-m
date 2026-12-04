@@ -541,3 +541,38 @@ func TestGroupIncrementalRefundsAccumulatorMemoryShrinkage(t *testing.T) {
 		t.Fatalf("temporary GroupIncremental bytes after return=%d, want 0", got)
 	}
 }
+
+
+func TestGroupIncrementalPreservesResultAndAccumulatorCloseErrors(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("a")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resultErr := errors.New("result callback failed")
+	closeErr := errors.New("accumulator close failed")
+	closeCalls := 0
+	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name: "value",
+		NewAccumulator: func() TableAccumulator {
+			return &lifecycleTestAccumulator{
+				resultErr: resultErr,
+				closeErr: closeErr,
+				closeCalls: &closeCalls,
+			}
+		},
+	}}, GroupKindLocal)
+	if !errors.Is(err, resultErr) {
+		t.Fatalf("GroupIncremental error=%v, want Result callback error", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("GroupIncremental error=%v, want accumulator Close error too", err)
+	}
+	if result != nil {
+		t.Fatalf("result=%#v, want nil when Result and Close both fail", result)
+	}
+	if closeCalls != 1 {
+		t.Fatalf("Close calls=%d, want exactly one", closeCalls)
+	}
+}
