@@ -6036,3 +6036,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Omitted optional arguments receive the shared lazy null thunk; supplied expressions remain unevaluated during frame construction.
 - Added regression tests for supplied arguments, omitted optional arguments (short arity and nil slot), missing required arguments, and excess arguments.
 - Exact-HEAD workflow run 47303158701 failed on both attempts before runner allocation (`runner_id=0`, empty step list); no Go tests or static checks ran, so the result is inconclusive.
+
+
+## P7-551 — Invocation preflight and cancellation-safe completion (2026-12-04)
+
+- Centralized invocation argument-thunk construction in `Evaluator.invocationArgumentThunks`; Closure and Lazy NativeFunction paths now share it.
+- Eager NativeFunction calls now validate call shape before forcing argument expressions, while preserving source-order evaluation and named-parameter mapping.
+- Generic Callable named-argument rejection now precedes argument evaluation.
+- Added a shared host-context guard and applied it before/after native execution and before/after Closure body execution, preventing successful results from escaping canceled calls.
+- Added tests for eager arity preflight, named eager source evaluation order, and cancellation during eager/lazy native and Closure execution.
+- CI runner-allocation failures remain inconclusive; no test pass is claimed without an executed workflow.
