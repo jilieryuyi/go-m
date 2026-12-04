@@ -4714,3 +4714,13 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added lazy wide-List and lazy wide-Record tests proving later values are not forced before earlier comparisons complete and each thunk is forced once across retry.
 - Dynamic generator Lists still use the existing materialization fallback because safely pairing two independently advancing iterators requires buffered two-sided lookahead. This is explicitly left as follow-up work rather than claiming full streaming support.
 - No M syntax change. Formatting, unit tests, race, vet, and exact-HEAD CI remain unverified.
+
+
+## P7-370 — Streaming dynamic List equality (2026-12-04)
+
+- Removed the dynamic-generator materialization fallback from structural equality.
+- Unknown-length Lists now use independent indexed cursors with one-value buffers on each side. The parent frame retains a successfully fetched left/right value if the other side fails transiently.
+- End-of-list is detected independently on each side; equal exhaustion completes the container, while one-sided exhaustion reports inequality.
+- Added tests for dynamic equality, unequal lengths, transient one-sided failure, and row-budget exhaustion between the two reads.
+- Known-length List and Record comparisons remain incremental from P7-369.
+- Formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
