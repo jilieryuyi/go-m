@@ -7816,3 +7816,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Transient evaluation-budget errors leave both layers pending/retryable; a fresh EvaluationContext successfully retries the same item.
 - No production change was justified by source inspection; see `docs/P8-83.md`.
 - Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-84)
+
+- Added three end-to-end tests for Thunk → List Generator → Thunk.
+- Success is memoized at all layers; transient row-budget failure leaves all layers retryable; permanent root-cause identity is retained and memoized across all layers.
+- No production change was justified by source inspection. See `docs/P8-84.md`.
+- Go tests, race detector, vet, and exact-HEAD CI remain unverified.
