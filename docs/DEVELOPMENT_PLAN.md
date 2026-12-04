@@ -3285,3 +3285,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Audit metadata retention across value transformations, table/list operations, serialization, and host interop.
 - Add differential tests for cancellation, evaluation budgets, and lazy metadata records.
 - Add execution-plan benchmarks for compiled vs interpreted list/record/metadata workloads.
+
+
+## P7-570 follow-up
+
+- Audit metadata preservation/loss behavior for every value-transforming standard-library function; document and test intentional propagation rules.
+- Add metadata-aware host conversion and serialization contracts without leaking metadata into ordinary record fields.
+- Add tests for metadata on functions, lists, records, tables, and error values, including lazy forcing and cancellation.
+- Compare Value.Metadata/ReplaceMetadata behavior against Microsoft M conformance cases, including null and error values.
+- Obtain an actual Go test/race/vet run on the exact main HEAD; diagnose runner provisioning separately from code failures.
+- Add compiled/interpreted benchmarks for metadata access and replacement.
