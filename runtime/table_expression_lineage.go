@@ -34,10 +34,13 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 	// the implicit each parameter: a let binding is allowed to shadow it.
 	var isRowValue func(ast.Expr) bool
 	isRowValue = func(expression ast.Expr) bool {
-		identifier, ok := expression.(*ast.Identifier)
-		if !ok {
-			return false
-		}
+			if parenthesized, ok := expression.(*ast.ParenthesizedExpr); ok {
+				return isRowValue(parenthesized.Expression)
+			}
+			identifier, ok := expression.(*ast.Identifier)
+			if !ok {
+				return false
+			}
 		for i := len(letScopes) - 1; i >= 0; i-- {
 			if binding, exists := letScopes[i][identifier.Name]; exists {
 				if resolving[binding] {
