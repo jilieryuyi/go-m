@@ -1469,7 +1469,10 @@ func (it *distinctTableIterator) Close() error {
 	it.hasPendingRow = false
 	it.releaseState()
 	it.keyNames = nil
-	if it.inner != nil { it.closeErr = it.inner.Close() }
+	if it.inner != nil {
+		it.closeErr = it.inner.Close()
+		it.inner = nil
+	}
 	return it.closeErr
 }
 
