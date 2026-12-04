@@ -1137,3 +1137,31 @@ func TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality(t *testin
 		t.Fatalf("embedded/ordinary record equality = %v; want true", crossKind)
 	}
 }
+
+func TestEmbeddedDocumentValueRejectsIncompleteHandleWithoutPanicking(t *testing.T) {
+	invalid := Value{kind: KindEmbeddedDocument, embeddedDocument: &EmbeddedDocument{}}
+	if _, ok := invalid.EmbeddedDocument(); ok {
+		t.Fatal("accessor accepted an embedded handle without a linked document")
+	}
+	if invalid.IsRecordLike() {
+		t.Fatal("incomplete embedded handle was classified as record-like")
+	}
+	if _, ok := invalid.RecordFieldCount(); ok {
+		t.Fatal("incomplete embedded handle exposed a field count")
+	}
+	if _, err := invalid.RecordFieldAtWithContext(0, NewEvaluationContext()); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("RecordFieldAt error = %v", err)
+	}
+	if _, err := invalid.FieldsWithContext(NewEvaluationContext()); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("FieldsWithContext error = %v", err)
+	}
+	if _, _, err := invalid.FieldWithContext("X", NewEvaluationContext()); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("FieldWithContext error = %v", err)
+	}
+	if _, ok := invalid.Fields(); ok {
+		t.Fatal("Fields accepted an incomplete embedded handle")
+	}
+	if _, ok := invalid.Field("X"); ok {
+		t.Fatal("Field accepted an incomplete embedded handle")
+	}
+}
