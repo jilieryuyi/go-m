@@ -275,3 +275,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-367 — Bounded structural equality traversal work](docs/P7-367.md)
+
+
+- [P7-368 — Structural equality work-stack memory budget](docs/P7-368.md)
