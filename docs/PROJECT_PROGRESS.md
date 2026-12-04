@@ -2256,3 +2256,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - This does not claim exact attribution for fused iterators: mapping status remains candidate/ambiguous, and operator counters continue to be attributed only where the runtime can uniquely identify a logical node.
 - Commits: 9f1e404 (per-operation candidate mapping), 8486b2d (mapping and snapshot tests).
 - Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
+
+## P7-689 — Physical mapping confidence summary
+
+- Added `TablePhysicalMappingSummary` and `SummarizeTablePhysicalMappings` to report exact, candidate, ambiguous, and unmapped physical iterator counts for a traversal snapshot.
+- The summary also reports sorted operation names with ambiguous logical candidates and operations that currently have no logical candidate. This makes uncertainty visible to explain/diagnostic consumers without inventing a node attribution.
+- The helper is a pure derivation from an existing snapshot; it does not mutate execution statistics or reinterpret candidate mappings as exact.
+- Added coverage for all four mapping statuses, deterministic operation ordering, and detached summary slices.
+- Inclusive operator elapsed time remains explicitly inclusive. Exclusive timing is deferred until nested iterator timing can be measured at actual call boundaries; subtracting aggregated child durations would be incorrect for fused operators and repeated `Next` calls.
+- Commits: f59eed2 (mapping confidence summary), 2abe201 (summary tests).
+- Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
