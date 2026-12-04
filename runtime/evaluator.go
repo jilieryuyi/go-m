@@ -19,6 +19,7 @@ var (
 	ErrProgramHasNoExpression = errors.New("program does not contain an expression")
 	ErrInvalidProgramShape = errors.New("invalid M program shape")
 	ErrInvalidSectionDeclaration = errors.New("invalid section declaration")
+	ErrAmbiguousSharedMember = errors.New("ambiguous shared member")
 	ErrInvalidLiteral        = errors.New("invalid M literal")
 	ErrTypeMismatch          = errors.New("M value type mismatch")
 	ErrDivisionByZero        = errors.New("division by zero")
@@ -62,6 +63,9 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 
 	switch node := expression.(type) {
 	case *ast.Literal:
+		if node.Kind == token.IntrinsicKeyword {
+			return environment.GetWithContext(node.Value, context)
+		}
 		return evaluateLiteral(node)
 	case *ast.MetadataExpr:
 		return e.evaluateMetadata(node, environment, context)
