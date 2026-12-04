@@ -154,14 +154,14 @@ func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Arg
 	if len(callArguments) != len(values) {
 		return nil, fmt.Errorf("invocation argument/thunk count mismatch")
 	}
+	positions, supplied, err := bindArgumentPositions(parameters, callArguments)
+	if err != nil {
+		return nil, err
+	}
 	for _, value := range values {
 		if value == nil {
 			return nil, fmt.Errorf("invalid invocation argument thunk")
 		}
-	}
-	positions, supplied, err := bindArgumentPositions(parameters, callArguments)
-	if err != nil {
-		return nil, err
 	}
 	ordered := make([]*Thunk, len(parameters))
 	for argumentIndex, parameterIndex := range positions {
