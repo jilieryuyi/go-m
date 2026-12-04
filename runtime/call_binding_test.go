@@ -146,3 +146,18 @@ func TestCallArgumentThunksPreserveExplicitNullThunk(t *testing.T) {
 	got, err := ordered[0].Force(NewEvaluationContext())
 	if err != nil || got.Kind() != KindNull { t.Fatalf("explicit null thunk = %v, %v", got, err) }
 }
+
+
+func TestCallBinderPresenceTracksNamedArgumentAfterOmittedMiddle(t *testing.T) {
+	parameters := []callParameter{{name: "first"}, {name: "middle", optional: true}, {name: "last"}}
+	arguments := []*ast.Argument{
+		{Value: &ast.Literal{}},
+		{Name: &ast.Identifier{Name: "last"}, Value: &ast.Literal{}},
+	}
+	_, supplied, err := bindCallArgumentsWithPresence(parameters, arguments, []Value{NumberFromInt64(1), NumberFromInt64(3)})
+	if err != nil { t.Fatal(err) }
+	want := []bool{true, false, true}
+	for i := range want {
+		if supplied[i] != want[i] { t.Fatalf("presence = %v, want %v", supplied, want) }
+	}
+}
