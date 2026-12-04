@@ -445,3 +445,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-462 — Deterministic column-operation diagnostics](docs/P7-462.md)
 
 - [P7-463 — TransformColumnTypes query-plan lineage](docs/P7-463.md)
+
+- [P7-464 — TransformColumns column lineage](docs/P7-464.md)
