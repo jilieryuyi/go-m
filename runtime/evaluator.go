@@ -456,12 +456,12 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			switch pair.left.Kind() {
 			case KindInvalid, KindNull:
-				state.pending = state.pending[:last]
+				state.popPending()
 				continue
 			case KindLogical:
 				left, _ := pair.left.Logical()
 				right, _ := pair.right.Logical()
-				state.pending = state.pending[:last]
+				state.popPending()
 				if left != right {
 					state.done, state.equal, state.pending = true, false, nil
 					return false, nil
@@ -470,7 +470,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			case KindNumber:
 				left, _ := pair.left.Number()
 				right, _ := pair.right.Number()
-				state.pending = state.pending[:last]
+				state.popPending()
 				if left.Cmp(right) != 0 {
 					state.done, state.equal, state.pending = true, false, nil
 					return false, nil
@@ -479,7 +479,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			case KindText:
 				left, _ := pair.left.Text()
 				right, _ := pair.right.Text()
-				state.pending = state.pending[:last]
+				state.popPending()
 				if left != right {
 					state.done, state.equal, state.pending = true, false, nil
 					return false, nil
@@ -515,14 +515,14 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				pair.initialized = true
 				continue
 			default:
-				state.pending = state.pending[:last]
+				state.popPending()
 				state.done, state.equal, state.pending = true, false, nil
 				return false, nil
 			}
 		}
 
 		if pair.left.Kind() == KindList && !pair.dynamic && pair.index >= pair.length {
-			state.pending = state.pending[:last]
+			state.popPending()
 			continue
 		}
 		if pair.left.Kind() == KindList {
@@ -550,7 +550,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 			if pair.dynamic && (pair.leftDone || pair.rightDone) {
 				if pair.leftDone && pair.rightDone {
-					state.pending = state.pending[:last]
+					state.popPending()
 					continue
 				}
 				state.done, state.equal, state.pending = true, false, nil
@@ -558,7 +558,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 		}
 		if pair.left.Kind() == KindRecord && pair.index >= pair.length {
-			state.pending = state.pending[:last]
+			state.popPending()
 			continue
 		}
 		// Reserve one child frame before advancing the parent cursor. If the
