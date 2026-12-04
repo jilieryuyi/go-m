@@ -159,3 +159,54 @@ func TestExpandTableColumnKeepsNullableAndOptionalFieldMetadataIndependent(t *te
 		t.Fatalf("optional absent value=%v found=%t err=%v", optional, found, err)
 	}
 }
+
+
+func TestExpandTableColumnSkipsRowsMissingOptionalNestedColumn(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "value", Type: textType},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	nested, err := NewTable([]TableColumn{{Name:"value", Type:&textType}}, []Value{
+		mustRecord(t, RecordField{Name:"value", Value:TextValue("present")}),
+	})
+	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{
+		{Name:"id", TypeName:"number"},
+		{Name:"nested", Type:&nestedType, Optional:true},
+	}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"nested", Value:TableValue(nested)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(3)}, RecordField{Name:"nested", Value:NullValue()}),
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := value.Table()
+	materialized, err := result.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if materialized.RowCount() != 1 { t.Fatalf("rows=%d, want 1", materialized.RowCount()) }
+	if got := materialized.Rows()[0].String(); got != `[id = 1, value = "present"]` {
+		t.Fatalf("expanded row = %s", got)
+	}
+}
+
+func TestExpandTableColumnStillRejectsMissingRequiredNestedColumn(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name:"value", Type:textType}}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row:&rowType}
+	source, err := NewTable([]TableColumn{{Name:"nested", Type:&nestedType}}, []Value{
+		mustRecord(t),
+	})
+	if err != nil { t.Fatal(err) }
+	value, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"), ListValue(TextValue("value")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	result, _ := value.Table()
+	if _, err := result.Materialize(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("expected missing required nested column error")
+	}
+}
