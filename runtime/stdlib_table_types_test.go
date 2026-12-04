@@ -181,3 +181,77 @@ func TestTableTransformColumnTypesNullableBoundary(t *testing.T) {
 		}
 	})
 }
+
+func TestTableTransformColumnTypesExposesPlanAndIdentityLineage(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &numberType},
+		{Name: "label", TypeName: "text", Type: &textType},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: TextValue("42")},
+			RecordField{Name: "label", Value: TextValue("answer")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := source.TransformColumnTypesLazy([]TableColumnTypeTransform{
+		{Column: "id", Type: numberType},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := result.Plan()
+	if plan.Operation != "TransformColumnTypes" {
+		t.Fatalf("plan operation = %q, want TransformColumnTypes", plan.Operation)
+	}
+	if len(plan.Children) != 1 {
+		t.Fatalf("plan children = %d, want 1", len(plan.Children))
+	}
+	if len(plan.ColumnLineage) != 2 {
+		t.Fatalf("column lineage = %#v, want two identity mappings", plan.ColumnLineage)
+	}
+	for i, name := range []string{"id", "label"} {
+		lineage := plan.ColumnLineage[i]
+		if lineage.OutputName != name || lineage.SourceName != name {
+			t.Errorf("lineage[%d] = %#v, want %q -> %q", i, lineage, name, name)
+		}
+	}
+	rows, err := result.ToRecords().ListWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("row count = %d, want 1", len(rows))
+	}
+	id, found, err := rows[0].FieldWithContext("id", NewEvaluationContext())
+	if err != nil || !found || id.String() != "42" {
+		t.Fatalf("converted id = %v, found=%t, err=%v", id, found, err)
+	}
+}
+
+func TestTableTransformColumnTypesZeroRowsStillExposesSchemaPlan(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable([]TableColumn{{Name: "amount"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := source.TransformColumnTypesLazy([]TableColumnTypeTransform{
+		{Column: "amount", Type: numberType},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.RowCount() != 0 {
+		t.Fatalf("row count = %d, want 0", result.RowCount())
+	}
+	if got := result.Plan().Operation; got != "TransformColumnTypes" {
+		t.Fatalf("plan operation = %q, want TransformColumnTypes", got)
+	}
+	column := result.Columns()[0]
+	if column.Type == nil || column.Type.String() != "number" {
+		t.Fatalf("zero-row output schema = %#v", column)
+	}
+}
