@@ -5105,3 +5105,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Exact-HEAD gofmt, Go tests, race tests, vet, and CI remain unverified; no test-pass claim is made.
 
 - Extended P7-421 coverage to cancellation inside the probe source's `Next`: Join retains the returned row, does not evaluate its key during the canceled turn, retries without a second source pull, and closes the source exactly once. Added runtime/table_join_source_cancel_retry_test.go.
+
+
+## P7-422 — Retry-safe Join build-index key evaluation (2026-12-04)
+
+- Added a cancellation boundary after right/build-side lazy key extraction and before local hash/fallback index mutation.
+- A canceled build-key evaluation now rolls back its unpublished index reservation and local index state while retaining the completed build snapshot for retry.
+- Added runtime/table_join_build_cancel_retry_test.go covering cancellation after a lazy key returns a value, non-publication of index state, snapshot retention, successful retry, exactly-once key evaluation, and reservation release across both contexts.
+- Recent Actions runs still report failure without accessible step details; exact-HEAD Go validation remains unconfirmed.
