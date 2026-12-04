@@ -7962,3 +7962,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added exact-budget regression coverage for all three operations.
 - Source-level changes are committed; Go formatting, unit tests, race detector, vet, and exact-HEAD CI remain unverified.
 - See `docs/P8-98.md`.
+
+## Latest continuation (2026-12-05, P8-99)
+
+- Removed redundant defensive-copy layers in `List.Split`: page buffers are copied once into owned slices, and both page Values and the outer page list transfer those buffers through runtime-private Value construction.
+- Reduced the budget from two outer page slots per page to one while retaining one reservation per page element.
+- Added an exact-budget regression for splitting five elements into three pages (192 bytes: five page slots plus three outer references).
+- Source changes and tests are committed; formatting, unit tests, race detector, vet, and exact-HEAD CI remain unverified.
+- See `docs/P8-99.md`.
