@@ -5103,3 +5103,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Cancellation leaves the probe row and key checkpoint intact; retry with a healthy EvaluationContext resumes without advancing the left source, and memoized key evaluation is not repeated.
 - Added runtime/table_join_probe_retry_test.go for lazy-key cancellation, candidate-state non-publication, successful retry, correct output, and exactly-once key thunk evaluation.
 - Exact-HEAD gofmt, Go tests, race tests, vet, and CI remain unverified; no test-pass claim is made.
+
+- Extended P7-421 coverage to cancellation inside the probe source's `Next`: Join retains the returned row, does not evaluate its key during the canceled turn, retries without a second source pull, and closes the source exactly once. Added runtime/table_join_source_cancel_retry_test.go.
