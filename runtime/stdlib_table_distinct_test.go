@@ -276,3 +276,27 @@ func TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns(t *
 	if err != nil || !found { t.Fatalf("first label found=%t err=%v", found, err) }
 	if got, _ := first.Text(); got != "first" { t.Fatalf("first retained label = %q, want first", got) }
 }
+
+
+func TestStandardLibraryDistinctSupportsComparerFunction(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.Distinct(
+		Table.FromRows({{1, "first"}, {1, "duplicate"}, {2, "second"}}, {"id", "label"}),
+		(x, y) => x[id] = y[id]
+	)`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+	materialized, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("materialize: %v", err) }
+	if materialized.RowCount() != 2 { t.Fatalf("distinct rows = %d, want 2", materialized.RowCount()) }
+	first, found, err := materialized.rows[0].FieldWithContext("label", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("first label found=%t err=%v", found, err) }
+	if got, _ := first.Text(); got != "first" { t.Fatalf("first retained label = %q, want first", got) }
+}
+
+func TestStandardLibraryDistinctComparerMustReturnLogical(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.Distinct(Table.FromRows({{1}}, {"id"}), (x, y) => 1)`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+	_, err := table.Materialize(NewEvaluationContext(), 0)
+	if err == nil { t.Fatal("expected comparer result type error") }
+}
