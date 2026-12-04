@@ -3905,3 +3905,12 @@ Audit all Value operations before adding a dedicated kind: formatting/String, eq
 - [ ] Audit evaluator operators, type inference, equality, metadata, cloning, and serialization.
 - [ ] Define embedded payload/path grammar and implement M Embedded.Value(value, path).
 - [ ] Execute tests and repository quality gates.
+
+### P8-23 continuation — Record and type standard library
+
+- [x] Accept embedded values in record primitive and structural type checks.
+- [x] Infer record shape through Type.ForValue.
+- [x] Integrate Record field count/value/list/table/reorder/transform operations and lazy FieldOrDefault.
+- [x] Keep process-local embedded handles out of the serializable host-value wire format.
+- [ ] Complete audit of all value consumers, metadata/type operations, and cross-document lifecycle semantics.
+- [ ] Execute tests and repository quality gates.
