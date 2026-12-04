@@ -327,3 +327,51 @@ func TestExecutionPlanCompiledFunctionMatchesInterpreter(t *testing.T) {
 		})
 	}
 }
+
+func TestExecutionPlanCompilesEachAndTryExpressions(t *testing.T) {
+	sources := []string{
+		"let increment = each _ + 1 in increment(41)",
+		"try 42",
+		"try error \"boom\"",
+		"try error \"boom\" otherwise 42",
+		"try error \"boom\" catch (e) => 42",
+		"try 42 otherwise missing",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil {
+				t.Fatalf("compile: %v", err)
+			}
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
+			}
+			if wantErr != nil && (errors.Is(wantErr, ErrCyclicThunk) != errors.Is(gotErr, ErrCyclicThunk)) {
+				t.Fatalf("error classification mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+		})
+	}
+}
+
+func TestExecutionPlanCompiledEachPreservesClosureCapture(t *testing.T) {
+	plan, _ := compileSource(t, "let offset = 10, addOffset = each _ + offset in addOffset(32)")
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "42" {
+		t.Fatalf("compiled each closure = %v, %v; want 42", got, err)
+	}
+}
+
+func TestExecutionPlanCompiledTryCatchReceivesErrorRecord(t *testing.T) {
+	plan, _ := compileSource(t, "try error \"boom\" catch (e) => if e[Reason] = \"boom\" then 42 else 0")
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "42" {
+		t.Fatalf("compiled try/catch = %v, %v; want 42", got, err)
+	}
+}
