@@ -563,8 +563,18 @@ func TestNestedJoinRightOuterMixedMatchesAndLineage(t *testing.T) {
 		len(trace[0].Sources) != 2 || trace[0].Sources[0].InputIndex != 1 ||
 		trace[0].Sources[0].ColumnName != "other" ||
 		trace[0].Sources[1].InputIndex != 1 ||
-		trace[0].Sources[1].ColumnName != "payload" {
-		t.Fatalf("nested payload lineage = %#v; want dependencies on right input columns", trace)
+		trace[0].Sources[1].ColumnName != "payload" ||
+		len(trace[0].Sources[0].Path) != 1 || trace[0].Sources[0].Path[0] != "other" ||
+		len(trace[0].Sources[1].Path) != 1 || trace[0].Sources[1].Path[0] != "payload" {
+		t.Fatalf("nested payload lineage = %#v; want right-input dependencies with nested field selectors", trace)
+	}
+	// Plan snapshots must detach nested path slices just like the other
+	// lineage collections.
+	planSnapshot := joined.Plan()
+	planSnapshot.ColumnLineage[len(planSnapshot.ColumnLineage)-1].Sources[1].Path[0] = "mutated"
+	freshPlan := joined.Plan()
+	if got := freshPlan.ColumnLineage[len(freshPlan.ColumnLineage)-1].Sources[1].Path[0]; got != "payload" {
+		t.Fatalf("NestedJoin plan aliases nested source path: %q", got)
 	}
 
 	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(),
