@@ -4068,3 +4068,14 @@ Next: audit nested generator permanent/transient error ownership and ensure term
 - [ ] Run focused tests, full suite, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: exercise mixed Thunk → Generator → Thunk nesting, including cancellation, permanent failure identity, and transient retry behavior.
+
+
+## P8-84 — Mixed Thunk → Generator → Thunk chain
+
+- [x] Verify successful values are memoized across all three lazy layers.
+- [x] Verify transient inner-thunk budget failures leave all layers retryable.
+- [x] Verify a fresh EvaluationContext retries the same chain and publishes one value.
+- [x] Verify permanent root-cause identity survives all three layers and is memoized.
+- [ ] Run focused tests, full suite, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: audit nested lazy cycle detection and evaluation-depth accounting across mixed Thunk/Generator/record/list boundaries; repair any bypasses.
