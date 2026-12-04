@@ -32,6 +32,8 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
+	var pendingSnapshot Value
+	var hasPendingSnapshot bool
 	var seenIndex int
 	var listIndex int
 	var itemIndex int
@@ -50,6 +52,8 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 				}
 				pending = item
 				hasPending = true
+				hasPendingSnapshot = false
+				pendingSnapshot = Value{}
 				seenIndex = 0
 				listIndex = 0
 				itemIndex = 0
@@ -94,16 +98,23 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 				hasPending = false
 				continue
 			}
-			snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
-			if snapshotErr != nil {
-				return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
+			if !hasPendingSnapshot {
+				snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
+				if snapshotErr != nil {
+					return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
+				}
+				pendingSnapshot = snapshot
+				hasPendingSnapshot = true
 			}
-			if err := seen.addWithContext(snapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1)); err != nil {
+			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1)); err != nil {
 				return Value{}, false, err
 			}
+			result := pendingSnapshot
 			pending = Value{}
+			pendingSnapshot = Value{}
 			hasPending = false
-			return snapshot, true, nil
+			hasPendingSnapshot = false
+			return result, true, nil
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
