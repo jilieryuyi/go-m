@@ -474,3 +474,24 @@ func TestGroupIncrementalRejectsAccumulatorExceedingDeclaredInitialBytesAndClose
 	if err == nil { t.Fatal("expected initial retained bytes to exceed declaration") }
 	if closeCalls != 1 { t.Fatalf("Close calls=%d, want 1 after declaration mismatch", closeCalls) }
 }
+
+
+func TestIncrementalGroupReservationArithmeticChecksOverflow(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	if _, err := incrementalGroupDescriptorBytes(maxInt, 0); err == nil {
+		t.Fatal("oversized group key descriptor unexpectedly succeeded")
+	}
+	if _, err := incrementalGroupDescriptorBytes(1, maxInt); err == nil {
+		t.Fatal("oversized aggregation descriptor unexpectedly succeeded")
+	}
+	if got, err := incrementalGroupDescriptorBytes(2, 3); err != nil || got != 64+2*24+3*64 {
+		t.Fatalf("descriptor bytes = %d, err = %v", got, err)
+	}
+	maxInt64 := int64(^uint64(0) >> 1)
+	if _, err := addIncrementalGroupReservationBytes(maxInt64, 1); err == nil {
+		t.Fatal("overflowing group reservation sum unexpectedly succeeded")
+	}
+	if got, err := addIncrementalGroupReservationBytes(12, 30); err != nil || got != 42 {
+		t.Fatalf("reservation sum = %d, err = %v", got, err)
+	}
+}
