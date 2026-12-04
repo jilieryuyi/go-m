@@ -37,6 +37,14 @@ func BenchmarkTableColumnDependencyWorkspaceReuse(b *testing.B) {
 					dependencyWorkspaceBenchmarkSink = len(rows)
 				}
 			})
+			b.Run("shared_workspace_clear_maps",func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for n:=0;n<b.N;n++ {
+					rows := buildDependencyRowsWithClearedWorkspace(roots,byID,adj)
+					dependencyWorkspaceBenchmarkSink = len(rows)
+				}
+			})
 			b.Run("fresh_workspace_per_root",func(b *testing.B) {
 				b.ReportAllocs()
 				b.ResetTimer()
@@ -51,4 +59,75 @@ func BenchmarkTableColumnDependencyWorkspaceReuse(b *testing.B) {
 			})
 		})
 	}
+}
+
+
+// buildDependencyRowsWithClearedWorkspace is the pre-generation-stamp
+// implementation retained as a benchmark baseline.
+func buildDependencyRowsWithClearedWorkspace(
+	roots []TableLineageRoot,
+	byID map[string]ColumnLineageGraphNode,
+	adj map[string][]ColumnLineageGraphEdge,
+) []TableColumnDependency {
+	type state struct {
+		nodeID string
+		path []string
+	}
+	result := make([]TableColumnDependency, 0, len(roots))
+	queue := make([]state, 0)
+	visited := make(map[tableColumnDependencyVisitKey]struct{})
+	seenSources := make(map[string]struct{})
+	seenReferences := make(map[string]struct{})
+	for _, root := range roots {
+		queue = queue[:0]
+		clear(visited)
+		clear(seenSources)
+		clear(seenReferences)
+		row := TableColumnDependency{OutputName: root.OutputName}
+		queue = append(queue, state{nodeID: root.NodeID})
+		for head := 0; head < len(queue); head++ {
+			current := queue[head]
+			key := tableColumnDependencyVisitKey{nodeID: current.nodeID, path: fmt.Sprintf("%q", current.path)}
+			if _, ok := visited[key]; ok {
+				continue
+			}
+			visited[key] = struct{}{}
+			node, ok := byID[current.nodeID]
+			if !ok {
+				continue
+			}
+			if node.Unresolved {
+				row.Unresolved = true
+			}
+			if node.Terminal {
+				if _, ok := seenSources[node.Column]; !ok {
+					seenSources[node.Column] = struct{}{}
+					row.SourceColumns = append(row.SourceColumns, node.Column)
+				}
+				path := current.path
+				if len(path) == 0 && len(node.SourcePath) > 0 {
+					path = node.SourcePath
+				}
+				source := TableColumnDependencySource{
+					NodeID: node.ID, PlanNodeID: node.PlanNodeID,
+					Operation: node.Operation, ColumnName: node.Column,
+					Path: append([]string(nil), path...),
+				}
+				identity := lineageDependencyIdentity(source)
+				if _, ok := seenReferences[identity]; !ok {
+					seenReferences[identity] = struct{}{}
+					row.SourceReferences = append(row.SourceReferences, source)
+				}
+			}
+			for _, edge := range adj[current.nodeID] {
+				nextPath := current.path
+				if len(edge.SourcePath) > 0 {
+					nextPath = append(append([]string(nil), current.path...), edge.SourcePath...)
+				}
+				queue = append(queue, state{nodeID: edge.To, path: nextPath})
+			}
+		}
+		result = append(result, row)
+	}
+	return result
 }
