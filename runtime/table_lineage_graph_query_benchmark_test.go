@@ -534,3 +534,39 @@ func BenchmarkTableLineageGraphSparseEdgePatch(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkTableLineageGraphInteriorDeletion compares the copy-on-write
+// deletion path with rebuilding the same candidate graph from scratch. Each
+// graph contains many independent output roots so only one dependency row is
+// affected by deleting source-0.
+func BenchmarkTableLineageGraphInteriorDeletion(b *testing.B) {
+	for _, rootCount := range []int{100, 1000, 10000} {
+		graph := benchmarkSparseLineageRootGraph(b, rootCount)
+		candidate := cloneTableLineageGraph(graph)
+		candidate.Nodes = append(candidate.Nodes[:1], candidate.Nodes[2:]...)
+		candidate.Edges = append(candidate.Edges[:0], candidate.Edges[1:]...)
+		changes := TableLineageGraphChangeSet{RemovedNodeIDs: []string{"source-0"}}
+
+		b.Run(fmt.Sprintf("incremental/roots_%d", rootCount), func(b *testing.B) {
+			index, err := NewTableLineageGraphIndex(graph)
+			if err != nil { b.Fatal(err) }
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				next, err := index.ApplyChanges(changes)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = next
+			}
+		})
+		b.Run(fmt.Sprintf("full_rebuild/roots_%d", rootCount), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				index, err := NewTableLineageGraphIndex(candidate)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = index
+			}
+		})
+	}
+}

@@ -1793,3 +1793,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - A defensive fallback computes any unexpectedly missing old row rather than publishing an incomplete matrix.
 - Replacing the root set in the same patch continues to use the validated full-rebuild path, keeping the incremental contract narrow and explicit.
 - Added parity coverage confirming selective row recomputation matches a fresh full index and preserves unaffected output rows.
+
+
+## P7-628 — Interior deletion benchmark
+
+- Added a benchmark comparing pure interior-node deletion through ApplyChanges against construction of the equivalent candidate graph from scratch.
+- The workload uses independent output roots and deletes one terminal source, isolating the benefit of copy-on-write adjacency buckets and selective dependency-row recomputation.
+- Benchmark sizes cover 100, 1,000, and 10,000 roots. Runtime measurements must be collected on a machine with a working Go toolchain; CI runner allocation has not been available in the current environment.

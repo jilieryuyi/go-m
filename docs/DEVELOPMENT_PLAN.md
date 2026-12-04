@@ -3561,3 +3561,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - P7-627: add deterministic randomized multi-node deletion differential tests and benchmark copy-on-write deletion against full index rebuild.
 
 - P7-627: selective dependency-row recomputation now follows reverse reachability from deleted nodes; next expand mixed deletion/edge patch differential coverage and benchmark the update paths.
+
+- P7-628: benchmark copy-on-write interior deletion against full rebuild at increasing graph sizes; collect Go benchmark results when CI runner capacity is restored.
