@@ -219,6 +219,9 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
+		// The source may cancel the consumer while producing a row. Retain the
+		// row, but do not invoke user predicates under an already-canceled context.
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingKeep {
 			result, err := invokeHostFunction(it.predicate, []Value{it.pendingRow}, context)
 			if err != nil {
@@ -307,6 +310,8 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			it.predicateCursor = 0
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsIn: 1}) }
 		}
+		// Preserve the acquired row across cancellation before predicate execution.
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row := it.pendingRow
 		keep := true
 		if it.hasPendingKeep { keep = it.pendingKeep }
@@ -426,6 +431,8 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 				it.addOperator("Filter", TableOperatorStats{RowsIn: 1})
 			}
 		}
+		// Do not force projected fields or invoke predicates after source-side cancellation.
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row := it.pendingRow
 		if !it.hasPendingProjected {
 			projectionErr := func() error {
@@ -591,6 +598,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 		}
 
+		// Source acquisition can itself cancel the consumer; keep the row for retry.
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		row := it.pendingRow
 		keep := true
 		if it.hasPendingKeep { keep = it.pendingKeep }
@@ -749,6 +758,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 			it.stats.addOperator("Project", TableOperatorStats{RowsIn: 1})
 		}
 	}
+	// The pending row is retained if the source canceled this consumer while
+	// returning it; avoid running a transform callback in that canceled turn.
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	workingSet := newTableWorkingSet(context)
 	if err := workingSet.Reserve(64); err != nil {
 		return Value{}, false, fmt.Errorf("%s row %d working set: %w", it.label, it.index, err)
