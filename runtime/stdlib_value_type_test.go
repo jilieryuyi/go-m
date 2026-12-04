@@ -652,6 +652,19 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"List", "Count", []string{"list"}, "number"},
 		{"List", "Transform", []string{"list", "function"}, "list"},
 		{"List", "Select", []string{"list", "function"}, "list"},
+		{"Number", "Sign", []string{"number"}, "number"},
+		{"Number", "Min", []string{"number", "number"}, "number"},
+		{"Number", "Max", []string{"number", "number"}, "number"},
+		{"Logical", "Not", []string{"logical"}, "logical"},
+		{"Logical", "ToText", []string{"logical"}, "text"},
+		{"Text", "Upper", []string{"text"}, "text"},
+		{"Text", "Lower", []string{"text"}, "text"},
+		{"Text", "Trim", []string{"text"}, "text"},
+		{"List", "IsEmpty", []string{"list"}, "logical"},
+		{"List", "Reverse", []string{"list"}, "list"},
+		{"List", "AllTrue", []string{"list"}, "logical"},
+		{"List", "AnyTrue", []string{"list"}, "logical"},
+		{"List", "Accumulate", []string{"list", "any", "function"}, "any"},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
@@ -673,6 +686,8 @@ func TestCoreStandardLibraryDeclarativeSignaturesRejectWrongKinds(t *testing.T) 
 		{"List", "Count", []Value{TextValue("not a list")}},
 		{"List", "Transform", []Value{ListValue(NumberFromInt64(1)), NumberFromInt64(2)}},
 		{"List", "Select", []Value{ListValue(NumberFromInt64(1)), LogicalValue(true)}},
+		{"Logical", "Not", []Value{TextValue("true")}},
+		{"List", "Accumulate", []Value{ListValue(NumberFromInt64(1)), NumberFromInt64(0), NumberFromInt64(2)}},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
