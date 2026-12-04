@@ -132,3 +132,122 @@ func TestListGeneratorCanceledWaiterKeepsProducerAndPublishedPrefix(t *testing.T
 	if err != nil || value.String() != "5" { t.Fatalf("cached item=%v err=%v", value, err) }
 	if got := calls.Load(); got != 1 { t.Fatalf("generator calls=%d, want 1", got) }
 }
+
+
+func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) {
+	const canceledWaiters = 6
+	const liveWaiters = 18
+	ownerEntered := make(chan struct{})
+	releaseOwner := make(chan struct{})
+	permanentErr := errors.New("source evaluation failed")
+	var calls atomic.Int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls.Add(1)
+		close(ownerEntered)
+		<-releaseOwner
+		return Value{}, permanentErr
+	})
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContext())
+		ownerResult <- err
+	}()
+	select {
+	case <-ownerEntered:
+	case <-time.After(time.Second):
+		t.Fatal("owner evaluator did not start")
+	}
+
+	total := canceledWaiters + liveWaiters
+	contexts := make([]*observedAfterFuncContext, canceledWaiters)
+	cancels := make([]context.CancelFunc, canceledWaiters)
+	results := make(chan error, total)
+	for i := 0; i < total; i++ {
+		base, cancel := context.WithCancel(context.Background())
+		if i < canceledWaiters {
+			contexts[i] = &observedAfterFuncContext{Context: base}
+			cancels[i] = cancel
+			go func(ctx context.Context) {
+				_, err := thunk.Force(NewEvaluationContextWithContext(ctx))
+				results <- err
+			}(contexts[i])
+		} else {
+			go func(ctx context.Context) {
+				_, err := thunk.Force(NewEvaluationContextWithContext(ctx))
+				results <- err
+			}(base)
+			// The live waiter contexts are intentionally not canceled.
+			_ = cancel
+		}
+	}
+
+	registrationDeadline := time.Now().Add(2 * time.Second)
+	for {
+		registered := 0
+		for _, ctx := range contexts {
+			if ctx != nil && ctx.registrations.Load() == 1 {
+				registered++
+			}
+		}
+		if registered == canceledWaiters {
+			break
+		}
+		if time.Now().After(registrationDeadline) {
+			close(releaseOwner)
+			for _, cancel := range cancels {
+				cancel()
+			}
+			t.Fatalf("only %d/%d cancelable waiters registered", registered, canceledWaiters)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	for _, cancel := range cancels {
+		cancel()
+	}
+	for i := 0; i < canceledWaiters; i++ {
+		select {
+		case err := <-results:
+			if !errors.Is(err, context.Canceled) {
+				close(releaseOwner)
+				t.Fatalf("canceled waiter error = %v, want context.Canceled", err)
+			}
+		case <-time.After(time.Second):
+			close(releaseOwner)
+			t.Fatal("canceled waiter did not return")
+		}
+	}
+
+	close(releaseOwner)
+	if err := <-ownerResult; !errors.Is(err, permanentErr) {
+		t.Fatalf("owner error = %v, want permanent source error", err)
+	}
+	for i := 0; i < liveWaiters; i++ {
+		select {
+		case err := <-results:
+			if !errors.Is(err, permanentErr) {
+				t.Fatalf("live waiter error = %v, want shared permanent source error", err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("live waiter did not receive terminal failure")
+		}
+	}
+
+	_, retryErr := thunk.Force(NewEvaluationContext())
+	if !errors.Is(retryErr, permanentErr) {
+		t.Fatalf("subsequent Force error = %v, want memoized permanent error", retryErr)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("evaluator calls = %d, want 1 (permanent failure must be memoized)", got)
+	}
+	for i, ctx := range contexts {
+		deadline := time.Now().Add(time.Second)
+		for ctx.callbacks.Load() != 1 && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := ctx.callbacks.Load(); got != 1 {
+			t.Fatalf("canceled waiter %d callback completions = %d, want 1", i, got)
+		}
+	}
+}
