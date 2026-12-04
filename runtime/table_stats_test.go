@@ -627,3 +627,28 @@ func TestMergeTableOperatorStatsSaturatesEveryCounter(t *testing.T) {
 		t.Fatalf("not every operator counter saturated: got=%#v want=%#v", got, want)
 	}
 }
+
+
+func TestSummarizeTablePhysicalMappingsReportsConfidenceAndSortedOperations(t *testing.T) {
+	snapshot := TableExecutionStatsSnapshot{PhysicalNodes: []TablePhysicalNode{
+		{ID: "p0", MappingStatus: "exact", LogicalOperations: []string{"Distinct"}, LogicalNodeIDsByOperation: map[string][]string{"Distinct": {"n0"}}},
+		{ID: "p1", MappingStatus: "candidate", LogicalOperations: []string{"Project", "Filter"}, LogicalNodeIDsByOperation: map[string][]string{"Project": {"n1"}, "Filter": {"n2"}}},
+		{ID: "p2", MappingStatus: "ambiguous", LogicalOperations: []string{"Filter", "Join"}, LogicalNodeIDsByOperation: map[string][]string{"Filter": {"n3", "n4"}, "Join": {"n5"}}},
+		{ID: "p3", MappingStatus: "unmapped", LogicalOperations: []string{"Window", "Group"}, LogicalNodeIDsByOperation: map[string][]string{"Window": {}, "Group": {}}},
+	}}
+	got := SummarizeTablePhysicalMappings(snapshot)
+	if got.PhysicalNodes != 4 || got.Exact != 1 || got.Candidate != 1 || got.Ambiguous != 1 || got.Unmapped != 1 {
+		t.Fatalf("mapping summary counts = %#v", got)
+	}
+	if !reflect.DeepEqual(got.AmbiguousOperations, []string{"Filter"}) {
+		t.Fatalf("ambiguous operations = %#v", got.AmbiguousOperations)
+	}
+	if !reflect.DeepEqual(got.UnmappedOperations, []string{"Group", "Window"}) {
+		t.Fatalf("unmapped operations = %#v", got.UnmappedOperations)
+	}
+	// Summary owns its slices and remains stable if the source snapshot changes.
+	snapshot.PhysicalNodes[2].LogicalNodeIDsByOperation["Filter"][0] = "changed"
+	if !reflect.DeepEqual(got.AmbiguousOperations, []string{"Filter"}) {
+		t.Fatalf("summary changed with source snapshot: %#v", got)
+	}
+}
