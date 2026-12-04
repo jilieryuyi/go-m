@@ -667,6 +667,12 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"List", "Accumulate", []string{"list", "any", "function"}, "any"},
 		{"List", "TransformMany", []string{"list", "function", "function"}, "list"},
 		{"List", "Generate", []string{"function", "function", "function", "function"}, "list"},
+		{"Record", "FieldCount", []string{"record"}, "number"},
+		{"Record", "FieldValues", []string{"record"}, "list"},
+		{"Record", "ToList", []string{"record"}, "list"},
+		{"Record", "FromList", []string{"list", "any"}, "record"},
+		{"Record", "ToTable", []string{"record"}, "table"},
+		{"Record", "FromTable", []string{"table"}, "record"},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
@@ -690,6 +696,9 @@ func TestCoreStandardLibraryDeclarativeSignaturesRejectWrongKinds(t *testing.T) 
 		{"List", "Select", []Value{ListValue(NumberFromInt64(1)), LogicalValue(true)}},
 		{"Logical", "Not", []Value{TextValue("true")}},
 		{"List", "Accumulate", []Value{ListValue(NumberFromInt64(1)), NumberFromInt64(0), NumberFromInt64(2)}},
+		{"Record", "FieldCount", []Value{TextValue("not a record")}},
+		{"Record", "ToTable", []Value{ListValue()}},
+		{"Record", "FromTable", []Value{ListValue()}},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
