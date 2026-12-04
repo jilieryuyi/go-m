@@ -769,7 +769,7 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
 		roots: i.roots, positions: i.positions, topological: topological, topologicalRanks: topologicalRanks,
 		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
-		outputRefs: buildTableLineageOutputReferences(snapshot.Roots, reverse),
+		outputRefs: buildTableLineageOutputReferences(snapshot.Roots, forward),
 		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
 		slotToDense: append([]int(nil), i.slotToDense...), denseToSlot: append([]int(nil), i.denseToSlot...),
 		initialized: true,
@@ -1121,7 +1121,7 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 	// outputs, avoiding a fresh reverse-graph traversal for every patch.
 	outputRefs := i.outputRefs
 	if outputRefs == nil {
-		outputRefs = buildTableLineageOutputReferences(i.graph.Roots, i.reverse)
+		outputRefs = buildTableLineageOutputReferences(i.graph.Roots, i.forward)
 	}
 	affectedOutputs := make(map[string]struct{})
 	for _, node := range snapshot.Nodes {
