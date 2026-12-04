@@ -339,36 +339,82 @@ func (i *TableLineageGraphIndex) Node(id string) (ColumnLineageGraphNode,bool) {
  return node,true
 }
 
+// lineageBFSResult is the shared scratch result for unweighted graph walks.
+type lineageBFSResult struct {
+	order    []int
+	previous []int
+}
+
+// breadthFirst performs deterministic BFS over the indexed graph. The visitor
+// is called when a node is first discovered; returning false stops the walk.
+// A nil visitor walks the complete reachable component.
+func (i *TableLineageGraphIndex) breadthFirst(
+	startPosition int,
+	reverse bool,
+	visitor func(currentPosition, nextPosition int) bool,
+) lineageBFSResult {
+	result := lineageBFSResult{
+		order:    make([]int, 1, len(i.graph.Nodes)),
+		previous: make([]int, len(i.graph.Nodes)),
+	}
+	for position := range result.previous {
+		result.previous[position] = -1
+	}
+	visited := make([]bool, len(i.graph.Nodes))
+	visited[startPosition] = true
+	result.order[0] = startPosition
+
+	stopped := false
+	for head := 0; head < len(result.order) && !stopped; head++ {
+		currentPosition := result.order[head]
+		currentID := i.graph.Nodes[currentPosition].ID
+		edges := i.forward[currentID]
+		if reverse {
+			edges = i.reverse[currentID]
+		}
+		for _, edge := range edges {
+			nextID := edge.To
+			if reverse {
+				nextID = edge.From
+			}
+			nextPosition, exists := i.positions[nextID]
+			if !exists || visited[nextPosition] {
+				continue
+			}
+			visited[nextPosition] = true
+			result.previous[nextPosition] = currentPosition
+			result.order = append(result.order, nextPosition)
+			if visitor != nil && !visitor(currentPosition, nextPosition) {
+				stopped = true
+				break
+			}
+		}
+	}
+	return result
+}
+
 func (i *TableLineageGraphIndex) traverse(start string, reverse bool) []ColumnLineageGraphNode {
- if i == nil { return nil }
- startPosition, ok := i.positions[start]
- if !ok { return nil }
- visited := make([]bool, len(i.graph.Nodes))
- visited[startPosition] = true
- queue := make([]int, 1, len(i.graph.Nodes))
- queue[0] = startPosition
- for head := 0; head < len(queue); head++ {
-  current := i.graph.Nodes[queue[head]].ID
-  edges := i.forward[current]
-  if reverse { edges = i.reverse[current] }
-  for _, edge := range edges {
-   next := edge.To
-   if reverse { next = edge.From }
-   nextPosition, exists := i.positions[next]
-   if !exists || visited[nextPosition] { continue }
-   visited[nextPosition] = true
-   queue = append(queue, nextPosition)
-  }
- }
- result := make([]ColumnLineageGraphNode, 0, len(queue)-1)
- for position, node := range i.graph.Nodes {
-  if visited[position] && position != startPosition {
-   copyNode := node
-   copyNode.SourcePath = append([]string(nil), node.SourcePath...)
-   result = append(result, copyNode)
-  }
- }
- return result
+	if i == nil {
+		return nil
+	}
+	startPosition, ok := i.positions[start]
+	if !ok {
+		return nil
+	}
+	walk := i.breadthFirst(startPosition, reverse, nil)
+	visited := make([]bool, len(i.graph.Nodes))
+	for _, position := range walk.order {
+		visited[position] = true
+	}
+	result := make([]ColumnLineageGraphNode, 0, len(walk.order)-1)
+	for position, node := range i.graph.Nodes {
+		if visited[position] && position != startPosition {
+			copyNode := node
+			copyNode.SourcePath = append([]string(nil), node.SourcePath...)
+			result = append(result, copyNode)
+		}
+	}
+	return result
 }
 
 // Upstream returns transitive input dependencies in graph node order.
@@ -383,42 +429,49 @@ func (i *TableLineageGraphIndex) Downstream(nodeID string) []ColumnLineageGraphN
 
 // FindPath returns the deterministic shortest output-to-input path.
 func (i *TableLineageGraphIndex) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
- if i == nil { return nil, false }
- fromPosition, fromOK := i.positions[fromID]
- toPosition, toOK := i.positions[toID]
- if !fromOK || !toOK { return nil, false }
- previous := make([]int, len(i.graph.Nodes))
- for position := range previous { previous[position] = -1 }
- visited := make([]bool, len(i.graph.Nodes))
- visited[fromPosition] = true
- queue := make([]int, 1, len(i.graph.Nodes))
- queue[0] = fromPosition
- found := fromPosition == toPosition
- for head := 0; head < len(queue) && !found; head++ {
-  currentID := i.graph.Nodes[queue[head]].ID
-  for _, edge := range i.forward[currentID] {
-   nextPosition, exists := i.positions[edge.To]
-   if !exists || visited[nextPosition] { continue }
-   visited[nextPosition] = true
-   previous[nextPosition] = queue[head]
-   if nextPosition == toPosition { found = true; break }
-   queue = append(queue, nextPosition)
-  }
- }
- if !found { return nil, false }
- positions := []int{toPosition}
- for current := toPosition; current != fromPosition; {
-  current = previous[current]
-  if current < 0 { return nil, false }
-  positions = append(positions, current)
- }
- result := make([]ColumnLineageGraphNode, len(positions))
- for n, position := range positions {
-  node := i.graph.Nodes[position]
-  node.SourcePath = append([]string(nil), node.SourcePath...)
-  result[len(positions)-1-n] = node
- }
- return result, true
+	if i == nil {
+		return nil, false
+	}
+	fromPosition, fromOK := i.positions[fromID]
+	toPosition, toOK := i.positions[toID]
+	if !fromOK || !toOK {
+		return nil, false
+	}
+	if fromPosition == toPosition {
+		node := i.graph.Nodes[fromPosition]
+		node.SourcePath = append([]string(nil), node.SourcePath...)
+		return []ColumnLineageGraphNode{node}, true
+	}
+
+	walk := i.breadthFirst(fromPosition, false, func(_, nextPosition int) bool {
+		return nextPosition != toPosition
+	})
+	found := false
+	for _, position := range walk.order {
+		if position == toPosition {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, false
+	}
+
+	positions := []int{toPosition}
+	for current := toPosition; current != fromPosition; {
+		current = walk.previous[current]
+		if current < 0 {
+			return nil, false
+		}
+		positions = append(positions, current)
+	}
+	result := make([]ColumnLineageGraphNode, len(positions))
+	for n, position := range positions {
+		node := i.graph.Nodes[position]
+		node.SourcePath = append([]string(nil), node.SourcePath...)
+		result[len(positions)-1-n] = node
+	}
+	return result, true
 }
 
 // TableLineageSourceImpact reports outputs affected by one exact terminal source.
