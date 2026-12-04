@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func evalWithNative(t *testing.T, source string, registry *NativeRegistry) (Value, error) {
@@ -291,4 +292,50 @@ func TestNativeInvocationHonorsCanceledEvaluationContext(t *testing.T) {
     lazy := &NativeFunction{Name: "lazy", Parameters: []NativeParameter{{Name: "value"}}, Lazy: func([]*Thunk, *EvaluationContext) (Value, error) { called = true; return NumberFromInt64(1), nil }}
     if _, err := lazy.InvokeWithThunks([]*Thunk{NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })}, evaluationContext); !errors.Is(err, context.Canceled) { t.Fatalf("lazy invoke error = %v, want context.Canceled", err) }
     if called { t.Fatal("lazy implementation ran after cancellation") }
+}
+
+
+func TestNativeFunctionEnforcesDeclarativeParameterTypes(t *testing.T) {
+	registry := NewNativeRegistry()
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	if err := registry.Register(&NativeFunction{
+		Name: "typedNative",
+		Parameters: []NativeParameter{{Name: "value", Type: &numberType}},
+		Implementation: func(arguments []Value) (Value, error) { return arguments[0], nil },
+	}); err != nil { t.Fatal(err) }
+	if got, err := evalWithNative(t, "typedNative(42)", registry); err != nil || got.String() != "42" {
+		t.Fatalf("valid typed native call = %v, %v", got, err)
+	}
+	if _, err := evalWithNative(t, `typedNative("42")`, registry); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("invalid typed native call error = %v", err)
+	}
+}
+
+func TestNativeRegistryClonesDeclarativeFunctionTypeMetadata(t *testing.T) {
+	registry := NewNativeRegistry()
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	returnType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	fn := &NativeFunction{
+		Name: "typedDescriptor",
+		Parameters: []NativeParameter{{Name: "value", Type: &numberType}},
+		ReturnType: &returnType,
+		Implementation: func([]Value) (Value, error) { return TextValue("ok"), nil },
+	}
+	if err := registry.Register(fn); err != nil { t.Fatal(err) }
+	numberType.Name = "text"
+	returnType.Name = "number"
+	fn.Parameters[0].Type.Name = "logical"
+	fn.ReturnType.Name = "logical"
+	registered, err := registry.Get("typedDescriptor")
+	if err != nil { t.Fatal(err) }
+	if got := registered.FunctionType().String(); got != "function(value: number) as text" {
+		t.Fatalf("registered signature was mutated: %s", got)
+	}
+	registered.Parameters[0].Type.Name = "logical"
+	registered.ReturnType.Name = "logical"
+	again, err := registry.Get("typedDescriptor")
+	if err != nil { t.Fatal(err) }
+	if got := again.FunctionType().String(); got != "function(value: number) as text" {
+		t.Fatalf("lookup metadata mutation escaped registry: %s", got)
+	}
 }
