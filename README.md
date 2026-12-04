@@ -299,3 +299,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-376 — Explicit index-slice capacity budgets](docs/P7-376.md)
 - [P7-377 — Incremental Group state-slice capacity budgets](docs/P7-377.md)
 - [P7-378 — Atomic incremental Group and hash-index reservations](docs/P7-378.md)
+- [P7-379 — Composite Group fallback-index capacity accounting](docs/P7-379.md)
