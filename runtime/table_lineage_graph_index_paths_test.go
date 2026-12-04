@@ -693,3 +693,28 @@ func BenchmarkTableLineageGraphIndexReverseSourcesPathAwareSharedRoots(b *testin
 		if _, err := index.SourcesDependingOnOutputs(outputs); err != nil { b.Fatal(err) }
 	}
 }
+
+func TestTableLineageGraphIndexReverseSourcesPreservesGraphNodeOrder(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p-root", Operation: "Project", Column: "out"},
+			{ID: "source-z", PlanNodeID: "p-z", Operation: "Source", Column: "z", Terminal: true},
+			{ID: "source-a", PlanNodeID: "p-a", Operation: "Source", Column: "a", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "source-a"},
+			{From: "root", To: "source-z"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatalf("create index: %v", err) }
+	got, err := index.SourcesDependingOnOutputs([]string{"out"})
+	if err != nil { t.Fatalf("reverse query: %v", err) }
+	if len(got) != 1 || len(got[0].Sources) != 2 {
+		t.Fatalf("reverse query result = %#v", got)
+	}
+	if got[0].Sources[0].NodeID != "source-z" || got[0].Sources[1].NodeID != "source-a" {
+		t.Fatalf("source order = [%s, %s], want graph node order [source-z, source-a]", got[0].Sources[0].NodeID, got[0].Sources[1].NodeID)
+	}
+}
