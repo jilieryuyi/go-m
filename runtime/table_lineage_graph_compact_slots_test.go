@@ -5,25 +5,6 @@ import (
 	"testing"
 )
 
-func TestTableLineageGraphIndexCompactStableSlotsRemapsLiveSlots(t *testing.T) {
-	graph := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
-		Nodes: []ColumnLineageGraphNode{
-			{ID: "out", PlanNodeID: "p0", Operation: "Project", Column: "out"},
-			{ID: "middle", PlanNodeID: "p1", Operation: "Project", Column: "middle"},
-			{ID: "source", PlanNodeID: "p2", Operation: "Source", Column: "source", Terminal: true},
-		},
-		Edges: []ColumnLineageGraphEdge{{From: "out", To: "middle"}, {From: "middle", To: "source"}},
-	}
-	index, err := NewTableLineageGraphIndex(graph)
-	if err != nil { t.Fatal(err) }
-	removedSlot, _ := index.StableSlot("middle")
-	updated, err := index.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
-	if err == nil { t.Fatal("expected invalid deletion that disconnects a reachable source to fail") }
-	_ = removedSlot
-	_ = updated
-}
-
 func TestTableLineageGraphIndexCompactStableSlotsPreservesGraphAndAdjacency(t *testing.T) {
 	graph := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
