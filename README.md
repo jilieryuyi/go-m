@@ -629,3 +629,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-577 — Metadata through list transforms](docs/P7-577.md)
 
 - [P7-578 — Metadata scope across table extraction](docs/P7-578.md)
+
+- [P7-579 — Metadata through table buffering and cell transformations](docs/P7-579.md)
