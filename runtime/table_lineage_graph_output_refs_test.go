@@ -16,9 +16,12 @@ func TestTableLineageGraphIndexAffectedOutputsForSharedNode(t *testing.T) {
 			{ID: "outB", PlanNodeID: "p1", Operation: "Project", Column: "outB"},
 			{ID: "shared", PlanNodeID: "p2", Operation: "Project", Column: "shared"},
 			{ID: "source", PlanNodeID: "p3", Operation: "Source", Column: "source", Terminal: true},
+			{ID: "branchA", PlanNodeID: "p4", Operation: "Project", Column: "branchA"},
 		},
 		Edges: []ColumnLineageGraphEdge{
 			{From: "outA", To: "shared"},
+			{From: "outA", To: "branchA"},
+			{From: "branchA", To: "shared"},
 			{From: "outB", To: "shared"},
 			{From: "shared", To: "source"},
 		},
