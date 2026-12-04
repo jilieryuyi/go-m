@@ -475,3 +475,50 @@ func TestValueEqualityStateClearsRetainedFramesOnMismatch(t *testing.T) {
 		}
 	}
 }
+
+
+func TestValueEqualityStateComparesDynamicAndKnownLengthLists(t *testing.T) {
+	cases := []struct {
+		name string
+		left func() Value
+		right func() Value
+		want bool
+	}{
+		{
+			name: "dynamic left equals known right",
+			left: func() Value { return equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil) },
+			right: func() Value { return ListValue(NumberFromInt64(1), NumberFromInt64(2)) },
+			want: true,
+		},
+		{
+			name: "known left equals dynamic right",
+			left: func() Value { return ListValue(NumberFromInt64(1), NumberFromInt64(2)) },
+			right: func() Value { return equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil) },
+			want: true,
+		},
+		{
+			name: "dynamic left is shorter",
+			left: func() Value { return equalityGenerator([]Value{NumberFromInt64(1)}, nil) },
+			right: func() Value { return ListValue(NumberFromInt64(1), NumberFromInt64(2)) },
+			want: false,
+		},
+		{
+			name: "known left is shorter",
+			left: func() Value { return ListValue(NumberFromInt64(1)) },
+			right: func() Value { return equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil) },
+			want: false,
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			state := newValueEqualityState(test.left(), test.right())
+			got, err := state.Next(NewEvaluationContext())
+			if err != nil || got != test.want {
+				t.Fatalf("Next = (%t, %v), want (%t, nil)", got, err, test.want)
+			}
+			if !state.done || state.pending != nil {
+				t.Fatalf("terminal state: done=%t pending=%d, want done and released stack", state.done, len(state.pending))
+			}
+		})
+	}
+}
