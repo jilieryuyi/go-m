@@ -3923,3 +3923,13 @@ Audit all Value operations before adding a dedicated kind: formatting/String, eq
 - [ ] Audit remaining record-kind gates and error conversion boundaries.
 - [ ] Add nested embedded-document dependency/lifecycle and concurrency tests.
 - [ ] Execute full Go tests, vet, and race gates with actionable CI logs.
+
+
+## P8-70 — Generator terminal publication cancellation matrix
+
+- [x] Reuse the post-callback owner-cancellation guard established in P8-69.
+- [x] Cover canceled callbacks that return EOF and permanent errors.
+- [x] Verify canceled terminal outcomes are discarded and a live consumer can retry.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: continue the generator lifecycle audit at callback publication and consumer handoff boundaries, prioritizing uncovered interleavings over duplicating already-covered cases.
