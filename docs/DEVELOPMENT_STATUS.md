@@ -6341,3 +6341,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a left-key-cell assertion to verify source metadata remains on the outer row while nested payload metadata remains attached to the nested cell.
 - This batch adds conformance tests only; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
 - Exact-HEAD execution remains unverified because the latest Actions jobs are failing before runner assignment; no Go test steps have run.
+
+
+## P7-586 — NestedJoin custom comparer metadata (2026-12-04)
+
+- Added M-level regression coverage for NestedJoin using Comparer.OrdinalIgnoreCase and per-key comparer lists on composite keys.
+- Verified a comparer-based match retains metadata on the exact matched right-side payload; a comparer non-match yields an empty nested table.
+- Added a composite comparer case where only the row matching both comparer-defined key components is emitted, and its payload metadata remains attached.
+- This batch adds conformance tests only; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
+- Exact-HEAD Go tests remain unverified: Actions jobs terminate before any step starts, with runner_id 0 and no assigned runner.
