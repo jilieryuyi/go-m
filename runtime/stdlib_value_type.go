@@ -30,6 +30,15 @@ func valueTypeStandardLibraryFunctions() []*NativeFunction {
 			if !matches { return Value{}, fmt.Errorf("Value.As: value does not conform to %s", typeInfo.String()) }
 			return args[0], nil
 		}),
+
+		stdlibFunction("Value.Metadata", []string{"value"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			metadata, found := args[0].Metadata()
+			if found { return metadata, nil }
+			return RecordValue()
+		}),
+		stdlibFunction("Value.ReplaceMetadata", []string{"value", "metadata"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[0].WithMetadata(args[1])
+		}),
 		stdlibFunction("Value.ReplaceType", []string{"value", "type"}, nil, func(args []Value, context *EvaluationContext) (Value, error) {
 			typeInfo, ok := args[1].TypeInfo()
 			if !ok { return Value{}, fmt.Errorf("Value.ReplaceType: second argument must be a type value") }
