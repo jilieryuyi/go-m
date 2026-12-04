@@ -563,3 +563,43 @@ func TestTableLineageGraphIndexRandomDAGQueriesMatchReference(t *testing.T) {
 		}
 	}
 }
+
+func BenchmarkTableLineageGraphIndexReverseSourcesSharedRoots(b *testing.B) {
+	const rootCount = 512
+	const terminalCount = 96
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, rootCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, rootCount+terminalCount+32),
+		Edges: make([]ColumnLineageGraphEdge, 0, rootCount*2+terminalCount+32),
+	}
+	for n := 0; n < rootCount; n++ {
+		id := fmt.Sprintf("reverse-root-%04d", n)
+		graph.Roots[n] = TableLineageRoot{OutputName: id, NodeID: id}
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: id, PlanNodeID: "output-plan", Operation: "Project", Column: "value"})
+		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: id, To: "reverse-shared-0"})
+	}
+	for n := 0; n < 32; n++ {
+		id := fmt.Sprintf("reverse-shared-%d", n)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: id, PlanNodeID: "transform-plan", Operation: "Transform", Column: "value"})
+		if n > 0 {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: fmt.Sprintf("reverse-shared-%d", n-1), To: id})
+		}
+	}
+	for n := 0; n < terminalCount; n++ {
+		id := fmt.Sprintf("reverse-terminal-%03d", n)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+			ID: id, PlanNodeID: fmt.Sprintf("source-plan-%03d", n), Operation: "Source",
+			Column: fmt.Sprintf("field-%03d", n), Terminal: true,
+		})
+		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: "reverse-shared-31", To: id})
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { b.Fatalf("create reverse shared-root index: %v", err) }
+	outputs := make([]string, rootCount)
+	for n := range outputs { outputs[n] = graph.Roots[n].OutputName }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := index.SourcesDependingOnOutputs(outputs); err != nil { b.Fatal(err) }
+	}
+}
