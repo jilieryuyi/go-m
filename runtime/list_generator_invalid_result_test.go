@@ -65,3 +65,47 @@ func TestListGeneratorAllowsInvalidUnusedValueWhenProducerSignalsEnd(t *testing.
 		t.Fatalf("ListItem error = %v, want %v", err, ErrListIndexOutOfRange)
 	}
 }
+
+func TestListGeneratorInvalidResultPreservesPreviouslyPublishedPrefix(t *testing.T) {
+	var calls atomic.Int32
+	generator := &listGeneratorData{}
+	generator.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		calls.Add(1)
+		if index == 0 {
+			return NumberFromInt64(41), true, nil
+		}
+		return Value{}, true, nil
+	}
+	list := Value{kind: KindList, listGenerator: generator}
+
+	prefix, err := list.ListItem(NewEvaluationContext(), 0)
+	if err != nil || prefix.String() != "41" {
+		t.Fatalf("published prefix item = %s, err=%v; want 41", prefix.String(), err)
+	}
+
+	_, failure := list.ListItem(NewEvaluationContext(), 1)
+	if failure == nil || !strings.Contains(failure.Error(), "invalid value at index 1") {
+		t.Fatalf("invalid item error = %v, want invalid-value error at index 1", failure)
+	}
+
+	// A later failure must not invalidate the already published immutable
+	// prefix, while every read at or beyond the failed boundary sees the
+	// same terminal error without invoking the producer again.
+	prefix, err = list.ListItem(NewEvaluationContext(), 0)
+	if err != nil || prefix.String() != "41" {
+		t.Fatalf("previously published prefix was lost: value=%s err=%v", prefix.String(), err)
+	}
+	_, laterErr := list.ListItem(NewEvaluationContext(), 2)
+	if laterErr != failure {
+		t.Fatalf("later index error = %v, want memoized failure identity %v", laterErr, failure)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("producer calls = %d, want 2 (valid prefix plus one failing item)", got)
+	}
+
+	generator.mu.Lock()
+	defer generator.mu.Unlock()
+	if len(generator.items) != 1 || generator.items[0].String() != "41" {
+		t.Fatalf("published prefix = %v, want exactly [41]", generator.items)
+	}
+}
