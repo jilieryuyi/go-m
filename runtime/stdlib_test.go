@@ -1465,3 +1465,50 @@ func TestMetadataScopeAcrossFlatAndNestedTableJoins(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataScopeAcrossJoinKindsAndUnmatchedRows(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "LeftOuter preserves matched left cell metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("L", [Origin = "left"])}}, {"K", "A"}), "K", Table.FromRows({{1, "R"}}, {"K2", "B"}), "K2", JoinKind.LeftOuter)){0}.A)`,
+			want: `[Origin = "left"]`,
+		},
+		{
+			name: "RightOuter preserves matched right cell metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "L"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("R", [Origin = "right"])}}, {"K2", "B"}), "K2", JoinKind.RightOuter)){0}.B)`,
+			want: `[Origin = "right"]`,
+		},
+		{
+			name: "FullOuter preserves metadata on matched values",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("L", [Origin = "left"])}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("R", [Origin = "right"])}}, {"K2", "B"}), "K2", JoinKind.FullOuter)){0}.B)`,
+			want: `[Origin = "right"]`,
+		},
+		{
+			name: "LeftAnti retains unmatched left rows",
+			source: `Table.RowCount(Table.Join(Table.FromRows({{2, Value.ReplaceMetadata("L", [Origin = "left"])}}, {"K", "A"}), "K", Table.FromRows({{1, "R"}}, {"K2", "B"}), "K2", JoinKind.LeftAnti))`,
+			want: `1`,
+		},
+		{
+			name: "RightAnti retains unmatched right rows",
+			source: `Table.RowCount(Table.Join(Table.FromRows({{1, "L"}}, {"K", "A"}), "K", Table.FromRows({{2, Value.ReplaceMetadata("R", [Origin = "right"])}}, {"K2", "B"}), "K2", JoinKind.RightAnti))`,
+			want: `1`,
+		},
+		{
+			name: "Join output does not inherit left table container metadata",
+			source: `Value.Metadata(Table.Join(Value.ReplaceMetadata(Table.FromRows({{1}}, {"K"}), [Origin = "left-table"]), "K", Table.FromRows({{1}}, {"K2"}), "K2", JoinKind.Inner))`,
+			want: `[]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
