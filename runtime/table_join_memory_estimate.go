@@ -17,7 +17,7 @@ var (
 // of the retained state for the current right/build-side streaming join plan.
 // It is a planning aid, not an exact Go heap measurement. In particular, it
 // excludes the payloads already owned by source Values, allocator size classes,
-// map growth slack, and temporary allocations.
+// Go map bucket growth slack, and temporary allocations. Controlled per-key index-slice slack is included.
 type JoinBuildMemoryEstimate struct {
 	BuildRows           int
 	MaterializedRowRefs int64
@@ -103,6 +103,7 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	context := NewEvaluationContext()
 	estimateKeys := make(map[string]struct{})
 	bucketLengths := make(map[string]int)
+	bucketCapacities := make(map[string]int)
 	fallbackLength := 0
 	fallbackCapacity := 0
 	for index, row := range right.rows {
@@ -129,15 +130,11 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		}
 		estimate.HashBucketEntries += tableHashIndexRowSlotBytes
 		bucketLength := bucketLengths[key]
-		if bucketLength == 0 || bucketLength == 0 { /* first entry starts at zero capacity */ }
-		bucketCapacity := 0
-		if bucketLength > 0 {
-			bucketCapacity = 1
-			for bucketCapacity < bucketLength { bucketCapacity *= 2 }
-		}
+		bucketCapacity := bucketCapacities[key]
 		if bucketLength == bucketCapacity {
 			nextCapacity, slack := tableSliceGrowthSlack(bucketCapacity, bucketLength+1, tableHashIndexRowSlotBytes)
 			estimate.HashBucketCapacitySlack += slack
+			bucketCapacities[key] = nextCapacity
 		}
 		bucketLengths[key] = bucketLength + 1
 	}
