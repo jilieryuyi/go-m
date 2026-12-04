@@ -198,7 +198,7 @@ func (g TableLineageGraph) Validate() error {
 	roots := make(map[string]bool, len(g.Roots))
 	reachable := make(map[string]bool, len(g.Nodes))
 	adjacency := make(map[string][]string, len(g.Edges))
-	for _, root := range g.Roots {
+	for _, root := range roots {
 		if root.OutputName == "" || root.NodeID == "" {
 			return fmt.Errorf("table lineage graph contains an empty root")
 		}
@@ -250,6 +250,13 @@ func (g TableLineageGraph) Validate() error {
 
 // DependencyMatrix returns output-to-terminal-source dependencies in schema order.
 func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
+	return g.dependencyMatrixForRoots(g.Roots)
+}
+
+// dependencyMatrixForRoots computes summaries for a selected, ordered subset
+// of roots. It shares graph lookup construction while allowing callers that
+// maintain immutable indexes to refresh only affected output rows.
+func (g TableLineageGraph) dependencyMatrixForRoots(roots []TableLineageRoot) []TableColumnDependency {
 	byID := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
 	adj := make(map[string][]ColumnLineageGraphEdge, len(g.Nodes))
 	for _, node := range g.Nodes {
@@ -258,7 +265,7 @@ func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 	for _, edge := range g.Edges {
 		adj[edge.From] = append(adj[edge.From], edge)
 	}
-	result := make([]TableColumnDependency, 0, len(g.Roots))
+	result := make([]TableColumnDependency, 0, len(roots))
 	type dependencyState struct {
 		nodeID string
 		path   []string
