@@ -9,6 +9,8 @@ type TablePlanExecutionResult struct {
 	Table        *Table
 	Plan         TablePlanNode
 	LineageGraph TableLineageGraph
+	// LineageNodeIDsByPlanNodeID joins execution-stat node IDs to column-lineage vertices.
+	LineageNodeIDsByPlanNodeID map[string][]string
 	Stats        TableExecutionStatsSnapshot
 	Rows         int
 }
@@ -40,17 +42,23 @@ func ExecuteTablePlan(table *Table, evaluation *EvaluationContext, maxRows int) 
 	if err != nil {
 		return TablePlanExecutionResult{}, fmt.Errorf("trace table plan lineage: %w", err)
 	}
-	if _, err := BuildTablePlanLineageExecutionIndex(plan, lineage); err != nil {
+	lineageIndex, err := BuildTablePlanLineageExecutionIndex(plan, lineage)
+	if err != nil {
 		return TablePlanExecutionResult{}, fmt.Errorf("validate table plan lineage mapping: %w", err)
+	}
+	lineageIDsByPlanNode := make(map[string][]string, len(lineageIndex.NodeIDsByPlanNodeID))
+	for planNodeID, nodeIDs := range lineageIndex.NodeIDsByPlanNodeID {
+		lineageIDsByPlanNode[planNodeID] = append([]string(nil), nodeIDs...)
 	}
 	materialized, _, stats, err := table.materializeWithReservationAndStats(evaluation, maxRows, true)
 	if err != nil {
-		return TablePlanExecutionResult{Plan: plan, LineageGraph: lineage, Stats: stats}, err
+		return TablePlanExecutionResult{Plan: plan, LineageGraph: lineage, LineageNodeIDsByPlanNodeID: lineageIDsByPlanNode, Stats: stats}, err
 	}
 	return TablePlanExecutionResult{
 		Table:        materialized,
 		Plan:         plan,
 		LineageGraph: lineage,
+		LineageNodeIDsByPlanNodeID: lineageIDsByPlanNode,
 		Stats:        stats,
 		Rows:         len(materialized.rows),
 	}, nil
