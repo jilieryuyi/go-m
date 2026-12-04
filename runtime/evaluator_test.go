@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func evaluateSource(t *testing.T, source string) (Value, error) {
@@ -153,4 +154,29 @@ func TestEvaluatorPassesTypedFunctionsAsHigherOrderArguments(t *testing.T) {
 func TestEvaluatorRejectsHigherOrderFunctionWithDifferentParameterName(t *testing.T) {
 	_, err := evaluateSource(t, `let apply = (f as function (value as number) as number) => f(1), increment = (input as number) as number => input + 1 in apply(increment)`)
 	if !errors.Is(err, ErrFunctionTypeMismatch) { t.Fatalf("incompatible higher-order function error = %v, want ErrFunctionTypeMismatch", err) }
+}
+
+
+func TestEvaluatorAcceptsNativeFunctionWithContravariantParameter(t *testing.T) {
+	anyType := semantic.AnyType()
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	native := &NativeFunction{Name: "incrementAny", Parameters: []NativeParameter{{Name: "value", Type: &anyType}}, ReturnType: &numberType, Implementation: func(arguments []Value) (Value, error) { return NumberFromInt64(42), nil }}
+	environment := NewEnvironment(nil)
+	if err := environment.Define("incrementAny", FunctionValue(native)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("let apply = (f as function (value as number) as number) => f(41) in apply(incrementAny)")
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	got, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if err != nil || got.String() != "42" { t.Fatalf("contravariant native function argument = %v, %v; want 42", got, err) }
+}
+
+func TestEvaluatorRejectsNativeFunctionWithNarrowerParameter(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	native := &NativeFunction{Name: "incrementText", Parameters: []NativeParameter{{Name: "value", Type: &textType}}, ReturnType: &numberType, Implementation: func(arguments []Value) (Value, error) { return NumberFromInt64(42), nil }}
+	environment := NewEnvironment(nil)
+	if err := environment.Define("incrementText", FunctionValue(native)); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("let apply = (f as function (value as number) as number) => f(41) in apply(incrementText)")
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	_, err := NewEvaluator().Evaluate(program.Expression, environment)
+	if !errors.Is(err, ErrFunctionTypeMismatch) { t.Fatalf("narrow native function parameter error = %v, want ErrFunctionTypeMismatch", err) }
 }
