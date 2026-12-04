@@ -3295,3 +3295,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Compare Value.Metadata/ReplaceMetadata behavior against Microsoft M conformance cases, including null and error values.
 - Obtain an actual Go test/race/vet run on the exact main HEAD; diagnose runner provisioning separately from code failures.
 - Add compiled/interpreted benchmarks for metadata access and replacement.
+
+
+## P7-571 follow-up
+
+- Build an explicit propagation matrix for Value-producing operations (identity, scalar conversion, list/record/table construction, projection, filtering, sorting, aggregation, and error construction).
+- For each operation, determine whether M semantics require metadata/type annotations to be retained, replaced, or discarded; do not apply blanket propagation without conformance evidence.
+- Add host-boundary serialization/deserialization tests for both annotations.
+- Add differential fixtures for metadata and declared-type behavior using authoritative M reference cases.
+- Diagnose Actions runner provisioning and execute go test ./..., go test -race ./..., go vet ./... on an exact main commit.
