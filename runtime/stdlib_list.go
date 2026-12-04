@@ -365,7 +365,7 @@ func snapshotDistinctValueAtDepth(value Value, context *EvaluationContext, depth
 			if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
 				return Value{}, fmt.Errorf("record field %q: %w", field.Name, err)
 			}
-			if err := context.consumeBytes(int64(24 + len(field.Name))); err != nil {
+			if err := context.consumeBytes(int64(64 + len(field.Name))); err != nil {
 				return Value{}, fmt.Errorf("record field %q allocation: %w", field.Name, err)
 			}
 			copied, copyErr := snapshotDistinctValueAtDepth(field.Value, context, depth+1)
