@@ -1595,3 +1595,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added interpreter-versus-plan tests for record fields, list indices, nested field selection, and lazy unselected list items.
 - This advances execution-plan coverage only; compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence), unchanged pending conformance evidence.
 - Exact-HEAD CI has not yet produced a visible run; no passing test claim is made.
+
+
+## 2026-12-04 — P7-567 compiled projections, sections, and type values
+
+- ExecutionPlan now compiles ProjectionExpr, SectionAccessExpr, and TypeValueExpr.
+- Extracted a shared projection-target implementation so interpreter and compiled paths reuse the same lazy field thunks, optional-field behavior, and validation.
+- Added regression coverage for lazy projections, optional missing fields, section member lookup, and type values.
+- This extends compiled expression coverage; overall compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence), unchanged pending specification-derived conformance evidence.
+- Exact-HEAD CI validation remains pending; no passing test claim is made.
