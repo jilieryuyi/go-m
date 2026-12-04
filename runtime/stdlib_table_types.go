@@ -39,7 +39,7 @@ func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnType
 		columns[index].Type = &target
 		columns[index].TypeName = target.String()
 	}
-	return NewLazyTable(columns, func() (TableRowIterator, error) {
+	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, err := t.Iterate()
 		if err != nil { return nil, err }
 		return &transformTableIterator{inner: source, label: "Table.TransformColumnTypes", transform: func(row Value, context *EvaluationContext) (Value, error) {
@@ -55,6 +55,21 @@ func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnType
 			return RecordValue(fields...)
 		}}, nil
 	})
+	if err != nil { return nil, err }
+	// Type conversion preserves column identity and order. Expose that fact
+	// in the same inspectable plan/lineage model used by other table operators.
+	result.planOperation = "TransformColumnTypes"
+	result.planDetails = fmt.Sprintf("%v", operations)
+	result.planSources = []*Table{t}
+	result.columnLineage = make([]ColumnLineage, len(columns))
+	for i, column := range columns {
+		result.columnLineage[i] = ColumnLineage{
+			OutputName: column.Name,
+			SourceName: column.Name,
+			SourceOperation: t.planNode().Operation,
+		}
+	}
+	return result, nil
 }
 
 func supportedColumnConversionType(target semantic.Type) bool {
