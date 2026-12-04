@@ -4900,3 +4900,14 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime implementation and public API unchanged; no external dependencies.
 - Test commit: `7ed7d58dc682d64c6cb4f96072513f4424a1c3e7`; documentation commits follow in Git history.
 - Validation pending CI; runner allocation failures with no executed steps are infrastructure-inconclusive.
+
+
+## P7-400 — Distinct retained-index budget lifecycle (2026-12-04)
+
+- Streaming Distinct now owns an exact retained-byte reservation for its hash-index base, encoded-key entries, and fallback-index capacity.
+- Closing Distinct releases the retained reservation together with duplicate-detection state.
+- When iteration resumes under a different EvaluationContext, the full retained balance is reserved in the new context before the old context is refunded; failed transfers preserve the previous owner.
+- Added regressions for Close/refund, idempotent Close, and cross-context retry transfer.
+- Runtime semantics and output ordering are unchanged; no external dependencies.
+- Implementation commit: `fdacb0574613d32ef331f9595b047a1b4a7496b2`; test commit: `ec0b83a93b8e33192d1ec7447c2f3f121a4c7531`.
+- Exact-HEAD CI pending; runner allocation failures without executed steps are inconclusive.
