@@ -1324,3 +1324,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - The accounting is intentionally shallow: it charges the extra retained slice entry, not the transitive row payload shared with the upstream value graph.
 - Updated retry-budget regression and added cumulative accounting coverage for multiple retained composite keys.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-375 Shared hash-index accounting
+
+- Centralized hash-index base/slot/key-entry budget constants and helpers.
+- Group, Join, and Join build-memory estimation now share the same key-entry formula (`len(encoded)+88`), 64-byte base, and 8-byte index slot. Distinct uses a separate `len(encoded)+96` formula for its different map shape.
+- Added helper tests. Estimates are explicitly logical accounting values, not exact heap measurements; Go map bucket growth and allocator overhead remain excluded.
+- No Go test, race, vet, or exact-HEAD CI pass is claimed.
