@@ -100,3 +100,41 @@ func TestTableLineageGraphNodeResultCacheKeysDeduplicatesAndValidates(t *testing
 	if _,err:=TableLineageGraphNodeResultCacheKeys(graph,[]string{"missing"},"snapshot-1");err==nil { t.Fatal("expected unknown node error") }
 	if _,err:=TableLineageGraphNodeResultCacheKeys(graph,[]string{"root"},"");err==nil { t.Fatal("expected empty context error") }
 }
+
+
+func TestInvalidateTableLineageGraphNodesCascadesToDependents(t *testing.T) {
+	graph:=TableLineageGraph{
+		Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes:[]ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"project",Operation:"Project",Column:"out"},
+			{ID:"middle",PlanNodeID:"transform",Operation:"Map",Column:"mid"},
+			{ID:"leaf",PlanNodeID:"source",Operation:"Source",Column:"value",Terminal:true},
+		},
+		Edges:[]ColumnLineageGraphEdge{{From:"root",To:"middle"},{From:"middle",To:"leaf"}},
+	}
+	cache:=NewMemoryTableLineageResultCache()
+	for _,id:=range []string{"root","middle","leaf"} {
+		key,err:=TableLineageGraphNodeResultCacheKey(graph,id,"snapshot-1"); if err!=nil { t.Fatal(err) }
+		cache.Set(key,id)
+	}
+	result,err:=InvalidateTableLineageGraphNodes(cache,graph,[]string{"leaf"},"snapshot-1","source_changed")
+	if err!=nil { t.Fatal(err) }
+	if result.Requested!=3 || result.Removed!=3 || result.Reason!="source_changed" { t.Fatalf("unexpected cascade invalidation: %#v",result) }
+	if cache.Stats().Entries!=0 { t.Fatalf("dependent entries remain: %#v",cache.Stats()) }
+}
+
+func TestTableLineageGraphAffectedCacheNodesValidatesIDsAndDeduplicates(t *testing.T) {
+	graph:=TableLineageGraph{
+		Roots:[]TableLineageRoot{{OutputName:"a",NodeID:"a"},{OutputName:"b",NodeID:"b"}},
+		Nodes:[]ColumnLineageGraphNode{
+			{ID:"a",PlanNodeID:"a",Operation:"Project",Column:"a"},
+			{ID:"b",PlanNodeID:"b",Operation:"Project",Column:"b"},
+			{ID:"shared",PlanNodeID:"s",Operation:"Source",Column:"x",Terminal:true},
+		},
+		Edges:[]ColumnLineageGraphEdge{{From:"a",To:"shared"},{From:"b",To:"shared"}},
+	}
+	got,err:=TableLineageGraphAffectedCacheNodes(graph,[]string{"shared","shared"})
+	if err!=nil { t.Fatal(err) }
+	if len(got)!=3 || got[0]!="a" || got[1]!="b" || got[2]!="shared" { t.Fatalf("unexpected affected nodes: %v",got) }
+	if _,err:=TableLineageGraphAffectedCacheNodes(graph,[]string{"missing"});err==nil { t.Fatal("expected unknown node error") }
+}
