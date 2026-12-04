@@ -331,3 +331,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-402 — Streaming Join index reservation ownership](docs/P7-402.md)
 
 - [P7-403 — Temporary table working-set reservation ownership](docs/P7-403.md)
+
+- [P7-404 — Incremental Group reservation arithmetic](docs/P7-404.md)
