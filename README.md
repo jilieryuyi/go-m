@@ -94,6 +94,7 @@ See:
 - [P8-44 — EvaluationContext handoff and cancellation isolation](docs/P8-44.md)
 - [P8-45 — Resource reservation ownership across contexts](docs/P8-45.md)
 - [P8-46 — Retry across composed table operators](docs/P8-46.md)
+- [P8-47 — Resource transfer across composed iterators](docs/P8-47.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
