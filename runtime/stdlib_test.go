@@ -1433,3 +1433,35 @@ func TestMetadataScopeAcrossTableCombineAndGroup(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataScopeAcrossFlatAndNestedTableJoins(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "flat Join preserves left-side cell metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, Value.ReplaceMetadata("left", [Origin = "left-cell"])}}, {"K", "A"}), "K", Table.FromRows({{1, "right"}}, {"K2", "B"}), "K2", JoinKind.Inner)){0}.A)`,
+			want: `[Origin = "left-cell"]`,
+		},
+		{
+			name: "flat Join preserves right-side cell metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Join(Table.FromRows({{1, "left"}}, {"K", "A"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("right", [Origin = "right-cell"])}}, {"K2", "B"}), "K2", JoinKind.Inner)){0}.B)`,
+			want: `[Origin = "right-cell"]`,
+		},
+		{
+			name: "NestedJoin preserves right-side cell metadata in nested table",
+			source: `Value.Metadata(Table.ToRecords(Table.ToRecords(Table.ToRecords(Table.NestedJoin(Table.FromRows({{1}}, {"K"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("nested", [Origin = "nested-cell"])}}, {"K2", "B"}), "K2", "Matches")){0}.Matches){0}.B)`,
+			want: `[Origin = "nested-cell"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
