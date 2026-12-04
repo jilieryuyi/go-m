@@ -376,6 +376,8 @@ type valueEqualityPair struct {
 	rightValue  Value
 }
 
+// valueEqualityPairRetainedBytes conservatively accounts for two Value headers,
+// cursor/buffer metadata, and pending-stack overhead per equality frame.
 const valueEqualityPairRetainedBytes int64 = 384
 
 func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
