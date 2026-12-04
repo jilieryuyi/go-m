@@ -169,3 +169,97 @@ func TestDistinctFailedContextTransferPreservesPreviousReservationAndPendingRow(
 		t.Fatalf("new context charge after Close = %d, want 0", got)
 	}
 }
+
+
+func TestDistinctRebindsRetainedBudgetBeforeDuplicateOrEOF(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	iterator := &distinctTableIterator{inner: source, keyNames: []string{"key"}}
+	first := NewEvaluationContextWithLimits(nil, 10, 4096)
+	if _, ok, err := iterator.Next(first); err != nil || !ok {
+		t.Fatalf("first Next=(ok=%v, err=%v)", ok, err)
+	}
+	firstCharge := first.BytesConsumed()
+	if firstCharge == 0 { t.Fatal("first context has no retained distinct charge") }
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 10, firstCharge-1)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next with undersized context=(ok=%v, err=%v), want retained-budget transfer failure", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after failed transfer=%d, want 1 (transfer must precede source advancement)", source.nextCalls)
+	}
+	if got := first.BytesConsumed(); got != firstCharge {
+		t.Fatalf("old context charge=%d, want unchanged %d", got, firstCharge)
+	}
+	if got := tooSmall.BytesConsumed(); got != 0 {
+		t.Fatalf("undersized context charge=%d, want 0", got)
+	}
+
+	second := NewEvaluationContextWithLimits(nil, 10, 4096)
+	if _, ok, err := iterator.Next(second); err != nil || ok {
+		t.Fatalf("duplicate Next=(ok=%v, err=%v), want clean EOF", ok, err)
+	}
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("old context retained %d bytes after transfer, want 0", got)
+	}
+	if got := second.BytesConsumed(); got != 0 {
+		t.Fatalf("new context retained %d bytes after EOF auto-close, want 0", got)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
+
+func TestProjectDistinctRebindsRetainedBudgetBeforeResuming(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	iterator := &projectDistinctTableIterator{
+		inner: source,
+		names: []string{"key"},
+		distinct: distinctTableIterator{keyNames: []string{"key"}},
+	}
+	first := NewEvaluationContextWithLimits(nil, 10, 4096)
+	if _, ok, err := iterator.Next(first); err != nil || !ok {
+		t.Fatalf("first Next=(ok=%v, err=%v)", ok, err)
+	}
+	firstCharge := first.BytesConsumed()
+	if firstCharge == 0 { t.Fatal("first context has no retained project-distinct charge") }
+
+	tooSmall := NewEvaluationContextWithLimits(nil, 10, firstCharge-1)
+	if _, ok, err := iterator.Next(tooSmall); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next with undersized context=(ok=%v, err=%v), want retained-budget transfer failure", ok, err)
+	}
+	if source.nextCalls != 1 {
+		t.Fatalf("source Next calls after failed transfer=%d, want 1", source.nextCalls)
+	}
+	if got := first.BytesConsumed(); got != firstCharge {
+		t.Fatalf("old context charge=%d, want unchanged %d", got, firstCharge)
+	}
+
+	second := NewEvaluationContextWithLimits(nil, 10, 4096)
+	row, ok, err := iterator.Next(second)
+	if err != nil || !ok {
+		t.Fatalf("retry Next=(ok=%v, err=%v), want second projected row", ok, err)
+	}
+	value, found, err := row.FieldWithContext("key", second)
+	if err != nil || !found || value.String() != "2" {
+		t.Fatalf("projected key=(%v, found=%v, err=%v), want 2", value, found, err)
+	}
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("old context retained %d bytes after successful transfer, want 0", got)
+	}
+	if got := second.BytesConsumed(); got <= firstCharge {
+		t.Fatalf("new context charge=%d, want transferred index plus next key (> %d)", got, firstCharge)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := second.BytesConsumed(); got != 0 {
+		t.Fatalf("new context retained %d bytes after Close, want 0", got)
+	}
+}
