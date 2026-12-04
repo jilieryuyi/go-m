@@ -173,12 +173,33 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 func invokeMFunction(function Value, arguments []Value, context *EvaluationContext) (Value, error) {
 	callable, ok := function.Function()
 	if !ok { return Value{}, ErrTypeMismatch }
-	if closure, ok := callable.(*Closure); ok { return closure.InvokeWithContext(arguments, context) }
-	if native, ok := callable.(*NativeFunction); ok { return native.Invoke(arguments, context) }
+	if closure, ok := callable.(*Closure); ok {
+		result, callErr := closure.InvokeWithContext(arguments, context)
+		if callErr != nil {
+			return Value{}, callErr
+		}
+		return validateMFunctionResult(result)
+	}
+	if native, ok := callable.(*NativeFunction); ok {
+		return native.Invoke(arguments, context)
+	}
 	result, callErr := invokeLegacyCallableWithContext(callable, arguments, context)
-	if callErr != nil { return Value{}, callErr }
-	if result.Kind() == KindError { return Value{}, mErrorFromValue(result) }
-	if !result.IsValid() { return Value{}, fmt.Errorf("function returned an invalid value") }
+	if callErr != nil {
+		return Value{}, callErr
+	}
+	return validateMFunctionResult(result)
+}
+
+// validateMFunctionResult gives Closure and legacy callback results the same
+// error-value and invalid-value contract. NativeFunction performs this check
+// as part of validateNativeResult, including its declared return-type check.
+func validateMFunctionResult(result Value) (Value, error) {
+	if result.Kind() == KindError {
+		return Value{}, mErrorFromValue(result)
+	}
+	if !result.IsValid() {
+		return Value{}, fmt.Errorf("function returned an invalid value")
+	}
 	return result, nil
 }
 
