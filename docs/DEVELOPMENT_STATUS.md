@@ -6821,3 +6821,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added direct coverage for overlapping backward-edge intervals, returned rank consistency, valid edge order, and input-slice immutability.
 - Per-edge searches and interval allocations remain; no measured performance claim is made.
 - Exact-HEAD Go execution and CI remain unverified.
+
+
+## P7-635 — Reusable topology repair scratch state
+
+- Replaced per-edge forward/backward hash sets with batch-scoped epoch-mark arrays.
+- Reused BFS queues and interval reorder buffer across inserted edges.
+- Detects forward/backward reachability intersection during backward traversal instead of scanning every node afterward.
+- Sequential repair semantics and immutable snapshot behavior are preserved by private working copies.
+- Exact-HEAD tests and CI remain unverified; the preceding run failed and its logs were unavailable.
