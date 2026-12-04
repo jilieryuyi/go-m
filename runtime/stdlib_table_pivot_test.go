@@ -327,3 +327,45 @@ func TestTablePivotReleasesTemporaryWorkingSetAfterTransientFailureAndRetry(t *t
 	}
 	if second.RowCount() != 1 || calls != 3 { t.Fatalf("second rows=%d, aggregate calls=%d; want 1 row and 3 calls", second.RowCount(), calls) }
 }
+
+
+func TestTablePivotReleasesTemporarySourceSnapshotAfterSuccess(t *testing.T) {
+	source, err := NewTable(
+		[]TableColumn{{Name:"key", TypeName:"text"}, {Name:"attribute", TypeName:"text"}, {Name:"value", TypeName:"number"}},
+		[]Value{mustRecord(t,
+			RecordField{Name:"key", Value:TextValue("x")},
+			RecordField{Name:"attribute", Value:TextValue("a")},
+			RecordField{Name:"value", Value:NumberFromInt64(7)},
+		)},
+	)
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", NullValue())
+	if err != nil { t.Fatal(err) }
+	expected := NewEvaluationContext()
+	if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil {
+		t.Fatalf("rebuild Pivot output budget: %v", err)
+	}
+	if got, want := ctx.BytesConsumed(), expected.BytesConsumed(); got != want {
+		t.Fatalf("Pivot retained bytes = %d; want output-only budget %d", got, want)
+	}
+}
+
+func TestTablePivotReleasesTemporarySourceSnapshotAfterRowValidationFailure(t *testing.T) {
+	source, err := NewTable(
+		[]TableColumn{{Name:"key", TypeName:"text"}, {Name:"attribute", TypeName:"any"}, {Name:"value", TypeName:"number"}},
+		[]Value{mustRecord(t,
+			RecordField{Name:"key", Value:TextValue("x")},
+			RecordField{Name:"attribute", Value:NumberFromInt64(1)},
+			RecordField{Name:"value", Value:NumberFromInt64(7)},
+		)},
+	)
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, err := source.Pivot(ctx, []Value{TextValue("a")}, "attribute", "value", NullValue()); err == nil {
+		t.Fatal("Pivot with a non-text attribute should fail")
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed Pivot = %d; want 0 after releasing snapshot and working set", got)
+	}
+}
