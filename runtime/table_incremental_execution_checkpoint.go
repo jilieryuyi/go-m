@@ -66,7 +66,7 @@ func RestoreTableIncrementalExecutionRun(
 	schedule TableIncrementalExecutionSchedule,
 	options TableIncrementalExecutionRecoveryOptions,
 ) (*TableIncrementalExecutionRun,error) {
-	if snapshot.RunID==""{return nil,fmt.Errorf("snapshot run ID must not be empty")}
+	if err := validateIncrementalRunSnapshot(snapshot); err != nil { return nil, err }
 	fingerprint,err:=tableIncrementalScheduleFingerprint(schedule)
 	if err!=nil{return nil,err}
 	if snapshot.ScheduleFingerprint==""||snapshot.ScheduleFingerprint!=fingerprint{
