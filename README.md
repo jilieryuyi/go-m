@@ -492,3 +492,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-497 — Iterative deep-graph impact traversal](docs/P7-497.md)
 
 - [P7-498 — Position-indexed BFS and reusable batch traversal buffers](docs/P7-498.md)
+
+- [P7-499 — Shared-root lineage impact propagation](docs/P7-499.md)
