@@ -115,3 +115,32 @@ func TestSourcesDependingOnOutputsWithOptionsMatchesDefaultAndPreservesOrder(t *
 		t.Fatalf("source order = [%s, %s], want graph order [source-z, source-a]", got[0].Sources[0].NodeID, got[0].Sources[1].NodeID)
 	}
 }
+
+
+func TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p1", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "source", SourcePath: []string{"", "field"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	got, err := index.SourcesDependingOnOutputsWithOptions(
+		[]string{"out"},
+		DefaultTableLineageOutputSourcesOptions(),
+	)
+	if err != nil {
+		t.Fatalf("reverse query: %v", err)
+	}
+	want := []string{"", "field"}
+	if len(got) != 1 || len(got[0].Sources) != 1 || !reflect.DeepEqual(got[0].Sources[0].Path, want) {
+		t.Fatalf("source path = %#v, want %#v", got, want)
+	}
+}
