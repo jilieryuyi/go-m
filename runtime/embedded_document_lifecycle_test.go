@@ -143,3 +143,101 @@ func TestP825EmbeddedExportCancellationCanRetry(t *testing.T) {
 		t.Fatalf("export attempts = %d, want 2", attempts.Load())
 	}
 }
+
+func TestP826RecordFieldIntrospectionSupportsEmbeddedDocumentsWithoutForcing(t *testing.T) {
+	var calls atomic.Int32
+	document := &LinkedDocument{exports: lazyRecordValue([]LazyRecordField{
+		{Name: "Alpha", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls.Add(1)
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "Beta", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls.Add(1)
+			return NumberFromInt64(2), nil
+		})},
+	})}
+	handle, err := EmbedLinkedDocument(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded, err := EmbeddedDocumentValue(handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	modules, err := NewStandardLibrary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recordModule, found := modules["Record"]
+	if !found {
+		t.Fatal("Record module not installed")
+	}
+	field := func(name string) *NativeFunction {
+		t.Helper()
+		value, ok := recordModule.Field(name)
+		if !ok {
+			t.Fatalf("Record.%s not registered", name)
+		}
+		callable, ok := value.Function()
+		if !ok {
+			t.Fatalf("Record.%s is not callable", name)
+		}
+		native, ok := callable.(*NativeFunction)
+		if !ok {
+			t.Fatalf("Record.%s is not a native function", name)
+		}
+		return native
+	}
+	context := NewEvaluationContext()
+	names, err := field("FieldNames").Invoke([]Value{embedded}, context)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := names.ListWithContext(context)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("FieldNames = %v, err=%v; want two names", items, err)
+	}
+	if got, _ := items[0].Text(); got != "Alpha" {
+		t.Fatalf("first field name = %q, want Alpha", got)
+	}
+	if got, _ := items[1].Text(); got != "Beta" {
+		t.Fatalf("second field name = %q, want Beta", got)
+	}
+
+	for _, test := range []struct {
+		names Value
+		want  bool
+	}{
+		{names: TextValue("Alpha"), want: true},
+		{names: ListValue(TextValue("Alpha"), TextValue("Beta")), want: true},
+		{names: ListValue(TextValue("Alpha"), TextValue("Missing")), want: false},
+		{names: ListValue(), want: true},
+	} {
+		result, invokeErr := field("HasFields").Invoke([]Value{embedded, test.names}, context)
+		if invokeErr != nil {
+			t.Fatalf("HasFields(%v): %v", test.names, invokeErr)
+		}
+		got, ok := result.Logical()
+		if !ok || got != test.want {
+			t.Fatalf("HasFields(%v) = %v, want %v", test.names, result, test.want)
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("field introspection forced %d export thunk(s), want none", calls.Load())
+	}
+}
+
+func TestP826RecordHasFieldsRejectsInvalidFieldNameInput(t *testing.T) {
+	record, err := RecordValue(RecordField{Name: "A", Value: NumberFromInt64(1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = recordHasFields([]Value{record, NumberFromInt64(1)}, NewEvaluationContext())
+	if err == nil {
+		t.Fatal("expected non-text fieldNames input to be rejected")
+	}
+	_, err = recordHasFields([]Value{record, ListValue(TextValue("A"), NumberFromInt64(2))}, NewEvaluationContext())
+	if err == nil {
+		t.Fatal("expected non-text list member to be rejected")
+	}
+}
