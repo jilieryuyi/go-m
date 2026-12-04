@@ -181,3 +181,69 @@ func TestNestedJoinComparerCancellationReleasesTemporaryResources(t *testing.T) 
 		t.Fatalf("bytes retained after comparer cancellation = %d; want 0", got)
 	}
 }
+
+
+func TestNestedJoinComparerFailureCanRetryWithSameContext(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("same")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: TextValue("same")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	transient := errors.New("temporary comparer failure")
+	calls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "RetryableNestedJoinComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			calls++
+			if calls == 1 { return Value{}, transient }
+			return NumberFromInt64(0), nil
+		},
+	})
+	ctx := NewEvaluationContext()
+	if _, err := left.NestedJoin(ctx, right, []string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter, []Value{comparer}); !errors.Is(err, transient) {
+		t.Fatalf("first NestedJoin error = %v; want transient comparer failure", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed invocation = %d; want 0", got)
+	}
+
+	result, err := left.NestedJoin(ctx, right, []string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter, []Value{comparer})
+	if err != nil { t.Fatalf("same-context retry: %v", err) }
+	if result.RowCount() != 1 { t.Fatalf("retry rows = %d; want 1", result.RowCount()) }
+	nestedValue, found := result.rows[0].Field("matches")
+	if !found { t.Fatal("retry output missing matches") }
+	nested, ok := nestedValue.Table()
+	if !ok || nested.RowCount() != 1 {
+		t.Fatalf("retry nested table = %#v; want one matching row", nested)
+	}
+	if calls != 2 { t.Fatalf("comparer calls = %d; want 2", calls) }
+}
+
+func TestNestedJoinComparerMErrorValueIsPropagated(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("left")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: TextValue("right")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	comparer := FunctionValue(&NativeFunction{
+		Name: "MErrorNestedJoinComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return ErrorValue("M comparer error", TextValue("reason")), nil
+		},
+	})
+	_, err = left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter, []Value{comparer})
+	if err == nil || !strings.Contains(err.Error(), "M comparer error") {
+		t.Fatalf("NestedJoin error = %v; want propagated M error", err)
+	}
+}
