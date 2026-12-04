@@ -1889,3 +1889,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Hardened `TableLineageGraph.Validate` against contradictory terminal/unresolved state, outgoing edges from either stopping state, and empty edge source-path segments.
 - Added focused regressions. Kept `Operation` optional to avoid changing the compatibility contract for manually constructed/older graph snapshots.
 - This is data-integrity hardening, not a new M-language feature or a compatibility percentage increase. Exact-HEAD CI and local Go validation remain pending.
+
+
+## P7-640 — Structural diff impact classification
+
+- Extended graph diff results with deterministic `AffectedOutputs`, derived from structural changes and root reachability in both snapshots.
+- This distinguishes semantic dependency-row changes from structural route changes and exposes the output impact of either.
+- Shared DAG and disconnected-output regressions added. No language compatibility percentage increase is claimed; exact-HEAD CI and Go tests remain pending.
