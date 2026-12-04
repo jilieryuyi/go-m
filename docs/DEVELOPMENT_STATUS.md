@@ -5183,3 +5183,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a lazy Distinct iterator regression for repeated null keys, separately allocated but structurally equal List keys, and a structurally different List key.
 - The test verifies first-occurrence retention and stable output order across scalar hash and composite structural-equality paths.
 - Exact-HEAD gofmt, unit tests, race, vet, and CI remain unverified; the commit must be exercised by GitHub Actions or a local Go runner before claiming a pass.
+
+
+## P7-452 — Nested Record/List keys through Table.Distinct (2026-12-04)
+
+- Added public-API regression coverage for nested Record keys containing a nested Record and List.
+- Separately allocated structurally equal keys must collapse; keys differing in a nested list element or nested record field must remain distinct.
+- The test verifies first-seen value retention and output order through eager `Table.Distinct`.
+- Exact-HEAD gofmt, compilation, unit tests, race, vet, and CI remain unverified.
