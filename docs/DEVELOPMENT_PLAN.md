@@ -3914,3 +3914,12 @@ Audit all Value operations before adding a dedicated kind: formatting/String, eq
 - [x] Keep process-local embedded handles out of the serializable host-value wire format.
 - [ ] Complete audit of all value consumers, metadata/type operations, and cross-document lifecycle semantics.
 - [ ] Execute tests and repository quality gates.
+
+### P8-24 — Embedded record interoperability audit
+
+- [x] Accept embedded values as Type.ForRecord field-descriptor records.
+- [x] Accept embedded values in Error.Reason/Message/Detail field accessors.
+- [x] Preserve embedded record reasons through explicit error and try conversion.
+- [ ] Audit remaining record-kind gates and error conversion boundaries.
+- [ ] Add nested embedded-document dependency/lifecycle and concurrency tests.
+- [ ] Execute full Go tests, vet, and race gates with actionable CI logs.
