@@ -82,12 +82,12 @@ func standardListFunctions() []*NativeFunction {
 			outputCount, err := checkedListOutputCount(int64(len(items)), int64(len(values)), 1, "List.InsertRange")
 			if err != nil { return Value{}, err }
 			if outputCount > int64(int(^uint(0)>>1)) { return Value{}, fmt.Errorf("List.InsertRange output size exceeds platform limit") }
-			if err := reserveListOutputBytesScaled(ctx, outputCount, 2, "List.InsertRange"); err != nil { return Value{}, err }
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.InsertRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
 			out = append(out, values...)
 			out = append(out, items[int(index):]...)
-			return ListValue(out...), nil
+			return Value{kind: KindList, list: out}, nil
 		}),
 		stdlibFunction("List.RemoveRange", []string{"list", "index", "count"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.RemoveRange list: %w", ErrTypeMismatch) }
@@ -99,11 +99,11 @@ func standardListFunctions() []*NativeFunction {
 			if err != nil { return Value{}, err }
 			if index > int64(len(items)) || count > int64(len(items))-index { return Value{}, fmt.Errorf("List.RemoveRange: range [%d, %d) exceeds list length %d", index, index+count, len(items)) }
 			outputCount := int64(len(items)) - count
-			if err := reserveListOutputBytesScaled(ctx, outputCount, 2, "List.RemoveRange"); err != nil { return Value{}, err }
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.RemoveRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, len(items)-int(count))
 			out = append(out, items[:int(index)]...)
 			out = append(out, items[int(index+count):]...)
-			return ListValue(out...), nil
+			return Value{kind: KindList, list: out}, nil
 		}),
 		stdlibFunction("List.ReplaceRange", []string{"list", "index", "count", "replacement"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList { return Value{}, fmt.Errorf("List.ReplaceRange list: %w", ErrTypeMismatch) }
@@ -120,12 +120,12 @@ func standardListFunctions() []*NativeFunction {
 			outputCount, err := checkedListOutputCount(int64(len(items))-count, int64(len(replacement)), 1, "List.ReplaceRange")
 			if err != nil { return Value{}, err }
 			if outputCount > int64(int(^uint(0)>>1)) { return Value{}, fmt.Errorf("List.ReplaceRange output size exceeds platform limit") }
-			if err := reserveListOutputBytesScaled(ctx, outputCount, 2, "List.ReplaceRange"); err != nil { return Value{}, err }
+			if err := reserveListOutputBytesScaled(ctx, outputCount, 1, "List.ReplaceRange"); err != nil { return Value{}, err }
 			out := make([]Value, 0, int(outputCount))
 			out = append(out, items[:int(index)]...)
 			out = append(out, replacement...)
 			out = append(out, items[int(index+count):]...)
-			return ListValue(out...), nil
+			return Value{kind: KindList, list: out}, nil
 		}),
 
 		stdlibFunction("List.Union", []string{"lists"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
