@@ -1284,3 +1284,89 @@ func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
 		t.Fatalf("error Answer = %v, want 42", answer)
 	}
 }
+
+
+func TestValueMetadataStandardLibraryRoundTrip(t *testing.T) {
+	attached := evalTypeLibrary(t, `Value.Metadata(42 meta [Source = "import", Version = 3])`)
+	if got, want := attached.String(), `[Source = "import", Version = 3]`; got != want {
+		t.Fatalf("Value.Metadata = %s, want %s", got, want)
+	}
+
+	empty := evalTypeLibrary(t, `Value.Metadata(42)`)
+	if got := empty.String(); got != "[]" {
+		t.Fatalf("Value.Metadata without metadata = %s, want []", got)
+	}
+
+	replaced := evalTypeLibrary(t, `Value.Metadata(Value.ReplaceMetadata(42, [Source = "replacement"]))`)
+	if got, want := replaced.String(), `[Source = "replacement"]`; got != want {
+		t.Fatalf("Value.ReplaceMetadata result = %s, want %s", got, want)
+	}
+
+	removed := evalTypeLibrary(t, `Value.Metadata(Value.RemoveMetadata(42 meta [Source = "temporary"]))`)
+	if got := removed.String(); got != "[]" {
+		t.Fatalf("Value.RemoveMetadata result = %s, want []", got)
+	}
+}
+
+func TestMetadataAndDeclaredTypeRemainIndependent(t *testing.T) {
+	value := evalTypeLibrary(t, `Value.ReplaceType(42, type number) meta [Tag = "attached"]`)
+	declared, ok := value.DeclaredType()
+	if !ok || declared.String() != "number" {
+		t.Fatalf("declared type after meta operator = %v, %v", declared, ok)
+	}
+	metadata, ok := value.Metadata()
+	if !ok || metadata.String() != `[Tag = "attached"]` {
+		t.Fatalf("metadata after meta operator = %v, %v", metadata, ok)
+	}
+
+	replaced, err := value.WithMetadata(mustMetadataRecord(t, "Replacement"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := replaced.DeclaredType(); !ok {
+		t.Fatal("WithMetadata discarded declared type")
+	}
+	if got, ok := replaced.Metadata(); !ok || got.String() != `[Tag = "Replacement"]` {
+		t.Fatalf("replacement metadata = %v, %v", got, ok)
+	}
+
+	removed := replaced.WithoutMetadata()
+	if _, ok := removed.Metadata(); ok {
+		t.Fatal("WithoutMetadata retained metadata")
+	}
+	if declared, ok := removed.DeclaredType(); !ok || declared.String() != "number" {
+		t.Fatalf("WithoutMetadata discarded declared type: %v, %v", declared, ok)
+	}
+	if _, ok := value.Metadata(); !ok {
+		t.Fatal("metadata removal mutated the original value snapshot")
+	}
+}
+
+func mustMetadataRecord(t *testing.T, tag string) Value {
+	t.Helper()
+	record, err := RecordValue(RecordField{Name: "Tag", Value: TextValue(tag)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return record
+}
+
+func TestValueReplaceMetadataRejectsNonRecordMetadata(t *testing.T) {
+	for _, source := range []string{
+		`Value.ReplaceMetadata(1, "not a record")`,
+		`Value.ReplaceMetadata(1, null)`,
+		`Value.ReplaceMetadata(1, [Tag = "ok"] meta [Nested = true])`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 {
+			t.Fatalf("parse %q: %v", source, diagnostics)
+		}
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected metadata type error", source)
+		}
+	}
+}
