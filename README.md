@@ -439,3 +439,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-459 — Standard-library enum module conformance](docs/P7-459.md)
 
 - [P7-460 — GroupKind consumer semantics](docs/P7-460.md)
+
+- [P7-461 — MissingField semantics for column removal and renaming](docs/P7-461.md)
