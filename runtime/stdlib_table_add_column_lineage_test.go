@@ -124,7 +124,9 @@ func TestStandardLibraryAddColumnTracksMultipleRowFields(t *testing.T) {
 			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
 		),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	result := evaluateTableExpression(t, `Table.AddColumn(source, "total", each [id] + [quantity])`, source)
 	lineage := result.Plan().ColumnLineage
