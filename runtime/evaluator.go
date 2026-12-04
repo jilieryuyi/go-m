@@ -58,6 +58,8 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	switch node := expression.(type) {
 	case *ast.Literal:
 		return evaluateLiteral(node)
+	case *ast.MetadataExpr:
+		return e.evaluateMetadata(node, environment, context)
 	case *ast.TypeValueExpr:
 		if node.Type == nil { return Value{}, fmt.Errorf("invalid type value expression") }
 		return TypeValue(semantic.TypeFromAST(node.Type)), nil
@@ -111,6 +113,21 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return Value{}, fmt.Errorf("%w: %T", ErrUnsupportedExpression, expression)
 	}
 }
+
+
+ // evaluateMetadata implements the M metadata operator. The value expression
+ // is evaluated before the metadata expression, and metadata must evaluate to
+ // a record. The resulting value retains its original kind and payload.
+ func (e *Evaluator) evaluateMetadata(expression *ast.MetadataExpr, environment *Environment, context *EvaluationContext) (Value, error) {
+	if expression == nil || expression.Expression == nil || expression.Metadata == nil {
+		return Value{}, fmt.Errorf("invalid metadata expression")
+	}
+	value, err := e.EvaluateWithContext(expression.Expression, environment, context)
+	if err != nil { return Value{}, err }
+	metadata, err := e.EvaluateWithContext(expression.Metadata, environment, context)
+	if err != nil { return Value{}, err }
+	return value.WithMetadata(metadata)
+ }
 
 func evaluateLiteral(literal *ast.Literal) (Value, error) {
 	switch literal.Kind {
