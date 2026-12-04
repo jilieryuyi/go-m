@@ -344,7 +344,7 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	}
 	nodePositions := make(map[string]int, len(graph.Nodes))
 	for pos, node := range graph.Nodes { nodePositions[node.ID] = pos }
-	for id := range removedNodes {
+	for _, id := range changes.RemovedNodeIDs {
 		if _, exists := nodePositions[id]; !exists { return nil, fmt.Errorf("cannot remove unknown node %q", id) }
 	}
 
