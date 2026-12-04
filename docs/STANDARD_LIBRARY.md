@@ -112,6 +112,8 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 ### Record field inspection and list conversion
 
 - `Record.FieldCount(record)` returns the number of declared fields without forcing lazy field values.
+- `Record.FieldNames(record)` returns field names in declaration order without forcing lazy field values.
+- `Record.HasFields(record, fieldNames)` accepts a text name or list of text names and checks whether all requested fields exist, without forcing field values.
 - `Record.FieldValues(record)` and `Record.ToList(record)` return field values in declaration order.
 - `Record.FromList(list, fields)` constructs a record from a value list and either a list of unique text field names or a closed/open record type. The value and field counts must match.
 - Record-type field names are taken in type declaration order. Duplicate names are rejected by the shared record constructor.
