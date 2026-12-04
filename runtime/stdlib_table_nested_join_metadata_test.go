@@ -576,6 +576,16 @@ func TestNestedJoinRightOuterMixedMatchesAndLineage(t *testing.T) {
 	if got := freshPlan.ColumnLineage[len(freshPlan.ColumnLineage)-1].Sources[1].Path[0]; got != "payload" {
 		t.Fatalf("NestedJoin plan aliases nested source path: %q", got)
 	}
+	graph, err := joined.TraceColumnLineageGraph("matches")
+	if err != nil { t.Fatalf("trace NestedJoin lineage graph: %v", err) }
+	if len(graph.Edges) != 2 ||
+		len(graph.Edges[0].SourcePath) != 1 ||
+		len(graph.Edges[1].SourcePath) != 1 {
+		t.Fatalf("NestedJoin graph edges = %#v; want two field-qualified right dependencies", graph.Edges)
+	}
+	if graph.Edges[0].SourcePath[0] != "other" || graph.Edges[1].SourcePath[0] != "payload" {
+		t.Fatalf("NestedJoin graph source paths = %#v; want [other] and [payload]", graph.Edges)
+	}
 
 	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(),
 		"matches", []string{"payload"}, []string{"rightPayload"})
