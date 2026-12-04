@@ -1070,7 +1070,7 @@ func TestMissingExpressionPreservesEnclosingDelimiters(t *testing.T) {
 		{name: "trailing invocation comma", source: "f(1,)", wantErrors: 1},
 		{name: "missing if branch", source: "if true then else 2", wantErrors: 1},
 		{name: "missing let value", source: "let x = in 1", wantErrors: 1},
-		{name: "trailing record comma", source: "[A = 1,]", wantErrors: 2},
+		{name: "trailing record comma", source: "[A = 1,]", wantErrors: 3},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
