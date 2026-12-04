@@ -254,7 +254,7 @@ func TestTableExpandRecordColumnTypedNullableRowsConformToExpandedSchema(t *test
 	if err != nil || len(items) != 2 {
 		t.Fatalf("expanded rows = %v, err=%v", items, err)
 	}
-	for rowIndex, name := range []string{"required", "optional"} {
+	for _, name := range []string{"required", "optional"} {
 		value, found, fieldErr := items[0].FieldWithContext(name, NewEvaluationContext())
 		if fieldErr != nil || !found || value.Kind() != KindNull {
 			t.Fatalf("null outer record row field %q = %v found=%t err=%v; want present null", name, value, found, fieldErr)
