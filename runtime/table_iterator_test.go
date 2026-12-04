@@ -1916,3 +1916,43 @@ func TestTransformIteratorCloseDetachesSourceAndCallback(t *testing.T) {
 		t.Fatalf("underlying Close calls=%d, want 1", source.closeCalls)
 	}
 }
+
+
+func TestEarlyCloseErrorIsReturnedBySubsequentNext(t *testing.T) {
+	closeErr := errors.New("early close failed")
+	source := &countingTableIterator{closeErr: closeErr}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "Predicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	filter := &filterTableIterator{inner: source, predicate: predicate}
+	if err := filter.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close error=%v, want source close error", err)
+	}
+	if _, ok, err := filter.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("Next after early Close = (ok=%t, err=%v), want cached close error", ok, err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
+
+func TestTransformEarlyCloseErrorIsReturnedBySubsequentNext(t *testing.T) {
+	closeErr := errors.New("transform source close failed")
+	source := &countingTableIterator{closeErr: closeErr}
+	iterator := &transformTableIterator{
+		inner: source,
+		transform: func(row Value, context *EvaluationContext) (Value, error) { return row, nil },
+		label: "test transform",
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("Close error=%v, want source close error", err)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("Next after early Close = (ok=%t, err=%v), want cached close error", ok, err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
