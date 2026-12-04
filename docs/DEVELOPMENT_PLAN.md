@@ -3516,3 +3516,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Measure reuse rate and benchmark forward-only insertions/removals against full Kahn rebuild.
 - Prototype bounded affected-interval reordering for backward insertions; retain full rebuild fallback for wide intervals or uncertain cases.
 - Add randomized backward-edge insertions and cycle-producing patches to verify atomic rejection and old-snapshot immutability.
+
+- Verify cached-rank lifecycle across constructor, metadata-only patches, safe edge patches, and reorder fallback; add benchmarks isolating eligibility-check cost.

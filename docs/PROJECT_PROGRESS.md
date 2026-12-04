@@ -1682,3 +1682,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Avoided full O(V+E) Kahn sorting for edge-only patches whose additions respect the previous topological order; removals are always safe for the existing order.
 - Insertions that violate the current order still trigger a full rebuild. This is a safe fast path, not yet a local interval reorder algorithm.
 - Added topological validity checks and explicit reuse/fallback tests. Overall language/runtime completion estimate unchanged.
+
+- P7-617 refinement: cached topological ranks make the safe-patch eligibility check proportional to added-edge count rather than graph size; both cached slices are shared immutably on safe patches.

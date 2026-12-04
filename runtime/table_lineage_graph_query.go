@@ -269,6 +269,7 @@ type TableLineageGraphIndex struct {
  roots map[string]string
  positions map[string]int
  topological []int
+ topologicalRanks []int
  terminalPositions []int
  dependencyMatrix []TableColumnDependency
  initialized bool
@@ -320,6 +321,7 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
  if len(index.topological) != len(snapshot.Nodes) {
   return nil, fmt.Errorf("lineage graph topological index is incomplete")
  }
+ index.topologicalRanks = buildTableLineageTopologicalRanks(index.topological, len(snapshot.Nodes))
  for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
  index.dependencyMatrix = snapshot.DependencyMatrix()
  index.initialized = true
@@ -545,12 +547,14 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	}
 
 	topological := i.topological
-	if !canReuseTableLineageTopologicalOrder(i.topological, snapshot.Nodes, changes.AddedEdges, i.positions) {
+	topologicalRanks := i.topologicalRanks
+	if !canReuseTableLineageTopologicalOrder(i.topologicalRanks, changes.AddedEdges, i.positions) {
 		topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
+		topologicalRanks = buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
 	}
 	return &TableLineageGraphIndex{
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
-		roots: i.roots, positions: i.positions, topological: topological,
+		roots: i.roots, positions: i.positions, topological: topological, topologicalRanks: topologicalRanks,
 		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
 		initialized: true,
 	}
@@ -579,27 +583,27 @@ func applyLineageEdgeBucketChanges(existing []ColumnLineageGraphEdge, removed ma
 // every added edge already points forward in that order. Edge removals cannot
 // invalidate a topological order; an insertion that points backward falls back
 // to a full Kahn rebuild. This avoids O(V+E) sorting for order-preserving edits.
-func canReuseTableLineageTopologicalOrder(order []int, nodes []ColumnLineageGraphNode, added []ColumnLineageGraphEdge, positions map[string]int) bool {
-	if len(order) != len(nodes) {
-		return false
-	}
-	rank := make([]int, len(nodes))
-	seen := make([]bool, len(nodes))
-	for position, nodeIndex := range order {
-		if nodeIndex < 0 || nodeIndex >= len(nodes) || seen[nodeIndex] {
-			return false
-		}
-		seen[nodeIndex] = true
-		rank[nodeIndex] = position
-	}
+func canReuseTableLineageTopologicalOrder(ranks []int, added []ColumnLineageGraphEdge, positions map[string]int) bool {
 	for _, edge := range added {
 		from, fromOK := positions[edge.From]
 		to, toOK := positions[edge.To]
-		if !fromOK || !toOK || rank[from] >= rank[to] {
+		if !fromOK || !toOK || from >= len(ranks) || to >= len(ranks) || ranks[from] >= ranks[to] {
 			return false
 		}
 	}
-	return true
+	return len(ranks) == len(positions)
+}
+
+// buildTableLineageTopologicalRanks stores each node's position in the
+// topological order, indexed by the stable node position used by adjacency.
+func buildTableLineageTopologicalRanks(order []int, nodeCount int) []int {
+	ranks := make([]int, nodeCount)
+	for rank, nodePosition := range order {
+		if nodePosition >= 0 && nodePosition < nodeCount {
+			ranks[nodePosition] = rank
+		}
+	}
+	return ranks
 }
 
 func buildTableLineageTopologicalOrder(nodes []ColumnLineageGraphNode, forward map[string][]ColumnLineageGraphEdge, positions map[string]int) []int {
@@ -697,6 +701,7 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 		roots: i.roots,
 		positions: i.positions,
 		topological: i.topological,
+		topologicalRanks: i.topologicalRanks,
 		terminalPositions: terminalPositions,
 		dependencyMatrix: dependencies,
 		initialized: true,

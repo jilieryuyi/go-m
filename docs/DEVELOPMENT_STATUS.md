@@ -6643,3 +6643,9 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - A backward-pointing insertion falls back to the existing full Kahn rebuild, preserving correctness for reorder-requiring edits.
 - Differential tests now assert topological validity (permutation plus every edge pointing forward), rather than requiring an identical but non-semantic tie ordering from a fresh Kahn run.
 - Added explicit tests for shared-order reuse and the backward-edge fallback. Exact-HEAD CI remains pending.
+
+
+### P7-617 implementation refinement
+
+- Cached node-position-to-topological-rank data in each immutable index. Order-preserving patches now check only newly added edges (O(changes)) rather than allocating and scanning O(V) rank/seen arrays.
+- Safe patches share both the topological order and its rank index; reorder-requiring insertions rebuild both together.

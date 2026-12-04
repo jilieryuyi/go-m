@@ -291,6 +291,9 @@ func TestTableLineageGraphIndexReusesTopologicalOrderForForwardPatches(t *testin
 	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
 		t.Fatal("reused topological order does not satisfy the updated graph")
 	}
+	if len(base.topologicalRanks) == 0 || &next.topologicalRanks[0] != &base.topologicalRanks[0] {
+		t.Fatal("order-preserving patch should share the cached rank index")
+	}
 
 	reordered, err := base.ApplyChanges(TableLineageGraphChangeSet{
 		AddedEdges: []ColumnLineageGraphEdge{{From: "n3", To: "n0", SourceInputIndex: 2}},
@@ -300,6 +303,9 @@ func TestTableLineageGraphIndexReusesTopologicalOrderForForwardPatches(t *testin
 	}
 	if &reordered.topological[0] == &base.topological[0] {
 		t.Fatal("backward edge insertion must not reuse the old topological order")
+	}
+	if len(reordered.topologicalRanks) == 0 || &reordered.topologicalRanks[0] == &base.topologicalRanks[0] {
+		t.Fatal("backward edge insertion must rebuild the cached rank index")
 	}
 	if !isValidTableLineageTopologicalOrder(reordered.topological, reordered.graph.Nodes, reordered.forward, reordered.positions) {
 		t.Fatal("rebuilt topological order is invalid")
