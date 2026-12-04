@@ -15,6 +15,7 @@ type countingTableIterator struct {
 	rows []Value
 	nextCalls int
 	closed bool
+	closeCalls int
 	closeErr error
 }
 
@@ -23,7 +24,7 @@ func (it *countingTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	if it.nextCalls > len(it.rows) { return Value{}, false, nil }
 	return it.rows[it.nextCalls-1], true, nil
 }
-func (it *countingTableIterator) Close() error { it.closed = true; return it.closeErr }
+func (it *countingTableIterator) Close() error { it.closeCalls++; it.closed = true; return it.closeErr }
 
 func TestTableMaterializeLimitDoesNotReadPastLimit(t *testing.T) {
 	makeRow := func(id int64) Value {
@@ -1834,4 +1835,87 @@ func TestFusedProjectFilterOrdersMatchUnfusedPipelines(t *testing.T) {
 		}
 		if got := strings.Join(fusedRows, ","); got != "2,3" { t.Fatalf("output = %q, want 2,3", got) }
 	})
+}
+
+
+func TestFilterIteratorCloseDetachesSourceAndReplaysCloseError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	closeErr := errors.New("underlying close failed")
+	source := &countingTableIterator{rows: []Value{row}, closeErr: closeErr}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "RetainedPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	iterator := &filterTableIterator{inner: source, predicate: predicate}
+
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("first Close error=%v, want underlying close error", err)
+	}
+	if iterator.inner != nil {
+		t.Fatal("closed filter iterator still retains its upstream iterator")
+	}
+	if iterator.predicate != (Value{}) {
+		t.Fatal("closed filter iterator still retains its predicate closure")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls=%d, want 1", source.closeCalls)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("second Close error=%v, want replayed close error", err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls after repeated Close=%d, want 1", source.closeCalls)
+	}
+}
+
+func TestValidatingIteratorCloseDetachesSourceAndSchema(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	source := &countingTableIterator{rows: []Value{row}}
+	iterator := &validatingTableIterator{
+		inner: source,
+		columns: []TableColumn{{Name: "id", TypeName: "number"}},
+		normalizeRows: true,
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if iterator.inner != nil {
+		t.Fatal("closed validating iterator still retains its upstream iterator")
+	}
+	if iterator.columns != nil {
+		t.Fatal("closed validating iterator still retains its schema")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls=%d, want 1", source.closeCalls)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls after repeated Close=%d, want 1", source.closeCalls)
+	}
+}
+
+func TestTransformIteratorCloseDetachesSourceAndCallback(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	source := &countingTableIterator{rows: []Value{row}}
+	transform := FunctionValue(&NativeFunction{
+		Name: "RetainedTransform",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return NullValue(), nil },
+	})
+	iterator := &transformTableIterator{inner: source, transform: transform}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if iterator.inner != nil {
+		t.Fatal("closed transform iterator still retains its upstream iterator")
+	}
+	if iterator.transform != nil {
+		t.Fatal("closed transform iterator still retains its callback")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("underlying Close calls=%d, want 1", source.closeCalls)
+	}
 }
