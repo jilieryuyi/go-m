@@ -7054,3 +7054,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - GitHub Actions run #5960 for commit `92e784d4` completed as failure roughly four seconds after creation.
 - The run again exposes a completed `test` job but no step summaries, logs URL, or artifacts. The failure stage and cause remain unconfirmed; it is not valid to attribute the failure to the P7-656 code based on the available metadata.
+
+## P7-657 — Appendable dependency result batches (2026-12-05)
+
+- Added `appendTableColumnDependencyRowsWithGraphIndex(dst, roots, graph, workspace)` for callers that want to reuse output storage across successive root batches.
+- Existing `buildTableColumnDependencyRowsWithGraphIndex` delegates to the append helper with a nil destination, preserving its existing behavior.
+- The new test verifies pre-existing destination prefix preservation, same backing-array reuse, reference parity for two batches, and no path-state leakage.
+- Added a 32-root/64-fan-out benchmark comparing allocating and reusable result buffers. No benchmark result is available yet.
+- Local gofmt, unit tests, race, vet, and benchmark execution remain unverified; recent CI runs still expose no useful logs or artifacts.
