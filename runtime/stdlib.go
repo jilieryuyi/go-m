@@ -805,7 +805,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.RemoveColumns", []string{"table", "columns", "missingField"}, []int{2}, tableRemoveColumns),
 			stdlibFunctionWithOptional("Table.RenameColumns", []string{"table", "renames", "missingField"}, []int{2}, tableRenameColumns),
 			stdlibFunctionWithOptional("Table.Distinct", []string{"table", "equationCriteria"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				table, _ := a[0].Table()
+				table, ok := a[0].Table()
+				if !ok { return Value{}, ErrTypeMismatch }
 				var keys []string
 				if len(a) > 1 && a[1].Kind() != KindNull {
 					var err error
