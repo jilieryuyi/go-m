@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 )
@@ -126,5 +127,38 @@ func TestDistinctSnapshotStateResumesNestedSnapshotWithoutRechargingPrefix(t *te
 	}
 	if got := retryContext.BytesConsumed(); got != 48 {
 		t.Fatalf("retry context consumed %d bytes, want only the unfinished nested item", got)
+	}
+}
+
+
+func TestDistinctSnapshotStateResumesLazyRecordAfterCancellation(t *testing.T) {
+	canceled, cancel := context.WithCancel(context.Background())
+	cancel()
+	source := lazyRecordValue([]LazyRecordField{{
+		Name: "value",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(7), nil
+		}),
+	}})
+	state := newDistinctSnapshotState(source)
+
+	firstContext := NewEvaluationContextWithContext(canceled)
+	if _, err := state.snapshot(firstContext); !errors.Is(err, context.Canceled) {
+		t.Fatalf("first record snapshot error = %v, want context.Canceled", err)
+	}
+	if got := firstContext.BytesConsumed(); got != 117 {
+		t.Fatalf("first context consumed %d bytes, want 117", got)
+	}
+
+	retryContext := NewEvaluationContextWithLimits(nil, 100, 1)
+	result, err := state.snapshot(retryContext)
+	if err != nil {
+		t.Fatalf("resumed lazy record snapshot failed: %v", err)
+	}
+	if got := result.String(); got != "[value = 7]" {
+		t.Fatalf("resumed record snapshot = %s, want [value = 7]", got)
+	}
+	if got := retryContext.BytesConsumed(); got != 0 {
+		t.Fatalf("retry context consumed %d bytes, want 0 because field storage was already reserved", got)
 	}
 }
