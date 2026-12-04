@@ -5019,3 +5019,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Together with P7-411, this covers both cancellation-plus-cleanup failure and cleanup failure after normal exhaustion.
 - Test commit: `7e774d7eca0f4ed7af2554cf94fd49abf3577675`.
 - Actions run #4265 (`47254108883`) failed without exposing steps or logs; test execution is unconfirmed, so this is infrastructure-inconclusive. Local Go test validation remains pending.
+
+
+## P7-413 — Detach upstream iterators on Close (2026-12-04)
+
+- Changed the shared iterator-close helper to take ownership through a pointer, close the upstream iterator once, cache its cleanup error, and clear the wrapper's upstream reference.
+- Updated the validating iterator to clear its retained schema after closing; updated the filter iterator to clear its predicate value as well as pending-row state.
+- Added regressions for filter, validating, and transform wrappers: after Close, upstream references are nil; validating schema and transform callback are cleared; repeated Close does not close the source twice; the first cleanup error is replayed.
+- Runtime implementation commit: `63626cfb3a7523f1b23a97565c6360043a4a9c28` and follow-up pointer-callsite correction: `7ab69e6c339e5c7e061d7d4df810ce79e51022d0`.
+- Regression test commits: `1384383b370c0c6cde5dc6a4084e9a557288f86b` and `634fc59f1ebee38c13587b7c16e0c70ff865f781`.
+- Hosted CI and local Go test validation are pending.
