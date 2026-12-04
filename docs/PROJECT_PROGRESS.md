@@ -1478,3 +1478,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Path predecessor storage is now opt-in.
 - Added regression tests for cancellation, budgets, and bounded success.
 - Validation remains pending an executable Go test runner.
+
+## 2026-12-04 — P7-509 batch lineage fallback migration
+
+- Batch source-impact fallback now uses the shared BFS engine instead of maintaining a second queue/visited implementation.
+- Traversal limit validation is consistent for unknown-node and same-node cases.
+- Reverse source traversal remains specialized to preserve distinct path prefixes.
+- Added boundary regression tests; execution awaits a working Go runner.
