@@ -5556,3 +5556,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added differential tests against reference graph traversal and allocation-reporting benchmarks for upstream, downstream, shortest path, and batch impact.
 - Documentation: [P7-498](P7-498.md).
 - Benchmarks have not been executed; exact-HEAD formatting, full tests, race, and vet remain unverified locally.
+
+
+## P7-499 — Shared-root lineage impact propagation (2026-12-04)
+
+- Cached a deterministic topological order in the immutable lineage graph index.
+- Batched exact-source impact queries now propagate output-root membership once through shared DAGs using uint64 bitsets, rather than traversing the same shared edges independently for each root.
+- Capped temporary membership storage at 64 MiB and retained a per-root BFS fallback for larger graphs.
+- Added a 70-root regression crossing the bitset word boundary and a 512-root shared-subgraph benchmark.
+- Documentation: [P7-499](P7-499.md).
+- Benchmark execution and exact-HEAD formatting/full tests/race/vet remain unverified pending CI.
