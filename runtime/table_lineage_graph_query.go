@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // Validate checks graph identity and edge integrity. It does not attempt to
@@ -353,6 +354,14 @@ type lineageTraversalState[T any] struct {
 // a full graph-sized bitmap for a query that can visit only a small subset.
 const lineageDenseVisitedMinNodes = 256
 const lineageDenseVisitedMinCoverage = 8
+const lineageWorkspaceMaxQueueCapacity = 65536
+const lineageWorkspaceMaxDenseCapacity = 1 << 20
+
+var lineageIndexWorkspacePool = sync.Pool{
+	New: func() any {
+		return &lineageTraversalWorkspace[int, int]{}
+	},
+}
 
 func shouldUseDenseLineageVisited(nodeCount, maxStates int) bool {
 	if nodeCount < lineageDenseVisitedMinNodes || maxStates < 1 {
@@ -364,7 +373,8 @@ func shouldUseDenseLineageVisited(nodeCount, maxStates int) bool {
 type lineageTraversalWorkspace[T any, K comparable] struct {
 	queue           []lineageTraversalState[T]
 	visited         map[K]struct{}
-	denseVisited    []bool
+	denseVisited    []uint32
+	denseGeneration uint32
 	denseStateCount int
 	visitedCount    int
 }
@@ -381,17 +391,17 @@ func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
 	w.visitedCount = 0
 	if w.denseStateCount > 0 {
 		if cap(w.denseVisited) < w.denseStateCount {
-			w.denseVisited = make([]bool, w.denseStateCount)
+			w.denseVisited = make([]uint32, w.denseStateCount)
 		} else {
 			w.denseVisited = w.denseVisited[:w.denseStateCount]
-			clear(w.denseVisited)
 		}
+		w.advanceDenseGeneration()
 		clear(w.visited)
 		w.visited = nil
 		return
 	}
-	clear(w.denseVisited)
-	w.denseVisited = w.denseVisited[:0]
+	w.denseStateCount = 0
+	w.advanceDenseGeneration()
 	if w.visited == nil {
 		w.visited = make(map[K]struct{}, min(maxStates, 256))
 	} else {
@@ -399,17 +409,25 @@ func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
 	}
 }
 
+func (w *lineageTraversalWorkspace[T, K]) advanceDenseGeneration() {
+	w.denseGeneration++
+	if w.denseGeneration == 0 {
+		clear(w.denseVisited)
+		w.denseGeneration = 1
+	}
+}
+
 func (w *lineageTraversalWorkspace[T, K]) hasVisited(position int, key K) bool {
-	if len(w.denseVisited) > 0 {
-		return position >= 0 && position < len(w.denseVisited) && w.denseVisited[position]
+	if w.denseStateCount > 0 {
+		return position >= 0 && position < len(w.denseVisited) && w.denseVisited[position] == w.denseGeneration
 	}
 	_, exists := w.visited[key]
 	return exists
 }
 
 func (w *lineageTraversalWorkspace[T, K]) markVisited(position int, key K) {
-	if len(w.denseVisited) > 0 {
-		w.denseVisited[position] = true
+	if w.denseStateCount > 0 {
+		w.denseVisited[position] = w.denseGeneration
 	} else {
 		w.visited[key] = struct{}{}
 	}
@@ -458,7 +476,7 @@ func walkLineageStates[T any, K comparable](
 		clear(workspace.queue)
 		workspace.queue = workspace.queue[:0]
 		clear(workspace.visited)
-		clear(workspace.denseVisited)
+		workspace.advanceDenseGeneration()
 		workspace.visitedCount = 0
 	}()
 	workspace.queue = append(workspace.queue, lineageTraversalState[T]{position: startPosition, payload: startPayload})
@@ -533,10 +551,17 @@ func (i *TableLineageGraphIndex) breadthFirst(
 		// node count is the exact upper bound for an unlimited node traversal.
 		maxStates = len(i.graph.Nodes)
 	}
-	workspace := &lineageTraversalWorkspace[int, int]{}
+		workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
+	workspace.denseStateCount = 0
 	if shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
 		workspace.denseStateCount = len(i.graph.Nodes)
 	}
+	defer func() {
+		if cap(workspace.queue) <= lineageWorkspaceMaxQueueCapacity &&
+			cap(workspace.denseVisited) <= lineageWorkspaceMaxDenseCapacity {
+			lineageIndexWorkspacePool.Put(workspace)
+		}
+	}()
 	stopErr := fmt.Errorf("lineage traversal stopped by visitor")
 	err := walkLineageStates(
 		ctx,
