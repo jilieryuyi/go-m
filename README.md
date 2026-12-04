@@ -420,3 +420,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-446 — Projected multi-operator pipeline and budget retry](docs/P7-446.md)
 
 - [P7-447 — Fused predicate visibility and short-circuit semantics](docs/P7-447.md)
+
+- [P7-448 — Fused predicate-stage retry matrix](docs/P7-448.md)
