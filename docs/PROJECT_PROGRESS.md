@@ -1577,3 +1577,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added interpreter/plan differential tests, lexical capture coverage, catch-record coverage, and lazy otherwise-branch coverage.
 - This is execution architecture progress, not additional language-feature compatibility. Estimate remains approximately **41% weighted / 38% conservative** (low confidence).
 - Exact-HEAD tests and CI remain unverified; the commit-status endpoint returned no checks.
+
+
+## 2026-12-04 — P7-565 compiled invocation
+
+- ExecutionPlan now compiles InvokeExpr function and argument expressions. Argument expressions are retained as source-ordered thunks and dispatched through the shared evaluator call boundary.
+- Closure calls reuse the existing named/optional argument binder, lazy thunk invocation, parameter/return type validation, and recursive closure behavior. Native callable dispatch remains centralized.
+- Added differential tests for positional/named calls, lazy unused named arguments, optional typed parameters, recursion, and invalid call shapes.
+- This improves execution-plan coverage, not the M language feature set. Compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence).
+- Exact-HEAD CI is pending. The preceding P7-564 test commit's workflow failed, but its log endpoint was unavailable; no passing test claim is made.
