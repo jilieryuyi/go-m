@@ -1375,3 +1375,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added source-level tests for scalar and nested composite keys, stable first-row retention, and invalid criteria.
 - StandardLibraryVersion: 70. Project-wide completion estimate is unchanged; this is one standard-library compatibility increment, not evidence of broad M compatibility.
 - Validation remains pending because hosted Actions has failed before runner assignment; no test pass is claimed.
+
+
+## 2026-12-04 — P7-454 Table.Distinct comparer functions
+
+- Added M comparer-function support to `Table.Distinct` in addition to selected key-column lists.
+- The comparer receives two row records, returns a logical value, and can propagate evaluation errors.
+- Added a linear retained-row comparison path for arbitrary comparers and threaded it through fused projection/filter plans.
+- Added source-level tests for comparer semantics and result-type validation.
+- StandardLibraryVersion: 71. Test execution remains unverified; no pass is claimed.
