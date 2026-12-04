@@ -1220,6 +1220,7 @@ type distinctTableIterator struct {
 	pendingDuplicate bool
 	hasPendingDecision bool
 	pendingEquality *valueEqualityState
+	resourceReservation *retainedByteReservation
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -1266,7 +1267,7 @@ func (it *distinctTableIterator) finish(err error) error {
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return nil }
-	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, tableHashIndexBaseBytes, 0, it.nodeID); err != nil { return err }
+	if err := it.reserveResource(context, tableResourceDistinctHashIndex, tableHashIndexBaseBytes); err != nil { return err }
 	it.initialized = true
 	return nil
 }
@@ -1308,7 +1309,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 			return commit(false)
 		}
 		charge := distinctHashIndexKeyEntryBytes(it.pendingKey)
-		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0, it.nodeID); err != nil { return false, err }
+		if err := it.reserveResource(context, tableResourceDistinctHashIndex, charge); err != nil { return false, err }
 		it.seen[it.pendingKey] = struct{}{}
 		it.pendingDuplicate = false
 		it.hasPendingDecision = true
@@ -1337,7 +1338,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	}
 	nextCapacity, slackBytes := tableSliceGrowthSlack(cap(it.fallback), len(it.fallback)+1, int64(unsafe.Sizeof(Value{})))
 	retainedBytes := distinctFallbackEntryBytes + slackBytes
-	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, retainedBytes, 0, it.nodeID); err != nil { return false, err }
+	if err := it.reserveResource(context, tableResourceDistinctFallback, retainedBytes); err != nil { return false, err }
 	if len(it.fallback) == cap(it.fallback) {
 		grown := make([]Value, len(it.fallback), nextCapacity)
 		copy(grown, it.fallback)
@@ -1468,6 +1469,38 @@ func (it *projectDistinctTableIterator) Close() error {
 	return it.closeErr
 }
 
+// reserveResource charges memory retained by this iterator and keeps an exact
+// owner token so Close can refund it. If a retry switches evaluation contexts,
+// acquire the complete new-context balance before releasing the old one.
+func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
+	if context == nil { return ErrEvaluationByteLimit }
+	if it.resourceReservation == nil {
+		it.resourceReservation = newRetainedByteReservation(context)
+	}
+	if it.resourceReservation.context == context {
+		if err := it.resourceReservation.Reserve(bytes); err != nil { return err }
+	} else {
+		oldBytes := it.resourceReservation.Bytes()
+		total := oldBytes + bytes
+		if total < oldBytes { return fmt.Errorf("Distinct retained resource size overflow") }
+		next := newRetainedByteReservation(context)
+		if err := next.Reserve(total); err != nil { return err }
+		it.resourceReservation.Release()
+		it.resourceReservation = next
+	}
+	if it.stats != nil {
+		delta := TableOperatorStats{}
+		switch kind {
+		case tableResourceDistinctHashIndex:
+			delta.DistinctHashIndexBytes = uint64(bytes)
+		case tableResourceDistinctFallback:
+			delta.DistinctFallbackBytes = uint64(bytes)
+		}
+		it.stats.addOperatorAtNode("Distinct", it.nodeID, delta)
+	}
+	return nil
+}
+
 // releaseState drops all memory retained solely for duplicate detection.
 // It is safe to call more than once and does not close the upstream iterator.
 func (it *distinctTableIterator) releaseState() {
@@ -1475,6 +1508,10 @@ func (it *distinctTableIterator) releaseState() {
 	// row after a transient accept failure. Cleanup must release every owned
 	// reference, including that row, so wrapper Close paths cannot keep a large
 	// lazy/composite value alive after the iterator is abandoned.
+ 	if it.resourceReservation != nil {
+		it.resourceReservation.Release()
+		it.resourceReservation = nil
+	}
 	it.seen = nil
 	it.fallback = nil
 	it.pendingRow = Value{}
