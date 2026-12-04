@@ -453,3 +453,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-466 — AddIndexColumn lineage through the M API](docs/P7-466.md)
 
 - [P7-467 — Table.AddColumn pass-through lineage](docs/P7-467.md)
+
+- [P7-468 — Static AddColumn expression dependencies](docs/P7-468.md)
