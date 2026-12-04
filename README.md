@@ -548,3 +548,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-526 — Concurrent batch path readers and comparative benchmarks](docs/P7-526.md)
 
 - [P7-527 — Interpreted function parameter and return type enforcement](docs/P7-527.md)
+
+- [P7-528 — Runtime function signature conformance](docs/P7-528.md)
