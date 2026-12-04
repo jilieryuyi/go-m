@@ -565,3 +565,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-536 — Standard-library optional metadata audit](docs/P7-536.md)
 - [P7-537 — Callable signature validation](docs/P7-537.md)
 - [P7-538 — Optional argument omission provenance](docs/P7-538.md)
+- [P7-540 — Lazy native demand evaluation and memoization](docs/P7-540.md)
