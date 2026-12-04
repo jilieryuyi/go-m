@@ -5067,4 +5067,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Verified Join's materialized build snapshot/hash index remain charged to their admitting contexts while Distinct's retained duplicate index migrates to the active context.
 - Verified failed assumptions are avoided: iterator Close refunds only iterator-owned reservations; output-row charges remain because emitted records escaped to the caller.
 - Test commit: b159ba5d4c01685077c90307f583528a7251e0e5.
-- Hosted CI validation pending.
+- Actions run #4303 (47255778750) completed as failure, but the job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. This is infrastructure-inconclusive, not evidence of test failure or success.
