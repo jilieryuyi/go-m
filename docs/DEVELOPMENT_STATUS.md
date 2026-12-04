@@ -7608,5 +7608,5 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 ## Latest continuation (2026-12-05, P8-59)
 
 - Added `TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover`: the initial producer owner is canceled, a designated replacement owner takes over and is also canceled, then one of 20 live waiters takes over a third attempt.
-- Holds the third producer until all live waiters rejoin its wait path; verifies both canceled owners return `context.Canceled`, all live waiters receive the single successful publication, exactly three producer attempts occur, and the generator remains non-terminal.
+- Holds the third producer until all non-owner waiters rejoin its wait path (the takeover owner is correctly excluded); verifies both canceled owners return `context.Canceled`, all live waiters receive the single successful publication, exactly three producer attempts occur, and the generator remains non-terminal.
 - See `docs/P8-59.md`. Test committed but not executed; unit, race, and vet results remain unverified.
