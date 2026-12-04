@@ -35,7 +35,7 @@ func errorStandardLibraryFunctions() []*NativeFunction {
 }
 
 func errorRecordField(record Value, name string, context *EvaluationContext, required bool) (Value, error) {
-	if record.Kind() != KindRecord {
+	if !record.IsRecordLike() {
 		return Value{}, fmt.Errorf("Error.%s: argument must be a record", name)
 	}
 	value, found, err := record.FieldWithContext(name, context)
