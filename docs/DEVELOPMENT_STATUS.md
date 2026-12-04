@@ -6984,3 +6984,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - GitHub Actions run #5920 for commit `8502f5a6` completed with conclusion `failure`; the `test` job failed.
 - GitHub returned no job steps and the job log artifact was unavailable, so the failure cause cannot be established from the available evidence.
 - This result is recorded as an unresolved CI failure, not as proof of a P7-651 regression. Exact-HEAD formatting, tests, race, vet, and benchmark measurements remain unverified.
+
+
+## P7-652 — Structured lineage path differential stress coverage (2026-12-05)
+
+- Added 40-seed deterministic randomized DAG parity tests for the structured path-ID traversal.
+- Added cross-batch workspace reuse regression coverage for different graph/path inputs.
+- Added deep-path benchmark comparisons at 2, 8, and 32 path segments with 64 output roots.
+- Validation remains pending: gofmt, full tests, race, vet, and benchmarks have not run locally. Prior CI test logs were inaccessible, so the cause of the existing failure remains unknown.
