@@ -456,6 +456,96 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID, sourceName
 	return results[0].OutputNames
 }
 
+// TraceColumnImpactPaths returns every distinct simple route from each output
+// root to the requested exact source. The reusable index avoids rebuilding
+// graph adjacency for repeated impact queries. MaxPaths defaults to 10000.
+func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQuery) ([]TableColumnImpact, error) {
+	if i == nil {
+		return nil, fmt.Errorf("cannot trace impact on a nil lineage graph index")
+	}
+	if query.PlanNodeID == "" {
+		return nil, fmt.Errorf("source plan node ID must not be empty")
+	}
+	if query.SourceName == "" {
+		return nil, fmt.Errorf("source column name must not be empty")
+	}
+	for _, inputIndex := range query.InputPath {
+		if inputIndex < 0 {
+			return nil, fmt.Errorf("input path contains negative input index %d", inputIndex)
+		}
+	}
+	limit := query.MaxPaths
+	if limit <= 0 {
+		limit = 10000
+	}
+	var result []TableColumnImpact
+	for _, root := range i.graph.Roots {
+		nodePath := make([]ColumnLineageGraphNode, 0)
+		edgePath := make([]ColumnLineageGraphEdge, 0)
+		inputPath := make([]int, 0)
+		sourcePath := make([]string, 0)
+		inPath := make(map[string]bool)
+		var walk func(string) error
+		walk = func(id string) error {
+			node, ok := i.nodes[id]
+			if !ok {
+				return fmt.Errorf("lineage edge references missing node %q", id)
+			}
+			if inPath[id] {
+				return nil
+			}
+			inPath[id] = true
+			node.SourcePath = append([]string(nil), node.SourcePath...)
+			nodePath = append(nodePath, node)
+			if node.Terminal && node.PlanNodeID == query.PlanNodeID && node.Column == query.SourceName &&
+				(len(query.InputPath) == 0 || equalIntPath(inputPath, query.InputPath)) &&
+				(len(query.SourcePath) == 0 || equalStringPath(sourcePath, query.SourcePath)) {
+				if len(result) >= limit {
+					return fmt.Errorf("lineage impact path limit %d exceeded", limit)
+				}
+				edgeCopies := make([]ColumnLineageGraphEdge, len(edgePath))
+				for n, edge := range edgePath {
+					edgeCopies[n] = edge
+					edgeCopies[n].SourcePath = append([]string(nil), edge.SourcePath...)
+					edgeCopies[n].References = append([]ColumnDependencyReference(nil), edge.References...)
+				}
+				result = append(result, TableColumnImpact{
+					OutputName: root.OutputName,
+					SourceName: node.Column,
+					SourcePlanNodeID: node.PlanNodeID,
+					SourceOperation: node.Operation,
+					Path: append([]ColumnLineageGraphNode(nil), nodePath...),
+					InputPath: append([]int(nil), inputPath...),
+					SourcePath: append([]string(nil), sourcePath...),
+					EdgePath: edgeCopies,
+				})
+			}
+			for _, edge := range i.forward[id] {
+				if inPath[edge.To] {
+					continue
+				}
+				edgePath = append(edgePath, edge)
+				inputPath = append(inputPath, edge.SourceInputIndex)
+				previousSourcePath := len(sourcePath)
+				sourcePath = append(sourcePath, edge.SourcePath...)
+				if err := walk(edge.To); err != nil {
+					return err
+				}
+				sourcePath = sourcePath[:previousSourcePath]
+				inputPath = inputPath[:len(inputPath)-1]
+				edgePath = edgePath[:len(edgePath)-1]
+			}
+			nodePath = nodePath[:len(nodePath)-1]
+			delete(inPath, id)
+			return nil
+		}
+		if err := walk(root.NodeID); err != nil {
+			return nil, err
+		}
+	}
+	return result, nil
+}
+
 // TableLineageOutputChange summarizes dependency changes for one output column.
 type TableLineageOutputChange struct {
 	OutputName string `json:"outputName"`
