@@ -6490,3 +6490,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added BenchmarkTraceColumnImpactPathsHighFanOut with 128 independent branches converging on one shared terminal source.
 - The benchmark reports allocations and verifies that every branch produces a distinct impact path; it also sets explicit path and state budgets.
 - Runtime measurements remain pending an environment that can execute Go benchmarks.
+
+## P7-602 — Independent randomized impact-path oracle (2026-12-04)
+
+- Added deterministic randomized DAG coverage across 32 seeds. Each graph contains a guaranteed chain plus randomly selected forward edges, creating multiple routes and convergence without cycles.
+- An independent test-local DFS enumerates expected routes directly from the source edge list; results are compared for node sequence, input-index path, nested source path, and every edge identity.
+- The test uses bounded path enumeration and fails with the seed and route index to make regressions reproducible.
+- Exact-HEAD Go test execution remains unverified because the available GitHub Actions run exposes no job logs or step details.
