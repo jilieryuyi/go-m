@@ -76,3 +76,36 @@ func TestMetadataScopeAcrossNestedJoinCompositeKeys(t *testing.T) {
 		})
 	}
 }
+
+
+func TestMetadataScopeAcrossNestedJoinCustomComparers(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "case-insensitive comparer preserves matched payload metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.ToRecords(Table.NestedJoin(Table.FromRecords({[key = "ALPHA"]}), {"key"}, Table.FromRecords({[other = "alpha", value = Value.ReplaceMetadata("matched", [Origin = "right-payload"])]}), {"other"}, "Matches", null, {Comparer.OrdinalIgnoreCase})){0}.Matches){0}.value)`,
+			want: `[Origin = "right-payload"]`,
+		},
+		{
+			name: "custom comparer does not attach metadata to unmatched nested rows",
+			source: `Table.RowCount(Table.ToRecords(Table.NestedJoin(Table.FromRecords({[key = "ALPHA"]}), {"key"}, Table.FromRecords({[other = "beta", value = Value.ReplaceMetadata("unmatched", [Origin = "right-payload"])]}), {"other"}, "Matches", null, {Comparer.OrdinalIgnoreCase})){0}.Matches)`,
+			want: `0`,
+		},
+		{
+			name: "composite comparers preserve metadata on the exact matching payload",
+			source: `Value.Metadata(Table.ToRecords(Table.ToRecords(Table.NestedJoin(Table.FromRecords({[k1 = "A", k2 = 1]}), {"k1", "k2"}, Table.FromRecords({[other1 = "a", other2 = 1, value = Value.ReplaceMetadata("first", [Origin = "first"])], [other1 = "A", other2 = 2, value = Value.ReplaceMetadata("second", [Origin = "second"])]}), {"other1", "other2"}, "Matches", null, {Comparer.OrdinalIgnoreCase, (x, y) => if x = y then 0 else 1})){0}.Matches){0}.value)`,
+			want: `[Origin = "first"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("result = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
