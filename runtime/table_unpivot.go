@@ -269,10 +269,12 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 	// Both generated columns depend on the selected source columns: the
 	// attribute records which source field supplied a value, while value
 	// carries the selected field value itself.
-	result.columnLineage = append(result.columnLineage,
-		ColumnLineage{OutputName: attributeName, SourceOperation: operation, SourceColumns: append([]string(nil), unpivot...)},
-		ColumnLineage{OutputName: valueName, SourceOperation: operation, SourceColumns: append([]string(nil), unpivot...)},
-	)
+	if len(unpivot) > 0 {
+		result.columnLineage = append(result.columnLineage,
+			ColumnLineage{OutputName: attributeName, SourceOperation: operation, SourceColumns: append([]string(nil), unpivot...)},
+			ColumnLineage{OutputName: valueName, SourceOperation: operation, SourceColumns: append([]string(nil), unpivot...)},
+		)
+	}
 	return result, nil
 }
 
