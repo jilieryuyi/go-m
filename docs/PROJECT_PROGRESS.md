@@ -2246,3 +2246,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added regression assertions for the root Project node's stats/lineage join and verified that mutating the returned index does not mutate the lineage graph snapshot.
 - Commits: de7e107 (expose the plan-to-lineage index), 24eb8aa (verify the execution/lineage join).
 - Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
+
+## P7-688 — Preserve per-operation candidates in physical iterator mappings
+
+- Extended `TablePhysicalNode` with `LogicalNodeIDsByOperation`, retaining the candidate plan-node IDs separately for each logical operation represented by a physical iterator.
+- Kept the flattened `LogicalNodeIDs` field for compatibility and compact display. The per-operation map is the authoritative detail when a physical iterator fuses multiple operations or when one operation occurs more than once in the logical plan.
+- Physical mapping snapshots now deep-copy the nested candidate slices, preserving the existing detached-snapshot contract.
+- Extended ambiguity tests to verify that a fused physical iterator explicitly reports both candidate Filter node IDs, and extended snapshot tests to verify nested-map isolation.
+- This does not claim exact attribution for fused iterators: mapping status remains candidate/ambiguous, and operator counters continue to be attributed only where the runtime can uniquely identify a logical node.
+- Commits: 9f1e404 (per-operation candidate mapping), 8486b2d (mapping and snapshot tests).
+- Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
