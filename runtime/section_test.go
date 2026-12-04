@@ -590,3 +590,139 @@ func TestSectionNamespaceCanShareNameWithGlobalMember(t *testing.T) {
 		}
 	}
 }
+
+func TestEvaluateLinkedDocumentExportsOnlySharedMembersLazily(t *testing.T) {
+	var calls int32
+	environment := NewEnvironment(nil)
+	if err := environment.DefineThunk("HostValue", NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return NumberFromInt64(40), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section Source;
+		shared Exported = HostValue + 2;
+		Private = Missing;
+	`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	document, err := NewEvaluator().EvaluateLinkedDocument(program, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("linking forced a host thunk %d times", got)
+	}
+	exports := document.Value()
+	if count, ok := exports.RecordFieldCount(); !ok || count != 1 {
+		t.Fatalf("linked export count = %d, %v; want one shared field", count, ok)
+	}
+	if _, found, err := exports.FieldWithContext("Private", NewEvaluationContext()); err != nil || found {
+		t.Fatalf("private member leaked into linked exports: found %v, err %v", found, err)
+	}
+	value, found, err := exports.FieldWithContext("Exported", NewEvaluationContext())
+	if err != nil || !found || value.String() != "42" {
+		t.Fatalf("Exported = %v, %v, %v; want 42", value, found, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("host thunk calls = %d, want exactly one", got)
+	}
+}
+
+func TestLinkDocumentsCombinesExportsWithoutForcingAndRejectsCollisions(t *testing.T) {
+	first := linkedDocumentFromSource(t, `section First; shared Alpha = 1;`)
+	second := linkedDocumentFromSource(t, `section Second; shared Beta = 2;`)
+	linked, err := LinkDocuments(first, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exports := linked.Value()
+	if count, ok := exports.RecordFieldCount(); !ok || count != 2 {
+		t.Fatalf("linked field count = %d, %v; want 2", count, ok)
+	}
+	for name, want := range map[string]string{"Alpha": "1", "Beta": "2"} {
+		value, found, fieldErr := exports.FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !found || value.String() != want {
+			t.Errorf("%s = %v, %v, %v; want %s", name, value, found, fieldErr, want)
+		}
+	}
+
+	duplicate := linkedDocumentFromSource(t, `section Third; shared Alpha = 3;`)
+	if _, err := LinkDocuments(first, duplicate); !errors.Is(err, ErrAmbiguousSharedMember) {
+		t.Fatalf("duplicate linked export error = %v; want ErrAmbiguousSharedMember", err)
+	}
+}
+
+func TestEvaluateLinkedDocumentCapturesHostEnvironmentSnapshot(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("InitiallyVisible", NumberFromInt64(7)); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section Snapshot;
+		shared Captured = InitiallyVisible;
+		shared GlobalAtLink = #shared;
+		shared AddedLater = AddedAfterLink;
+	`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	document, err := NewEvaluator().EvaluateLinkedDocument(program, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("AddedAfterLink", NumberFromInt64(9)); err != nil {
+		t.Fatal(err)
+	}
+
+	exports := document.Value()
+	captured, found, err := exports.FieldWithContext("Captured", NewEvaluationContext())
+	if err != nil || !found || captured.String() != "7" {
+		t.Fatalf("Captured = %v, %v, %v; want 7", captured, found, err)
+	}
+	added, found, err := exports.FieldWithContext("AddedLater", NewEvaluationContext())
+	if !found || !errors.Is(err, ErrUnknownBinding) {
+		t.Fatalf("AddedLater = %v, %v, %v; want captured-scope unknown binding", added, found, err)
+	}
+	global, found, err := exports.FieldWithContext("GlobalAtLink", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("GlobalAtLink = %v, %v, %v", global, found, err)
+	}
+	if _, found, err := global.FieldWithContext("AddedAfterLink", NewEvaluationContext()); err != nil || found {
+		t.Fatalf("late host binding leaked into captured #shared: found %v, err %v", found, err)
+	}
+}
+
+func TestEvaluateLinkedDocumentRejectsExpressionDocuments(t *testing.T) {
+	program, diagnostics := parser.Parse("1 + 2")
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	if _, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil)); !errors.Is(err, ErrInvalidLinkedDocument) {
+		t.Fatalf("expression document link error = %v; want ErrInvalidLinkedDocument", err)
+	}
+}
+
+func TestEvaluateLinkedDocumentRejectsAmbiguousSharedMembers(t *testing.T) {
+	program, diagnostics := parser.Parse(`section First; shared Duplicate = 1;
+		section Second; shared Duplicate = 2;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	if _, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil)); !errors.Is(err, ErrAmbiguousSharedMember) {
+		t.Fatalf("ambiguous document link error = %v; want ErrAmbiguousSharedMember", err)
+	}
+}
+
+func linkedDocumentFromSource(t *testing.T, source string) *LinkedDocument {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse linked document: %v", diagnostics)
+	}
+	document, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatalf("evaluate linked document: %v", err)
+	}
+	return document
+}
