@@ -3128,3 +3128,7 @@ Bound reverse output-to-source path expansion with explicit per-query limits for
 ## P7-504 — Interned path-prefix storage
 
 Replace per-edge accumulated path slice copying and repeated encoded-key construction with query-local immutable path-prefix interning. Add an explicit MaxPathSegments budget alongside MaxStates and MaxPaths to bound intern-table growth caused by very long edge paths. Identify each prefix by (parent path ID, segment), carry compact integer IDs in traversal states, and materialize slices only for terminal output. Preserve empty segments, exact path distinctions, ordering, P7-503 budgets, and detached results. Add empty-segment and deep/shared-path regression coverage. Require exact-HEAD gofmt, full tests, race, vet, benchmarks, and CI.
+
+## P7-505 — Reusable reverse-lineage query workspace
+
+Reuse query-local BFS queue, visited-state map, path arena/interner, terminal path maps, and source de-duplication storage across output roots in one multi-output reverse-lineage request. Reset all per-output state and budgets correctly. Keep concurrent invocations isolated and materialized result snapshots detached. Add shared-prefix and multi-output isolation tests; verify exact-HEAD formatting, tests, race, vet, and allocation benchmarks.
