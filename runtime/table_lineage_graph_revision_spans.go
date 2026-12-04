@@ -53,6 +53,12 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 		states[name] = &tableLineageOutputRevisionState{present:present, first:first, last:first}
 	}
 	for transitionIndex, diff := range impact.Transitions {
+		for _, state := range states {
+			if state.present {
+				if state.first < 0 { state.first = transitionIndex }
+				state.last = transitionIndex
+			}
+		}
 		for _, name := range diff.AffectedOutputs {
 			state := states[name]
 			if state == nil { state = &tableLineageOutputRevisionState{first:-1,last:-1}; states[name] = state; names = append(names,name) }
