@@ -549,8 +549,14 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	topological := i.topological
 	topologicalRanks := i.topologicalRanks
 	if !canReuseTableLineageTopologicalOrder(i.topologicalRanks, changes.AddedEdges, i.positions) {
-		topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
-		topologicalRanks = buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
+		var repaired bool
+		topological, topologicalRanks, repaired = repairTableLineageTopologicalOrder(
+			i.topological, i.topologicalRanks, changes.AddedEdges, forward, reverse, i.positions,
+		)
+		if !repaired {
+			topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
+			topologicalRanks = buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
+		}
 	}
 	return &TableLineageGraphIndex{
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
@@ -596,6 +602,126 @@ func canReuseTableLineageTopologicalOrder(ranks []int, added []ColumnLineageGrap
 
 // buildTableLineageTopologicalRanks stores each node's position in the
 // topological order, indexed by the stable node position used by adjacency.
+// repairTableLineageTopologicalOrder incrementally repairs only the rank
+// interval affected by backward-pointing insertions. It preserves relative
+// order within the backward, unaffected, and forward partitions. A false result
+// asks the caller to use the full Kahn rebuild as a conservative fallback.
+func repairTableLineageTopologicalOrder(
+	order, ranks []int,
+	added []ColumnLineageGraphEdge,
+	forward, reverse map[string][]ColumnLineageGraphEdge,
+	positions map[string]int,
+) ([]int, []int, bool) {
+	if len(order) != len(ranks) || len(order) != len(positions) {
+		return nil, nil, false
+	}
+	for _, edge := range added {
+		from, fromOK := positions[edge.From]
+		to, toOK := positions[edge.To]
+		if !fromOK || !toOK || from >= len(ranks) || to >= len(ranks) {
+			return nil, nil, false
+		}
+		if ranks[from] < ranks[to] {
+			continue
+		}
+
+		lower, upper := ranks[to], ranks[from]
+		forwardSet := make(map[int]struct{})
+		queue := []int{to}
+		forwardSet[to] = struct{}{}
+		for head := 0; head < len(queue); head++ {
+			current := queue[head]
+			for _, nextEdge := range forward[orderNodeID(order, current, positions)] {
+				next, ok := positions[nextEdge.To]
+				if !ok || ranks[next] < lower || ranks[next] > upper {
+					continue
+				}
+				if _, seen := forwardSet[next]; seen {
+					continue
+				}
+				forwardSet[next] = struct{}{}
+				queue = append(queue, next)
+			}
+		}
+
+		backwardSet := make(map[int]struct{})
+		queue = []int{from}
+		backwardSet[from] = struct{}{}
+		for head := 0; head < len(queue); head++ {
+			current := queue[head]
+			for _, previousEdge := range reverse[orderNodeID(order, current, positions)] {
+				previous, ok := positions[previousEdge.From]
+				if !ok || ranks[previous] < lower || ranks[previous] > upper {
+					continue
+				}
+				if _, seen := backwardSet[previous]; seen {
+					continue
+				}
+				backwardSet[previous] = struct{}{}
+				queue = append(queue, previous)
+			}
+		}
+		for node := range forwardSet {
+			if _, cycle := backwardSet[node]; cycle {
+				return nil, nil, false
+			}
+		}
+
+		interval := make([]int, 0, upper-lower+1)
+		for _, node := range order {
+			if ranks[node] >= lower && ranks[node] <= upper {
+				interval = append(interval, node)
+			}
+		}
+		reordered := make([]int, 0, len(interval))
+		for _, node := range interval {
+			if _, move := backwardSet[node]; move {
+				reordered = append(reordered, node)
+			}
+		}
+		for _, node := range interval {
+			if _, move := backwardSet[node]; move {
+				continue
+			}
+			if _, move := forwardSet[node]; move {
+				continue
+			}
+			reordered = append(reordered, node)
+		}
+		for _, node := range interval {
+			if _, move := forwardSet[node]; move {
+				reordered = append(reordered, node)
+			}
+		}
+		if len(reordered) != len(interval) {
+			return nil, nil, false
+		}
+		updatedOrder := append([]int(nil), order...)
+		position := 0
+		for rank, node := range order {
+			if rank < lower || rank > upper {
+				continue
+			}
+			updatedOrder[rank] = reordered[position]
+			position++
+			_ = node
+		}
+		order = updatedOrder
+		ranks = buildTableLineageTopologicalRanks(order, len(ranks))
+	}
+	return order, ranks, true
+}
+
+// orderNodeID resolves the stable graph node ID for an order rank.
+func orderNodeID(order []int, rank int, positions map[string]int) string {
+	for id, position := range positions {
+		if position == order[rank] {
+			return id
+		}
+	}
+	return ""
+}
+
 func buildTableLineageTopologicalRanks(order []int, nodeCount int) []int {
 	ranks := make([]int, nodeCount)
 	for rank, nodePosition := range order {

@@ -3518,3 +3518,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add randomized backward-edge insertions and cycle-producing patches to verify atomic rejection and old-snapshot immutability.
 
 - Verify cached-rank lifecycle across constructor, metadata-only patches, safe edge patches, and reorder fallback; add benchmarks isolating eligibility-check cost.
+
+
+## P7-618 follow-up
+
+- Review the bounded repair algorithm against adversarial DAG shapes and multi-edge batches; add randomized backward-edge patches and compare validity with full rebuild.
+- Add an index from stable node position to node ID to avoid scanning the position map during bounded reachability.
+- Benchmark interval repair against full Kahn rebuild at narrow, medium, and graph-wide affected intervals.
+- Keep full candidate validation and Kahn fallback until randomized and exact-HEAD CI evidence is available.

@@ -6649,3 +6649,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 
 - Cached node-position-to-topological-rank data in each immutable index. Order-preserving patches now check only newly added edges (O(changes)) rather than allocating and scanning O(V) rank/seen arrays.
 - Safe patches share both the topological order and its rank index; reorder-requiring insertions rebuild both together.
+
+
+## 2026-12-04 — P7-618 bounded topological interval repair
+
+- Backward-pointing edge insertions now attempt a bounded repair instead of immediately rebuilding the full topological order.
+- The repair discovers the forward closure from the inserted edge target and backward closure from its source, both constrained to the affected rank interval; it then stably partitions the interval as backward, unaffected, forward.
+- Multiple insertions are processed against the updated order/rank cache. If the repair detects inconsistent state or an overlap, the caller retains the full Kahn rebuild fallback.
+- Added tests for a bounded backward-edge repair, rank validity, old-snapshot isolation, and atomic rejection of cycle-producing patches. Exact-HEAD CI remains unverified.

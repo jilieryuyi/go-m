@@ -1684,3 +1684,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added topological validity checks and explicit reuse/fallback tests. Overall language/runtime completion estimate unchanged.
 
 - P7-617 refinement: cached topological ranks make the safe-patch eligibility check proportional to added-edge count rather than graph size; both cached slices are shared immutably on safe patches.
+
+
+## P7-618 — Bounded topological interval repair
+
+- Added an incremental interval-repair attempt for backward edge insertions. Reachability searches are bounded to the affected topological rank interval; the unaffected prefix/suffix retain their order.
+- Repairs process a batch of added edges sequentially and update the rank cache between insertions. Conservative fallback to full Kahn sorting remains available.
+- Added explicit repair and cycle-atomicity regression tests. This is not yet a benchmark-validated performance claim.

@@ -304,10 +304,69 @@ func TestTableLineageGraphIndexReusesTopologicalOrderForForwardPatches(t *testin
 	if &reordered.topological[0] == &base.topological[0] {
 		t.Fatal("backward edge insertion must not reuse the old topological order")
 	}
+	if !reflect.DeepEqual(reordered.topological, []int{3, 0, 1, 2}) {
+		t.Fatalf("expected bounded interval reorder [3 0 1 2], got %v", reordered.topological)
+	}
 	if len(reordered.topologicalRanks) == 0 || &reordered.topologicalRanks[0] == &base.topologicalRanks[0] {
 		t.Fatal("backward edge insertion must rebuild the cached rank index")
 	}
 	if !isValidTableLineageTopologicalOrder(reordered.topological, reordered.graph.Nodes, reordered.forward, reordered.positions) {
 		t.Fatal("rebuilt topological order is invalid")
+	}
+}
+
+func TestTableLineageGraphIndexRepairsBackwardEdgeWithinAffectedInterval(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "n0"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "n0", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "n1", PlanNodeID: "p1", Operation: "Transform", Column: "a"},
+			{ID: "n2", PlanNodeID: "p2", Operation: "Transform", Column: "b"},
+			{ID: "n3", PlanNodeID: "p3", Operation: "Source", Column: "src", Terminal: true},
+			{ID: "n4", PlanNodeID: "p4", Operation: "Source", Column: "untouched", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "n0", To: "n1"},
+			{From: "n1", To: "n2"},
+			{From: "n2", To: "n3"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedEdges: []ColumnLineageGraphEdge{{From: "n3", To: "n1", SourceInputIndex: 1}},
+	})
+	if err != nil { t.Fatal(err) }
+	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+		t.Fatalf("repaired order is invalid: %v", next.topological)
+	}
+	if !reflect.DeepEqual(next.topological, []int{0, 4, 3, 1, 2}) {
+		t.Fatalf("unexpected stable interval repair: %v", next.topological)
+	}
+	if !reflect.DeepEqual(base.topological, []int{0, 1, 2, 3, 4}) {
+		t.Fatalf("base immutable topological order changed: %v", base.topological)
+	}
+	if len(next.topologicalRanks) != len(next.graph.Nodes) {
+		t.Fatalf("rank cache length mismatch: %d", len(next.topologicalRanks))
+	}
+}
+
+func TestTableLineageGraphIndexRejectsCycleWithoutMutatingSnapshot(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "a"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "a", PlanNodeID: "a", Operation: "Project", Column: "a"},
+			{ID: "b", PlanNodeID: "b", Operation: "Source", Column: "b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "a", To: "b"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	_, err = base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedEdges: []ColumnLineageGraphEdge{{From: "b", To: "a", SourceInputIndex: 1}},
+	})
+	if err == nil { t.Fatal("expected cycle-producing patch to be rejected") }
+	if len(base.graph.Edges) != 1 || base.graph.Edges[0].From != "a" || base.graph.Edges[0].To != "b" {
+		t.Fatalf("rejected patch mutated base snapshot: %#v", base.graph.Edges)
 	}
 }
