@@ -417,6 +417,12 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	candidate := TableLineageGraph{Roots: roots, Nodes: nodes, Edges: edges}
 	// Metadata-only node patches do not change graph connectivity. Validate the
 	// complete candidate, then reuse immutable adjacency/topology/root indexes.
+	if len(changes.AddedNodes) > 0 && len(changes.RemovedNodeIDs) == 0 &&
+		len(changes.UpdatedNodes) == 0 && len(changes.AddedEdges) == 0 &&
+		len(changes.RemovedEdges) == 0 {
+		if err := candidate.Validate(); err != nil { return nil, err }
+		return i.reindexAppendedNodes(candidate, changes.AddedNodes), nil
+	}
 	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.AddedEdges) == 0 && len(changes.RemovedEdges) == 0 &&
 		changes.Roots == nil {
@@ -430,6 +436,50 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		return i.reindexEdges(candidate, changes), nil
 	}
 	return NewTableLineageGraphIndex(candidate)
+}
+
+// reindexAppendedNodes extends the stable position space for disconnected
+// nodes. Existing node positions, adjacency buckets, and topological ranks do
+// not move; newly appended nodes are isolated and can be appended to the order.
+// Edge-bearing node additions use the fully validated rebuild path.
+func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, added []ColumnLineageGraphNode) *TableLineageGraphIndex {
+	snapshot := cloneTableLineageGraph(graph)
+	nodes := make(map[string]ColumnLineageGraphNode, len(i.nodes)+len(added))
+	for id, node := range i.nodes { nodes[id] = node }
+	positions := make(map[string]int, len(i.positions)+len(added))
+	for id, position := range i.positions { positions[id] = position }
+	forward := make(map[string][]ColumnLineageGraphEdge, len(i.forward))
+	for id, edges := range i.forward { forward[id] = edges }
+	reverse := make(map[string][]ColumnLineageGraphEdge, len(i.reverse))
+	for id, edges := range i.reverse { reverse[id] = edges }
+
+	topological := append([]int(nil), i.topological...)
+	ranks := append([]int(nil), i.topologicalRanks...)
+	terminalPositions := append([]int(nil), i.terminalPositions...)
+	for _, node := range added {
+		position := len(positions)
+		detached := cloneColumnLineageGraphNode(node)
+		nodes[node.ID] = detached
+		positions[node.ID] = position
+		topological = append(topological, position)
+		ranks = append(ranks, len(topological)-1)
+		if node.Terminal { terminalPositions = append(terminalPositions, position) }
+	}
+	roots := make(map[string]string, len(snapshot.Roots))
+	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
+	return &TableLineageGraphIndex{
+		graph: snapshot,
+		nodes: nodes,
+		forward: forward,
+		reverse: reverse,
+		roots: roots,
+		positions: positions,
+		topological: topological,
+		topologicalRanks: ranks,
+		terminalPositions: terminalPositions,
+		dependencyMatrix: snapshot.DependencyMatrix(),
+		initialized: true,
+	}
 }
 
 // reindexEdges applies copy-on-write adjacency bucket updates for edge-only

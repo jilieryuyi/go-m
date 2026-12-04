@@ -1698,3 +1698,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Bounded reachability resolves node IDs directly from stable node positions, avoiding repeated scans of the position map.
 - Interval extraction and rank updates now touch only the affected rank window. Immutable order/rank slices are still copied on publication, so their allocation cost remains O(V).
 - The focused fixture now exercises an acyclic cross-branch insertion; cycle-producing patches remain covered by atomic rejection tests.
+
+
+## P7-619 — Append-only node additions
+
+- Node-only additions now extend the immutable index without rebuilding existing positions or adjacency. New nodes are appended to the stable position and topological spaces.
+- Root and dependency indexes are refreshed from the validated candidate. Additions involving edges or removals continue through the safe full rebuild path.
+- Added parity and snapshot-isolation tests; no performance claim is made until CI and benchmarks complete.

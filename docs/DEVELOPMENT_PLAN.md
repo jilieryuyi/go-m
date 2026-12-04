@@ -3528,3 +3528,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Keep full candidate validation and Kahn fallback until randomized and exact-HEAD CI evidence is available.
 
 - P7-618 refinement: benchmark the O(V) immutable slice-copy cost separately from bounded reachability/reordering; consider a chunked persistent sequence only if allocation profiles justify it.
+
+
+## P7-619 follow-up
+
+- Add edge-bearing node insertion fast path by composing node append with the edge-bucket patcher and topological repairer.
+- Design stable tombstone positions for node removals before optimizing deletion; do not compact positions while older snapshots may still reference them.
+- Add randomized mixed node/edge patch sequences and full-rebuild parity checks.
+- Benchmark node append, edge-bearing append, and deletion separately.

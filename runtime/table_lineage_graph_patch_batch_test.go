@@ -372,3 +372,75 @@ func TestTableLineageGraphIndexRejectsCycleWithoutMutatingSnapshot(t *testing.T)
 		t.Fatalf("rejected patch mutated base snapshot: %#v", base.graph.Edges)
 	}
 }
+
+func TestTableLineageGraphIndexAppendsDisconnectedNodesIncrementally(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p1", Operation: "Source", Column: "src", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedNodes: []ColumnLineageGraphNode{
+			{ID: "orphan", PlanNodeID: "p2", Operation: "Source", Column: "orphan", Terminal: true},
+			{ID: "orphan2", PlanNodeID: "p3", Operation: "Transform", Column: "orphan2"},
+		},
+	})
+	if err != nil { t.Fatal(err) }
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) { t.Fatal("appended graph differs from full rebuild") }
+	if !reflect.DeepEqual(next.forward, full.forward) || !reflect.DeepEqual(next.reverse, full.reverse) {
+		t.Fatal("appended adjacency differs from full rebuild")
+	}
+	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+		t.Fatalf("appended topological order is invalid: %v", next.topological)
+	}
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatalf("dependency matrix differs: got %#v want %#v", next.dependencyMatrix, full.dependencyMatrix)
+	}
+	if next.positions["root"] != base.positions["root"] || next.positions["source"] != base.positions["source"] {
+		t.Fatal("append changed an existing stable node position")
+	}
+	if next.positions["orphan"] != 2 || next.positions["orphan2"] != 3 {
+		t.Fatalf("unexpected appended positions: %#v", next.positions)
+	}
+	if len(next.terminalPositions) != len(base.terminalPositions)+1 {
+		t.Fatalf("terminal position index not extended: %v", next.terminalPositions)
+	}
+	if len(base.graph.Nodes) != 2 || len(base.topological) != 2 {
+		t.Fatal("append mutated base snapshot")
+	}
+}
+
+func TestTableLineageGraphIndexAppendedNodeWithNewRootUpdatesRootIndex(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	roots := []TableLineageRoot{
+		{OutputName: "out", NodeID: "root"},
+		{OutputName: "new_out", NodeID: "new_root"},
+	}
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedNodes: []ColumnLineageGraphNode{{ID: "new_root", PlanNodeID: "p1", Operation: "Source", Column: "new_out", Terminal: true}},
+		Roots: &roots,
+	})
+	if err != nil { t.Fatal(err) }
+	if next.roots["new_out"] != "new_root" {
+		t.Fatalf("new root lookup missing: %#v", next.roots)
+	}
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatalf("root dependency matrix differs: got %#v want %#v", next.dependencyMatrix, full.dependencyMatrix)
+	}
+}

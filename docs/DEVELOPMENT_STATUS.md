@@ -6664,3 +6664,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Bounded reachability resolves node IDs directly from stable node positions, avoiding repeated scans of the position map.
 - Interval extraction and rank updates now touch only the affected rank window. Immutable order/rank slices are still copied on publication, so their allocation cost remains O(V).
 - The focused fixture now exercises an acyclic cross-branch insertion; cycle-producing patches remain covered by atomic rejection tests.
+
+
+## 2026-12-04 — P7-619 append-only node index extension
+
+- Added a copy-on-write fast path for node-only additions with no removed/updated nodes and no edge changes.
+- Existing node positions and adjacency buckets are retained; new disconnected nodes receive append-only positions and topological ranks, with terminal positions extended as needed.
+- Root lookup and dependency summaries are refreshed from the validated candidate, including explicit root additions. Node additions that also add edges still use the full validated index rebuild.
+- Added full-rebuild parity tests, stable-position checks, terminal-index checks, root-index checks, and base-snapshot immutability coverage. Exact-HEAD CI remains pending.
