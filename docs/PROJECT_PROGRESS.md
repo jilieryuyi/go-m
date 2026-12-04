@@ -1332,3 +1332,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Group, Join, and Join build-memory estimation now share the same key-entry formula (`len(encoded)+88`), 64-byte base, and 8-byte index slot. Distinct uses a separate `len(encoded)+96` formula for its different map shape.
 - Added helper tests. Estimates are explicitly logical accounting values, not exact heap measurements; Go map bucket growth and allocator overhead remain excluded.
 - No Go test, race, vet, or exact-HEAD CI pass is claimed.
+
+
+## 2026-12-04 — P7-376 Explicit index-slice capacity budgets
+
+- Added deterministic geometric slice capacity growth accounting to Join, Group incremental indexes, and Distinct fallback retention.
+- Logical row slots remain charged per entry; extra capacity slots are charged only when a growth step leaves spare capacity. Budget is charged before allocating/copying the expanded slice.
+- Join preflight estimates now include per-key bucket and composite fallback capacity slack. Added growth-boundary and estimate/runtime parity tests.
+- Go map bucket growth is still excluded from the deterministic estimate. No Go test, race, vet, or exact-HEAD CI pass is claimed.
