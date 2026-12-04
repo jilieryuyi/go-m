@@ -6196,3 +6196,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Interpreter list literals now pass the active EvaluationContext into single-range evaluation rather than allocating a fresh context.
 - Added differential tests for lists, records, nested records, ranges, laziness, and duplicate fields.
 - Exact-HEAD CI execution has not been confirmed; tests/race/vet/benchmarks are not claimed as passing.
+
+
+## P7-569 — M metadata expressions (2026-12-04)
+
+- Runtime Value now carries an optional metadata record and exposes Metadata()/WithMetadata().
+- MetadataExpr is implemented in interpreter and compiled execution; the metadata operand must evaluate to a record.
+- Evaluation order is left/value first, metadata second; both paths share Value.WithMetadata validation and preserve the original value payload.
+- Added tests for metadata attachment, invalid metadata types, metadata evaluation errors, and compiled/interpreted parity.
+- Standard-library metadata accessors/replacement, serialization, merge rules, and transform propagation remain unimplemented.
+- Exact-HEAD CI test execution remains unverified.
