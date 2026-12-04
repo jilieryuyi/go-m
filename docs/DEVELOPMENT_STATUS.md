@@ -7879,3 +7879,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - No runtime change was needed: the common helper's deferred depth release already covers callback unwinding, and M result validation runs after the helper has released its frame.
 - Exact-HEAD Go tests, race detector, and vet remain unverified because the repository's Actions job has been failing before runner allocation (zero steps, runner ID 0).
 - See `docs/P8-90.md`.
+
+
+## Latest continuation (2026-12-05, P8-91)
+
+- Found a publication-boundary defect in `listGeneratorData`: a producer could return `Value{}` with `ok=true` and no error, and the generator would append that invalid sentinel to its memoized item prefix.
+- Hardened `produceListGeneratorItem` to reject invalid values only when the producer claims an item exists. A producer's unused value when `ok=false` remains ignored, preserving the end-of-stream contract.
+- Added `runtime/list_generator_invalid_result_test.go`: verifies invalid output is rejected before publication, the permanent error is memoized by identity, the producer is invoked once, and terminal state releases producer/pipeline references; also verifies the unused value on end-of-stream is not validated.
+- See `docs/P8-91.md`.
+- Source-level validation only. Go tests, race detector, and vet remain unexecuted; recent Actions jobs have failed before runner allocation (runner ID 0, no steps).
