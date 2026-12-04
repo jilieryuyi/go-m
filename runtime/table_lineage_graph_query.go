@@ -342,6 +342,7 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
  index.topologicalRanks = buildTableLineageTopologicalRanks(index.topological, len(snapshot.Nodes))
  for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
  index.dependencyMatrix = snapshot.DependencyMatrix()
+ index.outputRefs = buildTableLineageOutputReferences(snapshot.Roots, index.forward)
  rebuildLineageStableSlotAdjacency(index)
  index.initialized = true
  return index,nil
