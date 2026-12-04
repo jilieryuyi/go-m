@@ -7681,3 +7681,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Verifies one recovered terminal error is shared across the owner and all waiters, the published prefix remains readable, later indexes reuse the same error, and the producer closure is released without marking EOF.
 - This complements P8-66's same-index panic fan-out test with prefix retention and mixed-index demand.
 - See `docs/P8-67.md`. Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-68)
+
+- Added `TestListGeneratorTransientRetryServesDifferentIndexWaiters`: an initial index-0 producer attempt returns `ErrEvaluationRowLimit` while an owner requests index 5 and 24 waiters request indexes 0 through 5.
+- Verifies all mixed-index waiters join the first attempt, a single waiter takes over the retry, remaining waiters rejoin it, and each prefix index is successfully published exactly once.
+- The original owner correctly receives its initial transient error; waiting consumers receive values from the shared retry. The test also checks the completed prefix and cache-hit behavior.
+- See `docs/P8-68.md`. Go tests, race detector, and vet remain unexecuted in this environment.
