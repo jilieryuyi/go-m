@@ -6324,3 +6324,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Inspected the streaming Join implementation: matched and unmatched source fields are copied as Values; absent-side fields are newly constructed Null Values. No runtime defect was found in these paths, so this batch adds regression coverage without changing implementation.
 - StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
+
+
+## P7-584 — nested join metadata boundaries (2026-12-04)
+
+- Added M-level regression coverage for unmatched NestedJoin rows, duplicate nested matches, and metadata isolation at nested-table and outer-table container boundaries.
+- The unmatched case asserts that the nested result is an empty table; the duplicate case checks that the second emitted nested row retains the metadata of its own right-side payload.
+- These are conformance tests only; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified. The latest Actions run has a failed job with no steps and no assigned runner, so it does not establish a Go test failure or a passing test result.
