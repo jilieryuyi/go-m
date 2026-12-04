@@ -3265,3 +3265,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add parity cases for implicit projections, duplicate projected selectors, non-record projection targets, missing section members, and cancellation during lazy field forcing.
 - Continue with metadata expressions and list ranges, then assess compilation of lazy record/list constructors without duplicating their interpreter semantics.
 - Add benchmark comparisons for field/item/projection access and report allocations as well as elapsed time.
+
+
+## P7-568 follow-up
+
+- Confirm CI runner provisioning and obtain an actual Go test run for the exact main HEAD.
+- Expand parity tests to include range-bound evaluation errors, context cancellation/budget exhaustion, duplicate and malformed record fields, and nested lazy failures.
+- Implement MetadataExpr only after defining and testing its intended value shape and metadata merge semantics; do not guess based on AST field names.
+- Add compiler benchmarks for list/record construction, first access, repeated access, and range indexing, with allocations reported.
+- Audit compiled closure/thunk depth accounting to ensure forcing deferred expressions remains bounded consistently with interpreter execution.
