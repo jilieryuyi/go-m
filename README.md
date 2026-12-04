@@ -386,3 +386,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-429 — GroupIncremental cancellation boundaries](docs/P7-429.md)
 
 - [P7-430 — GroupIncremental cleanup and accounting callback cancellation](docs/P7-430.md)
+
+- [P7-431 — GroupIncremental retained-byte callback phase coverage](docs/P7-431.md)

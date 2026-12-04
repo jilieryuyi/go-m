@@ -920,3 +920,66 @@ func TestGroupIncrementalRejectsRetainedBytesCallbackThatCancelsContext(t *testi
 	if accumulator.closeCalls != 1 { t.Fatalf("accumulator Close calls=%d, want 1", accumulator.closeCalls) }
 	if got := evalContext.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes after RetainedBytes cancellation=%d, want 0", got) }
 }
+
+
+type cancelOnNthRetainedBytesAccumulator struct {
+	cancel context.CancelFunc
+	cancelAt int
+	retainedCalls int
+	addCalls int
+	resultCalls int
+	closeCalls int
+}
+
+func (a *cancelOnNthRetainedBytesAccumulator) Add(Value, *EvaluationContext) error {
+	a.addCalls++
+	return nil
+}
+func (a *cancelOnNthRetainedBytesAccumulator) Result(*EvaluationContext) (Value, error) {
+	a.resultCalls++
+	return NumberFromInt64(1), nil
+}
+func (a *cancelOnNthRetainedBytesAccumulator) RetainedBytes() int64 {
+	a.retainedCalls++
+	if a.retainedCalls == a.cancelAt { a.cancel() }
+	return 0
+}
+func (a *cancelOnNthRetainedBytesAccumulator) Close() error {
+	a.closeCalls++
+	return nil
+}
+
+func TestGroupIncrementalRetainedBytesCancellationAfterAddAndResult(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cancelAt int
+		wantAdds int
+		wantResults int
+	}{
+		{name:"after Add", cancelAt:2, wantAdds:1, wantResults:0},
+		{name:"after Result", cancelAt:3, wantAdds:1, wantResults:1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			host, cancel := context.WithCancel(context.Background())
+			accumulator := &cancelOnNthRetainedBytesAccumulator{cancel:cancel, cancelAt:tc.cancelAt}
+			source, err := TableFromRecords([]Value{
+				mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+			})
+			if err != nil { t.Fatal(err) }
+			evalContext := NewEvaluationContextWithContext(host)
+			result, err := source.GroupIncremental(evalContext, []string{"key"}, []IncrementalTableAggregation{{
+				Name:"value", NewAccumulator:func() TableAccumulator { return accumulator },
+			}}, GroupKindLocal)
+			if result != nil { t.Fatalf("result=%#v, want nil after RetainedBytes cancellation", result) }
+			if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+			if accumulator.retainedCalls != tc.cancelAt {
+				t.Fatalf("RetainedBytes calls=%d, want %d", accumulator.retainedCalls, tc.cancelAt)
+			}
+			if accumulator.addCalls != tc.wantAdds || accumulator.resultCalls != tc.wantResults {
+				t.Fatalf("Add=%d Result=%d, want %d %d", accumulator.addCalls, accumulator.resultCalls, tc.wantAdds, tc.wantResults)
+			}
+			if accumulator.closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", accumulator.closeCalls) }
+			if got := evalContext.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes=%d, want 0", got) }
+		})
+	}
+}
