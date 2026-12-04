@@ -8,9 +8,13 @@ import "github.com/jilieryuyi/go-m/ast"
 // handled conservatively.
 func addColumnExpressionDependencies(generator Value, input *Table) ([]string, bool) {
 	callable, ok := generator.Function()
-	if !ok { return nil, false }
+	if !ok {
+		return nil, false
+	}
 	closure, ok := callable.(*Closure)
-	if !ok { return nil, false }
+	if !ok {
+		return nil, false
+	}
 	function := closure.Function()
 	if function == nil || function.Body == nil || len(function.Parameters) != 1 || function.Parameters[0] == nil || function.Parameters[0].Name == nil {
 		return nil, false
@@ -22,52 +26,99 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 	resolving := make(map[*ast.LetBinding]bool)
 	complete := true
 
+	// A row value may be referenced directly or through one or more let-bound
+	// aliases. Resolve lexical bindings before comparing the identifier with
+	// the implicit each parameter: a let binding is allowed to shadow it.
+	var isRowValue func(ast.Expr) bool
+	isRowValue = func(expression ast.Expr) bool {
+		identifier, ok := expression.(*ast.Identifier)
+		if !ok {
+			return false
+		}
+		for i := len(letScopes) - 1; i >= 0; i-- {
+			if binding, exists := letScopes[i][identifier.Name]; exists {
+				if resolving[binding] {
+					return false
+				}
+				resolving[binding] = true
+				isRow := isRowValue(binding.Value)
+				delete(resolving, binding)
+				return isRow
+			}
+		}
+		return identifier.Name == parameter
+	}
+
 	var visit func(ast.Expr)
 	visit = func(expression ast.Expr) {
-		if expression == nil || !complete { return }
+		if expression == nil || !complete {
+			return
+		}
 		switch node := expression.(type) {
 		case *ast.Identifier:
-			if node.Name == parameter { return }
-			for i := len(letScopes)-1; i >= 0; i-- {
+			for i := len(letScopes) - 1; i >= 0; i-- {
 				if binding, exists := letScopes[i][node.Name]; exists {
-					if resolving[binding] { complete = false; return }
+					if resolving[binding] {
+						complete = false
+						return
+					}
 					resolving[binding] = true
 					visit(binding.Value)
 					delete(resolving, binding)
 					return
 				}
 			}
+			// An unbound reference to the row parameter denotes the row
+			// itself, not a dependency on every field in that row.
+			return
 		case *ast.Literal, *ast.NotImplementedExpr:
 			return
 		case *ast.ParenthesizedExpr:
 			visit(node.Expression)
 		case *ast.FieldAccessExpr:
-			if node.Implicit || isRowParameter(node.Target, parameter) {
-				if node.Field == nil || node.Field.Name == "" { complete = false; return }
+			if node.Implicit || isRowValue(node.Target) {
+				if node.Field == nil || node.Field.Name == "" {
+					complete = false
+					return
+				}
 				fields[node.Field.Name] = struct{}{}
 				return
 			}
 			visit(node.Target)
 		case *ast.ProjectionExpr:
-			if node.Optional { complete = false; return }
-			if node.Implicit || isRowParameter(node.Target, parameter) {
+			if node.Optional {
+				complete = false
+				return
+			}
+			if node.Implicit || isRowValue(node.Target) {
 				for _, field := range node.Fields {
-					if field == nil || field.Name == "" { complete = false; return }
+					if field == nil || field.Name == "" {
+						complete = false
+						return
+					}
 					fields[field.Name] = struct{}{}
 				}
 				return
 			}
 			visit(node.Target)
 		case *ast.ItemAccessExpr:
-			if isRowParameter(node.Target, parameter) { complete = false; return }
+			if isRowValue(node.Target) {
+				// Computed item access is not statically attributable to a
+				// single schema field.
+				complete = false
+				return
+			}
 			visit(node.Target)
 			visit(node.Item)
 		case *ast.BinaryExpr:
-			visit(node.Left); visit(node.Right)
+			visit(node.Left)
+			visit(node.Right)
 		case *ast.UnaryExpr:
 			visit(node.Operand)
 		case *ast.IfExpr:
-			visit(node.Condition); visit(node.Then); visit(node.Else)
+			visit(node.Condition)
+			visit(node.Then)
+			visit(node.Else)
 		case *ast.LetExpr:
 			scope := make(map[string]*ast.LetBinding, len(node.Bindings))
 			for _, binding := range node.Bindings {
@@ -85,21 +136,36 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		case *ast.IsExpr:
 			visit(node.Expression)
 		case *ast.MetadataExpr:
-			visit(node.Expression); visit(node.Metadata)
+			visit(node.Expression)
+			visit(node.Metadata)
 		case *ast.InvokeExpr:
 			visit(node.Function)
-			for _, argument := range node.Arguments { if argument != nil { visit(argument.Value) } }
+			for _, argument := range node.Arguments {
+				if argument != nil {
+					visit(argument.Value)
+				}
+			}
 		case *ast.ListExpr:
-			for _, item := range node.Items { visit(item) }
+			for _, item := range node.Items {
+				visit(item)
+			}
 		case *ast.ListRangeExpr:
-			visit(node.Start); visit(node.End)
+			visit(node.Start)
+			visit(node.End)
 		case *ast.RecordExpr:
-			for _, field := range node.Fields { if field != nil { visit(field.Value) } }
+			for _, field := range node.Fields {
+				if field != nil {
+					visit(field.Value)
+				}
+			}
 		case *ast.ErrorExpr:
 			visit(node.Reason)
 		case *ast.TryExpr:
-			visit(node.Expression); visit(node.Otherwise)
-			if node.Catch != nil { visit(node.Catch.Body) }
+			visit(node.Expression)
+			visit(node.Otherwise)
+			if node.Catch != nil {
+				visit(node.Catch.Body)
+			}
 		case *ast.FunctionExpr:
 			complete = false
 		case *ast.EachExpr:
@@ -111,7 +177,9 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		}
 	}
 	visit(function.Body)
-	if !complete || len(fields) == 0 { return nil, false }
+	if !complete || len(fields) == 0 {
+		return nil, false
+	}
 
 	ordered := make([]string, 0, len(fields))
 	for _, column := range input.columns {
@@ -120,11 +188,8 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 			delete(fields, column.Name)
 		}
 	}
-	if len(fields) != 0 { return nil, false }
+	if len(fields) != 0 {
+		return nil, false
+	}
 	return ordered, true
-}
-
-func isRowParameter(expression ast.Expr, parameter string) bool {
-	identifier, ok := expression.(*ast.Identifier)
-	return ok && identifier.Name == parameter
 }
