@@ -34,6 +34,10 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	letScopes := make([]map[string]*ast.LetBinding, 0, 4)
 	resolving := make(map[*ast.LetBinding]bool)
 	complete := true
+	// Returning the row value itself is a dependency on the complete input
+	// record, not an expression with no dependencies. Keep its source span so
+	// the resulting field references remain explainable.
+	wholeRowReferences := make([]ast.Expr, 0, 1)
 	diagnostics := make([]ColumnDependencyDiagnostic, 0, 2)
 	markIncomplete := func(code string, expression ast.Expr) {
 		complete = false
@@ -141,8 +145,12 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 					return
 				}
 			}
-			// An unbound reference to the row parameter denotes the row
-			// itself, not a dependency on every field in that row.
+			// An unbound reference to the row parameter returns or passes
+			// the complete record. Record it as a dependency on every source
+			// column instead of treating it as a dependency-free expression.
+			if node.Name == parameter {
+				wholeRowReferences = append(wholeRowReferences, node)
+			}
 			return
 		case *ast.Literal, *ast.NotImplementedExpr:
 			return
@@ -259,6 +267,17 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	visit(function.Body)
 	if !complete {
 		return ColumnDependencyAnalysis{Reason: diagnostics[0].Code, Diagnostics: diagnostics}
+	}
+	if len(wholeRowReferences) > 0 {
+		if len(input.columns) == 0 {
+			return ColumnDependencyAnalysis{Reason: "empty_source_schema"}
+		}
+		for _, column := range input.columns {
+			fields[column.Name] = struct{}{}
+			for _, expression := range wholeRowReferences {
+				addReference(column.Name, expression, "whole_row")
+			}
+		}
 	}
 	if len(fields) == 0 {
 		return ColumnDependencyAnalysis{Reason: "no_row_field_dependencies"}
