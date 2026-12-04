@@ -163,3 +163,43 @@ func TableLineageGraphNodeResultCacheKeys(graph TableLineageGraph,nodeIDs []stri
 	}
 	return result,nil
 }
+
+
+// TableLineageGraphAffectedCacheNodes returns changed nodes and all upstream
+// dependents that consume them. Graph edges point from an output node to its
+// dependency, so invalidation walks the reverse edge direction.
+func TableLineageGraphAffectedCacheNodes(graph TableLineageGraph,changedNodeIDs []string) ([]string,error) {
+	if err:=graph.Validate();err!=nil { return nil,fmt.Errorf("validate lineage graph: %w",err) }
+	known:=make(map[string]struct{},len(graph.Nodes))
+	dependents:=make(map[string][]string,len(graph.Nodes))
+	for _,node:=range graph.Nodes { known[node.ID]=struct{}{} }
+	for _,edge:=range graph.Edges { dependents[edge.To]=append(dependents[edge.To],edge.From) }
+	queue:=make([]string,0,len(changedNodeIDs)); seen:=make(map[string]struct{})
+	for _,id:=range changedNodeIDs {
+		if _,ok:=known[id];!ok { return nil,fmt.Errorf("unknown changed lineage node %q",id) }
+		if _,ok:=seen[id];!ok { seen[id]=struct{}{}; queue=append(queue,id) }
+	}
+	for cursor:=0;cursor<len(queue);cursor++ {
+		for _,parent:=range dependents[queue[cursor]] {
+			if _,ok:=seen[parent];ok { continue }
+			seen[parent]=struct{}{}; queue=append(queue,parent)
+		}
+	}
+	sort.Strings(queue)
+	return queue,nil
+}
+
+// InvalidateTableLineageGraphNodes invalidates cached values for changed nodes
+// and every output/dependent node whose result includes them. The cache must
+// support batch invalidation; generic read/write-only caches are not mutated.
+func InvalidateTableLineageGraphNodes(cache TableLineageResultCache,graph TableLineageGraph,changedNodeIDs []string,executionContext,reason string) (TableLineageCacheInvalidation,error) {
+	if cache==nil { return TableLineageCacheInvalidation{},fmt.Errorf("lineage result cache must not be nil") }
+	if executionContext=="" { return TableLineageCacheInvalidation{},fmt.Errorf("execution context must not be empty") }
+	batch,ok:=cache.(interface { DeleteMany([]string,string) TableLineageCacheInvalidation })
+	if !ok { return TableLineageCacheInvalidation{},fmt.Errorf("lineage result cache does not support batch invalidation") }
+	affected,err:=TableLineageGraphAffectedCacheNodes(graph,changedNodeIDs)
+	if err!=nil { return TableLineageCacheInvalidation{},err }
+	keys,err:=TableLineageGraphNodeResultCacheKeys(graph,affected,executionContext)
+	if err!=nil { return TableLineageCacheInvalidation{},err }
+	return batch.DeleteMany(keys,reason),nil
+}
