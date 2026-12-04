@@ -7364,3 +7364,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added record-type and table-row-type regressions proving that later valid fields remain in the AST.
 - Added a closing-bracket regression proving that a missing field type does not trigger a secondary false missing-bracket diagnostic.
 - Exact-HEAD CI is pending; no local test pass is claimed.
+
+## P8-04 — Function type annotation recovery (2026-12-05)
+
+- Added delimiter-aware recovery for missing function parameter and return type annotations.
+- Missing parameter names no longer consume the following `as` keyword or parameter-list delimiters.
+- Missing `as` before a parameter type is diagnosed while preserving the type token and subsequent parameters.
+- Trailing parameter commas now produce a targeted diagnostic without losing the closing parenthesis or return type.
+- Added regression tests for missing parameter types, missing `as`, missing return types, and trailing commas.
+- Exact-HEAD CI is pending; no local test pass is claimed.
