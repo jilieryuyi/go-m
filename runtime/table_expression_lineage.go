@@ -10,17 +10,22 @@ import (
 // unused bindings do not become dependencies, and recursive bindings are
 // handled conservatively.
 func addColumnExpressionDependencies(generator Value, input *Table) ([]string, bool) {
+	result := analyzeColumnDependencies(generator, input)
+	return result.Columns, result.Complete
+}
+
+func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAnalysis {
 	callable, ok := generator.Function()
 	if !ok {
-		return nil, false
+		return ColumnDependencyAnalysis{Reason: "generator_not_function"}
 	}
 	closure, ok := callable.(*Closure)
 	if !ok {
-		return nil, false
+		return ColumnDependencyAnalysis{Reason: "generator_not_closure"}
 	}
 	function := closure.Function()
 	if function == nil || function.Body == nil || len(function.Parameters) != 1 || function.Parameters[0] == nil || function.Parameters[0].Name == nil {
-		return nil, false
+		return ColumnDependencyAnalysis{Reason: "invalid_generator_signature"}
 	}
 
 	parameter := function.Parameters[0].Name.Name
@@ -28,6 +33,13 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 	letScopes := make([]map[string]*ast.LetBinding, 0, 4)
 	resolving := make(map[*ast.LetBinding]bool)
 	complete := true
+	diagnostics := make([]ColumnDependencyDiagnostic, 0, 2)
+	markIncomplete := func(code string, expression ast.Expr) {
+		complete = false
+		span := ast.Span{}
+		if expression != nil { span = expression.GetSpan() }
+		diagnostics = append(diagnostics, ColumnDependencyDiagnostic{Code: code, Span: span})
+	}
 
 	// A row value may be referenced directly or through one or more let-bound
 	// aliases. Resolve lexical bindings before comparing the identifier with
@@ -62,7 +74,7 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 	var visitFunction func(*ast.FunctionExpr)
 	visitFunction = func(function *ast.FunctionExpr) {
 		if function == nil || function.Body == nil {
-			complete = false
+			markIncomplete("invalid_function_parameter", function.Body)
 			return
 		}
 		shadowed := make(map[string]*ast.LetBinding, len(function.Parameters))
@@ -108,7 +120,7 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		case *ast.FieldAccessExpr:
 			if node.Implicit || isRowValue(node.Target) {
 				if node.Field == nil || node.Field.Name == "" {
-					complete = false
+					markIncomplete("invalid_field_access", node)
 					return
 				}
 				fields[node.Field.Name] = struct{}{}
@@ -117,13 +129,13 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 			visit(node.Target)
 		case *ast.ProjectionExpr:
 			if node.Optional {
-				complete = false
+				markIncomplete("optional_projection_unsupported", node)
 				return
 			}
 			if node.Implicit || isRowValue(node.Target) {
 				for _, field := range node.Fields {
 					if field == nil || field.Name == "" {
-						complete = false
+						markIncomplete("invalid_projection_field", node)
 						return
 					}
 					fields[field.Name] = struct{}{}
@@ -137,7 +149,7 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 				if !ok || literal.Kind != token.Text || literal.Value == "" {
 					// Computed item access is not statically attributable to a
 					// single schema field.
-					complete = false
+					markIncomplete("dynamic_item_access", node)
 					return
 				}
 				fields[literal.Value] = struct{}{}
@@ -158,7 +170,7 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 			scope := make(map[string]*ast.LetBinding, len(node.Bindings))
 			for _, binding := range node.Bindings {
 				if binding == nil || binding.Name == nil || binding.Value == nil || binding.Name.Name == "" {
-					complete = false
+					markIncomplete("invalid_let_binding", node)
 					return
 				}
 				scope[binding.Name.Name] = binding
@@ -206,16 +218,19 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 			// handling: local parameters shadow captured outer bindings.
 			visitFunction(node)
 		case *ast.EachExpr:
-			complete = false
+			markIncomplete("nested_each_unsupported", node)
 		case *ast.SectionAccessExpr:
 			visit(node.Section)
 		default:
-			complete = false
+			markIncomplete("unsupported_expression", node)
 		}
 	}
 	visit(function.Body)
-	if !complete || len(fields) == 0 {
-		return nil, false
+	if !complete {
+		return ColumnDependencyAnalysis{Reason: diagnostics[0].Code, Diagnostics: diagnostics}
+	}
+	if len(fields) == 0 {
+		return ColumnDependencyAnalysis{Reason: "no_row_field_dependencies"}
 	}
 
 	ordered := make([]string, 0, len(fields))
@@ -226,19 +241,25 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		}
 	}
 	if len(fields) != 0 {
-		return nil, false
+		return ColumnDependencyAnalysis{Reason: "unknown_source_column"}
 	}
-	return ordered, true
+	return ColumnDependencyAnalysis{Columns: ordered, Complete: true}
 }
  
 // ColumnDependencyAnalysis is the conservative result of statically inspecting
 // a Table.AddColumn generator. Columns are ordered by the input table schema.
 // A false Complete value means callers must not use the partial column set for
 // pruning or other correctness-sensitive optimizations.
+type ColumnDependencyDiagnostic struct {
+	Code string
+	Span ast.Span
+}
+
 type ColumnDependencyAnalysis struct {
-	Columns  []string
+	Columns []string
 	Complete bool
-	Reason   string
+	Reason string
+	Diagnostics []ColumnDependencyDiagnostic
 }
 
 // AnalyzeColumnDependencies inspects an interpreted M closure and reports
@@ -250,13 +271,8 @@ func AnalyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	if input == nil {
 		return ColumnDependencyAnalysis{Reason: "input_table_nil"}
 	}
-	columns, complete := addColumnExpressionDependencies(generator, input)
-	result := ColumnDependencyAnalysis{
-		Columns:  append([]string(nil), columns...),
-		Complete: complete,
-	}
-	if !complete {
-		result.Reason = "dependencies_unresolved"
-	}
+	result := analyzeColumnDependencies(generator, input)
+	result.Columns = append([]string(nil), result.Columns...)
+	result.Diagnostics = append([]ColumnDependencyDiagnostic(nil), result.Diagnostics...)
 	return result
 }
