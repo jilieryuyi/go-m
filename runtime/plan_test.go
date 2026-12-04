@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"sync"
 	"testing"
 
@@ -272,6 +273,56 @@ func TestExecutionPlanCompiledLetMatchesInterpreter(t *testing.T) {
 			}
 			if wantErr != nil && errors.Is(wantErr, ErrCyclicThunk) != errors.Is(gotErr, ErrCyclicThunk) {
 				t.Fatalf("cycle error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+		})
+	}
+}
+
+func TestExecutionPlanCompilesFunctionBodies(t *testing.T) {
+	plan, _ := compileSource(t, "let increment = (x) => x + 1 in increment(41)")
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "42" {
+		t.Fatalf("compiled function result = %v, %v; want 42", got, err)
+	}
+}
+
+func TestExecutionPlanCompiledFunctionPreservesLazyArguments(t *testing.T) {
+	plan, _ := compileSource(t, "let ignore = (x) => 42 in ignore(missing)")
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "42" {
+		t.Fatalf("compiled function forced an unused argument: %v, %v", got, err)
+	}
+}
+
+func TestExecutionPlanCompiledFunctionSupportsRecursiveClosure(t *testing.T) {
+	plan, _ := compileSource(t, "let factorial = (n) => if n = 0 then 1 else n * factorial(n - 1) in factorial(5)")
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "120" {
+		t.Fatalf("compiled recursive function = %v, %v; want 120", got, err)
+	}
+}
+
+func TestExecutionPlanCompiledFunctionMatchesInterpreter(t *testing.T) {
+	sources := []string{
+		"let f = (x) => x + 1 in f(41)",
+		"let f = (x) => 42 in f(missing)",
+		"let f = (x) => let y = x + 1 in y * 2 in f(20)",
+		"let f = (x) => if x > 0 then x else -x in f(-7)",
+		"let f = (x) => x + 1 in f(1)",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatal(err) }
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
 			}
 		})
 	}
