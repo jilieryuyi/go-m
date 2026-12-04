@@ -3933,3 +3933,13 @@ Audit all Value operations before adding a dedicated kind: formatting/String, eq
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: continue the generator lifecycle audit at callback publication and consumer handoff boundaries, prioritizing uncovered interleavings over duplicating already-covered cases.
+
+
+## P8-71 — Cancellation precedence over ignored transient errors
+
+- [x] Cover a producer callback that ignores owner cancellation and returns a transient evaluation error.
+- [x] Assert the canceled owner receives its context error rather than the callback's transient error.
+- [x] Assert a live waiter takes over and publishes exactly one successful retry result.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: continue auditing generator publication, wake-up, and terminal-state transitions for uncovered owner/waiter interleavings.
