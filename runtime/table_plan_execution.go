@@ -9,6 +9,7 @@ type TablePlanExecutionResult struct {
 	Table        *Table
 	Plan         TablePlanNode
 	LineageGraph TableLineageGraph
+	Stats        TableExecutionStatsSnapshot
 	Rows         int
 }
 
@@ -42,14 +43,15 @@ func ExecuteTablePlan(table *Table, evaluation *EvaluationContext, maxRows int) 
 	if _, err := BuildTablePlanLineageExecutionIndex(plan, lineage); err != nil {
 		return TablePlanExecutionResult{}, fmt.Errorf("validate table plan lineage mapping: %w", err)
 	}
-	materialized, err := table.Materialize(evaluation, maxRows)
+	materialized, _, stats, err := table.materializeWithReservationAndStats(evaluation, maxRows, true)
 	if err != nil {
-		return TablePlanExecutionResult{}, err
+		return TablePlanExecutionResult{Plan: plan, LineageGraph: lineage, Stats: stats}, err
 	}
 	return TablePlanExecutionResult{
 		Table:        materialized,
 		Plan:         plan,
 		LineageGraph: lineage,
+		Stats:        stats,
 		Rows:         len(materialized.rows),
 	}, nil
 }
