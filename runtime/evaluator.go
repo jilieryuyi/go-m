@@ -774,14 +774,10 @@ func (e *Evaluator) evaluateInvocationWithFunction(expression *ast.InvokeExpr, e
 	// Callable.Call. Still account for their activation so a callable that
 	// re-enters the evaluator through a captured context cannot bypass the
 	// caller's shared depth budget.
-	leaveDepth, depthErr := context.enterEvaluationDepth()
-	if depthErr != nil {
-		return Value{}, depthErr
+	result, invokeErr := invokeLegacyCallableWithContext(callable, arguments, context)
+	if invokeErr != nil {
+		return Value{}, invokeErr
 	}
-	result := func() Value {
-		defer leaveDepth()
-		return callable.Call(arguments)
-	}()
 	if result.Kind() == KindError {
 		return Value{}, mErrorFromValue(result)
 	}
