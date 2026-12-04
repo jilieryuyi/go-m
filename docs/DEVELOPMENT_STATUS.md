@@ -6281,3 +6281,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Evidence is limited to eager Table.FromRows and the tested operations; lazy materialization, row-level metadata, Table.Buffer, transforms, joins/grouping, and serialization remain open.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified pending a completed Actions runner.
+
+## P7-579 — table buffer and cell transformation metadata (2026-12-04)
+
+- Added regression coverage for Table.Buffer, lazy Table.SelectRows materialization, Table.TransformColumns, and Table.AddColumn.
+- Tests distinguish metadata returned by a cell/generator from metadata attached to the enclosing table. Explicitly returned Value metadata is expected to remain on that Value.
+- Evidence is limited to the concrete M expressions in runtime/stdlib_test.go; other table operators and error/serialization paths remain open.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
