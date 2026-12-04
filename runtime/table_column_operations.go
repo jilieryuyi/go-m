@@ -49,7 +49,13 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	for _, column := range table.columns { if _, found := remove[column.Name]; !found { columns = append(columns, column) } }
 	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.RemoveColumns"); err != nil { return Value{}, err }
 	if mode == 0 {
-		for name := range remove { if tableColumnIndex(table.columns, name) < 0 { return Value{}, fmt.Errorf("Table.RemoveColumns: column %q not found", name) } }
+		// Validate in caller-supplied order so the first reported missing
+		// column is deterministic across Go map iteration orders.
+		for _, name := range names {
+			if tableColumnIndex(table.columns, name) < 0 {
+				return Value{}, fmt.Errorf("Table.RemoveColumns: column %q not found", name)
+			}
+		}
 	}
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate(); if openErr != nil { return nil, openErr }
