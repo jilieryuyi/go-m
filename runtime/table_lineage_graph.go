@@ -112,7 +112,7 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 			if !nodePathSeen[id] {
 				nodePaths[id] = append([]string(nil), sourcePath...)
 				nodePathSeen[id] = true
-			} else if !equalStringSlices(nodePaths[id], sourcePath) {
+			} else if !sameLineagePathSegments(nodePaths[id], sourcePath) {
 				nodePathConflict[id] = true
 			}
 			if !nodePathConflict[id] {
@@ -186,7 +186,7 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 	return graph, nil
 }
 
-func equalStringSlices(left, right []string) bool {
+func sameLineagePathSegments(left, right []string) bool {
 	if len(left) != len(right) { return false }
 	for i := range left { if left[i] != right[i] { return false } }
 	return true
