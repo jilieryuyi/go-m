@@ -545,7 +545,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				pair.initialized = true
 				continue
-			case KindRecord:
+			case KindRecord, KindEmbeddedDocument:
 				leftLength, leftOK := pair.left.RecordFieldCount()
 				rightLength, rightOK := pair.right.RecordFieldCount()
 				if !leftOK || !rightOK || leftLength != rightLength {
@@ -598,7 +598,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				return false, nil
 			}
 		}
-		if pair.left.Kind() == KindRecord && pair.index >= pair.length {
+		if (pair.left.Kind() == KindRecord || pair.left.Kind() == KindEmbeddedDocument) && pair.index >= pair.length {
 			state.popPending()
 			continue
 		}
@@ -859,7 +859,7 @@ func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environme
 // boundary so field validation and thunk reuse cannot drift.
 func evaluateProjectionTarget(target Value, identifiers []*ast.Identifier, optional bool) (Value, error) {
 	if target.Kind() == KindNull && optional { return NullValue(), nil }
-	if target.Kind() != KindRecord { return Value{}, fmt.Errorf("%w: record projection requires a record", ErrTypeMismatch) }
+	if target.Kind() != KindRecord && target.Kind() != KindEmbeddedDocument { return Value{}, fmt.Errorf("%w: record projection requires a record", ErrTypeMismatch) }
 	fields := make([]LazyRecordField, 0, len(identifiers))
 	seen := make(map[string]struct{}, len(identifiers))
 	for _, identifier := range identifiers {
