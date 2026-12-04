@@ -416,3 +416,11 @@ func TestEvaluateProgramPreflightRejectsNilLaterSection(t *testing.T) {
 	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
 	if !errors.Is(err, ErrInvalidSectionDeclaration) { t.Fatalf("nil section error = %v, want ErrInvalidSectionDeclaration", err) }
 }
+
+func TestEvaluateProgramPreflightRejectsTypedNilMemberExpression(t *testing.T) {
+	program, diagnostics := parser.Parse("section TypedNil; shared Value = 1;")
+	if len(diagnostics) != 0 { t.Fatalf("parse program: %v", diagnostics) }
+	program.Sections[0].Members[0].Value = (*ast.Literal)(nil)
+	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if !errors.Is(err, ErrInvalidSectionDeclaration) { t.Fatalf("typed nil expression error = %v, want ErrInvalidSectionDeclaration", err) }
+}
