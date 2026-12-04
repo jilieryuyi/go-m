@@ -4848,3 +4848,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added tests for Close refund, context-switch transfer, and retained emitted-output charge.
 - Corrected P7-382 repeated-Close assertion so the build snapshot's independent charge remains retained.
 - Local Go tests and exact-HEAD CI remain unverified.
+
+
+## P7-384 — Nested expansion iterator close-error replay (2026-12-04)
+
+- `expandTableColumnIterator` now caches its first Close result and replays it on repeated Close calls.
+- Nested and outer iterators remain closed at most once; both underlying error causes remain discoverable.
+- Added tests for combined and single nested close errors.
+- Local Go tests were not run. GitHub Actions continues to report failure without accessible step/log diagnostics; CI root cause remains unresolved.
