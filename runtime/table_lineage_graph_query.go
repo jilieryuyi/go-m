@@ -524,11 +524,12 @@ func (i *TableLineageGraphIndex) reindexRemovedIsolatedTailNodes(graph TableLine
 		roots: roots, positions: positions, topological: topological,
 		topologicalRanks: ranks, terminalPositions: terminalPositions,
 		dependencyMatrix: snapshot.DependencyMatrix(),
-		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
-		initialized: true,
 		stableSlots: cloneLineageStableSlots(i.stableSlots),
 		slotIDs: append([]string(nil), i.slotIDs...),
-	}, true
+		initialized: true,
+	}
+	i.inheritStableSlots(next, graph)
+	return next, true
 }
 
 // reindexAppendedNodes extends the stable position space for disconnected
@@ -561,8 +562,6 @@ func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, a
 		topological = append(topological, position)
 		ranks = append(ranks, len(topological)-1)
 		if node.Terminal { terminalPositions = append(terminalPositions, position) }
-		stableSlots[node.ID] = len(slotIDs)
-		slotIDs = append(slotIDs, node.ID)
 	}
 	roots := make(map[string]string, len(snapshot.Roots))
 	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
