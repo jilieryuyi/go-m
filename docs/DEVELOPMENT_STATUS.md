@@ -6405,3 +6405,14 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Verified both right payloads survive ExpandTableColumn in source order.
 - Verified expanded payload lineage points to the nested join column and nested payload field; pass-through synthetic left column retains its source-column lineage.
 - Test-only change; runtime implementation and StandardLibraryVersion remain unchanged. Actions runner status must be checked before reporting execution.
+
+
+## P7-593 — RightOuter boundaries and NestedJoin lineage (2026-12-04)
+
+- Added RightOuter mixed-match coverage: one matched right row and one right-only row, while the unmatched left-only row is excluded.
+- Added empty-left, empty-right, and both-empty boundary cases; verified row counts and nullable left-side schema.
+- NestedJoin now records an explicit plan node with both input tables as children.
+- Added explicit lineage mappings for pass-through left columns and the nested output column's right-input dependencies.
+- Added an end-to-end lineage assertion: ExpandTableColumn's selected payload path now traces through the NestedJoin node to the right input column.
+- Runtime plan metadata change; M standard-library surface and StandardLibraryVersion remain unchanged.
+- CI execution must be confirmed on the exact latest commit; queued jobs without a runner are not test results.
