@@ -6098,3 +6098,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression tests for typed nil expression/type nodes.
 - Added parser-driven `FuzzCloneParsedProgram` to exercise clone coverage over parser-produced AST shapes, including partial programs with diagnostics.
 - Fuzzing and unit tests have not been executed locally. The preceding P7-556 CI run failed without usable step logs; fresh CI evidence is pending.
+
+
+## P7-558 — Runtime typed-nil expression boundary (2026-12-04)
+
+- Evaluator now rejects nil and typed-nil Expr interfaces as unsupported expressions instead of dereferencing a nil concrete pointer.
+- Nil Evaluator receivers return an explicit error.
+- Added regression tests for both API-boundary cases.
+- Tests have not been run locally; fresh CI evidence is pending.
