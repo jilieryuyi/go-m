@@ -6880,3 +6880,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 ### P7-640 implementation refinement
 
 - Replaced per-output forward graph walks with reverse adjacency plus a multi-source traversal from changed nodes and edge endpoints. Impact classification is now O(V+E) per before/after snapshot, followed by stable root-order emission.
+
+
+### P7-640 precision refinement
+
+- Structural edge changes now seed only the output-side `From` vertex during reverse impact propagation. This prevents false positives for independent roots that share the downstream `To` node but do not traverse the changed edge.
+- Added a regression for shared-target isolation.
