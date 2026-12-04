@@ -7833,3 +7833,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added tests for deep direct thunk chains, retry with a larger budget, indirect thunk cycles, and depth-frame cleanup.
 - See `docs/P8-85.md`.
 - Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-86)
+
+- Found a second depth-budget gap at callable boundaries.
+- Eager/contextual/lazy NativeFunction execution and Closure body execution now reserve a shared EvaluationContext frame and release it on all returns.
+- Added callable-depth regression tests, including nested evaluator entry through each native implementation mode.
+- See `docs/P8-86.md`.
+- CI currently reports failure without job steps/logs; tests and race/vet remain unverified.
