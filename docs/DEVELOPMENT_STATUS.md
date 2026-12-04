@@ -7463,3 +7463,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added whole-document preflight before runtime scope construction, including duplicate names and typed-nil member expressions.
 - Added regressions for mixed expression/section documents, malformed later sections, nil later sections, and unchanged host-environment local names after preflight failure.
 - A previous exact-HEAD Actions run failed, but its job log artifact was unavailable; a retry was requested. P8-15 exact-HEAD CI and test results remain pending.
+
+
+## P8-15 validation update (2026-12-05)
+
+- GitHub Actions reported failure for the P8-15 document commit as well as the prior P8-14 document commit. The job log download endpoint returned a missing artifact and job-step summaries were empty, so the failing command cannot be attributed from available evidence.
+- A retry was requested for the P8-15 workflow. An additional typed-nil member-expression regression was committed after that workflow run; therefore it is not covered by the retry unless a new run is triggered for the latest HEAD.
+- Do not treat the workflow as passing. Run local `gofmt`, `go test ./...`, `go vet ./...`, and `go test -race ./...` or obtain a successful exact-HEAD Actions run before proceeding on test confidence.
