@@ -2279,3 +2279,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added regression coverage for private cross-section member denial, host binding fallback, and local section shadowing.
 - This strengthens the section execution contract without claiming broader M language conformance. Overall project estimate remains approximately 38% (33–43%, low confidence) pending executed compatibility tests.
 - Exact-HEAD Go checks and CI are not yet verified.
+
+## P8-15 — Section graph preflight and failure isolation (2026-12-05)
+
+- Added whole-document validation before section scope construction and explicit errors for invalid mixed program shapes and malformed declarations.
+- Added regression coverage for malformed later sections, nil sections, typed-nil member expressions, and host-environment isolation.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); executed compatibility and CI evidence is still insufficient to revise the estimate.
+- A prior Actions run failed and its logs could not be retrieved; rerun was requested. Current HEAD validation is pending.
