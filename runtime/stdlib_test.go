@@ -1239,3 +1239,36 @@ func TestStandardLibraryEnumModulesAreInstalledAndUsableFromM(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibraryGroupKindControlsGroupingExecution(t *testing.T) {
+	source := `let
+		t = Table.FromRows({{1, "a"}, {1, "b"}, {2, "c"}, {1, "d"}}, {"key", "value"}),
+		globalGroups = Table.Group(t, "key", {{"rows", each Table.RowCount(_), Int64.Type}}, GroupKind.Global),
+		localGroups = Table.Group(t, "key", {{"rows", each Table.RowCount(_), Int64.Type}}, GroupKind.Local)
+	in
+		{Table.RowCount(globalGroups), Table.RowCount(localGroups)}`
+
+	got := evalWithStandardLibrary(t, source).String()
+	if want := `{2, 3}`; got != want {
+		t.Fatalf("GroupKind consumer result = %s, want %s", got, want)
+	}
+}
+
+func TestStandardLibraryGroupKindRejectsUnknownEnumValue(t *testing.T) {
+	source := `let
+		t = Table.FromRows({{1, "a"}}, {"key", "value"})
+	in
+		Table.Group(t, "key", {}, 2)`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil || !strings.Contains(err.Error(), "unsupported GroupKind value 2") {
+		t.Fatalf("unknown GroupKind error = %v, want unsupported value diagnostic", err)
+	}
+}
