@@ -6265,3 +6265,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The evidence is limited to list indexing; list transforms, lazy generators, table row/column access, serialization, and compiled-path parity remain open.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified pending a functioning Actions runner.
+
+## P7-577 — metadata through list transforms (2026-12-04)
+
+- Added regression coverage for List.Reverse, identity List.Transform, and List.Combine.
+- Existing element metadata is retained when these operations return/flatten the element; source-list metadata is not propagated to emitted elements.
+- Evidence is limited to the tested expressions. Other list functions, nested lazy/error paths, table operations, and host serialization remain separate conformance targets.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified pending a functioning Actions runner.
