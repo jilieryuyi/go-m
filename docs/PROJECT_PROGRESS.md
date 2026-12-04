@@ -2107,3 +2107,15 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Cache values remain opaque and are not cloned; callers must treat cached values as immutable or provide their own safe copy/serialization policy. The memory cache is process-local and not a persistence layer.
 - Commits: 276c6b1 (cache interface and memory store), d2c1348 (cache/concurrency tests), 35abe0f (revision lookup integration), 237d40a (integration tests).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+
+## P7-677 — Bounded cache lifecycle and cascading invalidation
+
+- Upgraded MemoryTableLineageResultCache to an optional-capacity LRU implementation while preserving the existing no-argument constructor as unbounded. Hits promote entries; writes update recency; capacity overflow evicts least-recently-used entries.
+- Expanded cache statistics with capacity, evictions, and invalidation batches. Added DeleteMany with deduplicated key removal and reason metadata.
+- Added TableLineageGraphAffectedCacheNodes to walk reverse dependency edges from changed inputs to all dependent outputs, and InvalidateTableLineageGraphNodes to remove corresponding cached values for a specific execution context.
+- Added TableLineageGraphNodeResultCacheKeys to deterministically derive deduplicated keys for selected graph nodes.
+- Added tests for LRU ordering/capacity, batch invalidation, dependency cascade, shared-dependent deduplication, unknown IDs, and cache-key selection.
+- Invalidation is scoped to the exact execution context. The caller remains responsible for supplying correct changed node IDs and a context that captures all external inputs; persistent/distributed storage and per-output cache namespaces remain future work.
+- Commits: dc2380b (LRU and batch invalidation), 2bbe094 (LRU tests), afea303 (dependent invalidation), 2e713e7 (cascade tests).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
