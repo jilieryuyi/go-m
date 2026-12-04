@@ -1642,3 +1642,73 @@ func TestDiffTableLineageGraphsPreservesLexicalEdgeOrder(t *testing.T) {
 		t.Fatalf("added edges are not in lexical order: %#v", diff.AddedEdges)
 	}
 }
+
+
+func TestDiffTableLineageGraphIndexesMatchesGraphDiffAndReusesSnapshots(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p1", Operation: "Scan", Column: "value", Terminal: true, SourcePath: []string{"input", "value"}},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source", SourceInputIndex: 0, SourcePath: []string{"nested"}}},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Nodes[1].Operation = "Filter"
+	after.Nodes[1].SourcePath[0] = "updated"
+	after.Edges[0].SourcePath = []string{"updated", "nested"}
+
+	beforeIndex, err := NewTableLineageGraphIndex(before)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterIndex, err := NewTableLineageGraphIndex(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := DiffTableLineageGraphs(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := DiffTableLineageGraphIndexes(beforeIndex, afterIndex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantJSON, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotJSON, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotJSON) != string(wantJSON) {
+		t.Fatalf("indexed diff differs from graph diff:
+ got %s
+want %s", gotJSON, wantJSON)
+	}
+
+	// The index owns an immutable snapshot; subsequent mutations of the
+	// original input graphs cannot change repeated indexed diff results.
+	before.Nodes[1].Column = "mutated-before"
+	after.Nodes[1].Column = "mutated-after"
+	repeated, err := DiffTableLineageGraphIndexes(beforeIndex, afterIndex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repeatedJSON, err := json.Marshal(repeated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(repeatedJSON) != string(wantJSON) {
+		t.Fatalf("indexed diff changed after input mutation:
+ got %s
+want %s", repeatedJSON, wantJSON)
+	}
+}
+
+func TestDiffTableLineageGraphIndexesRejectsNil(t *testing.T) {
+	if _, err := DiffTableLineageGraphIndexes(nil, nil); err == nil {
+		t.Fatal("expected nil index error")
+	}
+}
