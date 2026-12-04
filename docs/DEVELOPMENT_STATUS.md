@@ -5879,3 +5879,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added typed callback contracts for `List.Accumulate`, `List.TransformMany`, and `List.Generate`; preserved the optional selector metadata for `List.Generate`.
 - Added Record conversion and reflection coverage, using `any` for union-like or data-dependent parameters rather than narrowing valid inputs.
 - Expanded tests for signature reflection, optional callback metadata, and invalid argument kinds. CI diagnosis remains blocked by failed Actions jobs with missing step metadata and unavailable logs; no test pass is claimed.
+
+
+## P7-533 — Table, Error, and numeric intrinsic signatures (2026-12-04)
+
+- Added a centralized native signature pass covering 74 functions across Table, Error, and Number integer operations; all entries were checked against their registered parameter counts with no mismatches.
+- Kept overloaded, optional, and nullable/default-compatible inputs broad (`any`) where narrower primitive metadata would reject valid implementation paths. Existing registration Optional flags remain authoritative.
+- Expanded signature reflection and invalid-kind tests, including optional parameter metadata for Table functions.
+- Repaired malformed typed registrations in the preceding standard-library batch, including the `List.TransformMany` wrapper composition.
+- No local Go test pass is claimed. Latest Actions runs still fail without accessible step details/logs; source-level signature-count checks are not a substitute for executing the Go test suite.
