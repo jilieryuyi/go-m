@@ -6106,3 +6106,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Nil Evaluator receivers return an explicit error.
 - Added regression tests for both API-boundary cases.
 - Tests have not been run locally; fresh CI evidence is pending.
+
+
+## P7-559 — AST clone coverage and slice-shape audit (2026-12-04)
+
+- Audited every concrete Expr and TypeExpr declaration against the clone type switches; all currently declared node types have explicit branches.
+- Added executable clone coverage matrices for both node families.
+- Fixed nil-slice cloning so nil stays nil and non-nil empty stays non-nil empty across function, let, invocation, projection, list, record, type, program, and section nodes.
+- Added regression coverage for program/section slice shape.
+- Local tests remain unexecuted; CI result is pending.
