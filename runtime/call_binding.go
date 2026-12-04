@@ -53,12 +53,11 @@ func bindCallArgumentsWithPresence(parameters []callParameter, callArguments []*
 	for argumentIndex, parameterIndex := range positions {
 		ordered[parameterIndex] = values[argumentIndex]
 	}
-	for index, parameter := range parameters {
+	for index := range parameters {
 		if !supplied[index] {
 			// The shared position binder has already rejected omitted required
 			// parameters. Eager invocation materializes omitted optionals as null.
 			ordered[index] = NullValue()
-			_ = parameter
 		}
 	}
 	return ordered, supplied, nil
