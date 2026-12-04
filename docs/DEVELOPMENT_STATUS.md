@@ -6385,3 +6385,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added NestedJoin → ExpandTableColumn integration coverage: a Null-to-Null match expands its right payload, while a left-outer row with an empty nested table contributes no expanded row.
 - Test-only change; runtime implementation and StandardLibraryVersion remain unchanged.
 - Validation still requires an assigned Actions runner; inspect exact-head job execution before reporting test results.
+
+
+## P7-591 — FullOuter NestedJoin expansion integration (2026-12-04)
+
+- Added an end-to-end FullOuter NestedJoin → ExpandTableColumn regression with one matched left row, one unmatched left row, duplicate matching right rows, and one unmatched right row.
+- Verified duplicate matches expand to distinct output rows in right-side order.
+- Verified metadata on each matched right payload remains attached to its corresponding expanded cell.
+- Verified the unmatched right row expands with a synthetic Null left-side key and retains its right payload.
+- Test-only change; runtime implementation and StandardLibraryVersion remain unchanged.
+- CI runner provisioning remains unavailable; the committed test has not yet been executed by Actions.
