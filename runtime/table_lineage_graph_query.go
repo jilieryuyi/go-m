@@ -820,11 +820,18 @@ func repairTableLineageTopologicalOrder(
 		return nil, nil, false
 	}
 
-	// Clone the cached order/ranks once. Each insertion mutates only these
-	// private working copies, avoiding an O(V) full-slice copy per backward
-	// edge in a batch while keeping the previous immutable index untouched.
+	// All scratch state is allocated once per batch. Epoch-mark arrays replace
+	// per-edge hash sets, and the traversal/reorder buffers are reused across
+	// edges. The returned topology owns private copies; the input snapshot is
+	// never mutated.
 	updatedOrder := append([]int(nil), order...)
 	updatedRanks := append([]int(nil), ranks...)
+	forwardMarks := make([]int, len(nodes))
+	backwardMarks := make([]int, len(nodes))
+	queue := make([]int, 0, len(nodes))
+	reordered := make([]int, 0, len(nodes))
+	epoch := 0
+
 	for _, edge := range added {
 		from, fromOK := positions[edge.From]
 		to, toOK := positions[edge.To]
@@ -835,70 +842,68 @@ func repairTableLineageTopologicalOrder(
 			continue
 		}
 
+		epoch++
+		if epoch == 0 { // Defensive overflow handling for unusually large batches.
+			clear(forwardMarks)
+			clear(backwardMarks)
+			epoch = 1
+		}
 		lower, upper := updatedRanks[to], updatedRanks[from]
-		forwardSet := make(map[int]struct{})
-		queue := []int{to}
-		forwardSet[to] = struct{}{}
+
+		queue = queue[:0]
+		queue = append(queue, to)
+		forwardMarks[to] = epoch
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
 			for _, nextEdge := range forward[nodes[current].ID] {
 				next, ok := positions[nextEdge.To]
-				if !ok || updatedRanks[next] < lower || updatedRanks[next] > upper {
+				if !ok || updatedRanks[next] < lower || updatedRanks[next] > upper || forwardMarks[next] == epoch {
 					continue
 				}
-				if _, seen := forwardSet[next]; seen {
-					continue
-				}
-				forwardSet[next] = struct{}{}
+				forwardMarks[next] = epoch
 				queue = append(queue, next)
 			}
 		}
 
-		backwardSet := make(map[int]struct{})
-		queue = []int{from}
-		backwardSet[from] = struct{}{}
+		queue = queue[:0]
+		queue = append(queue, from)
+		backwardMarks[from] = epoch
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
 			for _, previousEdge := range reverse[nodes[current].ID] {
 				previous, ok := positions[previousEdge.From]
-				if !ok || updatedRanks[previous] < lower || updatedRanks[previous] > upper {
+				if !ok || updatedRanks[previous] < lower || updatedRanks[previous] > upper || backwardMarks[previous] == epoch {
 					continue
 				}
-				if _, seen := backwardSet[previous]; seen {
-					continue
-				}
-				backwardSet[previous] = struct{}{}
+				backwardMarks[previous] = epoch
 				queue = append(queue, previous)
 			}
 		}
-		for node := range forwardSet {
-			if _, cycle := backwardSet[node]; cycle {
+
+		for node := range forwardMarks {
+			if forwardMarks[node] == epoch && backwardMarks[node] == epoch {
 				return nil, nil, false
 			}
 		}
 
-		interval := append([]int(nil), updatedOrder[lower:upper+1]...)
-		reordered := make([]int, 0, len(interval))
-		for _, node := range interval {
-			if _, move := backwardSet[node]; move {
+		reordered = reordered[:0]
+		for _, node := range updatedOrder[lower : upper+1] {
+			if backwardMarks[node] == epoch {
 				reordered = append(reordered, node)
 			}
 		}
-		for _, node := range interval {
-			if _, move := backwardSet[node]; move {
-				continue
-			}
-			if _, move := forwardSet[node]; move {
+		for _, node := range updatedOrder[lower : upper+1] {
+			if backwardMarks[node] == epoch || forwardMarks[node] == epoch {
 				continue
 			}
 			reordered = append(reordered, node)
 		}
-		for _, node := range interval {
-			if _, move := forwardSet[node]; move {
+		for _, node := range updatedOrder[lower : upper+1] {
+			if forwardMarks[node] == epoch {
 				reordered = append(reordered, node)
 			}
 		}
-		if len(reordered) != len(interval) {
+		if len(reordered) != upper-lower+1 {
 			return nil, nil, false
 		}
 		copy(updatedOrder[lower:upper+1], reordered)
