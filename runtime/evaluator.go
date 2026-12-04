@@ -17,6 +17,8 @@ var (
 	ErrInvalidSyntaxExpression = errors.New("cannot evaluate an expression produced by parser error recovery")
 	ErrProgramHasSyntaxErrors = errors.New("cannot evaluate a program with parser diagnostics")
 	ErrProgramHasNoExpression = errors.New("program does not contain an expression")
+	ErrInvalidProgramShape = errors.New("invalid M program shape")
+	ErrInvalidSectionDeclaration = errors.New("invalid section declaration")
 	ErrInvalidLiteral        = errors.New("invalid M literal")
 	ErrTypeMismatch          = errors.New("M value type mismatch")
 	ErrDivisionByZero        = errors.New("division by zero")
