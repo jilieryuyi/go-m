@@ -2,7 +2,7 @@ package runtime
 
 import "testing"
 
-func TestP7534StandardLibraryOptionalParameterMetadata(t *testing.T) {
+func TestP7536StandardLibraryOptionalParameterMetadata(t *testing.T) {
 	cases := []struct { module, name string; optional []bool }{
 		{"Number", "FromText", []bool{false, true}},
 		{"Number", "From", []bool{false, true}},
