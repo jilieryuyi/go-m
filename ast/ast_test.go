@@ -47,12 +47,11 @@ func TestExpressionAndTypeNodesSatisfyInterfaces(t *testing.T) {
 	var _ Node = (*Section)(nil)
 }
 
-
 func TestCloneFunctionExprDetachesNestedMutableNodes(t *testing.T) {
 	original := &FunctionExpr{
 		Parameters: []*Parameter{{Name: &Identifier{Name: "value"}, Type: &PrimitiveType{Name: "number"}}},
 		ReturnType: &PrimitiveType{Name: "number"},
-		Body: &BinaryExpr{Left: &Identifier{Name: "value"}, Right: &Literal{Kind: token.Number, Value: "1"}},
+		Body:       &BinaryExpr{Left: &Identifier{Name: "value"}, Right: &Literal{Kind: token.Number, Value: "1"}},
 	}
 	clone := CloneFunctionExpr(original)
 	original.Parameters[0].Name.Name = "changed"
@@ -67,5 +66,37 @@ func TestCloneFunctionExprDetachesNestedMutableNodes(t *testing.T) {
 
 func TestCloneTypeExprPreservesNilTableRow(t *testing.T) {
 	clone := CloneTypeExpr(&TableType{}).(*TableType)
-	if clone.Row != nil { t.Fatalf("nil table row became %#v", clone.Row) }
+	if clone.Row != nil {
+		t.Fatalf("nil table row became %#v", clone.Row)
+	}
+}
+
+type unsupportedExpr struct{ Base }
+
+func (*unsupportedExpr) expr() {}
+
+type unsupportedTypeExpr struct{ Base }
+
+func (*unsupportedTypeExpr) typeExpr() {}
+
+func TestCloneExprRejectsUnknownNodeInsteadOfAliasing(t *testing.T) {
+	assertPanics(t, func() {
+		CloneExpr(&unsupportedExpr{})
+	})
+}
+
+func TestCloneTypeExprRejectsUnknownNodeInsteadOfAliasing(t *testing.T) {
+	assertPanics(t, func() {
+		CloneTypeExpr(&unsupportedTypeExpr{})
+	})
+}
+
+func assertPanics(t *testing.T, fn func()) {
+	t.Helper()
+	defer func() {
+		if recover() == nil {
+			t.Fatal("expected panic for unsupported AST node")
+		}
+	}()
+	fn()
 }
