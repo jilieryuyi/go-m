@@ -72,3 +72,56 @@ func TestTableDistinctReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	assertOnlyOutputTableBudget(t, ctx, source, result, "Distinct")
 }
+
+
+func TestDistinctCloseRefundsRetainedIndexBudget(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	iterator := &distinctTableIterator{inner: &sliceTableIterator{rows: rows}, keyNames: []string{"key"}}
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%v, err=%v), want first distinct row", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("Distinct did not retain index budget after emitting a row")
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close = %d, want all Distinct index budget refunded", got)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated Close = %d, want 0", got)
+	}
+}
+
+func TestDistinctRetryTransfersRetainedIndexBudgetBetweenContexts(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+	}
+	iterator := &distinctTableIterator{inner: &sliceTableIterator{rows: rows}, keyNames: []string{"key"}}
+	first := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(first); err != nil || !ok {
+		t.Fatalf("first Next = (ok=%v, err=%v), want first distinct row", ok, err)
+	}
+	firstCharge := first.BytesConsumed()
+	if firstCharge == 0 { t.Fatal("first context has no retained Distinct charge") }
+
+	second := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(second); err != nil || !ok {
+		t.Fatalf("second Next = (ok=%v, err=%v), want second distinct row", ok, err)
+	}
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("old context retained %d bytes after transfer, want 0", got)
+	}
+	if got := second.BytesConsumed(); got <= firstCharge {
+		t.Fatalf("new context charge = %d, want prior index plus second key (> %d)", got, firstCharge)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := second.BytesConsumed(); got != 0 {
+		t.Fatalf("new context retained %d bytes after Close, want 0", got)
+	}
+}
