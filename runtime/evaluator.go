@@ -491,7 +491,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				}
 				pair.rowCharged = true
 			}
-			if pair.left.Kind() != pair.right.Kind() {
+			if pair.left.Kind() != pair.right.Kind() && !(pair.left.IsRecordLike() && pair.right.IsRecordLike()) {
 				state.finish(false)
 				return false, nil
 			}
