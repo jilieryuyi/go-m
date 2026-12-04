@@ -432,3 +432,42 @@ func TestDistinctFallbackStreamsDynamicListEqualityAcrossRetry(t *testing.T) {
 		t.Fatalf("right generator calls = %d, want 4 (transient error, two values, EOF)", rightCalls)
 	}
 }
+
+
+func TestValueEqualityStateClearsRetainedFramesOnCompletion(t *testing.T) {
+	state := newValueEqualityState(
+		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
+		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
+	)
+	backing := state.pending[:cap(state.pending)]
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("Next = (%t, %v), want equal", equal, err)
+	}
+	if state.pending != nil {
+		t.Fatalf("pending stack = %#v, want nil after completion", state.pending)
+	}
+	for i, frame := range backing {
+		if frame.left.Kind() != KindInvalid || frame.right.Kind() != KindInvalid {
+			t.Fatalf("retained frame %d still references values: %#v", i, frame)
+		}
+	}
+}
+
+func TestValueEqualityStateClearsRetainedFramesOnMismatch(t *testing.T) {
+	state := newValueEqualityState(
+		ListValue([]Value{NumberFromInt64(1), NumberFromInt64(2)}),
+		ListValue([]Value{NumberFromInt64(9), NumberFromInt64(2)}),
+	)
+	backing := state.pending[:cap(state.pending)]
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || equal {
+		t.Fatalf("Next = (%t, %v), want unequal", equal, err)
+	}
+	if state.pending != nil {
+		t.Fatalf("pending stack = %#v, want nil after mismatch", state.pending)
+	}
+	for i, frame := range backing {
+		if frame.left.Kind() != KindInvalid || frame.right.Kind() != KindInvalid {
+			t.Fatalf("retained frame %d still references values: %#v", i, frame)
+		}
+	}
+}
