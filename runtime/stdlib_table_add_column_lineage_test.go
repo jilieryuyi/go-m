@@ -24,14 +24,19 @@ func TestStandardLibraryAddColumnExposesPassThroughAndUnresolvedLineage(t *testi
 	if len(plan.Children) != 1 {
 		t.Fatalf("plan children = %d, want 1", len(plan.Children))
 	}
-	if len(plan.ColumnLineage) != 2 {
-		t.Fatalf("pass-through lineage = %#v, want two existing columns", plan.ColumnLineage)
+	if len(plan.ColumnLineage) != 3 {
+		t.Fatalf("column lineage = %#v, want two pass-through mappings and one generated mapping", plan.ColumnLineage)
 	}
 	for i, name := range []string{"id", "label"} {
 		mapping := plan.ColumnLineage[i]
 		if mapping.OutputName != name || mapping.SourceName != name || mapping.SourceInputIndex != 0 {
 			t.Errorf("lineage[%d] = %#v, want identity mapping for %q from input 0", i, mapping, name)
 		}
+	}
+
+	generatedMapping := plan.ColumnLineage[2]
+	if generatedMapping.OutputName != "double" || len(generatedMapping.SourceColumns) != 1 || generatedMapping.SourceColumns[0] != "id" {
+		t.Fatalf("generated lineage = %#v, want dependency on id", generatedMapping)
 	}
 
 	graph, err := result.TraceTableLineageGraph()
@@ -52,16 +57,16 @@ func TestStandardLibraryAddColumnExposesPassThroughAndUnresolvedLineage(t *testi
 		}
 	}
 	derived := dependencies[2]
-	if derived.OutputName != "double" || len(derived.SourceColumns) != 0 || !derived.Unresolved {
-		t.Fatalf("derived dependency = %#v, want unresolved expression dependency", derived)
+	if derived.OutputName != "double" || len(derived.SourceColumns) != 1 || derived.SourceColumns[0] != "id" || derived.Unresolved {
+		t.Fatalf("derived dependency = %#v, want resolved dependency on id", derived)
 	}
 
 	derivedGraph, err := result.TraceColumnLineageGraph("double")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(derivedGraph.Edges) != 0 || len(derivedGraph.Nodes) != 1 || !derivedGraph.Nodes[0].Unresolved {
-		t.Fatalf("derived graph = %#v, want one unresolved node without guessed field edges", derivedGraph)
+	if len(derivedGraph.Edges) != 1 || len(derivedGraph.Nodes) != 2 || derivedGraph.Nodes[0].Unresolved {
+		t.Fatalf("derived graph = %#v, want one proven dependency edge", derivedGraph)
 	}
 
 	materialized, err := result.Materialize(NewEvaluationContext(), 0)
@@ -88,7 +93,7 @@ func TestStandardLibraryAddColumnPreservesLineageAcrossChainedOperations(t *test
 	first := evaluateTableExpression(t, `Table.AddColumn(source, "a", each [id] + 1)`, source)
 	second := evaluateTableExpression(t, `Table.AddColumn(source, "b", each [id] + 2)`, first)
 	dependencies := second.Plan().ColumnLineage
-	if len(dependencies) != 2 {
+	if len(dependencies) != 3 {
 		t.Fatalf("second operation lineage = %#v", dependencies)
 	}
 	if dependencies[0].OutputName != "id" || dependencies[0].SourceName != "id" {
@@ -97,11 +102,65 @@ func TestStandardLibraryAddColumnPreservesLineageAcrossChainedOperations(t *test
 	if dependencies[1].OutputName != "a" || dependencies[1].SourceName != "a" {
 		t.Fatalf("second pass-through lineage = %#v", dependencies[1])
 	}
+	if dependencies[2].OutputName != "b" || len(dependencies[2].SourceColumns) != 1 || dependencies[2].SourceColumns[0] != "id" {
+		t.Fatalf("second generated lineage = %#v, want dependency on id", dependencies[2])
+	}
 	graph, err := second.TraceColumnLineageGraph("id")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(graph.Nodes) != 3 || len(graph.Edges) != 2 {
 		t.Fatalf("chained id graph nodes=%d edges=%d; want 3 and 2", len(graph.Nodes), len(graph.Edges))
+	}
+}
+
+func TestStandardLibraryAddColumnTracksMultipleRowFields(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "total", each [id] + [quantity])`, source)
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 3 { t.Fatalf("lineage = %#v", lineage) }
+	generated := lineage[2]
+	if generated.OutputName != "total" || len(generated.SourceColumns) != 2 ||
+		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "quantity" {
+		t.Fatalf("generated lineage = %#v, want id and quantity in schema order", generated)
+	}
+	dependencies := result.TraceTableLineageGraph().DependencyMatrix()
+	if len(dependencies) != 3 || dependencies[2].Unresolved ||
+		len(dependencies[2].SourceColumns) != 2 {
+		t.Fatalf("dependency matrix = %#v", dependencies)
+	}
+}
+
+func TestStandardLibraryAddColumnLeavesDynamicFieldAccessUnresolved(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "selected", each _[if [id] > 0 then "quantity" else "id"])`, source)
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 2 {
+		t.Fatalf("lineage = %#v, want only pass-through mappings for dynamic selection", lineage)
+	}
+	dependency, err := result.TraceColumnLineageGraph("selected")
+	if err != nil { t.Fatal(err) }
+	if len(dependency.Edges) != 0 || len(dependency.Nodes) != 1 || !dependency.Nodes[0].Unresolved {
+		t.Fatalf("dynamic field dependency graph = %#v, want unresolved", dependency)
 	}
 }
