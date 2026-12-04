@@ -168,7 +168,8 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	}()
 
 	if trackRight {
-		matchTrackingBytes = int64(len(right.rows) + 64)
+		matchTrackingBytes, err = tableJoinMatchTrackingBytes(len(right.rows))
+		if err != nil { return err }
 		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinMatchTracking, matchTrackingBytes, 0, it.nodeID); err != nil {
 			return err
 		}
