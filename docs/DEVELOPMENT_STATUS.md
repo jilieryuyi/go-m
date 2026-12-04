@@ -6080,3 +6080,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added mutation-isolation tests that mutate nested expression, section attribute, member attribute, identifier, and function-body nodes after cloning.
 - This extends P7-553 closure AST ownership into a reusable document snapshot boundary. It does not clone runtime environments or promise thread safety for mutable runtime values.
 - Exact-HEAD Go execution and CI remain pending; no test pass is claimed.
+
+
+## P7-556 — Runtime-owned AST snapshots (2026-12-04)
+
+- `EvaluateProgram` snapshots the full Program before creating lazy runtime values; `EvaluateSection` snapshots direct section declarations.
+- This closes a deferred-evaluation ownership bug: changing parser-owned AST after evaluation returned can no longer rewrite retained section member expressions.
+- Added regressions for both public entry points, mutating literals before forcing exported lazy fields.
+- Program evaluation uses an internal already-snapshotted section path to avoid redundant per-section copies.
+- Runtime snapshots do not clone Environment values or host resources; concurrent mutation during snapshot creation remains unsupported.
+- Exact-HEAD Go tests and CI are pending; no pass is claimed.
