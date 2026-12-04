@@ -60,7 +60,7 @@ func typeConstructionStandardLibraryFunctions() []*NativeFunction {
 // typeDescriptorFields accepts either a bare type value or a descriptor record
 // [Type = type ..., Optional = logical] for each named field.
 func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) ([]semantic.TypeField, error) {
-	if value.Kind() != KindRecord { return nil, fmt.Errorf("%s: argument must be a record", function) }
+	if !value.IsRecordLike() { return nil, fmt.Errorf("%s: argument must be a record", function) }
 	if ctx == nil { ctx = NewEvaluationContext() }
 	fields, err := value.FieldsWithContext(ctx)
 	if err != nil { return nil, err }
@@ -130,7 +130,7 @@ func inferRuntimeValueType(value Value, ctx *EvaluationContext, depth int) (sema
 		}
 		if !haveItem { itemType = semantic.UnknownType() }
 		return semantic.Type{Kind: semantic.TypeList, Item: typePointer(itemType)}, nil
-	case KindRecord:
+	case KindRecord, KindEmbeddedDocument:
 		fields, err := value.FieldsWithContext(ctx)
 		if err != nil { return semantic.UnknownType(), err }
 		result := semantic.Type{Kind: semantic.TypeRecord}
