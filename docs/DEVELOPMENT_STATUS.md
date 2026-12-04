@@ -7592,3 +7592,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestSectionNestedRecordListConcurrentDemandAcrossContexts`: 24 goroutines with independent EvaluationContexts concurrently demand two list indexes nested inside a record field and a section export.
 - The test verifies correct values and exactly-once evaluation of a shared host-provided dependency thunk. It explicitly preserves the EvaluationContext ownership rule: one logical evaluation context per goroutine.
 - See `docs/P8-56.md`. Tests are committed but not executed; unit, race, and vet results remain unverified.
+
+## Latest continuation (2026-12-05, P8-57)
+
+- Added `TestListGeneratorConcurrentPrefixDemandPublishesEachIndexOnce`: 32 goroutines concurrently request overlapping indexes 0–7 while the first producer call is deliberately held in flight.
+- The test synchronizes all callers at the generator wait path, verifies exact values, one producer invocation per prefix index, complete cache publication, and zero producer calls on subsequent cached reads.
+- See `docs/P8-57.md`. Tests are committed but not executed; unit, race, and vet results remain unverified.
