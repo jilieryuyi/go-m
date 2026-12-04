@@ -73,3 +73,27 @@ func TestDependencyMatrixUsesTerminalNodePathAsFallback(t *testing.T) {
 		t.Fatalf("terminal node path fallback lost: %#v", matrix)
 	}
 }
+
+func TestLineageGraphDiffDetectsNestedPathChangesFromEdges(t *testing.T) {
+	makeGraph := func(path []string) TableLineageGraph {
+		return TableLineageGraph{
+			Roots: []TableLineageRoot{{OutputName: "result", NodeID: "out"}},
+			Nodes: []ColumnLineageGraphNode{
+				{ID: "out", PlanNodeID: "p1", Operation: "Project", Column: "result"},
+				{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "payload", Terminal: true},
+			},
+			Edges: []ColumnLineageGraphEdge{{From: "out", To: "source", SourceInputIndex: 0, SourcePath: path}},
+		}
+	}
+	diff, err := DiffTableLineageGraphs(makeGraph([]string{"record", "old"}), makeGraph([]string{"record", "new"}))
+	if err != nil { t.Fatalf("diff graphs: %v", err) }
+	if len(diff.OutputChanges) != 1 { t.Fatalf("output changes = %#v", diff.OutputChanges) }
+	change := diff.OutputChanges[0]
+	if change.ChangeKind != "changed" || len(change.AddedSources) != 1 || len(change.RemovedSources) != 1 {
+		t.Fatalf("nested path change = %#v", change)
+	}
+	if !reflect.DeepEqual(change.AddedSources[0].Path, []string{"record", "new"}) ||
+		!reflect.DeepEqual(change.RemovedSources[0].Path, []string{"record", "old"}) {
+		t.Fatalf("diff lost edge-level source paths: %#v", change)
+	}
+}
