@@ -571,3 +571,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-543 — Closure and Native named-argument binding parity](docs/P7-543.md)
 
 - [P7-554 — Fail-closed AST cloning](docs/P7-554.md)
+
+- [P7-555 — Complete program and section AST snapshots](docs/P7-555.md)
