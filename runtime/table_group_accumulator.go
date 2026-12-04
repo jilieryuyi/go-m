@@ -302,8 +302,36 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		for i, key := range keys { fields = append(fields, RecordField{Name: key, Value: group.keys[i]}) }
 		for i, aggregation := range aggregations {
 			value, aggregationErr := group.accumulators[i].Result(context)
-			if aggregationErr != nil { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr) }
 			stats.addOperator("GroupIncremental", TableOperatorStats{AggregationCalls:1})
+			// Result may release or grow accumulator-owned state. Reconcile its
+			// retained-byte estimate before invoking the next accumulator so
+			// later results observe the correct working-set budget.
+			if memory, ok := group.accumulators[i].(TableAccumulatorMemory); ok {
+				retained := memory.RetainedBytes()
+				if retained < 0 {
+					memoryErr := fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes after Result", aggregation.Name)
+					if aggregationErr != nil { return nil, errors.Join(fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr), memoryErr) }
+					return nil, memoryErr
+				}
+				previous := group.accountedAccumulatorBytes[i]
+				if retained > previous {
+					delta := retained - previous
+					if reserveErr := workingSet.Reserve(delta); reserveErr != nil {
+						if aggregationErr != nil { return nil, errors.Join(fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr), reserveErr) }
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reserve retained bytes after Result: %w", aggregation.Name, reserveErr)
+					}
+					stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes:uint64(delta)})
+					group.accountedAccumulatorBytes[i] = retained
+				} else if retained < previous {
+					delta := previous - retained
+					if releaseErr := workingSet.ReleaseBytes(delta); releaseErr != nil {
+						if aggregationErr != nil { return nil, errors.Join(fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr), releaseErr) }
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q release retained bytes after Result: %w", aggregation.Name, releaseErr)
+					}
+					group.accountedAccumulatorBytes[i] = retained
+				}
+			}
+			if aggregationErr != nil { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr) }
 			if !value.IsValid() { return nil, fmt.Errorf("Table.GroupIncremental group %d aggregation %q returned an invalid value", groupIndex, aggregation.Name) }
 			fields = append(fields, RecordField{Name: aggregation.Name, Value: value})
 		}
