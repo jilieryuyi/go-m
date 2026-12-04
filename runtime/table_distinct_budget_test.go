@@ -64,3 +64,11 @@ func TestTableDistinctRollsBackTemporaryWorkingSetAndCanRetry(t *testing.T) {
 	if result.RowCount() != 1 { t.Fatalf("Distinct rows = %d; want 1", result.RowCount()) }
 	if keyCalls != 2 { t.Fatalf("lazy key evaluations = %d; want 2", keyCalls) }
 }
+
+func TestTableDistinctReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
+	source := newBlockingOperatorLazyTable(t)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := source.Distinct(ctx)
+	if err != nil { t.Fatal(err) }
+	assertOnlyOutputTableBudget(t, ctx, result, "Distinct")
+}
