@@ -6549,3 +6549,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - This is an implementation-level allocation reduction hypothesis, not a measured performance claim. Benchmark execution and exact-HEAD Go validation remain pending.
 
 - CI observation for P7-608 HEAD: Actions run #5581 completed with `failure`, but its job record has no step list and no retrievable job log. This does not identify a failing Go step and cannot be treated as test evidence; local validation remains outstanding.
+
+## P7-609 — Reusable indexed graph diff (2026-12-04)
+
+- Added a cached dependency-matrix snapshot to `TableLineageGraphIndex`; the cache is derived from the index-owned detached graph and remains private/immutable.
+- Added `DiffTableLineageGraphIndexes`, allowing repeated comparisons to reuse validated graph snapshots and precomputed output dependency rows instead of re-running full graph validation and dependency-matrix traversal on every comparison.
+- Kept `DiffTableLineageGraphs` as the compatibility API; it still validates caller-supplied graphs and delegates to the shared comparison implementation.
+- Added parity and snapshot-isolation tests, plus nil and zero-value index rejection.
+- Added benchmarks for indexed diff reuse and index construction at 1K/10K/100K nodes. Benchmarks are instrumentation only; no speedup is claimed until executed.
+- Exact-HEAD gofmt, Go tests, race checks, vet, and benchmark execution remain pending.
