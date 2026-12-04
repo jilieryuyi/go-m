@@ -2332,3 +2332,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added tests for cross-document lazy cycles, repeated-link memoization, host cancellation, and nested lexical shadowing.
 - The tests exercise the intended cross-document evaluation graph but are not yet executed; the Actions runner still fails before emitting steps/logs and the container cannot clone the repository.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
+
+## P8-22 — Embedded linked-document values (2026-12-05)
+
+- Added a host-side embedding handle, validation, Environment installation, and regression tests for lazy access, private export exclusion, error propagation, and cancellation.
+- The M-level Embedded.Value intrinsic remains unimplemented pending a first-class embedded-document Value kind and a complete Value-operation audit.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no estimate increase is justified before tests execute.
