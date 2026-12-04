@@ -3106,3 +3106,8 @@ Cache a deterministic topological order in the immutable index and propagate out
 ## P7-500 — Reverse output-to-source lineage queries
 
 Add a reusable-index API to retrieve exact terminal source descriptors for selected output roots. Preserve plan-node identity, operation, column, nested paths, deterministic output/source ordering, duplicate-selector behavior, and detached results. Reuse BFS queue and generation-stamped visitation storage across requested outputs. Test shared subgraphs, distinct nested paths, duplicate and unknown selectors, empty outputs, and snapshot isolation. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-501 — Randomized lineage query conformance and sparse-terminal indexing
+
+Add deterministic randomized DAG differential tests comparing forward batch impact and reverse output-to-source queries against independent BFS reference implementations. Cache terminal node positions in the immutable index and use them in both query directions to avoid repeated full-node scans for sparse-terminal graphs. Add a shared-root reverse-query allocation benchmark. Require exact-HEAD gofmt, full tests, race, vet, benchmark execution, and CI.
