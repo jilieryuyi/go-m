@@ -33,7 +33,7 @@ func FuzzColumnLineageGraphDAGInvariants(f *testing.F) {
 			}
 			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
 				From: fmt.Sprintf("n%d", from), To: fmt.Sprintf("n%d", to),
-				SourceInputIndex: i % 3,
+				SourceInputIndex: i,
 			})
 		}
 		if err := graph.Validate(); err != nil {
