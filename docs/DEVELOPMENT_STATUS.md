@@ -5967,3 +5967,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a lazy invocation regression confirming that an M Error value is propagated as an M error before ordinary return-type validation.
 - This locks in the shared post-invocation contract without duplicating or changing the existing implementation.
 - Exact-HEAD CI remains the acceptance gate; no passing result is claimed without workflow evidence.
+
+
+## P7-543 — Closure and Native named-argument binding parity (2026-12-04)
+
+- Added a cross-callable regression matrix that evaluates equivalent M closure and registered NativeFunction calls.
+- Reordered named arguments must bind to the same parameter positions and produce the same result.
+- Duplicate named arguments must be rejected by both callable kinds.
+- The test exercises the shared evaluator binding path rather than only testing the lower-level binder in isolation.
+- Runtime behavior is unchanged; this change adds integration-level conformance coverage.
