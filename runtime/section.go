@@ -7,18 +7,19 @@ import (
 	"github.com/jilieryuyi/go-m/ast"
 )
 
-// SectionEnvironment is an evaluated M section. All members participate in
-// lexical lookup inside the section; only members declared shared are exposed
-// through Exports.
+// SectionEnvironment is an evaluated M section. Members contains every member
+// for qualified SectionName!Member access; Exports contains only shared
+// members for the host-facing shared export view.
 type SectionEnvironment struct {
 	Name    string
 	Scope   *Environment
+	Members Value
 	Exports Value
 }
 
 // EvaluateProgram evaluates an expression document or initializes a section
 // document. A single section returns its shared-member record; multiple
-// sections return a record keyed by section name.
+// sections return a record keyed by section name containing all members.
 func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environment) (Value, error) {
 	if program == nil {
 		return Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
@@ -29,9 +30,6 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 	if program.Expression != nil && len(program.Sections) != 0 {
 		return Value{}, fmt.Errorf("%w: document contains both an expression and sections", ErrInvalidProgramShape)
 	}
-	// Lazy thunks and nested closures may retain expression pointers long after
-	// this method returns. Detach the complete document before publishing any
-	// runtime value so caller mutations cannot rewrite deferred computation.
 	program = ast.CloneProgram(program)
 	if environment == nil {
 		environment = NewEnvironment(nil)
@@ -42,29 +40,75 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 	if len(program.Sections) == 0 {
 		return Value{}, ErrProgramHasNoExpression
 	}
-	// Validate the whole section graph before creating scopes or publishing any
-	// lazy exports. This keeps document-level failures deterministic and avoids
-	// partially constructing a runtime graph for a malformed later section.
 	if err := validateSectionDocument(program.Sections); err != nil {
 		return Value{}, err
 	}
+
+	// Every section scope closes over the same program scope. Section names,
+	// shared names, #sections and #shared are installed before any member thunk
+	// is forced, so forward references remain lazy and mutually visible.
 	programScope := environment.Child()
-	sections := make([]RecordField, 0, len(program.Sections))
+	sectionEnvironments := make([]*SectionEnvironment, 0, len(program.Sections))
+	sectionFields := make([]RecordField, 0, len(program.Sections))
+	sharedDefinitions := make(map[string][]*SectionEnvironment)
+	sharedOrder := make([]string, 0)
+	sharedSeen := make(map[string]struct{})
+
 	for _, declaration := range program.Sections {
-		name := declaration.Name.Name
 		section, err := e.evaluateSectionSnapshot(declaration, programScope)
 		if err != nil {
-			return Value{}, fmt.Errorf("section %q: %w", name, err)
+			return Value{}, fmt.Errorf("section %q: %w", declaration.Name.Name, err)
 		}
-		if err := programScope.Define(name, section.Exports); err != nil {
+		if err := programScope.Define(section.Name, section.Members); err != nil {
 			return Value{}, err
 		}
-		sections = append(sections, RecordField{Name: name, Value: section.Exports})
+		sectionEnvironments = append(sectionEnvironments, section)
+		sectionFields = append(sectionFields, RecordField{Name: section.Name, Value: section.Members})
+		for _, member := range declaration.Members {
+			if !member.Shared {
+				continue
+			}
+			name := member.Name.Name
+			if _, exists := sharedSeen[name]; !exists {
+				sharedSeen[name] = struct{}{}
+				sharedOrder = append(sharedOrder, name)
+			}
+			sharedDefinitions[name] = append(sharedDefinitions[name], section)
+		}
 	}
-	if len(sections) == 1 {
-		return sections[0].Value, nil
+
+	sharedFields := make([]LazyRecordField, 0, len(sharedOrder))
+	for _, name := range sharedOrder {
+		memberName := name
+		definitions := append([]*SectionEnvironment(nil), sharedDefinitions[name]...)
+		thunk := NewThunk(func(context *EvaluationContext) (Value, error) {
+			if len(definitions) != 1 {
+				return Value{}, fmt.Errorf("%w: shared member %q has %d definitions", ErrAmbiguousSharedMember, memberName, len(definitions))
+			}
+			return definitions[0].Scope.GetWithContext(memberName, context)
+		})
+		if err := programScope.DefineThunk(memberName, thunk); err != nil {
+			return Value{}, err
+		}
+		sharedFields = append(sharedFields, LazyRecordField{Name: memberName, Thunk: thunk})
 	}
-	return RecordValue(sections...)
+
+	sectionsValue, err := RecordValue(sectionFields...)
+	if err != nil {
+		return Value{}, err
+	}
+	sharedValue := lazyRecordValue(sharedFields)
+	if err := programScope.Define("#sections", sectionsValue); err != nil {
+		return Value{}, err
+	}
+	if err := programScope.Define("#shared", sharedValue); err != nil {
+		return Value{}, err
+	}
+
+	if len(sectionEnvironments) == 1 {
+		return sectionEnvironments[0].Exports, nil
+	}
+	return sectionsValue, nil
 }
 
 // validateSectionDocument performs a deterministic, side-effect-free preflight
@@ -104,8 +148,8 @@ func isNilSectionExpression(expression ast.Expr) bool {
 }
 
 // EvaluateSection creates mutually visible lazy member bindings. Initializing
-// the section does not force any member expression, preserving M's dependency
-// driven evaluation model. Shared members are exported as lazy fields.
+// the section does not force any member expression. Members exposes every
+// member, while Exports exposes only members declared shared.
 func (e *Evaluator) EvaluateSection(declaration *ast.Section, parent *Environment) (*SectionEnvironment, error) {
 	if declaration == nil {
 		return nil, fmt.Errorf("%w", ErrInvalidSectionDeclaration)
@@ -142,22 +186,25 @@ func (e *Evaluator) evaluateSectionSnapshot(declaration *ast.Section, parent *En
 			return nil, err
 		}
 	}
-	exports := make([]LazyRecordField, 0, len(declaration.Members))
+	allFields := make([]LazyRecordField, 0, len(declaration.Members))
+	sharedFields := make([]LazyRecordField, 0, len(declaration.Members))
 	for _, member := range declaration.Members {
-		if !member.Shared {
-			continue
-		}
 		name := member.Name.Name
-		exports = append(exports, LazyRecordField{
+		field := LazyRecordField{
 			Name: name,
 			Thunk: NewThunk(func(context *EvaluationContext) (Value, error) {
 				return scope.GetWithContext(name, context)
 			}),
-		})
+		}
+		allFields = append(allFields, field)
+		if member.Shared {
+			sharedFields = append(sharedFields, field)
+		}
 	}
 	return &SectionEnvironment{
 		Name: declaration.Name.Name,
 		Scope: scope,
-		Exports: lazyRecordValue(exports),
+		Members: lazyRecordValue(allFields),
+		Exports: lazyRecordValue(sharedFields),
 	}, nil
 }
