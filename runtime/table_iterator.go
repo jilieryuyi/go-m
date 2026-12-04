@@ -104,7 +104,8 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		row = it.pendingRow
 	} else {
 		if err := context.HostContext().Err(); err != nil {
-			return Value{}, false, it.finish(err)
+			// Cancellation belongs to this caller; the iterator remains reusable.
+			return Value{}, false, err
 		}
 		var ok bool
 		var err error
