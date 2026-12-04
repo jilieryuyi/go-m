@@ -7641,5 +7641,5 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 ### P8-63 follow-up
 
-- Increased the short waiter deadline to 500 ms and allowed a 2-second registration window to reduce scheduler-related flakiness under loaded CI runners.
+- Increased the short waiter deadline to 2 seconds, the independent long deadline to 5 seconds, and bounded registration synchronization to 1 second to reduce scheduler-related flakiness under loaded CI runners.
 - The P8-63 push workflow also failed before exposing any job steps or runner metadata; this remains an infrastructure-level failure with no test output available.
