@@ -246,6 +246,8 @@ type fusedFilterTableIterator struct {
 	pendingRow Value
 	hasPendingRow bool
 	predicateCursor int
+	pendingKeep bool
+	hasPendingKeep bool
 	closeErr error
 	terminalErr error
 	closed bool
@@ -283,7 +285,8 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 		}
 		row := it.pendingRow
 		keep := true
-		for i := it.predicateCursor; i < len(it.predicates); i++ {
+		if it.hasPendingKeep { keep = it.pendingKeep }
+		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
 			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{row}, context)
 			if invokeErr != nil { wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.indexes[i], invokeErr); if isTransientEvaluationError(invokeErr) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped) }
@@ -291,11 +294,18 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 			if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			if !value { keep = false; break }
+			if !value { keep = false; it.pendingKeep = false; it.hasPendingKeep = true } else if i+1 == len(it.predicates) { it.pendingKeep = true; it.hasPendingKeep = true }
+			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+			if it.hasPendingKeep { break }
 		}
+		if !it.hasPendingKeep { it.pendingKeep = keep; it.hasPendingKeep = true }
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		keep = it.pendingKeep
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
 		it.predicateCursor = 0
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		if keep {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{RowsOut: 1}) }
 			return row, true, nil
@@ -315,6 +325,8 @@ func (it *fusedFilterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.predicateCursor = 0
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 	// Callback closures may retain large host environments after Close.
 	it.predicates = nil
 	it.indexes = nil
@@ -339,6 +351,8 @@ type projectFilterTableIterator struct {
 	pendingProjectionFields []RecordField
 	projectionCursor int
 	predicateCursor int
+	pendingKeep bool
+	hasPendingKeep bool
 	closeErr error
 	terminalErr error
 	closed bool
@@ -422,7 +436,8 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 		}
 		projected := it.pendingProjected
 		keep := true
-		for i := it.predicateCursor; i < len(it.predicates); i++ {
+		if it.hasPendingKeep { keep = it.pendingKeep }
+		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			if it.stats != nil { it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1}) }
 			result, invokeErr := invokeHostFunction(it.predicates[i], []Value{projected}, context)
 			if invokeErr != nil {
@@ -434,10 +449,17 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 			if !valid { return Value{}, false, it.fail(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.indexes[i], ErrTypeMismatch)) }
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			if !value { keep = false; break }
+			if !value { keep = false; it.pendingKeep = false; it.hasPendingKeep = true } else if i+1 == len(it.predicates) { it.pendingKeep = true; it.hasPendingKeep = true }
+			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+			if it.hasPendingKeep { break }
 		}
+		if !it.hasPendingKeep { it.pendingKeep = keep; it.hasPendingKeep = true }
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		keep = it.pendingKeep
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		it.pendingProjected = Value{}
 		it.hasPendingProjected = false
 		it.pendingProjectionFields = nil
@@ -467,6 +489,8 @@ func (it *projectFilterTableIterator) Close() error {
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
 	it.predicateCursor = 0
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 	it.names = nil
 	it.predicates = nil
 	it.indexes = nil
@@ -491,6 +515,8 @@ type filterProjectTableIterator struct {
 	pendingProjectionFields []RecordField
 	projectionCursor int
 	predicateCursor int
+	pendingKeep bool
+	hasPendingKeep bool
 	closeErr error
 	terminalErr error
 	closed bool
@@ -543,7 +569,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 
 		row := it.pendingRow
 		keep := true
-		for i := it.predicateCursor; i < len(it.predicates); i++ {
+		if it.hasPendingKeep { keep = it.pendingKeep }
+		for i := it.predicateCursor; !it.hasPendingKeep && i < len(it.predicates); i++ {
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{PredicateEvaluations: 1})
 			}
@@ -559,11 +586,13 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			}
 			it.indexes[i]++
 			it.predicateCursor = i + 1
-			if !value {
-				keep = false
-				break
-			}
+			if !value { keep = false; it.pendingKeep = false; it.hasPendingKeep = true } else if i+1 == len(it.predicates) { it.pendingKeep = true; it.hasPendingKeep = true }
+			if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+			if it.hasPendingKeep { break }
 		}
+		if !it.hasPendingKeep { it.pendingKeep = keep; it.hasPendingKeep = true }
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		keep = it.pendingKeep
 		if !keep {
 			if it.stats != nil {
 				it.addOperator("Filter", TableOperatorStats{RowsRejected: 1})
@@ -573,6 +602,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 			it.pendingProjectionFields = nil
 			it.projectionCursor = 0
 			it.predicateCursor = 0
+			it.pendingKeep = false
+			it.hasPendingKeep = false
 			continue
 		}
 
@@ -616,6 +647,8 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 		it.pendingProjectionFields = nil
 		it.projectionCursor = 0
 		it.predicateCursor = 0
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		return projected, true, nil
 	}
 }
@@ -632,6 +665,8 @@ func (it *filterProjectTableIterator) Close() error {
 	it.pendingProjectionFields = nil
 	it.projectionCursor = 0
 	it.predicateCursor = 0
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 	it.predicates = nil
 	it.indexes = nil
 	it.names = nil
