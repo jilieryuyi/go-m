@@ -310,3 +310,97 @@ func TestNestedJoinNullKeyMatchesWithComparer(t *testing.T) {
 		t.Fatalf("null comparer nested matches = %#v; want one row", nested)
 	}
 }
+
+
+func TestNestedJoinCompositeKeysDoNotMatchWhenLaterComponentDiffersAfterNull(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "k1", Value: NullValue()},
+			RecordField{Name: "k2", Value: TextValue("left")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "r1", Value: NullValue()},
+			RecordField{Name: "r2", Value: TextValue("right")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"k1", "k2"}, []string{"r1", "r2"}, "matches", JoinKindLeftOuter)
+	if err != nil { t.Fatalf("NestedJoin composite null key: %v", err) }
+	value, ok := result.rows[0].Field("matches")
+	if !ok { t.Fatal("output row missing nested column") }
+	nested, ok := value.Table()
+	if !ok || nested.RowCount() != 0 {
+		t.Fatalf("composite null-key mismatch rows = %#v; want empty nested table", nested)
+	}
+}
+
+func TestNestedJoinComparerReceivesErrorValuedKeys(t *testing.T) {
+	leftError := ErrorValue("left key error", TextValue("left reason"))
+	rightError := ErrorValue("right key error", TextValue("right reason"))
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: leftError}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: rightError}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	calls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "ErrorKeyNestedJoinComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			if len(args) != 2 || args[0].Kind() != KindError || args[1].Kind() != KindError {
+				return Value{}, errors.New("comparer did not receive both Error key values")
+			}
+			return NumberFromInt64(0), nil
+		},
+	})
+	result, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter, []Value{comparer})
+	if err != nil { t.Fatalf("NestedJoin Error keys with comparer: %v", err) }
+	value, ok := result.rows[0].Field("matches")
+	if !ok { t.Fatal("output row missing nested column") }
+	nested, ok := value.Table()
+	if !ok || nested.RowCount() != 1 {
+		t.Fatalf("Error-key comparer nested rows = %#v; want one", nested)
+	}
+	if calls != 1 { t.Fatalf("comparer calls = %d; want 1", calls) }
+}
+
+func TestNestedJoinExpandTableColumnPreservesNullMatchAndDropsUnmatchedRows(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "key", Value: NullValue()}),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "key", Value: TextValue("unmatched")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "other", Value: NullValue()},
+			RecordField{Name: "payload", Value: TextValue("null-match")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter)
+	if err != nil { t.Fatalf("NestedJoin: %v", err) }
+	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(), "matches", []string{"payload"}, []string{"joinedPayload"})
+	if err != nil { t.Fatalf("ExpandTableColumn: %v", err) }
+	if expanded.RowCount() != 1 { t.Fatalf("expanded rows = %d; want only the matched row", expanded.RowCount()) }
+	row := expanded.Rows()[0]
+	if got, found := row.Field("id"); !found || got.String() != "1" {
+		t.Fatalf("expanded id = %v, found=%t; want 1", got, found)
+	}
+	if got, found := row.Field("joinedPayload"); !found || got.String() != `"null-match"` {
+		t.Fatalf("expanded payload = %v, found=%t; want null-match", got, found)
+	}
+}
