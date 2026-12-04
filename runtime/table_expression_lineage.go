@@ -18,8 +18,8 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 
 	parameter := function.Parameters[0].Name.Name
 	fields := make(map[string]struct{})
-	letScopes := make([]map[string]ast.Expr, 0, 4)
-	resolving := make(map[string]bool)
+	letScopes := make([]map[string]*ast.LetBinding, 0, 4)
+	resolving := make(map[*ast.LetBinding]bool)
 	complete := true
 
 	var visit func(ast.Expr)
@@ -29,11 +29,11 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		case *ast.Identifier:
 			if node.Name == parameter { return }
 			for i := len(letScopes)-1; i >= 0; i-- {
-				if value, exists := letScopes[i][node.Name]; exists {
-					if resolving[node.Name] { complete = false; return }
-					resolving[node.Name] = true
-					visit(value)
-					delete(resolving, node.Name)
+				if binding, exists := letScopes[i][node.Name]; exists {
+					if resolving[binding] { complete = false; return }
+					resolving[binding] = true
+					visit(binding.Value)
+					delete(resolving, binding)
 					return
 				}
 			}
@@ -69,13 +69,13 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		case *ast.IfExpr:
 			visit(node.Condition); visit(node.Then); visit(node.Else)
 		case *ast.LetExpr:
-			scope := make(map[string]ast.Expr, len(node.Bindings))
+			scope := make(map[string]*ast.LetBinding, len(node.Bindings))
 			for _, binding := range node.Bindings {
 				if binding == nil || binding.Name == nil || binding.Value == nil || binding.Name.Name == "" {
 					complete = false
 					return
 				}
-				scope[binding.Name.Name] = binding.Value
+				scope[binding.Name.Name] = binding
 			}
 			letScopes = append(letScopes, scope)
 			visit(node.In)
