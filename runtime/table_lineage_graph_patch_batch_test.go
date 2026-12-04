@@ -964,3 +964,118 @@ func TestTableLineageGraphIndexInteriorDeletionRecomputesOnlyAffectedDependencyR
 		t.Fatalf("unaffected dependency row changed: %#v vs %#v", next.dependencyMatrix[1], base.dependencyMatrix[1])
 	}
 }
+
+
+func TestTableLineageGraphIndexMixedNodeDeletionAndEdgePatchMatchesFullRebuild(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "out_a", NodeID: "root_a"},
+			{OutputName: "out_b", NodeID: "root_b"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "mid"},
+			{ID: "source_a", PlanNodeID: "p2", Operation: "Source", Column: "src_a", Terminal: true},
+			{ID: "root_b", PlanNodeID: "p3", Operation: "Project", Column: "out_b"},
+			{ID: "source_b", PlanNodeID: "p4", Operation: "Source", Column: "src_b", Terminal: true},
+			{ID: "source_c", PlanNodeID: "p5", Operation: "Source", Column: "src_c", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root_a", To: "middle"},
+			{From: "middle", To: "source_a"},
+			{From: "root_b", To: "source_b"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create base index: %v", err)
+	}
+	original := base.Graph()
+	middleSlot, ok := base.StableSlot("middle")
+	if !ok {
+		t.Fatal("middle node has no stable slot")
+	}
+
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		RemovedNodeIDs: []string{"middle"},
+		RemovedEdges:   []ColumnLineageGraphEdge{{From: "root_b", To: "source_b"}},
+		AddedEdges:     []ColumnLineageGraphEdge{{From: "root_a", To: "source_c", SourceInputIndex: 1, SourcePath: []string{"replacement"}}},
+	})
+	if err != nil {
+		t.Fatalf("apply mixed patch: %v", err)
+	}
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil {
+		t.Fatalf("build full index: %v", err)
+	}
+
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) {
+		t.Fatal("mixed patch graph differs from full rebuild")
+	}
+	if !reflect.DeepEqual(next.forward, full.forward) || !reflect.DeepEqual(next.reverse, full.reverse) {
+		t.Fatal("mixed patch adjacency differs from full rebuild")
+	}
+	if !reflect.DeepEqual(next.topological, full.topological) {
+		t.Fatalf("mixed patch topological order differs: got %v want %v", next.topological, full.topological)
+	}
+	if !reflect.DeepEqual(next.topologicalRanks, full.topologicalRanks) {
+		t.Fatal("mixed patch topological ranks differ from full rebuild")
+	}
+	if !reflect.DeepEqual(next.terminalPositions, full.terminalPositions) {
+		t.Fatal("mixed patch terminal positions differ from full rebuild")
+	}
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatalf("mixed patch dependency rows differ: got %#v want %#v", next.dependencyMatrix, full.dependencyMatrix)
+	}
+	if err := next.ValidateStableSlotMappings(); err != nil {
+		t.Fatalf("stable-slot mapping invariant: %v", err)
+	}
+	if err := next.ValidateStableSlotAdjacency(); err != nil {
+		t.Fatalf("stable-slot adjacency invariant: %v", err)
+	}
+	if _, ok := next.StableSlot("middle"); ok {
+		t.Fatal("deleted node still has a live stable slot")
+	}
+	if ids := next.StableSlotIDs(); middleSlot >= len(ids) || ids[middleSlot] != "" {
+		t.Fatalf("deleted node slot was not retained as a tombstone: slot=%d ids=%v", middleSlot, ids)
+	}
+	if !reflect.DeepEqual(base.Graph(), original) {
+		t.Fatal("mixed patch mutated the base graph snapshot")
+	}
+	if len(base.forward["root_b"]) != 1 || base.forward["root_b"][0].To != "source_b" {
+		t.Fatalf("mixed patch mutated base adjacency: %#v", base.forward["root_b"])
+	}
+}
+
+func TestTableLineageGraphIndexInvalidMixedPatchIsAtomic(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "mid"},
+			{ID: "source", PlanNodeID: "p2", Operation: "Source", Column: "src", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "middle"},
+			{From: "middle", To: "source"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create base index: %v", err)
+	}
+	original := base.Graph()
+	_, err = base.ApplyChanges(TableLineageGraphChangeSet{
+		RemovedNodeIDs: []string{"middle"},
+		AddedEdges:     []ColumnLineageGraphEdge{{From: "root", To: "missing"}},
+	})
+	if err == nil {
+		t.Fatal("expected invalid mixed patch to be rejected")
+	}
+	if !reflect.DeepEqual(base.Graph(), original) {
+		t.Fatal("rejected mixed patch mutated the base graph snapshot")
+	}
+	if len(base.forward["root"]) != 1 || base.forward["root"][0].To != "middle" {
+		t.Fatalf("rejected mixed patch mutated base adjacency: %#v", base.forward["root"])
+	}
+}
