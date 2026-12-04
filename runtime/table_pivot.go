@@ -83,8 +83,9 @@ func (t *Table) Pivot(context *EvaluationContext, pivotValues []Value, attribute
 		outputColumns = append(outputColumns, cloneTableColumns([]TableColumn{pivotColumn})[0])
 	}
 
-	source, err := t.Materialize(context, 0)
+	source, sourceSnapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, fmt.Errorf("Table.Pivot source: %w", err) }
+	defer sourceSnapshotReservation.Release()
 
 	type pivotGroup struct {
 		keys []Value
