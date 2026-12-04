@@ -9,7 +9,7 @@ import (
 
 func TestTableLineageGraphIndexApplyGraphSnapshotMatchesTarget(t *testing.T) {
 	before := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "keep", NodeID: "keep"}, {OutputName: "orphan", NodeID: "orphan"}, {OutputName: "orphan", NodeID: "orphan"}},
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "keep", NodeID: "keep"}, {OutputName: "orphan", NodeID: "orphan"}},
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
 			{ID: "old", PlanNodeID: "p1", Operation: "Source", Column: "old", Terminal: true},
@@ -32,7 +32,7 @@ func TestTableLineageGraphIndexApplyGraphSnapshotMatchesTarget(t *testing.T) {
 	next, diff, err := index.ApplyGraphSnapshot(target)
 	if err != nil { t.Fatal(err) }
 	if !reflect.DeepEqual(next.Graph(), target) { t.Fatalf("applied graph differs from target: %#v", next.Graph()) }
-	if len(diff.AddedNodes) != 1 || len(diff.RemovedNodes) != 1 || len(diff.ChangedNodes) != 1 ||
+	if len(diff.AddedNodes) != 1 || len(diff.RemovedNodes) != 2 || len(diff.ChangedNodes) != 1 ||
 		len(diff.AddedEdges) != 1 || len(diff.RemovedEdges) != 1 {
 		t.Fatalf("unexpected derived diff: %#v", diff)
 	}
