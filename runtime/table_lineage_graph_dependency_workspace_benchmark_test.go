@@ -333,3 +333,27 @@ func BenchmarkTableColumnDependencyStructuredSourceIdentity(b *testing.B) {
 		}
 	})
 }
+
+
+func BenchmarkTableColumnDependencyReusableResultBuffer(b *testing.B) {
+	roots, byID, adj := benchmarkDependencyHighFanoutFixture(b, 32, 64)
+	graph := indexTableColumnDependencies(byID, adj)
+	workspace := &tableColumnDependencyWorkspace{}
+	b.Run("allocate_each_batch", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			rows := buildTableColumnDependencyRowsWithGraphIndex(roots, graph, workspace)
+			dependencyWorkspaceBenchmarkSink = len(rows)
+		}
+	})
+	b.Run("reuse_result_backing_array", func(b *testing.B) {
+		dst := make([]TableColumnDependency, 0, len(roots))
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			dst = appendTableColumnDependencyRowsWithGraphIndex(dst[:0], roots, graph, workspace)
+			dependencyWorkspaceBenchmarkSink = len(dst)
+		}
+	})
+}
