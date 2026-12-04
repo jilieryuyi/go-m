@@ -1197,7 +1197,7 @@ func TestDiffTableLineageGraphsReportsChangedEdgeMetadata(t *testing.T) {
 			{ID:"root",PlanNodeID:"p0",Column:"out"},
 			{ID:"leaf",PlanNodeID:"p1",Column:"value",Terminal:true},
 		},
-		Edges: []ColumnLineageGraphEdge{{From:"root",To:"leaf",SourceInputIndex:0,References:[]ColumnDependencyReference{{Column:"old"}}}},
+		Edges: []ColumnLineageGraphEdge{{From:"root",To:"leaf",SourceInputIndex:0,References:[]ColumnDependencyReference{{Column:"old",Path:[]string{"nested","old"}}}}},
 	}
 	after := before
 	after.Nodes = append([]ColumnLineageGraphNode(nil), before.Nodes...)
@@ -1458,7 +1458,7 @@ func TestDiffTableLineageGraphsDetachesAddedAndRemovedRecords(t *testing.T) {
 			{ID: "removed", PlanNodeID: "p-removed", Column: "old", SourcePath: []string{"old-table", "old-column"}, Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
-			{From: "root", To: "removed", SourceInputIndex: 0, SourcePath: []string{"old-edge", "path"}},
+			{From: "root", To: "removed", SourceInputIndex: 0, SourcePath: []string{"old-edge", "path"}, References: []ColumnDependencyReference{{Column: "old-ref", Path: []string{"old", "selector"}}}},
 		},
 	}
 	after := TableLineageGraph{
@@ -1468,7 +1468,7 @@ func TestDiffTableLineageGraphsDetachesAddedAndRemovedRecords(t *testing.T) {
 			{ID: "added", PlanNodeID: "p-added", Column: "new", SourcePath: []string{"new-table", "new-column"}, Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
-			{From: "root", To: "added", SourceInputIndex: 0, SourcePath: []string{"new-edge", "path"}},
+			{From: "root", To: "added", SourceInputIndex: 0, SourcePath: []string{"new-edge", "path"}, References: []ColumnDependencyReference{{Column: "new-ref", Path: []string{"new", "selector"}}}},
 		},
 	}
 	diff, err := DiffTableLineageGraphs(before, after)
@@ -1494,5 +1494,117 @@ func TestDiffTableLineageGraphsDetachesAddedAndRemovedRecords(t *testing.T) {
 	}
 	if !reflect.DeepEqual(diff.AddedEdges[0].SourcePath, []string{"new-edge", "path"}) {
 		t.Fatalf("added edge snapshot aliases input: %v", diff.AddedEdges[0].SourcePath)
+	}
+	if diff.RemovedEdges[0].References[0].Column != "old-ref" ||
+		!reflect.DeepEqual(diff.RemovedEdges[0].References[0].Path, []string{"old", "selector"}) {
+		t.Fatalf("removed edge references snapshot aliases input: %#v", diff.RemovedEdges[0].References)
+	}
+	if diff.AddedEdges[0].References[0].Column != "new-ref" ||
+		!reflect.DeepEqual(diff.AddedEdges[0].References[0].Path, []string{"new", "selector"}) {
+		t.Fatalf("added edge references snapshot aliases input: %#v", diff.AddedEdges[0].References)
+	}
+	before.Edges[0].References[0].Column = "mutated-old-ref"
+	before.Edges[0].References[0].Path[0] = "mutated-old-selector"
+	after.Edges[0].References[0].Column = "mutated-new-ref"
+	after.Edges[0].References[0].Path[0] = "mutated-new-selector"
+	if diff.RemovedEdges[0].References[0].Column != "old-ref" ||
+		!reflect.DeepEqual(diff.RemovedEdges[0].References[0].Path, []string{"old", "selector"}) {
+		t.Fatalf("removed edge reference payload aliases input: %#v", diff.RemovedEdges[0].References)
+	}
+	if diff.AddedEdges[0].References[0].Column != "new-ref" ||
+		!reflect.DeepEqual(diff.AddedEdges[0].References[0].Path, []string{"new", "selector"}) {
+		t.Fatalf("added edge reference payload aliases input: %#v", diff.AddedEdges[0].References)
+	}
+}
+
+
+func TestDiffTableLineageGraphsReportsRootAndUnresolvedTransitions(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "out", Unresolved: false},
+			{ID: "leaf", PlanNodeID: "p1", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "leaf", SourceInputIndex: 0}},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Nodes[0].Unresolved = true
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.ChangedNodes) != 1 || !diff.ChangedNodes[0].Before.Unresolved ||
+		diff.ChangedNodes[0].After.Unresolved != true {
+		// The node transition is checked below without relying on output summary
+		// details; the explicit field assertion keeps the intended state visible.
+		if len(diff.ChangedNodes) != 1 || diff.ChangedNodes[0].Before.Unresolved ||
+			!diff.ChangedNodes[0].After.Unresolved {
+			t.Fatalf("unresolved transition missing from node diff: %#v", diff.ChangedNodes)
+		}
+	}
+	if len(diff.OutputChanges) != 1 || diff.OutputChanges[0].ChangeKind != "changed" ||
+		!diff.OutputChanges[0].AfterUnresolved {
+		t.Fatalf("unresolved transition missing from output diff: %#v", diff.OutputChanges)
+	}
+
+	rootChanged := cloneTableLineageGraph(before)
+	rootChanged.Roots[0].NodeID = "replacement"
+	rootChanged.Nodes = append(rootChanged.Nodes, ColumnLineageGraphNode{
+		ID: "replacement", PlanNodeID: "p2", Column: "out", Terminal: true,
+	})
+	rootDiff, err := DiffTableLineageGraphs(before, rootChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rootDiff.OutputChanges) != 1 ||
+		rootDiff.OutputChanges[0].BeforeRootID != "root" ||
+		rootDiff.OutputChanges[0].AfterRootID != "replacement" ||
+		rootDiff.OutputChanges[0].ChangeKind != "changed" {
+		t.Fatalf("root replacement not reported: %#v", rootDiff.OutputChanges)
+	}
+}
+
+func TestDiffTableLineageGraphsIsDeterministicAcrossRepeatedRuns(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "out"},
+			{ID: "z", PlanNodeID: "pz", Column: "z", Terminal: true},
+			{ID: "a", PlanNodeID: "pa", Column: "a", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "z", SourceInputIndex: 1},
+			{From: "root", To: "a", SourceInputIndex: 0},
+		},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Edges = append(after.Edges, ColumnLineageGraphEdge{
+		From: "root", To: "new", SourceInputIndex: 2,
+	})
+	after.Nodes = append(after.Nodes, ColumnLineageGraphNode{
+		ID: "new", PlanNodeID: "pn", Column: "new", Terminal: true,
+	})
+	first, err := DiffTableLineageGraphs(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 25; i++ {
+		gotDiff, err := DiffTableLineageGraphs(before, after)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := json.Marshal(gotDiff)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("diff JSON changed on iteration %d:
+ got %s
+want %s", i, got, want)
+		}
 	}
 }
