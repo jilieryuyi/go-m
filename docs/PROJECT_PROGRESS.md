@@ -1253,3 +1253,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - The depth limit is checked before processing each pending pair and the terminal limit error is stable across subsequent calls.
 - Added regressions for deeply nested eager Lists and a self-referential lazy List.
 - Validation remains pending; no local Go test, formatting, race, vet, or successful Actions result is claimed.
+
+
+## 2026-12-04 — P7-367 bounded structural equality work
+
+- Extended the resumable equality work stack to consume the shared evaluation row/traversal budget once per pending value pair.
+- Budget exhaustion occurs before the pending pair is removed, so retry with a fresh context continues from the unfinished comparison and preserves completed work.
+- Added nested and shallow-list tests covering retry and exact traversal accounting.
+- This complements the nesting-depth cap: depth bounds pathological recursive shape, while the shared traversal budget bounds broad composite values.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
