@@ -47,3 +47,30 @@ func TestContextAwareColumnOperatorsHonorCanceledContext(t *testing.T) {
 		})
 	}
 }
+
+
+func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
+	source := newBlockingOperatorLazyTable(t)
+	operations := []struct {
+		name string
+		run func(*EvaluationContext) (*Table, error)
+	}{
+		{name: "rename", run: func(ctx *EvaluationContext) (*Table, error) {
+			return source.RenameColumnsWithContext(ctx, [][2]string{{"key", "renamed"}})
+		}},
+		{name: "remove", run: func(ctx *EvaluationContext) (*Table, error) {
+			return source.RemoveColumnsWithContext(ctx, []string{"key"})
+		}},
+		{name: "select", run: func(ctx *EvaluationContext) (*Table, error) {
+			return source.SelectColumnsWithContext(ctx, []string{"key"})
+		}},
+	}
+	for _, operation := range operations {
+		t.Run(operation.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+			result, err := operation.run(ctx)
+			if err != nil { t.Fatal(err) }
+			assertOnlyOutputTableBudget(t, ctx, result, operation.name)
+		})
+	}
+}
