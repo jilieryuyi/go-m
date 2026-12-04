@@ -2992,3 +2992,10 @@ Verify optional nested-table source-field behavior against Power Query reference
 - Verify the JoinKind matrix at the M standard-library boundary, including numeric enum values and `Table.NestedJoin` argument omission.
 - Add cancellation and memory-budget failure tests specifically for comparer scans and confirm index reservations are released on every path.
 - Compare documented `Table.NestedJoin` behavior for right/full/anti nested output shape; do not treat internal-use-only comparer behavior as guaranteed public compatibility.
+
+
+## P7-459 follow-up
+
+- Continue auditing enum module values against Microsoft M documentation, especially `QuoteStyle`, `ExtraValues`, `MissingField`, `Order`, and enum aliases.
+- Add tests for the semantic consumers of enum values, not only member lookup (e.g. `Table.Group` GroupKind.Local and missing-field options).
+- Verify comparer-driven NestedJoin cancellation and memory budget cleanup with exact-host error propagation.
