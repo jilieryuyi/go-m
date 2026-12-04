@@ -534,3 +534,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-519 — Dense visited-state storage for indexed lineage BFS](docs/P7-519.md)
 
 - [P7-520 — Adaptive visited storage for local and broad lineage traversals](docs/P7-520.md)
+
+- [P7-521 — Pooled lineage workspaces and generation-stamped visited state](docs/P7-521.md)
