@@ -1365,3 +1365,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added an end-to-end Table.Distinct regression for nested Record + List keys.
 - Covered structural equality across independent allocations, nested inequality, first-seen retention, and stable ordering.
 - Indexed the milestone in README. Exact-HEAD Go validation remains pending.
+
+
+## 2026-12-04 — P7-453 Table.Distinct equation criteria
+
+- Added optional M-level `equationCriteria` as a list of key column names.
+- Threaded selected keys into lazy and fused Distinct iterators, including nested structural fallback equality.
+- Corrected fallback comparisons to compare selected key values only; non-key columns no longer prevent duplicate elimination.
+- Added source-level tests for scalar and nested composite keys, stable first-row retention, and invalid criteria.
+- StandardLibraryVersion: 70. Project-wide completion estimate is unchanged; this is one standard-library compatibility increment, not evidence of broad M compatibility.
+- Validation remains pending because hosted Actions has failed before runner assignment; no test pass is claimed.
