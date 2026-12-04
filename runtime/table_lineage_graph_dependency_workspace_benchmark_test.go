@@ -14,12 +14,12 @@ func benchmarkDependencyWorkspaceFixture(b *testing.B, rootCount int) ([]TableLi
 	adj := make(map[string][]ColumnLineageGraphEdge,rootCount+1)
 	byID["shared"] = ColumnLineageGraphNode{ID:"shared",PlanNodeID:"shared-plan",Operation:"Project",Column:"shared"}
 	byID["source"] = ColumnLineageGraphNode{ID:"source",PlanNodeID:"source-plan",Operation:"Source",Column:"id",Terminal:true}
-	adj["shared"] = []ColumnLineageGraphEdge{{From:"shared",To:"source"}}
+	adj["shared"] = []ColumnLineageGraphEdge{{From:"shared",To:"source",SourcePath:[]string{"nested","field"}}}
 	for position := 0; position < rootCount; position++ {
 		id := fmt.Sprintf("out-%d",position)
 		roots[position] = TableLineageRoot{OutputName:id,NodeID:id}
 		byID[id] = ColumnLineageGraphNode{ID:id,PlanNodeID:id,Operation:"Project",Column:id}
-		adj[id] = []ColumnLineageGraphEdge{{From:id,To:"shared"}}
+		adj[id] = []ColumnLineageGraphEdge{{From:id,To:"shared",SourcePath:[]string{fmt.Sprintf("input-%d",position)}}}
 	}
 	return roots,byID,adj
 }
@@ -130,4 +130,30 @@ func buildDependencyRowsWithClearedWorkspace(
 		result = append(result, row)
 	}
 	return result
+}
+
+
+func BenchmarkTableColumnDependencyStructuredPathInterning(b *testing.B) {
+	for _, rootCount := range []int{16, 64, 256} {
+		b.Run(fmt.Sprintf("roots_%d", rootCount), func(b *testing.B) {
+			roots, byID, adj := benchmarkDependencyWorkspaceFixture(b, rootCount)
+			b.Run("interned_path_ids", func(b *testing.B) {
+				workspace := &tableColumnDependencyWorkspace{}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for n := 0; n < b.N; n++ {
+					rows := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, workspace)
+					dependencyWorkspaceBenchmarkSink = len(rows)
+				}
+			})
+			b.Run("formatted_path_keys_reference", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for n := 0; n < b.N; n++ {
+					rows := referenceTableColumnDependencyRows(roots, byID, adj)
+					dependencyWorkspaceBenchmarkSink = len(rows)
+				}
+			})
+		})
+	}
 }
