@@ -719,3 +719,41 @@ func TestColumnLineageSurvivesDuplicateColumn(t *testing.T) {
 		t.Fatalf("duplicate-column lineage lost generated references: %#v", graph.Edges)
 	}
 }
+
+func TestColumnLineageSurvivesRemoveColumnsAfterGeneratedColumn(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(6)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(3)},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result := evaluateTableExpression(t,
+		`Table.RemoveColumns(Table.AddColumn(source, "total", each [id] * [quantity]), {"quantity"})`,
+		source,
+	)
+	graph, err := result.TraceColumnLineageGraph("total")
+	if err != nil { t.Fatal(err) }
+	if len(graph.Nodes) != 3 || graph.Nodes[0].Column != "total" ||
+		graph.Nodes[1].Column != "total" || graph.Nodes[2].Column != "id" {
+		t.Fatalf("removed-column lineage path = %#v, want RemoveColumns -> AddColumn -> id", graph.Nodes)
+	}
+	if len(graph.Edges[1].References) != 2 ||
+		graph.Edges[1].References[0].Column != "id" ||
+		graph.Edges[1].References[1].Column != "quantity" {
+		t.Fatalf("generated expression references were lost after RemoveColumns: %#v", graph.Edges)
+	}
+
+	tableGraph, err := result.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	if err := tableGraph.Validate(); err != nil { t.Fatalf("table lineage graph validation: %v", err) }
+	for _, node := range tableGraph.Nodes {
+		if node.Column == "quantity" && node.NodeKind == "output" {
+			t.Fatalf("removed column unexpectedly remains an output root: %#v", node)
+		}
+	}
+}
