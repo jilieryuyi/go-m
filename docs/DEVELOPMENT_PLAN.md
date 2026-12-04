@@ -3590,3 +3590,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-637: validate malformed topology metadata at the helper boundary; keep CI infrastructure failures distinct from code failures. Next secure a runner-backed test result and execute allocation benchmarks before deeper batch interval coalescing.
+
+
+## P7-648 — Batched output-reference index workspace
+
+- [x] Reuse the output-reference BFS queue and visited set across output roots during immutable index construction.
+- [x] Preserve per-root reachability semantics and deterministic output ordering.
+- [x] Add reference-algorithm parity tests for shared/diamond dependency paths.
+- [x] Add allocation benchmarks for 16, 64, and 256 roots.
+- [ ] Run formatting, full tests, race tests, vet, and the new benchmark on the exact commit; review CI logs and record measured before/after results.
