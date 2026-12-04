@@ -175,7 +175,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		reservedIndexBytes += matchTrackingBytes
 		rightMatched = make([]bool, len(right.rows))
 	}
-	if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, 64, 0, it.nodeID); err != nil {
+	if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, tableHashIndexBaseBytes, 0, it.nodeID); err != nil {
 		return err
 	}
 	hashIndexBytes = 64
@@ -196,7 +196,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			return wrapped
 		}
 		if !ok {
-			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, 8, 0, it.nodeID); err != nil {
+			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, tableHashIndexRowSlotBytes, 0, it.nodeID); err != nil {
 				return err
 			}
 			fallbackIndexBytes += 8
@@ -205,14 +205,14 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			continue
 		}
 		if _, exists := buckets[key]; !exists {
-			entryBytes := int64(len(key) + 88)
+			entryBytes := tableHashIndexKeyEntryBytes(key)
 			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, entryBytes, 0, it.nodeID); err != nil {
 				return err
 			}
 			hashIndexBytes += entryBytes
 			reservedIndexBytes += entryBytes
 		}
-		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, 8, 0, it.nodeID); err != nil {
+		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, tableHashIndexRowSlotBytes, 0, it.nodeID); err != nil {
 			return err
 		}
 		hashIndexBytes += 8
