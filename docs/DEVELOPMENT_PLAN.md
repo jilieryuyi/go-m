@@ -3209,3 +3209,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add plan coverage for closures, recursive bindings, and section-backed expressions.
 - Benchmark repeated interpreter evaluation against compile-once/reuse to quantify the actual benefit (AST snapshot amortization only).
 - Only then consider compiling common expression nodes into immutable evaluator closures; retain the interpreter as the semantic reference and fallback.
+
+
+## P7-561 follow-up
+
+- Run exact-HEAD formatting, unit tests, fuzz, vet, and race validation for the compiled-node path.
+- Expand differential fixtures to error values, type expressions, nested lazy structures, and context budget/cancellation behavior.
+- Measure the compile-once benchmark before claiming a speedup; compare allocations as well as latency.
+- Extend compiled coverage only where evaluation-context propagation and lazy semantics can be preserved mechanically.
