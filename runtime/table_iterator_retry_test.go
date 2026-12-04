@@ -625,3 +625,47 @@ func TestDistinctCachesComputedHashKeyAcrossBudgetRetry(t *testing.T) {
 		t.Fatalf("committed state after retry: seen=%d index=%d, want 1 and 1", len(iterator.seen), iterator.index)
 	}
 }
+
+
+func TestProjectDistinctResumesProjectionFieldsAfterCancellation(t *testing.T) {
+	idCalls := 0
+	tagCalls := 0
+	host, cancel := context.WithCancel(context.Background())
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			idCalls++
+			return NumberFromInt64(73), nil
+		})},
+		{Name: "tag", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			tagCalls++
+			if tagCalls == 1 { cancel() }
+			return TextValue("stable"), nil
+		})},
+	})
+	iterator := &projectDistinctTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		names: []string{"id", "tag"},
+		distinct: distinctTableIterator{keyNames: []string{"id", "tag"}, seen: make(map[string]struct{})},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%v, err=%v), want cancellation while projecting second field", ok, err)
+	}
+	if idCalls != 1 || tagCalls != 1 {
+		t.Fatalf("field evaluations after cancellation: id=%d tag=%d, want 1 and 1", idCalls, tagCalls)
+	}
+	if iterator.projectionCursor != 1 || len(iterator.pendingFields) != 1 || !iterator.hasPendingRow {
+		t.Fatalf("projection checkpoint lost: cursor=%d fields=%d pendingRow=%v", iterator.projectionCursor, len(iterator.pendingFields), iterator.hasPendingRow)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("healthy retry = (ok=%v, err=%v), want projected row", ok, err) }
+	if idCalls != 1 { t.Fatalf("first projected field reevaluated %d times, want once", idCalls) }
+	if tagCalls != 2 { t.Fatalf("second projected field evaluations = %d, want retry after context-scoped cancellation", tagCalls) }
+	id, foundID := result.Field("id")
+	tag, foundTag := result.Field("tag")
+	if !foundID || id.String() != "73" || !foundTag || tag.String() != "\"stable\"" {
+		t.Fatalf("projected result fields: id=%v (%v), tag=%v (%v)", id, foundID, tag, foundTag)
+	}
+	if iterator.distinct.index != 1 || len(iterator.distinct.seen) != 1 {
+		t.Fatalf("distinct commit state: index=%d seen=%d, want 1 and 1", iterator.distinct.index, len(iterator.distinct.seen))
+	}
+}
