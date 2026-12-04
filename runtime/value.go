@@ -54,6 +54,7 @@ type Value struct {
 	err      *Error
 	table    *Table
 	declaredType *semantic.Type
+	metadata *Value
 }
 
 // RecordField is an ordered field in an M record value.
@@ -170,6 +171,23 @@ func (v Value) WithDeclaredType(valueType semantic.Type) Value {
 	v.declaredType = &copied
 	return v
 }
+
+
+ // Metadata returns the metadata record attached by the M `meta` operator.
+ // The returned Value is a snapshot; false means no metadata was attached.
+ func (v Value) Metadata() (Value, bool) {
+	if v.metadata == nil { return Value{}, false }
+	return *v.metadata, true
+ }
+
+ // WithMetadata attaches an M record as metadata without changing the value's
+ // underlying kind or payload. Metadata is stored as an immutable snapshot.
+ func (v Value) WithMetadata(metadata Value) (Value, error) {
+	if metadata.Kind() != KindRecord { return Value{}, fmt.Errorf("%w: metadata must be a record", ErrTypeMismatch) }
+	copy := metadata
+	v.metadata = &copy
+	return v, nil
+ }
 
 func (v Value) Kind() Kind { return v.kind }
 
