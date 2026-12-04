@@ -4,9 +4,16 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"unsafe"
 
 	"github.com/jilieryuyi/go-m/semantic"
 )
+
+// distinctFallbackEntryBytes accounts for one retained Value slot plus a
+// conservative allowance for slice capacity growth and allocator rounding.
+// The referenced row payload is already owned by the upstream value graph and
+// is deliberately not charged again here.
+const distinctFallbackEntryBytes = int64(unsafe.Sizeof(Value{}))*2 + 64
 
 var ErrTableMaterializationLimit = errors.New("table materialization limit exceeded")
 
@@ -1315,7 +1322,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 			return commit(false)
 		}
 	}
-	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0, it.nodeID); err != nil { return false, err }
+	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, distinctFallbackEntryBytes, 0, it.nodeID); err != nil { return false, err }
 	it.fallback = append(it.fallback, row)
 	it.pendingDuplicate = false
 	it.hasPendingDecision = true
