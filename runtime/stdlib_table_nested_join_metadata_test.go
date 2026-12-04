@@ -247,3 +247,66 @@ func TestNestedJoinComparerMErrorValueIsPropagated(t *testing.T) {
 		t.Fatalf("NestedJoin error = %v; want propagated M error", err)
 	}
 }
+
+
+func TestNestedJoinNullKeysMatchNullAndRejectNonNull(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NullValue()}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("value")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: NullValue()}),
+		mustRecord(t, RecordField{Name: "other", Value: TextValue("different")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter)
+	if err != nil { t.Fatalf("NestedJoin with null keys: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("outer rows = %d; want 2", result.RowCount()) }
+	firstValue, ok := result.rows[0].Field("matches")
+	if !ok { t.Fatal("first output row missing nested column") }
+	first, ok := firstValue.Table()
+	if !ok || first.RowCount() != 1 {
+		t.Fatalf("null-to-null nested matches = %#v; want one row", first)
+	}
+	secondValue, ok := result.rows[1].Field("matches")
+	if !ok { t.Fatal("second output row missing nested column") }
+	second, ok := secondValue.Table()
+	if !ok || second.RowCount() != 0 {
+		t.Fatalf("non-null mismatch nested matches = %#v; want zero rows", second)
+	}
+}
+
+func TestNestedJoinNullKeyMatchesWithComparer(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NullValue()}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: NullValue()}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	comparer := FunctionValue(&NativeFunction{
+		Name: "NullAwareNestedJoinComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func(args []Value, _ *EvaluationContext) (Value, error) {
+			if len(args) != 2 { return Value{}, errors.New("unexpected comparer arity") }
+			if args[0].Kind() == KindNull && args[1].Kind() == KindNull {
+				return NumberFromInt64(0), nil
+			}
+			return NumberFromInt64(1), nil
+		},
+	})
+	result, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter, []Value{comparer})
+	if err != nil { t.Fatalf("NestedJoin with null comparer keys: %v", err) }
+	value, ok := result.rows[0].Field("matches")
+	if !ok { t.Fatal("output row missing nested column") }
+	nested, ok := value.Table()
+	if !ok || nested.RowCount() != 1 {
+		t.Fatalf("null comparer nested matches = %#v; want one row", nested)
+	}
+}
