@@ -153,3 +153,59 @@ func TestProjectDistinctRetriesCurrentRowAfterIndexBudgetFailure(t *testing.T) {
 		t.Fatalf("distinct stats after retry = %#v", got["Distinct"])
 	}
 }
+
+
+func TestDistinctNestedRecordListKeysUseStructuralEquality(t *testing.T) {
+	makeKey := func(label string, values ...int64) Value {
+		items := make([]Value, 0, len(values))
+		for _, value := range values {
+			items = append(items, NumberFromInt64(value))
+		}
+		return mustRecord(t,
+			RecordField{Name: "meta", Value: mustRecord(t,
+				RecordField{Name: "label", Value: TextValue(label)},
+				RecordField{Name: "active", Value: LogicalValue(true)},
+			)},
+			RecordField{Name: "items", Value: ListValue(items...)},
+		)
+	}
+	keyA := makeKey("alpha", 1, 2, 3)
+	keyAEqual := makeKey("alpha", 1, 2, 3)
+	keyB := makeKey("alpha", 1, 2, 4)
+	keyC := makeKey("beta", 1, 2, 3)
+
+	table, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: keyA}),
+		mustRecord(t, RecordField{Name: "key", Value: keyAEqual}),
+		mustRecord(t, RecordField{Name: "key", Value: keyB}),
+		mustRecord(t, RecordField{Name: "key", Value: keyC}),
+	})
+	if err != nil {
+		t.Fatalf("TableFromRecords: %v", err)
+	}
+	result, err := table.Distinct(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Distinct: %v", err)
+	}
+	if result.RowCount() != 3 {
+		t.Fatalf("distinct rows=%d, want 3", result.RowCount())
+	}
+	want := []Value{keyA, keyB, keyC}
+	context := NewEvaluationContext()
+	for index, expected := range want {
+		actual, found, err := result.rows[index].FieldWithContext("key", context)
+		if err != nil {
+			t.Fatalf("read key %d: %v", index, err)
+		}
+		if !found {
+			t.Fatalf("row %d is missing key", index)
+		}
+		equal, err := valuesEqualWithContext(actual, expected, context)
+		if err != nil {
+			t.Fatalf("compare key %d: %v", index, err)
+		}
+		if !equal {
+			t.Fatalf("key %d does not preserve first-seen structural value", index)
+		}
+	}
+}
