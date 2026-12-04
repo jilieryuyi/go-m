@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -61,4 +62,68 @@ func TestIncrementalExecutionFileStoreRejectsInvalidSnapshot(t *testing.T) {
 	}
 	if _, err := store.Load("missing"); err == nil { t.Fatal("expected missing snapshot error") }
 	if _, err := NewTableIncrementalExecutionFileStore(""); err == nil { t.Fatal("expected empty directory error") }
+}
+
+func TestIncrementalExecutionFileStoreRevisionCompareAndSwap(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("revision-run", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+
+	revision, err := store.SaveIfRevision(snapshot, 0)
+	if err != nil || revision != 1 {
+		t.Fatalf("first SaveIfRevision = %d, %v; want revision 1", revision, err)
+	}
+	loaded, loadedRevision, err := store.LoadVersioned(snapshot.RunID)
+	if err != nil || loadedRevision != 1 {
+		t.Fatalf("LoadVersioned revision = %d, %v; want 1", loadedRevision, err)
+	}
+
+	if _, err := store.SaveIfRevision(loaded, 0); err == nil || !strings.Contains(err.Error(), "revision conflict") {
+		t.Fatalf("stale write error = %v, want revision conflict", err)
+	}
+	revision, err = store.SaveIfRevision(loaded, 1)
+	if err != nil || revision != 2 {
+		t.Fatalf("second SaveIfRevision = %d, %v; want revision 2", revision, err)
+	}
+	_, revision, err = store.LoadVersioned(snapshot.RunID)
+	if err != nil || revision != 2 {
+		t.Fatalf("final LoadVersioned revision = %d, %v; want 2", revision, err)
+	}
+}
+
+func TestIncrementalExecutionFileStoreSerializesConcurrentRevisionWriters(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("concurrent-revision", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+	if _, err := store.SaveIfRevision(snapshot, 0); err != nil { t.Fatal(err) }
+
+	const writers = 12
+	var wg sync.WaitGroup
+	successes := make(chan uint64, writers)
+	conflicts := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			revision, err := store.SaveIfRevision(snapshot, 1)
+			if err != nil { conflicts <- err; return }
+			successes <- revision
+		}()
+	}
+	wg.Wait()
+	close(successes)
+	close(conflicts)
+	if len(successes) != 1 || len(conflicts) != writers-1 {
+		t.Fatalf("successful writers = %d, conflicts = %d; want 1 and %d", len(successes), len(conflicts), writers-1)
+	}
+	for revision := range successes {
+		if revision != 2 { t.Fatalf("winning revision = %d, want 2", revision) }
+	}
+	for err := range conflicts {
+		if !strings.Contains(err.Error(), "revision conflict") { t.Fatalf("unexpected writer error: %v", err) }
+	}
 }
