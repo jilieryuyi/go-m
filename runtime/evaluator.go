@@ -104,9 +104,15 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	case *ast.FieldAccessExpr:
 		return e.evaluateFieldAccess(node, environment, context)
 	case *ast.SectionAccessExpr:
-		section, err := e.EvaluateWithContext(node.Section, environment, context)
-		if err != nil { return Value{}, err }
 		if node.Member == nil { return Value{}, fmt.Errorf("invalid section member selector") }
+		var section Value
+		var err error
+		if identifier, ok := node.Section.(*ast.Identifier); ok && identifier != nil {
+			section, err = environment.GetWithContext(sectionBindingKey(identifier.Name), context)
+		} else {
+			section, err = e.EvaluateWithContext(node.Section, environment, context)
+		}
+		if err != nil { return Value{}, err }
 		value, found, err := section.FieldWithContext(node.Member.Name, context)
 		if err != nil { return Value{}, err }
 		if !found { return Value{}, fmt.Errorf("section member %q not found", node.Member.Name) }
