@@ -3943,3 +3943,13 @@ Next: continue the generator lifecycle audit at callback publication and consume
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: continue auditing generator publication, wake-up, and terminal-state transitions for uncovered owner/waiter interleavings.
+
+
+## P8-72 — Canceled successful owner and later-index takeover
+
+- [x] Cover a live waiter requesting a later index while the initial producer is in flight.
+- [x] Discard the successful callback result after its owner is canceled.
+- [x] Verify takeover restarts at the first unpublished index and builds a contiguous prefix through the requested index.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: inspect list-generator waiter wake-up and cancellation handoff under mixed-index contention; prioritize correctness gaps and production fixes over adding redundant scenario tests.
