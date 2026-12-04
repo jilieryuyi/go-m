@@ -205,3 +205,45 @@ func TestSourcesDependingOnOutputsWithOptionsInternsSharedPrefixes(t *testing.T)
 		t.Fatalf("unexpected shared-prefix result: %#v", got)
 	}
 }
+
+
+func TestSourcesDependingOnOutputsWithOptionsReusesWorkspaceWithoutCrossOutputState(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "first", NodeID: "first-root"},
+			{OutputName: "second", NodeID: "second-root"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "first-root", PlanNodeID: "p1", Operation: "Project", Column: "first"},
+			{ID: "second-root", PlanNodeID: "p1", Operation: "Project", Column: "second"},
+			{ID: "first-source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "second-source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "first-root", To: "first-source", SourcePath: []string{"first"}},
+			{From: "second-root", To: "second-source", SourcePath: []string{"second"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	got, err := index.SourcesDependingOnOutputsWithOptions(
+		[]string{"first", "second"},
+		TableLineageOutputSourcesOptions{MaxStates: 10, MaxPaths: 10, MaxPathSegments: 1},
+	)
+	if err != nil {
+		t.Fatalf("multi-output query: %v", err)
+	}
+	if len(got) != 2 || len(got[0].Sources) != 1 || len(got[1].Sources) != 1 {
+		t.Fatalf("unexpected output groups: %#v", got)
+	}
+	if !reflect.DeepEqual(got[0].Sources[0].Path, []string{"first"}) ||
+		!reflect.DeepEqual(got[1].Sources[0].Path, []string{"second"}) {
+		t.Fatalf("workspace state leaked across outputs: %#v", got)
+	}
+	got[0].Sources[0].Path[0] = "mutated"
+	if got[1].Sources[0].Path[0] != "second" {
+		t.Fatalf("output result slices alias each other: %#v", got)
+	}
+}
