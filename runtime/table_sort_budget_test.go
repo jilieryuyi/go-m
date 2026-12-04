@@ -66,3 +66,11 @@ func TestTableSortRollsBackTemporaryWorkingSetAndCanRetry(t *testing.T) {
 	if result.RowCount() != 2 { t.Fatalf("sorted rows = %d; want 2", result.RowCount()) }
 	if keyCalls != 2 { t.Fatalf("lazy key evaluations = %d; want 2", keyCalls) }
 }
+
+func TestTableSortReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
+	source := newBlockingOperatorLazyTable(t)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := source.SortBy(ctx, []SortCriterion{{Column: "key"}}, Value{})
+	if err != nil { t.Fatal(err) }
+	assertOnlyOutputTableBudget(t, ctx, result, "SortBy")
+}
