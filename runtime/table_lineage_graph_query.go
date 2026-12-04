@@ -387,10 +387,19 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	for head := 0; head < len(result.order); head++ {
 		if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
 		currentPosition := result.order[head]
-		if options.MaxDepth > 0 && depths[currentPosition] >= options.MaxDepth { continue }
 		currentID := i.graph.Nodes[currentPosition].ID
 		edges := i.forward[currentID]
 		if reverse { edges = i.reverse[currentID] }
+		if options.MaxDepth > 0 && depths[currentPosition] >= options.MaxDepth {
+			for _, edge := range edges {
+				nextID := edge.To
+				if reverse { nextID = edge.From }
+				if nextPosition, exists := i.positions[nextID]; exists && !visited[nextPosition] {
+					return lineageBFSResult{}, fmt.Errorf("lineage traversal exceeded maximum depth (%d)", options.MaxDepth)
+				}
+			}
+			continue
+		}
 		for _, edge := range edges {
 			if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
 			nextID := edge.To
