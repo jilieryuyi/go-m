@@ -2676,7 +2676,7 @@ func affectedTableLineageOutputs(before, after TableLineageGraph, diff TableLine
 	for _, node := range diff.RemovedNodes { changedNodes[node.ID] = struct{}{} }
 	for _, change := range diff.ChangedNodes { changedNodes[change.Before.ID] = struct{}{} }
 	changedEdges := make(map[string]struct{}, 2*(len(diff.AddedEdges)+len(diff.RemovedEdges)+len(diff.ChangedEdges)))
-	markEdge := func(edge ColumnLineageGraphEdge) { changedEdges[edge.From] = struct{}{}; changedEdges[edge.To] = struct{}{} }
+	markEdge := func(edge ColumnLineageGraphEdge) { changedEdges[edge.From] = struct{}{} }
 	for _, edge := range diff.AddedEdges { markEdge(edge) }
 	for _, edge := range diff.RemovedEdges { markEdge(edge) }
 	for _, change := range diff.ChangedEdges { markEdge(change.Before); markEdge(change.After) }
