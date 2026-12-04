@@ -573,3 +573,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-554 — Fail-closed AST cloning](docs/P7-554.md)
 
 - [P7-555 — Complete program and section AST snapshots](docs/P7-555.md)
+
+- [P7-556 — Runtime-owned AST snapshots for deferred evaluation](docs/P7-556.md)
