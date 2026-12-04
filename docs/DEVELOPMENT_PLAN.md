@@ -3581,3 +3581,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-634: topology repair now clones the working order/rank arrays once per batch instead of once per backward edge. Next profile the remaining per-edge interval searches and allocations; do not merge intervals without preserving sequential semantics and parity coverage.
+
+
+- P7-635: reuse epoch-mark arrays, traversal queues, and reorder scratch storage across backward-edge insertions; detect cycle intersections during traversal. Next obtain exact-HEAD CI results and add allocation benchmarks before considering merged interval repair.
