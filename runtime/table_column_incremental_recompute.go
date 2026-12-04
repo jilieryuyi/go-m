@@ -80,11 +80,12 @@ func BuildTableColumnIncrementalRecomputePlan(
 			decision.Decision="review_required"
 			decision.Reason="unresolved_physical_mapping"
 			result.ReviewRequiredOutputs=append(result.ReviewRequiredOutputs,name)
-		case len(afterImpacts[name].DirectLogicalNodeIDs)>0 || len(afterImpacts[name].IndirectLogicalNodeIDs)>0:
+		case len(beforeImpacts[name].DirectLogicalNodeIDs)>0 || len(beforeImpacts[name].IndirectLogicalNodeIDs)>0 ||
+			len(afterImpacts[name].DirectLogicalNodeIDs)>0 || len(afterImpacts[name].IndirectLogicalNodeIDs)>0:
 			decision.Decision="recompute"
 			decision.Reason="physical_plan_impact"
-			decision.DirectLogicalNodeIDs=append([]string(nil),afterImpacts[name].DirectLogicalNodeIDs...)
-			decision.IndirectLogicalNodeIDs=append([]string(nil),afterImpacts[name].IndirectLogicalNodeIDs...)
+			decision.DirectLogicalNodeIDs=sortedStringSetUnion(beforeImpacts[name].DirectLogicalNodeIDs,afterImpacts[name].DirectLogicalNodeIDs)
+			decision.IndirectLogicalNodeIDs=sortedStringSetUnion(beforeImpacts[name].IndirectLogicalNodeIDs,afterImpacts[name].IndirectLogicalNodeIDs)
 			result.RecomputeOutputs=append(result.RecomputeOutputs,name)
 		case left!=right:
 			decision.Decision="recompute"
