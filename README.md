@@ -554,3 +554,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-529 — Declarative native function type metadata](docs/P7-529.md)
 
 - [P7-530 — Named function parameter compatibility and higher-order calls](docs/P7-530.md)
+
+- [P7-531 — Declarative signatures for core standard-library functions](docs/P7-531.md)
