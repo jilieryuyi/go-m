@@ -4828,3 +4828,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added boundary tests for zero, one, multiple, negative, and overflowing row counts.
 - Preserved the existing logical estimate; it is not a physical Go heap measurement.
 - Local Go tests and exact-HEAD CI remain unverified.
+
+
+## P7-382 — Join index reservation ownership and Close lifecycle (2026-12-04)
+
+- `streamJoinIterator` now records the EvaluationContext and byte total owning its successfully published hash/match/fallback index reservations.
+- Successful initialization publishes ownership together with the completed index; failed initialization still refunds unpublished reservations through the existing rollback path.
+- `Close` releases the published index reservation exactly once after dropping Join-held references, including on underlying close-error paths.
+- Added a lifecycle test for reservation/estimate parity, owner identity, exact release, and repeated Close.
+- Output-record and build-snapshot materialization charges remain owned by their respective allocation paths and are not released as Join index bytes.
+- Local Go tests and exact-HEAD CI remain unverified.
