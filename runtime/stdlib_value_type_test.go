@@ -993,3 +993,35 @@ func TestConstructingTableOperationsDropSourceMetadata(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataIsScopedToTheAnnotatedValue(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "outer metadata does not flow into a field",
+			source: `Value.Metadata(Value.ReplaceMetadata([A = 1], [Origin = "outer"]).A)`,
+			want:   "[]",
+		},
+		{
+			name:   "removing outer metadata preserves nested metadata",
+			source: `Value.Metadata(Value.RemoveMetadata(Value.ReplaceMetadata([A = Value.ReplaceMetadata(1, [Origin = "inner"])], [Origin = "outer"])).A)`,
+			want:   `[Origin = "inner"]`,
+		},
+		{
+			name:   "replacing outer metadata does not replace nested metadata",
+			source: `Value.Metadata(Value.ReplaceMetadata([A = Value.ReplaceMetadata(1, [Origin = "inner"])], [Origin = "outer"]).A)`,
+			want:   `[Origin = "inner"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalTypeLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
