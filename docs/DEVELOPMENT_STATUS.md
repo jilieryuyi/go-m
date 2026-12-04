@@ -5301,3 +5301,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Dynamic and control-flow-dependent dependencies remain conservative; no runtime path evaluation is inferred.
 - Documentation: [P7-474](P7-474.md).
 - The exact-HEAD Actions run failed before a runner was assigned (job has `runner_id: 0`, empty `runner_name`, and no steps); retrying the failed job produced the same result. This is an infrastructure-level startup failure, not evidence that Go tests passed or failed. Exact-HEAD Go tests remain unverified.
+
+## P7-475 — Structured column dependency analysis (2026-12-04)
+
+- Added `ColumnDependencyAnalysis` and `AnalyzeColumnDependencies` as a reusable, non-executing analysis API.
+- The result exposes schema-ordered proven columns, an explicit completeness flag, and a stable unresolved reason code.
+- `Table.AddColumn` now consumes the structured result instead of unpacking the legacy tuple directly.
+- Added tests for schema ordering, detached result slices, and incomplete/no-dependency results.
+- Current diagnostic reason is deliberately coarse: `dependencies_unresolved`; AST-specific reason codes are the next increment.
+- Documentation: [P7-475](P7-475.md).
+- Exact-HEAD Go tests remain unverified while hosted Actions jobs fail before runner assignment.
