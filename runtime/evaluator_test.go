@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/semantic"
 )
@@ -202,5 +203,21 @@ func TestEvaluatorReturnsFunctionFromFunctionAndCapturesOuterScope(t *testing.T)
 	got, err := evaluateSource(t, "let makeAdder = (base) => (value) => base + value, addTen = makeAdder(10) in addTen(32)")
 	if err != nil || got.String() != "42" {
 		t.Fatalf("returned closure = %v, %v; want 42", got, err)
+	}
+}
+
+func TestEvaluatorRejectsTypedNilExpression(t *testing.T) {
+	var expression ast.Expr = (*ast.BinaryExpr)(nil)
+	_, err := NewEvaluator().Evaluate(expression, NewEnvironment(nil))
+	if !errors.Is(err, ErrUnsupportedExpression) {
+		t.Fatalf("typed nil expression error = %v, want ErrUnsupportedExpression", err)
+	}
+}
+
+func TestNilEvaluatorReturnsError(t *testing.T) {
+	var evaluator *Evaluator
+	_, err := evaluator.Evaluate(&ast.Literal{}, NewEnvironment(nil))
+	if err == nil || err.Error() != "nil M evaluator" {
+		t.Fatalf("nil evaluator error = %v, want explicit error", err)
 	}
 }
