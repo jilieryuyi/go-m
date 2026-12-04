@@ -463,3 +463,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-471 — Parenthesized row aliases in AddColumn lineage](docs/P7-471.md)
 
 - [P7-472 — Nested Record/List dependency traversal](docs/P7-472.md)
+
+- [P7-473 — Captured row dependencies in nested functions](docs/P7-473.md)
