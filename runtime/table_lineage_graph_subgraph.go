@@ -86,5 +86,5 @@ func (i *TableLineageGraphIndex) SubgraphForOutputs(outputNames []string) (Table
 	if i == nil || !i.initialized {
 		return TableLineageGraph{}, fmt.Errorf("table lineage graph index must be created with NewTableLineageGraphIndex")
 	}
-	return i.graph.SubgraphForOutputs(outputNames)
+	return i.subgraphForOutputsIndexed(outputNames)
 }
