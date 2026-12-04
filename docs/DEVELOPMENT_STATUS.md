@@ -7603,7 +7603,7 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - Added `TestListGeneratorTransientFailureFansOutAndWaitersShareRetry`: one initial producer returns a transient row-budget error while 24 independent waiters are blocked; one waiter takes over the retry and all others rejoin that in-flight attempt.
 - Verifies the initial owner receives the transient error, exactly one retry produces the value, all waiters receive the same published result, and the generator remains non-terminal and unpoisoned.
-- See `docs/P8-58.md`. Test committed but not executed; unit, race, and vet results remain unverified.
+- See `docs/P8-58.md`. GitHub Actions reports a failed job with no recorded steps and unavailable logs; whether tests started is unknown. Unit, race, and vet results remain unverified.
 
 ## Latest continuation (2026-12-05, P8-59)
 
