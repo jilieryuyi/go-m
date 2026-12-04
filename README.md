@@ -496,3 +496,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-499 — Shared-root lineage impact propagation](docs/P7-499.md)
 
 - [P7-500 — Reverse output-to-source lineage queries](docs/P7-500.md)
+
+- [P7-501 — Randomized lineage query conformance and sparse-terminal indexing](docs/P7-501.md)
