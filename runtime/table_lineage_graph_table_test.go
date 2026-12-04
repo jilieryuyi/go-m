@@ -1,6 +1,7 @@
 package runtime
 
 import (
+ "encoding/json"
  "reflect"
  "strings"
  "testing"
@@ -122,4 +123,27 @@ func TestTableLineageGraphValidateRejectsDuplicateOutputRoots(t *testing.T) {
 	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "duplicate output") {
 		t.Fatalf("expected duplicate output error, got %v", err)
 	}
+}
+
+
+func TestTableLineageGraphJSONRoundTripPreservesQualifiedPaths(t *testing.T) {
+ source, err := NewTable([]TableColumn{{Name:"payload"}}, nil)
+ if err != nil { t.Fatal(err) }
+ output, err := NewTable([]TableColumn{{Name:"out"}}, nil)
+ if err != nil { t.Fatal(err) }
+ output.planOperation = "Projection"
+ output.planSources = []*Table{source}
+ output.columnLineage = []ColumnLineage{{OutputName:"out", Sources:[]ColumnLineageSource{{
+  InputIndex:0, ColumnName:"payload", Path:[]string{"nested","value"},
+ }}}}
+ graph, err := output.TraceTableLineageGraph()
+ if err != nil { t.Fatal(err) }
+ encoded, err := json.Marshal(graph)
+ if err != nil { t.Fatalf("marshal lineage graph: %v", err) }
+ var decoded TableLineageGraph
+ if err := json.Unmarshal(encoded, &decoded); err != nil { t.Fatalf("unmarshal lineage graph: %v", err) }
+ if err := decoded.Validate(); err != nil { t.Fatalf("round-tripped graph invalid: %v", err) }
+ if !reflect.DeepEqual(decoded, graph) {
+  t.Fatalf("lineage graph changed after JSON round trip\n got: %#v\nwant: %#v", decoded, graph)
+ }
 }
