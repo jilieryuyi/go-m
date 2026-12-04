@@ -4692,6 +4692,6 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 
 - Structural equality now charges one shared evaluation traversal unit before processing each pending List/Record/scalar pair.
 - A row-budget failure leaves the current pair on the explicit work stack; a fresh evaluation context can resume without restarting completed comparisons.
-- Added regressions for nested equality budget exhaustion, retry, and accounting of both container and scalar pairs.
+- Added regressions for nested Record equality budget exhaustion, retry, and accounting of Record and scalar pairs.
 - Nesting-depth overflow remains a stable terminal error; traversal-budget exhaustion remains caller/context scoped.
 - No public M syntax or API change. Go formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified.
