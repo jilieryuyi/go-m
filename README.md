@@ -378,3 +378,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-425 — Join → Local Group cancellation recovery](docs/P7-425.md)
 
 - [P7-426 — Local Group source-EOF cancellation checkpoint](docs/P7-426.md)
+
+- [P7-427 — Streaming Join probe-EOF cancellation checkpoint](docs/P7-427.md)
