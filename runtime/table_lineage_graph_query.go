@@ -250,6 +250,7 @@ type TableLineageGraphIndex struct {
  roots map[string]string
  positions map[string]int
  topological []int
+ terminalPositions []int
 }
 
 // NewTableLineageGraphIndex validates and indexes a table lineage graph.
@@ -264,10 +265,12 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
   roots:make(map[string]string,len(snapshot.Roots)),
   positions:make(map[string]int,len(snapshot.Nodes)),
   topological:make([]int,0,len(snapshot.Nodes)),
+  terminalPositions:make([]int,0),
  }
  for position, node := range snapshot.Nodes {
   index.nodes[node.ID] = node
   index.positions[node.ID] = position
+  if node.Terminal { index.terminalPositions = append(index.terminalPositions, position) }
  }
  for _, edge := range snapshot.Edges {
   index.forward[edge.From] = append(index.forward[edge.From], edge)
@@ -504,12 +507,11 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
    }
   }
  }
- terminalPositions := make([]int, 0)
- for position, node := range i.graph.Nodes {
-  if node.Terminal {
-   if _, found := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]; found {
-    terminalPositions = append(terminalPositions, position)
-   }
+ terminalPositions := make([]int, 0, len(i.terminalPositions))
+ for _, position := range i.terminalPositions {
+  node := i.graph.Nodes[position]
+  if _, found := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]; found {
+   terminalPositions = append(terminalPositions, position)
   }
  }
  // Keep the public contract's selector order and output-root order. Multiple
@@ -569,8 +571,9 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
    type sourceKey struct { planNodeID, columnName, path string }
    sources := make([]TableColumnDependencySource, 0)
    sourceSeen := make(map[sourceKey]struct{})
-   for position, node := range i.graph.Nodes {
-    if visitedGeneration[position] != generation || !node.Terminal { continue }
+   for _, position := range i.terminalPositions {
+    node := i.graph.Nodes[position]
+    if visitedGeneration[position] != generation { continue }
     key := sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column, path: fmt.Sprintf("%q", node.SourcePath)}
     if _, exists := sourceSeen[key]; exists { continue }
     sourceSeen[key] = struct{}{}
