@@ -896,6 +896,7 @@ func TestTableLineageGraphIndexRandomizedNodeDeletionsMatchFullRebuild(t *testin
 		}
 		base, err := NewTableLineageGraphIndex(graph)
 		if err != nil { t.Fatalf("iteration %d: construct graph: %v", iteration, err) }
+		originalSnapshot := base.Graph()
 		removed := make([]string, 0)
 		for n := 0; n < nodeCount; n++ {
 			if rng.Intn(5) == 0 { removed = append(removed, fmt.Sprintf("n%d", n)) }
@@ -918,7 +919,7 @@ func TestTableLineageGraphIndexRandomizedNodeDeletionsMatchFullRebuild(t *testin
 		if err := next.ValidateStableSlotAdjacency(); err != nil {
 			t.Fatalf("iteration %d: slot adjacency invariant: %v", iteration, err)
 		}
-		if !reflect.DeepEqual(base.Graph(), graph) {
+		if !reflect.DeepEqual(base.Graph(), originalSnapshot) {
 			t.Fatalf("iteration %d: prior graph snapshot mutated", iteration)
 		}
 		for _, id := range removed {
