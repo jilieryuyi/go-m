@@ -7535,3 +7535,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added tests for lazy forcing, private export isolation, identity handle access, invalid values, and cancellation.
 - The M-level Embedded.Value(value, path) intrinsic is still not registered. Its host container and path grammar require an explicit contract; no guessed resolver has been added.
 - Tests are committed but not executed. Compilation and exact-HEAD CI remain unverified.
+
+### P8-23 continuation — Standard-library integration
+
+- Embedded-document Values are now accepted by primitive/structural record type checks and Type.ForValue inference.
+- Record standard-library operations use the shared-export backing record for field count, lazy field values, table conversion, reordering, transformation, and lazy field-or-default lookup.
+- Added end-to-end regression coverage for Value.Is/As, Type.ForValue, and Record functions. Tests are committed but remain unexecuted pending a usable Go/Actions runner.
+- ValueCodec continues to reject embedded handles as unsupported host values because their identity and lazy executable thunks are process-local; no unsafe flattening is performed.
