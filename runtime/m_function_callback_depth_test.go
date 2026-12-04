@@ -10,8 +10,8 @@ import (
 	"github.com/jilieryuyi/go-m/token"
 )
 
-// These integration tests exercise legacy Callable values through the same
-// M-function callback boundary used by List.Generate and Table.TransformRows.
+// These integration tests exercise Legacy Callable and Closure values through
+// the M-function callback boundary used by the standard-library transforms.
 // The callback re-enters the evaluator with the active context; that nested
 // evaluation must observe the callback's reserved depth frame.
 func TestListGenerateLegacyCallbackSharesEvaluationDepthBudget(t *testing.T) {
