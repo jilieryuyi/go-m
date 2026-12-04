@@ -7390,3 +7390,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added a parser-depth regression for deeply nested nullable types.
 - Expanded parser fuzz seeds with valid and malformed nested compound type combinations.
 - Exact-HEAD CI is pending; no local test pass is claimed.
+
+## P8-07 — Type-value depth and AST span invariants (2026-12-05)
+
+- Routed the `type` expression prefix through `parseType`, so first-class type values share the same recursion-depth guard as nested type annotations.
+- Added exact and containment checks for source spans across TypeValueExpr, TableType, RecordType, record fields, and nested FunctionType parameters.
+- Added a depth regression specifically for a deeply nested first-class type value, plus a matching fuzz seed.
+- Existing recursive type parsing remains bounded by the shared parser depth counter; this milestone does not claim complete grammar conformance.
+- Exact-HEAD CI and local Go test execution remain unverified.
