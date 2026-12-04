@@ -155,3 +155,58 @@ func BenchmarkExecutionPlanReuse(b *testing.B) {
 		}
 	})
 }
+
+func TestExecutionPlanMatchesInterpreterForCompiledExpressions(t *testing.T) {
+	sources := []string{
+		"1 + 2 * 3",
+		"not false",
+		"-(-7)",
+		"if true then 10 else missing",
+		"false and missing",
+		"true or missing",
+		"1 < 2",
+		"1 = 1",
+		"\"left\" & \"right\"",
+		"null ?? 9",
+		"(3 + 4) * 2",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			environment := NewEnvironment(nil)
+			want, err := evaluator.Evaluate(program.Expression, environment)
+			if err != nil { t.Fatalf("interpreter: %v", err) }
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatalf("compile: %v", err) }
+			got, err := plan.Evaluate(NewEnvironment(nil))
+			if err != nil { t.Fatalf("plan: %v", err) }
+			if got.String() != want.String() || got.Kind() != want.Kind() {
+				t.Fatalf("plan = %v (%v), interpreter = %v (%v)", got, got.Kind(), want, want.Kind())
+			}
+		})
+	}
+}
+
+func TestExecutionPlanFallsBackForLazyAndClosureForms(t *testing.T) {
+	for _, source := range []string{
+		"let unused = missing in 42",
+		"let f = (x) => x + 1 in f(41)",
+		"{42, missing}",
+	} {
+		t.Run(source, func(t *testing.T) {
+			plan, _ := compileSource(t, source)
+			got, err := plan.Evaluate(NewEnvironment(nil))
+			if err != nil { t.Fatalf("plan evaluation: %v", err) }
+			if source == "{42, missing}" {
+				first, err := got.ListItem(nil, 0)
+				if err != nil || first.String() != "42" { t.Fatalf("first item = %v, %v", first, err) }
+				if _, err := got.ListItem(nil, 1); err == nil { t.Fatal("second item should fail when forced") }
+			} else if source == "let unused = missing in 42" && got.String() != "42" {
+				t.Fatalf("got %v, want 42", got)
+			} else if source == "let f = (x) => x + 1 in f(41)" && got.String() != "42" {
+				t.Fatalf("got %v, want 42", got)
+			}
+		})
+	}
+}
