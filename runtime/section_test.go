@@ -326,3 +326,19 @@ func TestEvaluateSectionSnapshotsDeclarationBeforeLazyEvaluation(t *testing.T) {
 		t.Fatalf("direct section snapshot = %v, %v, %v; want 7", got, found, err)
 	}
 }
+
+func TestEvaluateProgramSnapshotsExpressionASTBeforeLazyListAccess(t *testing.T) {
+	program, diagnostics := parser.Parse(`{1, 2}`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse expression: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program.Expression.(*ast.ListExpr).Items[0].(*ast.Literal).Value = "99"
+	got, err := value.ListItem(NewEvaluationContext(), 0)
+	if err != nil || got.String() != "1" {
+		t.Fatalf("snapshot list item = %v, %v; want 1", got, err)
+	}
+}
