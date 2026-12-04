@@ -29,26 +29,9 @@ func tableTransformColumns(args []Value, ctx *EvaluationContext) (Value, error) 
 	result, err := table.TransformColumnsWithMissingFieldLazy(operations, defaultTransform, missingMode)
 	if err != nil { return Value{}, err }
 
-	// TransformColumns changes cell values, not the identity or order of
-	// existing columns. Record that direct dependency for query-plan consumers.
-	// MissingField.UseNull may append optional columns with no source column;
-	// those intentionally have no source lineage entry.
-	sourceNames := make(map[string]struct{}, len(table.columns))
-	for _, column := range table.columns {
-		sourceNames[column.Name] = struct{}{}
-	}
-	sourceOperation := table.planNode().Operation
-	lineage := make([]ColumnLineage, 0, len(result.columns))
-	for _, column := range result.columns {
-		if _, exists := sourceNames[column.Name]; !exists {
-			continue
-		}
-		lineage = append(lineage, ColumnLineage{
-			OutputName: column.Name,
-			SourceName: column.Name,
-			SourceOperation: sourceOperation,
-		})
-	}
-	result.columnLineage = lineage
+	// Cell transformations retain the original field identity. The shared
+	// builder also handles schemas extended by MissingField.UseNull without
+	// inventing source dependencies for those newly introduced fields.
+	result.columnLineage = tableIdentityColumnLineage(table, result.columns, nil)
 	return TableValue(result), nil
 }
