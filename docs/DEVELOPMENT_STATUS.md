@@ -5842,3 +5842,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Runtime function type checks now delegate to `semantic.IsAssignable`, applying parameter contravariance, return covariance, and optional-parameter safety.
 - Added conformance tests for interpreted closures and native callable shape reflection.
 - CI remains unverified: Actions jobs still fail without step metadata or retrievable logs; no local test pass is claimed.
+
+
+## P7-529 — Declarative native function type metadata (2026-12-04)
+
+- Added `NativeParameter.Type` and `NativeFunction.ReturnType` semantic descriptors.
+- Eager and lazy native invocation now enforce declared parameter types; lazy validation remains demand-driven.
+- Native return values are checked against declared return types with a dedicated error sentinel.
+- Native registry registration and lookup deep-copy parameter/return semantic metadata.
+- Added tests for eager argument validation, return validation, and descriptor isolation.
+- CI remains blocked without step metadata or logs; no test pass is claimed.
