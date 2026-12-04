@@ -3136,3 +3136,7 @@ Reuse query-local BFS queue, visited-state map, path arena/interner, terminal pa
 ## P7-506 — Cancellable reverse-lineage queries
 
 Add context-aware APIs for long-running graph traversal while preserving existing source-compatible methods. Check cancellation at bounded intervals in outer selection loops, BFS state expansion, and terminal result materialization. Return context errors without partial results. Cover pre-cancelled, mid-traversal, nil-context, and successful execution cases.
+
+## P7-507 — Shared lineage graph BFS engine
+
+Introduce a shared deterministic BFS kernel for indexed lineage graph traversal. Centralize queue, visited positions, predecessor links, forward/reverse adjacency selection, and early termination. Migrate reachability and shortest-path queries while preserving result ordering and detached results. Follow with context-aware and budgeted traversal variants, then evaluate allocations with benchmarks.
