@@ -3036,3 +3036,8 @@ Verify that `ExpandRecordColumn` and `ExpandTableColumn` preserve parent source 
 ## P7-486 — Group aggregate lineage graph verification
 
 Validate aggregate dependencies end-to-end through plan metadata, whole-table lineage graph edges, and `DependencyMatrix` for all declared input columns. Cover lazy, materialized, local-streaming, and incremental grouping. Treat `InputColumns` as the explicit contract for arbitrary aggregation callbacks. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-487 — Multi-input column lineage model
+
+Introduce an additive, backwards-compatible source descriptor for output fields that depend on multiple child inputs. Upgrade `Table.Combine` and `Join` to emit canonical source descriptors; update tracing, graph edges, and deep cloning; test partial schema overlap and exact input indexes. Keep aggregation `SourceColumns` semantics distinct from multi-table source descriptors. Require exact-HEAD gofmt, full tests, race, vet, and CI.
