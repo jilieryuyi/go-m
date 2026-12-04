@@ -185,3 +185,49 @@ func TestEstimateJoinBuildMemoryAccountsMixedIndexes(t *testing.T) {
 		t.Fatalf("budget does not include both index paths: %+v",estimate)
 	}
 }
+
+
+func TestEstimateJoinBuildMemoryIncludesPerKeySliceCapacitySlack(t *testing.T) {
+	hashable := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+	)
+	hashEstimate, err := EstimateJoinBuildMemory(hashable, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if hashEstimate.HashBucketEntries != 24 || hashEstimate.HashBucketCapacitySlack != 8 {
+		t.Fatalf("hash bucket capacity accounting = %+v; want 24 entry bytes and 8 slack bytes", hashEstimate)
+	}
+
+	fallback := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(3))}),
+	)
+	fallbackEstimate, err := EstimateJoinBuildMemory(fallback, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	if fallbackEstimate.CompositeFallbackRows != 24 || fallbackEstimate.CompositeFallbackCapacitySlack != 8 {
+		t.Fatalf("fallback capacity accounting = %+v; want 24 entry bytes and 8 slack bytes", fallbackEstimate)
+	}
+}
+
+func TestEstimateJoinBuildMemoryMatchesRuntimeCapacityCharges(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(7)}))
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}))
+	estimate, err := EstimateJoinBuildMemory(right, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+	ctx := NewEvaluationContext()
+	if _, _, err := iterator.Next(ctx); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != estimate.BudgetBytes() {
+		t.Fatalf("runtime charged %d bytes; capacity-aware estimate is %d (estimate=%+v)", got, estimate.BudgetBytes(), estimate)
+	}
+}
