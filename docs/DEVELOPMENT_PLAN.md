@@ -3716,3 +3716,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Test overlapping source/intermediate changes, parity with indexed extraction, input-slice isolation, and invalid batches.
 - [ ] Validate exact HEAD with gofmt, `go test ./...`, race tests, vet, and targeted benchmarks.
 - [ ] Add revision-to-revision incremental impact caching only after correctness and invalidation rules are specified.
+
+
+## P7-663 — Snapshot reconciliation with impact result
+
+- [x] Provide one API to apply a target graph snapshot and return its affected before/after output subgraphs.
+- [x] Reuse the reconciliation diff during impact extraction instead of diffing the snapshots twice.
+- [x] Preserve immutable base snapshots and support no-op transitions.
+- [x] Compare transition impact against the standalone reference implementation.
+- [ ] Validate exact HEAD with gofmt, `go test ./...`, race tests, vet, and targeted benchmarks.
+- [ ] Add a bounded multi-revision impact accumulator with explicit coalescing semantics.
