@@ -468,3 +468,58 @@ func TestNestedJoinFullOuterExpandPreservesMultiplicityMetadataAndSyntheticNulls
 		t.Fatalf("right-only expanded payload = %v, found=%t", lastPayload, found)
 	}
 }
+
+
+func TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(7)},
+			RecordField{Name: "key", Value: TextValue("left-only")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "other", Value: TextValue("right-a")},
+			RecordField{Name: "payload", Value: TextValue("A")}),
+		mustRecord(t,
+			RecordField{Name: "other", Value: TextValue("right-b")},
+			RecordField{Name: "payload", Value: TextValue("B")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindRightOuter)
+	if err != nil { t.Fatalf("RightOuter NestedJoin: %v", err) }
+	if joined.RowCount() != 2 { t.Fatalf("RightOuter rows = %d; want 2 right-only rows", joined.RowCount()) }
+	columns := joined.Columns()
+	if len(columns) != 2 || columns[0].Name != "id" || columns[0].Type == nil ||
+		columns[0].Type.String() != "number?" {
+		t.Fatalf("RightOuter left-side schema = %#v; want nullable number id", columns)
+	}
+
+	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(),
+		"matches", []string{"payload"}, []string{"rightPayload"})
+	if err != nil { t.Fatalf("RightOuter ExpandTableColumn: %v", err) }
+	if expanded.RowCount() != 2 { t.Fatalf("expanded rows = %d; want 2", expanded.RowCount()) }
+	for i, want := range []string{"A", "B"} {
+		row := expanded.Rows()[i]
+		id, found := row.Field("id")
+		if !found || id.Kind() != KindNull {
+			t.Fatalf("right-only row %d id = %v, found=%t; want Null", i, id, found)
+		}
+		payload, found := row.Field("rightPayload")
+		if !found || payload.String() != `"`+want+`"` {
+			t.Fatalf("right-only row %d payload = %v, found=%t; want %q", i, payload, found, want)
+		}
+	}
+	trace, err := expanded.TraceColumnLineage("rightPayload")
+	if err != nil { t.Fatalf("trace expanded right payload: %v", err) }
+	if len(trace) != 1 || trace[0].SourceName != "matches" ||
+		len(trace[0].SourcePath) != 1 || trace[0].SourcePath[0] != "payload" {
+		t.Fatalf("right payload lineage = %#v", trace)
+	}
+	passThrough, err := expanded.TraceColumnLineage("id")
+	if err != nil || len(passThrough) != 1 || passThrough[0].SourceName != "id" {
+		t.Fatalf("synthetic left column lineage = %#v, err=%v", passThrough, err)
+	}
+}
