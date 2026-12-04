@@ -7604,3 +7604,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListGeneratorTransientFailureFansOutAndWaitersShareRetry`: one initial producer returns a transient row-budget error while 24 independent waiters are blocked; one waiter takes over the retry and all others rejoin that in-flight attempt.
 - Verifies the initial owner receives the transient error, exactly one retry produces the value, all waiters receive the same published result, and the generator remains non-terminal and unpoisoned.
 - See `docs/P8-58.md`. Test committed but not executed; unit, race, and vet results remain unverified.
+
+## Latest continuation (2026-12-05, P8-59)
+
+- Added `TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover`: the initial producer owner is canceled, a designated replacement owner takes over and is also canceled, then one of 20 live waiters takes over a third attempt.
+- Holds the third producer until all live waiters rejoin its wait path; verifies both canceled owners return `context.Canceled`, all live waiters receive the single successful publication, exactly three producer attempts occur, and the generator remains non-terminal.
+- See `docs/P8-59.md`. Test committed but not executed; unit, race, and vet results remain unverified.
