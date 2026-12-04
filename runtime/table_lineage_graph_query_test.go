@@ -1378,3 +1378,36 @@ func TestTraceColumnImpactPathsValidatesPathLimitAndSharesStateBudget(t *testing
 		t.Fatalf("multi-root impacts = %#v", got)
 	}
 }
+
+
+func TestDiffTableLineageGraphsReportsChangedOutputSourceMetadata(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out", NodeID:"root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"root", PlanNodeID:"p-root", Column:"out"},
+			{ID:"source", PlanNodeID:"p-source", Column:"value", Operation:"scan", Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"root", To:"source"}},
+	}
+	after := before
+	after.Nodes = append([]ColumnLineageGraphNode(nil), before.Nodes...)
+	after.Nodes[1].Operation = "remote-scan"
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil { t.Fatal(err) }
+	if len(diff.OutputChanges) != 1 {
+		t.Fatalf("output changes = %#v", diff.OutputChanges)
+	}
+	change := diff.OutputChanges[0]
+	if change.ChangeKind != "changed" || len(change.ChangedSources) != 1 ||
+		change.ChangedSources[0].Before.Operation != "scan" ||
+		change.ChangedSources[0].After.Operation != "remote-scan" {
+		t.Fatalf("source metadata change missing: %#v", change)
+	}
+	encoded, err := json.Marshal(diff)
+	if err != nil { t.Fatal(err) }
+	var decoded TableLineageGraphDiff
+	if err := json.Unmarshal(encoded, &decoded); err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(decoded.OutputChanges, diff.OutputChanges) {
+		t.Fatalf("JSON round trip changed output source metadata diff: %#v", decoded.OutputChanges)
+	}
+}
