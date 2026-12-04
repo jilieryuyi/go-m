@@ -157,3 +157,39 @@ func TestRecordTransformFieldsLegacyCallbackReleasesDepthOnPanic(t *testing.T) {
 		t.Fatalf("Record.TransformFields panic leaked callback depth frames: %d", depth)
 	}
 }
+
+type fixedValueLegacyCallable struct {
+	value Value
+}
+
+func (callable fixedValueLegacyCallable) Call([]Value) Value {
+	return callable.value
+}
+
+func TestInvokeMFunctionLegacyCallablePreservesMError(t *testing.T) {
+	result, err := invokeMFunction(FunctionValue(fixedValueLegacyCallable{
+		value: ErrorValue("callback failed", NullValue()),
+	}), nil, NewEvaluationContext())
+	if err == nil {
+		t.Fatal("invokeMFunction returned no error for an M error value")
+	}
+	var mErr *MError
+	if !errors.As(err, &mErr) {
+		t.Fatalf("error = %T %v, want *MError", err, err)
+	}
+	if result.IsValid() {
+		t.Fatalf("result = %v, want invalid value alongside error", result)
+	}
+}
+
+func TestInvokeMFunctionLegacyCallableRejectsInvalidResult(t *testing.T) {
+	result, err := invokeMFunction(FunctionValue(fixedValueLegacyCallable{
+		value: Value{},
+	}), nil, NewEvaluationContext())
+	if err == nil {
+		t.Fatal("invokeMFunction returned no error for an invalid callback result")
+	}
+	if result.IsValid() {
+		t.Fatalf("result = %v, want invalid value alongside error", result)
+	}
+}
