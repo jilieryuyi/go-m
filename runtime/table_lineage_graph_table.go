@@ -308,6 +308,7 @@ type tableColumnDependencyGraphIndex struct {
 	nodes []ColumnLineageGraphNode
 	adjacency [][]tableColumnDependencyIndexedEdge
 	indexByID map[string]uint32
+	sourceColumnIDs []uint32
 }
 
 const invalidTableColumnDependencyNodeIndex = ^uint32(0)
@@ -323,12 +324,20 @@ func indexTableColumnDependencies(
 		nodes: make([]ColumnLineageGraphNode, 0, len(byID)),
 		adjacency: make([][]tableColumnDependencyIndexedEdge, 0, len(byID)),
 		indexByID: make(map[string]uint32, len(byID)),
+		sourceColumnIDs: make([]uint32, 0, len(byID)),
 	}
+	sourceColumnIndex := make(map[string]uint32)
 	for id, node := range byID {
 		nodeIndex := uint32(len(index.nodes))
 		index.indexByID[id] = nodeIndex
 		index.nodes = append(index.nodes, node)
 		index.adjacency = append(index.adjacency, nil)
+		columnID, exists := sourceColumnIndex[node.Column]
+		if !exists {
+			columnID = uint32(len(sourceColumnIndex))
+			sourceColumnIndex[node.Column] = columnID
+		}
+		index.sourceColumnIDs = append(index.sourceColumnIDs, columnID)
 	}
 	for fromID, edges := range adj {
 		fromIndex, ok := index.indexByID[fromID]
@@ -364,11 +373,17 @@ type tableColumnDependencyPathKey struct {
 // across a batch of output roots. Path sequences are interned as parent-linked
 // nodes, so queue states and visited keys carry compact integer IDs rather
 // than allocating formatted path strings.
+type tableColumnDependencyReferenceKey struct {
+	planNodeID string
+	columnName string
+	pathID uint32
+}
+
 type tableColumnDependencyWorkspace struct {
 	queue []tableColumnDependencyState
 	visited map[tableColumnDependencyVisitKey]uint64
-	seenSources map[string]uint64
-	seenReferences map[string]uint64
+	seenSources map[uint32]uint64
+	seenReferences map[tableColumnDependencyReferenceKey]uint64
 	pathNodes []tableColumnDependencyPathNode
 	pathIndex map[tableColumnDependencyPathKey]uint32
 	generation uint64
@@ -467,10 +482,10 @@ func buildTableColumnDependencyRowsWithGraphIndex(
 		workspace.visited = make(map[tableColumnDependencyVisitKey]uint64)
 	}
 	if workspace.seenSources == nil {
-		workspace.seenSources = make(map[string]uint64)
+		workspace.seenSources = make(map[uint32]uint64)
 	}
 	if workspace.seenReferences == nil {
-		workspace.seenReferences = make(map[string]uint64)
+		workspace.seenReferences = make(map[tableColumnDependencyReferenceKey]uint64)
 	}
 	if workspace.pathIndex == nil {
 		workspace.pathIndex = make(map[tableColumnDependencyPathKey]uint32)
@@ -506,20 +521,26 @@ func buildTableColumnDependencyRowsWithGraphIndex(
 				row.Unresolved = true
 			}
 			if node.Terminal {
-				if workspace.seenSources[node.Column] != workspace.generation {
-					workspace.seenSources[node.Column] = workspace.generation
+				sourceColumnID := graph.sourceColumnIDs[current.nodeIndex]
+				if workspace.seenSources[sourceColumnID] != workspace.generation {
+					workspace.seenSources[sourceColumnID] = workspace.generation
 					row.SourceColumns = append(row.SourceColumns, node.Column)
 				}
-				path := workspace.materializePath(current.pathID)
-				if len(path) == 0 && len(node.SourcePath) > 0 {
-					path = append([]string(nil), node.SourcePath...)
+				sourcePathID := current.pathID
+				if sourcePathID == 0 && len(node.SourcePath) > 0 {
+					sourcePathID = workspace.appendPath(0, node.SourcePath)
 				}
+				path := workspace.materializePath(sourcePathID)
 				source := TableColumnDependencySource{
 					NodeID: node.ID, PlanNodeID: node.PlanNodeID,
 					Operation: node.Operation, ColumnName: node.Column,
 					Path: path,
 				}
-				identity := lineageDependencyIdentity(source)
+				identity := tableColumnDependencyReferenceKey{
+					planNodeID: source.PlanNodeID,
+					columnName: source.ColumnName,
+					pathID: sourcePathID,
+				}
 				if workspace.seenReferences[identity] != workspace.generation {
 					workspace.seenReferences[identity] = workspace.generation
 					row.SourceReferences = append(row.SourceReferences, source)
