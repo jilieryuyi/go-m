@@ -642,3 +642,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-585 — Cell metadata through table and record expansion](docs/P7-585.md)
 - [P7-586 — Metadata semantics for column transformations and generated values](docs/P7-586.md)
 - [P7-587 — Table.Combine cell metadata isolation](docs/P7-587.md)
+
+- [P7-588 — AddColumn metadata across lazy traversals](docs/P7-588.md)
