@@ -327,3 +327,22 @@ func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
 		t.Fatalf("Record.Combine force counts A=%d B=%d; want 0,1", callsA.Load(), callsB.Load())
 	}
 }
+
+func TestRecordRenameFieldsAllowsCyclesAndRejectsOutputCollisions(t *testing.T) {
+	got := evalWithStandardLibrary(t, `Record.RenameFields([a = 1, b = 2], {{"a", "b"}, {"b", "a"}})`).String()
+	if got != `[b = 1, a = 2]` {
+		t.Fatalf("cyclic rename = %s, want [b = 1, a = 2]", got)
+	}
+
+	program, diagnostics := parser.Parse(`Record.RenameFields([a = 1, b = 2], {{"a", "b"}})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse collision case: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+		t.Fatal("expected duplicate output field name to be rejected")
+	}
+}
