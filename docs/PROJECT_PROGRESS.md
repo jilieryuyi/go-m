@@ -1440,4 +1440,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Replaced repeated path-slice copies with query-local interned immutable prefixes keyed by parent ID and segment.
 - Traversal states carry compact path IDs; terminal paths are materialized only for result descriptors.
 - Preserved explicit resource budgets, deterministic ordering, fallback behavior, and empty path segments.
-- Added empty-segment regression coverage. Runtime validation remains pending; no test or performance improvement is claimed without execution.
+- Added empty-segment regression coverage and an independent interned-prefix budget (default 1,000,000 segments).
+- Runtime validation remains pending; no test or performance improvement is claimed without execution.
