@@ -91,7 +91,7 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	if err := context.HostContext().Err(); err != nil {
+	if err := checkInvocationContext(context); err != nil {
 		return Value{}, err
 	}
 	if err := f.validateArguments(arguments, supplied, context); err != nil {
@@ -107,6 +107,9 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 		value, err = f.Implementation(arguments)
 	}
 	if err != nil {
+		return Value{}, err
+	}
+	if err := checkInvocationContext(context); err != nil {
 		return Value{}, err
 	}
 	return validateNativeResult(f.Name, value, f.ReturnType, context)
@@ -141,6 +144,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	}
 	value, err := f.Lazy(checked, context)
 	if err != nil { return Value{}, err }
+	if err := checkInvocationContext(context); err != nil { return Value{}, err }
 	return validateNativeResult(f.Name, value, f.ReturnType, context)
 }
 
