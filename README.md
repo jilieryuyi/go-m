@@ -477,3 +477,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-478 — Expression provenance in table lineage](docs/P7-478.md)
 
 - [P7-479 — Lineage propagation through rename and duplication](docs/P7-479.md)
+
+
+- [P7-492 — Lineage graph property and fuzz invariants](docs/P7-492.md)
