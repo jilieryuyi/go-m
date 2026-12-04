@@ -568,3 +568,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-540 — Lazy native demand evaluation and memoization](docs/P7-540.md)
 - [P7-541 — Lazy native argument error memoization](docs/P7-541.md)
 - [P7-542 — Native return-type parity across invocation modes](docs/P7-542.md)
+- [P7-543 — Closure and Native named-argument binding parity](docs/P7-543.md)
