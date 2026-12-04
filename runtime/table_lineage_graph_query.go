@@ -551,104 +551,11 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
 	return builder.String()
 }
 
-// SourcesDependingOnOutputs resolves terminal source descriptors for selected
-// output roots. Edge source paths are accumulated along each route, matching
-// DependencyMatrix semantics. Distinct paths to a shared terminal are retained.
+// SourcesDependingOnOutputs resolves terminal sources for selected output roots.
+// It uses conservative default traversal limits; callers needing different limits
+// can use SourcesDependingOnOutputsWithOptions.
 func (i *TableLineageGraphIndex) SourcesDependingOnOutputs(outputNames []string) ([]TableLineageOutputSources, error) {
-	if i == nil {
-		return nil, fmt.Errorf("cannot query outputs on a nil lineage graph index")
-	}
-	result := make([]TableLineageOutputSources, 0, len(outputNames))
-	selected := make(map[string]struct{}, len(outputNames))
-	type traversalState struct {
-		position int
-		path []string
-	}
-	type visitKey struct {
-		position int
-		path string
-	}
-	queue := make([]traversalState, 0, len(i.graph.Nodes))
-	visited := make(map[visitKey]struct{})
-	for _, name := range outputNames {
-		if name == "" {
-			return nil, fmt.Errorf("output name must not be empty")
-		}
-		if _, exists := selected[name]; exists {
-			continue
-		}
-		selected[name] = struct{}{}
-		rootID, exists := i.roots[name]
-		if !exists {
-			return nil, fmt.Errorf("unknown lineage output %q", name)
-		}
-		rootPosition, exists := i.positions[rootID]
-		if !exists {
-			return nil, fmt.Errorf("lineage output %q references unknown root node %q", name, rootID)
-		}
-		queue = queue[:0]
-		clear(visited)
-		queue = append(queue, traversalState{position: rootPosition})
-		visited[visitKey{position: rootPosition}] = struct{}{}
-		pathsByPosition := make(map[int][][]string)
-		for head := 0; head < len(queue); head++ {
-			current := queue[head]
-			node := i.graph.Nodes[current.position]
-			if node.Terminal {
-				pathsByPosition[current.position] = append(pathsByPosition[current.position], current.path)
-			}
-			for _, edge := range i.forward[node.ID] {
-				next, found := i.positions[edge.To]
-				if !found {
-					continue
-				}
-				nextPath := current.path
-				if len(edge.SourcePath) > 0 {
-					nextPath = append(append([]string(nil), current.path...), edge.SourcePath...)
-				}
-				key := visitKey{position: next, path: lineageSourcePathKey(nextPath)}
-				if _, exists := visited[key]; exists {
-					continue
-				}
-				visited[key] = struct{}{}
-				queue = append(queue, traversalState{position: next, path: nextPath})
-			}
-		}
-		type sourceKey struct {
-			planNodeID string
-			columnName string
-			path string
-		}
-		sources := make([]TableColumnDependencySource, 0)
-		sourceSeen := make(map[sourceKey]struct{})
-		for _, position := range i.terminalPositions {
-			node := i.graph.Nodes[position]
-			for _, routePath := range pathsByPosition[position] {
-				path := routePath
-				if len(path) == 0 && len(node.SourcePath) > 0 {
-					path = node.SourcePath
-				}
-				key := sourceKey{
-					planNodeID: node.PlanNodeID,
-					columnName: node.Column,
-					path: lineageSourcePathKey(path),
-				}
-				if _, exists := sourceSeen[key]; exists {
-					continue
-				}
-				sourceSeen[key] = struct{}{}
-				sources = append(sources, TableColumnDependencySource{
-					NodeID: node.ID,
-					PlanNodeID: node.PlanNodeID,
-					Operation: node.Operation,
-					ColumnName: node.Column,
-					Path: append([]string(nil), path...),
-				})
-			}
-		}
-		result = append(result, TableLineageOutputSources{OutputName: name, Sources: sources})
-	}
-	return result, nil
+	return i.SourcesDependingOnOutputsWithOptions(outputNames, DefaultTableLineageOutputSourcesOptions())
 }
 
 // OutputsDependingOnSource returns output names that reach an exact terminal
