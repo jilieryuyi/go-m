@@ -7102,3 +7102,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Duplicate query IDs are deduplicated; empty input, empty IDs, unknown/removed IDs, and uninitialized indexes return errors.
 - Added tests for shared upstream dependencies, multiple roots, root self-matches, tombstones, slot compaction, and invalid inputs.
 - Exact-HEAD formatting, unit tests, race tests, vet, and benchmarks have not been executed in this environment; no passing result or performance claim is made.
+
+
+## P7-662 — Batched changed-node impact extraction (2026-12-05)
+
+- Added `TableLineageGraphIndex.ImpactSubgraphForNodes` and `TableLineageNodeImpact` to combine one reverse reachability pass with one indexed multi-output subgraph extraction for a batch of changed source/intermediate nodes.
+- The result includes a detached copy of the requested node IDs, affected output names in snapshot root order, and the affected output dependency closure. Nodes with no dependent output produce an empty subgraph rather than an error.
+- Added tests for overlapping changes, shared dependency paths, indexed subgraph parity, caller-slice isolation, empty impact, and invalid batches.
+- Formatting and Go test execution against this exact HEAD remain unavailable in this environment; CI jobs are still failing without exposed step logs. No test-pass or speedup claim is made.
