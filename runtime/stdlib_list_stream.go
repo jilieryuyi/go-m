@@ -65,9 +65,6 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 	if list.listGenerator == nil {
 		iterator, err := NewListIterator(list, context)
 		if err != nil { return Value{}, fmt.Errorf("List.Select: %w", err) }
-		if context == nil {
-			context = NewEvaluationContext()
-		}
 		out := make([]Value, 0)
 		for index := int64(0); ; index++ {
 			item, ok, nextErr := iterator.NextWithContext(context)
@@ -139,9 +136,6 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	if list.listGenerator == nil {
 		items, err := list.ListWithContext(context)
 		if err != nil { return Value{}, err }
-		if context == nil {
-			context = NewEvaluationContext()
-		}
 		out := make([]Value, 0)
 		seen := &listValueSet{}
 		for index, item := range items {
@@ -158,7 +152,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				seen.add(snapshot)
 			}
 		}
-		return ListValue(out...), nil
+		return Value{kind: KindList, list: out}, nil
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
