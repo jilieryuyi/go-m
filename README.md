@@ -293,3 +293,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-373 — Distinct comparison-state cleanup](docs/P7-373.md)
 
 - [P7-374 — Distinct fallback retained-slot accounting](docs/P7-374.md)
+
+- [P7-375 — Shared hash-index budget constants](docs/P7-375.md)
