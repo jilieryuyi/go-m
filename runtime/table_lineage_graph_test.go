@@ -185,3 +185,32 @@ func TestTableLineageImpactPathsRejectNegativeInputFilter(t *testing.T) {
   t.Fatalf("expected negative input index error, got %v", err)
  }
 }
+
+func TestTraceColumnLineageGraphDoesNotCollapseDistinctNestedSelectors(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"nested"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output, err := NewTable([]TableColumn{{Name:"joined"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output.planOperation = "NestedProjection"
+	output.planSources = []*Table{source}
+	output.columnLineage = []ColumnLineage{{OutputName:"joined", Sources:[]ColumnLineageSource{
+		{InputIndex:0, ColumnName:"nested", Path:[]string{"key"}},
+		{InputIndex:0, ColumnName:"nested", Path:[]string{"payload", "value"}},
+	}}}
+
+	graph, err := output.TraceColumnLineageGraph("joined")
+	if err != nil { t.Fatalf("trace graph: %v", err) }
+	if len(graph.Nodes) != 2 || len(graph.Edges) != 2 {
+		t.Fatalf("graph shape = %#v", graph)
+	}
+	if len(graph.Nodes[0].SourcePath) != 0 {
+		t.Fatalf("node-level path must be empty when outgoing selectors differ: %#v", graph.Nodes[0])
+	}
+	want := [][]string{{"key"}, {"payload", "value"}}
+	for i := range want {
+		if !equalStringSlices(graph.Edges[i].SourcePath, want[i]) {
+			t.Fatalf("edge[%d] path = %#v, want %#v", i, graph.Edges[i].SourcePath, want[i])
+		}
+	}
+}
+
