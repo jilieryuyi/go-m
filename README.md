@@ -621,3 +621,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-573 — Metadata removal and construction-boundary semantics](docs/P7-573.md)
 
 - [P7-574 — Table metadata construction boundaries](docs/P7-574.md)
+
+- [P7-575 — Nested metadata scope and annotation isolation](docs/P7-575.md)
