@@ -4695,3 +4695,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added regressions for nested Record equality budget exhaustion, retry, and accounting of Record and scalar pairs.
 - Nesting-depth overflow remains a stable terminal error; traversal-budget exhaustion remains caller/context scoped.
 - No public M syntax or API change. Go formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified.
+
+
+## P7-368 — Structural equality work-stack memory budget (2026-12-04)
+
+- Added conservative byte accounting for pending equality work items.
+- List/Record child tasks are reserved atomically before the container checkpoint is removed or children are appended.
+- Byte-budget failure preserves the container pair; retry with a fresh context resumes safely.
+- Added regressions for atomic failed reservation, checkpoint preservation, and successful retry.
+- No public API or M syntax change. Formatting, tests, race, vet, and exact-HEAD CI remain unverified.
