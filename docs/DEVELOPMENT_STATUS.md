@@ -5120,3 +5120,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Local Group now checks host cancellation after retaining a source row, after lazy candidate-key extraction, after key comparison, and after aggregation callbacks, before advancing the corresponding checkpoint.
 - Added runtime/table_group_source_cancel_retry_test.go covering source-row cancellation and lazy-key cancellation, retained candidate state, successful retry, memoized key evaluation, and exactly-once source cleanup.
 - Exact-HEAD formatting and Go test/race/vet validation remain unconfirmed; recent GitHub Actions jobs expose no usable step summaries or logs.
+
+
+## P7-424 — Exactly-once Group aggregation callback publication (2026-12-04)
+
+- Added a pending aggregation-value checkpoint. A callback that returns a value and cancels the host context now leaves the value pending; retry publishes it without invoking the callback twice.
+- Active-group cleanup clears the pending callback checkpoint.
+- Added runtime/table_group_aggregation_cancel_retry_test.go covering cancellation after callback completion, retained result publication, and exactly-once callback execution.
+- Actions job metadata shows immediate failures with empty steps and runner_id=0, indicating failure before runner/test execution. Exact-HEAD Go validation remains unconfirmed.
