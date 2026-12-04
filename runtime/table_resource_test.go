@@ -260,3 +260,24 @@ func TestTableWorkingSetConcurrentReserveAndRefundSameOwner(t *testing.T) {
 		t.Fatalf("context bytes after cleanup = %d, want 0", got)
 	}
 }
+
+
+func TestTableSliceGrowthSlackSaturatesOnByteOverflow(t *testing.T) {
+	maxInt := int(^uint(0) >> 1)
+	maxInt64 := int64(^uint64(0) >> 1)
+	capacity, slack := tableSliceGrowthSlack(1, maxInt/4+1, maxInt64)
+	if capacity <= maxInt/4+1 {
+		t.Fatalf("capacity=%d, want geometric capacity above required length", capacity)
+	}
+	if slack != maxInt64 {
+		t.Fatalf("overflowing slack=%d, want saturated MaxInt64", slack)
+	}
+	capacity, slack = tableSliceGrowthSlack(1, maxInt/4+1, -1)
+	if capacity <= maxInt/4+1 || slack != maxInt64 {
+		t.Fatalf("negative element estimate result=(%d,%d), want capacity above required and saturated MaxInt64", capacity, slack)
+	}
+	_, slack = tableSliceGrowthSlack(1, 2, 0)
+	if slack != 0 {
+		t.Fatalf("zero-size element slack=%d, want 0", slack)
+	}
+}

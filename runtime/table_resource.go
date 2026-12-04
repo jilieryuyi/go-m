@@ -177,5 +177,14 @@ func tableSliceGrowthSlack(currentCapacity, requiredLength int, elementBytes int
 		}
 		next *= 2
 	}
-	return next, int64(next-requiredLength) * elementBytes
+	slackSlots := uint64(next - requiredLength)
+	if slackSlots == 0 || elementBytes == 0 {
+		return next, 0
+	}
+	if elementBytes < 0 || slackSlots > uint64(^uint64(0)>>1)/uint64(elementBytes) {
+		// Saturation makes the caller's subsequent reservation fail safely
+		// instead of allowing an overflowed estimate to undercharge memory.
+		return next, int64(^uint64(0) >> 1)
+	}
+	return next, int64(slackSlots * uint64(elementBytes))
 }
