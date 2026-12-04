@@ -3,6 +3,7 @@ package runtime
 import (
 	"sync"
 	"sync/atomic"
+	"context"
 	"testing"
 	"time"
 
@@ -51,14 +52,17 @@ func TestSectionNestedRecordListConcurrentDemandAcrossContexts(t *testing.T) {
 	}
 	results := make(chan result, callers)
 	start := make(chan struct{})
+	contexts := make([]*observedAfterFuncContext, callers)
 	var ready sync.WaitGroup
 	ready.Add(callers)
 	for i := 0; i < callers; i++ {
 		index := i % 2
+		host := &observedAfterFuncContext{Context: context.Background()}
+		contexts[i] = host
 		go func() {
 			ready.Done()
 			<-start
-			item, itemErr := rows.ListItem(NewEvaluationContext(), int64(index))
+			item, itemErr := rows.ListItem(NewEvaluationContextWithContext(host), int64(index))
 			results <- result{index: index, value: item, err: itemErr}
 		}()
 	}
@@ -71,8 +75,25 @@ func TestSectionNestedRecordListConcurrentDemandAcrossContexts(t *testing.T) {
 		t.Fatal("nested section dependency did not start")
 	}
 
-	// Keep the shared dependency in flight while independent contexts join.
-	time.Sleep(10 * time.Millisecond)
+	// Wait until every caller has registered its cancellation wake-up. Each
+	// caller is now blocked on either its list-item thunk or the shared Gate.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		registered := 0
+		for _, host := range contexts {
+			if host.registrations.Load() > 0 {
+				registered++
+			}
+		}
+		if registered == callers {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(releaseGate)
+			t.Fatalf("only %d/%d callers joined the nested lazy wait path", registered, callers)
+		}
+		time.Sleep(time.Millisecond)
+	}
 	close(releaseGate)
 
 	for i := 0; i < callers; i++ {
