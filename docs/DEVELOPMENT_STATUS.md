@@ -5029,3 +5029,14 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime implementation commit: `63626cfb3a7523f1b23a97565c6360043a4a9c28` and follow-up pointer-callsite correction: `7ab69e6c339e5c7e061d7d4df810ce79e51022d0`.
 - Regression test commits: `1384383b370c0c6cde5dc6a4084e9a557288f86b` and `634fc59f1ebee38c13587b7c16e0c70ff865f781`.
 - Actions run #4275 (`47254471514`) completed as failure, but its job exposed no steps and no logs; actual Go test execution is unconfirmed. Local validation could not run because this environment cannot resolve github.com for cloning. Treat CI as infrastructure-inconclusive, not as evidence of a code test failure or success.
+
+
+## P7-414 — Preserve early Close errors on subsequent Next (2026-12-04)
+
+- Found a follow-on lifecycle defect in P7-413: wrappers cached a source Close error, but several Next methods returned only terminalErr. When callers explicitly closed before EOF, terminalErr was nil and a later Next incorrectly looked like clean EOF.
+- Added tableIteratorClosedError to preserve an existing operation error while surfacing the cached Close error when no earlier terminal error exists. Applied it to the filter, fused filter, projection/filter, filter/projection, transform, Distinct, and project-Distinct wrapper paths.
+- Made validating iterator Close tolerate a nil upstream iterator while still clearing its retained schema and state.
+- Added regressions proving Filter and Transform return the original source Close error on a subsequent Next, without invoking source Close a second time.
+- Runtime commits: e5084fad658dabdd3615f8466c9a1fe4626cffb0, 069d486bd9a49567a855c215d4467379e246e812.
+- Test commit: bdc23d830ba8f4096aaa8d3b55da535a9acf6850.
+- Hosted CI and local Go test validation pending.
