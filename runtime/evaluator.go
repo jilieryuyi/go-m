@@ -625,6 +625,11 @@ func (e *Evaluator) evaluateListRange(expression *ast.ListRangeExpr, environment
 	if err != nil { return Value{}, err }
 	endValue, err := e.EvaluateWithContext(expression.End, environment, context)
 	if err != nil { return Value{}, err }
+	return evaluateListRangeBounds(startValue, endValue)
+}
+
+// evaluateListRangeBounds is shared by interpreter and compiled execution.
+func evaluateListRangeBounds(startValue, endValue Value) (Value, error) {
 	startRat, okStart := startValue.Number()
 	endRat, okEnd := endValue.Number()
 	if !okStart || !okEnd || !startRat.IsInt() || !endRat.IsInt() {
@@ -639,7 +644,6 @@ func (e *Evaluator) evaluateListRange(expression *ast.ListRangeExpr, environment
 	if !distance.IsInt64() { return Value{}, ErrListTooLarge }
 	return numericRangeValue(start, distance.Int64()), nil
 }
-
 func (e *Evaluator) evaluateItemAccess(expression *ast.ItemAccessExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	target, err := e.EvaluateWithContext(expression.Target, environment, context)
 	if err != nil { return Value{}, err }
