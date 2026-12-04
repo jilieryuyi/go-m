@@ -4920,3 +4920,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Successful transfer and Close refund the exact context that owns the reservation.
 - Commits: `547de6718a97ad7b6ceed4f2d1bf9d6c7e562713` (reservation accessor), `c14daf096009dbfadace760123e651b64cb91296` (Distinct synchronization), `0d94f2001507ac7545aafc7c7305edabaa0272d2` (regression test).
 - Exact-HEAD CI is inconclusive while Actions fails before runner allocation.
+
+
+## P7-402 — Streaming Join index reservation ownership (2026-12-04)
+
+- Replaced Join's raw index reservation context/byte pair with the shared `retainedByteReservation` owner token.
+- Match tracking, hash-index base and entries, and fallback-index growth are now charged through one token before retained structures mutate.
+- Failed or cancelled unpublished index builds release the token; published index state releases it on Close. The build snapshot retains its independent token across transient index-build retries.
+- Added a Close/refund regression; matching semantics and operator statistics remain unchanged.
+- Implementation commit: `a827fe77cc2da4970e06cd955c686c7c44e815c2`; test commits: `7451c9f02f4cc9437a2f975a42f276eaf48f575d`, `b67459e989cba0b8b2530e679a3c0baae74c26e9`.
+- Exact-HEAD CI pending; runner allocation failures without executed steps remain inconclusive.
