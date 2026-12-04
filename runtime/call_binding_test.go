@@ -209,3 +209,16 @@ func TestSharedArgumentPositionBinderDrivesEagerAndLazyBinding(t *testing.T) {
 		t.Fatalf("lazy binding = %#v, want [first nil last]", lazy)
 	}
 }
+
+
+func TestEagerAndLazyBindersValidateCallShapeBeforeValues(t *testing.T) {
+	parameters := []callParameter{{name: "value"}}
+	_, eagerErr := bindCallArguments(parameters, []*ast.Argument{nil}, []Value{NumberFromInt64(1)})
+	if eagerErr == nil || !strings.Contains(eagerErr.Error(), "invalid invocation argument") {
+		t.Fatalf("eager malformed-call error = %v", eagerErr)
+	}
+	_, lazyErr := bindCallArgumentThunks(parameters, []*ast.Argument{nil}, []*Thunk{nil})
+	if lazyErr == nil || !strings.Contains(lazyErr.Error(), "invalid invocation argument") {
+		t.Fatalf("lazy malformed-call error = %v", lazyErr)
+	}
+}
