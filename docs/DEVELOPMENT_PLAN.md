@@ -3599,3 +3599,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Add reference-algorithm parity tests for shared/diamond dependency paths.
 - [x] Add allocation benchmarks for 16, 64, and 256 roots.
 - [ ] Run formatting, full tests, race tests, vet, and the new benchmark on the exact commit; review CI logs and record measured before/after results.
+
+
+## P7-649 — Generation-stamped output reachability workspace
+
+- [x] Replace per-root visited-map clearing with generation stamps.
+- [x] Handle generation counter rollover safely.
+- [x] Add rollover regression coverage.
+- [x] Benchmark generation stamps against reused-map clearing and fresh per-root state.
+- [ ] Run formatting, full tests, race tests, vet, pinned Unicode verification, lexer fuzz, and benchmark on the exact commit; record measured results and inspect CI logs.
