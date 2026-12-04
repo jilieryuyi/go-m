@@ -51,12 +51,25 @@ func TestGroupIncrementalHashIndexReservationIsAtomicWithGroupCreation(t *testin
 		mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
 	})
 	if err != nil { t.Fatal(err) }
-	// Base 64 + first group descriptor/slot 224 + key/row index 98.
-	// Permit that complete first group, but not the second one.
-	ctx := NewEvaluationContextWithLimits(nil, 100, 64+322+200)
+
+	firstKey, _, err := tableValuesKey([]Value{TextValue("a")})
+	if err != nil { t.Fatal(err) }
+	secondKey, _, err := tableValuesKey([]Value{TextValue("b")})
+	if err != nil { t.Fatal(err) }
+	groupBytes := int64(64 + 24 + tableGroupStateSlotBytes)
+	firstIndexBytes := tableHashIndexKeyEntryBytes(firstKey) + tableHashIndexRowSlotBytes
+	secondIndexBytes := tableHashIndexKeyEntryBytes(secondKey) + tableHashIndexRowSlotBytes
+	// Admit the base index and first complete group, but make the second
+	// group's combined descriptor/index reservation one byte too large.
+	limit := int64(64) + groupBytes + firstIndexBytes + groupBytes + secondIndexBytes - 1
+	ctx := NewEvaluationContextWithLimits(nil, 100, limit)
 	_, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, nil, GroupKindGlobal)
 	if err == nil { t.Fatal("expected second group reservation to exceed byte budget") }
 	if stats.Groups != 1 { t.Fatalf("groups created=%d, want 1", stats.Groups) }
-	if stats.GroupRetainedBytes != 224 { t.Fatalf("group retained bytes=%d, want 224", stats.GroupRetainedBytes) }
-	if stats.GroupHashIndexBytes != 64+98 { t.Fatalf("group hash-index bytes=%d, want %d", stats.GroupHashIndexBytes, 64+98) }
+	if stats.GroupRetainedBytes != uint64(groupBytes) {
+		t.Fatalf("group retained bytes=%d, want %d", stats.GroupRetainedBytes, groupBytes)
+	}
+	if stats.GroupHashIndexBytes != uint64(64+firstIndexBytes) {
+		t.Fatalf("group hash-index bytes=%d, want %d", stats.GroupHashIndexBytes, 64+firstIndexBytes)
+	}
 }
