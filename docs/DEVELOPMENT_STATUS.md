@@ -5775,3 +5775,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added generation reuse, stale-mark, wraparound, and concurrent traversal regression tests.
 - Documentation: [P7-521](P7-521.md).
 - Tests, race checks, vet, formatting, and benchmarks have not been executed; hosted Actions logs remain unavailable.
+
+## P7-522 — Batched lineage traversal (2026-12-04)
+
+- Added context-aware and convenience batch APIs for upstream/downstream traversal from multiple starting node IDs.
+- Batch results are the graph-order union of independent per-root traversals; duplicate and unknown start IDs are ignored, and all valid start nodes are excluded from results.
+- Reused one exclusively owned BFS workspace sequentially across all roots in a batch.
+- Added tests for union semantics, shared descendants, duplicate/missing starts, per-root budgets, and cancellation.
+- Added a 4,096-node / 32-start allocation benchmark.
+- Documentation: [P7-522](P7-522.md).
+- Tests, race checks, vet, formatting, and benchmarks have not been executed; hosted Actions logs remain unavailable.
