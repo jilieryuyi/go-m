@@ -1142,7 +1142,7 @@ func TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary(t *testing.
 	for _, source := range []string{
 		`Value.Is(Source, type record)`,
 		`Value.Is(Source, type [Answer = number, Label = text])`,
-		`Value.As(Source, type [Answer = number])`,
+		`Value.As(Source, type [Answer = number, ...])`,
 		`Type.ForValue(Source)`,
 	} {
 		if source == "Type.ForValue(Source)" {
