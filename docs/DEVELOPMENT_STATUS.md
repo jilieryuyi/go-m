@@ -7824,3 +7824,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Success is memoized at all layers; transient row-budget failure leaves all layers retryable; permanent root-cause identity is retained and memoized across all layers.
 - No production change was justified by source inspection. See `docs/P8-84.md`.
 - Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-85)
+
+- Found and fixed a real gap: direct host-created Thunk chains could bypass EvaluationContext's depth limit because Thunk.Force did not reserve an evaluator frame.
+- Thunk.Force now reserves one frame only for the execution owner. Cached reads and waiters do not consume depth. A depth-limit rejection returns the thunk to pending and retains its evaluator.
+- Added tests for deep direct thunk chains, retry with a larger budget, indirect thunk cycles, and depth-frame cleanup.
+- See `docs/P8-85.md`.
+- Go tests, race detector, vet, and exact-HEAD CI remain unverified.
