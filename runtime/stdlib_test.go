@@ -1317,11 +1317,11 @@ func TestTableMetadataDoesNotFlowIntoExtractedCells(t *testing.T) {
 	}{
 		{
 			name: "ToRecords",
-			source: `Value.Metadata(Table.ToRecords(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]))){0}.A)`,
+			source: `Value.Metadata(Table.ToRecords(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"])){0}.A)`,
 		},
 		{
 			name: "ToRows",
-			source: `Value.Metadata(Table.ToRows(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]))){0}{0})`,
+			source: `Value.Metadata(Table.ToRows(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"])){0}{0})`,
 		},
 		{
 			name: "Column",
