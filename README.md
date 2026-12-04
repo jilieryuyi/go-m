@@ -432,3 +432,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-452 — Nested Record/List keys through Table.Distinct](docs/P7-452.md)
 - [P7-453 — Table.Distinct equation criteria](docs/P7-453.md)
 - [P7-454 — Table.Distinct comparer functions](docs/P7-454.md)
+- [P7-455 — Table.Group comparer support](docs/P7-455.md)
