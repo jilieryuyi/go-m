@@ -4982,4 +4982,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The test verifies that the post-Result growth is charged against the active evaluation byte limit, a rejected growth returns `ErrEvaluationByteLimit`, the partially built result is not exposed, the accumulator is closed, and temporary GroupIncremental reservations are refunded.
 - Runtime implementation is unchanged; this closes the failure-path coverage for P7-407's Result-phase accounting.
 - Test commit: `3f5cc3ef4b3e842536fd3f5c3919b2203fbaea05`.
-- Hosted CI and local Go test validation are pending.
+- Exact test-commit Actions run #4244 (`47253390244`) failed with zero job steps exposed; no runner/test execution is confirmed, so this is infrastructure-inconclusive rather than a Go test failure. Local Go test validation is also pending.
