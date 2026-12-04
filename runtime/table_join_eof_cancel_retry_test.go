@@ -71,6 +71,9 @@ func TestStreamingJoinRetainsProbeEOFWhenSourceCancels(t *testing.T) {
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
 		t.Fatalf("terminal Next = (ok=%t, err=%v), want EOF", ok, err)
 	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if left.closed != 1 {
 		t.Fatalf("left source Close calls=%d, want exactly one", left.closed)
 	}
