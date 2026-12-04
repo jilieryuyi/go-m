@@ -308,3 +308,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-385 — Join cleanup under probe Close failure](docs/P7-385.md)
 - [P7-386 — Owned reservations for Join build snapshots](docs/P7-386.md)
 - [P7-387 — Join build reservation terminal-path coverage](docs/P7-387.md)
+- [P7-388 — Join reservation ownership across context retries](docs/P7-388.md)
