@@ -3449,3 +3449,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add an explicit cache-size/retention benchmark for wide DAGs with shared subgraphs and path fan-out.
 - Consider a batch API for comparing one baseline index against multiple candidate indexes only if real call sites need it; avoid premature API expansion.
 - Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact HEAD.
+
+
+## P7-610 follow-up
+
+- Verify change-set semantics and benchmarks on an environment with Go toolchain access.
+- Measure apply-vs-rebuild cost and identify which derived structures dominate: adjacency maps, topological order, reachability validation, and output dependency matrix.
+- Implement targeted maintenance for node/edge lookup and adjacency maps while retaining a full-validation fallback for structural changes.
+- Introduce a dependency invalidation strategy: determine affected output roots from reverse reachability, then recompute only their dependency rows.
+- Add randomized differential tests: apply a sequence of change sets and compare every resulting graph/index query with a freshly rebuilt index.
+- Define version ancestry/change sequence metadata only when consumers need durable revision identities; avoid storing mutable history inside snapshots.
