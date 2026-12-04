@@ -6289,3 +6289,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Evidence is limited to the concrete M expressions in runtime/stdlib_test.go; other table operators and error/serialization paths remain open.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
+
+## P7-580 — table combination and grouping metadata (2026-12-04)
+
+- Added M-level regression coverage for Table.Combine cell metadata retention.
+- Added Table.Group cases for a key cell and an aggregation that explicitly returns a source cell.
+- No row-level metadata claim is made: the standard-library surface inspected here does not register Table.FromRecords, so row-record construction is not currently exercised through this M test path.
+- Evidence is limited to the listed expressions; joins, other group aggregations, custom comparers, and row-level metadata remain open.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
