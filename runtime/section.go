@@ -22,6 +22,10 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 	if program == nil {
 		return Value{}, fmt.Errorf("nil M program")
 	}
+	// Lazy thunks and nested closures may retain expression pointers long after
+	// this method returns. Detach the complete document before publishing any
+	// runtime value so caller mutations cannot rewrite deferred computation.
+	program = ast.CloneProgram(program)
 	if environment == nil {
 		environment = NewEnvironment(nil)
 	}
@@ -60,6 +64,13 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 // the section does not force any member expression, preserving M's dependency
 // driven evaluation model. Shared members are exported as lazy fields.
 func (e *Evaluator) EvaluateSection(declaration *ast.Section, parent *Environment) (*SectionEnvironment, error) {
+	if declaration == nil {
+		return nil, fmt.Errorf("invalid section declaration")
+	}
+	return e.evaluateSectionSnapshot(ast.CloneSection(declaration), parent)
+}
+
+func (e *Evaluator) evaluateSectionSnapshot(declaration *ast.Section, parent *Environment) (*SectionEnvironment, error) {
 	if e == nil || declaration == nil || declaration.Name == nil {
 		return nil, fmt.Errorf("invalid section declaration")
 	}
