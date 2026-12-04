@@ -6830,3 +6830,8 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Detects forward/backward reachability intersection during backward traversal instead of scanning every node afterward.
 - Sequential repair semantics and immutable snapshot behavior are preserved by private working copies.
 - Exact-HEAD tests and CI remain unverified; the preceding run failed and its logs were unavailable.
+
+
+### P7-635 benchmark coverage
+
+Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology repair cases at 128/512/2048 nodes and batch sizes 2/4/8. It calls `b.ReportAllocs()` and isolates the repair function. Execution and baseline comparison are pending because the current Actions job fails before exposing usable step/log details.
