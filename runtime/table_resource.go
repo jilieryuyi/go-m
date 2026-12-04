@@ -21,6 +21,9 @@ const (
 // Shared deterministic hash-index accounting constants. These estimate
 // logical retained structures, not Go map bucket allocation or growth slack.
 const (
+	// groupState contains three slice headers (keys, accumulators, and
+	// accounted accumulator bytes) on the supported 64-bit Go targets.
+	tableGroupStateSlotBytes int64 = 72
 	tableHashIndexBaseBytes int64 = 64
 	tableHashIndexRowSlotBytes int64 = 8
 	tableHashIndexKeyEntryOverheadBytes int64 = 88
