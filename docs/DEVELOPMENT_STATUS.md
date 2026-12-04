@@ -6468,3 +6468,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression coverage that mutating returned node paths, edge paths, and dependency references cannot mutate the immutable index snapshot.
 - No M standard-library API or StandardLibraryVersion change.
 - Exact-HEAD Go tests, race checks, vet, and benchmarks remain unverified until CI executes the relevant steps.
+
+## P7-599 — Cancellable and budgeted impact-path traversal (2026-12-04)
+
+- Added TraceColumnImpactPathsWithContext; the existing TraceColumnImpactPaths remains source-compatible and delegates with context.Background.
+- Extended TableColumnImpactQuery with MaxDepth and MaxStates. Cancellation is checked throughout DFS; positive budgets bound path depth and the number of entered node states across all output roots.
+- Added regression coverage for normal traversal, pre-cancelled context, depth/state exhaustion, and invalid negative budgets.
+- No M standard-library API or StandardLibraryVersion change.
+- Exact-HEAD Go tests, race checks, vet, and benchmarks remain unverified.
