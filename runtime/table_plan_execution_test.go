@@ -43,6 +43,12 @@ func TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
+	if result.Stats.RowsReturned != 2 || !result.Stats.Closed {
+		t.Fatalf("execution stats = %#v", result.Stats)
+	}
+	if len(result.Stats.PhysicalNodes) == 0 {
+		t.Fatalf("expected physical iterator mapping in execution stats: %#v", result.Stats)
+	}
 	if result.Rows != 2 || len(result.Table.Rows()) != 2 {
 		t.Fatalf("materialized rows = %d, result rows = %d", result.Rows, len(result.Table.Rows()))
 	}
