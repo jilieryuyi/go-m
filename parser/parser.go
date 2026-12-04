@@ -71,14 +71,17 @@ func (p *Parser) Errors() []Diagnostic {
 // ParseProgram parses either an expression document or a section document.
 func (p *Parser) ParseProgram() *ast.Program {
 	start := p.current().Start
+	var program *ast.Program
 	if p.current().Kind == token.Section || p.literalAttributesFollowedBy(token.Section) {
-		return p.parseSectionDocument(start)
+		program = p.parseSectionDocument(start)
+	} else {
+		expr := p.parseExpression(0)
+		program = &ast.Program{Base: ast.Base{Range: ast.Span{Start: start, End: expr.GetSpan().End}}, Expression: expr}
+		if p.current().Kind != token.EOF {
+			p.report(p.current(), "unexpected token after expression: "+p.current().String())
+		}
 	}
-	expr := p.parseExpression(0)
-	program := &ast.Program{Base: ast.Base{Range: ast.Span{Start: start, End: expr.GetSpan().End}}, Expression: expr}
-	if p.current().Kind != token.EOF {
-		p.report(p.current(), "unexpected token after expression: "+p.current().String())
-	}
+	program.HasSyntaxErrors = len(p.errors) != 0
 	return program
 }
 
