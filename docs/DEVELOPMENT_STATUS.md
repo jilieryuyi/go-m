@@ -7249,3 +7249,15 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added tests for dependency release, concurrent unique claims, failure propagation, independent branch completion, and cancellation.
 - Persistence, process-restart restore, lease recovery, distributed coordination, and durable exactly-once execution are not implemented in this phase.
 - Exact-HEAD gofmt, unit tests, race, and vet remain unverified; no passing result is claimed.
+
+
+## P7-699 — Execution checkpoints and recovery (2026-12-05)
+
+- Added `TableIncrementalExecutionRunStore` with Save/Load contract and a concurrency-safe in-memory reference store.
+- Added `Checkpoint` to persist a detached, consistent run snapshot under the run transition lock.
+- Added SHA-256 schedule fingerprints to run snapshots and restore-time checks for schedule structure and before/after version IDs.
+- Added `RestoreTableIncrementalExecutionRun` to rebuild task indexes and dependency edges from a checkpoint and the exact schedule.
+- Running tasks are not automatically replayed: restore rejects them by default. Explicit `RecoverRunningTasks` moves them back to Ready while preserving attempts; this is at-least-once and requires idempotent/fenced task effects.
+- Added tests for checkpoint continuation, interrupted-task recovery policy, schedule mismatch, and detached memory-store snapshots.
+- The in-memory store is not process-durable. Database/log-backed persistence, leases, automatic retries, and distributed exactly-once remain future work.
+- Exact-HEAD gofmt, unit tests, race, and vet remain unverified; no passing result is claimed.
