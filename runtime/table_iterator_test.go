@@ -408,8 +408,8 @@ func TestLazyIteratorWrappersCloseExactlyOnceAndReplayError(t *testing.T) {
 			if inner.closeCalls != 1 {
 				t.Fatalf("upstream Close calls = %d, want exactly 1", inner.closeCalls)
 			}
-			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || err != nil {
-				t.Fatalf("Next after Close = (ok=%v, err=%v), want clean closed state", ok, err)
+			if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+				t.Fatalf("Next after Close = (ok=%v, err=%v), want cached upstream close error", ok, err)
 			}
 			if inner.nextCalls != 0 {
 				t.Fatalf("upstream Next calls after Close = %d, want 0", inner.nextCalls)
@@ -1954,5 +1954,36 @@ func TestTransformEarlyCloseErrorIsReturnedBySubsequentNext(t *testing.T) {
 	}
 	if source.closeCalls != 1 {
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
+
+
+func TestNestedIteratorWrappersPreserveCloseErrorAndCloseSourceOnce(t *testing.T) {
+	closeErr := errors.New("nested source close failed")
+	source := &lifecycleTestIterator{closeErr: closeErr}
+	inner := &transformTableIterator{
+		inner: source,
+		transform: func(row Value, context *EvaluationContext) (Value, error) { return row, nil },
+		label: "inner transform",
+	}
+	outer := &filterTableIterator{inner: inner}
+
+	if err := outer.Close(); !errors.Is(err, closeErr) {
+		t.Fatalf("outer Close error=%v, want nested source close error", err)
+	}
+	if inner.inner != nil {
+		t.Fatal("inner wrapper retained its source after outer Close")
+	}
+	if outer.inner != nil {
+		t.Fatal("outer wrapper retained inner wrapper after Close")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+	if _, ok, err := outer.Next(NewEvaluationContext()); ok || !errors.Is(err, closeErr) {
+		t.Fatalf("outer Next after Close=(ok=%v, err=%v), want nested close error", ok, err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls after Next=%d, want exactly 1", source.closeCalls)
 	}
 }
