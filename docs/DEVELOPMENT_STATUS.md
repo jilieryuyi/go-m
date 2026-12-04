@@ -5144,3 +5144,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Local Group now checks host cancellation immediately after the source reports EOF. The EOF checkpoint is retained, but aggregation and final output publication are deferred until a healthy retry.
 - Added runtime/table_group_eof_cancel_retry_test.go covering source EOF + cancellation in one Next call, no callback execution in the canceled turn, exactly-once aggregation on retry, final group output, and exactly-once source Close.
 - Go compilation and tests remain unconfirmed due to Actions runner-assignment failures (runner_id=0, no executed steps).
+
+
+## P7-427 — Streaming Join probe-EOF cancellation checkpoint (2026-12-04)
+
+- Added a durable `leftDone` checkpoint to Streaming Join. When the probe iterator returns EOF while canceling the host context, Join now returns cancellation before publishing unmatched build-side tail rows.
+- Healthy retry resumes at the right-tail cursor without polling the exhausted probe source again.
+- Added `runtime/table_join_eof_cancel_retry_test.go` covering cancellation, retained EOF, right-outer tail publication, and exactly-once source cleanup.
+- Go compilation and tests remain unconfirmed because recent Actions jobs fail before runner assignment (runner_id=0, no executed steps).
