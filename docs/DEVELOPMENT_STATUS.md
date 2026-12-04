@@ -5976,3 +5976,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Duplicate named arguments must be rejected by both callable kinds.
 - The test exercises the shared evaluator binding path rather than only testing the lower-level binder in isolation.
 - Runtime behavior is unchanged; this change adds integration-level conformance coverage.
+
+
+## P7-544 — Shared eager and lazy argument placement (2026-12-04)
+
+- Replaced duplicated eager-value and lazy-thunk argument-positioning logic with one shared `bindArgumentPositions` implementation.
+- The shared binder now owns callable signature validation, positional/named ordering, duplicate detection, unknown-name rejection, positional-after-named rejection, and missing-required-parameter validation.
+- Eager binding still materializes omitted optional arguments as null and retains the supplied bitmap; lazy binding preserves nil as the omission marker and does not collapse explicit-null thunks.
+- Added a regression test that checks the common position map and verifies eager/lazy bindings agree for a positional argument followed by a named argument with an omitted optional middle parameter.
+- Exact-HEAD CI remains unverified; the preceding run failed before returning job steps or retrievable logs. No test pass is claimed.
