@@ -147,3 +147,60 @@ func TestTableLineageGraphJSONRoundTripPreservesQualifiedPaths(t *testing.T) {
   t.Fatalf("lineage graph changed after JSON round trip\n got: %#v\nwant: %#v", decoded, graph)
  }
 }
+
+
+func TestTableLineageGraphIndexIsReusableAndDetached(t *testing.T) {
+ graph:=TableLineageGraph{
+  Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"out-id"}},
+  Nodes:[]ColumnLineageGraphNode{
+   {ID:"out-id",PlanNodeID:"p2",Operation:"Select",Column:"out"},
+   {ID:"mid-id",PlanNodeID:"p1",Operation:"Transform",Column:"mid"},
+   {ID:"src-id",PlanNodeID:"p0",Operation:"Source",Column:"source",Terminal:true},
+  },
+  Edges:[]ColumnLineageGraphEdge{
+   {From:"out-id",To:"mid-id",SourceInputIndex:0},
+   {From:"mid-id",To:"src-id",SourceInputIndex:1,SourcePath:[]string{"nested","value"}},
+  },
+ }
+ index,err:=NewTableLineageGraphIndex(graph)
+ if err!=nil { t.Fatalf("create graph index: %v",err) }
+ graph.Nodes[0].Operation="mutated"
+ graph.Edges[1].SourcePath[0]="mutated"
+ if node,ok:=index.Node("out-id"); !ok || node.Operation!="Select" { t.Fatalf("index changed with input graph: %#v, %v",node,ok) }
+ upstream:=index.Upstream("out-id")
+ if len(upstream)!=2 || upstream[0].ID!="mid-id" || upstream[1].ID!="src-id" { t.Fatalf("upstream=%#v",upstream) }
+ downstream:=index.Downstream("src-id")
+ if len(downstream)!=2 || downstream[0].ID!="out-id" || downstream[1].ID!="mid-id" { t.Fatalf("downstream=%#v",downstream) }
+ path,ok:=index.FindPath("out-id","src-id")
+ if !ok || len(path)!=3 { t.Fatalf("path=%#v, found=%v",path,ok) }
+ if got:=index.OutputsDependingOnSource("p0","source"); !reflect.DeepEqual(got,[]string{"out"}) { t.Fatalf("dependent outputs=%#v",got) }
+ snapshot:=index.Graph()
+ snapshot.Nodes[0].Operation="mutated snapshot"
+ if node,_:=index.Node("out-id"); node.Operation!="Select" { t.Fatalf("returned snapshot mutated index: %#v",node) }
+}
+
+func TestDiffTableLineageGraphsReportsStructuralChanges(t *testing.T) {
+ before:=TableLineageGraph{
+  Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"out"}},
+  Nodes:[]ColumnLineageGraphNode{
+   {ID:"out",PlanNodeID:"p1",Operation:"Select",Column:"out"},
+   {ID:"old",PlanNodeID:"p0",Operation:"Source",Column:"old",Terminal:true},
+  },
+  Edges:[]ColumnLineageGraphEdge{{From:"out",To:"old",SourceInputIndex:0}},
+ }
+ after:=TableLineageGraph{
+  Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"out"}},
+  Nodes:[]ColumnLineageGraphNode{
+   {ID:"out",PlanNodeID:"p1",Operation:"Rename",Column:"out"},
+   {ID:"new",PlanNodeID:"p0",Operation:"Source",Column:"new",Terminal:true},
+  },
+  Edges:[]ColumnLineageGraphEdge{{From:"out",To:"new",SourceInputIndex:1,SourcePath:[]string{"record","new"}}},
+ }
+ diff,err:=DiffTableLineageGraphs(before,after)
+ if err!=nil { t.Fatalf("diff graphs: %v",err) }
+ if len(diff.ChangedNodes)!=1 || diff.ChangedNodes[0].Before.Operation!="Select" || diff.ChangedNodes[0].After.Operation!="Rename" { t.Fatalf("changed nodes=%#v",diff.ChangedNodes) }
+ if len(diff.AddedNodes)!=1 || diff.AddedNodes[0].ID!="new" { t.Fatalf("added nodes=%#v",diff.AddedNodes) }
+ if len(diff.RemovedNodes)!=1 || diff.RemovedNodes[0].ID!="old" { t.Fatalf("removed nodes=%#v",diff.RemovedNodes) }
+ if len(diff.AddedEdges)!=1 || diff.AddedEdges[0].To!="new" { t.Fatalf("added edges=%#v",diff.AddedEdges) }
+ if len(diff.RemovedEdges)!=1 || diff.RemovedEdges[0].To!="old" { t.Fatalf("removed edges=%#v",diff.RemovedEdges) }
+}
