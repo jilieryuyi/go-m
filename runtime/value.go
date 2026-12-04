@@ -612,50 +612,45 @@ func lazyRecordValue(fields []LazyRecordField) Value {
 // RecordFieldAtWithContext retrieves one ordered record field without
 // materializing or forcing the remaining fields.
 func (v Value) RecordFieldAtWithContext(index int64, context *EvaluationContext) (RecordField, error) {
-	if context == nil {
-		context = NewEvaluationContext()
+	if context == nil { context = NewEvaluationContext() }
+	if err := context.HostContext().Err(); err != nil { return RecordField{}, err }
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil { return RecordField{}, ErrInvalidEmbeddedDocument }
+		return v.embeddedDocument.document.exports.RecordFieldAtWithContext(index, context)
 	}
-	if err := context.HostContext().Err(); err != nil {
-		return RecordField{}, err
-	}
-	if v.kind != KindRecord {
-		return RecordField{}, ErrTypeMismatch
-	}
-	if index < 0 {
-		return RecordField{}, ErrListIndexOutOfRange
-	}
+	if v.kind != KindRecord { return RecordField{}, ErrTypeMismatch }
+	if index < 0 { return RecordField{}, ErrListIndexOutOfRange }
 	if v.lazyFields != nil {
-		if index >= int64(len(v.lazyFields)) {
-			return RecordField{}, ErrListIndexOutOfRange
-		}
+		if index >= int64(len(v.lazyFields)) { return RecordField{}, ErrListIndexOutOfRange }
 		field := v.lazyFields[index]
 		value, err := field.Thunk.Force(context)
-		if err != nil {
-			return RecordField{}, err
-		}
+		if err != nil { return RecordField{}, err }
 		return RecordField{Name: field.Name, Value: value}, nil
 	}
-	if index >= int64(len(v.record)) {
-		return RecordField{}, ErrListIndexOutOfRange
-	}
+	if index >= int64(len(v.record)) { return RecordField{}, ErrListIndexOutOfRange }
 	return v.record[index], nil
 }
 
 // RecordFieldCount returns the number of fields without forcing lazy values.
 func (v Value) RecordFieldCount() (int64, bool) {
-	if v.kind != KindRecord {
-		return 0, false
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil { return 0, false }
+		return v.embeddedDocument.document.exports.RecordFieldCount()
 	}
-	if v.lazyFields != nil {
-		return int64(len(v.lazyFields)), true
-	}
+	if v.kind != KindRecord { return 0, false }
+	if v.lazyFields != nil { return int64(len(v.lazyFields)), true }
 	return int64(len(v.record)), true
 }
 
+// FieldsWithContext forces record fields in declaration order.
 func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return nil, ErrInvalidEmbeddedDocument }; return v.embeddedDocument.document.exports.FieldsWithContext(context) }; if v.kind != KindRecord { return nil, ErrTypeMismatch }
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil { return nil, ErrInvalidEmbeddedDocument }
+		return v.embeddedDocument.document.exports.FieldsWithContext(context)
+	}
+	if v.kind != KindRecord { return nil, ErrTypeMismatch }
 	if v.lazyFields == nil { return append([]RecordField(nil), v.record...), nil }
 	fields := make([]RecordField, len(v.lazyFields))
 	for i, field := range v.lazyFields {
@@ -666,18 +661,20 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 	return fields, nil
 }
 
-// FieldWithContext evaluates only the requested field of a lazy record.
+// FieldWithContext evaluates only the requested field of a record.
 func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return Value{}, false, ErrInvalidEmbeddedDocument }; return v.embeddedDocument.document.exports.FieldWithContext(name, context) }; if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil { return Value{}, false, ErrInvalidEmbeddedDocument }
+		return v.embeddedDocument.document.exports.FieldWithContext(name, context)
+	}
+	if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
 	if v.lazyFields != nil {
 		if index, exists := v.lazyRecordIndex[name]; exists {
 			value, err := v.lazyFields[index].Thunk.Force(context)
 			return value, true, err
 		}
-		// Preserve compatibility with package-internal values constructed
-		// directly rather than through lazyRecordValue.
 		if v.lazyRecordIndex == nil {
 			for _, field := range v.lazyFields {
 				if field.Name == name {
@@ -693,24 +690,26 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 }
 
 func (v Value) Fields() ([]RecordField, bool) {
-	if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return nil, false }; return v.embeddedDocument.document.exports.Fields() }; if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return Value{}, false }; return v.embeddedDocument.document.exports.Field(name) }; if v.kind != KindRecord || v.lazyFields != nil {
-		return nil, false
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil { return nil, false }
+		return v.embeddedDocument.document.exports.Fields()
 	}
+	if v.kind != KindRecord || v.lazyFields != nil { return nil, false }
 	return append([]RecordField(nil), v.record...), true
 }
 
 func (v Value) Field(name string) (Value, bool) {
-	if v.kind != KindRecord || v.lazyFields != nil {
-		return Value{}, false
+	if v.kind == KindEmbeddedDocument {
+		if v.embeddedDocument == nil { return Value{}, false }
+		return v.embeddedDocument.document.exports.Field(name)
 	}
+	if v.kind != KindRecord || v.lazyFields != nil { return Value{}, false }
 	if index, exists := v.recordIndex[name]; exists && index >= 0 && index < len(v.record) {
 		return v.record[index].Value, true
 	}
 	if v.recordIndex == nil {
 		for _, field := range v.record {
-			if field.Name == name {
-				return field.Value, true
-			}
+			if field.Name == name { return field.Value, true }
 		}
 	}
 	return Value{}, false
