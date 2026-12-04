@@ -441,6 +441,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Replacer.ReplaceText", []string{"text", "old", "new"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) { source, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; old, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; replacement, ok := a[2].Text(); if !ok { return Value{}, ErrTypeMismatch }; return TextValue(strings.ReplaceAll(source, old, replacement)), nil }),
 		},
 		"Table": {
+			stdlibFunction("Table.TransformRows", []string{"table", "transform"}, nil, tableTransformRows),
 			stdlibFunction("Table.InsertRows", []string{"table", "offset", "rows"}, nil, tableInsertRows),
 			stdlibFunction("Table.ReplaceRows", []string{"table", "offset", "count", "rows"}, nil, tableReplaceRows),
 			stdlibFunctionWithOptional("Table.RemoveRows", []string{"table", "offset", "count"}, []int{2}, tableRemoveRows),
