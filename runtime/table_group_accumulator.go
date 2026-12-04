@@ -161,9 +161,8 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					hashChargeBytes += tableHashIndexRowSlotBytes + slack
 				}
 			}
-			if err := chargeIncrementalGroupReservation(context, stats, groupChargeBytes, hashChargeBytes); err != nil { return nil, err }
-			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
+			var initialAccumulatorBytes int64
 			for i, aggregation := range aggregations {
 				state.accumulators[i] = aggregation.NewAccumulator()
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
@@ -171,11 +170,14 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					retained := memory.RetainedBytes()
 					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
 					if retained > 0 {
-						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupAccumulator, retained, 0); err != nil { return nil, err }
+						if initialAccumulatorBytes > int64(^uint64(0)>>1)-retained { return nil, fmt.Errorf("incremental group accumulator reservation overflow") }
+						initialAccumulatorBytes += retained
 						state.accountedAccumulatorBytes[i] = retained
 					}
 				}
 			}
+			if err := chargeIncrementalGroupReservation(context, stats, groupChargeBytes, hashChargeBytes, initialAccumulatorBytes); err != nil { return nil, err }
+			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			match = len(groups)
 			if len(groups) == cap(groups) {
 				grown := make([]groupState, len(groups), nextGroupCapacity)
