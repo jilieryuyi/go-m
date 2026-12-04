@@ -78,3 +78,24 @@ func TestTableLineageGraphRevisionDependencyChangesDoesNotMutateInput(t *testing
 	got[0].OutputName="mutated"
 	if impact.FinalStateAffectedOutputs[0]!="out" { t.Fatal("result aliases input output names") }
 }
+
+
+func TestTableLineageGraphRevisionDependencyChangesDetectsDeeperEdgeMutationWithStableNodeIDs(t *testing.T) {
+	before := TableLineageGraph{
+		Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes:[]ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"p0",Operation:"Project",Column:"out"},
+			{ID:"middle",PlanNodeID:"p1",Operation:"Transform",Column:"middle"},
+			{ID:"leaf",PlanNodeID:"p2",Operation:"Source",Column:"leaf",Terminal:true},
+		},
+		Edges:[]ColumnLineageGraphEdge{{From:"root",To:"middle",SourceInputIndex:0},{From:"middle",To:"leaf",SourceInputIndex:0}},
+	}
+	after:=cloneTableLineageGraph(before)
+	after.Edges[1].SourceInputIndex=1
+	got:=TableLineageGraphRevisionDependencyChanges(TableLineageGraphRevisionImpact{
+		Before:before,After:after,FinalStateAffectedOutputs:[]string{"out"},
+	})
+	if len(got)!=1 || got[0].Kind!=TableLineageDependencyIndirect {
+		t.Fatalf("deeper edge mutation was not classified as indirect: %#v",got)
+	}
+}
