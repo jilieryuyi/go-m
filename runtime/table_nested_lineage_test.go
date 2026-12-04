@@ -119,6 +119,11 @@ func TestNestedRecordExpansionLineageCrossesGeneratedColumnAndBothExpansions(t *
 	if got := graph.Edges[1].SourcePath; len(got) != 1 || got[0] != "person" {
 		t.Fatalf("inner expansion path=%#v, want [person]", got)
 	}
+	if len(graph.Edges[2].References) != 1 ||
+		graph.Edges[2].References[0].Column != "name" ||
+		graph.Edges[2].References[0].AccessKind != "implicit_row" {
+		t.Fatalf("generated-column source reference was not retained: %#v", graph.Edges[2].References)
+	}
 	if err := graph.Validate(); err != nil { t.Fatalf("validate cross-operation graph: %v", err) }
 
 	tableGraph, err := result.TraceTableLineageGraph()
