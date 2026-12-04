@@ -110,6 +110,7 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	if c == nil || c.function == nil || c.captured == nil { return Value{}, ErrInvalidClosure }
 	if c.evaluator == nil { return Value{}, ErrMissingBodyEvaluator }
 	if context == nil { context = NewEvaluationContext() }
+	if err := checkInvocationContext(context); err != nil { return Value{}, err }
 	parameters := c.function.Parameters
 	signature, signatureErr := closureCallParameters(parameters)
 	if signatureErr != nil { return Value{}, signatureErr }
@@ -145,6 +146,7 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	if err != nil {
 		return Value{}, err
 	}
+	if err := checkInvocationContext(context); err != nil { return Value{}, err }
 	if c.function.ReturnType != nil {
 		expected := semantic.TypeFromAST(c.function.ReturnType)
 		matches, matchErr := valueMatchesType(result, expected, context)
