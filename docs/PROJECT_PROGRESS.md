@@ -1586,3 +1586,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added differential tests for positional/named calls, lazy unused named arguments, optional typed parameters, recursion, and invalid call shapes.
 - This improves execution-plan coverage, not the M language feature set. Compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence).
 - Exact-HEAD CI is pending. The preceding P7-564 test commit's workflow failed, but its log endpoint was unavailable; no passing test claim is made.
+
+
+## 2026-12-04 — P7-566 compiled field and item access
+
+- ExecutionPlan now compiles FieldAccessExpr and ItemAccessExpr, including implicit field targets, optional selectors, integer index validation, and lazy list element access.
+- Existing Value field/list APIs remain the semantic boundary, preserving lazy records/lists, cancellation, and memoization behavior.
+- Added interpreter-versus-plan tests for record fields, list indices, nested field selection, and lazy unselected list items.
+- This advances execution-plan coverage only; compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence), unchanged pending conformance evidence.
+- Exact-HEAD CI has not yet produced a visible run; no passing test claim is made.
