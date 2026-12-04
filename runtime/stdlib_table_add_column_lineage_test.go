@@ -578,15 +578,16 @@ func TestAnalyzeColumnDependenciesRetainsReferenceOriginsAndSpans(t *testing.T) 
 	})
 	if err != nil { t.Fatal(err) }
 
-	generator := evalWithStandardLibrary(t, `each [id] + _[quantity] + (let row = _ in row[id])`)
+	generator := evalWithStandardLibrary(t, `each [id] + _[quantity] + (let row = _ in row[id]) + (_)[quantity]`)
 	analysis := AnalyzeColumnDependencies(generator, source)
-	if !analysis.Complete || len(analysis.References) != 3 {
-		t.Fatalf("analysis = %#v, want three proven references", analysis)
+	if !analysis.Complete || len(analysis.References) != 4 {
+		t.Fatalf("analysis = %#v, want four proven references", analysis)
 	}
 	want := []struct{ column, kind string }{
 		{"id", "implicit_row"},
 		{"quantity", "direct_row"},
 		{"id", "row_alias"},
+		{"quantity", "direct_row"},
 	}
 	for i, expected := range want {
 		got := analysis.References[i]
