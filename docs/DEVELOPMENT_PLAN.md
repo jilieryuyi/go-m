@@ -4035,3 +4035,14 @@ Next: inspect producer handoff fairness and cancellation storms under repeated t
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: continue the list-generator fairness audit with repeated transient failures and mixed cached/future-index demand; distinguish correctness from scheduling guarantees and avoid imposing FIFO semantics unless the M runtime contract requires it.
+
+
+## P8-81 — Canceled producer panic and retry ownership
+
+- [x] Block a producer callback, register a live waiter, cancel the producer owner, then release the callback into a panic.
+- [x] Assert panic recovery does not override owner cancellation at the publication boundary.
+- [x] Verify the canceled attempt does not poison shared terminal state.
+- [x] Verify a live waiter retries the same unpublished index and publishes one contiguous value.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: inspect panic recovery for nested generator callbacks and ensure panic conversion preserves useful error context without leaking or publishing canceled owner state.
