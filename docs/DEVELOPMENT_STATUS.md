@@ -6511,3 +6511,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Output diff now compares complete source records for matching stable identities, so Operation and NodeID metadata changes are no longer silently ignored.
 - Added a regression test for an Operation-only change and JSON round-trip preservation.
 - Exact-HEAD Go tests and CI remain unverified; no passing result is claimed.
+
+## P7-605 — Detach lineage graph diff metadata snapshots (2026-12-04)
+
+- Graph diff results now own detached copies of nested node source paths, edge source paths/references, and output dependency source paths across added, removed, and changed records.
+- This prevents a caller mutating either input graph after `DiffTableLineageGraphs` returns from silently rewriting the reported before/after snapshots.
+- Added a regression test that mutates both input graph snapshots after diff construction and verifies changed node and output-source metadata remain unchanged.
+- No M standard-library API or `StandardLibraryVersion` change.
+- Exact-HEAD formatting, Go tests, race checks, vet, and benchmarks remain unverified; the push workflow has not produced a run for this HEAD.
