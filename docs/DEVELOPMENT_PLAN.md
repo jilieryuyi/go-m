@@ -3526,3 +3526,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add an index from stable node position to node ID to avoid scanning the position map during bounded reachability.
 - Benchmark interval repair against full Kahn rebuild at narrow, medium, and graph-wide affected intervals.
 - Keep full candidate validation and Kahn fallback until randomized and exact-HEAD CI evidence is available.
+
+- P7-618 refinement: benchmark the O(V) immutable slice-copy cost separately from bounded reachability/reordering; consider a chunked persistent sequence only if allocation profiles justify it.

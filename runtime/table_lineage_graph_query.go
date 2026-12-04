@@ -551,7 +551,7 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	if !canReuseTableLineageTopologicalOrder(i.topologicalRanks, changes.AddedEdges, i.positions) {
 		var repaired bool
 		topological, topologicalRanks, repaired = repairTableLineageTopologicalOrder(
-			i.topological, i.topologicalRanks, changes.AddedEdges, forward, reverse, i.positions,
+			i.topological, i.topologicalRanks, changes.AddedEdges, snapshot.Nodes, forward, reverse, i.positions,
 		)
 		if !repaired {
 			topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
@@ -609,10 +609,11 @@ func canReuseTableLineageTopologicalOrder(ranks []int, added []ColumnLineageGrap
 func repairTableLineageTopologicalOrder(
 	order, ranks []int,
 	added []ColumnLineageGraphEdge,
+	nodes []ColumnLineageGraphNode,
 	forward, reverse map[string][]ColumnLineageGraphEdge,
 	positions map[string]int,
 ) ([]int, []int, bool) {
-	if len(order) != len(ranks) || len(order) != len(positions) {
+	if len(order) != len(ranks) || len(order) != len(positions) || len(nodes) != len(order) {
 		return nil, nil, false
 	}
 	for _, edge := range added {
@@ -631,7 +632,7 @@ func repairTableLineageTopologicalOrder(
 		forwardSet[to] = struct{}{}
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
-			for _, nextEdge := range forward[orderNodeID(order, current, positions)] {
+			for _, nextEdge := range forward[nodes[current].ID] {
 				next, ok := positions[nextEdge.To]
 				if !ok || ranks[next] < lower || ranks[next] > upper {
 					continue
@@ -649,7 +650,7 @@ func repairTableLineageTopologicalOrder(
 		backwardSet[from] = struct{}{}
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
-			for _, previousEdge := range reverse[orderNodeID(order, current, positions)] {
+			for _, previousEdge := range reverse[nodes[current].ID] {
 				previous, ok := positions[previousEdge.From]
 				if !ok || ranks[previous] < lower || ranks[previous] > upper {
 					continue
@@ -667,12 +668,7 @@ func repairTableLineageTopologicalOrder(
 			}
 		}
 
-		interval := make([]int, 0, upper-lower+1)
-		for _, node := range order {
-			if ranks[node] >= lower && ranks[node] <= upper {
-				interval = append(interval, node)
-			}
-		}
+		interval := append([]int(nil), order[lower:upper+1]...)
 		reordered := make([]int, 0, len(interval))
 		for _, node := range interval {
 			if _, move := backwardSet[node]; move {
@@ -697,29 +693,14 @@ func repairTableLineageTopologicalOrder(
 			return nil, nil, false
 		}
 		updatedOrder := append([]int(nil), order...)
-		position := 0
-		for rank, node := range order {
-			if rank < lower || rank > upper {
-				continue
-			}
-			updatedOrder[rank] = reordered[position]
-			position++
-			_ = node
+		copy(updatedOrder[lower:upper+1], reordered)
+		updatedRanks := append([]int(nil), ranks...)
+		for rank, node := range reordered {
+			updatedRanks[node] = lower + rank
 		}
-		order = updatedOrder
-		ranks = buildTableLineageTopologicalRanks(order, len(ranks))
+		order, ranks = updatedOrder, updatedRanks
 	}
 	return order, ranks, true
-}
-
-// orderNodeID resolves the stable graph node ID for an order rank.
-func orderNodeID(order []int, rank int, positions map[string]int) string {
-	for id, position := range positions {
-		if position == order[rank] {
-			return id
-		}
-	}
-	return ""
 }
 
 func buildTableLineageTopologicalRanks(order []int, nodeCount int) []int {

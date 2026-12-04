@@ -6657,3 +6657,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The repair discovers the forward closure from the inserted edge target and backward closure from its source, both constrained to the affected rank interval; it then stably partitions the interval as backward, unaffected, forward.
 - Multiple insertions are processed against the updated order/rank cache. If the repair detects inconsistent state or an overlap, the caller retains the full Kahn rebuild fallback.
 - Added tests for a bounded backward-edge repair, rank validity, old-snapshot isolation, and atomic rejection of cycle-producing patches. Exact-HEAD CI remains unverified.
+
+
+### P7-618 implementation review
+
+- Bounded reachability resolves node IDs directly from stable node positions, avoiding repeated scans of the position map.
+- Interval extraction and rank updates now touch only the affected rank window. Immutable order/rank slices are still copied on publication, so their allocation cost remains O(V).
+- The focused fixture now exercises an acyclic cross-branch insertion; cycle-producing patches remain covered by atomic rejection tests.

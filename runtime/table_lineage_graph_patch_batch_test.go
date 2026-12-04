@@ -327,12 +327,14 @@ func TestTableLineageGraphIndexRepairsBackwardEdgeWithinAffectedInterval(t *test
 		},
 		Edges: []ColumnLineageGraphEdge{
 			{From: "n0", To: "n1"},
-			{From: "n1", To: "n2"},
 			{From: "n2", To: "n3"},
 		},
 	}
 	base, err := NewTableLineageGraphIndex(graph)
 	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(base.topological, []int{0, 2, 4, 1, 3}) {
+		t.Fatalf("unexpected base topological order: %v", base.topological)
+	}
 	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
 		AddedEdges: []ColumnLineageGraphEdge{{From: "n3", To: "n1", SourceInputIndex: 1}},
 	})
@@ -340,10 +342,10 @@ func TestTableLineageGraphIndexRepairsBackwardEdgeWithinAffectedInterval(t *test
 	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
 		t.Fatalf("repaired order is invalid: %v", next.topological)
 	}
-	if !reflect.DeepEqual(next.topological, []int{0, 4, 3, 1, 2}) {
+	if !reflect.DeepEqual(next.topological, []int{0, 2, 3, 1, 4}) {
 		t.Fatalf("unexpected stable interval repair: %v", next.topological)
 	}
-	if !reflect.DeepEqual(base.topological, []int{0, 1, 2, 3, 4}) {
+	if !reflect.DeepEqual(base.topological, []int{0, 2, 4, 1, 3}) {
 		t.Fatalf("base immutable topological order changed: %v", base.topological)
 	}
 	if len(next.topologicalRanks) != len(next.graph.Nodes) {

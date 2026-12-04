@@ -1691,3 +1691,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added an incremental interval-repair attempt for backward edge insertions. Reachability searches are bounded to the affected topological rank interval; the unaffected prefix/suffix retain their order.
 - Repairs process a batch of added edges sequentially and update the rank cache between insertions. Conservative fallback to full Kahn sorting remains available.
 - Added explicit repair and cycle-atomicity regression tests. This is not yet a benchmark-validated performance claim.
+
+
+### P7-618 implementation review
+
+- Bounded reachability resolves node IDs directly from stable node positions, avoiding repeated scans of the position map.
+- Interval extraction and rank updates now touch only the affected rank window. Immutable order/rank slices are still copied on publication, so their allocation cost remains O(V).
+- The focused fixture now exercises an acyclic cross-branch insertion; cycle-producing patches remain covered by atomic rejection tests.
