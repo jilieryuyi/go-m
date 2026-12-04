@@ -50,3 +50,13 @@ func validatedArgumentThunk(
 	})
 }
 
+
+ 
+// checkInvocationContext rejects calls whose host evaluation context has been
+// canceled. It is used both before dispatch and before publishing a result.
+func checkInvocationContext(context *EvaluationContext) error {
+	if context == nil {
+		return nil
+	}
+	return context.HostContext().Err()
+}
