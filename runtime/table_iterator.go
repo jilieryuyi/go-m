@@ -1193,6 +1193,12 @@ type distinctTableIterator struct {
 	hasPendingRow bool
 	closeErr error
 	terminalErr error
+	pendingKey string
+	pendingKeyHashable bool
+	hasPendingKey bool
+	fallbackCursor int
+	pendingDuplicate bool
+	hasPendingDecision bool
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -1246,38 +1252,69 @@ func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
 
 func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (bool, error) {
 	rowIndex := it.index
-	key, hashable, err := tableRowKey(row, it.keyNames, context)
-	if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
-	if hashable {
-		if _, exists := it.seen[key]; exists {
-			it.index++
-			if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn: 1, RowsRejected: 1}) }
-			return false, nil
+	commit := func(keep bool) (bool, error) {
+		it.index++
+		if it.stats != nil {
+			stats := TableOperatorStats{RowsIn: 1}
+			if keep { stats.RowsOut = 1 } else { stats.RowsRejected = 1 }
+			it.stats.addOperatorAtNode("Distinct", it.nodeID, stats)
 		}
-		charge := int64(len(key)+96)
-		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0, it.nodeID); err != nil { return false, err }
-		it.seen[key] = struct{}{}
-	} else {
-		for _, existing := range it.fallback {
-			// Check cancellation between retained-value comparisons. A cancelled
-			// evaluation is transient, so the caller can retry this pending row
-			// with a live context without losing the fallback index.
-			if err := context.HostContext().Err(); err != nil { return false, err }
-			if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
-			equal, compareErr := valuesEqualWithContext(row, existing, context)
-			if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
-			if equal {
-				it.index++
-				if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn: 1, RowsRejected: 1}) }
-				return false, nil
-			}
-		}
-		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0, it.nodeID); err != nil { return false, err }
-		it.fallback = append(it.fallback, row)
+		it.pendingKey = ""
+		it.pendingKeyHashable = false
+		it.hasPendingKey = false
+		it.fallbackCursor = 0
+		it.pendingDuplicate = false
+		it.hasPendingDecision = false
+		return keep, nil
 	}
-	it.index++
-	if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{RowsIn: 1, RowsOut: 1}) }
-	return true, nil
+	if it.hasPendingDecision {
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		return commit(!it.pendingDuplicate)
+	}
+	if !it.hasPendingKey {
+		key, hashable, err := tableRowKey(row, it.keyNames, context)
+		if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
+		it.pendingKey = key
+		it.pendingKeyHashable = hashable
+		it.hasPendingKey = true
+	}
+	if it.pendingKeyHashable {
+		if _, exists := it.seen[it.pendingKey]; exists {
+			it.pendingDuplicate = true
+			it.hasPendingDecision = true
+			if err := context.HostContext().Err(); err != nil { return false, err }
+			return commit(false)
+		}
+		charge := int64(len(it.pendingKey)+96)
+		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0, it.nodeID); err != nil { return false, err }
+		it.seen[it.pendingKey] = struct{}{}
+		it.pendingDuplicate = false
+		it.hasPendingDecision = true
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		return commit(true)
+	}
+	for it.fallbackCursor < len(it.fallback) {
+		if err := context.HostContext().Err(); err != nil { return false, err }
+		if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
+		equal, compareErr := valuesEqualWithContext(row, it.fallback[it.fallbackCursor], context)
+		if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
+		it.fallbackCursor++
+		if err := context.HostContext().Err(); err != nil {
+			if equal { it.pendingDuplicate = true; it.hasPendingDecision = true }
+			return false, err
+		}
+		if equal {
+			it.pendingDuplicate = true
+			it.hasPendingDecision = true
+			return commit(false)
+		}
+	}
+	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, 72, 0, it.nodeID); err != nil { return false, err }
+	it.fallback = append(it.fallback, row)
+	it.pendingDuplicate = false
+	it.hasPendingDecision = true
+	if err := context.HostContext().Err(); err != nil { return false, err }
+	return commit(true)
 }
 
 // projectDistinctTableIterator fuses a projection directly into Distinct.
