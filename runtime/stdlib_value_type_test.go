@@ -948,3 +948,20 @@ func TestConstructingListAndRecordConversionsDropSourceMetadata(t *testing.T) {
 		})
 	}
 }
+
+func TestValueRemoveMetadataClearsOnlyMetadata(t *testing.T) {
+	value := evalTypeLibrary(t, `Value.RemoveMetadata(Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Origin = "host"]))`)
+	if metadata, found := value.Metadata(); found {
+		t.Fatalf("metadata = %s, found=%v; want no attached metadata", metadata.String(), found)
+	}
+	declared, found := value.DeclaredType()
+	if !found || declared.String() != "number" {
+		t.Fatalf("declared type = %v, found=%v; RemoveMetadata must not remove the declared type", declared, found)
+	}
+	if value.Kind() != KindNumber || value.String() != "42" {
+		t.Fatalf("underlying value changed: kind=%v value=%s", value.Kind(), value.String())
+	}
+	if got := evalTypeLibrary(t, `Value.Metadata(Value.RemoveMetadata(Value.ReplaceMetadata("x", [Origin = "host"])))`); got.Kind() != KindRecord || got.String() != "[]" {
+		t.Fatalf("Value.Metadata after removal = %s, want []", got.String())
+	}
+}
