@@ -3484,3 +3484,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add randomized structural patch differential sequences before introducing incremental adjacency mutations.
 - Prototype copy-on-write Forward/Reverse adjacency bucket updates for edge additions/removals, with full validation and atomic publication retained.
 - Benchmark high-fan-out, high-fan-in, shared-subgraph, and many-root workloads separately; report both time and allocations.
+
+
+## P7-614 follow-up
+
+- Add randomized structural patch sequences (edge additions/removals) and compare every revision against a full rebuild.
+- Benchmark adjacency bucket copy costs at high fan-out and high fan-in; the current sparse benchmark uses independent roots and a single edge replacement.
+- Investigate incremental topological-order maintenance for edge changes that do not introduce cycles; retain full recomputation when order validity cannot be established cheaply.
+- Extend copy-on-write indexing to node additions/removals only after defining stable position semantics and safe handling of incident edges and roots.
+- Keep full candidate validation and atomic publication until a separately verified incremental validation strategy exists.
