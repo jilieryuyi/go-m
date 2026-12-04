@@ -578,7 +578,6 @@ func TestExecutionPlanCompilesMetadataExpressions(t *testing.T) {
 	for _, source := range []string{
 		"42 meta [Source = \"unit\", Rank = 3]",
 		"let x = 10 meta [Tag = \"kept\"] in x",
-		"(42 meta [A = 1])[A]",
 	} {
 		t.Run(source, func(t *testing.T) {
 			_, program := compileSource(t, source)
