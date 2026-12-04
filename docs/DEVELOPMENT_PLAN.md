@@ -2950,3 +2950,8 @@ Scope: build one shared table graph using a common traversal state; apply limits
 ## P7-450 — Fused Distinct ordering and rejected-duplicate semantics
 
 Cover the interaction between filtering and Distinct retention for both fused operator orders. Verify that a rejected first occurrence does not reserve a key, later accepted occurrences emit exactly once, and output order follows the first accepted occurrence. Compare full fused/composed Values, predicate invocation counts, and source cleanup. Next: broaden differential coverage to null and composite keys, including hashable versus structural-fallback equality paths; preserve the rule that exact-HEAD formatting, tests, race, vet, and CI must be reported separately.
+
+
+## P7-451 — Distinct null and composite-key equality
+
+Cover scalar null keys and composite List/Record keys in lazy Distinct. Verify hashable scalar behavior, structural fallback equality, first-occurrence retention, stable order, and that unequal composite values remain separate. Follow up with nested Record/List combinations and context cancellation during structural comparison. Require exact-HEAD formatting, unit, race, vet, and CI validation before closing the milestone.
