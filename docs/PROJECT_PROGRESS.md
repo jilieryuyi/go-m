@@ -2130,3 +2130,15 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - The API returns decisions and opaque cached values; it does not execute M expressions, enforce operator purity, or manage external source transactions. Execution context must remain a complete identity for every non-lineage input.
 - Commits: d66ec6b (execution planner), 0aa89e8 (planner tests).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+
+## P7-679 — Output-aware topological execution scheduling
+
+- Added `BuildTableLineageGraphRevisionExecutionSchedule`, which turns a cache-aware revision execution plan into deterministic dependency-safe stages.
+- Graph edges point from consumer to dependency; scheduling reverses that relation so leaf/source dependencies run before their consumers. Nodes in the same stage have no remaining recompute dependency and may be evaluated concurrently.
+- Cache-hit reusable nodes are treated as already-satisfied dependencies and omitted from recompute stages. Each scheduled node carries the output names that reach it; per-output schedules preserve shared-node deduplication in the global stages.
+- The scheduler validates that the plan covers every graph node exactly once across reusable/recompute sets, rejects unknown or duplicate IDs and conflicting decisions, and detects unresolved recompute cycles.
+- Added tests for branching dependencies, shared upstream nodes across outputs, reusable dependency satisfaction, incomplete plans, and cycle rejection.
+- The schedule is an execution contract only: this change does not invoke M evaluators, run goroutines, persist partial results, or define cancellation/retry semantics. Those belong to the execution engine integration phase.
+- Commits: a8ab60e (topological scheduler), 9c5cb51 (scheduler tests).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
