@@ -1143,9 +1143,17 @@ func TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary(t *testing.
 		`Value.Is(Source, type record)`,
 		`Value.Is(Source, type [Answer = number, Label = text])`,
 		`Value.As(Source, type [Answer = number])`,
+		`Type.ForValue(Source)`,
 	} {
-		if got, ok := evaluate(source).Logical(); !ok || !got {
-			t.Errorf("%s = %v, want true", source, evaluate(source))
+		if source == "Type.ForValue(Source)" {
+			if info, ok := evaluate(source).TypeInfo(); !ok || info.String() != "[Answer = number, Label = text]" {
+				t.Errorf("%s type = %v, %v", source, info, ok)
+			}
+			continue
+		}
+		gotValue := evaluate(source)
+		if got, ok := gotValue.Logical(); !ok || !got {
+			t.Errorf("%s = %v, want true", source, gotValue)
 		}
 	}
 	if got := evaluate(`Record.FieldCount(Source)`); got.String() != "2" {
