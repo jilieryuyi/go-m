@@ -3091,3 +3091,8 @@ Move bounded exact-source impact-path traversal onto the immutable reusable line
 ## P7-497 — Iterative deep-graph impact traversal
 
 Replace recursive DFS in indexed impact-path enumeration with an explicit stack to handle deep externally supplied lineage graphs without recursive call-stack growth. Preserve deterministic route order, cycle protection, exact-source filters, nested path accumulation, and MaxPaths semantics. Add a deep-chain regression and an allocation benchmark for repeated queries against a reusable index. Require exact-HEAD gofmt, full tests, race, vet, benchmark, and CI.
+
+
+## P7-498 — Position-indexed BFS and reusable batch traversal buffers
+
+Add stable node positions to the immutable graph index. Use integer queues and slice-backed visitation/predecessor state for indexed reachability and shortest-path queries. Reuse a batch queue across output roots and generation-stamp visitation to avoid per-root map allocation. Preserve deterministic ordering and compare index APIs with reference graph APIs. Add allocation-reporting benchmarks for upstream, downstream, shortest path, and batch impact. Require exact-HEAD gofmt, full tests, race, vet, benchmark execution, and CI.
