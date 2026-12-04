@@ -369,6 +369,7 @@ func TestWalkLineageStatesKeepsPayloadInStateIdentity(t *testing.T) {
 			for _, next := range adjacency[position] { if err := enqueue(next.position, next.pathID); err != nil { return err } }
 			return nil
 		},
+		nil,
 	)
 	if err != nil { t.Fatalf("walk lineage states: %v", err) }
 	if !reflect.DeepEqual(visited, []stateKey{{0, 0}, {1, 11}, {1, 22}, {2, 33}}) {
@@ -381,6 +382,7 @@ func TestWalkLineageStatesEnforcesStateBudget(t *testing.T) {
 		func(position, payload int) int { return position*10 + payload },
 		nil,
 		func(_ int, _ int, enqueue func(int, int) error) error { return enqueue(1, 0) },
+		nil,
 	)
 	if err == nil || !strings.Contains(err.Error(), "maximum state count 1") {
 		t.Fatalf("state budget error = %v, want maximum state count error", err)
