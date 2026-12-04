@@ -24,6 +24,7 @@ type expandTableColumnIterator struct {
 	hasPendingNestedRow bool
 	nested TableRowIterator
 	closed bool
+	closeErr error
 }
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
@@ -133,7 +134,7 @@ func (it *expandTableColumnIterator) closeNested() error {
 }
 
 func (it *expandTableColumnIterator) Close() error {
-	if it.closed { return nil }
+	if it.closed { return it.closeErr }
 	it.closed = true
 	it.pendingNestedRow = Value{}
 	it.hasPendingNestedRow = false
@@ -144,14 +145,16 @@ func (it *expandTableColumnIterator) Close() error {
 	var outerErr error
 	if it.outer != nil { outerErr = it.outer.Close() }
 	if nestedErr != nil && outerErr != nil {
-		return errors.Join(
+		it.closeErr = errors.Join(
 			fmt.Errorf("nested iterator close: %w", nestedErr),
 			fmt.Errorf("outer iterator close: %w", outerErr),
 		)
+	} else if nestedErr != nil {
+		it.closeErr = fmt.Errorf("nested iterator close: %w", nestedErr)
+	} else if outerErr != nil {
+		it.closeErr = fmt.Errorf("outer iterator close: %w", outerErr)
 	}
-	if nestedErr != nil { return fmt.Errorf("nested iterator close: %w", nestedErr) }
-	if outerErr != nil { return fmt.Errorf("outer iterator close: %w", outerErr) }
-	return nil
+	return it.closeErr
 }
 
 func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error) {
