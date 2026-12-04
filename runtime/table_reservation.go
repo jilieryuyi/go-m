@@ -1,0 +1,70 @@
+package runtime
+
+import (
+	"fmt"
+	"sync"
+)
+
+// retainedByteReservation owns an exact subset of an EvaluationContext's byte
+// budget. It is intentionally independent of BytesConsumed deltas, so other
+// concurrent users of the context cannot be charged or refunded accidentally.
+type retainedByteReservation struct {
+	mu sync.Mutex
+	context *EvaluationContext
+	bytes int64
+	released bool
+}
+
+func newRetainedByteReservation(context *EvaluationContext) *retainedByteReservation {
+	return &retainedByteReservation{context: context}
+}
+
+// Reserve charges bytes before the corresponding retained allocation. The
+// reservation and its owner balance are updated as one serialized operation.
+func (r *retainedByteReservation) Reserve(bytes int64) error {
+	if r == nil { return ErrEvaluationByteLimit }
+	if bytes < 0 { return fmt.Errorf("negative retained reservation: %d", bytes) }
+	if bytes == 0 { return nil }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.released { return fmt.Errorf("retained byte reservation already released") }
+	if r.context == nil { return ErrEvaluationByteLimit }
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if r.bytes > maxInt64-bytes { return fmt.Errorf("retained byte reservation overflow") }
+	if err := r.context.consumeBytes(bytes); err != nil { return err }
+	r.bytes += bytes
+	return nil
+}
+
+// ReserveSchema applies the deterministic table-schema estimate.
+func (r *retainedByteReservation) ReserveSchema(columns int64, operation string) error {
+	const bytesPerColumn int64 = 64
+	if columns < 0 || columns > int64(^uint64(0)>>1)/bytesPerColumn {
+		return fmt.Errorf("%s size overflow", operation)
+	}
+	if err := r.Reserve(columns * bytesPerColumn); err != nil {
+		return fmt.Errorf("%s: %w", operation, err)
+	}
+	return nil
+}
+
+// Bytes reports the exact amount currently owned by this reservation.
+func (r *retainedByteReservation) Bytes() int64 {
+	if r == nil { return 0 }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.bytes
+}
+
+// Release returns only this token's charges. It is safe for concurrent and
+// repeated calls; a token cannot be reused after release.
+func (r *retainedByteReservation) Release() {
+	if r == nil { return }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.released { return }
+	r.released = true
+	if r.context != nil && r.bytes > 0 { r.context.releaseBytes(r.bytes) }
+	r.bytes = 0
+	r.context = nil
+}
