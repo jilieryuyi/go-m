@@ -31,6 +31,16 @@ func TestTableLineageGraphIndexAffectedOutputsForSharedNode(t *testing.T) {
 	if got, want := index.AffectedOutputsForNode("source"), []string{"outA", "outB"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("shared terminal outputs = %#v, want %#v", got, want)
 	}
+	updatedNode := graph.Nodes[2]
+	updatedNode.Operation = "SharedProjectV2"
+	updated, err := index.ApplyChanges(TableLineageGraphChangeSet{UpdatedNodes: []ColumnLineageGraphNode{updatedNode}})
+	if err != nil { t.Fatal(err) }
+	if got, want := updated.AffectedOutputsForNode("shared"), []string{"outA", "outB"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("metadata-updated shared node outputs = %#v, want %#v", got, want)
+	}
+	if got, want := updated.DependencyMatrix(), updated.Graph().DependencyMatrix(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("metadata patch matrix differs from full recomputation: %#v != %#v", got, want)
+	}
 	if got := index.AffectedOutputsForNode("missing"); len(got) != 0 { t.Fatalf("unknown node outputs = %#v", got) }
 	got := index.AffectedOutputsForNode("shared")
 	got[0] = "corrupted"
