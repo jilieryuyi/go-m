@@ -7580,3 +7580,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestThunkManyCanceledWaitersStopCancellationCallbacks`: 48 independently cancelable waiters register `context.AfterFunc` wakeups against one in-flight thunk; the test observes stop attempts and waits for every callback to complete after cancellation.
 - The owner remains live and publishes one shared result; the evaluator must execute exactly once. The test does not require `AfterFunc` stop to win when its callback has already started.
 - See `docs/P8-54.md`. Tests are committed but remain unexecuted; current-HEAD test, race, and vet results are not verified.
+
+## Latest continuation (2026-12-05, P8-55)
+
+- Added `TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation`: six of 24 registered waiters cancel independently while 18 remain live; the owner then publishes one permanent source error.
+- All live waiters and later callers must observe the same memoized error, while the evaluator runs exactly once. The test also observes completion of canceled waiters' asynchronous wakeup callbacks.
+- See `docs/P8-55.md`. Tests are committed but not executed; current-HEAD unit, race, and vet results remain unverified.
