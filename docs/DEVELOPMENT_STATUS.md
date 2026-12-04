@@ -7142,3 +7142,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - This distinguishes a transient add/update that is later reverted from a true endpoint change, allowing callers to choose conservative reprocessing (touched set) or endpoint reconciliation (net set) without losing transition history.
 - Added tests for exact revert-to-origin (non-empty touched set, empty net diff) and a genuinely changed endpoint pair checked against `DiffTableLineageGraphIndexes`.
 - Go formatting/tests and benchmark execution remain unverified; CI currently has no usable failure-step logs.
+
+
+## P7-667 — Compact revision impact summaries (2026-12-05)
+
+- Added `TableLineageGraphRevisionImpactSummary` and `CompactTableLineageGraphRevisionImpact` as an explicit lossy projection for callers that need scheduling metadata without retaining full before/after graph closures and every transition diff.
+- The compact result retains transition count, touched outputs, net affected outputs, and transient-only outputs (touched during the window but absent from the endpoint net-change set).
+- Returned output slices are detached from the source impact. Added tests for mixed transient/net outputs, no transient outputs, empty input, and slice ownership.
+- Full Go validation remains unavailable; the current Actions workflow has not yielded actionable step logs.
