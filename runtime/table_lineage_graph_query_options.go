@@ -19,10 +19,10 @@ func DefaultTableLineageOutputSourcesOptions() TableLineageOutputSourcesOptions 
 // SourcesDependingOnOutputsWithOptions resolves exact terminal source
 // descriptors for selected output roots while bounding path expansion.
 //
-// Edge SourcePath segments are concatenated in output-to-source order, matching
-// DependencyMatrix. Distinct routes to a shared terminal remain distinct when
-// their accumulated paths differ. Results preserve output selector order and
-// graph-node order; returned path slices are detached from the index.
+// Source paths are represented internally as interned immutable prefixes.
+// Extending a path therefore allocates only newly introduced segments instead
+// of copying every prefix at every edge. Materialized result slices are
+// detached from the index.
 func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 	outputNames []string,
 	options TableLineageOutputSourcesOptions,
@@ -34,14 +34,22 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		return nil, fmt.Errorf("reverse lineage query limits must be positive")
 	}
 
+	type pathNode struct {
+		parent  int
+		segment string
+		depth   int
+	}
+	type pathSegmentKey struct {
+		parent  int
+		segment string
+	}
 	type traversalState struct {
 		position int
-		path     []string
-		pathKey  string
+		pathID   int
 	}
 	type visitKey struct {
 		position int
-		path     string
+		pathID   int
 	}
 	type sourceKey struct {
 		planNodeID string
@@ -52,6 +60,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 	result := make([]TableLineageOutputSources, 0, len(outputNames))
 	selected := make(map[string]struct{}, len(outputNames))
 	queue := make([]traversalState, 0, len(i.graph.Nodes))
+
 	for _, name := range outputNames {
 		if name == "" {
 			return nil, fmt.Errorf("output name must not be empty")
@@ -69,45 +78,66 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		}
 		selected[name] = struct{}{}
 
-		queue = queue[:0]
-		visited := make(map[visitKey]struct{})
-		root := traversalState{position: rootPosition}
-		queue = append(queue, root)
-		visited[visitKey{position: rootPosition}] = struct{}{}
-		if len(visited) > options.MaxStates {
-			return nil, fmt.Errorf("reverse lineage query for output %q exceeded maximum state count %d", name, options.MaxStates)
+		// Path ID zero represents the empty path. Interning by (parent, segment)
+		// gives each distinct segment sequence one stable, collision-free ID.
+		pathNodes := []pathNode{{}}
+		pathIDs := make(map[pathSegmentKey]int)
+		internPath := func(parent int, segments []string) int {
+			current := parent
+			for _, segment := range segments {
+				key := pathSegmentKey{parent: current, segment: segment}
+				next, found := pathIDs[key]
+				if !found {
+					next = len(pathNodes)
+					depth := pathNodes[current].depth + 1
+					pathNodes = append(pathNodes, pathNode{parent: current, segment: segment, depth: depth})
+					pathIDs[key] = next
+				}
+				current = next
+			}
+			return current
+		}
+		materializePath := func(pathID int) []string {
+			if pathID == 0 {
+				return nil
+			}
+			depth := pathNodes[pathID].depth
+			path := make([]string, depth)
+			for position := depth - 1; position >= 0; position-- {
+				path[position] = pathNodes[pathID].segment
+				pathID = pathNodes[pathID].parent
+			}
+			return path
 		}
 
-		pathsByPosition := make(map[int]map[string][]string)
-		pathOrderByPosition := make(map[int][]string)
+		queue = queue[:0]
+		visited := make(map[visitKey]struct{})
+		queue = append(queue, traversalState{position: rootPosition})
+		visited[visitKey{position: rootPosition}] = struct{}{}
+
+		pathsByPosition := make(map[int]map[int]struct{})
+		pathOrderByPosition := make(map[int][]int)
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
 			node := i.graph.Nodes[current.position]
 			if node.Terminal {
 				paths := pathsByPosition[current.position]
 				if paths == nil {
-					paths = make(map[string][]string)
+					paths = make(map[int]struct{})
 					pathsByPosition[current.position] = paths
 				}
-				if _, exists := paths[current.pathKey]; !exists {
-					pathOrderByPosition[current.position] = append(pathOrderByPosition[current.position], current.pathKey)
+				if _, exists := paths[current.pathID]; !exists {
+					paths[current.pathID] = struct{}{}
+					pathOrderByPosition[current.position] = append(pathOrderByPosition[current.position], current.pathID)
 				}
-				paths[current.pathKey] = current.path
 			}
 			for _, edge := range i.forward[node.ID] {
 				next, found := i.positions[edge.To]
 				if !found {
 					continue
 				}
-				nextPath := current.path
-				nextPathKey := current.pathKey
-				if len(edge.SourcePath) > 0 {
-					nextPath = make([]string, 0, len(current.path)+len(edge.SourcePath))
-					nextPath = append(nextPath, current.path...)
-					nextPath = append(nextPath, edge.SourcePath...)
-					nextPathKey = lineageSourcePathKey(nextPath)
-				}
-				key := visitKey{position: next, path: nextPathKey}
+				nextPathID := internPath(current.pathID, edge.SourcePath)
+				key := visitKey{position: next, pathID: nextPathID}
 				if _, exists := visited[key]; exists {
 					continue
 				}
@@ -115,11 +145,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 					return nil, fmt.Errorf("reverse lineage query for output %q exceeded maximum state count %d", name, options.MaxStates)
 				}
 				visited[key] = struct{}{}
-				queue = append(queue, traversalState{
-					position: next,
-					path: nextPath,
-					pathKey: nextPathKey,
-				})
+				queue = append(queue, traversalState{position: next, pathID: nextPathID})
 			}
 		}
 
@@ -127,11 +153,10 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		sourceSeen := make(map[sourceKey]struct{})
 		for _, position := range i.terminalPositions {
 			node := i.graph.Nodes[position]
-			for _, pathKey := range pathOrderByPosition[position] {
-				routePath := pathsByPosition[position][pathKey]
-				path := routePath
+			for _, pathID := range pathOrderByPosition[position] {
+				path := materializePath(pathID)
 				if len(path) == 0 && len(node.SourcePath) > 0 {
-					path = node.SourcePath
+					path = append([]string(nil), node.SourcePath...)
 				}
 				key := sourceKey{
 					planNodeID: node.PlanNodeID,
