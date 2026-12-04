@@ -6,9 +6,10 @@ import "fmt"
 // existing lazy operator pipeline together with the immutable plan snapshot
 // that described that pipeline before consumption.
 type TablePlanExecutionResult struct {
-	Table *Table
-	Plan  TablePlanNode
-	Rows  int
+	Table        *Table
+	Plan         TablePlanNode
+	LineageGraph TableLineageGraph
+	Rows         int
 }
 
 // ExecuteTablePlan consumes the table through its existing row-iterator
@@ -30,16 +31,25 @@ func ExecuteTablePlan(table *Table, evaluation *EvaluationContext, maxRows int) 
 		return TablePlanExecutionResult{}, err
 	}
 
-	// Capture the plan before consumption. This preserves the original lazy
-	// operator tree even though the returned table is materialized.
+	// Capture the plan and its column-lineage graph before consumption. This
+	// preserves the original lazy operator tree and its provenance even though
+	// the returned table is materialized.
 	plan := table.Plan()
+	lineage, err := table.TraceTableLineageGraph()
+	if err != nil {
+		return TablePlanExecutionResult{}, fmt.Errorf("trace table plan lineage: %w", err)
+	}
+	if _, err := BuildTablePlanLineageExecutionIndex(plan, lineage); err != nil {
+		return TablePlanExecutionResult{}, fmt.Errorf("validate table plan lineage mapping: %w", err)
+	}
 	materialized, err := table.Materialize(evaluation, maxRows)
 	if err != nil {
 		return TablePlanExecutionResult{}, err
 	}
 	return TablePlanExecutionResult{
-		Table: materialized,
-		Plan:  plan,
-		Rows:  len(materialized.rows),
+		Table:        materialized,
+		Plan:         plan,
+		LineageGraph: lineage,
+		Rows:         len(materialized.rows),
 	}, nil
 }
