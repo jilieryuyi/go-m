@@ -515,3 +515,6 @@ The Go host API `CountDistinctColumnAccumulator` uses the same exact scalar key 
 
 - Pivot output columns now inherit the source value column's `TypeName` and structural M type. They are marked optional in the table schema because key/attribute combinations can be absent and are represented as null.
 - Empty input retains the declared key and pivot output schema while producing zero rows. Resource-budget exhaustion during source materialization is propagated rather than returning a partial pivot.
+
+
+`Table.NestedJoin` custom per-key comparer support is exercised against all six exposed `JoinKind` values by runtime and M-source regression tests. Because `keyEqualityComparers` is documented as internal-use-only, this remains an implementation compatibility subset rather than a stable public contract.
