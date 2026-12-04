@@ -4046,3 +4046,14 @@ Next: continue the list-generator fairness audit with repeated transient failure
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: inspect panic recovery for nested generator callbacks and ensure panic conversion preserves useful error context without leaking or publishing canceled owner state.
+
+
+## P8-82 — Nested generator cancellation and panic recovery
+
+- [x] Compose an outer generator with an inner generator using the same EvaluationContext.
+- [x] Cancel the outer owner while the inner callback is blocked, then release the inner callback into a panic.
+- [x] Verify cancellation is not replaced by the recovered inner panic at either publication boundary.
+- [x] Verify a live outer waiter retries and both generators publish one contiguous item.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: audit nested generator permanent/transient error ownership and ensure terminal errors are memoized only at the correct lazy boundary.
