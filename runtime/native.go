@@ -47,10 +47,9 @@ type NativeFunction struct {
 	ReturnType        *semantic.Type
 }
 
-// FunctionType exposes the callable shape of a native function. Native
-// validators are executable predicates rather than semantic type descriptors,
-// so their parameter and return types remain unknown until richer metadata is
-// supplied by the host integration.
+// FunctionType exposes the callable shape of a native function. Declarative
+// type metadata is preserved; parameters without it remain unknown because
+// executable validators cannot be converted into semantic type descriptors.
 func (f *NativeFunction) FunctionType() semantic.Type {
 	if f == nil { return semantic.UnknownType() }
 	result := semantic.Type{Kind: semantic.TypeFunction}
@@ -87,7 +86,7 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	if err := f.validateArguments(arguments); err != nil {
+	if err := f.validateArguments(arguments, context); err != nil {
 		return Value{}, err
 	}
 	var value Value
@@ -139,6 +138,11 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 			if param.Validate != nil && !(param.Optional && value.Kind() == KindNull) {
 				if err := param.Validate(value); err != nil { return Value{}, fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, param.Name, err) }
 			}
+			if param.Type != nil && !(param.Optional && value.Kind() == KindNull) {
+				matches, err := valueMatchesType(value, *param.Type, ctx)
+				if err != nil { return Value{}, err }
+				if !matches { return Value{}, fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, f.Name, param.Name, param.Type.String(), value.Kind()) }
+			}
 			return value, nil
 		})
 	}
@@ -166,7 +170,7 @@ func (f *NativeFunction) validateSignature() error {
 	return nil
 }
 
-func (f *NativeFunction) validateArguments(arguments []Value) error {
+func (f *NativeFunction) validateArguments(arguments []Value, context *EvaluationContext) error {
 	if f == nil {
 		return ErrInvalidNativeFunction
 	}
@@ -178,10 +182,16 @@ func (f *NativeFunction) validateArguments(arguments []Value) error {
 		return fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
 	}
 	for index, value := range arguments {
-		if index < len(f.Parameters) && f.Parameters[index].Validate != nil && !(f.Parameters[index].Optional && value.Kind() == KindNull) {
-			if err := f.Parameters[index].Validate(value); err != nil {
-				return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, f.Parameters[index].Name, err)
+		parameter := f.Parameters[index]
+		if parameter.Validate != nil && !(parameter.Optional && value.Kind() == KindNull) {
+			if err := parameter.Validate(value); err != nil {
+				return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, parameter.Name, err)
 			}
+		}
+		if parameter.Type != nil && !(parameter.Optional && value.Kind() == KindNull) {
+			matches, err := valueMatchesType(value, *parameter.Type, context)
+			if err != nil { return err }
+			if !matches { return fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, f.Name, parameter.Name, parameter.Type.String(), value.Kind()) }
 		}
 	}
 	return nil
