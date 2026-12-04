@@ -219,9 +219,6 @@ func (g TableLineageGraph) Validate() error {
 	outgoing := make(map[string]int, len(g.Nodes))
 	for _, edge := range g.Edges { outgoing[edge.From]++ }
 	for _, node := range g.Nodes {
-		if node.Operation == "" {
-			return fmt.Errorf("table lineage graph node %q has an empty operation", node.ID)
-		}
 		if node.Terminal && node.Unresolved {
 			return fmt.Errorf("table lineage graph node %q cannot be both terminal and unresolved", node.ID)
 		}
