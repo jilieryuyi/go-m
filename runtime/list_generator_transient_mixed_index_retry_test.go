@@ -71,6 +71,12 @@ func TestListGeneratorTransientRetryServesDifferentIndexWaiters(t *testing.T) {
 	}
 	started.Wait()
 	waitForRegistrations := func(minimum int32) bool {
+		required := waiterCount
+		if minimum > 1 {
+			// The single waiter that owns the blocked retry is executing the
+			// producer callback rather than waiting on the condition variable.
+			required--
+		}
 		deadline := time.Now().Add(3 * time.Second)
 		for {
 			registered := 0
@@ -79,7 +85,7 @@ func TestListGeneratorTransientRetryServesDifferentIndexWaiters(t *testing.T) {
 					registered++
 				}
 			}
-			if registered == waiterCount {
+			if registered >= required {
 				return true
 			}
 			if time.Now().After(deadline) {
