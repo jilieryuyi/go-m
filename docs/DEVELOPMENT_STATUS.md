@@ -7205,3 +7205,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Ambiguous mappings remain ambiguous; candidate mappings are never upgraded. Fused iterators are correlated per logical operation.
 - Added coverage for physical identity replacement, stable realizations, added/removed logical operations, fused mappings, ambiguity preservation, and invalid snapshots.
 - Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-695 — Physical-plan change impact analysis (2026-12-05)
+
+- Added `AnalyzeTablePhysicalPlanImpact` to connect structural physical-plan diffs with before/after per-output column-lineage graphs.
+- Maps added, removed, and changed physical iterators back to logical plan-node candidates.
+- Propagates impact through output-to-input lineage edges and classifies direct root-operator impact separately from indirect dependency impact.
+- Reports ambiguous/unmapped physical IDs explicitly; shared dependencies can impact multiple outputs without duplicating an output record.
+- Added tests for direct/indirect/mixed impact, ambiguous and unmapped mappings, duplicate outputs, and malformed graphs.
+- Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
