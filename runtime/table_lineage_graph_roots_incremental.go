@@ -29,6 +29,7 @@ func (i *TableLineageGraphIndex) reindexRoots(graph TableLineageGraph) *TableLin
 		roots: newRoots, positions: i.positions,
 		topological: i.topological, topologicalRanks: i.topologicalRanks,
 		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
+		outputRefs: buildTableLineageOutputReferences(snapshot.Roots, i.reverse),
 		stableSlots: cloneLineageStableSlots(i.stableSlots),
 		slotIDs: append([]string(nil), i.slotIDs...),
 		slotToDense: append([]int(nil), i.slotToDense...),
