@@ -4024,3 +4024,14 @@ Next: audit cancellation and condition broadcasts under repeated producer handof
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: inspect producer handoff fairness and cancellation storms under repeated transient failures, including a waiter whose requested index is already cached while a later-index producer remains active.
+
+
+## P8-80 — Cached-index reads during later-index production
+
+- [x] Block a later-index producer after the existing prefix has been published.
+- [x] Verify concurrent live readers of cached indexes bypass the active producer callback.
+- [x] Verify canceled consumers still observe cancellation on cache hits.
+- [x] Assert no duplicate production and no mutation of the active producer state.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: continue the list-generator fairness audit with repeated transient failures and mixed cached/future-index demand; distinguish correctness from scheduling guarantees and avoid imposing FIFO semantics unless the M runtime contract requires it.
