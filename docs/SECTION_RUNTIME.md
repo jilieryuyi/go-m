@@ -26,3 +26,7 @@ Section and member literal attributes are parsed and deep-cloned in the AST, but
 The visibility and introspection rules follow the Microsoft M sections specification: https://learn.microsoft.com/en-us/powerquery-m/m-spec-sections
 
 This is still an incomplete section implementation; compatibility fixtures and host integration require further work.
+
+## Linked document API
+
+The host runtime also exposes `Evaluator.EvaluateLinkedDocument` and `LinkDocuments`. A linked document contains only shared section exports; it captures a snapshot of visible host binding tables, preserves lazy export thunks, and can be embedded into another document through the host Environment. Duplicate export names fail with `ErrAmbiguousSharedMember`. See [P8-20](P8-20.md) for API boundaries and regression coverage.
