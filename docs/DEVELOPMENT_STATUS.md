@@ -7842,3 +7842,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added callable-depth regression tests, including nested evaluator entry through each native implementation mode.
 - See `docs/P8-86.md`.
 - CI currently reports failure without job steps/logs; tests and race/vet remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-87)
+
+- Found the legacy `Callable.Call([]Value) Value` fallback in Evaluator.evaluateInvocation did not reserve a shared depth frame.
+- Added one depth reservation around the legacy extension call while preserving the public Callable interface. NativeFunction and Closure keep their specialized paths.
+- Added `runtime/extension_callable_depth_test.go`, covering nested evaluator entry through an extension that captures the active EvaluationContext.
+- See `docs/P8-87.md`.
+- CI remains unavailable for diagnosis (failed job with no steps/logs); tests and race/vet are unverified.
