@@ -6961,3 +6961,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added rollover handling and regression coverage for all maps; path-aware traversal remains intact.
 - Added a benchmark baseline for the previous reused-map-plus-clear strategy alongside generation stamps and fresh per-root workspaces.
 - Exact-commit formatting, tests, race, vet, and benchmark remain unexecuted here; no speedup is asserted.
+
+
+### P7-650 validation follow-up
+
+- GitHub Actions run #5908 for commit `ac55a137` completed with conclusion `failure`.
+- The run exposed one failed `test` job, but the GitHub API returned no job steps and the log artifact URL returned 404. The failure cause is therefore unknown; it must not be attributed to the P7-650 code without logs.
+- A local clone/test attempt was blocked because this execution environment could not resolve `github.com`. Exact-HEAD `gofmt`, `go test ./...`, `go test -race ./...`, `go vet ./...`, and benchmarks remain unverified.
