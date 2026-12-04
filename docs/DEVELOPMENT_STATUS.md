@@ -7760,3 +7760,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - A gated host context pauses the fourth `Err()` check, which occurs after the producer callback returns and immediately before terminal publication. Cancellation at this exact boundary must override the terminal callback result.
 - Verifies no terminal state or item is published, the producer remains available, and a live consumer can take over successfully. No runtime code change was necessary because the existing publication guard enforces the intended ordering.
 - Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-78)
+
+- Added `TestListGeneratorWaiterCancellationAfterFuncLifecycle` for 48 waiters sharing one blocked producer.
+- 24 canceled waiters must each execute and finish exactly one cancellation wake callback; 24 live waiters must wake on publication and successfully stop their pending callback.
+- The test checks registration, callback-start/completion, stop success, single producer invocation, and final cached prefix.
+- The inspected runtime wait path already stops every `AfterFunc` registration after `cond.Wait` and serializes broadcasts through the generator mutex; no runtime change was justified by the audit.
+- Go tests, race detector, and vet remain unexecuted in this environment.
