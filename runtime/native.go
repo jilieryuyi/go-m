@@ -122,7 +122,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	if f == nil || f.Name == "" || f.Lazy == nil { return Value{}, ErrInvalidNativeFunction }
 	if err := f.validateSignature(); err != nil { return Value{}, err }
 	if context == nil { context = NewEvaluationContext() }
-	if err := context.HostContext().Err(); err != nil { return Value{}, err }
+	if err := checkInvocationContext(context); err != nil { return Value{}, err }
 	frame, frameErr := prepareCallableArgumentFrame(nativeCallParameters(f.Parameters), arguments, f.Name)
 	if frameErr != nil {
 		return Value{}, frameErr
