@@ -229,6 +229,8 @@ type localGroupStreamingIterator struct {
 	aggregationSubtable *Table
 	aggregationFields []RecordField
 	aggregationIndex int
+	pendingAggregationValue Value
+	hasPendingAggregationValue bool
 	completedResult Value
 	resultReady bool
 
@@ -366,13 +368,22 @@ func (it *localGroupStreamingIterator) prepareGroupResult(context *EvaluationCon
 	}
 	for it.aggregationIndex < len(it.aggregations) {
 		aggregation := it.aggregations[it.aggregationIndex]
-		if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
-		value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(it.aggregationSubtable)}, context)
-		if err != nil {
-			return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err)
+		if !it.hasPendingAggregationValue {
+			if it.stats != nil { it.stats.addOperatorAtNode("Group", it.nodeID, TableOperatorStats{AggregationCalls: 1}) }
+			value, err := invokeHostFunction(aggregation.Function, []Value{TableValue(it.aggregationSubtable)}, context)
+			if err != nil {
+				return fmt.Errorf("Table.Group group %d aggregation %q: %w", it.groupIndex, aggregation.Name, err)
+			}
+			// Keep a completed callback result before checking cancellation. A
+			// callback may have side effects; retry must publish this value rather
+			// than invoke the callback a second time.
+			it.pendingAggregationValue = value
+			it.hasPendingAggregationValue = true
 		}
 		if err := context.HostContext().Err(); err != nil { return err }
-		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:value})
+		it.aggregationFields = append(it.aggregationFields, RecordField{Name:aggregation.Name, Value:it.pendingAggregationValue})
+		it.pendingAggregationValue = Value{}
+		it.hasPendingAggregationValue = false
 		it.aggregationIndex++
 	}
 	if !it.resultReady {
