@@ -375,3 +375,59 @@ func TestExecutionPlanCompiledTryCatchReceivesErrorRecord(t *testing.T) {
 		t.Fatalf("compiled try/catch = %v, %v; want 42", got, err)
 	}
 }
+
+func TestExecutionPlanCompilesClosureInvocationWithSharedBinding(t *testing.T) {
+	sources := []string{
+		"let addOne = (x) => x + 1 in addOne(41)",
+		"let combine = (left, right) => left in combine(right = 9, left = 4)",
+		`let choose = (first, second) => first in choose(second = error "unused", first = 7)`,
+		`let identity = (optional value as number) => value in identity()`,
+		"let factorial = (n) => if n = 0 then 1 else n * factorial(n - 1) in factorial(6)",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil {
+				t.Fatalf("compile: %v", err)
+			}
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
+			}
+		})
+	}
+}
+
+func TestExecutionPlanCompiledInvocationDoesNotForceUnusedNamedArgument(t *testing.T) {
+	plan, _ := compileSource(t, `let choose = (first, second) => first in choose(second = error "unused", first = 7)`)
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "7" {
+		t.Fatalf("compiled invocation forced unused named argument: %v, %v", got, err)
+	}
+}
+
+func TestExecutionPlanCompiledInvocationRejectsInvalidNamedArgumentsLikeInterpreter(t *testing.T) {
+	for _, source := range []string{
+		"let f = (x) => x in f(unknown = 1)",
+		"let f = (x) => x in f(x = 1, x = 2)",
+		"let f = (x) => x in f()",
+	} {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			_, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatal(err) }
+			_, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if wantErr == nil || gotErr == nil {
+				t.Fatalf("expected both paths to reject call: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+		})
+	}
+}
