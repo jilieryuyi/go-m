@@ -30,6 +30,25 @@ func tableIdentityColumnLineage(source *Table, outputColumns []TableColumn, over
 	return lineage
 }
 
+
+ // tableGeneratedColumnLineage combines identity mappings for copied fields
+ // with statically proven dependencies for one expression-derived output.
+ // Unsupported or opaque generators deliberately leave that output unresolved.
+ func tableGeneratedColumnLineage(source *Table, outputColumns []TableColumn, outputName string, generator Value) []ColumnLineage {
+ 	if source == nil { return nil }
+ 	lineage := tableIdentityColumnLineage(source, outputColumns, nil)
+ 	analysis := AnalyzeColumnDependencies(generator, source)
+ 	if !analysis.Complete { return lineage }
+ 	lineage = append(lineage, ColumnLineage{
+ 		OutputName: outputName,
+ 		SourceOperation: source.planNode().Operation,
+ 		SourceInputIndex: 0,
+ 		SourceColumns: append([]string(nil), analysis.Columns...),
+ 		References: append([]ColumnDependencyReference(nil), analysis.References...),
+ 	})
+ 	return lineage
+ }
+ 
 func reserveLazyProjectionSchema(context *EvaluationContext, columnCount int, operation string) error {
 	if context == nil { return nil }
 	if int64(columnCount) > int64(^uint64(0)>>1)/48 {
