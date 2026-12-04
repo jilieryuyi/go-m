@@ -1606,3 +1606,39 @@ want %s", i, got, want)
 		}
 	}
 }
+
+
+func TestDiffTableLineageGraphsPreservesLexicalEdgeOrder(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "out"},
+			{ID: "a", PlanNodeID: "pa", Column: "a", Terminal: true},
+			{ID: "z", PlanNodeID: "pz", Column: "z", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "z", SourceInputIndex: 0},
+			{From: "root", To: "a", SourceInputIndex: 0},
+		},
+	}
+	after := TableLineageGraph{
+		Roots: before.Roots,
+		Nodes: append(append([]ColumnLineageGraphNode(nil), before.Nodes...),
+			ColumnLineageGraphNode{ID: "y", PlanNodeID: "py", Column: "y", Terminal: true},
+			ColumnLineageGraphNode{ID: "b", PlanNodeID: "pb", Column: "b", Terminal: true},
+		),
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "y", SourceInputIndex: 0},
+			{From: "root", To: "b", SourceInputIndex: 0},
+			{From: "root", To: "z", SourceInputIndex: 0},
+			{From: "root", To: "a", SourceInputIndex: 0},
+		},
+	}
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.AddedEdges) != 2 || diff.AddedEdges[0].To != "b" || diff.AddedEdges[1].To != "y" {
+		t.Fatalf("added edges are not in lexical order: %#v", diff.AddedEdges)
+	}
+}
