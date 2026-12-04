@@ -761,3 +761,67 @@ func TestColumnLineageSurvivesRemoveColumnsAfterGeneratedColumn(t *testing.T) {
 		t.Fatalf("RemoveColumns output schema = %#v, want [id total]", columns)
 	}
 }
+
+
+func TestStandardLibraryAddColumnTracksWholeRowReturn(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "label", TypeName: "text"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(7)},
+			RecordField{Name: "label", Value: TextValue("seven")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "snapshot", each _)`, source)
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 3 {
+		t.Fatalf("lineage = %#v; want two pass-through and one whole-row mapping", lineage)
+	}
+	generated := lineage[2]
+	if generated.OutputName != "snapshot" || len(generated.SourceColumns) != 2 ||
+		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "label" {
+		t.Fatalf("whole-row lineage = %#v; want id and label", generated)
+	}
+	if len(generated.References) != 2 {
+		t.Fatalf("whole-row references = %#v; want one reference per source field", generated.References)
+	}
+	for _, reference := range generated.References {
+		if reference.AccessKind != "whole_row" {
+			t.Errorf("reference access kind = %q; want whole_row", reference.AccessKind)
+		}
+	}
+	graph, err := result.TraceColumnLineageGraph("snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Edges) != 2 {
+		t.Fatalf("whole-row graph edges = %d; want 2", len(graph.Edges))
+	}
+}
+
+func TestStandardLibraryAddColumnTracksWholeRowThroughLetAlias(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "label", TypeName: "text"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(7)},
+			RecordField{Name: "label", Value: TextValue("seven")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "snapshot", each let row = _ in row)`, source)
+	generated := result.Plan().ColumnLineage[len(result.Plan().ColumnLineage)-1]
+	if len(generated.SourceColumns) != 2 ||
+		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "label" {
+		t.Fatalf("whole-row alias lineage = %#v; want id and label", generated)
+	}
+}
