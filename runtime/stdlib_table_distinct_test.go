@@ -212,7 +212,7 @@ func TestDistinctNestedRecordListKeysUseStructuralEquality(t *testing.T) {
 
 
 func TestStandardLibraryDistinctSupportsEquationCriteriaColumns(t *testing.T) {
-	resultValue := evalWithStandardLibrary(t, `Table.Distinct(Table.FromRecords({[id = 1, label = "first"], [id = 1, label = "duplicate"], [id = 2, label = "second"]}), {"id"})`)
+	resultValue := evalWithStandardLibrary(t, `Table.Distinct(Table.FromRows({{1, "first"}, {1, "duplicate"}, {2, "second"}}, {"id", "label"}), {"id"})`)
 	result, ok := resultValue.Table()
 	if !ok { t.Fatalf("Table.Distinct result kind = %v", resultValue.Kind()) }
 	materialized, err := result.Materialize(NewEvaluationContext(), 0)
@@ -228,10 +228,10 @@ func TestStandardLibraryDistinctSupportsEquationCriteriaColumns(t *testing.T) {
 
 func TestStandardLibraryDistinctRejectsInvalidEquationCriteria(t *testing.T) {
 	for _, source := range []string{
-		`Table.Distinct(Table.FromRecords({[id = 1]}), {"missing"})`,
-		`Table.Distinct(Table.FromRecords({[id = 1]}), {"id", "id"})`,
-		`Table.Distinct(Table.FromRecords({[id = 1]}), {})`,
-		`Table.Distinct(Table.FromRecords({[id = 1]}), "id")`,
+		`Table.Distinct(Table.FromRows({{1}}, {"id"}), {"missing"})`,
+		`Table.Distinct(Table.FromRows({{1}}, {"id"}), {"id", "id"})`,
+		`Table.Distinct(Table.FromRows({{1}}, {"id"}), {})`,
+		`Table.Distinct(Table.FromRows({{1}}, {"id"}), "id")`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
