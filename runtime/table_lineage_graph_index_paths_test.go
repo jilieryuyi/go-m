@@ -194,3 +194,87 @@ func BenchmarkIndexedTraceColumnImpactPaths(b *testing.B) {
 		}
 	}
 }
+
+func TestTableLineageGraphIndexPositionBackedQueriesMatchReference(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "result", NodeID: "out"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "out", PlanNodeID: "p2", Operation: "Join", Column: "result"},
+			{ID: "left", PlanNodeID: "p1", Operation: "Project", Column: "left"},
+			{ID: "right", PlanNodeID: "p1", Operation: "Project", Column: "right"},
+			{ID: "shared", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "isolated", PlanNodeID: "p0", Operation: "Source", Column: "unused", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "out", To: "left", SourceInputIndex: 0},
+			{From: "out", To: "right", SourceInputIndex: 1},
+			{From: "left", To: "shared", SourceInputIndex: 0},
+			{From: "right", To: "shared", SourceInputIndex: 0},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	for _, start := range []string{"out", "left", "right", "shared", "isolated", "missing"} {
+		if got, want := nodeIDs(index.Upstream(start)), nodeIDs(graph.Upstream(start)); !reflect.DeepEqual(got, want) {
+			t.Fatalf("index upstream(%q) = %v, want %v", start, got, want)
+		}
+		if got, want := nodeIDs(index.Downstream(start)), nodeIDs(graph.Downstream(start)); !reflect.DeepEqual(got, want) {
+			t.Fatalf("index downstream(%q) = %v, want %v", start, got, want)
+		}
+	}
+	for _, pair := range [][2]string{{"out", "shared"}, {"out", "right"}, {"left", "right"}, {"shared", "out"}, {"isolated", "isolated"}} {
+		got, gotOK := index.FindPath(pair[0], pair[1])
+		want, wantOK := graph.FindPath(pair[0], pair[1])
+		if gotOK != wantOK || !reflect.DeepEqual(nodeIDs(got), nodeIDs(want)) {
+			t.Fatalf("index path %q -> %q = %v, %v; want %v, %v",
+				pair[0], pair[1], nodeIDs(got), gotOK, nodeIDs(want), wantOK)
+		}
+	}
+}
+
+func nodeIDs(nodes []ColumnLineageGraphNode) []string {
+	ids := make([]string, len(nodes))
+	for n, node := range nodes {
+		ids[n] = node.ID
+	}
+	return ids
+}
+
+func BenchmarkTableLineageGraphIndexQueries(b *testing.B) {
+	graph := makeLineageImpactChainGraph(256)
+	graph.Roots = append(graph.Roots, TableLineageRoot{OutputName: "middle", NodeID: "node-128"})
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		b.Fatalf("create index: %v", err)
+	}
+	sources := []TableColumnDependencySource{
+		{PlanNodeID: "source-plan", ColumnName: "value"},
+		{PlanNodeID: "missing-plan", ColumnName: "missing"},
+	}
+	b.Run("upstream", func(b *testing.B) {
+		b.ReportAllocs()
+		for n := 0; n < b.N; n++ {
+			_ = index.Upstream("node-0")
+		}
+	})
+	b.Run("downstream", func(b *testing.B) {
+		b.ReportAllocs()
+		for n := 0; n < b.N; n++ {
+			_ = index.Downstream("node-255")
+		}
+	})
+	b.Run("shortest-path", func(b *testing.B) {
+		b.ReportAllocs()
+		for n := 0; n < b.N; n++ {
+			_, _ = index.FindPath("node-0", "node-255")
+		}
+	})
+	b.Run("batch-impact", func(b *testing.B) {
+		b.ReportAllocs()
+		for n := 0; n < b.N; n++ {
+			_, _ = index.OutputsDependingOnSources(sources)
+		}
+	})
+}
