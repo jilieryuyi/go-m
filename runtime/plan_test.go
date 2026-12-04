@@ -573,3 +573,34 @@ func TestExecutionPlanCompiledConstructorsRejectDuplicateFields(t *testing.T) {
 		}
 	}
 }
+
+func TestExecutionPlanCompilesMetadataExpressions(t *testing.T) {
+	for _, source := range []string{
+		"42 meta [Source = \"unit\", Rank = 3]",
+		"let x = 10 meta [Tag = \"kept\"] in x",
+		"(42 meta [A = 1])[A]",
+	} {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatalf("compile: %v", err) }
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil {
+				if want.Kind() != got.Kind() || want.String() != got.String() {
+					t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
+				}
+				wantMetadata, wantHas := want.Metadata()
+				gotMetadata, gotHas := got.Metadata()
+				if wantHas != gotHas { t.Fatalf("metadata presence mismatch: interpreter=%v plan=%v", wantHas, gotHas) }
+				if wantHas && wantMetadata.String() != gotMetadata.String() {
+					t.Fatalf("metadata mismatch: interpreter=%v plan=%v", wantMetadata, gotMetadata)
+				}
+			}
+		})
+	}
+}
