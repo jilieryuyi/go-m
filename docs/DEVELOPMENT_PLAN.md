@@ -3747,3 +3747,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Add a 12-revision × 500-output allocation-reporting benchmark.
 - [ ] Run gofmt, `go test ./...`, `go test -race ./...`, `go vet ./...`, and the targeted benchmark on CI or a Go-enabled runner.
 - [ ] Add mutation-heavy lifecycle scenarios (node/edge add, remove, and rewire) after baseline randomized coverage is validated.
+
+
+## P7-666 — Net versus touched revision impact
+
+- [x] Keep the union of all intermediate affected outputs for conservative reprocessing.
+- [x] Add a first-to-last net diff and net affected-output set.
+- [x] Test intermediate changes that revert exactly to the original graph.
+- [x] Test net changes against the direct indexed diff reference.
+- [ ] Run formatting, full tests, race detector, vet, and revision-impact benchmark in a Go-enabled CI environment.
+- [ ] Continue with bounded/compact transition history and lifecycle mutation scenarios.
