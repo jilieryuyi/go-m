@@ -3373,3 +3373,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Exercise NestedJoin → ExpandTableColumn with duplicate right-side matches and metadata-bearing payload fields, checking multiplicity and metadata ownership.
 - Cover right/full outer expansion and unmatched-right synthetic rows, including nullable left-side schema.
 - Re-run the complete test, race, and vet workflow after an Actions runner is available; runner provisioning failures are not test failures.
+
+
+## P7-591 follow-up
+
+- Characterize ordinary equality for Error-valued keys using the runtime's actual equality contract; add matching and non-matching cases only after confirming expected M semantics.
+- Add RightOuter-only NestedJoin → ExpandTableColumn coverage alongside FullOuter, including the all-unmatched and empty-input boundaries.
+- Verify expanded output schema nullability and lineage for right-only synthetic rows, not only row values.
+- Run go test ./..., go test -race ./..., and go vet ./... when a real Actions runner is assigned; record exact-head results.
