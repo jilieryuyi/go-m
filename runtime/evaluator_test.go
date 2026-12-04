@@ -221,3 +221,36 @@ func TestNilEvaluatorReturnsError(t *testing.T) {
 		t.Fatalf("nil evaluator error = %v, want explicit error", err)
 	}
 }
+
+func TestEvaluatorMetadataExpressionAttachesRecordWithoutChangingValue(t *testing.T) {
+	got, err := evaluateSource(t, "42 meta [Source = \"unit\", Rank = 3]")
+	if err != nil { t.Fatal(err) }
+	if got.Kind() != KindNumber || got.String() != "42" {
+		t.Fatalf("metadata expression changed value: %v (%v)", got, got.Kind())
+	}
+	metadata, ok := got.Metadata()
+	if !ok { t.Fatal("metadata was not attached") }
+	source, found, err := metadata.FieldWithContext("Source", NewEvaluationContext())
+	if err != nil || !found || source.String() != "unit" {
+		t.Fatalf("Source metadata = %v, %v, %v", source, found, err)
+	}
+	rank, found, err := metadata.FieldWithContext("Rank", NewEvaluationContext())
+	if err != nil || !found || rank.String() != "3" {
+		t.Fatalf("Rank metadata = %v, %v, %v", rank, found, err)
+	}
+}
+
+func TestEvaluatorMetadataExpressionRejectsNonRecordMetadata(t *testing.T) {
+	for _, source := range []string{"42 meta 1", "42 meta null"} {
+		if _, err := evaluateSource(t, source); err == nil {
+			t.Errorf("expected non-record metadata error for %q", source)
+		}
+	}
+}
+
+func TestEvaluatorMetadataExpressionPropagatesMetadataEvaluationError(t *testing.T) {
+	_, err := evaluateSource(t, "42 meta error \"metadata failed\"")
+	if err == nil || !strings.Contains(err.Error(), "metadata failed") {
+		t.Fatalf("metadata error = %v", err)
+	}
+}
