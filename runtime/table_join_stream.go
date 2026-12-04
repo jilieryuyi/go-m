@@ -128,6 +128,10 @@ type streamJoinIterator struct {
 	// within one evaluation context after the byte reservation succeeds.
 	outputReservedContext *EvaluationContext
 	outputReservedBytes int64
+	// Keep a fully constructed output row until the candidate cursor and
+	// match bitmap can be committed under a live consumer context.
+	pendingOutput Value
+	hasPendingOutput bool
 	// Published index reservations belong to the context that admitted them.
 	// They remain charged while this iterator retains the index and are
 	// returned exactly once when Close drops that state.
@@ -341,6 +345,9 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				right:=it.rightRows.rows[ri]
 				equal,err:=tableRowsMatch(it.currentLeft,right,it.leftKeys,it.rightKeys,ctx)
 				if err!=nil{return Value{},false,fmt.Errorf("Table.Join left row %d right row %d: %w",it.leftIndex-1,ri,err)}
+				// Key comparison can force lazy fields. Do not advance the candidate
+				// cursor or publish match state if that work canceled this consumer.
+				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
 				if !equal {
 					it.candidateIndex++
 					if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{CandidatePairs: 1}) }
@@ -351,8 +358,18 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				// retry the same candidate must still be available for emission.
 				if it.kind!=JoinKindLeftAnti&&it.kind!=JoinKindRightAnti {
 					if rowErr := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); rowErr != nil { return Value{}, false, rowErr }
-					row, rowErr := joinRecord(it.currentLeft,right,ctx)
-					if rowErr != nil { return Value{}, false, rowErr }
+					if !it.hasPendingOutput {
+						row, rowErr := joinRecord(it.currentLeft,right,ctx)
+						if rowErr != nil { return Value{}, false, rowErr }
+						it.pendingOutput = row
+						it.hasPendingOutput = true
+					}
+					// A lazy field may cancel the consumer while constructing the
+					// record. Retain it so a healthy retry does not force fields again.
+					if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+					row := it.pendingOutput
+					it.pendingOutput = Value{}
+					it.hasPendingOutput = false
 					it.candidateIndex++
 					it.commitOutputReservation()
 					it.matched=true
@@ -378,8 +395,16 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 			}
 			if !matched && (it.kind == JoinKindLeftOuter || it.kind == JoinKindFullOuter) {
 				if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
-				row,err:=joinRecordWithNullRight(left,it.rightRows.columns,ctx)
-				if err != nil { return Value{}, false, err }
+				if !it.hasPendingOutput {
+					row,err:=joinRecordWithNullRight(left,it.rightRows.columns,ctx)
+					if err != nil { return Value{}, false, err }
+					it.pendingOutput = row
+					it.hasPendingOutput = true
+				}
+				if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+				row := it.pendingOutput
+				it.pendingOutput = Value{}
+				it.hasPendingOutput = false
 				it.haveLeft=false
 				it.commitOutputReservation()
 				if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedLeft: 1}) }
@@ -402,8 +427,16 @@ func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool
 				return it.rightRows.rows[i], true, nil
 			}
 			if err := it.reserveOutput(ctx, len(it.leftColumns)+len(it.rightRows.columns)); err != nil { return Value{}, false, err }
-			row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i],ctx)
-			if err != nil { return Value{}, false, err }
+			if !it.hasPendingOutput {
+				row,err:=joinRecordWithNullLeft(it.leftColumns,it.rightRows.rows[i],ctx)
+				if err != nil { return Value{}, false, err }
+				it.pendingOutput = row
+				it.hasPendingOutput = true
+			}
+			if err:=ctx.HostContext().Err();err!=nil{return Value{},false,err}
+			row := it.pendingOutput
+			it.pendingOutput = Value{}
+			it.hasPendingOutput = false
 			it.rightTailIndex++
 			it.commitOutputReservation()
 			if it.stats != nil { it.stats.addOperator("Join", TableOperatorStats{UnmatchedRight: 1}) }
@@ -496,6 +529,8 @@ func (it *streamJoinIterator) Close() error {
 	it.rightMatched = nil
 	it.candidates = nil
 	it.currentLeft = Value{}
+	it.pendingOutput = Value{}
+	it.hasPendingOutput = false
 	it.releaseOutputReservation()
 	it.leftKeyPending = false
 	it.haveLeft = false
