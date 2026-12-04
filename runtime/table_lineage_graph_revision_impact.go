@@ -65,7 +65,6 @@ func BuildTableLineageGraphRevisionImpact(indexes []*TableLineageGraphIndex) (Ta
 	}
 	firstNames := existingLineageOutputNames(indexes[0].graph, result.AffectedOutputs)
 	lastNames := existingLineageOutputNames(indexes[len(indexes)-1].graph, result.AffectedOutputs)
-	var err error
 	if len(firstNames) > 0 {
 		result.Before, err = indexes[0].SubgraphForOutputs(firstNames)
 		if err != nil { return TableLineageGraphRevisionImpact{}, fmt.Errorf("extract first revision impact: %w", err) }
