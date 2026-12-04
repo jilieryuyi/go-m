@@ -7417,8 +7417,18 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 ## P8-10 — Explicit error-expression nodes and diagnostic stability (2026-12-05)
 
-- Parser expression recovery now emits `ast.ErrorExpr` instead of disguising malformed syntax as an ordinary `ast.Literal` with `token.Illegal`.
+- Parser expression recovery now emits an explicit invalid-syntax AST node rather than disguising malformed syntax as an ordinary literal. P8-11 clarifies that this node must be distinct from the executable M `error` expression.
 - Added regression assertions for recovered list elements, invocation arguments, and missing `if` branches, including source-span sanity and diagnostic presence.
 - Added repeat-parse checks that diagnostic count, order, message, and span remain deterministic for malformed record input.
 - Expanded fuzz seeds for consecutive separators and missing conditional branches.
 - Local Go tests and exact-HEAD CI remain unverified.
+
+
+## P8-11 — Separate parser recovery nodes from M error expressions (2026-12-05)
+
+- Added `ast.InvalidExpr` as the dedicated marker for malformed source recovered by the parser; `ast.ErrorExpr` remains reserved for the valid M `error` expression.
+- Updated parser recovery and regression tests to produce and assert `InvalidExpr`.
+- Updated type inference to classify invalid syntax as `TypeUnknown` without manufacturing secondary type diagnostics.
+- Updated the evaluator to return `ErrInvalidSyntaxExpression` when an invalid syntax node reaches execution, rather than converting it into a catchable M `MError`.
+- Added cross-stage tests proving malformed conditional syntax is rejected distinctly while `error null` retains its M error semantics.
+- Static inspection completed; local Go tests and exact-HEAD CI remain unverified.
