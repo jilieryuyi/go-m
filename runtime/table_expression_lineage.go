@@ -59,6 +59,7 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 					return false
 				}
 				if resolving[binding] {
+					markIncomplete("cyclic_let_binding", expression)
 					return false
 				}
 				resolving[binding] = true
@@ -74,13 +75,15 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	var visitFunction func(*ast.FunctionExpr)
 	visitFunction = func(function *ast.FunctionExpr) {
 		if function == nil || function.Body == nil {
-			markIncomplete("invalid_function_parameter", function.Body)
+			var body ast.Expr
+			if function != nil { body = function.Body }
+			markIncomplete("invalid_function_body", body)
 			return
 		}
 		shadowed := make(map[string]*ast.LetBinding, len(function.Parameters))
 		for _, parameter := range function.Parameters {
 			if parameter == nil || parameter.Name == nil || parameter.Name.Name == "" {
-				complete = false
+				markIncomplete("invalid_function_parameter", function.Body)
 				return
 			}
 			shadowed[parameter.Name.Name] = nil
@@ -101,7 +104,7 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 						return
 					}
 					if resolving[binding] {
-						complete = false
+						markIncomplete("cyclic_let_binding", node)
 						return
 					}
 					resolving[binding] = true
