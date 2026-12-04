@@ -6306,3 +6306,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - These cases concern matched cell values only; container metadata, unmatched rows across all JoinKind values, comparer callbacks, and lazy failure/re-enumeration remain open.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
+
+## P7-582 — join kinds and unmatched rows (2026-12-04)
+
+- Added M-level cases for LeftOuter, RightOuter, and FullOuter matched-cell metadata retention.
+- Added LeftAnti and RightAnti row-retention assertions for unmatched inputs.
+- Verified the intended boundary that Join output does not inherit metadata attached to the left table Value.
+- Anti-join assertions cover row counts, not synthesized cells; unmatched outer-row cell metadata and nested comparer/re-enumeration behavior remain open.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
