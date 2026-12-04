@@ -348,19 +348,25 @@ type lineageTraversalState[T any] struct {
 	payload T
 }
 
-type lineageTraversalState[T any] struct {
-	position int
-	payload T
-}
-
 type lineageTraversalWorkspace[T any, K comparable] struct {
 	queue   []lineageTraversalState[T]
 	visited map[K]struct{}
 }
 
 func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
-	if cap(w.queue) == 0 { w.queue = make([]lineageTraversalState[T], 0, min(maxStates, 256)) } else { w.queue = w.queue[:0] }
-	if w.visited == nil { w.visited = make(map[K]struct{}, min(maxStates, 256)) } else { clear(w.visited) }
+	// Payload is generic and may retain large object graphs. Clear the live
+	// queue before reusing its backing array so completed queries release them.
+	clear(w.queue)
+	if cap(w.queue) == 0 {
+		w.queue = make([]lineageTraversalState[T], 0, min(maxStates, 256))
+	} else {
+		w.queue = w.queue[:0]
+	}
+	if w.visited == nil {
+		w.visited = make(map[K]struct{}, min(maxStates, 256))
+	} else {
+		clear(w.visited)
+	}
 }
 
 type lineageStateEnqueuer[T any, K comparable] struct {
