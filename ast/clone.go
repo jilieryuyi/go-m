@@ -82,7 +82,7 @@ func CloneTypeExpr(expression TypeExpr) TypeExpr {
 		copy := *node; copy.Parameters = make([]*FunctionTypeParameter, len(node.Parameters))
 		for i, parameter := range node.Parameters { if parameter != nil { item := *parameter; item.Name = cloneIdentifier(parameter.Name); item.Type = CloneTypeExpr(parameter.Type); copy.Parameters[i] = &item } }
 		copy.Return = CloneTypeExpr(node.Return); return &copy
-	case *TableType: copy := *node; copy.Row = CloneTypeExpr(node.Row).(*RecordType); return &copy
+	case *TableType: copy := *node; if node.Row != nil { copy.Row = CloneTypeExpr(node.Row).(*RecordType) }; return &copy
 	default: return expression
 	}
 }
