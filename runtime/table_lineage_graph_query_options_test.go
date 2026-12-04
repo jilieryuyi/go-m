@@ -171,3 +171,37 @@ func TestSourcesDependingOnOutputsWithOptionsBoundsInternedPathSegments(t *testi
 		t.Fatalf("expected interned path segment limit error, got %v", err)
 	}
 }
+
+
+func TestSourcesDependingOnOutputsWithOptionsInternsSharedPrefixes(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p2", Operation: "Join", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Operation: "Project", Column: "left"},
+			{ID: "right", PlanNodeID: "p1", Operation: "Project", Column: "right"},
+			{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left", SourcePath: []string{"shared"}},
+			{From: "root", To: "right", SourcePath: []string{"shared"}},
+			{From: "left", To: "source", SourcePath: []string{"value"}},
+			{From: "right", To: "source", SourcePath: []string{"value"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	got, err := index.SourcesDependingOnOutputsWithOptions(
+		[]string{"out"},
+		TableLineageOutputSourcesOptions{MaxStates: 10, MaxPaths: 10, MaxPathSegments: 2},
+	)
+	if err != nil {
+		t.Fatalf("shared-prefix query should fit a two-segment intern budget: %v", err)
+	}
+	if len(got) != 1 || len(got[0].Sources) != 1 ||
+		!reflect.DeepEqual(got[0].Sources[0].Path, []string{"shared", "value"}) {
+		t.Fatalf("unexpected shared-prefix result: %#v", got)
+	}
+}
