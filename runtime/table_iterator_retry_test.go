@@ -589,3 +589,39 @@ func TestDistinctCloseReleasesPendingTransactionState(t *testing.T) {
 		t.Fatalf("Close retained transaction state: %+v", iterator)
 	}
 }
+
+
+func TestDistinctCachesComputedHashKeyAcrossBudgetRetry(t *testing.T) {
+	keyCalls := 0
+	row := lazyRecordValue([]LazyRecordField{{
+		Name: "id",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			keyCalls++
+			return NumberFromInt64(912), nil
+		}),
+	}})
+	source := &sliceTableIterator{rows: []Value{row}}
+	iterator := &distinctTableIterator{
+		inner: source,
+		keyNames: []string{"id"},
+		seen: make(map[string]struct{}),
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 128)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next: ok=%v err=%v, want hash-index budget failure", ok, err)
+	}
+	if keyCalls != 1 { t.Fatalf("key evaluations after budget failure = %d, want 1", keyCalls) }
+	if !iterator.hasPendingKey || iterator.pendingKey == "" {
+		t.Fatal("successfully computed hash key was not retained across budget failure")
+	}
+	if len(iterator.seen) != 0 || iterator.index != 0 {
+		t.Fatalf("budget failure partially committed distinct state: seen=%d index=%d", len(iterator.seen), iterator.index)
+	}
+	rowOut, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 4096))
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%v err=%v", ok, err) }
+	id, found := rowOut.Field("id")
+	if !found || id.String() != "912" { t.Fatalf("retry row id=%v found=%v, want 912", id, found) }
+	if keyCalls != 1 { t.Fatalf("key evaluations after retry = %d, want exactly once", keyCalls) }
+	if len(iterator.seen) != 1 || iterator.index != 1 {
+		t.Fatalf("committed state after retry: seen=%d index=%d, want 1 and 1", len(iterator.seen), iterator.index)
+	}
+}
