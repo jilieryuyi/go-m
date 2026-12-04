@@ -171,3 +171,22 @@ func tableSliceGrowthSlack(currentCapacity, requiredLength int, elementBytes int
 	}
 	return next, int64(next-requiredLength) * elementBytes
 }
+
+// chargeIncrementalGroupReservation commits the retained group descriptor,
+// outer group-state slot, and matching hash-index capacity as one budget
+// transaction. No group/index slice is mutated unless the full reservation
+// succeeds.
+func chargeIncrementalGroupReservation(context *EvaluationContext, stats *TableExecutionStats, groupBytes, indexBytes int64) error {
+	if groupBytes < 0 || indexBytes < 0 { return fmt.Errorf("negative incremental group reservation: group=%d index=%d", groupBytes, indexBytes) }
+	maxInt64 := int64(^uint64(0) >> 1)
+	if groupBytes > maxInt64-indexBytes { return fmt.Errorf("incremental group reservation overflow") }
+	total := groupBytes + indexBytes
+	if total > 0 {
+		if context == nil { return ErrEvaluationByteLimit }
+		if err := context.consumeBytes(total); err != nil { return err }
+	}
+	if stats != nil && total > 0 {
+		stats.addOperator("GroupIncremental", TableOperatorStats{GroupRetainedBytes:uint64(groupBytes), GroupHashIndexBytes:uint64(indexBytes)})
+	}
+	return nil
+}
