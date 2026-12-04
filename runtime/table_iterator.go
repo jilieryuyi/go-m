@@ -56,10 +56,15 @@ func (it *sliceTableIterator) Close() error {
 
 // closeTableIteratorOnce makes wrapper cleanup stable: the upstream iterator is
 // closed at most once and the original cleanup error is replayed on later calls.
-func closeTableIteratorOnce(inner TableRowIterator, closed *bool, closeErr *error) error {
+func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *error) error {
 	if *closed { return *closeErr }
 	*closed = true
-	if inner != nil { *closeErr = inner.Close() }
+	if inner != nil && *inner != nil {
+		*closeErr = (*inner).Close()
+		// A closed wrapper must not retain the upstream iterator (and its
+		// potentially large buffers or callback environments).
+		*inner = nil
+	}
 	return *closeErr
 }
 
@@ -169,6 +174,8 @@ func (it *validatingTableIterator) Close() error {
 	it.hasPendingRow = false
 	it.chargedContext = nil
 	it.closeErr = it.inner.Close()
+	it.inner = nil
+	it.columns = nil
 	return it.closeErr
 }
 
@@ -235,7 +242,8 @@ func (it *filterTableIterator) Close() error {
 	it.hasPendingRow = false
 	it.pendingKeep = false
 	it.hasPendingKeep = false
-	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
+	it.predicate = Value{}
+	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
 // fusedFilterTableIterator evaluates consecutive SelectRows predicates in
@@ -337,7 +345,7 @@ func (it *fusedFilterTableIterator) Close() error {
 	// Callback closures may retain large host environments after Close.
 	it.predicates = nil
 	it.indexes = nil
-	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
+	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
 // projectFilterTableIterator combines a projection immediately followed by
@@ -1465,7 +1473,7 @@ func (it *projectDistinctTableIterator) Close() error {
 	it.distinct.closed = true
 	it.distinct.releaseState()
 	it.distinct.keyNames = nil
-	if it.inner != nil { it.closeErr = it.inner.Close() }
+	if it.inner != nil { it.closeErr = it.inner.Close(); it.inner = nil }
 	return it.closeErr
 }
 
