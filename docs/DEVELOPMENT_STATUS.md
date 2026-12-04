@@ -4973,4 +4973,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Negative estimates and failed budget adjustments are returned with aggregation context; when Result itself also fails, both errors remain discoverable.
 - Added a regression proving that a shrink performed by one group's Result is visible to the next group's Result, and that all temporary bytes are refunded on return.
 - Runtime and test commits: `4115aaeb`, `d1c7776f`.
-- Exact-HEAD hosted CI has not yet reported a push-triggered run; local Go test execution is not available in this session. Validation remains pending.
+- Exact-HEAD Actions run #4241 (`47253234396`) completed with failure, but its only job remained queued and exposed zero steps; this is an infrastructure/runner-allocation-inconclusive result, not evidence of a Go test failure. Local Go tests were not run. Validation remains pending.
