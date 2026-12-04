@@ -475,6 +475,18 @@ func buildTableColumnDependencyRowsWithGraphIndex(
 	graph tableColumnDependencyGraphIndex,
 	workspace *tableColumnDependencyWorkspace,
 ) []TableColumnDependency {
+	return appendTableColumnDependencyRowsWithGraphIndex(nil, roots, graph, workspace)
+}
+
+// appendTableColumnDependencyRowsWithGraphIndex appends one row per root to dst.
+// Callers processing successive root batches can reuse dst's backing array while
+// retaining the immutable graph index and mutable, non-concurrent workspace.
+func appendTableColumnDependencyRowsWithGraphIndex(
+	dst []TableColumnDependency,
+	roots []TableLineageRoot,
+	graph tableColumnDependencyGraphIndex,
+	workspace *tableColumnDependencyWorkspace,
+) []TableColumnDependency {
 	if workspace == nil {
 		workspace = &tableColumnDependencyWorkspace{}
 	}
@@ -493,7 +505,7 @@ func buildTableColumnDependencyRowsWithGraphIndex(
 	workspace.pathNodes = workspace.pathNodes[:0]
 	clear(workspace.pathIndex)
 
-	result := make([]TableColumnDependency, 0, len(roots))
+	result := dst
 	for _, root := range roots {
 		workspace.reset()
 		row := TableColumnDependency{OutputName: root.OutputName}
