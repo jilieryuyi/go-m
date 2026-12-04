@@ -1470,3 +1470,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Migrated indexed Upstream, Downstream, and FindPath.
 - Added diamond-graph, direction, order, shortest-path, and boundary-case tests.
 - No benchmark or test result claimed pending an executable CI runner.
+
+## 2026-12-04 — P7-508 context-aware budgeted traversal
+
+- Shared BFS supports Context cancellation, maximum depth, and maximum visited states.
+- Indexed Upstream, Downstream, and FindPath expose context-aware variants.
+- Path predecessor storage is now opt-in.
+- Added regression tests for cancellation, budgets, and bounded success.
+- Validation remains pending an executable Go test runner.
