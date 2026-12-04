@@ -7196,3 +7196,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added conservative identity-change hints for unique removed/added pairs with identical structural signatures. These hints do not replace the underlying added/removed records and are not proof of runtime object continuity.
 - Diff payloads are detached from input snapshots. Tests cover structural changes, identity hints, no-op comparisons, ordering, timestamps, detachment, and invalid snapshots.
 - Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-694 — Cross-version logical/physical correlation (2026-12-05)
+
+- Added `CorrelateTablePhysicalLogicalVersions`, using logical node ID plus operation as the correlation key instead of assuming physical iterator IDs are stable.
+- Reports stable, relocated, added, and removed physical realizations with deterministic physical ID lists and mapping confidence from both versions.
+- Ambiguous mappings remain ambiguous; candidate mappings are never upgraded. Fused iterators are correlated per logical operation.
+- Added coverage for physical identity replacement, stable realizations, added/removed logical operations, fused mappings, ambiguity preservation, and invalid snapshots.
+- Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
