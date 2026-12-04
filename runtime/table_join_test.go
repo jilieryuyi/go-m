@@ -370,3 +370,51 @@ func TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableJoinThenGroupSharesEvaluationRowBudget(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}, RecordField{Name: "leftID", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}, RecordField{Name: "leftID", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key2", Value: TextValue("A")}, RecordField{Name: "rightID", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "key2", Value: TextValue("A")}, RecordField{Name: "rightID", Value: NumberFromInt64(20)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	// Four input rows and four joined output rows fit. Group must then account
+	// for its own retained rows and grouped output against this same context.
+	ctx := NewEvaluationContextWithRowLimit(nil, 12)
+	joined, err := left.Join(ctx, right, []string{"key"}, []string{"key2"}, JoinKindInner)
+	if err != nil { t.Fatalf("Join should fit before Group: %v", err) }
+	if joined.RowCount() != 4 { t.Fatalf("joined rows = %d, want 4", joined.RowCount()) }
+
+	_, err = joined.Group(ctx, []string{"key"}, nil, GroupKindGlobal)
+	if !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("Group error = %v, want shared row-budget exhaustion", err)
+	}
+}
+
+func TestTableJoinThenGroupCompletesWithSharedBudget(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}, RecordField{Name: "leftID", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("A")}, RecordField{Name: "leftID", Value: NumberFromInt64(2)}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key2", Value: TextValue("A")}, RecordField{Name: "rightID", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "key2", Value: TextValue("A")}, RecordField{Name: "rightID", Value: NumberFromInt64(20)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithRowLimit(nil, 32)
+	joined, err := left.Join(ctx, right, []string{"key"}, []string{"key2"}, JoinKindInner)
+	if err != nil { t.Fatalf("Join: %v", err) }
+	grouped, err := joined.Group(ctx, []string{"key"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatalf("Group with shared budget: %v", err) }
+	if grouped.RowCount() != 1 { t.Fatalf("group count = %d, want 1", grouped.RowCount()) }
+	key, found := grouped.rows[0].Field("key")
+	if !found || key.String() != "A" { t.Fatalf("group key = %v, found=%t", key, found) }
+}
