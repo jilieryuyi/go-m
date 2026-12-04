@@ -7441,3 +7441,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added explicit errors for syntax-damaged programs and programs without a top-level expression. Section-document evaluation remains separate.
 - Added parser and runtime regression tests, including a malformed unselected conditional branch to verify rejection occurs before lazy branch evaluation.
 - Static inspection completed; local Go tests and exact-HEAD CI remain unverified.
+
+## P8-13 — Consolidate syntax-safe program evaluation (2026-12-05)
+
+- Removed the duplicate `Evaluator.EvaluateProgram` declaration that conflicted with the pre-existing section-aware implementation.
+- Kept one document-level entry point for both expression and section documents; it rejects `Program.HasSyntaxErrors` before cloning or publishing lazy runtime values.
+- Standardized nil/empty document failures on `ErrProgramHasNoExpression`.
+- Added expression-document and section-document regressions proving parser diagnostics cannot be discarded to execute recovered syntax.
+- Exact-HEAD formatting, unit tests, race, vet, and CI remain unverified; no passing result is claimed.
