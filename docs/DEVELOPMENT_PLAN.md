@@ -3584,3 +3584,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-635: reuse epoch-mark arrays, traversal queues, and reorder scratch storage across backward-edge insertions; detect cycle intersections during traversal. Next obtain exact-HEAD CI results and add allocation benchmarks before considering merged interval repair.
+
+
+- P7-636: add helper-level deterministic randomized topology-repair batches, direct cycle-intersection coverage, and allocation benchmarks. Validate against exact-HEAD CI; investigate the Actions job's immediate failure independently of code changes.
