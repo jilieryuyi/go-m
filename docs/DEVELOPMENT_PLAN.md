@@ -3357,3 +3357,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Cover comparer-returned M error values as well as Go errors, and assert error identity/context at the NestedJoin boundary.
 - Exercise null and error-valued join keys with and without custom comparers; document observed M equality semantics before changing behavior.
 - Obtain exact-HEAD Go test, race, and vet results once Actions runner provisioning is restored.
+
+
+## P7-589 follow-up
+
+- Verify Error-valued keys through the ordinary equality fallback and custom comparer path; preserve the distinction between an Error value and an evaluation failure.
+- Add NestedJoin → ExpandTableColumn integration coverage for null-key matches and unmatched rows, including output schema and metadata preservation.
+- Add composite-key cases where an early component is Null and a later component differs, ensuring no false positive.
+- Once CI runner assignment is restored, run go test ./..., go test -race ./..., and go vet ./... against the exact main commit.
