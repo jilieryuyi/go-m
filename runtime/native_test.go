@@ -720,3 +720,30 @@ func TestNativeInvocationModesRejectInvalidResultsConsistently(t *testing.T) {
 		})
 	}
 }
+
+
+func TestNativeFunctionRequiresExactlyOneImplementationMode(t *testing.T) {
+	implementation := func([]Value) (Value, error) { return NullValue(), nil }
+	contextual := func([]Value, *EvaluationContext) (Value, error) { return NullValue(), nil }
+	lazy := func([]*Thunk, *EvaluationContext) (Value, error) { return NullValue(), nil }
+	tests := []struct {
+		name string
+		fn   *NativeFunction
+	}{
+		{name: "none", fn: &NativeFunction{Name: "none"}},
+		{name: "eager and contextual", fn: &NativeFunction{Name: "bothEager", Implementation: implementation, Contextual: contextual}},
+		{name: "eager and lazy", fn: &NativeFunction{Name: "bothLazy", Implementation: implementation, Lazy: lazy}},
+		{name: "contextual and lazy", fn: &NativeFunction{Name: "bothContextual", Contextual: contextual, Lazy: lazy}},
+		{name: "all modes", fn: &NativeFunction{Name: "allModes", Implementation: implementation, Contextual: contextual, Lazy: lazy}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := test.fn.validateSignature(); !errors.Is(err, ErrInvalidNativeFunction) {
+				t.Fatalf("validateSignature() error = %v, want ErrInvalidNativeFunction", err)
+			}
+			if err := NewNativeRegistry().Register(test.fn); !errors.Is(err, ErrInvalidNativeFunction) {
+				t.Fatalf("Register() error = %v, want ErrInvalidNativeFunction", err)
+			}
+		})
+	}
+}
