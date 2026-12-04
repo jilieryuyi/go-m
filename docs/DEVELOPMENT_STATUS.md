@@ -7526,3 +7526,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added ErrInvalidEmbeddedDocument and tests for lazy access, private-member exclusion, nil handles, error propagation, and cancellation.
 - This is intentionally not the M Embedded.Value standard-library intrinsic: Value still lacks a first-class embedded-document kind. P8-23 must audit Value operations before adding that language-level value.
 - Tests are committed but unexecuted; Actions continues to fail without usable step logs, and local Go execution is unavailable.
+
+## P8-23 — First-class embedded-document Value (2026-12-05)
+
+- Added a distinct KindEmbeddedDocument tag and EmbeddedDocumentValue constructor/accessor.
+- Embedded document Values delegate ordered field access, lazy field lookup, field count, and field enumeration to shared exports while preserving EvaluationContext and cancellation.
+- Added tests for lazy forcing, private export isolation, identity handle access, invalid values, and cancellation.
+- The M-level Embedded.Value(value, path) intrinsic is still not registered. Its host container and path grammar require an explicit contract; no guessed resolver has been added.
+- Tests are committed but not executed. Compilation and exact-HEAD CI remain unverified.
