@@ -3249,3 +3249,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Verify cancellation, evaluation-depth, row/byte budget, and thunk memoization behavior across compiled nested calls.
 - Benchmark compiled invocation against interpreter dispatch with identical AST/environment workloads; do not claim speedup until measured.
 - After this call-path milestone, prioritize spec-derived M grammar/runtime compatibility fixtures and missing standard-library behavior.
+
+
+## P7-566 follow-up
+
+- Inspect exact-HEAD CI as soon as a workflow run is available; fix parser fixture or semantic differences before extending the compiler.
+- Add parity coverage for optional field/item selectors, missing fields, non-record/non-list targets, negative and non-integral indices, and cancellation.
+- Next evaluate ProjectionExpr and SectionAccessExpr. Keep record/list construction interpreter-backed until lazy container construction can be shared without semantic drift.
+- Establish benchmark baselines for compiled selectors versus interpreter dispatch; do not infer performance from reduced AST dispatch alone.
