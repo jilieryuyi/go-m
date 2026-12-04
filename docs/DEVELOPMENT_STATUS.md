@@ -7574,3 +7574,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestThunkCancellationWinsOverConcurrentEvaluatorPanic`: when owner cancellation is observable before result publication, it takes precedence over a recovered evaluator panic and leaves the thunk retryable.
 - Documented the Pending/Evaluating/Evaluated/Failed transitions and publication-boundary ordering in `docs/P8-53.md`.
 - Tests are committed but not executed; current-HEAD unit, race, and vet results remain unverified.
+
+## Latest continuation (2026-12-05, P8-54)
+
+- Added `TestThunkManyCanceledWaitersStopCancellationCallbacks`: 48 independently cancelable waiters register `context.AfterFunc` wakeups against one in-flight thunk; the test observes stop attempts and waits for every callback to complete after cancellation.
+- The owner remains live and publishes one shared result; the evaluator must execute exactly once. The test does not require `AfterFunc` stop to win when its callback has already started.
+- See `docs/P8-54.md`. Tests are committed but remain unexecuted; current-HEAD test, race, and vet results are not verified.
