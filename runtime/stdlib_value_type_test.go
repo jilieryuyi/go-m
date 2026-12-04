@@ -872,10 +872,10 @@ func TestAdditionalTableSignaturesPreserveOptionalParameters(t *testing.T) {
 
 func TestValueMetadataStandardLibraryFunctions(t *testing.T) {
 	cases := []struct { source, want string }{
-		{"Value.Metadata(42)", "[]"},
-		{"Value.Metadata(42 meta [Source = \\\"first\\\"])", "[Source = \\\"first\\\"]"},
-		{"Value.Metadata(Value.ReplaceMetadata(42, [Source = \\\"replacement\\\", Rank = 2]))", "[Source = \\\"replacement\\\", Rank = 2]"},
-		{"Value.Metadata(Value.ReplaceMetadata(42 meta [Source = \\\"old\\\"], [Source = \\\"new\\\"]))", "[Source = \\\"new\\\"]"},
+		{`Value.Metadata(42)`, `[]`},
+		{`Value.Metadata(42 meta [Source = "first"])`, `[Source = "first"]`},
+		{`Value.Metadata(Value.ReplaceMetadata(42, [Source = "replacement", Rank = 2]))`, `[Source = "replacement", Rank = 2]`},
+		{`Value.Metadata(Value.ReplaceMetadata(42 meta [Source = "old"], [Source = "new"]))`, `[Source = "new"]`},
 	}
 	for _, test := range cases { t.Run(test.source, func(t *testing.T) { got := evalTypeLibrary(t, test.source); if got.String() != test.want { t.Fatalf("%s = %s, want %s", test.source, got, test.want) } }) }
 }
