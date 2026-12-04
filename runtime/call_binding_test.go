@@ -222,3 +222,61 @@ func TestEagerAndLazyBindersValidateCallShapeBeforeValues(t *testing.T) {
 		t.Fatalf("lazy malformed-call error = %v", lazyErr)
 	}
 }
+
+
+func TestCallableSignatureProjectionSharesMetadataAndArity(t *testing.T) {
+	closureParameters := []*ast.Parameter{
+		{Name: &ast.Identifier{Name: "source"}},
+		{Name: &ast.Identifier{Name: "optional"}, Optional: true},
+		{Name: &ast.Identifier{Name: "destination"}},
+	}
+	nativeParameters := []NativeParameter{
+		{Name: "source"},
+		{Name: "optional", Optional: true},
+		{Name: "destination"},
+	}
+	closureSignature, err := closureCallParameters(closureParameters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeSignature := nativeCallParameters(nativeParameters)
+	if !reflect.DeepEqual(closureSignature, nativeSignature) {
+		t.Fatalf("closure signature = %#v, native signature = %#v", closureSignature, nativeSignature)
+	}
+	if got := requiredCallParameters(closureSignature); got != 2 {
+		t.Fatalf("required parameter count = %d, want 2", got)
+	}
+
+	arguments := []*ast.Argument{
+		{Name: &ast.Identifier{Name: "destination"}, Value: &ast.Literal{}},
+		{Name: &ast.Identifier{Name: "source"}, Value: &ast.Literal{}},
+	}
+	values := []Value{NumberFromInt64(3), NumberFromInt64(1)}
+	closureBound, err := bindClosureArguments(closureParameters, arguments, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeBound, err := bindNativeArguments(nativeParameters, arguments, values)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(closureBound, nativeBound) {
+		t.Fatalf("closure bound values = %v, native bound values = %v", closureBound, nativeBound)
+	}
+	if closureBound[1].Kind() != KindNull {
+		t.Fatalf("omitted optional argument = %v, want null", closureBound[1])
+	}
+}
+
+func TestClosureSignatureProjectionRejectsMalformedAndDuplicateParameters(t *testing.T) {
+	if _, err := closureCallParameters([]*ast.Parameter{{Name: nil}}); !errors.Is(err, ErrInvalidClosure) {
+		t.Fatalf("malformed closure parameter error = %v, want ErrInvalidClosure", err)
+	}
+	duplicate := []*ast.Parameter{
+		{Name: &ast.Identifier{Name: "same"}},
+		{Name: &ast.Identifier{Name: "same"}, Optional: true},
+	}
+	if _, err := closureCallParameters(duplicate); !errors.Is(err, ErrDuplicateParameter) {
+		t.Fatalf("duplicate closure parameter error = %v, want ErrDuplicateParameter", err)
+	}
+}
