@@ -609,3 +609,39 @@ func TestTypeOperatorRejectsUnknownTypeName(t *testing.T) {
 		t.Fatal("expected unknown type name to be rejected")
 	}
 }
+
+
+func TestRecordTypeFieldsRequireExplicitTypes(t *testing.T) {
+	for _, source := range []string{
+		"type [A]",
+		"type [A, B = number]",
+		"type [optional A]",
+		"type [A =]",
+		"type [A = number, B]",
+	} {
+		_, diagnostics := Parse(source)
+		if len(diagnostics) == 0 {
+			t.Errorf("Parse(%q) should reject a record type field without an explicit type", source)
+		}
+	}
+
+	program, diagnostics := Parse("type [A, B = number, C = text]")
+	if len(diagnostics) == 0 {
+		t.Fatal("expected a diagnostic for the untyped first field")
+	}
+	value, ok := program.Expression.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want type value", program.Expression)
+	}
+	record, ok := value.Type.(*ast.RecordType)
+	if !ok {
+		t.Fatalf("type = %#v, want record type", value.Type)
+	}
+	if len(record.Fields) != 3 {
+		t.Fatalf("fields = %d, want parser to recover and retain all three fields", len(record.Fields))
+	}
+	if record.Fields[1].Name.Name != "B" || record.Fields[1].Type == nil ||
+		record.Fields[2].Name.Name != "C" || record.Fields[2].Type == nil {
+		t.Fatalf("later typed fields were not preserved during recovery: %#v", record.Fields)
+	}
+}
