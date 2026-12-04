@@ -5320,3 +5320,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regressions for dynamic-access source spans, detached diagnostics, and non-function generator classification.
 - Documentation: [P7-476](P7-476.md).
 - Exact-HEAD Go tests remain unverified because hosted Actions jobs continue failing before runner assignment (`runner_id: 0`, no steps).
+
+## P7-477 — Column reference provenance (2026-12-04)
+
+- Added `ColumnDependencyReference` records to the structured dependency analysis. Each reference preserves the field name, AST source span, and access origin (`implicit_row`, `direct_row`, or `row_alias`).
+- The aggregate `Columns` remains deduplicated and schema-ordered; `References` preserves traversal order and repeated occurrences.
+- Public analysis results now detach the reference slice as well as columns and diagnostics.
+- Added regression coverage for all three access origins, repeated references, source spans, and result isolation.
+- Documentation: [P7-477](P7-477.md).
+- Exact-HEAD Go tests remain unverified because hosted Actions jobs are failing before runner assignment.
