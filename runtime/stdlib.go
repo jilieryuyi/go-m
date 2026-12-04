@@ -585,7 +585,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			stdlibFunction("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind", "comparer"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				keys, err := textListOrSingle(a[1], ctx); if err != nil { return Value{}, err }
 				pairs, err := a[2].ListWithContext(ctx); if err != nil { return Value{}, err }
@@ -610,8 +610,15 @@ func NewStandardLibrary() (map[string]Value, error) {
 					default: return Value{}, fmt.Errorf("unsupported GroupKind value %s", number.RatString())
 					}
 				}
+				comparer := Value{}
+				if len(a) > 4 && a[4].Kind() != KindNull {
+					if a[4].Kind() != KindFunction { return Value{}, fmt.Errorf("Table.Group comparer must be a function or null") }
+					comparer = a[4]
+				}
 				var result *Table
-				if kind == GroupKindLocal {
+				if comparer.Kind() == KindFunction {
+					result, err = table.GroupLazyWithComparer(keys, aggregations, kind, comparer)
+				} else if kind == GroupKindLocal {
 					// Local grouping can stream contiguous runs with bounded
 					// state; global grouping remains a blocking lazy operator.
 					result, err = table.GroupLocalStreaming(keys, aggregations)
