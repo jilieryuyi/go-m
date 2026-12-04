@@ -421,7 +421,77 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		if err := candidate.Validate(); err != nil { return nil, err }
 		return i.reindexNodeMetadata(candidate), nil
 	}
+	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
+		(len(changes.AddedEdges) > 0 || len(changes.RemovedEdges) > 0) &&
+		changes.Roots == nil && len(changes.UpdatedNodes) == 0 {
+		if err := candidate.Validate(); err != nil { return nil, err }
+		return i.reindexEdges(candidate, changes), nil
+	}
 	return NewTableLineageGraphIndex(candidate)
+}
+
+// reindexEdges applies copy-on-write adjacency bucket updates for edge-only
+// patches. Node positions and root lookup remain valid; topology and dependency
+// summaries are refreshed against the candidate graph.
+func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes TableLineageGraphChangeSet) *TableLineageGraphIndex {
+	snapshot := cloneTableLineageGraph(graph)
+	forward := make(map[string][]ColumnLineageGraphEdge, len(i.forward))
+	reverse := make(map[string][]ColumnLineageGraphEdge, len(i.reverse))
+	for id, edges := range i.forward { forward[id] = edges }
+	for id, edges := range i.reverse { reverse[id] = edges }
+	forwardCopied := make(map[string]bool)
+	reverseCopied := make(map[string]bool)
+	for _, edge := range changes.RemovedEdges {
+		forward[edge.From] = removeLineageEdgeBucket(forward[edge.From], edge)
+		reverse[edge.To] = removeLineageEdgeBucket(reverse[edge.To], edge)
+		forwardCopied[edge.From] = true
+		reverseCopied[edge.To] = true
+	}
+	for _, edge := range changes.AddedEdges {
+		if !forwardCopied[edge.From] { forward[edge.From] = append([]ColumnLineageGraphEdge(nil), forward[edge.From]...); forwardCopied[edge.From] = true }
+		if !reverseCopied[edge.To] { reverse[edge.To] = append([]ColumnLineageGraphEdge(nil), reverse[edge.To]...); reverseCopied[edge.To] = true }
+		forward[edge.From] = append(forward[edge.From], cloneColumnLineageGraphEdge(edge))
+		reverse[edge.To] = append(reverse[edge.To], cloneColumnLineageGraphEdge(edge))
+	}
+	topological := buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
+	return &TableLineageGraphIndex{
+		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
+		roots: i.roots, positions: i.positions, topological: topological,
+		terminalPositions: i.terminalPositions, dependencyMatrix: snapshot.DependencyMatrix(),
+		initialized: true,
+	}
+}
+
+func removeLineageEdgeBucket(edges []ColumnLineageGraphEdge, target ColumnLineageGraphEdge) []ColumnLineageGraphEdge {
+	result := make([]ColumnLineageGraphEdge, 0, len(edges))
+	key := tableLineageEdgeKey(target)
+	for _, edge := range edges {
+		if tableLineageEdgeKey(edge) != key { result = append(result, edge) }
+	}
+	return result
+}
+
+func buildTableLineageTopologicalOrder(nodes []ColumnLineageGraphNode, forward map[string][]ColumnLineageGraphEdge, positions map[string]int) []int {
+	indegree := make([]int, len(nodes))
+	for _, edges := range forward {
+		for _, edge := range edges {
+			if target, ok := positions[edge.To]; ok { indegree[target]++ }
+		}
+	}
+	queue := make([]int, 0, len(nodes))
+	for position, degree := range indegree { if degree == 0 { queue = append(queue, position) } }
+	order := make([]int, 0, len(nodes))
+	for head := 0; head < len(queue); head++ {
+		position := queue[head]
+		order = append(order, position)
+		for _, edge := range forward[nodes[position].ID] {
+			next, ok := positions[edge.To]
+			if !ok { continue }
+			indegree[next]--
+			if indegree[next] == 0 { queue = append(queue, next) }
+		}
+	}
+	return order
 }
 
 // reindexNodeMetadata reuses connectivity-derived structures from the previous
