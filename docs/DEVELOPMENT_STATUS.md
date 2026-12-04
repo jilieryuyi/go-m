@@ -6063,3 +6063,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Preserved shared lexical binding slots and added end-to-end tests for recursive factorial, mutually recursive even/odd functions, and returned closures capturing outer parameters.
 - Added AST clone isolation tests, including nil table-row cloning.
 - Exact-HEAD workflow run 47304712007 failed on both attempts before runner allocation (`runner_id=0`, empty step list); no formatting, Go tests, fuzzing, vet, or race checks ran, so the result is inconclusive.
+
+
+## P7-554 — Fail-closed AST cloning (2026-12-04)
+
+- Changed `ast.CloneExpr` and `ast.CloneTypeExpr` to panic with a type-specific invariant message for unrecognized AST nodes rather than returning the original mutable pointer.
+- Preserved nil handling and nil `TableType.Row` cloning; added package-internal unknown expression/type regressions.
+- This closes a forward-compatibility hole in P7-553 closure snapshots: every future AST node must be explicitly covered by clone logic.
+- Exact-HEAD CI remains pending. No local Go test, formatting, fuzz, vet, or race result is claimed.
