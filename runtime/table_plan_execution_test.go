@@ -91,8 +91,12 @@ func TestExecuteTablePlanHonorsMaterializationRowLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ExecuteTablePlan(table, NewEvaluationContext(), 1); err != ErrTableMaterializationLimit {
+	result, err := ExecuteTablePlan(table, NewEvaluationContext(), 1)
+	if err != ErrTableMaterializationLimit {
 		t.Fatalf("row limit error = %v, want %v", err, ErrTableMaterializationLimit)
+	}
+	if result.Stats.RowsReturned != 1 || !result.Stats.Closed {
+		t.Fatalf("partial execution stats = %#v", result.Stats)
 	}
 }
 
