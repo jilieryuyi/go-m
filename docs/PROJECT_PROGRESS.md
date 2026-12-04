@@ -2338,3 +2338,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added a host-side embedding handle, validation, Environment installation, and regression tests for lazy access, private export exclusion, error propagation, and cancellation.
 - The M-level Embedded.Value intrinsic remains unimplemented pending a first-class embedded-document Value kind and a complete Value-operation audit.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no estimate increase is justified before tests execute.
+
+## P8-23 — First-class embedded-document Value (2026-12-05)
+
+- Added KindEmbeddedDocument, its constructor/accessor, and context-aware shared-export field access.
+- Added lazy, privacy, invalid-value, field-enumeration, and cancellation regression tests.
+- M-level Embedded.Value remains pending host payload/path semantics and a broader Value integration audit.
+- Overall compatibility estimate remains approximately 38% (33–43%, low confidence); tests have not yet been executed.
