@@ -513,9 +513,9 @@ func TestLineageTraversalWorkspaceDenseVisitedMatchesMap(t *testing.T) {
 		if len(denseWorkspace.visited) != 0 || denseWorkspace.visitedCount != 0 {
 			t.Fatalf("maxStates %d: dense workspace retained visited state: map=%d count=%d", maxStates, len(denseWorkspace.visited), denseWorkspace.visitedCount)
 		}
-		for position, seen := range denseWorkspace.denseVisited {
-			if seen {
-				t.Fatalf("maxStates %d: dense workspace retained position %d", maxStates, position)
+		for position, stamp := range denseWorkspace.denseVisited {
+			if stamp == denseWorkspace.denseGeneration {
+				t.Fatalf("maxStates %d: dense workspace retained position %d in active generation", maxStates, position)
 			}
 		}
 	}
@@ -593,5 +593,38 @@ func TestTableLineageGraphIndexConcurrentBFS(t *testing.T) {
 	close(errorsFound)
 	for err := range errorsFound {
 		t.Error(err)
+	}
+}
+
+
+func TestLineageTraversalWorkspaceGenerationReuse(t *testing.T) {
+	workspace := &lineageTraversalWorkspace[int, int]{denseStateCount: 1024}
+	workspace.reset(1024)
+	firstGeneration := workspace.denseGeneration
+	workspace.markVisited(17, 17)
+	if !workspace.hasVisited(17, 17) {
+		t.Fatal("marked position is not visible in its generation")
+	}
+
+	workspace.reset(1024)
+	if workspace.denseGeneration == firstGeneration {
+		t.Fatal("reset did not advance dense generation")
+	}
+	if workspace.hasVisited(17, 17) {
+		t.Fatal("position from previous generation remained visited")
+	}
+	workspace.markVisited(17, 17)
+	if !workspace.hasVisited(17, 17) {
+		t.Fatal("position was not marked in reused generation")
+	}
+
+	workspace.denseGeneration = ^uint32(0)
+	workspace.denseVisited[23] = workspace.denseGeneration
+	workspace.reset(1024)
+	if workspace.denseGeneration != 1 {
+		t.Fatalf("generation after uint32 wrap = %d, want 1", workspace.denseGeneration)
+	}
+	if workspace.hasVisited(23, 23) {
+		t.Fatal("generation wrap retained stale visited mark")
 	}
 }
