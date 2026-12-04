@@ -7237,3 +7237,15 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Rejects missing graphs, duplicate outputs, conflicting operation identities for a shared plan node, malformed graphs, and dependency cycles.
 - Added tests for shared dependency deduplication, stage order, output partition preservation, cycle detection, identity conflicts, and missing graph errors.
 - Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-698 — Incremental execution run lifecycle (2026-12-05)
+
+- Added a concurrency-safe in-memory run controller for P7-697 schedules, with unique caller-supplied Run IDs.
+- Added task states pending, ready, running, succeeded, failed, skipped, and cancelled; run states pending, running, succeeded, failed, and cancelled.
+- `ClaimReadyTask` atomically claims one ready task, preventing duplicate claims across concurrent workers.
+- `CompleteTask` releases dependents only after all dependencies succeed. Failure skips transitive pending/ready descendants while independent branches may finish.
+- Added cancellation, late-completion rejection, attempt counters, timestamps, and detached serializable snapshots.
+- Added tests for dependency release, concurrent unique claims, failure propagation, independent branch completion, and cancellation.
+- Persistence, process-restart restore, lease recovery, distributed coordination, and durable exactly-once execution are not implemented in this phase.
+- Exact-HEAD gofmt, unit tests, race, and vet remain unverified; no passing result is claimed.
