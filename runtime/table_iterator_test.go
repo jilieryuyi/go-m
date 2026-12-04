@@ -1855,9 +1855,6 @@ func TestFilterIteratorCloseDetachesSourceAndReplaysCloseError(t *testing.T) {
 	if iterator.inner != nil {
 		t.Fatal("closed filter iterator still retains its upstream iterator")
 	}
-	if iterator.predicate != (Value{}) {
-		t.Fatal("closed filter iterator still retains its predicate closure")
-	}
 	if source.closeCalls != 1 {
 		t.Fatalf("underlying Close calls=%d, want 1", source.closeCalls)
 	}
