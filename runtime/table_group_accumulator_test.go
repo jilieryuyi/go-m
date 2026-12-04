@@ -760,6 +760,7 @@ type cancelingGroupAccumulator struct {
 	resultCalls int
 	closeCalls int
 	cancelInResult bool
+	cancelInClose bool
 }
 func (a *cancelingGroupAccumulator) Add(Value, *EvaluationContext) error {
 	a.addCalls++
@@ -771,7 +772,11 @@ func (a *cancelingGroupAccumulator) Result(*EvaluationContext) (Value, error) {
 	if a.cancelInResult { a.cancel() }
 	return NumberFromInt64(1), nil
 }
-func (a *cancelingGroupAccumulator) Close() error { a.closeCalls++; return nil }
+func (a *cancelingGroupAccumulator) Close() error {
+	a.closeCalls++
+	if a.cancelInClose { a.cancel() }
+	return nil
+}
 
 func TestGroupIncrementalClosesAccumulatorWhenAddCancelsContext(t *testing.T) {
 	host, cancel := context.WithCancel(context.Background())
@@ -832,4 +837,86 @@ func TestGroupIncrementalClosesAccumulatorWhenFactoryCancelsContext(t *testing.T
 		t.Fatalf("accumulator lifecycle: Add=%d Result=%d Close=%d, want 0, 0, 1", accumulator.addCalls, accumulator.resultCalls, accumulator.closeCalls)
 	}
 	if got := evalContext.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes after factory cancellation=%d, want 0", got) }
+}
+
+
+type cancelOnGroupCloseIterator struct {
+	cancel context.CancelFunc
+	closeCalls int
+}
+func (it *cancelOnGroupCloseIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+func (it *cancelOnGroupCloseIterator) Close() error {
+	it.closeCalls++
+	it.cancel()
+	return nil
+}
+
+func TestGroupIncrementalRejectsSourceCloseThatCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	iterator := &cancelOnGroupCloseIterator{cancel: cancel}
+	source, err := NewLazyTable([]TableColumn{{Name:"key", TypeName:"text"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	evalContext := NewEvaluationContextWithContext(host)
+	result, err := source.GroupIncremental(evalContext, []string{"key"}, nil, GroupKindGlobal)
+	if result != nil { t.Fatalf("result=%#v, want nil after source Close cancellation", result) }
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+	if iterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", iterator.closeCalls) }
+	if got := evalContext.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes after source Close cancellation=%d, want 0", got) }
+}
+
+func TestGroupIncrementalRejectsAccumulatorCloseThatCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	accumulator := &cancelingGroupAccumulator{cancel: cancel, cancelInClose: true}
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	evalContext := NewEvaluationContextWithContext(host)
+	result, err := source.GroupIncremental(evalContext, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator { return accumulator },
+	}}, GroupKindLocal)
+	if result != nil { t.Fatalf("result=%#v, want nil after accumulator Close cancellation", result) }
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+	if accumulator.addCalls != 1 || accumulator.resultCalls != 1 || accumulator.closeCalls != 1 {
+		t.Fatalf("accumulator lifecycle: Add=%d Result=%d Close=%d, want 1, 1, 1", accumulator.addCalls, accumulator.resultCalls, accumulator.closeCalls)
+	}
+	if got := evalContext.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes after accumulator Close cancellation=%d, want 0", got) }
+}
+
+type cancelOnRetainedBytesAccumulator struct {
+	cancel context.CancelFunc
+	closeCalls int
+}
+func (a *cancelOnRetainedBytesAccumulator) Add(Value, *EvaluationContext) error { return nil }
+func (a *cancelOnRetainedBytesAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(1), nil
+}
+func (a *cancelOnRetainedBytesAccumulator) RetainedBytes() int64 {
+	a.cancel()
+	return 0
+}
+func (a *cancelOnRetainedBytesAccumulator) Close() error {
+	a.closeCalls++
+	return nil
+}
+
+func TestGroupIncrementalRejectsRetainedBytesCallbackThatCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	accumulator := &cancelOnRetainedBytesAccumulator{cancel: cancel}
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	evalContext := NewEvaluationContextWithContext(host)
+	result, err := source.GroupIncremental(evalContext, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator { return accumulator },
+	}}, GroupKindLocal)
+	if result != nil { t.Fatalf("result=%#v, want nil after RetainedBytes cancellation", result) }
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+	if accumulator.closeCalls != 1 { t.Fatalf("accumulator Close calls=%d, want 1", accumulator.closeCalls) }
+	if got := evalContext.BytesConsumed(); got != 0 { t.Fatalf("temporary bytes after RetainedBytes cancellation=%d, want 0", got) }
 }

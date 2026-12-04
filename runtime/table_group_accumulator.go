@@ -87,6 +87,10 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental accumulator close: %w", closeErr))
 				result = nil
 			}
+			if cancelErr := context.HostContext().Err(); cancelErr != nil && !errors.Is(resultErr, cancelErr) {
+				resultErr = errors.Join(resultErr, cancelErr)
+				result = nil
+			}
 		}
 	}()
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.GroupIncremental requires at least one key column") }
@@ -132,6 +136,10 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental source iterator close: %w", closeErr))
 			// A table is not a successful result when its source failed to
 			// release resources. Do not return a usable-looking partial result.
+			result = nil
+		}
+		if cancelErr := context.HostContext().Err(); cancelErr != nil && !errors.Is(resultErr, cancelErr) {
+			resultErr = errors.Join(resultErr, cancelErr)
 			result = nil
 		}
 	}()
@@ -230,6 +238,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				if err := context.HostContext().Err(); err != nil { return nil, err }
 				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
 					retained := memory.RetainedBytes()
+					if cancelErr := context.HostContext().Err(); cancelErr != nil { return nil, cancelErr }
 					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
 					if aggregation.InitialRetainedBytes > 0 && retained > aggregation.InitialRetainedBytes {
 						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q initial retained bytes %d exceed declared reservation %d", aggregation.Name, retained, aggregation.InitialRetainedBytes)
@@ -285,6 +294,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			if err := context.HostContext().Err(); err != nil { return nil, err }
 			if memory, ok := accumulator.(TableAccumulatorMemory); ok {
 				retained := memory.RetainedBytes()
+				if cancelErr := context.HostContext().Err(); cancelErr != nil { return nil, cancelErr }
 				if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
 				previous := groups[match].accountedAccumulatorBytes[i]
 				if retained > previous {
@@ -322,6 +332,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			// later results observe the correct working-set budget.
 			if memory, ok := group.accumulators[i].(TableAccumulatorMemory); ok {
 				retained := memory.RetainedBytes()
+				if cancelErr := context.HostContext().Err(); cancelErr != nil { return nil, cancelErr }
 				if retained < 0 {
 					memoryErr := fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes after Result", aggregation.Name)
 					if aggregationErr != nil { return nil, errors.Join(fmt.Errorf("Table.GroupIncremental group %d aggregation %q: %w", groupIndex, aggregation.Name, aggregationErr), memoryErr) }

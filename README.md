@@ -384,3 +384,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-428 — Join → Local Group → Filter → Project cancellation recovery](docs/P7-428.md)
 
 - [P7-429 — GroupIncremental cancellation boundaries](docs/P7-429.md)
+
+- [P7-430 — GroupIncremental cleanup and accounting callback cancellation](docs/P7-430.md)
