@@ -1418,3 +1418,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regression coverage for all six supported join kinds with a custom per-key comparer.
 - Checks matched and unmatched nested result cardinalities and right-only rows.
 - Validation pending CI and exact-HEAD Go execution.
+
+
+## 2026-12-04 — P7-459 enum-module audit
+
+- Confirmed five enum modules are already built and exposed by the runtime; corrected the previous milestone's inaccurate implication that `JoinKind` members were absent.
+- Added M-source tests for all members of JoinKind, GroupKind, RoundingMode, RelativePosition and Occurrence, plus structural coverage of the declared module inventory.
+- Bumped StandardLibraryVersion to 74.
+- Build/test status pending CI.
