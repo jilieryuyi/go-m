@@ -58,6 +58,7 @@ See:
 - [P8-08 — Shared depth-limit recovery boundaries](docs/P8-08.md)
 - [P8-09 — Missing-expression and delimiter recovery](docs/P8-09.md)
 - [P8-10 — Explicit error-expression nodes and diagnostic stability](docs/P8-10.md)
+- [P8-11 — Separate parser recovery nodes from M error expressions](docs/P8-11.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
