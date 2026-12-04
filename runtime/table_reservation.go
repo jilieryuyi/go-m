@@ -36,6 +36,25 @@ func (r *retainedByteReservation) Reserve(bytes int64) error {
 	return nil
 }
 
+// ReleaseBytes refunds part of this token's balance without releasing the
+// token itself. It is used when a retained structure shrinks while its owner
+// remains alive. A failed or oversized refund leaves both balances unchanged.
+func (r *retainedByteReservation) ReleaseBytes(bytes int64) error {
+	if r == nil { return fmt.Errorf("nil retained byte reservation") }
+	if bytes < 0 { return fmt.Errorf("negative retained reservation release: %d", bytes) }
+	if bytes == 0 { return nil }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.released { return fmt.Errorf("retained byte reservation already released") }
+	if bytes > r.bytes {
+		return fmt.Errorf("retained reservation release %d exceeds owned bytes %d", bytes, r.bytes)
+	}
+	if r.context == nil { return ErrEvaluationByteLimit }
+	r.context.releaseBytes(bytes)
+	r.bytes -= bytes
+	return nil
+}
+
 // ReserveSchema applies the deterministic table-schema estimate.
 func (r *retainedByteReservation) ReserveSchema(columns int64, operation string) error {
 	const bytesPerColumn int64 = 64
