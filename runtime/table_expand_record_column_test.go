@@ -159,3 +159,48 @@ func TestExpandRecordColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t
 	if fieldCalls != 2 { t.Fatalf("nested field evaluations=%d, want 2", fieldCalls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestExpandRecordColumnLineageRetainsNestedFieldPath(t *testing.T) {
+	recordType := semantic.Type{Kind:semantic.TypeRecord, Fields:[]semantic.TypeField{
+		{Name:"name", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"text"}},
+		{Name:"age", Type:semantic.Type{Kind:semantic.TypePrimitive, Name:"number"}},
+	}}
+	source, err := NewTable([]TableColumn{
+		{Name:"id", TypeName:"number"},
+		{Name:"profile", TypeName:recordType.String(), Type:&recordType},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	value, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("profile"),
+		ListValue(TextValue("name"), TextValue("age")),
+		ListValue(TextValue("person_name"), TextValue("person_age")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, ok := value.Table()
+	if !ok { t.Fatal("ExpandRecordColumn did not return a table") }
+	lineage := expanded.Plan().ColumnLineage
+	if len(lineage) != 3 { t.Fatalf("lineage = %#v", lineage) }
+	if lineage[0].OutputName != "id" || lineage[0].SourceName != "id" {
+		t.Fatalf("pass-through lineage = %#v", lineage[0])
+	}
+	for i, want := range []struct{name, field string}{
+		{"person_name", "name"}, {"person_age", "age"},
+	} {
+		got := lineage[i+1]
+		if got.OutputName != want.name || got.SourceName != "profile" ||
+			len(got.SourcePath) != 1 || got.SourcePath[0] != want.field {
+			t.Fatalf("nested lineage[%d] = %#v, want output=%q source=profile path=%q", i, got, want.name, want.field)
+		}
+		graph, graphErr := expanded.TraceColumnLineageGraph(want.name)
+		if graphErr != nil { t.Fatalf("trace %q: %v", want.name, graphErr) }
+		foundPath := false
+		for _, node := range graph.Nodes {
+			if node.Column == "person_name" || node.Column == "person_age" {
+				foundPath = len(node.SourcePath) == 1 && node.SourcePath[0] == want.field
+			}
+		}
+		if !foundPath { t.Fatalf("graph for %q does not retain nested path %q: %#v", want.name, want.field, graph.Nodes) }
+		if err := graph.Validate(); err != nil { t.Fatalf("graph for %q invalid: %v", want.name, err) }
+	}
+}
