@@ -247,10 +247,31 @@ func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 
 // TraceColumnImpactReport returns one deterministic output/source/path row for
 // every requested source field that is reachable from an output root.
+// TraceColumnImpactReport returns one deterministic output/source/path row for
+// every requested source field name reachable from an output root. When the
+// same name exists in multiple input tables, use TraceColumnImpactReportBySource
+// to select a specific source plan node.
 func (t *Table) TraceColumnImpactReport(sourceNames []string) ([]TableColumnImpact, error) {
 	if len(sourceNames) == 0 { return nil, fmt.Errorf("at least one source column name is required") }
 	wanted := make(map[string]bool, len(sourceNames))
 	for _, name := range sourceNames { if name == "" { return nil, fmt.Errorf("source column name must not be empty") }; wanted[name] = true }
+	return t.traceColumnImpactReport(func(node ColumnLineageGraphNode) bool { return wanted[node.Column] }, func(node ColumnLineageGraphNode) string { return node.Column })
+}
+
+// TraceColumnImpactReportBySource reports outputs depending on one exact
+// source field identity. PlanNodeID is the ID of the terminal source plan node,
+// not the input index of an intermediate operator.
+func (t *Table) TraceColumnImpactReportBySource(planNodeID, sourceName string) ([]TableColumnImpact, error) {
+	if planNodeID == "" { return nil, fmt.Errorf("source plan node ID must not be empty") }
+	if sourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
+	return t.traceColumnImpactReport(
+		func(node ColumnLineageGraphNode) bool { return node.PlanNodeID == planNodeID && node.Column == sourceName },
+		func(node ColumnLineageGraphNode) string { return node.PlanNodeID + "::" + node.Column },
+	)
+}
+
+func (t *Table) traceColumnImpactReport(matches func(ColumnLineageGraphNode) bool, identity func(ColumnLineageGraphNode) string) ([]TableColumnImpact, error) {
+	if t == nil { return nil, fmt.Errorf("cannot trace impact on a nil table") }
 	graph, err := t.TraceTableLineageGraph()
 	if err != nil { return nil, err }
 	byID := make(map[string]ColumnLineageGraphNode, len(graph.Nodes))
@@ -259,41 +280,54 @@ func (t *Table) TraceColumnImpactReport(sourceNames []string) ([]TableColumnImpa
 	for _, edge := range graph.Edges { adj[edge.From] = append(adj[edge.From], edge.To) }
 	var result []TableColumnImpact
 	for _, root := range graph.Roots {
-		type state struct {
-			id   string
-			path []string
-		}
+		type state struct { id string; path []string }
 		queue := []state{{id: root.NodeID, path: []string{root.NodeID}}}
 		visited := make(map[string]bool)
 		matchedSources := make(map[string]bool)
 		for len(queue) > 0 {
-			current := queue[0]
-			queue = queue[1:]
-			if visited[current.id] {
-				continue
-			}
+			current := queue[0]; queue = queue[1:]
+			if visited[current.id] { continue }
 			visited[current.id] = true
-			node, ok := byID[current.id]
-			if !ok {
-				continue
-			}
-			if node.Terminal && wanted[node.Column] && !matchedSources[node.Column] {
-				matchedSources[node.Column] = true
+			node, ok := byID[current.id]; if !ok { continue }
+			key := identity(node)
+			if node.Terminal && matches(node) && !matchedSources[key] {
+				matchedSources[key] = true
 				path := make([]ColumnLineageGraphNode, 0, len(current.path))
-				for _, id := range current.path {
-					path = append(path, byID[id])
-				}
-				result = append(result, TableColumnImpact{OutputName: root.OutputName, SourceName: node.Column, SourcePlanNodeID: node.PlanNodeID, SourceOperation: node.Operation, Path: path})
+				for _, id := range current.path { path = append(path, byID[id]) }
+				result = append(result, TableColumnImpact{OutputName:root.OutputName, SourceName:node.Column, SourcePlanNodeID:node.PlanNodeID, SourceOperation:node.Operation, Path:path})
 			}
 			for _, next := range adj[current.id] {
-				if !visited[next] {
-					nextPath := append(append([]string(nil), current.path...), next)
-					queue = append(queue, state{id: next, path: nextPath})
-				}
+				if !visited[next] { nextPath := append(append([]string(nil), current.path...), next); queue = append(queue, state{id:next, path:nextPath}) }
 			}
 		}
 	}
 	return result, nil
+}
+
+// OutputsDependingOnSource returns output column names that depend on the
+// exact terminal source plan node and column. Output order follows graph roots.
+func (g TableLineageGraph) OutputsDependingOnSource(planNodeID, sourceName string) ([]string, error) {
+	if planNodeID == "" { return nil, fmt.Errorf("source plan node ID must not be empty") }
+	if sourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
+	byID := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
+	adj := make(map[string][]string, len(g.Nodes))
+	for _, node := range g.Nodes { byID[node.ID] = node }
+	for _, edge := range g.Edges { adj[edge.From] = append(adj[edge.From], edge.To) }
+	var outputs []string
+	for _, root := range g.Roots {
+		queue := []string{root.NodeID}
+		visited := make(map[string]bool)
+		found := false
+		for len(queue) > 0 && !found {
+			id := queue[0]; queue = queue[1:]
+			if visited[id] { continue }; visited[id] = true
+			node, ok := byID[id]; if !ok { continue }
+			if node.Terminal && node.PlanNodeID == planNodeID && node.Column == sourceName { found = true; break }
+			queue = append(queue, adj[id]...)
+		}
+		if found { outputs = append(outputs, root.OutputName) }
+	}
+	return outputs, nil
 }
 
 // ExplainWithLineage appends a field dependency summary to the regular plan explanation.
