@@ -7281,3 +7281,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Loads enforce a 64 MiB size ceiling, verify envelope version/checksum/run ID, validate snapshot invariants, and return detached task data.
 - Added round-trip, detached-load, corrupt-checksum, unsupported-version, missing-file, and invalid-snapshot tests.
 - Cross-process coordination and Windows replacement semantics are not claimed. Exact-HEAD CI remains pending; no passing test result is claimed.
+
+
+## P7-702 — End-to-end file checkpoint recovery and state invariants (2026-12-05)
+
+- Extended file-store round-trip coverage to restore a run from disk and claim the next dependency-ready task.
+- Tightened aggregate run-state validation: a succeeded run cannot contain skipped tasks, a pending run cannot contain only terminal tasks, and a failed run cannot also contain cancelled tasks.
+- Added regression cases for contradictory terminal aggregate states.
+- GitHub Actions runs are failing immediately and the available job-log endpoint is not returning decoded logs; exact-HEAD compilation and test results remain unknown.
