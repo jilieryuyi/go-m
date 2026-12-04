@@ -12,6 +12,8 @@ import (
 func recordAdvancedFunctions() []*NativeFunction {
 	functions := []*NativeFunction{
 		stdlibFunction("Record.FieldCount", []string{"record"}, nil, recordFieldCount),
+		stdlibFunction("Record.FieldNames", []string{"record"}, nil, recordFieldNames),
+		stdlibFunction("Record.HasFields", []string{"record", "fieldNames"}, nil, recordHasFields),
 		stdlibFunction("Record.FieldValues", []string{"record"}, nil, recordFieldValues),
 		stdlibFunction("Record.ToList", []string{"record"}, nil, recordFieldValues),
 		stdlibFunction("Record.FromList", []string{"list", "fields"}, nil, recordFromList),
@@ -23,6 +25,8 @@ func recordAdvancedFunctions() []*NativeFunction {
 	for index, function := range functions {
 		switch function.Name {
 		case "Record.FieldCount": functions[index] = typedNativeNames(function, []string{"record"}, "number")
+		case "Record.FieldNames": functions[index] = typedNativeNames(function, []string{"record"}, "list")
+		case "Record.HasFields": functions[index] = typedNativeNames(function, []string{"record", "any"}, "logical")
 		case "Record.FieldValues", "Record.ToList": functions[index] = typedNativeNames(function, []string{"record"}, "list")
 		case "Record.FromList": functions[index] = typedNativeNames(function, []string{"list", "any"}, "record")
 		case "Record.ReorderFields", "Record.TransformFields": functions[index] = typedNativeNames(function, []string{"record", "list", "any"}, "record")
@@ -271,6 +275,42 @@ func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
 	count := len(backing.record)
 	if backing.lazyFields != nil { count = len(backing.lazyFields) }
 	return NumberFromInt64(int64(count)), nil
+}
+
+func recordFieldNames(args []Value, _ *EvaluationContext) (Value, error) {
+	fields, err := recordFieldThunks(args[0])
+	if err != nil { return Value{}, err }
+	names := make([]Value, len(fields))
+	for i, field := range fields {
+		names[i] = TextValue(field.Name)
+	}
+	return ListValue(names...), nil
+}
+
+// recordHasFields checks field existence without forcing any field thunk.
+// M accepts either one field name or a list of names.
+func recordHasFields(args []Value, context *EvaluationContext) (Value, error) {
+	fields, err := recordFieldThunks(args[0])
+	if err != nil { return Value{}, err }
+	var names []string
+	if name, ok := args[1].Text(); ok {
+		names = []string{name}
+	} else if args[1].Kind() == KindList {
+		names, err = textList(args[1], context)
+		if err != nil { return Value{}, fmt.Errorf("Record.HasFields fieldNames: %w", err) }
+	} else {
+		return Value{}, fmt.Errorf("Record.HasFields fieldNames must be text or a list of text")
+	}
+	available := make(map[string]struct{}, len(fields))
+	for _, field := range fields {
+		available[field.Name] = struct{}{}
+	}
+	for _, name := range names {
+		if _, found := available[name]; !found {
+			return LogicalValue(false), nil
+		}
+	}
+	return LogicalValue(true), nil
 }
 
 func recordFieldValues(args []Value, _ *EvaluationContext) (Value, error) {
