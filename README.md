@@ -297,3 +297,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-375 — Shared hash-index budget constants](docs/P7-375.md)
 
 - [P7-376 — Explicit index-slice capacity budgets](docs/P7-376.md)
+- [P7-377 — Incremental Group state-slice capacity budgets](docs/P7-377.md)
