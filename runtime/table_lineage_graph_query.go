@@ -442,8 +442,10 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	forwardCopied := make(map[string]bool)
 	reverseCopied := make(map[string]bool)
 	for _, edge := range changes.RemovedEdges {
-		forward[edge.From] = removeLineageEdgeBucket(forward[edge.From], edge)
-		reverse[edge.To] = removeLineageEdgeBucket(reverse[edge.To], edge)
+		forwardBucket := removeLineageEdgeBucket(forward[edge.From], edge)
+		if len(forwardBucket) == 0 { delete(forward, edge.From) } else { forward[edge.From] = forwardBucket }
+		reverseBucket := removeLineageEdgeBucket(reverse[edge.To], edge)
+		if len(reverseBucket) == 0 { delete(reverse, edge.To) } else { reverse[edge.To] = reverseBucket }
 		forwardCopied[edge.From] = true
 		reverseCopied[edge.To] = true
 	}
