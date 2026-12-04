@@ -110,3 +110,36 @@ func TestEvaluatorMemoizesFunctionArgumentThunk(t *testing.T) {
 		t.Fatalf("memoized function argument = %v, %v", got, err)
 	}
 }
+
+
+func TestEvaluatorEnforcesTypedFunctionParameters(t *testing.T) {
+	got, err := evaluateSource(t, `let identity = (value as number) => value in identity(42)`)
+	if err != nil || got.String() != "42" {
+		t.Fatalf("typed function parameter = %v, %v", got, err)
+	}
+	_, err = evaluateSource(t, `let identity = (value as number) => value in identity("42")`)
+	if !errors.Is(err, ErrFunctionTypeMismatch) {
+		t.Fatalf("typed function argument error = %v, want ErrFunctionTypeMismatch", err)
+	}
+}
+
+func TestEvaluatorTypedFunctionParameterRemainsLazy(t *testing.T) {
+	got, err := evaluateSource(t, `let ignore = (value as number) => 42 in ignore("not a number")`)
+	if err != nil || got.String() != "42" {
+		t.Fatalf("unused typed argument was evaluated: %v, %v", got, err)
+	}
+}
+
+func TestEvaluatorOptionalTypedParameterAcceptsNull(t *testing.T) {
+	got, err := evaluateSource(t, `let identity = (optional value as number) => value in identity()`)
+	if err != nil || got.Kind() != KindNull {
+		t.Fatalf("omitted optional typed parameter = %v, %v", got, err)
+	}
+}
+
+func TestEvaluatorEnforcesFunctionReturnType(t *testing.T) {
+	_, err := evaluateSource(t, `let invalid = (value) as number => "not a number" in invalid(1)`)
+	if !errors.Is(err, ErrFunctionTypeMismatch) {
+		t.Fatalf("typed function return error = %v, want ErrFunctionTypeMismatch", err)
+	}
+}
