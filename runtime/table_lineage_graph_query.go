@@ -435,6 +435,53 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 	for position, node := range snapshot.Nodes {
 		if node.Terminal { terminalPositions = append(terminalPositions, position) }
 	}
+
+	// Walk reverse adjacency from changed nodes to discover only roots whose
+	// dependency rows can observe the updated metadata.
+	ancestors := make(map[string]struct{}, len(nodes))
+	queue := make([]string, 0, len(nodes))
+	for id := range nodes {
+		// The node map includes all nodes; seed only IDs whose values changed.
+		_ = id
+	}
+	// Compare against the previous snapshot so a no-op patch does not trigger
+	// dependency-row work.
+	for _, node := range snapshot.Nodes {
+		if previous, ok := i.nodes[node.ID]; ok && !reflect.DeepEqual(previous, node) {
+			if _, exists := ancestors[node.ID]; !exists {
+				ancestors[node.ID] = struct{}{}
+				queue = append(queue, node.ID)
+			}
+		}
+	}
+	for head := 0; head < len(queue); head++ {
+		for _, edge := range i.reverse[queue[head]] {
+			if _, seen := ancestors[edge.From]; seen { continue }
+			ancestors[edge.From] = struct{}{}
+			queue = append(queue, edge.From)
+		}
+	}
+	affectedRoots := make([]TableLineageRoot, 0)
+	affectedOutputs := make(map[string]struct{})
+	for _, root := range snapshot.Roots {
+		if _, affected := ancestors[root.NodeID]; affected {
+			affectedRoots = append(affectedRoots, root)
+			affectedOutputs[root.OutputName] = struct{}{}
+		}
+	}
+	recomputed := (TableLineageGraph{Nodes: snapshot.Nodes, Edges: snapshot.Edges}).dependencyMatrixForRoots(affectedRoots)
+	recomputedByOutput := make(map[string]TableColumnDependency, len(recomputed))
+	for _, row := range recomputed { recomputedByOutput[row.OutputName] = row }
+	dependencies := make([]TableColumnDependency, 0, len(i.dependencyMatrix))
+	for _, oldRow := range i.dependencyMatrix {
+		if _, affected := affectedOutputs[oldRow.OutputName]; !affected {
+			dependencies = append(dependencies, cloneTableColumnDependency(oldRow))
+			continue
+		}
+		row, ok := recomputedByOutput[oldRow.OutputName]
+		if !ok { return nil, fmt.Errorf("missing recomputed dependency row for output %q", oldRow.OutputName) }
+		dependencies = append(dependencies, cloneTableColumnDependency(row))
+	}
 	return &TableLineageGraphIndex{
 		graph: snapshot,
 		nodes: nodes,
@@ -444,9 +491,20 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 		positions: i.positions,
 		topological: i.topological,
 		terminalPositions: terminalPositions,
-		dependencyMatrix: snapshot.DependencyMatrix(),
+		dependencyMatrix: dependencies,
 		initialized: true,
 	}
+}
+
+func cloneTableColumnDependency(row TableColumnDependency) TableColumnDependency {
+	result := row
+	result.SourceColumns = append([]string(nil), row.SourceColumns...)
+	result.SourceReferences = make([]TableColumnDependencySource, len(row.SourceReferences))
+	for position, source := range row.SourceReferences {
+		result.SourceReferences[position] = source
+		result.SourceReferences[position].Path = append([]string(nil), source.Path...)
+	}
+	return result
 }
 
 func cloneTableLineageGraph(graph TableLineageGraph) TableLineageGraph {
