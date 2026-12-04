@@ -2003,3 +2003,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added a 512-edge deep-chain parity test and reconstructed-path length assertion.
 - Added fan-out benchmarks at 8/32/128 branches across 16 roots, compared with the formatted-path reference.
 - Test and benchmark execution remains pending; no performance claim is made.
+
+## P7-655 — Reusable immutable graph index
+
+- Separated dense graph-index construction from dependency traversal.
+- Added an indexed traversal helper for reusing one immutable graph snapshot across multiple root batches; retained the existing map-based wrapper.
+- Added multi-batch index/workspace reuse parity coverage and benchmarks separating index construction from traversal.
+- Validation and benchmark execution remain pending.
