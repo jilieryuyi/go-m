@@ -5604,3 +5604,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added cross-API regression coverage, graph-order and path-key tests, and a path-aware shared-root benchmark.
 - Documentation: [P7-502](P7-502.md).
 - Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified locally. Hosted Actions has missing job step/log data and remains unresolved.
+
+## P7-503 — Bounded reverse lineage source expansion (2026-12-04)
+
+- Added configurable limits for distinct (node, accumulated-source-path) traversal states and emitted terminal source descriptors.
+- Added SourcesDependingOnOutputsWithOptions; retained SourcesDependingOnOutputs as a source-compatible wrapper with defaults of 250,000 states and 10,000 source paths per output.
+- Limit checks occur before retaining a new state or emitting a new source descriptor. Existing nested-path accumulation, terminal fallback, graph-node order, and detached results are preserved.
+- Added invalid-limit, nil-index, state-limit, path-limit, and ordering tests.
+- Documentation: [P7-503](P7-503.md).
+- Exact-HEAD formatting, unit tests, race, vet, and benchmarks remain unverified; inspect the workflow for the final commit before acceptance.
