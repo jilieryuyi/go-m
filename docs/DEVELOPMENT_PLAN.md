@@ -2985,3 +2985,10 @@ Continue checking the internal-use-only `keyEqualityComparers` contract against 
 ## P7-457 follow-up
 
 Verify optional nested-table source-field behavior against Power Query reference examples, exercise transient cancellation during optional-field lookup, and continue the full NestedJoin/Expand/Select/Transform pipeline tests. FuzzyNestedJoin remains out of scope until its documented fuzzy matching options and algorithmic compatibility boundaries are specified.
+
+
+## P7-458 follow-up
+
+- Verify the JoinKind matrix at the M standard-library boundary, including numeric enum values and `Table.NestedJoin` argument omission.
+- Add cancellation and memory-budget failure tests specifically for comparer scans and confirm index reservations are released on every path.
+- Compare documented `Table.NestedJoin` behavior for right/full/anti nested output shape; do not treat internal-use-only comparer behavior as guaranteed public compatibility.
