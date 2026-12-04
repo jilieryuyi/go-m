@@ -405,6 +405,12 @@ func walkLineageStates[T any, K comparable](
 	if maxStates < 1 { return fmt.Errorf("lineage traversal maximum states must be positive") }
 	if workspace == nil { workspace = &lineageTraversalWorkspace[T, K]{} }
 	workspace.reset(maxStates)
+	// A workspace may be reused across many roots. Clear every queued payload
+	// on all exit paths while retaining the backing array for the next root.
+	defer func() {
+		clear(workspace.queue)
+		workspace.queue = workspace.queue[:0]
+	}()
 	workspace.queue = append(workspace.queue, lineageTraversalState[T]{position: startPosition, payload: startPayload})
 	workspace.visited[stateKey(startPosition, startPayload)] = struct{}{}
 	enqueuer := lineageStateEnqueuer[T, K]{ctx: ctx, maxStates: maxStates, stateKey: stateKey, workspace: workspace}
