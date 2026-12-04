@@ -230,3 +230,30 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 	}
 	return ordered, true
 }
+ 
+// ColumnDependencyAnalysis is the conservative result of statically inspecting
+// a Table.AddColumn generator. Columns are ordered by the input table schema.
+// A false Complete value means callers must not use the partial column set for
+// pruning or other correctness-sensitive optimizations.
+type ColumnDependencyAnalysis struct {
+	Columns  []string
+	Complete bool
+	Reason   string
+}
+
+// AnalyzeColumnDependencies inspects an interpreted M closure and reports
+// whether its row-field dependencies can be established completely. The
+// analysis never executes the closure. Unsupported syntax, dynamic field
+// selection, or an expression with no provable row-field dependency is
+// reported as incomplete.
+func AnalyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAnalysis {
+	columns, complete := addColumnExpressionDependencies(generator, input)
+	result := ColumnDependencyAnalysis{
+		Columns:  append([]string(nil), columns...),
+		Complete: complete,
+	}
+	if !complete {
+		result.Reason = "dependencies_unresolved"
+	}
+	return result
+}
