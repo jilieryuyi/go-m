@@ -1788,3 +1788,35 @@ func TestTableLineageGraphIndexApplyChangesRejectsInvalidPatchAtomically(t *test
 		t.Fatal("expected nil-index error")
 	}
 }
+
+
+func TestTableLineageGraphIndexApplyChangesRemovesOnlySelectedEdge(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Operation: "Transform", Column: "left"},
+			{ID: "right", PlanNodeID: "p2", Operation: "Scan", Column: "right", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left", SourceInputIndex: 0},
+			{From: "root", To: "right", SourceInputIndex: 1},
+			{From: "left", To: "right", SourceInputIndex: 0},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	next, err := index.ApplyChanges(TableLineageGraphChangeSet{
+		RemovedEdges: []ColumnLineageGraphEdge{{From: "root", To: "right", SourceInputIndex: 1}},
+	})
+	if err != nil { t.Fatal(err) }
+	got := next.Graph()
+	if len(got.Edges) != 2 || got.Edges[0].To != "left" || got.Edges[1].From != "left" {
+		t.Fatalf("unexpected edges after targeted removal: %#v", got.Edges)
+	}
+	if _, err := index.ApplyChanges(TableLineageGraphChangeSet{
+		RemovedEdges: []ColumnLineageGraphEdge{{From: "missing", To: "edge", SourceInputIndex: 0}},
+	}); err == nil {
+		t.Fatal("expected unknown-edge removal error")
+	}
+}
