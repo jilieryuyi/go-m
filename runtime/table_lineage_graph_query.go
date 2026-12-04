@@ -26,6 +26,9 @@ func (g ColumnLineageGraph) Validate() error {
 	}
 	edges := make(map[string]bool, len(g.Edges))
 	for _, edge := range g.Edges {
+		if edge.SourceInputIndex < 0 {
+			return fmt.Errorf("lineage edge %q -> %q has negative source input index %d", edge.From, edge.To, edge.SourceInputIndex)
+		}
 		if _, ok := nodes[edge.From]; !ok {
 			return fmt.Errorf("lineage edge references unknown source node %q", edge.From)
 		}
