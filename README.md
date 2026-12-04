@@ -313,3 +313,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-390 — NestedJoin temporary index lifetime](docs/P7-390.md)
 - [P7-391 — NestedJoin input snapshot ownership](docs/P7-391.md)
 - [P7-392 — Blocking table operator snapshot ownership](docs/P7-392.md)
+- [P7-393 — Pivot temporary snapshot ownership](docs/P7-393.md)
