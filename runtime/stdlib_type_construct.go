@@ -71,7 +71,7 @@ func typeDescriptorFields(value Value, ctx *EvaluationContext, function string) 
 		seen[field.Name] = struct{}{}
 		typeValue := field.Value
 		optional := false
-		if field.Value.Kind() == KindRecord {
+		if field.Value.IsRecordLike() {
 			if descriptorType, found, fieldErr := field.Value.FieldWithContext("Type", ctx); fieldErr != nil {
 				return nil, fmt.Errorf("%s field %q: %w", function, field.Name, fieldErr)
 			} else if found {
