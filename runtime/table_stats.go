@@ -64,6 +64,50 @@ type TablePhysicalNode struct {
 	MappingStatus string `json:"mappingStatus"`
 }
 
+// TablePhysicalMappingSummary aggregates mapping confidence for one traversal.
+// It describes correspondence coverage, not proof that fused operators execute
+// as independent physical stages.
+type TablePhysicalMappingSummary struct {
+	PhysicalNodes int `json:"physicalNodes"`
+	Exact int `json:"exact"`
+	Candidate int `json:"candidate"`
+	Ambiguous int `json:"ambiguous"`
+	Unmapped int `json:"unmapped"`
+	AmbiguousOperations []string `json:"ambiguousOperations,omitempty"`
+	UnmappedOperations []string `json:"unmappedOperations,omitempty"`
+}
+
+// SummarizeTablePhysicalMappings derives a stable, detached confidence summary
+// from a traversal snapshot. Operation lists are sorted for deterministic output.
+func SummarizeTablePhysicalMappings(snapshot TableExecutionStatsSnapshot) TablePhysicalMappingSummary {
+	summary := TablePhysicalMappingSummary{PhysicalNodes: len(snapshot.PhysicalNodes)}
+	ambiguous := make(map[string]bool)
+	unmapped := make(map[string]bool)
+	for _, node := range snapshot.PhysicalNodes {
+		switch node.MappingStatus {
+		case "exact":
+			summary.Exact++
+		case "candidate":
+			summary.Candidate++
+		case "ambiguous":
+			summary.Ambiguous++
+			for operation, ids := range node.LogicalNodeIDsByOperation {
+				if len(ids) > 1 { ambiguous[operation] = true }
+			}
+		default:
+			summary.Unmapped++
+			for _, operation := range node.LogicalOperations {
+				if len(node.LogicalNodeIDsByOperation[operation]) == 0 { unmapped[operation] = true }
+			}
+		}
+	}
+	for operation := range ambiguous { summary.AmbiguousOperations = append(summary.AmbiguousOperations, operation) }
+	for operation := range unmapped { summary.UnmappedOperations = append(summary.UnmappedOperations, operation) }
+	sort.Strings(summary.AmbiguousOperations)
+	sort.Strings(summary.UnmappedOperations)
+	return summary
+}
+
 type TableExecutionStatsSnapshot struct {
 	NextCalls uint64 `json:"nextCalls"`
 	RowsReturned uint64 `json:"rowsReturned"`
