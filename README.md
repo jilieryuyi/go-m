@@ -62,6 +62,7 @@ See:
 - [P8-78 — Waiter cancellation callback lifecycle](docs/P8-78.md)
 - [P8-79 — Mixed-index repeated transient producer handoff](docs/P8-79.md)
 - [P8-80 — Cached-index reads during later-index production](docs/P8-80.md)
+- [P8-81 — Canceled producer panic and retry](docs/P8-81.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
