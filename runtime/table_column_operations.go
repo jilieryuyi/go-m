@@ -75,55 +75,6 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "RemoveColumns"; result.planDetails = fmt.Sprint(names); result.planSources = []*Table{table}
-	return TableValue(result), nil
-}
-
-func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
-	if len(args) < 2 || args[0].Kind() != KindTable { return Value{}, fmt.Errorf("Table.RemoveColumns: %w", ErrTypeMismatch) }
-	table, _ := args[0].Table()
-	names, err := textListOrSingle(args[1], ctx)
-	if err != nil { return Value{}, err }
-	mode := int64(0)
-	if len(args) > 2 {
-		mode, err = tableMissingFieldMode(args[2], "Table.RemoveColumns missingField")
-		if err != nil { return Value{}, err }
-	}
-	remove := make(map[string]struct{}, len(names))
-	for _, name := range names {
-		if name == "" { return Value{}, fmt.Errorf("Table.RemoveColumns column name must not be empty") }
-		if _, duplicate := remove[name]; duplicate { return Value{}, fmt.Errorf("Table.RemoveColumns duplicate column %q", name) }
-		remove[name] = struct{}{}
-	}
-	columns := make([]TableColumn, 0, len(table.columns))
-	for _, column := range table.columns {
-		if _, found := remove[column.Name]; !found { columns = append(columns, column) }
-	}
-	if err := reserveLazyProjectionSchema(ctx, len(columns), "Table.RemoveColumns"); err != nil { return Value{}, err }
-	if mode == 0 {
-		for _, name := range names {
-			if tableColumnIndex(table.columns, name) < 0 {
-				return Value{}, fmt.Errorf("Table.RemoveColumns: column %q not found", name)
-			}
-		}
-	}
-	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
-		inner, openErr := table.Iterate()
-		if openErr != nil { return nil, openErr }
-		return &transformTableIterator{inner: inner, label: "Table.RemoveColumns", transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
-			fields, fieldErr := row.FieldsWithContext(rowContext)
-			if fieldErr != nil { return Value{}, fieldErr }
-			if fieldErr = reserveLazyProjectionRow(rowContext, len(columns), "Table.RemoveColumns"); fieldErr != nil { return Value{}, fieldErr }
-			out := make([]RecordField, 0, len(columns))
-			for _, field := range fields {
-				if _, found := remove[field.Name]; !found { out = append(out, field) }
-			}
-			return RecordValue(out...)
-		}}, nil
-	})
-	if err != nil { return Value{}, err }
-	result.planOperation = "RemoveColumns"
-	result.planDetails = fmt.Sprint(names)
-	result.planSources = []*Table{table}
 	sourceOperation := table.planNode().Operation
 	result.columnLineage = make([]ColumnLineage, 0, len(columns))
 	for _, column := range columns {
