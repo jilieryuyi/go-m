@@ -6560,3 +6560,14 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exact-HEAD gofmt, Go tests, race checks, vet, and benchmark execution remain pending.
 
 - CI observation for P7-609 HEAD: Actions run #5593 completed with `failure`; the reported `test` job has no step list or retrievable log. This is not evidence of a particular Go compile/test failure, and no test pass is claimed. Local exact-HEAD validation remains outstanding.
+
+## P7-610 — Immutable graph change sets (2026-12-04)
+
+- Added `TableLineageGraphChangeSet` and `(*TableLineageGraphIndex).ApplyChanges` to express node additions, node updates, node removals, edge additions/removals, and optional full root replacement.
+- Patch application preserves stable ordering for retained records, appends additions in patch order, removes incident edges and roots when a node is removed, and returns a new index without mutating the base index.
+- The candidate graph is validated before publication. Invalid or unreachable results are rejected atomically; the original index remains usable.
+- Nested source paths, edge references, roots, and node/edge slices are detached from caller-owned patch data.
+- Added tests for add/update/remove, incident-edge cleanup, root handling, immutable prior versions, patch-input isolation, invalid patches, and nil receivers.
+- Added apply-vs-rebuild allocation/time benchmarks at 1K/10K/100K nodes.
+- Important implementation boundary: this first version applies the graph delta but rebuilds and validates derived index structures through `NewTableLineageGraphIndex`. It establishes safe versioned patch semantics; it does not yet claim O(delta) index maintenance or a performance win.
+- Exact-HEAD Go formatting, tests, race checks, vet, and benchmark execution remain unverified because the GitHub Actions diagnostic endpoint has not exposed step logs and the local environment cannot reach GitHub to clone the repository.
