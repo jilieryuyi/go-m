@@ -1598,7 +1598,7 @@ func DiffTableLineageGraphs(before,after TableLineageGraph) (TableLineageGraphDi
  for key,edge:=range afterEdges {
   old,ok:=beforeEdges[key]
   if !ok { diff.AddedEdges=append(diff.AddedEdges,cloneColumnLineageGraphEdge(edge)); continue }
-  if !reflect.DeepEqual(old,edge) { cloned:=[]ColumnLineageGraphEdge{cloneColumnLineageGraphEdge(old), cloneColumnLineageGraphEdge(edge)}; diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:cloned[0],After:cloned[1]}) }
+  if !reflect.DeepEqual(old,edge) { diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:cloneColumnLineageGraphEdge(old),After:cloneColumnLineageGraphEdge(edge)}) }
  }
  for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,cloneColumnLineageGraphEdge(edge)) } }
  sort.Slice(diff.ChangedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.ChangedEdges[a].After)<tableLineageEdgeKey(diff.ChangedEdges[b].After)})
