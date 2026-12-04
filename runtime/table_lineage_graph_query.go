@@ -835,7 +835,13 @@ func repairTableLineageTopologicalOrder(
 	for _, edge := range added {
 		from, fromOK := positions[edge.From]
 		to, toOK := positions[edge.To]
-		if !fromOK || !toOK || from >= len(updatedRanks) || to >= len(updatedRanks) {
+		if !fromOK || !toOK ||
+			from < 0 || to < 0 ||
+			from >= len(updatedRanks) || to >= len(updatedRanks) {
+			return nil, nil, false
+		}
+		if updatedRanks[from] < 0 || updatedRanks[to] < 0 ||
+			updatedRanks[from] >= len(updatedOrder) || updatedRanks[to] >= len(updatedOrder) {
 			return nil, nil, false
 		}
 		if updatedRanks[from] < updatedRanks[to] {
