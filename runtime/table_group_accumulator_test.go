@@ -129,8 +129,8 @@ func TestGroupIncrementalWithStatsReportsAccumulatorAndIndexCosts(t *testing.T) 
 	if stats.AccumulatorAdds!=3 || stats.AggregationCalls!=2 {
 		t.Fatalf("accumulator counters=%#v",stats)
 	}
-	if stats.GroupRetainedBytes!=304 || stats.GroupHashIndexBytes<=64 {
-		t.Fatalf("group memory counters=%#v",stats)
+	if stats.GroupRetainedBytes!=448 || stats.GroupHashIndexBytes<=64 {
+		t.Fatalf("group memory counters=%#v (two group descriptors and state-slice slots)",stats)
 	}
 	if stats.GroupAccumulatorBytes!=48 { t.Fatalf("accumulator memory=%d want 48",stats.GroupAccumulatorBytes) }
 	if stats.ElapsedNanoseconds==0 { t.Fatal("elapsed time not recorded") }
