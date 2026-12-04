@@ -1533,14 +1533,9 @@ func TestDiffTableLineageGraphsReportsRootAndUnresolvedTransitions(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(diff.ChangedNodes) != 1 || !diff.ChangedNodes[0].Before.Unresolved ||
-		diff.ChangedNodes[0].After.Unresolved != true {
-		// The node transition is checked below without relying on output summary
-		// details; the explicit field assertion keeps the intended state visible.
-		if len(diff.ChangedNodes) != 1 || diff.ChangedNodes[0].Before.Unresolved ||
-			!diff.ChangedNodes[0].After.Unresolved {
-			t.Fatalf("unresolved transition missing from node diff: %#v", diff.ChangedNodes)
-		}
+	if len(diff.ChangedNodes) != 1 || diff.ChangedNodes[0].Before.Unresolved ||
+		!diff.ChangedNodes[0].After.Unresolved {
+		t.Fatalf("unresolved transition missing from node diff: %#v", diff.ChangedNodes)
 	}
 	if len(diff.OutputChanges) != 1 || diff.OutputChanges[0].ChangeKind != "changed" ||
 		!diff.OutputChanges[0].AfterUnresolved {
@@ -1601,7 +1596,7 @@ func TestDiffTableLineageGraphsIsDeterministicAcrossRepeatedRuns(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(got, want) {
+		if string(got) != string(want) {
 			t.Fatalf("diff JSON changed on iteration %d:
  got %s
 want %s", i, got, want)
