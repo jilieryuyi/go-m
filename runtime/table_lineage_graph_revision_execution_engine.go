@@ -113,6 +113,13 @@ func ExecuteTableLineageGraphRevision(
 
 		// Results are inspected in the deterministic schedule order, not in
 		// goroutine completion order, so concurrent failures are reproducible.
+		// Prefer the originating evaluator/dependency error over cancellation
+		// errors caused in sibling goroutines after that failure.
+		for _, result := range results {
+			if result.err != nil && !errors.Is(result.err, context.Canceled) && !errors.Is(result.err, context.DeadlineExceeded) {
+				return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, result.err
+			}
+		}
 		for _, result := range results {
 			if result.err != nil {
 				return TableLineageGraphExecutionResult{Values: values, Schedule: schedule}, result.err
