@@ -595,3 +595,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-565 — Compiled invocation with shared callable binding](docs/P7-565.md)
+
+
+- [P7-566 — Compiled field and item access](docs/P7-566.md)
