@@ -352,3 +352,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-412 — Reject grouped results after source cleanup failure](docs/P7-412.md)
 
 - [P7-413 — Detach upstream iterators on Close](docs/P7-413.md)
+
+- [P7-414 — Preserve early Close errors on subsequent Next](docs/P7-414.md)
