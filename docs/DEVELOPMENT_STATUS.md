@@ -5871,3 +5871,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a shared descriptor helper that preserves existing native implementations and validators while exposing metadata through `NativeFunction.FunctionType()` and enforcing declared argument/return kinds.
 - Higher-order list callbacks are declared as `function` kind only; list results are declared by kind only to preserve lazy collection behavior and avoid speculative callback contracts.
 - Added metadata reflection and wrong-argument-kind tests. Local project tests could not be run because the repository checkout is not mounted in the local Go environment; recent Actions failures still have no accessible step logs.
+
+
+## P7-532 — Expanded standard-library signature coverage (2026-12-04)
+
+- Added declarative parameter and return metadata to additional Number, Logical, Text, List, and Record functions.
+- Added typed callback contracts for `List.Accumulate`, `List.TransformMany`, and `List.Generate`; preserved the optional selector metadata for `List.Generate`.
+- Added Record conversion and reflection coverage, using `any` for union-like or data-dependent parameters rather than narrowing valid inputs.
+- Expanded tests for signature reflection, optional callback metadata, and invalid argument kinds. CI diagnosis remains blocked by failed Actions jobs with missing step metadata and unavailable logs; no test pass is claimed.
