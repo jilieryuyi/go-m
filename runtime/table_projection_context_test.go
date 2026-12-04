@@ -70,7 +70,7 @@ func TestLazyColumnAdaptersReleaseTemporaryInputSnapshot(t *testing.T) {
 			ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
 			result, err := operation.run(ctx)
 			if err != nil { t.Fatal(err) }
-			assertOnlyOutputTableBudget(t, ctx, result, operation.name)
+			assertOnlyOutputTableBudget(t, ctx, source, result, operation.name)
 		})
 	}
 }
