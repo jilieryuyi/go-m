@@ -5311,3 +5311,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Current diagnostic reason is deliberately coarse: `dependencies_unresolved`; AST-specific reason codes are the next increment.
 - Documentation: [P7-475](P7-475.md).
 - Exact-HEAD Go tests remain unverified while hosted Actions jobs fail before runner assignment.
+
+## P7-476 — Source-aware dependency diagnostics (2026-12-04)
+
+- Extended `ColumnDependencyAnalysis` with source-aware `Diagnostics` entries (`Code` + AST `Span`) and retained `Reason` as the first-diagnostic summary.
+- Replaced the single generic unresolved reason with explicit codes for dynamic item access, cyclic let bindings, unsupported nested each/AST nodes, invalid function signatures/parameters, optional projections, malformed nodes, empty dependencies, unknown source fields, and invalid inputs/generator kinds.
+- Kept the legacy tuple helper as a compatibility wrapper; `Table.AddColumn` continues consuming the structured result.
+- Added regressions for dynamic-access source spans, detached diagnostics, and non-function generator classification.
+- Documentation: [P7-476](P7-476.md).
+- Exact-HEAD Go tests remain unverified because hosted Actions jobs continue failing before runner assignment (`runner_id: 0`, no steps).
