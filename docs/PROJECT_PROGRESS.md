@@ -2043,3 +2043,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added coverage for a structurally affected output with no OutputChanges entry alongside a semantically changed output.
 - Commits: c4947c4 (runtime API), e6226b4 (tests), e79fba3 (documentation clarification).
 - Exact-HEAD tests, race, vet, formatting, and benchmark results remain unverified because the current Actions job exposes no steps or downloadable logs.
+
+
+## P7-671 — Ordered output revision event stream
+
+- Added TableLineageGraphRevisionEvents and TableLineageOutputRevisionEvent to expand a multi-snapshot impact into a deterministic transition-major event stream.
+- Events expose before/after revision indexes, output presence on both sides, and a concise kind: added, removed, changed, or structural (dependency-graph impact without an explicit OutputChange).
+- Output names appearing only in transition diffs are retained; duplicate references across AffectedOutputs and OutputChanges produce one event per output per transition.
+- Added lifecycle ordering coverage for remove/re-add behavior and a separate structural-versus-semantic event test.
+- Commits: 28d4b5c (runtime API), 11900ae (tests).
+- Exact-HEAD tests, race, vet, gofmt, and benchmark execution remain unverified. Prior Actions jobs reported failure without downloadable logs or step details; no passing status is claimed.
