@@ -89,3 +89,69 @@ func TestTableAddColumnTypeNameMatchesStructuralType(t *testing.T) {
 		t.Fatalf("typed AddColumn schema = %#v", column)
 	}
 }
+
+func TestTableAddColumnTypedSchemaIsValidatedByDirectIteratorConsumption(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	badGenerator := FunctionValue(&NativeFunction{
+		Name: "BadTypedGenerator",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return TextValue("not a number"), nil
+		},
+	})
+	result, err := source.AddColumnTypedLazy("generated", &number, badGenerator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := result.ToRecordsWithContext(NewEvaluationContext()); err == nil || !strings.Contains(err.Error(), "does not conform to number") {
+		t.Fatalf("direct iterator consumption error = %v; want declared number type mismatch", err)
+	}
+}
+
+func TestTableAddColumnNullableTypeAcceptsNullAndRejectsNonNullableType(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	nullableNumber := semantic.NullableType(number)
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nullGenerator := FunctionValue(&NativeFunction{
+		Name: "NullGenerator",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return NullValue(), nil
+		},
+	})
+	nullable, err := source.AddColumnTypedLazy("generated", &nullableNumber, nullGenerator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := nullable.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("nullable AddColumn should accept null: %v", err)
+	}
+	items, err := rows.ListWithContext(NewEvaluationContext())
+	if err != nil || len(items) != 1 {
+		t.Fatalf("nullable rows = %v, err=%v", items, err)
+	}
+	value, found, err := items[0].FieldWithContext("generated", NewEvaluationContext())
+	if err != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("nullable generated value = %v, found=%v, err=%v", value, found, err)
+	}
+
+	nonNullable, err := source.AddColumnTypedLazy("generated", &number, nullGenerator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := nonNullable.ToRecordsWithContext(NewEvaluationContext()); err == nil {
+		t.Fatal("non-nullable AddColumn type must reject generated null")
+	}
+}
