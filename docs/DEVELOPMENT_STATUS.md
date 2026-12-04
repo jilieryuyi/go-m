@@ -4808,3 +4808,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Clarified that encoded-key directory-entry estimates include key bytes and a fixed logical entry allowance, but do not measure Go map buckets, load-factor slack, or allocator size classes.
 - This preserves the separation between hashable scalar-key directory entries and the composite-key fallback row-index slice.
 - Exact-HEAD CI and local Go test execution remain unverified; no passing test claim is made.
+
+
+## P7-380 — Atomic Join index-entry reservations (2026-12-04)
+
+- Join hashable-key insertion now computes the optional encoded-key entry, row slot, and bucket growth slack before making one combined resource reservation.
+- Composite-key fallback insertion similarly reserves its row slot and fallback-slice growth slack as one operation.
+- Index allocation and append happen only after the combined reservation succeeds; existing build initialization rollback refunds all unpublished index reservations after later failures.
+- Added a one-byte-short fallback-index test covering non-publication, retained snapshot-only accounting, and retry with a fresh evaluation context.
+- Go map bucket allocation/growth and allocator size classes remain outside the deterministic logical estimate.
+- Local Go tests and exact-HEAD CI remain unverified; no passing test claim is made.
