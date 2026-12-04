@@ -476,6 +476,7 @@ type TableLineageGraphDiff struct {
  ChangedNodes []ColumnLineageGraphNodeChange `json:"changedNodes,omitempty"`
  AddedEdges []ColumnLineageGraphEdge `json:"addedEdges,omitempty"`
  RemovedEdges []ColumnLineageGraphEdge `json:"removedEdges,omitempty"`
+ OutputChanges []TableLineageOutputChange `json:"outputChanges,omitempty"`
 }
 
 // ColumnLineageGraphNodeChange contains the before and after node records.
