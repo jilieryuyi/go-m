@@ -697,6 +697,22 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"Table", "AddColumn", []string{"table", "text", "function", "any"}, "table"},
 		{"Table", "Group", []string{"table", "any", "list", "any", "any"}, "table"},
 		{"Table", "NestedJoin", []string{"table", "any", "table", "any", "text", "any", "any"}, "table"},
+		{"Table", "Contains", []string{"table", "any", "any"}, "logical"},
+		{"Table", "ContainsAny", []string{"table", "list", "any"}, "logical"},
+		{"Table", "ContainsAll", []string{"table", "list", "any"}, "logical"},
+		{"Table", "Sort", []string{"table", "any", "any"}, "table"},
+		{"Table", "Range", []string{"table", "number", "any"}, "table"},
+		{"Table", "AlternateRows", []string{"table", "number", "number", "number"}, "table"},
+		{"Table", "FirstN", []string{"table", "any"}, "table"},
+		{"Table", "Skip", []string{"table", "any"}, "table"},
+		{"Table", "LastN", []string{"table", "number"}, "table"},
+		{"Table", "RemoveFirstN", []string{"table", "any"}, "table"},
+		{"Table", "RemoveLastN", []string{"table", "number"}, "table"},
+		{"Table", "AddIndexColumn", []string{"table", "text", "any", "any"}, "table"},
+		{"Table", "SelectColumns", []string{"table", "any", "any"}, "table"},
+		{"Table", "RemoveColumns", []string{"table", "any", "any"}, "table"},
+		{"Table", "RenameColumns", []string{"table", "list", "any"}, "table"},
+		{"Table", "Distinct", []string{"table", "any"}, "table"},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
@@ -758,6 +774,25 @@ func TestTableFunctionSignaturesPreserveOptionalParameters(t *testing.T) {
 		{"AddColumn", []bool{false, false, false, true}},
 		{"Group", []bool{false, false, false, true, true}},
 		{"NestedJoin", []bool{false, false, false, false, false, true, true}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			signature := standardLibraryNativeForTest(t, "Table", test.name).FunctionType()
+			if len(signature.Parameters) != len(test.optional) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional)) }
+			for index, want := range test.optional {
+				if signature.Parameters[index].Optional != want { t.Errorf("parameter %q optional = %v, want %v", signature.Parameters[index].Name, signature.Parameters[index].Optional, want) }
+			}
+		})
+	}
+}
+
+func TestAdditionalTableSignaturesPreserveOptionalParameters(t *testing.T) {
+	cases := []struct { name string; optional []bool }{
+		{"Contains", []bool{false, false, true}},
+		{"Range", []bool{false, false, true}},
+		{"AddIndexColumn", []bool{false, false, true, true}},
+		{"SelectColumns", []bool{false, false, true}},
+		{"Distinct", []bool{false, true}},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
