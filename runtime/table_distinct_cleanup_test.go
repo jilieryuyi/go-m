@@ -31,3 +31,78 @@ func TestDistinctCloseReleasesPendingRowAndAllIndexes(t *testing.T) {
 		t.Fatalf("source Close calls=%d, want exactly once", inner.closeCalls)
 	}
 }
+
+
+func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
+	closeErr := errors.New("distinct close")
+	makeDistinct := func(inner TableRowIterator) distinctTableIterator {
+		return distinctTableIterator{
+			inner: inner,
+			keyNames: []string{"complex"},
+			seen: map[string]struct{}{"scalar": {}},
+			fallback: []Value{ListValue(TextValue("retained fallback"))},
+			pendingEquality: newValueEqualityState(
+				ListValue(TextValue("pending incoming")),
+				ListValue(TextValue("pending existing")),
+			),
+		}
+	}
+	builders := []struct {
+		name string
+		close func(TableRowIterator) (func() error, func() *distinctTableIterator, func() bool)
+	}{
+		{
+			name: "distinct",
+			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
+				it := makeDistinct(inner)
+				return it.Close, func() *distinctTableIterator { return &it }, func() bool { return true }
+			},
+		},
+		{
+			name: "project-distinct",
+			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
+				it := &projectDistinctTableIterator{inner: inner, names: []string{"complex"}, distinct: makeDistinct(inner)}
+				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool { return it.names == nil }
+			},
+		},
+		{
+			name: "project-filter-distinct",
+			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
+				it := &filterProjectDistinctTableIterator{
+					inner: inner, names: []string{"complex"}, predicates: []Value{TextValue("callback")}, indexes: []int{0},
+					distinct: makeDistinct(inner),
+				}
+				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool { return it.names == nil && it.predicates == nil && it.indexes == nil }
+			},
+		},
+		{
+			name: "filter-project-distinct",
+			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
+				it := &filterThenProjectDistinctTableIterator{
+					inner: inner, names: []string{"complex"}, predicates: []Value{TextValue("callback")}, indexes: []int{0},
+					distinct: makeDistinct(inner),
+				}
+				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool { return it.names == nil && it.predicates == nil && it.indexes == nil }
+			},
+		},
+	}
+	for _, builder := range builders {
+		t.Run(builder.name, func(t *testing.T) {
+			inner := &lifecycleTestIterator{closeErr: closeErr}
+			closeIterator, distinct, configReleased := builder.close(inner)
+			if err := closeIterator(); !errors.Is(err, closeErr) {
+				t.Fatalf("Close = %v, want source close error", err)
+			}
+			state := distinct()
+			if state.pendingEquality != nil || state.seen != nil || state.fallback != nil || state.keyNames != nil {
+				t.Fatalf("distinct retained state after Close: equality=%t seen=%v fallback=%v keys=%v", state.pendingEquality != nil, state.seen, state.fallback, state.keyNames)
+			}
+			if !configReleased() {
+				t.Fatal("fused distinct wrapper retained callback/configuration slices after Close")
+			}
+			if inner.closeCalls != 1 {
+				t.Fatalf("source Close calls=%d, want 1", inner.closeCalls)
+			}
+		})
+	}
+}
