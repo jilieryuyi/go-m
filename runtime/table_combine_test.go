@@ -1,9 +1,10 @@
 package runtime
 
 import (
-	"reflect"
 	"errors"
+	"reflect"
 	"testing"
+
 	"github.com/jilieryuyi/go-m/parser"
 	"github.com/jilieryuyi/go-m/semantic"
 )
