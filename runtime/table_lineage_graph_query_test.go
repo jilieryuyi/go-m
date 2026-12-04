@@ -908,7 +908,60 @@ func TestTableLineageGraphIndexRandomizedMultiSourcePathWitnesses(t *testing.T) 
 			if err != nil {
 				t.Fatalf("seed %d reverse=%v: traverse: %v", seed, reverse, err)
 			}
+			adjacency := make([][]int, len(graph.Nodes))
+			for _, edge := range graph.Edges {
+				from, to := -1, -1
+				for position, candidate := range graph.Nodes {
+					if candidate.ID == edge.From { from = position }
+					if candidate.ID == edge.To { to = position }
+				}
+				if reverse { from, to = to, from }
+				adjacency[from] = append(adjacency[from], to)
+			}
+			referenceDistances := make([][]int, len(starts))
+			for startIndex, startID := range starts {
+				startPosition := -1
+				for position, candidate := range graph.Nodes {
+					if candidate.ID == startID { startPosition = position; break }
+				}
+				distances := make([]int, len(graph.Nodes))
+				for position := range distances { distances[position] = -1 }
+				distances[startPosition] = 0
+				queue := []int{startPosition}
+				for head := 0; head < len(queue); head++ {
+					for _, next := range adjacency[queue[head]] {
+						if distances[next] >= 0 { continue }
+						distances[next] = distances[queue[head]] + 1
+						queue = append(queue, next)
+					}
+				}
+				referenceDistances[startIndex] = distances
+			}
+			startPositions := make(map[int]bool, len(starts))
+			for _, startID := range starts {
+				for position, candidate := range graph.Nodes {
+					if candidate.ID == startID { startPositions[position] = true; break }
+				}
+			}
 			for _, node := range result.Nodes {
+				nodePosition := -1
+				for position, candidate := range graph.Nodes {
+					if candidate.ID == node.ID { nodePosition = position; break }
+				}
+				bestDistance, bestSource := -1, ""
+				for startIndex, distances := range referenceDistances {
+					distance := distances[nodePosition]
+					if distance >= 0 && (bestDistance < 0 || distance < bestDistance) {
+						bestDistance = distance
+						bestSource = starts[startIndex]
+					}
+				}
+				if startPositions[nodePosition] {
+					t.Fatalf("seed %d reverse=%v: seed %q leaked into reached results", seed, reverse, node.ID)
+				}
+				if bestDistance != result.DepthByNode[node.ID] || bestSource != result.SourceByNode[node.ID] {
+					t.Fatalf("seed %d reverse=%v node=%q got source=%q depth=%d, reference source=%q depth=%d", seed, reverse, node.ID, result.SourceByNode[node.ID], result.DepthByNode[node.ID], bestSource, bestDistance)
+				}
 				path, found := result.PathTo(node.ID)
 				if !found {
 					t.Fatalf("seed %d reverse=%v: missing path for %q", seed, reverse, node.ID)
