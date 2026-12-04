@@ -6428,3 +6428,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Runtime metadata only; M standard-library API and StandardLibraryVersion remain unchanged.
 
 - Added a direct TraceColumnLineageGraph assertion confirming the NestedJoin node emits separate path-qualified edges for the right join key and payload.
+
+
+
+## P7-595 — Preserve multiple nested selectors in lineage graph nodes (2026-12-04)
+
+- Fixed TraceColumnLineageGraph node-level SourcePath handling for outputs with multiple dependencies.
+- Each dependency edge continues to retain its own exact nested selector. The legacy node-level SourcePath is populated only when all outgoing selectors are identical; it is cleared when paths differ, preventing last-edge-wins output.
+- Added a regression case with two selectors (key and payload.value) targeting the same input column and asserted both edge paths remain distinct while the ambiguous node-level path stays empty.
+- No M standard-library API or StandardLibraryVersion change.
+- Exact-HEAD CI run is queued; formatting, Go tests, race checks, vet, and benchmarks are not yet confirmed.
