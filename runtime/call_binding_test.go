@@ -121,7 +121,7 @@ func TestCallBindersRejectEmptyParameterNames(t *testing.T) {
 	}
 }
 
-func TestCallBindersKeepExplicitNullDistinctAtBindingBoundary(t *testing.T) {
+func TestCallBindersMaterializeExplicitNullAndOmittedOptionalAsNull(t *testing.T) {
 	parameters := []callParameter{{name: "required"}, {name: "optional", optional: true}}
 	arguments := []*ast.Argument{
 		{Name: &ast.Identifier{Name: "required"}, Value: &ast.Literal{}},
