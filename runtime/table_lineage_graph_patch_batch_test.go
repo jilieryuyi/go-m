@@ -1276,3 +1276,110 @@ func TestTableLineageGraphIndexRandomizedBackwardEdgeRepairMatchesFullRebuild(t 
 		}
 	}
 }
+
+
+func TestTableLineageGraphIndexRandomizedBatchedBackwardEdgesMatchFullRebuild(t *testing.T) {
+	rng := rand.New(rand.NewSource(6332026))
+	for iteration := 0; iteration < 80; iteration++ {
+		nodeCount := 10 + rng.Intn(23)
+		graph := TableLineageGraph{
+			Roots: []TableLineageRoot{{OutputName: "out", NodeID: "n0"}},
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		}
+		for n := 0; n < nodeCount; n++ {
+			graph.Nodes[n] = ColumnLineageGraphNode{
+				ID: fmt.Sprintf("n%d", n), PlanNodeID: fmt.Sprintf("p%d", n),
+				Operation: "Transform", Column: fmt.Sprintf("c%d", n), Terminal: n%5 == 0,
+			}
+		}
+		for from := 0; from < nodeCount; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(10) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+						From: fmt.Sprintf("n%d", from), To: fmt.Sprintf("n%d", to),
+						SourceInputIndex: rng.Intn(3),
+					})
+				}
+			}
+		}
+		base, err := NewTableLineageGraphIndex(graph)
+		if err != nil { t.Fatalf("iteration %d: construct: %v", iteration, err) }
+
+		// Build a valid batch against a private evolving index. Some later edges
+		// may become forward edges after earlier repairs; all are still applied
+		// together to the original snapshot below.
+		probe := base
+		batch := make([]ColumnLineageGraphEdge, 0, 5)
+		for attempt := 0; attempt < 30 && len(batch) < 5; attempt++ {
+			from := rng.Intn(nodeCount)
+			to := rng.Intn(nodeCount)
+			if from == to || probe.topologicalRanks[from] < probe.topologicalRanks[to] {
+				continue
+			}
+			edge := ColumnLineageGraphEdge{
+				From: probe.graph.Nodes[from].ID, To: probe.graph.Nodes[to].ID,
+				SourceInputIndex: 20 + len(batch),
+			}
+			if _, exists := probe.FindPath(edge.To, edge.From); exists { continue }
+			next, applyErr := probe.ApplyChanges(TableLineageGraphChangeSet{AddedEdges: []ColumnLineageGraphEdge{edge}})
+			if applyErr != nil { continue }
+			probe = next
+			batch = append(batch, edge)
+		}
+		if len(batch) < 2 {
+			t.Fatalf("iteration %d: could not generate a multi-edge backward batch", iteration)
+		}
+
+		next, err := base.ApplyChanges(TableLineageGraphChangeSet{AddedEdges: batch})
+		if err != nil { t.Fatalf("iteration %d: apply batch: %v; edges=%#v", iteration, err, batch) }
+		full, err := NewTableLineageGraphIndex(next.Graph())
+		if err != nil { t.Fatalf("iteration %d: rebuild: %v", iteration, err) }
+		if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+			t.Fatalf("iteration %d: batched topological order invalid: %v", iteration, next.topological)
+		}
+		if !reflect.DeepEqual(next.Graph(), full.Graph()) ||
+			!reflect.DeepEqual(next.forward, full.forward) ||
+			!reflect.DeepEqual(next.reverse, full.reverse) ||
+			!reflect.DeepEqual(next.topological, full.topological) ||
+			!reflect.DeepEqual(next.topologicalRanks, full.topologicalRanks) ||
+			!reflect.DeepEqual(next.terminalPositions, full.terminalPositions) ||
+			!reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+			t.Fatalf("iteration %d: batched backward-edge patch differs from full rebuild", iteration)
+		}
+		if !reflect.DeepEqual(base.Graph(), graph) {
+			t.Fatalf("iteration %d: applying batch mutated original graph snapshot", iteration)
+		}
+	}
+}
+
+func TestTableLineageGraphIndexMixedBatchCycleRejectionIsAtomic(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "a"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "a", PlanNodeID: "a", Operation: "Project", Column: "a"},
+			{ID: "b", PlanNodeID: "b", Operation: "Transform", Column: "b"},
+			{ID: "c", PlanNodeID: "c", Operation: "Source", Column: "c", Terminal: true},
+			{ID: "d", PlanNodeID: "d", Operation: "Source", Column: "d", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "a", To: "b"}, {From: "b", To: "c"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	beforeGraph := base.Graph()
+	beforeForward := base.forward
+	beforeReverse := base.reverse
+	beforeOrder := append([]int(nil), base.topological...)
+	_, err = base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedEdges: []ColumnLineageGraphEdge{
+			{From: "a", To: "d", SourceInputIndex: 1},
+			{From: "c", To: "a", SourceInputIndex: 2},
+		},
+	})
+	if err == nil { t.Fatal("expected cycle-producing batch to be rejected") }
+	if !reflect.DeepEqual(base.Graph(), beforeGraph) ||
+		!reflect.DeepEqual(base.forward, beforeForward) ||
+		!reflect.DeepEqual(base.reverse, beforeReverse) ||
+		!reflect.DeepEqual(base.topological, beforeOrder) {
+		t.Fatal("rejected batch mutated the original immutable snapshot")
+	}
+}
