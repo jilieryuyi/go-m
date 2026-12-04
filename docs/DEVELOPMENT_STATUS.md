@@ -5221,3 +5221,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Comparer calls run in the active evaluation context, propagate errors/cancellation, and preserve the first group's original key values.
 - Added M-source tests for case-insensitive single keys, composite keys, and invalid comparer arguments/results.
 - `StandardLibraryVersion` advanced from 71 to 72. Exact-HEAD formatting, compilation and test execution remain unverified.
+
+
+## P7-456 — NestedJoin key equality comparers (2026-12-04)
+
+- Added the optional seventh M `Table.NestedJoin` argument `keyEqualityComparers`, preserving optional `joinKind` at position six.
+- Accepts one two-argument comparer function per key column. Each comparer receives the left and right scalar key values and must return -1, 0 or 1; zero means equal.
+- Comparer execution disables hash indexing and uses pairwise matching; the default path retains the existing scalar hash index and composite fallback.
+- Comparer errors and host cancellation propagate through the join operation.
+- Added M-source tests for case-insensitive nested join plus invalid comparer entries/results.
+- `StandardLibraryVersion` advanced from 72 to 73. Exact-HEAD formatting, compilation and test execution remain unverified.
