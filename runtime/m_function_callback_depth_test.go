@@ -52,7 +52,7 @@ func TestTableTransformRowsLegacyCallbackSharesEvaluationDepthBudget(t *testing.
 		t.Fatal(err)
 	}
 
-	ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 2)
+	ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
 	extension := &contextCapturingExtension{context: ctx}
 	if err := env.Define("Transform", FunctionValue(extension)); err != nil {
 		t.Fatal(err)
