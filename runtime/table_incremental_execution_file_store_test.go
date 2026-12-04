@@ -227,3 +227,55 @@ func TestIncrementalExecutionFileStoreHistoryIsIsolatedByRunID(t *testing.T) {
 		if len(revisions) != 1 || revisions[0] != 1 { t.Fatalf("%s revisions = %v; want [1]", runID, revisions) }
 	}
 }
+
+func TestIncrementalExecutionFileStoreAuditAndRetention(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("retention-run", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+	for i := 0; i < 4; i++ {
+		if err := store.Save(snapshot); err != nil { t.Fatalf("save revision %d: %v", i+1, err) }
+	}
+	audit, err := store.Audit(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if audit.LatestRevision != 4 || audit.HistoryCount != 4 {
+		t.Fatalf("audit = %#v; want latest 4 and four history entries", audit)
+	}
+	removed, err := store.PruneHistory(snapshot.RunID, 2)
+	if err != nil { t.Fatal(err) }
+	if len(removed) != 2 || removed[0] != 1 || removed[1] != 2 {
+		t.Fatalf("pruned revisions = %v; want [1 2]", removed)
+	}
+	audit, err = store.Audit(snapshot.RunID)
+	if err != nil { t.Fatal(err) }
+	if audit.LatestRevision != 4 || audit.HistoryCount != 2 || audit.HistoryRevisions[0] != 3 || audit.HistoryRevisions[1] != 4 {
+		t.Fatalf("post-prune audit = %#v; want revisions [3 4]", audit)
+	}
+	if _, err := store.LoadRevision(snapshot.RunID, 1); err == nil {
+		t.Fatal("pruned revision 1 should no longer be readable")
+	}
+	if _, err := store.PruneHistory(snapshot.RunID, 0); err == nil {
+		t.Fatal("retention must reject keepLatest=0")
+	}
+}
+
+func TestIncrementalExecutionFileStoreRetentionValidatesBeforeDeleting(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("retention-corrupt", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	for i := 0; i < 3; i++ {
+		if err := store.Save(run.Snapshot()); err != nil { t.Fatal(err) }
+	}
+	if err := os.WriteFile(store.historyPath(run.Snapshot().RunID, 2), []byte("broken"), 0o600); err != nil { t.Fatal(err) }
+	if _, err := store.PruneHistory(run.Snapshot().RunID, 1); err == nil {
+		t.Fatal("prune should reject corrupt history")
+	}
+	if _, err := os.Stat(store.historyPath(run.Snapshot().RunID, 1)); err != nil {
+		t.Fatalf("revision 1 was deleted before corruption was detected: %v", err)
+	}
+	if _, err := store.Audit(run.Snapshot().RunID); err == nil {
+		t.Fatal("audit should reject corrupt history")
+	}
+}
