@@ -7,6 +7,7 @@ import "fmt"
 // list must be known before a first-input item can be emitted. Output order is
 // stable and duplicate first-input values are suppressed.
 func listSetFilterValue(first Value, remaining []Value, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil { context = NewEvaluationContext() }
 	membership := make([]listValueSet, len(remaining))
 	for listIndex, list := range remaining {
 		if list.Kind() != KindList {
@@ -16,8 +17,10 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 		if err != nil {
 			return Value{}, fmt.Errorf("List.%s input %d: %w", operation, listIndex+1, err)
 		}
-		for _, item := range items {
-			membership[listIndex].add(item)
+		for itemIndex, item := range items {
+			if err := membership[listIndex].addWithContext(item, context, fmt.Sprintf("List.%s input %d item %d", operation, listIndex+1, itemIndex)); err != nil {
+				return Value{}, err
+			}
 		}
 	}
 
@@ -95,7 +98,9 @@ func listSetFilterValue(first Value, remaining []Value, context *EvaluationConte
 			if snapshotErr != nil {
 				return Value{}, false, fmt.Errorf("List.%s first input item %d: %w", operation, sourceIndex-1, snapshotErr)
 			}
-			seen.add(snapshot)
+			if err := seen.addWithContext(snapshot, callContext, fmt.Sprintf("List.%s first input item %d", operation, sourceIndex-1)); err != nil {
+				return Value{}, false, err
+			}
 			pending = Value{}
 			hasPending = false
 			return snapshot, true, nil
