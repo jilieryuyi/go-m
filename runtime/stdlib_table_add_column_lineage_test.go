@@ -682,3 +682,40 @@ func TestStandardLibraryAddColumnCarriesReferenceProvenanceIntoLineageGraph(t *t
 		}
 	}
 }
+
+func TestColumnLineageSurvivesRenameAfterGeneratedColumn(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(6)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result := evaluateTableExpression(t, `Table.RenameColumns(Table.AddColumn(source, "total", each [id] * 2), {{"total", "renamed"}})`, source)
+	graph, err := result.TraceColumnLineageGraph("renamed")
+	if err != nil { t.Fatal(err) }
+	if len(graph.Nodes) != 3 || len(graph.Edges) != 2 {
+		t.Fatalf("renamed lineage graph = %#v, want rename -> AddColumn -> source", graph)
+	}
+	if graph.Nodes[0].Column != "renamed" || graph.Nodes[1].Column != "total" || graph.Nodes[2].Column != "id" {
+		t.Fatalf("renamed lineage path = %#v", graph.Nodes)
+	}
+	if len(graph.Edges[1].References) != 1 || graph.Edges[1].References[0].Column != "id" {
+		t.Fatalf("generated reference provenance was lost across rename: %#v", graph.Edges)
+	}
+}
+
+func TestColumnLineageSurvivesDuplicateColumn(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id", TypeName: "number"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(6)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	result := evaluateTableExpression(t, `Table.DuplicateColumn(Table.AddColumn(source, "total", each [id] * 2), "total", "copy")`, source)
+	graph, err := result.TraceColumnLineageGraph("copy")
+	if err != nil { t.Fatal(err) }
+	if len(graph.Nodes) != 3 || graph.Nodes[0].Column != "copy" || graph.Nodes[1].Column != "total" || graph.Nodes[2].Column != "id" {
+		t.Fatalf("duplicated lineage path = %#v", graph.Nodes)
+	}
+	if len(graph.Edges[1].References) != 1 || graph.Edges[1].References[0].Column != "id" {
+		t.Fatalf("duplicate-column lineage lost generated references: %#v", graph.Edges)
+	}
+}
