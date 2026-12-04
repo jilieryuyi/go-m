@@ -176,8 +176,18 @@ func validateNativeResult(name string, value Value, returnType *semantic.Type, c
 }
 
 func (f *NativeFunction) validateSignature() error {
-	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.Lazy == nil) {
+	if f == nil || f.Name == "" {
 		return ErrInvalidNativeFunction
+	}
+	// A native function has one invocation contract. Accepting multiple
+	// implementations makes behavior depend on dispatch precedence and can
+	// silently hide a mistakenly configured implementation.
+	implementationModes := 0
+	if f.Implementation != nil { implementationModes++ }
+	if f.Contextual != nil { implementationModes++ }
+	if f.Lazy != nil { implementationModes++ }
+	if implementationModes != 1 {
+		return fmt.Errorf("%w: %s must configure exactly one implementation mode", ErrInvalidNativeFunction, f.Name)
 	}
 	seen := make(map[string]struct{}, len(f.Parameters))
 	for _, parameter := range f.Parameters {
