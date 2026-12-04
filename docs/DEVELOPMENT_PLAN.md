@@ -3468,3 +3468,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Investigate affected-root discovery through reverse adjacency and incremental dependency-row recomputation.
 - For structural patches, prototype copy-on-write adjacency bucket updates and compare memory/time costs against full index reconstruction.
 - Add randomized patch-sequence differential tests covering metadata changes, shared descendants, unresolved nodes, and multiple output roots before expanding the fast path.
+
+
+## P7-612 follow-up
+
+- Add randomized differential patch sequences that mutate multiple metadata fields across shared and disconnected subgraphs.
+- Benchmark sparse-impact updates with many output roots, comparing selective recomputation against full dependency-matrix rebuild.
+- Measure reverse-ancestor discovery and row traversal independently; consider cached root-to-node reachability only if profiles justify its memory cost.
+- Evaluate whether validation and graph snapshot copying can be reduced without weakening atomicity or immutable snapshot guarantees.
