@@ -6804,3 +6804,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Every revision validates the repaired order against graph edges and compares adjacency/dependency indexes with a fresh rebuild.
 - Prior graph and topological snapshots are checked for immutability.
 - Exact-HEAD Go execution and CI remain unverified.
+
+
+## P7-633 — Batched backward-edge patch correctness
+
+- Added deterministic randomized batches across 80 DAGs (10–32 nodes), with 2–5 valid backward-edge insertions per batch.
+- Compared graph, adjacency, topological order/ranks, terminal positions, and dependency rows against a full rebuild.
+- Added mixed-batch cycle rejection atomicity coverage, including verification that the original graph and indexes remain unchanged.
+- The implementation still repairs edges sequentially; merged interval repair is intentionally deferred pending benchmarks and additional proof-oriented tests.
+- Exact-HEAD Go execution and CI remain unverified.
