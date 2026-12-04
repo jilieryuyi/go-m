@@ -249,45 +249,66 @@ func (g TableLineageGraph) Validate() error {
 // DependencyMatrix returns output-to-terminal-source dependencies in schema order.
 func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 	byID := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
-	adj := make(map[string][]string, len(g.Nodes))
-	for _, node := range g.Nodes { byID[node.ID] = node }
-	for _, edge := range g.Edges { adj[edge.From] = append(adj[edge.From], edge.To) }
+	adj := make(map[string][]ColumnLineageGraphEdge, len(g.Nodes))
+	for _, node := range g.Nodes {
+		byID[node.ID] = node
+	}
+	for _, edge := range g.Edges {
+		adj[edge.From] = append(adj[edge.From], edge)
+	}
 	result := make([]TableColumnDependency, 0, len(g.Roots))
+	type dependencyState struct {
+		nodeID string
+		path   []string
+	}
 	for _, root := range g.Roots {
-		row := TableColumnDependency{OutputName:root.OutputName}
-		seenSources, seenReferences, visited := map[string]bool{}, map[string]bool{}, map[string]bool{}
-		queue := []string{root.NodeID}
+		row := TableColumnDependency{OutputName: root.OutputName}
+		seenSources := make(map[string]bool)
+		seenReferences := make(map[string]bool)
+		visited := make(map[string]bool)
+		queue := []dependencyState{{nodeID: root.NodeID}}
 		for len(queue) > 0 {
-			id := queue[0]
+			current := queue[0]
 			queue = queue[1:]
-			if visited[id] {
+			stateKey := current.nodeID + "\x00" + fmt.Sprintf("%q", current.path)
+			if visited[stateKey] {
 				continue
 			}
-			visited[id] = true
-			node, ok := byID[id]
+			visited[stateKey] = true
+			node, ok := byID[current.nodeID]
 			if !ok {
 				continue
 			}
 			if node.Unresolved {
 				row.Unresolved = true
 			}
-			// Preserve deterministic graph discovery order. The graph is built
-			// from plan/schema order, so sorting here would discard that order.
 			if node.Terminal {
 				if !seenSources[node.Column] {
 					seenSources[node.Column] = true
 					row.SourceColumns = append(row.SourceColumns, node.Column)
 				}
-				identity := node.PlanNodeID + "::" + node.Column
+				path := current.path
+				if len(path) == 0 && len(node.SourcePath) > 0 {
+					path = node.SourcePath
+				}
+				source := TableColumnDependencySource{
+					NodeID: node.ID, PlanNodeID: node.PlanNodeID,
+					Operation: node.Operation, ColumnName: node.Column,
+					Path: append([]string(nil), path...),
+				}
+				identity := lineageDependencyIdentity(source)
 				if !seenReferences[identity] {
-					row.SourceReferences = append(row.SourceReferences, TableColumnDependencySource{
-						NodeID: node.ID, PlanNodeID: node.PlanNodeID,
-						Operation: node.Operation, ColumnName: node.Column,
-						Path: append([]string(nil), node.SourcePath...),
-					})
+					seenReferences[identity] = true
+					row.SourceReferences = append(row.SourceReferences, source)
 				}
 			}
-			queue = append(queue, adj[id]...)
+			for _, edge := range adj[current.nodeID] {
+				nextPath := current.path
+				if len(edge.SourcePath) > 0 {
+					nextPath = append(append([]string(nil), current.path...), edge.SourcePath...)
+				}
+				queue = append(queue, dependencyState{nodeID: edge.To, path: nextPath})
+			}
 		}
 		result = append(result, row)
 	}
