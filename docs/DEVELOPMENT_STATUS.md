@@ -5852,3 +5852,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Native registry registration and lookup deep-copy parameter/return semantic metadata.
 - Added tests for eager argument validation, return validation, and descriptor isolation.
 - CI remains blocked without step metadata or logs; no test pass is claimed.
+
+- Additional lazy-native regression coverage confirms declarative type validation is demand-driven: unused invalid arguments remain unforced, while demanded invalid arguments fail with `ErrNativeArgumentType`.
