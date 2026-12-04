@@ -500,3 +500,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-501 — Randomized lineage query conformance and sparse-terminal indexing](docs/P7-501.md)
 
 - [P7-502 — Path-consistent reverse lineage traversal](docs/P7-502.md)
+
+- [P7-502 — Path-consistent reverse lineage traversal](docs/P7-502.md)
