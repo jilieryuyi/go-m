@@ -20,7 +20,10 @@ type SectionEnvironment struct {
 // sections return a record keyed by section name.
 func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environment) (Value, error) {
 	if program == nil {
-		return Value{}, fmt.Errorf("nil M program")
+		return Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
+	}
+	if program.HasSyntaxErrors {
+		return Value{}, ErrProgramHasSyntaxErrors
 	}
 	// Lazy thunks and nested closures may retain expression pointers long after
 	// this method returns. Detach the complete document before publishing any
@@ -33,7 +36,7 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 		return e.Evaluate(program.Expression, environment)
 	}
 	if len(program.Sections) == 0 {
-		return Value{}, fmt.Errorf("M program contains neither an expression nor sections")
+		return Value{}, ErrProgramHasNoExpression
 	}
 	programScope := environment.Child()
 	sections := make([]RecordField, 0, len(program.Sections))
