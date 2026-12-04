@@ -180,3 +180,27 @@ func TestEvaluatorRejectsNativeFunctionWithNarrowerParameter(t *testing.T) {
 	_, err := NewEvaluator().Evaluate(program.Expression, environment)
 	if !errors.Is(err, ErrFunctionTypeMismatch) { t.Fatalf("narrow native function parameter error = %v, want ErrFunctionTypeMismatch", err) }
 }
+
+
+func TestEvaluatorSupportsRecursiveFunctionBinding(t *testing.T) {
+	got, err := evaluateSource(t, "let factorial = (n) => if n = 0 then 1 else n * @factorial(n - 1) in factorial(6)")
+	if err != nil || got.String() != "720" {
+		t.Fatalf("recursive factorial = %v, %v; want 720", got, err)
+	}
+}
+
+func TestEvaluatorSupportsMutuallyRecursiveFunctions(t *testing.T) {
+	source := "let isEven = (n) => if n = 0 then true else @isOdd(n - 1), isOdd = (n) => if n = 0 then false else @isEven(n - 1) in isEven(10)"
+	got, err := evaluateSource(t, source)
+	logical, ok := got.Logical()
+	if err != nil || !ok || !logical {
+		t.Fatalf("mutually recursive functions = %v, %v; want true", got, err)
+	}
+}
+
+func TestEvaluatorReturnsFunctionFromFunctionAndCapturesOuterScope(t *testing.T) {
+	got, err := evaluateSource(t, "let makeAdder = (base) => (value) => base + value, addTen = makeAdder(10) in addTen(32)")
+	if err != nil || got.String() != "42" {
+		t.Fatalf("returned closure = %v, %v; want 42", got, err)
+	}
+}
