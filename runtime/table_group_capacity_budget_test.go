@@ -73,3 +73,30 @@ func TestGroupIncrementalHashIndexReservationIsAtomicWithGroupCreation(t *testin
 		t.Fatalf("group hash-index bytes=%d, want %d", stats.GroupHashIndexBytes, 64+firstIndexBytes)
 	}
 }
+
+func TestGroupIncrementalCompositeFallbackAccountsSliceGrowth(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(2))}),
+		mustRecord(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(3))}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	_, stats, err := source.GroupIncrementalWithStats(
+		NewEvaluationContext(), []string{"key"}, nil, GroupKindGlobal,
+	)
+	if err != nil { t.Fatal(err) }
+	// Three descriptors (64-byte base + one 24-byte key slot) and three
+	// groupState slots, plus one spare groupState slot after 2 -> 4 growth.
+	const wantGroupBytes = int64(3*(64+24+tableGroupStateSlotBytes) + tableGroupStateSlotBytes)
+	// Composite keys use the fallback row-index slice, not the encoded-key
+	// directory. Three row slots plus one spare slot after 2 -> 4 growth.
+	const wantIndexBytes = int64(tableHashIndexBaseBytes + 4*tableHashIndexRowSlotBytes)
+	if stats.Groups != 3 { t.Fatalf("groups=%d want 3", stats.Groups) }
+	if stats.GroupRetainedBytes != uint64(wantGroupBytes) {
+		t.Fatalf("group retained bytes=%d want %d", stats.GroupRetainedBytes, wantGroupBytes)
+	}
+	if stats.GroupHashIndexBytes != uint64(wantIndexBytes) {
+		t.Fatalf("fallback index bytes=%d want %d", stats.GroupHashIndexBytes, wantIndexBytes)
+	}
+}
