@@ -3547,3 +3547,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Next: randomized append/tail-delete sequences, then design slot-to-dense-position indirection before general deletion optimization.
 
 - P7-621 introduces append-only identity slots with tombstones, preserved through safe full rebuilds. Dense traversal positions remain separate until slot-to-dense indirection is implemented.
+
+- P7-622: stable-slot / dense-position bidirectional translation and invariant checks are implemented; next migrate adjacency and traversal consumers before attempting incremental interior deletion.

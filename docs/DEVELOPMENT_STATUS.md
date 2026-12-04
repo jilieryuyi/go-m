@@ -6687,7 +6687,7 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Root lookup, node lookup, topology ranks, terminal positions, and dependency summaries are rebuilt or trimmed consistently for the new immutable snapshot.
 - Deletion of nodes with incident edges, or non-suffix deletion, still uses the full validated rebuild. This is deliberate: current topology and traversal arrays use dense graph positions, so compacting an interior slot would renumber surviving nodes.
 - Added parity and snapshot-isolation tests for isolated-tail deletion, plus a regression test confirming incident edges and affected roots are handled by the safe rebuild path.
-- Tombstone slots for arbitrary interior deletion remain a separate architectural change; no stable-slot behavior is claimed yet.
+- P7-621 introduced append-only stable identity slots and tombstones. P7-622 adds explicit translation between those slots and compact graph positions.
 
 
 ## P7-621 — Append-only stable identity slots
@@ -6697,3 +6697,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exposed read-only accessors for a node's slot, slot-table length, and a detached slot-ID snapshot. Empty slot entries represent tombstones.
 - Added tests for interior deletion, surviving slot stability, tombstone persistence, non-reuse after append, and detached slot-table access.
 - Important boundary: traversal, topology, and adjacency still use dense positions. Stable slots are an identity layer, not yet a replacement for dense positions; the next phase will add explicit slot-to-dense translation and use it in incremental deletion.
+
+
+## P7-622 — Stable-slot / dense-position translation
+
+- Added slotToDense and denseToSlot maps to each index snapshot. Tombstones map to -1; live nodes resolve in both directions.
+- Added DensePositionForSlot, StableSlotForDensePosition, detached map accessors, and ValidateStableSlotMappings for invariant checking.
+- Rebuilds regenerate mappings after stable-slot inheritance; append-only patches extend the maps; edge and metadata patches preserve immutable mappings.
+- Added tests for interior deletion, surviving-node position compaction, append after tombstone, bidirectional lookup, invariant validation, and detached snapshots.
+- Adjacency buckets and topological order still use dense positions/IDs internally. This phase establishes a checked translation layer; it does not yet claim all graph algorithms operate directly on stable slots.

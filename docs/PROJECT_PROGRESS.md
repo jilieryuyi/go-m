@@ -1730,3 +1730,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Exposed read-only accessors for a node's slot, slot-table length, and a detached slot-ID snapshot. Empty slot entries represent tombstones.
 - Added tests for interior deletion, surviving slot stability, tombstone persistence, non-reuse after append, and detached slot-table access.
 - Important boundary: traversal, topology, and adjacency still use dense positions. Stable slots are an identity layer, not yet a replacement for dense positions; the next phase will add explicit slot-to-dense translation and use it in incremental deletion.
+
+
+## P7-622 — Stable-slot / dense-position translation
+
+- Added slotToDense and denseToSlot maps to each index snapshot. Tombstones map to -1; live nodes resolve in both directions.
+- Added DensePositionForSlot, StableSlotForDensePosition, detached map accessors, and ValidateStableSlotMappings for invariant checking.
+- Rebuilds regenerate mappings after stable-slot inheritance; append-only patches extend the maps; edge and metadata patches preserve immutable mappings.
+- Added tests for interior deletion, surviving-node position compaction, append after tombstone, bidirectional lookup, invariant validation, and detached snapshots.
+- Adjacency buckets and topological order still use dense positions/IDs internally. This phase establishes a checked translation layer; it does not yet claim all graph algorithms operate directly on stable slots.

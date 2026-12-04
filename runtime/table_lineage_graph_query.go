@@ -276,6 +276,8 @@ type TableLineageGraphIndex struct {
  // entries in slotIDs are tombstones and are never reused within a lineage.
  stableSlots map[string]int
  slotIDs []string
+ slotToDense []int
+ denseToSlot []int
  initialized bool
 }
 
@@ -294,12 +296,16 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
   terminalPositions:make([]int,0),
   stableSlots:make(map[string]int,len(snapshot.Nodes)),
   slotIDs:make([]string,0,len(snapshot.Nodes)),
+  slotToDense:make([]int,0,len(snapshot.Nodes)),
+  denseToSlot:make([]int,0,len(snapshot.Nodes)),
  }
  for position, node := range snapshot.Nodes {
   index.nodes[node.ID] = node
   index.positions[node.ID] = position
   index.stableSlots[node.ID] = position
   index.slotIDs = append(index.slotIDs,node.ID)
+  index.slotToDense = append(index.slotToDense,position)
+  index.denseToSlot = append(index.denseToSlot,position)
   if node.Terminal { index.terminalPositions = append(index.terminalPositions, position) }
  }
  for _, edge := range snapshot.Edges {
@@ -565,7 +571,7 @@ func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, a
 	}
 	roots := make(map[string]string, len(snapshot.Roots))
 	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
-	return &TableLineageGraphIndex{
+	next := &TableLineageGraphIndex{
 		graph: snapshot,
 		nodes: nodes,
 		forward: forward,
@@ -579,6 +585,8 @@ func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, a
 		stableSlots: stableSlots, slotIDs: slotIDs,
 		initialized: true,
 	}
+	rebuildLineageSlotDenseMaps(next)
+	return next
 }
 
 // reindexEdges applies copy-on-write adjacency bucket updates for edge-only
@@ -712,6 +720,7 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 		roots: i.roots, positions: i.positions, topological: topological, topologicalRanks: topologicalRanks,
 		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
 		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
+		slotToDense: append([]int(nil), i.slotToDense...), denseToSlot: append([]int(nil), i.denseToSlot...),
 		initialized: true,
 	}
 }
@@ -1052,6 +1061,66 @@ func (i *TableLineageGraphIndex) inheritStableSlots(next *TableLineageGraphIndex
 		next.stableSlots[node.ID] = len(next.slotIDs)
 		next.slotIDs = append(next.slotIDs, node.ID)
 	}
+	rebuildLineageSlotDenseMaps(next)
+}
+
+
+func rebuildLineageSlotDenseMaps(index *TableLineageGraphIndex) {
+	index.slotToDense = make([]int, len(index.slotIDs))
+	for slot := range index.slotToDense { index.slotToDense[slot] = -1 }
+	index.denseToSlot = make([]int, len(index.graph.Nodes))
+	for dense, node := range index.graph.Nodes {
+		slot, ok := index.stableSlots[node.ID]
+		if !ok || slot < 0 || slot >= len(index.slotIDs) { continue }
+		index.slotToDense[slot] = dense
+		index.denseToSlot[dense] = slot
+	}
+}
+func (i *TableLineageGraphIndex) DensePositionForSlot(slot int) (int, bool) {
+	if i == nil || !i.initialized || slot < 0 || slot >= len(i.slotToDense) { return 0, false }
+	dense := i.slotToDense[slot]
+	return dense, dense >= 0 && dense < len(i.graph.Nodes)
+}
+func (i *TableLineageGraphIndex) StableSlotForDensePosition(dense int) (int, bool) {
+	if i == nil || !i.initialized || dense < 0 || dense >= len(i.denseToSlot) { return 0, false }
+	slot := i.denseToSlot[dense]
+	return slot, slot >= 0 && slot < len(i.slotIDs) && i.slotIDs[slot] != ""
+}
+func (i *TableLineageGraphIndex) SlotToDense() []int {
+	if i == nil || !i.initialized { return nil }
+	return append([]int(nil), i.slotToDense...)
+}
+func (i *TableLineageGraphIndex) DenseToSlot() []int {
+	if i == nil || !i.initialized { return nil }
+	return append([]int(nil), i.denseToSlot...)
+}
+func (i *TableLineageGraphIndex) ValidateStableSlotMappings() error {
+	if i == nil || !i.initialized { return fmt.Errorf("lineage index is not initialized") }
+	if len(i.slotToDense) != len(i.slotIDs) || len(i.denseToSlot) != len(i.graph.Nodes) {
+		return fmt.Errorf("stable slot mapping dimensions do not match graph snapshot")
+	}
+	seen := make(map[int]struct{}, len(i.graph.Nodes))
+	for dense, node := range i.graph.Nodes {
+		slot := i.denseToSlot[dense]
+		if slot < 0 || slot >= len(i.slotIDs) || i.slotIDs[slot] != node.ID {
+			return fmt.Errorf("dense position %d has invalid stable slot %d", dense, slot)
+		}
+		if mapped := i.slotToDense[slot]; mapped != dense {
+			return fmt.Errorf("stable slot %d maps to dense position %d, want %d", slot, mapped, dense)
+		}
+		if _, duplicate := seen[slot]; duplicate { return fmt.Errorf("stable slot %d is mapped more than once", slot) }
+		seen[slot] = struct{}{}
+	}
+	for slot, dense := range i.slotToDense {
+		if dense == -1 {
+			if i.slotIDs[slot] != "" { return fmt.Errorf("live slot %d has no dense position", slot) }
+			continue
+		}
+		if dense < 0 || dense >= len(i.denseToSlot) || i.denseToSlot[dense] != slot {
+			return fmt.Errorf("stable slot %d has invalid reverse mapping %d", slot, dense)
+		}
+	}
+	return nil
 }
 
 // Node returns a detached node by its stable graph ID.
