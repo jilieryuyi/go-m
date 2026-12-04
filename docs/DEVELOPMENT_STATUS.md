@@ -6899,3 +6899,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added a single result/API combining graph diff, structural affected-output classification, output dependency changes, and before/after dependency subgraphs.
 - Added-output and removed-output roots are represented only on the snapshot side where they exist. Unrelated outputs are excluded; extraction reuses the validated, deep-copying subgraph API.
 - Added regression coverage for changed routes, unrelated-root exclusion, added/removed roots, and nested-slice ownership. Go execution remains pending exact-HEAD CI.
+
+
+## P7-643 — Indexed snapshot reconciliation
+
+- Added `(*TableLineageGraphIndex).ApplyGraphSnapshot`, which validates and diffs a target graph, derives the node/edge/root change set, and applies it to an immutable index.
+- Structural changes reuse `ApplyChanges` and its copy-on-write paths when supported. Same-identity edge metadata replacement uses a validated rebuild fallback and preserves lineage-local stable slots; the method verifies exact target graph equality before returning.
+- Added tests for mixed node/edge/root changes, edge metadata replacement, snapshot immutability, stable-slot mappings, and deterministic randomized comparison against full rebuilds.
