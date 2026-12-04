@@ -334,3 +334,39 @@ func benchmarkJoinRecord(b *testing.B, name string, value int64) Value {
 	if err != nil { b.Fatal(err) }
 	return record
 }
+
+
+func TestTableJoinExpandDistinctCompositionPreservesRowsAndOrder(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("x")}, RecordField{Name: "left", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("y")}, RecordField{Name: "left", Value: TextValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: TextValue("x")}, RecordField{Name: "left", Value: TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "seq", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("x")}, RecordField{Name: "seq", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("y")}, RecordField{Name: "seq", Value: NumberFromInt64(3)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 32, 1<<20)
+	nested, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err != nil { t.Fatalf("NestedJoin: %v", err) }
+	expanded, err := nested.ExpandTableColumn(ctx, "matches", []string{"seq"}, nil)
+	if err != nil { t.Fatalf("ExpandTableColumn: %v", err) }
+	if expanded.RowCount() != 5 { t.Fatalf("expanded rows = %d, want 5", expanded.RowCount()) }
+
+	distinct, err := expanded.Distinct(ctx)
+	if err != nil { t.Fatalf("Distinct after join/expand: %v", err) }
+	if distinct.RowCount() != 3 { t.Fatalf("distinct rows = %d, want 3", distinct.RowCount()) }
+
+	want := []struct{ id string; seq string }{{"x", "1"}, {"x", "2"}, {"y", "3"}}
+	for i, expected := range want {
+		id, foundID := distinct.rows[i].Field("id")
+		seq, foundSeq := distinct.rows[i].Field("seq")
+		if !foundID || !foundSeq || id.String() != expected.id || seq.String() != expected.seq {
+			t.Fatalf("distinct row %d = %v, want id=%s seq=%s", i, distinct.rows[i], expected.id, expected.seq)
+		}
+	}
+}
