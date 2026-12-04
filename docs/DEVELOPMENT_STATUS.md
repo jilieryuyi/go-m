@@ -7347,3 +7347,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added FuzzParserDoesNotPanic with valid, malformed, invalid-UTF-8, nested, type, and section seeds; fuzz inputs are capped at 64 KiB.
 - Added a one-minute parser fuzz campaign to GitHub Actions.
 - The change is committed, but CI is not yet verified. Previous jobs failed without retrievable logs; the next run on the corrected workflow is required before claiming success.
+
+
+## P8-02 — Record type field grammar (2026-12-05)
+
+- Fixed record type parsing so each field requires an explicit `= type-expression`; previously `type [A]` silently produced a nil field type.
+- Added diagnostics for missing equals signs and missing field types, while preserving commas and closing brackets for recovery.
+- Added negative and recovery regression tests, including preservation of later valid fields.
+- The shared implementation also enforces this syntax in table row record types.
+- Exact-HEAD CI remains pending; no local test pass is claimed.
