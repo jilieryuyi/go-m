@@ -75,7 +75,7 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		case "function": return value.Kind() == KindFunction, nil
 		case "type": return value.Kind() == KindType, nil
 		case "table": return value.Kind() == KindTable, nil
-		case "record": return value.Kind() == KindRecord, nil
+		case "record": return value.IsRecordLike(), nil
 		case "list": return value.Kind() == KindList, nil
 		default: return false, nil
 		}
@@ -93,7 +93,8 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		}
 		return true, nil
 	case semantic.TypeRecord:
-		if value.Kind() != KindRecord { return false, nil }
+		recordValue, recordOK := value.recordBackingValue()
+		if !recordOK { return false, nil }
 		for _, field := range expected.Fields {
 			if err := context.HostContext().Err(); err != nil { return false, err }
 			actual, found, err := value.FieldWithContext(field.Name, context)
@@ -107,12 +108,12 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		}
 		if !expected.Open {
 			var names []string
-			if value.lazyFields != nil {
-				names = make([]string, len(value.lazyFields))
-				for i, field := range value.lazyFields { names[i] = field.Name }
+			if recordValue.lazyFields != nil {
+				names = make([]string, len(recordValue.lazyFields))
+				for i, field := range recordValue.lazyFields { names[i] = field.Name }
 			} else {
-				names = make([]string, len(value.record))
-				for i, field := range value.record { names[i] = field.Name }
+				names = make([]string, len(recordValue.record))
+				for i, field := range recordValue.record { names[i] = field.Name }
 			}
 			allowed := make(map[string]struct{}, len(expected.Fields))
 			for _, field := range expected.Fields { allowed[field.Name] = struct{}{} }
