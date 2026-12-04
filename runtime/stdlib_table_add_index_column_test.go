@@ -147,10 +147,18 @@ func TestStandardLibraryTableAddIndexColumnExposesLineageAndDerivedColumnStatus(
 		t.Fatalf("generated index dependency = %#v; want unresolved row-derived value without a field source", indexDependency)
 	}
 
-	if _, err := result.TraceColumnLineage("row_number"); err == nil {
-		t.Fatal("generated index unexpectedly reported a direct input-field lineage")
+	indexLineage, err := result.TraceColumnLineage("row_number")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := result.TraceColumnLineage("id"); err != nil {
+	if len(indexLineage) != 0 {
+		t.Fatalf("generated index lineage = %#v; want no fabricated field mapping", indexLineage)
+	}
+	idLineage, err := result.TraceColumnLineage("id")
+	if err != nil {
 		t.Fatalf("pass-through id lineage: %v", err)
+	}
+	if len(idLineage) != 1 || idLineage[0].OutputName != "id" || idLineage[0].SourceName != "id" {
+		t.Fatalf("pass-through id lineage = %#v", idLineage)
 	}
 }
