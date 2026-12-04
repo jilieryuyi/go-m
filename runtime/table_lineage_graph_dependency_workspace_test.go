@@ -112,3 +112,45 @@ func TestTableColumnDependencyWorkspaceGenerationRollover(t *testing.T) {
 		t.Fatalf("stale workspace state survived rollover: %#v", workspace)
 	}
 }
+
+
+func TestTableColumnDependencyWorkspaceInternsStructuredPaths(t *testing.T) {
+	workspace := &tableColumnDependencyWorkspace{
+		pathIndex: make(map[tableColumnDependencyPathKey]uint32),
+	}
+	first := workspace.appendPath(0, []string{"input", "nested"})
+	second := workspace.appendPath(0, []string{"input", "nested"})
+	if first == 0 || first != second {
+		t.Fatalf("identical paths should share a non-zero ID: first=%d second=%d", first, second)
+	}
+	third := workspace.appendPath(0, []string{"other", "nested"})
+	if third == first {
+		t.Fatal("different paths must have different IDs")
+	}
+	want := []string{"input", "nested"}
+	if got := workspace.materializePath(first); !reflect.DeepEqual(got, want) {
+		t.Fatalf("materialized path = %#v, want %#v", got, want)
+	}
+	if got := workspace.materializePath(0); got != nil {
+		t.Fatalf("empty path should materialize as nil, got %#v", got)
+	}
+}
+
+func TestBuildTableColumnDependencyRowsStructuredPathParity(t *testing.T) {
+	roots := []TableLineageRoot{{OutputName: "out", NodeID: "out"}}
+	byID := map[string]ColumnLineageGraphNode{
+		"out": {ID: "out", PlanNodeID: "p0", Column: "out"},
+		"source": {ID: "source", PlanNodeID: "p1", Column: "id", Terminal: true},
+	}
+	adj := map[string][]ColumnLineageGraphEdge{
+		"out": {{From: "out", To: "source", SourcePath: []string{"record", "customer"}}},
+	}
+	want := referenceTableColumnDependencyRows(roots, byID, adj)
+	got := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, &tableColumnDependencyWorkspace{})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("structured path traversal differs from reference:\ngot: %#v\nwant: %#v", got, want)
+	}
+	if gotPath := got[0].SourceReferences[0].Path; !reflect.DeepEqual(gotPath, []string{"record", "customer"}) {
+		t.Fatalf("source path = %#v", gotPath)
+	}
+}
