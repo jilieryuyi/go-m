@@ -563,3 +563,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-534 — Text, Record, and conversion intrinsic signatures](docs/P7-534.md)
 - [P7-535 — Optional-parameter contract tests](docs/P7-535.md)
 - [P7-536 — Standard-library optional metadata audit](docs/P7-536.md)
+- [P7-537 — Callable signature validation](docs/P7-537.md)
