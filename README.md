@@ -319,3 +319,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-396 — Incremental accumulator preflight budget admission](docs/P7-396.md)
 
 - [P7-397 — Per-group accumulator preflight admission](docs/P7-397.md)
+
+- [P7-398 — Incremental grouping cleanup result handling](docs/P7-398.md)
