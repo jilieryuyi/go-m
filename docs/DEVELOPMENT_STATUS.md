@@ -6332,3 +6332,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The unmatched case asserts that the nested result is an empty table; the duplicate case checks that the second emitted nested row retains the metadata of its own right-side payload.
 - These are conformance tests only; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified. The latest Actions run has a failed job with no steps and no assigned runner, so it does not establish a Go test failure or a passing test result.
+
+
+## P7-585 — NestedJoin composite-key metadata (2026-12-04)
+
+- Added M-level regression coverage for composite-key NestedJoin matches and partial-key non-matches.
+- Added duplicate composite-match coverage to verify each nested output row retains metadata from its corresponding right-side payload.
+- Added a left-key-cell assertion to verify source metadata remains on the outer row while nested payload metadata remains attached to the nested cell.
+- This batch adds conformance tests only; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
+- Exact-HEAD execution remains unverified because the latest Actions jobs are failing before runner assignment; no Go test steps have run.
