@@ -16,7 +16,7 @@ func TestBuildTableColumnIncrementalRecomputePlan(t *testing.T){
 		{OutputName:"changed",Nodes:[]ColumnLineageGraphNode{{ID:"c-root",PlanNodeID:"filter-v2",Operation:"Filter",Column:"changed",Terminal:true}}},
 		{OutputName:"added",Nodes:[]ColumnLineageGraphNode{{ID:"a-root",PlanNodeID:"source",Operation:"Source",Column:"added",Terminal:true}}},
 	}
-	impact:=TablePhysicalPlanImpactReport{BeforeVersionID:"v1",AfterVersionID:"v2",AfterAffectedOutputs:[]TablePhysicalPlanOutputImpact{{OutputName:"changed",IndirectLogicalNodeIDs:[]string{"filter-v2"},Confidence:"indirect"}}}
+	impact:=TablePhysicalPlanImpactReport{BeforeVersionID:"v1",AfterVersionID:"v2",BeforeAffectedOutputs:[]TablePhysicalPlanOutputImpact{{OutputName:"changed",DirectLogicalNodeIDs:[]string{"filter"},Confidence:"direct"}},AfterAffectedOutputs:[]TablePhysicalPlanOutputImpact{{OutputName:"changed",IndirectLogicalNodeIDs:[]string{"filter-v2"},Confidence:"indirect"}}}
 	got,err:=BuildTableColumnIncrementalRecomputePlan(impact,before,after)
 	if err!=nil{t.Fatal(err)}
 	if !reflect.DeepEqual(got.RecomputeOutputs,[]string{"added","changed"}){t.Fatalf("recompute = %v",got.RecomputeOutputs)}
