@@ -75,6 +75,7 @@ func (f *NativeFunction) Call(arguments []Value) Value {
 
 // Invoke executes the function after validating its signature and arguments.
 func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (Value, error) {
+	if f == nil { return Value{}, ErrInvalidNativeFunction }
 	supplied := make([]bool, len(f.Parameters))
 	for i := 0; i < len(arguments) && i < len(supplied); i++ { supplied[i] = true }
 	return f.invokeWithPresence(arguments, supplied, context)
