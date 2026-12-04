@@ -1188,3 +1188,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - `validatingTableIterator` no longer closes itself when cancellation is observed before source advancement; the cancellation remains caller-local and retryable.
 - Added regression tests that cancel the host context from inside successful predicate/transform callbacks and assert exactly one callback invocation across retry.
 - Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD CI validation is pending.
+
+
+## 2026-12-04 — P7-360 fused predicate decision retention
+
+- `fusedFilterTableIterator`, `projectFilterTableIterator`, and `filterProjectTableIterator` now retain completed predicate decisions across cancellation.
+- Each successful predicate advances its stage cursor before the cancellation check. The final keep/reject decision is cached separately so a healthy retry does not rerun a completed callback or lose a rejected row.
+- Existing projection field cursors and projected-row caches remain intact; source/projected row visibility and predicate order are unchanged.
+- Added regression tests for all three fused iterator variants, canceling from inside a successful predicate and retrying with a healthy context.
+- Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD Actions validation is pending.
