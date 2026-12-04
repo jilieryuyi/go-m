@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -517,5 +518,78 @@ func TestLineageTraversalWorkspaceDenseVisitedMatchesMap(t *testing.T) {
 				t.Fatalf("maxStates %d: dense workspace retained position %d", maxStates, position)
 			}
 		}
+	}
+}
+
+
+func TestShouldUseDenseLineageVisited(t *testing.T) {
+	cases := []struct {
+		name       string
+		nodes      int
+		maxStates  int
+		wantDense  bool
+	}{
+		{name: "small graph", nodes: 128, maxStates: 128, wantDense: false},
+		{name: "large graph with tight budget", nodes: 4096, maxStates: 32, wantDense: false},
+		{name: "large graph at coverage threshold", nodes: 4096, maxStates: 512, wantDense: true},
+		{name: "large graph unbounded", nodes: 4096, maxStates: 4096, wantDense: true},
+		{name: "zero budget", nodes: 4096, maxStates: 0, wantDense: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := shouldUseDenseLineageVisited(tc.nodes, tc.maxStates); got != tc.wantDense {
+				t.Fatalf("shouldUseDenseLineageVisited(%d, %d) = %v, want %v", tc.nodes, tc.maxStates, got, tc.wantDense)
+			}
+		})
+	}
+}
+
+func TestTableLineageGraphIndexConcurrentBFS(t *testing.T) {
+	const nodeCount = 512
+	graph := TableLineageGraph{
+		Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		Edges: make([]ColumnLineageGraphEdge, 0, nodeCount-1),
+	}
+	for position := range graph.Nodes {
+		id := fmt.Sprintf("concurrent-%d", position)
+		graph.Nodes[position] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Column: id}
+		if position > 0 {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+				From: graph.Nodes[position-1].ID,
+				To: id,
+			})
+		}
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create graph index: %v", err)
+	}
+	const workers = 24
+	var wait sync.WaitGroup
+	errorsFound := make(chan error, workers)
+	for worker := 0; worker < workers; worker++ {
+		wait.Add(1)
+		go func(worker int) {
+			defer wait.Done()
+			budget := 32
+			wantCount := budget
+			if worker%2 == 0 {
+				budget = nodeCount
+				wantCount = nodeCount
+			}
+			result, err := index.breadthFirst(context.Background(), 0, false, LineageTraversalOptions{MaxStates: budget}, nil)
+			if err != nil {
+				errorsFound <- fmt.Errorf("worker %d: %w", worker, err)
+				return
+			}
+			if len(result.order) != wantCount {
+				errorsFound <- fmt.Errorf("worker %d: visited %d nodes, want %d", worker, len(result.order), wantCount)
+			}
+		}(worker)
+	}
+	wait.Wait()
+	close(errorsFound)
+	for err := range errorsFound {
+		t.Error(err)
 	}
 }
