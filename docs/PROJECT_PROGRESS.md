@@ -1457,3 +1457,9 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added cancellation checks throughout the traversal and terminal materialization loops.
 - Added pre-cancel, mid-BFS cancel, nil-context, and success tests.
 - No test or performance result is claimed; hosted CI currently fails before runner steps start.
+
+### P7-506 follow-up — cancellable batch impact
+
+- Added `OutputsDependingOnSourcesWithContext` for the bitset propagation and per-root fallback paths.
+- Legacy batch impact API delegates with a background context.
+- Added regression tests for cancellation and normal completion.
