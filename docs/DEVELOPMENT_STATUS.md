@@ -6571,3 +6571,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added apply-vs-rebuild allocation/time benchmarks at 1K/10K/100K nodes.
 - Important implementation boundary: this first version applies the graph delta but rebuilds and validates derived index structures through `NewTableLineageGraphIndex`. It establishes safe versioned patch semantics; it does not yet claim O(delta) index maintenance or a performance win.
 - Exact-HEAD Go formatting, tests, race checks, vet, and benchmark execution remain unverified because the GitHub Actions diagnostic endpoint has not exposed step logs and the local environment cannot reach GitHub to clone the repository.
+
+- CI observation for P7-610 HEAD `e3c679b99b53cb83d7f6e16d935fa4bf1eb39797`: Actions run #5603 completed with `failure`, but its `test` job exposes neither steps nor retrievable logs. The failure cannot be attributed to a Go test or compilation error from the available evidence. Local test execution was also unavailable because this environment could not resolve GitHub for a repository clone; no passing test result is claimed.
