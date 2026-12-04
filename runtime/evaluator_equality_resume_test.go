@@ -75,11 +75,11 @@ func TestDistinctFallbackResumesNestedEqualityAfterCancellation(t *testing.T) {
 			return NumberFromInt64(2), nil
 		}),
 	})
-	existing := mustRecord(t, RecordField{Name: "key", Value: ListValue(
+	existing := equalityRecord(t, RecordField{Name: "key", Value: ListValue(
 		ListValue(NumberFromInt64(1)),
 		ListValue(NumberFromInt64(2)),
 	)})
-	incoming := mustRecord(t, RecordField{Name: "key", Value: ListValue(first, second)})
+	incoming := equalityRecord(t, RecordField{Name: "key", Value: ListValue(first, second)})
 	iterator := &distinctTableIterator{
 		keyNames: []string{"key"},
 		seen:     make(map[string]struct{}),
@@ -134,9 +134,19 @@ func TestValueEqualityStateStopsCyclicLazyList(t *testing.T) {
 }
 
 
+
+func equalityRecord(t *testing.T, fields ...RecordField) Value {
+	t.Helper()
+	value, err := RecordValue(fields...)
+	if err != nil {
+		t.Fatalf("RecordValue() error = %v", err)
+	}
+	return value
+}
+
 func TestValueEqualityStateResumesAfterTraversalBudgetExhaustion(t *testing.T) {
-	left := mustRecord(t, RecordField{Name: "nested", Value: mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
-	right := mustRecord(t, RecordField{Name: "nested", Value: mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
+	left := equalityRecord(t, RecordField{Name: "nested", Value: equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
+	right := equalityRecord(t, RecordField{Name: "nested", Value: equalityRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
 	state := newValueEqualityState(left, right)
 
 	limited := NewEvaluationContextWithRowLimit(context.Background(), 1)
@@ -155,11 +165,11 @@ func TestValueEqualityStateResumesAfterTraversalBudgetExhaustion(t *testing.T) {
 }
 
 func TestValueEqualityStateChargesRecordAndScalarPairs(t *testing.T) {
-	left := mustRecord(t,
+	left := equalityRecord(t,
 		RecordField{Name: "a", Value: NumberFromInt64(1)},
 		RecordField{Name: "b", Value: NumberFromInt64(2)},
 	)
-	right := mustRecord(t,
+	right := equalityRecord(t,
 		RecordField{Name: "a", Value: NumberFromInt64(1)},
 		RecordField{Name: "b", Value: NumberFromInt64(2)},
 	)
@@ -178,11 +188,11 @@ func TestValueEqualityStateChargesRecordAndScalarPairs(t *testing.T) {
 
 
 func TestValueEqualityStateResumesAfterWorkStackByteBudgetExhaustion(t *testing.T) {
-	left := mustRecord(t,
+	left := equalityRecord(t,
 		RecordField{Name: "a", Value: NumberFromInt64(1)},
 		RecordField{Name: "b", Value: NumberFromInt64(2)},
 	)
-	right := mustRecord(t,
+	right := equalityRecord(t,
 		RecordField{Name: "a", Value: NumberFromInt64(1)},
 		RecordField{Name: "b", Value: NumberFromInt64(2)},
 	)
@@ -206,8 +216,8 @@ func TestValueEqualityStateResumesAfterWorkStackByteBudgetExhaustion(t *testing.
 }
 
 func TestValueEqualityStateDoesNotCommitContainerBeforeStackReservation(t *testing.T) {
-	left := mustRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
-	right := mustRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
+	left := equalityRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
+	right := equalityRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
 	state := newValueEqualityState(left, right)
 
 	limited := NewEvaluationContextWithLimits(context.Background(), 100, 1)
