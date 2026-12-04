@@ -42,6 +42,19 @@ type TableColumnImpact struct {
 	SourcePlanNodeID string `json:"sourcePlanNodeId,omitempty"`
 	SourceOperation string `json:"sourceOperation,omitempty"`
 	Path []ColumnLineageGraphNode `json:"path"`
+	InputPath []int `json:"inputPath,omitempty"`
+	SourcePath []string `json:"sourcePath,omitempty"`
+	EdgePath []ColumnLineageGraphEdge `json:"edgePath,omitempty"`
+}
+
+// TableColumnImpactQuery selects one exact terminal source and optionally
+// constrains the operator input indexes and nested field path along its route.
+type TableColumnImpactQuery struct {
+	PlanNodeID string
+	SourceName string
+	InputPath []int
+	SourcePath []string
+	MaxPaths int
 }
 
 // TraceTableLineageGraph uses one shared traversal state for every output root.
@@ -302,6 +315,81 @@ func (t *Table) traceColumnImpactReport(matches func(ColumnLineageGraphNode) boo
 		}
 	}
 	return result, nil
+}
+
+// TraceColumnImpactPaths returns every distinct simple route from each output
+// root to the requested exact source. Unlike the compatibility report API, it
+// does not collapse two routes that reach the same terminal source node.
+// MaxPaths defaults to 10000 to bound path explosion in highly shared graphs.
+func (t *Table) TraceColumnImpactPaths(query TableColumnImpactQuery) ([]TableColumnImpact, error) {
+	if t == nil { return nil, fmt.Errorf("cannot trace impact on a nil table") }
+	if query.PlanNodeID == "" { return nil, fmt.Errorf("source plan node ID must not be empty") }
+	if query.SourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
+	limit := query.MaxPaths
+	if limit <= 0 { limit = 10000 }
+	graph, err := t.TraceTableLineageGraph()
+	if err != nil { return nil, err }
+	byID := make(map[string]ColumnLineageGraphNode, len(graph.Nodes))
+	adj := make(map[string][]ColumnLineageGraphEdge, len(graph.Nodes))
+	for _, node := range graph.Nodes { byID[node.ID] = node }
+	for _, edge := range graph.Edges { adj[edge.From] = append(adj[edge.From], edge) }
+	var result []TableColumnImpact
+	for _, root := range graph.Roots {
+		nodePath := []ColumnLineageGraphNode{}
+		edgePath := []ColumnLineageGraphEdge{}
+		inputPath := []int{}
+		inPath := make(map[string]bool)
+		var walk func(string) error
+		walk = func(id string) error {
+			node, ok := byID[id]
+			if !ok { return fmt.Errorf("lineage edge references missing node %q", id) }
+			if inPath[id] { return nil }
+			inPath[id] = true
+			nodePath = append(nodePath, node)
+			if node.Terminal && node.PlanNodeID == query.PlanNodeID && node.Column == query.SourceName {
+				pathMatches := len(query.InputPath) == 0 || equalIntPath(inputPath, query.InputPath)
+				sourcePath := []string(nil)
+				if len(edgePath) > 0 { sourcePath = append(sourcePath, edgePath[len(edgePath)-1].SourcePath...) }
+				if len(query.SourcePath) == 0 || equalStringPath(sourcePath, query.SourcePath) {
+					if pathMatches {
+						if len(result) >= limit { return fmt.Errorf("lineage impact path limit %d exceeded", limit) }
+						result = append(result, TableColumnImpact{
+							OutputName:root.OutputName, SourceName:node.Column,
+							SourcePlanNodeID:node.PlanNodeID, SourceOperation:node.Operation,
+							Path:append([]ColumnLineageGraphNode(nil), nodePath...),
+							InputPath:append([]int(nil), inputPath...), SourcePath:append([]string(nil), sourcePath...),
+							EdgePath:append([]ColumnLineageGraphEdge(nil), edgePath...),
+						})
+					}
+				}
+			}
+			for _, edge := range adj[id] {
+				if inPath[edge.To] { continue }
+				edgePath = append(edgePath, edge)
+				inputPath = append(inputPath, edge.SourceInputIndex)
+				if err := walk(edge.To); err != nil { return err }
+				edgePath = edgePath[:len(edgePath)-1]
+				inputPath = inputPath[:len(inputPath)-1]
+			}
+			nodePath = nodePath[:len(nodePath)-1]
+			delete(inPath, id)
+			return nil
+		}
+		if err := walk(root.NodeID); err != nil { return nil, err }
+	}
+	return result, nil
+}
+
+func equalIntPath(a, b []int) bool {
+	if len(a) != len(b) { return false }
+	for i := range a { if a[i] != b[i] { return false } }
+	return true
+}
+
+func equalStringPath(a, b []string) bool {
+	if len(a) != len(b) { return false }
+	for i := range a { if a[i] != b[i] { return false } }
+	return true
 }
 
 // OutputsDependingOnSource returns output column names that depend on the
