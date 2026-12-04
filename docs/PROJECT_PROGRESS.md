@@ -1758,3 +1758,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Traversal resolves slots back to dense positions only at API/result boundaries and reports an invariant error if an adjacency points at a tombstone.
 - Added forward/reverse traversal tests after interior deletion, plus append-and-edge-patch traversal tests.
 - DFS/path-specific walkers and multi-source traversal still require separate migration; arbitrary interior deletion remains rebuild-based.
+
+- `FindPath` and batched upstream/downstream queries inherit stable-slot BFS through the shared walker; tests now verify shortest-path results and disconnected paths after a tombstone.

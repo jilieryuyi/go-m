@@ -772,4 +772,11 @@ func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterAppendAndEdgePatch(t
 	batch, err := patched.DownstreamManyWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
 	if err != nil { t.Fatal(err) }
 	if len(batch) != 1 || batch[0].ID != "new" { t.Fatalf("batch traversal after tombstone returned %#v; want only new node", batch) }
+	path, found := patched.FindPath("root", "new")
+	if !found || len(path) != 2 || path[0].ID != "root" || path[1].ID != "new" {
+		t.Fatalf("FindPath after tombstone returned %#v, %v; want root -> new", path, found)
+	}
+	if _, found := patched.FindPath("root", "source"); found {
+		t.Fatal("FindPath crossed a deleted node slot")
+	}
 }
