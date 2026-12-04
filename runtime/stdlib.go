@@ -378,7 +378,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, fmt.Errorf("List.Reverse: %w", err) }
 				return listReverseView(a[0], length), nil
 			}), []string{"list"}, "list")
-			stdlibFunction("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList {
 				return Value{}, fmt.Errorf("%w: List.TransformMany expects a list", ErrTypeMismatch)
 			}
@@ -410,7 +410,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					return Value{}, fmt.Errorf("%w: List.Transform expects a list", ErrTypeMismatch)
 				}
 				return listViewValue(a[0], 0, 1, length, &a[1]), nil
-			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
+			}), []string{"list", "function", "function"}, "list"), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
 			typedNative(stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				return listSelectValue(a[0], a[1], ctx)
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
