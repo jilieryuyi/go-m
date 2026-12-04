@@ -27,16 +27,6 @@ func TestNestedJoinRollsBackIndexBudgetAfterTransientBuildKeyFailure(t *testing.
 		},
 	}
 
-	// Establish the exact retained-snapshot cost without forcing the lazy key.
-	baseline := NewEvaluationContextWithLimits(nil, 100, 4096)
-	if _, err := left.Materialize(baseline, 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := right.Materialize(baseline, 0); err != nil {
-		t.Fatal(err)
-	}
-	snapshotBytes := baseline.BytesConsumed()
-
 	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
 	if _, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first NestedJoin error = %v; want transient byte-budget error", err)
@@ -102,8 +92,8 @@ func TestNestedJoinReservesBaseIndexBeforeEvaluatingKeys(t *testing.T) {
 	if keyCalls != 0 {
 		t.Fatalf("right key evaluations = %d; want 0 before base index reservation", keyCalls)
 	}
-	if got := ctx.BytesConsumed(); got != snapshotBytes {
-		t.Fatalf("bytes after rejected index reservation = %d; want snapshots only (%d)", got, snapshotBytes)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after rejected index reservation = %d; want 0 after releasing temporary snapshots", got)
 	}
 }
 
