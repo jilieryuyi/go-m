@@ -680,3 +680,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-690 — Per-operation physical mapping coverage](docs/P7-690.md)
+
+
+- [P7-691 — Bidirectional physical/logical mapping index](docs/P7-691.md)
