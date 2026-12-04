@@ -231,3 +231,25 @@ func TestClosureEnforcesReturnType(t *testing.T) {
 		t.Fatalf("return type mismatch error = %v, want ErrFunctionTypeMismatch", err)
 	}
 }
+
+
+func TestClosureOptionalTypedParameterDistinguishesOmissionFromNull(t *testing.T) {
+	fn := function(&ast.Parameter{
+		Name: identifier("value"),
+		Optional: true,
+		Type: &ast.PrimitiveType{Name: "number"},
+	})
+	closure, err := NewClosure(fn, NewEnvironment(nil), ExpressionEvaluatorFunc(func(_ ast.Expr, env *Environment) (Value, error) {
+		return env.Get("value")
+	}))
+	if err != nil { t.Fatal(err) }
+
+	omitted, err := closure.InvokeWithThunks([]*Thunk{nil}, NewEvaluationContext())
+	if err != nil || omitted.Kind() != KindNull {
+		t.Fatalf("omitted optional typed parameter = %v, %v", omitted, err)
+	}
+	explicitNull := NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+	if _, err := closure.InvokeWithThunks([]*Thunk{explicitNull}, NewEvaluationContext()); !errors.Is(err, ErrFunctionTypeMismatch) {
+		t.Fatalf("explicit null should be checked against non-nullable annotation, got %v", err)
+	}
+}
