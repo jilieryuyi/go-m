@@ -130,6 +130,9 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	defer func() {
 		if closeErr := iterator.Close(); closeErr != nil && !errors.Is(resultErr, closeErr) {
 			resultErr = errors.Join(resultErr, fmt.Errorf("Table.GroupIncremental source iterator close: %w", closeErr))
+			// A table is not a successful result when its source failed to
+			// release resources. Do not return a usable-looking partial result.
+			result = nil
 		}
 	}()
 	for rowIndex := 0; ; rowIndex++ {
