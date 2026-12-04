@@ -21,7 +21,7 @@ func TestTableLineageGraphRevisionSpansClassifiesEndpointAndTransientChanges(t *
 				{OutputName:"removed",ChangeKind:"removed"},
 				{OutputName:"transient",ChangeKind:"changed"},
 			}},
-			{AffectedOutputs: []string{"transient"}, OutputChanges: []TableLineageGraphOutputChange{
+			{AffectedOutputs: []string{"transient"}, OutputChanges: []TableLineageOutputChange{
 				{OutputName:"transient",ChangeKind:"changed"},
 			}},
 		},
