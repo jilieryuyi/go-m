@@ -6035,4 +6035,4 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Closure and Lazy NativeFunction invocation now share argument-frame construction while preserving callable-specific type validation and errors.
 - Omitted optional arguments receive the shared lazy null thunk; supplied expressions remain unevaluated during frame construction.
 - Added regression tests for supplied arguments, omitted optional arguments (short arity and nil slot), missing required arguments, and excess arguments.
-- Exact-HEAD CI status is recorded in the follow-up verification; runner-allocation failures are not treated as test results.
+- Exact-HEAD workflow run 47303158701 failed on both attempts before runner allocation (`runner_id=0`, empty step list); no Go tests or static checks ran, so the result is inconclusive.
