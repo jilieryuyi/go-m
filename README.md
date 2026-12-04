@@ -77,6 +77,7 @@ See:
 - [P8-27 — Record introspection registration and laziness repair](docs/P8-27.md)
 - [P8-28 — Lazy-preserving record transformations](docs/P8-28.md)
 - [P8-29 — Value metadata and declared-type coexistence](docs/P8-29.md)
+- [P8-30 — Table column conversion nullability](docs/P8-30.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
