@@ -1157,3 +1157,35 @@ func TestImpactPathResultsDetachNodeAndEdgeMetadata(t *testing.T) {
 		t.Fatalf("impact result mutated indexed edge metadata: %#v", snapshot.Edges[0])
 	}
 }
+
+func TestTraceColumnImpactPathsWithContextBudgets(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out", NodeID:"root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"root", PlanNodeID:"p0", Column:"out"},
+			{ID:"middle", PlanNodeID:"p1", Column:"middle"},
+			{ID:"leaf", PlanNodeID:"p2", Column:"value", Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"root",To:"middle"},{From:"middle",To:"leaf"}},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	query := TableColumnImpactQuery{PlanNodeID:"p2",SourceName:"value"}
+	if _, err := index.TraceColumnImpactPathsWithContext(context.Background(), query); err != nil {
+		t.Fatalf("unbounded context query: %v",err)
+	}
+	ctx,cancel := context.WithCancel(context.Background())
+	cancel()
+	if got,err := index.TraceColumnImpactPathsWithContext(ctx,query); !errors.Is(err,context.Canceled) || got != nil {
+		t.Fatalf("cancelled query = %#v, %v; want nil, context.Canceled",got,err)
+	}
+	if _,err := index.TraceColumnImpactPathsWithContext(context.Background(),TableColumnImpactQuery{PlanNodeID:"p2",SourceName:"value",MaxDepth:1}); err == nil || !strings.Contains(err.Error(),"maximum depth") {
+		t.Fatalf("depth budget error = %v, want maximum depth",err)
+	}
+	if _,err := index.TraceColumnImpactPathsWithContext(context.Background(),TableColumnImpactQuery{PlanNodeID:"p2",SourceName:"value",MaxStates:2}); err == nil || !strings.Contains(err.Error(),"maximum states") {
+		t.Fatalf("state budget error = %v, want maximum states",err)
+	}
+	if _,err := index.TraceColumnImpactPathsWithContext(context.Background(),TableColumnImpactQuery{PlanNodeID:"p2",SourceName:"value",MaxStates:-1}); err == nil {
+		t.Fatal("negative state budget should fail")
+	}
+}
