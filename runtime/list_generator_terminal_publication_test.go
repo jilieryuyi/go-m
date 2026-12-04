@@ -19,7 +19,7 @@ func (c *terminalObservedAfterFuncContext) AfterFunc(callback func()) func() boo
 	return context.AfterFunc(c.Context, callback)
 }
 
-func waitForGeneratorWaiters(t *testing.T, hosts []*terminalObservedAfterFuncContext) {
+func waitForGeneratorWaiters(t *testing.T, hosts []*terminalObservedAfterFuncContext) bool {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
@@ -30,10 +30,10 @@ func waitForGeneratorWaiters(t *testing.T, hosts []*terminalObservedAfterFuncCon
 			}
 		}
 		if registered == len(hosts) {
-			return
+			return true
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("only %d/%d waiters registered", registered, len(hosts))
+			return false
 		}
 		time.Sleep(time.Millisecond)
 	}
@@ -87,7 +87,10 @@ func TestListGeneratorEOFPublicationWakesAllWaiters(t *testing.T) {
 		}(host)
 	}
 	started.Wait()
-	waitForGeneratorWaiters(t, hosts)
+	if !waitForGeneratorWaiters(t, hosts) {
+		close(releaseEOF)
+		t.Fatal("not all waiters registered before EOF publication")
+	}
 	close(releaseEOF)
 
 	if err := <-ownerResult; !errors.Is(err, ErrListIndexOutOfRange) {
@@ -156,7 +159,10 @@ func TestListGeneratorPermanentErrorPublicationWakesAllWaiters(t *testing.T) {
 		}(host)
 	}
 	started.Wait()
-	waitForGeneratorWaiters(t, hosts)
+	if !waitForGeneratorWaiters(t, hosts) {
+		close(releaseProducer)
+		t.Fatal("not all waiters registered before permanent error publication")
+	}
 	close(releaseProducer)
 
 	if err := <-ownerResult; !errors.Is(err, permanentErr) {
