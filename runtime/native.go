@@ -97,6 +97,11 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	if err := f.validateArguments(arguments, supplied, context); err != nil {
 		return Value{}, err
 	}
+	leaveDepth, depthErr := context.enterEvaluationDepth()
+	if depthErr != nil {
+		return Value{}, depthErr
+	}
+	defer leaveDepth()
 	var value Value
 	var err error
 	if f.Lazy != nil {
