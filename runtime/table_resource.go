@@ -124,7 +124,7 @@ func newTableWorkingSet(context *EvaluationContext) *tableWorkingSet {
 // Reserve charges bytes before the corresponding temporary allocation. A
 // failed reservation leaves the working-set balance unchanged.
 func (w *tableWorkingSet) Reserve(bytes int64) error {
-	if w == nil || w.reservation == nil {
+	if w == nil || w.reservation == nil || w.reservation.Context() == nil {
 		return ErrEvaluationByteLimit
 	}
 	return w.reservation.Reserve(bytes)
