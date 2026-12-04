@@ -819,17 +819,23 @@ func repairTableLineageTopologicalOrder(
 	if len(order) != len(ranks) || len(order) != len(positions) || len(nodes) != len(order) {
 		return nil, nil, false
 	}
+
+	// Clone the cached order/ranks once. Each insertion mutates only these
+	// private working copies, avoiding an O(V) full-slice copy per backward
+	// edge in a batch while keeping the previous immutable index untouched.
+	updatedOrder := append([]int(nil), order...)
+	updatedRanks := append([]int(nil), ranks...)
 	for _, edge := range added {
 		from, fromOK := positions[edge.From]
 		to, toOK := positions[edge.To]
-		if !fromOK || !toOK || from >= len(ranks) || to >= len(ranks) {
+		if !fromOK || !toOK || from >= len(updatedRanks) || to >= len(updatedRanks) {
 			return nil, nil, false
 		}
-		if ranks[from] < ranks[to] {
+		if updatedRanks[from] < updatedRanks[to] {
 			continue
 		}
 
-		lower, upper := ranks[to], ranks[from]
+		lower, upper := updatedRanks[to], updatedRanks[from]
 		forwardSet := make(map[int]struct{})
 		queue := []int{to}
 		forwardSet[to] = struct{}{}
@@ -837,7 +843,7 @@ func repairTableLineageTopologicalOrder(
 			current := queue[head]
 			for _, nextEdge := range forward[nodes[current].ID] {
 				next, ok := positions[nextEdge.To]
-				if !ok || ranks[next] < lower || ranks[next] > upper {
+				if !ok || updatedRanks[next] < lower || updatedRanks[next] > upper {
 					continue
 				}
 				if _, seen := forwardSet[next]; seen {
@@ -855,7 +861,7 @@ func repairTableLineageTopologicalOrder(
 			current := queue[head]
 			for _, previousEdge := range reverse[nodes[current].ID] {
 				previous, ok := positions[previousEdge.From]
-				if !ok || ranks[previous] < lower || ranks[previous] > upper {
+				if !ok || updatedRanks[previous] < lower || updatedRanks[previous] > upper {
 					continue
 				}
 				if _, seen := backwardSet[previous]; seen {
@@ -871,7 +877,7 @@ func repairTableLineageTopologicalOrder(
 			}
 		}
 
-		interval := append([]int(nil), order[lower:upper+1]...)
+		interval := append([]int(nil), updatedOrder[lower:upper+1]...)
 		reordered := make([]int, 0, len(interval))
 		for _, node := range interval {
 			if _, move := backwardSet[node]; move {
@@ -895,15 +901,12 @@ func repairTableLineageTopologicalOrder(
 		if len(reordered) != len(interval) {
 			return nil, nil, false
 		}
-		updatedOrder := append([]int(nil), order...)
 		copy(updatedOrder[lower:upper+1], reordered)
-		updatedRanks := append([]int(nil), ranks...)
 		for rank, node := range reordered {
 			updatedRanks[node] = lower + rank
 		}
-		order, ranks = updatedOrder, updatedRanks
 	}
-	return order, ranks, true
+	return updatedOrder, updatedRanks, true
 }
 
 // buildTableLineageTopologicalRanks stores each node's position in the
