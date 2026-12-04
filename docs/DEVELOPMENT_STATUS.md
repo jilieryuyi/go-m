@@ -7338,3 +7338,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added regression tests for artifact discovery, stale temporary cleanup, recent-file preservation, and snapshot preservation.
 - Stale-lock liveness inference, partial-publication repair, time-based history retention, and filesystem fault injection remain future work.
 - CI status remains unresolved: latest Actions runs fail without retrievable job logs, so no test pass is claimed.
+
+
+## P8-01 — CI reliability and parser fuzzing (2026-12-05)
+
+- Fixed the Go formatting step to recursively pass actual Go source files to gofmt instead of the repository directory.
+- Enabled pipefail for the JSON unit-test pipeline so test failures cannot be masked by tee.
+- Added FuzzParserDoesNotPanic with valid, malformed, invalid-UTF-8, nested, type, and section seeds; fuzz inputs are capped at 64 KiB.
+- Added a one-minute parser fuzz campaign to GitHub Actions.
+- The change is committed, but CI is not yet verified. Previous jobs failed without retrievable logs; the next run on the corrected workflow is required before claiming success.
