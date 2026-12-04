@@ -410,6 +410,7 @@ func walkLineageStates[T any, K comparable](
 	defer func() {
 		clear(workspace.queue)
 		workspace.queue = workspace.queue[:0]
+		clear(workspace.visited)
 	}()
 	workspace.queue = append(workspace.queue, lineageTraversalState[T]{position: startPosition, payload: startPayload})
 	workspace.visited[stateKey(startPosition, startPayload)] = struct{}{}
