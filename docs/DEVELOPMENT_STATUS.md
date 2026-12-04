@@ -7736,3 +7736,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Confirms `context.Canceled` overrides the callback's `ErrEvaluationRowLimit`, and the waiter takes over from index 0 to publish the contiguous prefix `900, 901, 902, 903`.
 - The existing publication guard already provides the expected behavior; this milestone adds combined regression coverage without an unproven runtime change. See `docs/P8-74.md`.
 - Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-75)
+
+- Added `TestListGeneratorEOFWakesMixedFutureIndexWaitersAndPreservesPrefix`: twenty waiters request multiple future indexes while a producer is blocked on EOF at index 2.
+- Confirms cached prefix reads remain available during the EOF callback; after EOF, all future-index waiters receive `ErrListIndexOutOfRange`, the prefix remains intact, and producer/pipeline references are released.
+- No runtime behavior change was justified by the audit; this milestone adds mixed-index terminal fan-out coverage. See `docs/P8-75.md`.
+- Go tests, race detector, and vet remain unexecuted in this environment.
