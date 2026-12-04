@@ -7673,3 +7673,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Verifies panic recovery, identical memoized error delivery to owner and waiters, producer callback release, non-EOF terminal state, and no duplicate producer invocation on subsequent reads.
 - The test uses an idempotent producer-release guard and observes waiter registration before triggering the panic.
 - See `docs/P8-66.md`. Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-67)
+
+- Added `TestListGeneratorPanicPreservesPrefixAcrossDifferentWaiterIndexes`: two values are published, then the producer panics at index 2 while 18 consumers request indexes 2, 3, and 4.
+- Verifies one recovered terminal error is shared across the owner and all waiters, the published prefix remains readable, later indexes reuse the same error, and the producer closure is released without marking EOF.
+- This complements P8-66's same-index panic fan-out test with prefix retention and mixed-index demand.
+- See `docs/P8-67.md`. Go tests, race detector, and vet remain unexecuted in this environment.
