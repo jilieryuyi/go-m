@@ -2999,3 +2999,8 @@ Verify optional nested-table source-field behavior against Power Query reference
 - Continue auditing enum module values against Microsoft M documentation, especially `QuoteStyle`, `ExtraValues`, `MissingField`, `Order`, and enum aliases.
 - Add tests for the semantic consumers of enum values, not only member lookup (e.g. `Table.Group` GroupKind.Local and missing-field options).
 - Verify comparer-driven NestedJoin cancellation and memory budget cleanup with exact-host error propagation.
+
+
+## P7-480 — Lineage propagation through column removal
+
+Add explicit output-to-input identity mappings for all fields retained by `Table.RemoveColumns`. Preserve lazy execution and MissingField behavior. Ensure removed columns disappear from output roots while dependencies captured by upstream generated expressions remain traceable. Acceptance: M-source `AddColumn -> RemoveColumns` graph path, expression-reference preservation, whole-table graph validation, output-schema assertion, exact-HEAD gofmt, full tests, race, vet, and CI.
