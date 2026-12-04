@@ -805,7 +805,15 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 		name := p.parseGeneralizedIdentifier("expected field name in type")
 		var fieldType ast.TypeExpr
 		if p.match(token.Assign) {
-			fieldType = p.parseType()
+			// Do not let parseType consume the field-list delimiter when the
+			// annotation is empty. The enclosing loop owns commas and ']'.
+			if p.current().Kind == token.Comma ||
+				p.current().Kind == token.RightBracket ||
+				p.current().Kind == token.EOF {
+				p.report(p.current(), "expected type expression after '=' in record type field")
+			} else {
+				fieldType = p.parseType()
+			}
 		} else {
 			p.report(p.current(), "expected '=' and a type expression after record type field name")
 			// Preserve structural delimiters for the enclosing field list so a
