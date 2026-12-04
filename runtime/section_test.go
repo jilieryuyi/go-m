@@ -726,3 +726,33 @@ func linkedDocumentFromSource(t *testing.T, source string) *LinkedDocument {
 	}
 	return document
 }
+
+func TestLinkedDocumentsCanBeComposedThroughCapturedHostEnvironment(t *testing.T) {
+	base := linkedDocumentFromSource(t, `section Base; shared BaseValue = 21;`)
+	environment := NewEnvironment(nil)
+	if err := environment.Define("EmbeddedBase", base.Value()); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section Consumer;
+		shared Embedded = EmbeddedBase;
+	`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	consumer, err := NewEvaluator().EvaluateLinkedDocument(program, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	composed, err := LinkDocuments(base, consumer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	embedded, found, err := composed.Value().FieldWithContext("Embedded", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("Embedded = %v, %v, %v", embedded, found, err)
+	}
+	baseValue, found, err := embedded.FieldWithContext("BaseValue", NewEvaluationContext())
+	if err != nil || !found || baseValue.String() != "21" {
+		t.Fatalf("Embedded.BaseValue = %v, %v, %v; want 21", baseValue, found, err)
+	}
+}
