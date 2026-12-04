@@ -604,3 +604,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-568 — Compiled lazy list and record constructors](docs/P7-568.md)
+
+
+- [P7-569 — M metadata expressions](docs/P7-569.md)
