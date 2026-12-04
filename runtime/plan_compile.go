@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 
@@ -132,6 +133,61 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 				})
 			}
 			return e.evaluateInvocationWithFunction(invocation, environment, context, functionValue, thunks)
+		})
+	case *ast.FieldAccessExpr:
+		if node.Field == nil || node.Field.Name == "" {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid field selector")
+			})
+		}
+		var target compiledExpression
+		if !node.Implicit {
+			if node.Target == nil {
+				return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("field selector has no target")
+				})
+			}
+			target = e.compileExpressionNode(node.Target)
+		}
+		fieldName, optional, implicit := node.Field.Name, node.Optional, node.Implicit
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			var value Value
+			var err error
+			if implicit { value, err = environment.GetWithContext("_", context) } else { value, err = target(environment, context) }
+			if err != nil { return Value{}, err }
+			if value.Kind() == KindNull && optional { return NullValue(), nil }
+			field, found, err := value.FieldWithContext(fieldName, context)
+			if err != nil { return Value{}, err }
+			if !found {
+				if optional { return NullValue(), nil }
+				return Value{}, fmt.Errorf("record field %q not found", fieldName)
+			}
+			return field, nil
+		})
+	case *ast.ItemAccessExpr:
+		if node.Target == nil || node.Item == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid item access")
+			})
+		}
+		target := e.compileExpressionNode(node.Target)
+		item := e.compileExpressionNode(node.Item)
+		optional := node.Optional
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			value, err := target(environment, context)
+			if err != nil { return Value{}, err }
+			if value.Kind() == KindNull && optional { return NullValue(), nil }
+			indexValue, err := item(environment, context)
+			if err != nil { return Value{}, err }
+			index, ok := indexValue.Number()
+			if !ok || !index.IsInt() || !index.Num().IsInt64() {
+				return Value{}, fmt.Errorf("%w: list index must be an integer", ErrTypeMismatch)
+			}
+			result, err := value.ListItem(context, index.Num().Int64())
+			if err != nil && optional && errors.Is(err, ErrListIndexOutOfRange) { return NullValue(), nil }
+			return result, err
 		})
 	case *ast.EachExpr:
 		if node.Expression == nil {
