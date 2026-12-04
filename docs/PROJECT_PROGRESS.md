@@ -1262,3 +1262,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added nested and multi-field Record tests covering retry and exact traversal accounting.
 - This complements the nesting-depth cap: depth bounds pathological recursive shape, while the shared traversal budget bounds broad composite values.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-368 structural equality work-stack memory budget
+
+- Added a conservative per-pair retained-memory estimate to structural equality's shared byte budget.
+- Container expansion reserves all child work items atomically; failed reservation leaves the original container pair on the stack for retry.
+- Added Record expansion regressions for atomic budget failure, checkpoint preservation, and healthy-context recovery.
+- This complements P7-367's traversal-unit bound and P7-366's nesting-depth bound.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
