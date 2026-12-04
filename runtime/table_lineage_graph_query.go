@@ -843,11 +843,6 @@ func repairTableLineageTopologicalOrder(
 		}
 
 		epoch++
-		if epoch == 0 { // Defensive overflow handling for unusually large batches.
-			clear(forwardMarks)
-			clear(backwardMarks)
-			epoch = 1
-		}
 		lower, upper := updatedRanks[to], updatedRanks[from]
 
 		queue = queue[:0]
@@ -868,6 +863,9 @@ func repairTableLineageTopologicalOrder(
 		queue = queue[:0]
 		queue = append(queue, from)
 		backwardMarks[from] = epoch
+		if forwardMarks[from] == epoch {
+			return nil, nil, false
+		}
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
 			for _, previousEdge := range reverse[nodes[current].ID] {
@@ -875,16 +873,14 @@ func repairTableLineageTopologicalOrder(
 				if !ok || updatedRanks[previous] < lower || updatedRanks[previous] > upper || backwardMarks[previous] == epoch {
 					continue
 				}
+				if forwardMarks[previous] == epoch {
+					return nil, nil, false
+				}
 				backwardMarks[previous] = epoch
 				queue = append(queue, previous)
 			}
 		}
 
-		for node := range forwardMarks {
-			if forwardMarks[node] == epoch && backwardMarks[node] == epoch {
-				return nil, nil, false
-			}
-		}
 
 		reordered = reordered[:0]
 		for _, node := range updatedOrder[lower : upper+1] {
