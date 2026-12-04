@@ -5899,3 +5899,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Expanded the explicit signature matrix and raised the runtime-wide typed-descriptor minimum to 95; the reflection test checks names, arity, optional flags, and return metadata.
 - Exact-HEAD validation remains failing: push workflow runs #5124 and #5125 failed on the code/test commits in this batch. The job-log endpoint returned no downloadable log blob, so the failure cause is unknown; no passing test result is claimed.
 - Follow-up: restore actionable CI logs, run `go test ./...` on the exact HEAD, then continue signature and nullable-contract audits.
+
+
+## P7-535 — Optional-parameter contract tests (2026-12-04)
+
+- Added a dedicated signature metadata matrix for 11 Number/Text functions, verifying each parameter's Optional flag independently from its declared type.
+- Added expression-level regression cases for omitted optional arguments across numeric conversion, text combination, slicing, padding, delimiter extraction, and text conversion.
+- CI remains unresolved: recent workflow jobs fail and their downloadable log blobs are unavailable. No successful exact-HEAD test run is claimed.
