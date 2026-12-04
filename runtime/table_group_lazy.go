@@ -507,6 +507,8 @@ func (it *localGroupStreamingIterator) Close() error {
 	it.aggregationSubtable = nil
 	it.aggregationFields = nil
 	it.aggregationIndex = 0
+	it.pendingAggregationValue = Value{}
+	it.hasPendingAggregationValue = false
 	it.completedResult = Value{}
 	it.resultReady = false
 	it.resourceContext = nil
