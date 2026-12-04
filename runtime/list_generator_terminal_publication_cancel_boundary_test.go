@@ -92,12 +92,17 @@ func TestListGeneratorCancellationAtTerminalPublicationBoundary(t *testing.T) {
 			}
 
 			generator.mu.Lock()
-			if len(generator.items) != 0 || generator.err != nil || generator.done ||
-				generator.generating || generator.next == nil {
-				t.Fatalf("canceled terminal outcome was published: items=%d err=%v done=%t generating=%t producer-retained=%t",
-					len(generator.items), generator.err, generator.done, generator.generating, generator.next != nil)
-			}
+			publishedItems := len(generator.items)
+			publishedErr := generator.err
+			publishedDone := generator.done
+			publishedGenerating := generator.generating
+			producerRetained := generator.next != nil
 			generator.mu.Unlock()
+			if publishedItems != 0 || publishedErr != nil || publishedDone ||
+				publishedGenerating || !producerRetained {
+				t.Fatalf("canceled terminal outcome was published: items=%d err=%v done=%t generating=%t producer-retained=%t",
+					publishedItems, publishedErr, publishedDone, publishedGenerating, producerRetained)
+			}
 
 			value, err := list.ListItem(NewEvaluationContext(), 0)
 			if err != nil {
