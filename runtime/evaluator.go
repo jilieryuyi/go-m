@@ -396,7 +396,7 @@ func (state *valueEqualityState) popPending() {
 		return
 	}
 	state.pending[last] = valueEqualityPair{}
-	state.popPending()
+	state.pending = state.pending[:last]
 }
 
 func (state *valueEqualityState) finish(equal bool) {
