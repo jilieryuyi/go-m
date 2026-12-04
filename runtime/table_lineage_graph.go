@@ -28,9 +28,10 @@ type ColumnLineageGraphNode struct {
 // ColumnLineageGraphEdge records a dependency from an output node to an input
 // node. SourceInputIndex is the child index in the plan node.
 type ColumnLineageGraphEdge struct {
-	From             string `json:"from"`
-	To               string `json:"to"`
-	SourceInputIndex int    `json:"sourceInputIndex"`
+	From string `json:"from"`
+	To string `json:"to"`
+	SourceInputIndex int `json:"sourceInputIndex"`
+	SourcePath []string `json:"sourcePath,omitempty"`
 	References []ColumnDependencyReference `json:"references,omitempty"`
 }
 
@@ -118,9 +119,15 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 			}
 			if !edges[edgeKey] {
 				edges[edgeKey] = true
-				graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex, References:references})
+				graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex, SourcePath:append([]string(nil), sourcePath...), References:references})
 			}
 			return nil
+		}
+		if mapping != nil && len(mapping.Sources) > 0 {
+			for _, source := range mapping.Sources {
+				if err := addEdge(source.InputIndex, source.ColumnName, source.Path); err != nil { return "", err }
+			}
+			return id, nil
 		}
 		if mapping != nil && len(mapping.SourceColumns) > 0 {
 			inputIndex := mapping.SourceInputIndex
