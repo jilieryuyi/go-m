@@ -5367,3 +5367,14 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added tests for `AddColumn -> ReorderColumns` graph traversal and the synthetic-column boundary.
 - Documentation: [P7-481](P7-481.md).
 - Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified. No test-pass claim is made.
+
+
+## P7-482 — Lineage through value and stateful column transforms (2026-12-04)
+
+- Added a shared table identity/remapping lineage builder.
+- `Table.ReplaceValue`, `Table.FillDown`, and `Table.FillUp` now preserve same-field provenance.
+- `Table.SplitColumn` maps every generated output field to its original split source; untouched fields retain identity mappings.
+- Added plan, graph validation, and dependency-matrix regression tests for all four operators.
+- Field-level lineage does not claim row-level temporal provenance for FillDown/FillUp or inspect arbitrary splitter function internals.
+- Documentation: [P7-482](P7-482.md).
+- Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain pending.
