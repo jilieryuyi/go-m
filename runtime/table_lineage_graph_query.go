@@ -1116,33 +1116,23 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 		if node.Terminal { terminalPositions = append(terminalPositions, position) }
 	}
 
-	// Walk reverse adjacency from changed nodes to discover only roots whose
-	// dependency rows can observe the updated metadata.
-	ancestors := make(map[string]struct{}, len(nodes))
-	queue := make([]string, 0, len(nodes))
-	// Compare against the previous snapshot so a no-op patch does not trigger
-	// dependency-row work.
+	// Resolve changed nodes through the precomputed shared-node output
+	// reference index. Each changed node lookup is proportional to its affected
+	// outputs, avoiding a fresh reverse-graph traversal for every patch.
+	outputRefs := i.outputRefs
+	if outputRefs == nil {
+		outputRefs = buildTableLineageOutputReferences(i.graph.Roots, i.reverse)
+	}
+	affectedOutputs := make(map[string]struct{})
 	for _, node := range snapshot.Nodes {
 		if previous, ok := i.nodes[node.ID]; ok && !reflect.DeepEqual(previous, node) {
-			if _, exists := ancestors[node.ID]; !exists {
-				ancestors[node.ID] = struct{}{}
-				queue = append(queue, node.ID)
-			}
+			for _, output := range outputRefs[node.ID] { affectedOutputs[output] = struct{}{} }
 		}
 	}
-	for head := 0; head < len(queue); head++ {
-		for _, edge := range i.reverse[queue[head]] {
-			if _, seen := ancestors[edge.From]; seen { continue }
-			ancestors[edge.From] = struct{}{}
-			queue = append(queue, edge.From)
-		}
-	}
-	affectedRoots := make([]TableLineageRoot, 0)
-	affectedOutputs := make(map[string]struct{})
+	affectedRoots := make([]TableLineageRoot, 0, len(affectedOutputs))
 	for _, root := range snapshot.Roots {
-		if _, affected := ancestors[root.NodeID]; affected {
+		if _, affected := affectedOutputs[root.OutputName]; affected {
 			affectedRoots = append(affectedRoots, root)
-			affectedOutputs[root.OutputName] = struct{}{}
 		}
 	}
 	recomputed := buildTableColumnDependencyRows(affectedRoots, nodes, i.forward)
