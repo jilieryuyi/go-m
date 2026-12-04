@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"errors"
 	"fmt"
 	"reflect"
 
@@ -124,7 +123,7 @@ func (e *Evaluator) evaluateSectionSnapshot(declaration *ast.Section, parent *En
 	scope := parent.Child()
 	seen := make(map[string]struct{}, len(declaration.Members))
 	for _, member := range declaration.Members {
-		if member == nil || member.Name == nil || member.Name.Name == "" || member.Value == nil {
+		if member == nil || member.Name == nil || member.Name.Name == "" || isNilSectionExpression(member.Value) {
 			return nil, fmt.Errorf("%w: incomplete member in section %q", ErrInvalidSectionDeclaration, declaration.Name.Name)
 		}
 		if _, exists := seen[member.Name.Name]; exists {
