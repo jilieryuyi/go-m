@@ -1,0 +1,117 @@
+package runtime
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestSourcesDependingOnOutputsWithOptionsRejectsInvalidLimits(t *testing.T) {
+	index, err := NewTableLineageGraphIndex(TableLineageGraph{})
+	if err != nil {
+		t.Fatalf("create empty index: %v", err)
+	}
+	for _, options := range []TableLineageOutputSourcesOptions{
+		{},
+		{MaxStates: 1},
+		{MaxPaths: 1},
+		{MaxStates: -1, MaxPaths: 1},
+	} {
+		if _, err := index.SourcesDependingOnOutputsWithOptions(nil, options); err == nil {
+			t.Fatalf("expected invalid limits to fail: %#v", options)
+		}
+	}
+	var nilIndex *TableLineageGraphIndex
+	if _, err := nilIndex.SourcesDependingOnOutputsWithOptions(nil, DefaultTableLineageOutputSourcesOptions()); err == nil {
+		t.Fatal("expected nil index to fail")
+	}
+}
+
+func TestSourcesDependingOnOutputsWithOptionsBoundsStateExpansion(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p2", Operation: "Join", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Operation: "Project", Column: "left"},
+			{ID: "right", PlanNodeID: "p1", Operation: "Project", Column: "right"},
+			{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left", SourcePath: []string{"left"}},
+			{From: "root", To: "right", SourcePath: []string{"right"}},
+			{From: "left", To: "source", SourcePath: []string{"value"}},
+			{From: "right", To: "source", SourcePath: []string{"value"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	_, err = index.SourcesDependingOnOutputsWithOptions(
+		[]string{"out"},
+		TableLineageOutputSourcesOptions{MaxStates: 2, MaxPaths: 10},
+	)
+	if err == nil || !strings.Contains(err.Error(), "maximum state count 2") {
+		t.Fatalf("expected bounded state expansion error, got %v", err)
+	}
+}
+
+func TestSourcesDependingOnOutputsWithOptionsBoundsDistinctSourcePaths(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p2", Operation: "Join", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Operation: "Project", Column: "left"},
+			{ID: "right", PlanNodeID: "p1", Operation: "Project", Column: "right"},
+			{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left", SourcePath: []string{"left"}},
+			{From: "root", To: "right", SourcePath: []string{"right"}},
+			{From: "left", To: "source", SourcePath: []string{"value"}},
+			{From: "right", To: "source", SourcePath: []string{"value"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	_, err = index.SourcesDependingOnOutputsWithOptions(
+		[]string{"out"},
+		TableLineageOutputSourcesOptions{MaxStates: 10, MaxPaths: 1},
+	)
+	if err == nil || !strings.Contains(err.Error(), "maximum source path count 1") {
+		t.Fatalf("expected bounded source path error, got %v", err)
+	}
+}
+
+func TestSourcesDependingOnOutputsWithOptionsMatchesDefaultAndPreservesOrder(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p2", Operation: "Join", Column: "out"},
+			{ID: "source-z", PlanNodeID: "p0", Operation: "Source", Column: "z", Terminal: true},
+			{ID: "source-a", PlanNodeID: "p0", Operation: "Source", Column: "a", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "source-a"},
+			{From: "root", To: "source-z"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	got, err := index.SourcesDependingOnOutputsWithOptions(
+		[]string{"out"},
+		DefaultTableLineageOutputSourcesOptions(),
+	)
+	if err != nil {
+		t.Fatalf("bounded reverse query: %v", err)
+	}
+	if len(got) != 1 || len(got[0].Sources) != 2 {
+		t.Fatalf("unexpected sources: %#v", got)
+	}
+	if got[0].Sources[0].NodeID != "source-z" || got[0].Sources[1].NodeID != "source-a" {
+		t.Fatalf("source order = [%s, %s], want graph order [source-z, source-a]", got[0].Sources[0].NodeID, got[0].Sources[1].NodeID)
+	}
+}
