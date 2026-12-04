@@ -128,6 +128,9 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	if c.evaluator == nil { return Value{}, ErrMissingBodyEvaluator }
 	if context == nil { context = NewEvaluationContext() }
 	if err := checkInvocationContext(context); err != nil { return Value{}, err }
+	leaveDepth, depthErr := context.enterEvaluationDepth()
+	if depthErr != nil { return Value{}, depthErr }
+	defer leaveDepth()
 	parameters := c.function.Parameters
 	signature, signatureErr := closureCallParameters(parameters)
 	if signatureErr != nil { return Value{}, signatureErr }
