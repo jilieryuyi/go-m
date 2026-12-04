@@ -4760,3 +4760,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - The estimate covers the additional retained Value slot and fallback slice overhead; it deliberately does not double-charge the transitive row payload already owned by the upstream value graph.
 - Added retry-budget and cumulative multi-entry tests. Failed reservation still leaves the row pending and does not append it; retry charges exactly once.
 - The estimate is a conservative logical budget, not a claim of exact allocator usage. Go formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
+
+
+## P7-375 — Shared hash-index budget constants (2026-12-04)
+
+- Centralized deterministic hash-index base, row-slot, and key-entry estimates in `runtime/table_resource.go`.
+- Group, Join, and `EstimateJoinBuildMemory` now use the same 64-byte base, 8-byte row/index slot, and encoded-key-plus-88-byte entry estimate. Distinct retains its separate encoded-key-plus-96-byte estimate because it uses a different `map[string]struct{}` index shape.
+- Added helper-level tests for empty, short, and longer encoded keys. Existing Join estimate/runtime parity coverage continues to exercise the production accounting path.
+- These constants remain deterministic logical estimates; they do not claim to include Go map bucket growth, allocator size classes, or transitive Value payloads.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
