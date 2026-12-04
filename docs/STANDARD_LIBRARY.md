@@ -36,7 +36,7 @@ M expressions can then call module members such as `Number.Abs(-12)`, `Text.Trim
 
 ## Semantics and boundaries
 
-- `Table.TransformColumnTypes` plans a lazy schema-preserving conversion pipeline. The initial conversion set is `number`, `text`, and `logical` (including nullable forms); text-to-number parsing is culture-invariant and exact. Non-empty culture arguments and date/time, binary, and structured conversions are explicitly unsupported rather than silently approximated. Conversion failures identify the source row and column.
+- `Table.TransformColumnTypes` plans a lazy schema-preserving conversion pipeline. The initial conversion set is `number`, `text`, and `logical` (including nullable forms); text-to-number parsing is culture-invariant and exact. Null values are retained only for nullable target types; converting null to a non-nullable target fails when the affected row is consumed. Non-empty culture arguments and date/time, binary, and structured conversions are explicitly unsupported rather than silently approximated. Conversion failures identify the source row and column.
 
 - Numeric values remain exact `big.Rat` values. `Number.FromText` parses exact integer, decimal and fraction forms accepted by Go's rational parser; culture-specific number formats are not implemented.
 - `Text.Length` counts Unicode code points (not grapheme clusters). Start/End/Insert/Remove/Replace offsets and counts also use Unicode code points, not UTF-8 bytes. Locale-sensitive casing and culture-aware comparisons are not implemented.
