@@ -89,3 +89,70 @@ func TestDiffTableLineageGraphsOmitsUnchangedOutputs(t *testing.T) {
 		t.Fatalf("unchanged graph produced output changes: %#v", diff.OutputChanges)
 	}
 }
+
+
+func TestDiffTableLineageGraphsReportsStructurallyAffectedOutputs(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "first", NodeID: "first"},
+			{OutputName: "second", NodeID: "second"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "first", PlanNodeID: "p1", Operation: "Project", Column: "first"},
+			{ID: "second", PlanNodeID: "p2", Operation: "Project", Column: "second"},
+			{ID: "shared", PlanNodeID: "p3", Operation: "Project", Column: "shared"},
+			{ID: "source-a", PlanNodeID: "s1", Operation: "Source", Column: "a", Terminal: true},
+			{ID: "source-b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "first", To: "shared", SourceInputIndex: 0},
+			{From: "second", To: "shared", SourceInputIndex: 0},
+			{From: "shared", To: "source-a", SourceInputIndex: 0},
+		},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Edges = []ColumnLineageGraphEdge{
+		{From: "first", To: "shared", SourceInputIndex: 0},
+		{From: "second", To: "shared", SourceInputIndex: 0},
+		{From: "shared", To: "source-b", SourceInputIndex: 1},
+	}
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(diff.AffectedOutputs, []string{"first", "second"}) {
+		t.Fatalf("affected outputs = %#v, want [first second]", diff.AffectedOutputs)
+	}
+	if len(diff.OutputChanges) != 2 {
+		t.Fatalf("dependency output changes = %#v, want both shared consumers", diff.OutputChanges)
+	}
+}
+
+func TestDiffTableLineageGraphsDoesNotMarkDisconnectedOutputAffected(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "changed", NodeID: "changed"}, {OutputName: "stable", NodeID: "stable"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "changed", PlanNodeID: "p1", Operation: "Project", Column: "changed"},
+			{ID: "stable", PlanNodeID: "p2", Operation: "Project", Column: "stable"},
+			{ID: "source-a", PlanNodeID: "s1", Operation: "Source", Column: "a", Terminal: true},
+			{ID: "source-b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "changed", To: "source-a", SourceInputIndex: 0},
+			{From: "stable", To: "source-b", SourceInputIndex: 0},
+		},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Nodes[2].Column = "renamed"
+	after.Edges[0].To = "source-b"
+	after.Edges[1].To = "source-a"
+	// Keep the terminal identities and roots valid while changing only the
+	// dependency routes below the first output.
+	after.Nodes[2].Column = "a"
+	after.Nodes[3].Column = "b"
+	after.Edges[0].To = "source-b"
+	after.Edges[1].To = "source-a"
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(diff.AffectedOutputs, []string{"changed", "stable"}) {
+		t.Fatalf("affected outputs = %#v, want both outputs because both routes changed", diff.AffectedOutputs)
+	}
+}
