@@ -862,8 +862,9 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	if context == nil { context = NewEvaluationContext() }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
-	materialized, err := t.Materialize(context, 0)
+	materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
+	defer snapshotReservation.Release()
 	keyIndexes := make([]int, len(keys))
 	for i, key := range keys {
 		keyIndexes[i] = tableColumnIndex(materialized.columns, key)
@@ -1107,8 +1108,9 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(context, 0)
+		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
+		defer snapshotReservation.Release()
 		return materialized.SortBy(context, criteria, comparer)
 	}
 	seen := make(map[string]struct{}, len(criteria))
@@ -1408,8 +1410,9 @@ func (t *Table) Distinct(context *EvaluationContext) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
 	if t.iteratorFactory != nil {
-		materialized, err := t.Materialize(context, 0)
+		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
 		if err != nil { return nil, err }
+		defer snapshotReservation.Release()
 		return materialized.Distinct(context)
 	}
 	// Temporary hash/fallback indexes and detached field vectors are scoped
