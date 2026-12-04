@@ -1351,3 +1351,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Covered rejected-first/accepted-later duplicate keys and stable output order across multiple accepted keys.
 - Added a dedicated development note and indexed it in README.
 - Validation is pending: no workflow run is associated with the latest push; earlier CI runner-allocation failures did not execute tests. No Go test-pass claim is made.
+
+
+## 2026-12-04 — P7-451 Distinct null and composite-key equality
+
+- Added regression coverage for null-key deduplication and structural equality of independently allocated List keys.
+- Verified the expected first-occurrence order and that a different composite value remains distinct.
+- README and development records are indexed. Exact-HEAD Go validation remains pending.
