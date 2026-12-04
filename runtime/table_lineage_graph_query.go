@@ -1448,6 +1448,11 @@ func cloneColumnLineageGraphNodes(nodes []ColumnLineageGraphNode) []ColumnLineag
 }
 
 // TableLineageOutputChange summarizes dependency changes for one output column.
+type TableLineageSourceChange struct {
+	Before TableColumnDependencySource `json:"before"`
+	After TableColumnDependencySource `json:"after"`
+}
+
 type TableLineageOutputChange struct {
 	OutputName string `json:"outputName"`
 	ChangeKind string `json:"changeKind"`
@@ -1455,6 +1460,7 @@ type TableLineageOutputChange struct {
 	AfterRootID string `json:"afterRootId,omitempty"`
 	AddedSources []TableColumnDependencySource `json:"addedSources,omitempty"`
 	RemovedSources []TableColumnDependencySource `json:"removedSources,omitempty"`
+	ChangedSources []TableLineageSourceChange `json:"changedSources,omitempty"`
 	BeforeUnresolved bool `json:"beforeUnresolved,omitempty"`
 	AfterUnresolved bool `json:"afterUnresolved,omitempty"`
 }
@@ -1499,19 +1505,19 @@ func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChan
 			change.ChangeKind = "removed"
 			for _, source := range oldRow.SourceReferences { change.RemovedSources = append(change.RemovedSources, source) }
 		default:
-			oldSet := make(map[string]bool, len(oldRow.SourceReferences))
-			newSet := make(map[string]bool, len(newRow.SourceReferences))
-			for _, source := range oldRow.SourceReferences { oldSet[lineageDependencyIdentity(source)] = true }
-			for _, source := range newRow.SourceReferences { newSet[lineageDependencyIdentity(source)] = true }
+			oldSet := make(map[string]TableColumnDependencySource, len(oldRow.SourceReferences))
+			newSet := make(map[string]TableColumnDependencySource, len(newRow.SourceReferences))
+			for _, source := range oldRow.SourceReferences { oldSet[lineageDependencyIdentity(source)] = source }
+			for _, source := range newRow.SourceReferences { newSet[lineageDependencyIdentity(source)] = source }
 			// Iterate the graph's stable dependency order instead of ranging over
 			// maps, so JSON output is deterministic across processes.
 			for _, source := range newRow.SourceReferences {
-				if !oldSet[lineageDependencyIdentity(source)] { change.AddedSources = append(change.AddedSources, source) }
+				if _, exists := oldSet[lineageDependencyIdentity(source)]; !exists { change.AddedSources = append(change.AddedSources, source) } else if !reflect.DeepEqual(oldSet[lineageDependencyIdentity(source)], source) { change.ChangedSources = append(change.ChangedSources, TableLineageSourceChange{Before: oldSet[lineageDependencyIdentity(source)], After: source}) }
 			}
 			for _, source := range oldRow.SourceReferences {
-				if !newSet[lineageDependencyIdentity(source)] { change.RemovedSources = append(change.RemovedSources, source) }
+				if _, exists := newSet[lineageDependencyIdentity(source)]; !exists { change.RemovedSources = append(change.RemovedSources, source) }
 			}
-			if len(change.AddedSources) > 0 || len(change.RemovedSources) > 0 ||
+			if len(change.AddedSources) > 0 || len(change.RemovedSources) > 0 || len(change.ChangedSources) > 0 ||
 				change.BeforeRootID != change.AfterRootID || change.BeforeUnresolved != change.AfterUnresolved {
 				change.ChangeKind = "changed"
 			} else {
