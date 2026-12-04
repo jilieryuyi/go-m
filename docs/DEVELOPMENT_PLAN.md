@@ -3390,3 +3390,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Inspect NestedJoin's own ColumnLineage declarations: ensure right-side nested payload ancestry is represented before expansion, not merely inferred by ExpandTableColumn from the nested column name.
 - Locate and characterize the core valuesEqualWithContext implementation for Error values before adding default-comparer Error-key assertions; do not infer equality from custom comparer behavior.
 - Run the complete Go test, race, and vet workflow once Actions assigns a runner.
+
+
+## P7-593 follow-up
+
+- Review whether the NestedJoin nested-column dependency should expose all right-side columns or support field-specific nested lineage metadata without inventing dependencies.
+- Add lineage coverage for left pass-through fields under RightOuter/FullOuter nullable schema and verify plan snapshots remain detached.
+- Characterize ordinary equality behavior for Error-valued keys only after locating the authoritative equality implementation and matching M semantics.
+- Run go test ./..., go test -race ./..., and go vet ./... on an assigned Actions runner; report exact-head execution.
