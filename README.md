@@ -782,3 +782,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-707 — Crash artifact inspection and cleanup](docs/P7-707.md)
 - [P8-01 — CI reliability and parser fuzzing](docs/P8-01.md)
 - [P8-02 — Record type field grammar](docs/P8-02.md)
+
+- [P8-98 — Single-buffer ownership for eager List range operations](docs/P8-98.md)
