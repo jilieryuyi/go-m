@@ -3431,3 +3431,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add allocation benchmarks for 1k/10k-node graph diffs and compare map construction, clone cost, and sorting cost before changing the algorithm.
 - Review whether graph diffs should expose root-only changes as a first-class collection in addition to `OutputChanges`; preserve the existing JSON/API contract unless a concrete consumer need is established.
 - Execute gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact HEAD.
+
+
+## P7-608 follow-up
+
+- Run `go test ./runtime -run 'TestDiffTableLineageGraphs' -count=1` and `go test ./runtime -run '^$' -bench '^BenchmarkDiffTableLineageGraphs$' -benchmem` on the exact HEAD.
+- Compare baseline and optimized benchmark results for ns/op, B/op, and allocs/op at 1K/10K/100K.
+- Profile `diffOutputLineage` separately; it currently builds dependency matrices for both snapshots and may dominate end-to-end Diff cost.
+- Consider a reusable immutable graph snapshot/index only after benchmark evidence demonstrates repeated full validation or dependency-matrix construction is the dominant cost.
