@@ -1287,5 +1287,5 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Removed the last whole-list materialization fallback from structural equality.
 - Dynamic generators are compared by independent index cursors and one-item side buffers; a transient error on one side preserves the value already fetched from the other.
 - Added coverage for dynamic equal lists, length mismatch, one-sided transient failure, row-budget interruption between side reads, and `Table.Distinct` fallback resumption.
-- Dynamic and known-length List values can now be compared through the same resumable cursor path when either side has unknown length.
+- Dynamic and known-length List values can now be compared through the same resumable cursor path when either side has unknown length. Both known and unknown List paths retain independent side buffers so budget failures cannot lose a completed read.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
