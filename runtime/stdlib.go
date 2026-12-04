@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 69
+const StandardLibraryVersion = 70
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
