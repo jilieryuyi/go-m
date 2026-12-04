@@ -339,35 +339,40 @@ func (t *Table) TraceColumnImpactReportBySource(planNodeID, sourceName string) (
 }
 
 func (t *Table) traceColumnImpactReport(matches func(ColumnLineageGraphNode) bool, identity func(ColumnLineageGraphNode) string) ([]TableColumnImpact, error) {
-	if t == nil { return nil, fmt.Errorf("cannot trace impact on a nil table") }
+	if t == nil {
+		return nil, fmt.Errorf("cannot trace impact on a nil table")
+	}
 	graph, err := t.TraceTableLineageGraph()
-	if err != nil { return nil, err }
-	byID := make(map[string]ColumnLineageGraphNode, len(graph.Nodes))
-	adj := make(map[string][]string, len(graph.Nodes))
-	for _, node := range graph.Nodes { byID[node.ID] = node }
-	for _, edge := range graph.Edges { adj[edge.From] = append(adj[edge.From], edge.To) }
+	if err != nil {
+		return nil, err
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		return nil, err
+	}
+
+	// Select terminal identities in stable graph order, then ask the path-aware
+	// traversal for every distinct route to each source. De-duplicating only by
+	// source identity would discard alternate routes through shared DAG nodes.
+	seen := make(map[string]bool)
 	var result []TableColumnImpact
-	for _, root := range graph.Roots {
-		type state struct { id string; path []string }
-		queue := []state{{id: root.NodeID, path: []string{root.NodeID}}}
-		visited := make(map[string]bool)
-		matchedSources := make(map[string]bool)
-		for len(queue) > 0 {
-			current := queue[0]; queue = queue[1:]
-			if visited[current.id] { continue }
-			visited[current.id] = true
-			node, ok := byID[current.id]; if !ok { continue }
-			key := identity(node)
-			if node.Terminal && matches(node) && !matchedSources[key] {
-				matchedSources[key] = true
-				path := make([]ColumnLineageGraphNode, 0, len(current.path))
-				for _, id := range current.path { path = append(path, byID[id]) }
-				result = append(result, TableColumnImpact{OutputName:root.OutputName, SourceName:node.Column, SourcePlanNodeID:node.PlanNodeID, SourceOperation:node.Operation, Path:path})
-			}
-			for _, next := range adj[current.id] {
-				if !visited[next] { nextPath := append(append([]string(nil), current.path...), next); queue = append(queue, state{id:next, path:nextPath}) }
-			}
+	for _, node := range graph.Nodes {
+		if !node.Terminal || !matches(node) {
+			continue
 		}
+		key := identity(node)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		paths, err := index.TraceColumnImpactPaths(TableColumnImpactQuery{
+			PlanNodeID: node.PlanNodeID,
+			SourceName: node.Column,
+		})
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, paths...)
 	}
 	return result, nil
 }
