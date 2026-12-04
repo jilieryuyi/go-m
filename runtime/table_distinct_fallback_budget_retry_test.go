@@ -2,7 +2,8 @@ package runtime
 
 import (
 	"errors"
-	"testing"\n\t"unsafe"
+	"testing"
+	"unsafe"
 )
 
 // P7-189: composite values use the semantic-equality fallback rather than
