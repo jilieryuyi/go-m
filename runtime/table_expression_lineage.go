@@ -247,6 +247,9 @@ type ColumnDependencyAnalysis struct {
 // selection, or an expression with no provable row-field dependency is
 // reported as incomplete.
 func AnalyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAnalysis {
+	if input == nil {
+		return ColumnDependencyAnalysis{Reason: "input_table_nil"}
+	}
 	columns, complete := addColumnExpressionDependencies(generator, input)
 	result := ColumnDependencyAnalysis{
 		Columns:  append([]string(nil), columns...),
