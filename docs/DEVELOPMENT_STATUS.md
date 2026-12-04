@@ -5623,3 +5623,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression coverage for empty path segments; existing route-distinction and DependencyMatrix parity tests remain applicable.
 - Documentation: [P7-504](P7-504.md).
 - Exact-HEAD gofmt, full tests, race, vet, benchmarks, and CI remain unverified.
+
+## P7-505 — Reusable reverse-lineage query workspace (2026-12-04)
+
+- Reused query-local queue, visited states, path arena/interner, terminal path maps, and source de-duplication map across output roots.
+- Scratch memory remains invocation-local; result slices and path snapshots remain detached.
+- Preserved per-output state, path, and interned-segment budgets.
+- Added shared-prefix reuse and multi-output workspace-isolation tests.
+- Documentation: [P7-505](P7-505.md).
+- Prior Actions job failed and its log endpoint returned 404; exact-HEAD gofmt, tests, race, vet, and benchmarks remain unverified.
