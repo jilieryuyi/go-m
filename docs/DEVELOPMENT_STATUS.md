@@ -5257,3 +5257,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added M-level regression checks for every member of those five enum records and a structural check that every declared standard-library module exists and is a non-empty record.
 - Incremented `StandardLibraryVersion` from 73 to 74 because the test-backed public surface contract is now expanded/locked. This does not add enum members; it prevents regressions in the existing module inventory.
 - Exact-HEAD execution remains pending CI.
+
+## P7-470 — AddColumn lexical shadowing and row aliases (2026-12-04)
+
+- Static AddColumn dependency analysis now resolves lexical let bindings before recognizing the implicit each parameter, preserving M lexical shadowing.
+- Row references can be followed through direct and chained let-bound aliases (for example, `let row = _, alias = row in alias[id]`).
+- Computed item access through a row alias remains unresolved; the analyzer does not infer a dependency from a dynamic key.
+- Added M-source regressions for row alias chains and a let binding named `_` that shadows the each parameter.
+- Binding-identity cycle detection and unused-binding exclusion remain intact.
+- Documentation: [P7-470](P7-470.md).
+- Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified. No test-pass claim is made.
