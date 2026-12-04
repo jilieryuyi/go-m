@@ -126,6 +126,11 @@ type streamJoinIterator struct {
 	// outputReservedContext makes output construction retries idempotent
 	// within one evaluation context after the byte reservation succeeds.
 	outputReservedContext *EvaluationContext
+	// Published index reservations belong to the context that admitted them.
+	// They remain charged while this iterator retains the index and are
+	// returned exactly once when Close drops that state.
+	indexReservationContext *EvaluationContext
+	indexReservationBytes int64
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
@@ -253,6 +258,8 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	it.fallbackRows = fallbackRows
 	it.hashable = hashable
 	it.initialized = true
+	it.indexReservationContext = ctx
+	it.indexReservationBytes = reservedIndexBytes
 	published = true
 	if it.stats != nil {
 		delta := TableOperatorStats{
@@ -472,6 +479,11 @@ func (it *streamJoinIterator) Close() error {
 	it.haveLeft = false
 	it.matched = false
 	it.trackRight = false
+	if it.indexReservationBytes > 0 {
+		it.indexReservationContext.releaseBytes(it.indexReservationBytes)
+		it.indexReservationBytes = 0
+		it.indexReservationContext = nil
+	}
 	return it.closeErr
 }
 
