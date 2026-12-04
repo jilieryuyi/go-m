@@ -360,3 +360,94 @@ func TestJoinThenGroupRetriesCompletedAggregationWithoutReplayingPipeline(t *tes
 		t.Fatalf("source closes after pipeline completion: left=%d right=%d, want exactly one each", leftCloses, rightCloses)
 	}
 }
+
+
+// P7-428 verifies cancellation recovery across Join -> Group -> Filter -> Project.
+// The filter callback cancels after deciding to keep the first grouped row;
+// the fused filter/project iterator must retain that decision and projected
+// input row so retry neither replays Group aggregation nor invokes the predicate.
+func TestJoinGroupFilterProjectRetriesCompletedFilterDecision(t *testing.T) {
+	leftCloses, rightCloses := 0, 0
+	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+
+	aggregationCalls := 0
+	aggregation := TableAggregation{
+		Name: "rowCount",
+		Function: FunctionValue(&NativeFunction{
+			Name: "CountGroupRowsWithCounter",
+			Parameters: []NativeParameter{{Name: "group"}},
+			Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+				aggregationCalls++
+				group, ok := args[0].Table()
+				if !ok { return Value{}, ErrTypeMismatch }
+				count, countErr := group.CountRows(ctx)
+				if countErr != nil { return Value{}, countErr }
+				return NumberFromInt64(int64(count)), nil
+			},
+		}),
+	}
+	grouped, err := joined.GroupLocalStreaming([]string{"region"}, []TableAggregation{aggregation})
+	if err != nil { t.Fatal(err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepGroupedRowsAndCancelOnce",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+			predicateCalls++
+			count, found, fieldErr := args[0].FieldWithContext("rowCount", ctx)
+			if fieldErr != nil { return Value{}, fieldErr }
+			if !found { return Value{}, errors.New("group row is missing rowCount") }
+			if count.String() != "2" { return LogicalValue(false), nil }
+			if predicateCalls == 1 { cancel() }
+			return LogicalValue(true), nil
+		},
+	})
+	filtered, err := grouped.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"region"})
+	if err != nil { t.Fatal(err) }
+
+	iterator, err := projected.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first pipeline Next: ok=%v err=%v, want cancellation after filter decision", ok, nextErr)
+	}
+	if predicateCalls != 1 || aggregationCalls != 1 {
+		t.Fatalf("calls after cancellation: predicate=%d aggregation=%d, want 1 and 1", predicateCalls, aggregationCalls)
+	}
+	// Build-side materialization is complete, while the probe source remains
+	// owned by the suspended downstream pipeline.
+	if leftCloses != 0 || rightCloses != 1 {
+		t.Fatalf("source closes while suspended: left=%d right=%d, want 0 and 1", leftCloses, rightCloses)
+	}
+
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry first projected row: ok=%v err=%v", ok, err) }
+	region, found := first.Field("region")
+	if !found { t.Fatal("projected row is missing region") }
+	if got, _ := region.Text(); got != "North" { t.Fatalf("first region=%q, want North", got) }
+	if predicateCalls != 1 || aggregationCalls != 1 {
+		t.Fatalf("retry replayed committed work: predicate=%d aggregation=%d, want 1 and 1", predicateCalls, aggregationCalls)
+	}
+
+	second, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second projected row: ok=%v err=%v", ok, err) }
+	region, found = second.Field("region")
+	if !found { t.Fatal("second projected row is missing region") }
+	if got, _ := region.Text(); got != "South" { t.Fatalf("second region=%q, want South", got) }
+	if predicateCalls != 2 || aggregationCalls != 2 {
+		t.Fatalf("calls after second row: predicate=%d aggregation=%d, want 2 and 2", predicateCalls, aggregationCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("pipeline EOF: ok=%v err=%v", ok, err)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source closes after EOF: left=%d right=%d, want exactly one each", leftCloses, rightCloses)
+	}
+}
