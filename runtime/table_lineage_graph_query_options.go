@@ -156,7 +156,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 			clear(paths)
 			pathOrderByPosition[position] = pathOrderByPosition[position][:0]
 		}
-		err = walkLineageStates(ctx, rootPosition, 0, options.MaxStates,
+		err := walkLineageStates(ctx, rootPosition, 0, options.MaxStates,
 			func(position int, pathID int) visitKey { return visitKey{position: position, pathID: pathID} },
 			func(position int, pathID int) error {
 				node := i.graph.Nodes[position]
