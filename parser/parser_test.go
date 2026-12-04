@@ -1105,7 +1105,7 @@ func TestMissingIdentifierPreservesClosingDelimiter(t *testing.T) {
 }
 
 
-func TestRecoveredExpressionsUseExplicitErrorNodes(t *testing.T) {
+func TestRecoveredExpressionsUseInvalidSyntaxNodes(t *testing.T) {
 	tests := []struct {
 		name   string
 		source string
@@ -1146,8 +1146,8 @@ func TestRecoveredExpressionsUseExplicitErrorNodes(t *testing.T) {
 				t.Fatalf("Parse(%q) returned no expression", tt.source)
 			}
 			node := tt.check(program.Expression)
-			if _, ok := node.(*ast.ErrorExpr); !ok {
-				t.Fatalf("recovered node = %#v, want *ast.ErrorExpr", node)
+			if _, ok := node.(*ast.InvalidExpr); !ok {
+				t.Fatalf("recovered node = %#v, want *ast.InvalidExpr", node)
 			}
 			span := node.GetSpan()
 			if span.Start.Offset < 0 || span.End.Offset < span.Start.Offset {
