@@ -127,26 +127,24 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	callEnvironment := c.captured.Child()
 	names := make([]string, len(parameters))
 	thunks := make([]*Thunk, len(parameters))
+	omitted := make([]bool, len(parameters))
 	for index, parameter := range parameters {
 		names[index] = parameter.Name.Name
-		thunks[index] = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
-		if index < len(arguments) {
-			if arguments[index] == nil {
-				return Value{}, fmt.Errorf("%w: nil argument thunk", ErrInvalidClosure)
-			}
+		if index < len(arguments) && arguments[index] != nil {
 			thunks[index] = arguments[index]
+			continue
 		}
+		if !parameter.Optional {
+			return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.Name.Name)
+		}
+		omitted[index] = true
+		thunks[index] = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
 	}
 	for index, parameter := range parameters {
-		if parameter.Type == nil {
+		if parameter.Type == nil || omitted[index] {
 			continue
 		}
 		expected := semantic.TypeFromAST(parameter.Type)
-		// An omitted optional parameter is represented by M null. Its
-		// annotation therefore accepts null in addition to the declared type.
-		if parameter.Optional {
-			expected = semantic.NullableType(expected)
-		}
 		argument := thunks[index]
 		name := names[index]
 		thunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
