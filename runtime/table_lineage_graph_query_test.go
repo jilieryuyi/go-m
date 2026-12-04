@@ -245,3 +245,14 @@ func TestTableLineageGraphIndexContextTraversalBudgets(t *testing.T) {
 		t.Fatal("nil context should be rejected")
 	}
 }
+func TestTableLineageGraphTraversalValidatesOptionsBeforeLookup(t *testing.T) {
+	graph := ColumnLineageGraph{Nodes: []ColumnLineageGraphNode{{ID: "only", PlanNodeID: "p0", Column: "value"}}}
+	index, err := NewTableLineageGraphIndex(TableLineageGraph{Roots: []TableLineageRoot{{OutputName: "out", NodeID: "only"}}, Nodes: graph.Nodes})
+	if err != nil { t.Fatalf("create graph index: %v", err) }
+	if _, err := index.UpstreamWithContext(context.Background(), "missing", LineageTraversalOptions{MaxStates: -1}); err == nil {
+		t.Fatal("negative traversal budget should fail even when the start node is missing")
+	}
+	if _, _, err := index.FindPathWithContext(context.Background(), "only", "only", LineageTraversalOptions{MaxDepth: -1}); err == nil {
+		t.Fatal("negative traversal depth should fail for a same-node path")
+	}
+}
