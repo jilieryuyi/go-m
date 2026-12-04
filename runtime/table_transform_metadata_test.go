@@ -62,3 +62,26 @@ func TestAddColumnGeneratedValueMetadataSurvivesTableMaterialization(t *testing.
 		t.Fatalf("generated metadata = %s, want %s", got, want)
 	}
 }
+
+
+func TestAddColumnMetadataIsStableAcrossIndependentTraversals(t *testing.T) {
+	value := evalWithStandardLibrary(t, `let
+		source = Table.FromRows({
+			{Value.ReplaceMetadata(5, [Origin = "source"])}
+		}, {"Value"}),
+		result = Table.AddColumn(source, "Generated", each
+			Value.ReplaceMetadata([Value] + 1, [Origin = "generated"])),
+		first = Table.ToRecords(result),
+		second = Table.ToRecords(result)
+	in {
+		Value.Metadata(first{0}[Value]),
+		Value.Metadata(first{0}[Generated]),
+		Value.Metadata(second{0}[Value]),
+		Value.Metadata(second{0}[Generated])
+	}`)
+
+	want := `{[Origin = "source"], [Origin = "generated"], [Origin = "source"], [Origin = "generated"]}`
+	if got := value.String(); got != want {
+		t.Fatalf("AddColumn metadata across traversals = %s, want %s", got, want)
+	}
+}
