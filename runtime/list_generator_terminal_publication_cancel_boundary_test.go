@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// publicationGateContext pauses the third Err check in listGeneratorData.item:
+// publicationGateContext pauses the fourth Err check in listGeneratorData.item:
 // initial consumer check, pre-producer check, then post-callback publication
 // check. This makes cancellation at the publication boundary deterministic.
 type publicationGateContext struct {
@@ -30,7 +30,7 @@ func newPublicationGateContext() *publicationGateContext {
 }
 
 func (c *publicationGateContext) Err() error {
-	if c.errCalls.Add(1) == 3 {
+	if c.errCalls.Add(1) == 4 {
 		close(c.gate)
 		<-c.release
 	}
