@@ -25,6 +25,10 @@ func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
 		result[i].SourcePath = append([]string(nil), lineage[i].SourcePath...)
 		result[i].SourceColumns = append([]string(nil), lineage[i].SourceColumns...)
 		result[i].References = append([]ColumnDependencyReference(nil), lineage[i].References...)
+		result[i].Sources = append([]ColumnLineageSource(nil), lineage[i].Sources...)
+		for j := range result[i].Sources {
+			result[i].Sources[j].Path = append([]string(nil), lineage[i].Sources[j].Path...)
+		}
 	}
 	return result
 }
