@@ -2151,3 +2151,14 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - The change preserves deterministic output ordering and the existing topological stage contract; it does not add evaluator execution or concurrency orchestration.
 - Commits: 1132006 (dependency adjacency index), 660c588 (reusable cache-miss validation test).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+## P7-681 — Bounded-concurrency lineage execution engine
+
+- Added `ExecuteTableLineageGraphRevision` to connect the validated revision execution plan and topological schedule to a caller-supplied node evaluator.
+- Reusable cache values are injected into the execution value set before recomputation. Evaluators receive detached maps containing the completed values of their direct dependencies.
+- Execution proceeds in stage barriers: stages are sequential, while nodes in one stage run with a configurable concurrency limit. Non-positive limits select serial execution.
+- Added cancellation checks, per-stage cancellation on evaluator/dependency failure, deterministic error selection, and partial completed-value reporting on failure.
+- Added tests for dependency ordering, shared-node reuse, bounded concurrency, evaluator failure, and pre-cancelled contexts.
+- The engine deliberately does not interpret M expressions or mutate the result cache. The evaluator adapter owns expression semantics; callers decide whether and when to persist successful values.
+- Commits: 98ca8ea (execution engine), 2efa9e5 (engine tests), 8af5632 (preserve originating errors).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
