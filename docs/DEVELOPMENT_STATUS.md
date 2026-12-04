@@ -4743,3 +4743,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Asserted terminal comparison state releases its pending stack in every case.
 - The equality depth cap is 1024, so stack capacity is already bounded; no unaccounted shrink/reallocation was introduced.
 - Go formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified in this workflow.
+
+
+## P7-373 — Distinct comparison-state cleanup (2026-12-04)
+
+- Extended Distinct close cleanup to release the pending structural-equality checkpoint, key-column configuration, indexes, and source iterator reference.
+- Fused Project/Filter/Distinct wrappers now clear predicate closures, projection names, predicate indexes, and node metadata when closed, in addition to releasing their embedded Distinct state.
+- Added close-path regression coverage for ordinary Distinct and all three fused Distinct wrapper shapes, including pending equality state and upstream close errors.
+- Transient budget/cancellation errors continue to preserve pending equality checkpoints because those iterators remain resumable.
+- Go formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified in this workflow.
