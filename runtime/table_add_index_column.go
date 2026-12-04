@@ -53,5 +53,18 @@ func (t *Table) AddIndexColumn(_ *EvaluationContext, name string, start, step in
 	result.planOperation = "AddIndexColumn"
 	result.planDetails = fmt.Sprintf("%s start=%d step=%d", name, start, step)
 	result.planSources = []*Table{t}
+
+	// Existing columns pass through unchanged. The generated index column is
+	// derived from row position rather than an input field, so it deliberately
+	// has no source-column lineage entry.
+	sourceOperation := t.planNode().Operation
+	result.columnLineage = make([]ColumnLineage, len(t.columns))
+	for i, column := range t.columns {
+		result.columnLineage[i] = ColumnLineage{
+			OutputName: column.Name,
+			SourceName: column.Name,
+			SourceOperation: sourceOperation,
+		}
+	}
 	return result, nil
 }
