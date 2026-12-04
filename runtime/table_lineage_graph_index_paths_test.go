@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -120,5 +121,76 @@ func TestIndexedTraceColumnImpactPathsValidatesQueryAndNilIndex(t *testing.T) {
 	}
 	if _, err := index.TraceColumnImpactPaths(TableColumnImpactQuery{PlanNodeID: "p0"}); err == nil {
 		t.Fatal("expected empty source name to fail")
+	}
+}
+
+func makeLineageImpactChainGraph(size int) TableLineageGraph {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "result", NodeID: "node-0"}},
+		Nodes: make([]ColumnLineageGraphNode, size),
+		Edges: make([]ColumnLineageGraphEdge, 0, size-1),
+	}
+	for n := 0; n < size; n++ {
+		node := ColumnLineageGraphNode{
+			ID: fmt.Sprintf("node-%d", n),
+			PlanNodeID: "transform",
+			Operation: "Project",
+			Column: "value",
+		}
+		if n == size-1 {
+			node.PlanNodeID = "source-plan"
+			node.Operation = "Source"
+			node.Terminal = true
+		}
+		graph.Nodes[n] = node
+		if n > 0 {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+				From: fmt.Sprintf("node-%d", n-1),
+				To: node.ID,
+				SourceInputIndex: 0,
+			})
+		}
+	}
+	return graph
+}
+
+func TestIndexedTraceColumnImpactPathsHandlesDeepGraphs(t *testing.T) {
+	const depth = 12000
+	index, err := NewTableLineageGraphIndex(makeLineageImpactChainGraph(depth))
+	if err != nil {
+		t.Fatalf("create deep graph index: %v", err)
+	}
+	got, err := index.TraceColumnImpactPaths(TableColumnImpactQuery{
+		PlanNodeID: "source-plan",
+		SourceName: "value",
+	})
+	if err != nil {
+		t.Fatalf("trace deep graph: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d paths, want 1", len(got))
+	}
+	if len(got[0].Path) != depth || len(got[0].EdgePath) != depth-1 {
+		t.Fatalf("deep path lengths = nodes:%d edges:%d, want %d and %d",
+			len(got[0].Path), len(got[0].EdgePath), depth, depth-1)
+	}
+	if got[0].Path[0].ID != "node-0" || got[0].Path[depth-1].PlanNodeID != "source-plan" {
+		t.Fatalf("deep path endpoints are incorrect: first=%#v last=%#v",
+			got[0].Path[0], got[0].Path[depth-1])
+	}
+}
+
+func BenchmarkIndexedTraceColumnImpactPaths(b *testing.B) {
+	index, err := NewTableLineageGraphIndex(makeLineageImpactChainGraph(256))
+	if err != nil {
+		b.Fatalf("create benchmark graph index: %v", err)
+	}
+	query := TableColumnImpactQuery{PlanNodeID: "source-plan", SourceName: "value"}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := index.TraceColumnImpactPaths(query); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
