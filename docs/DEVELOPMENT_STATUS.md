@@ -6672,3 +6672,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Existing node positions and adjacency buckets are retained; new disconnected nodes receive append-only positions and topological ranks, with terminal positions extended as needed.
 - Root lookup and dependency summaries are refreshed from the validated candidate, including explicit root additions. Node additions that also add edges still use the full validated index rebuild.
 - Added full-rebuild parity tests, stable-position checks, terminal-index checks, root-index checks, and base-snapshot immutability coverage. Exact-HEAD CI remains pending.
+
+
+### P7-619 composition extension
+
+- Extended the append-only node path to compose with edge-only copy-on-write adjacency updates and the bounded topological repairer. A batch may now add disconnected or connected nodes, provided it does not also update/remove nodes or remove edges.
+- The composed path validates the final graph first, constructs a node-only intermediate snapshot, then applies added edges against the extended stable-position space. Unsupported mixed patches retain the full rebuild fallback.
+- Added a connected two-node insertion parity test covering adjacency, topology validity, dependency rows, stable positions, and base-snapshot isolation.

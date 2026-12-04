@@ -444,3 +444,43 @@ func TestTableLineageGraphIndexAppendedNodeWithNewRootUpdatesRootIndex(t *testin
 		t.Fatalf("root dependency matrix differs: got %#v want %#v", next.dependencyMatrix, full.dependencyMatrix)
 	}
 }
+
+func TestTableLineageGraphIndexAppendsNodesAndEdgesIncrementally(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "existing", PlanNodeID: "p1", Operation: "Source", Column: "src", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "existing"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedNodes: []ColumnLineageGraphNode{
+			{ID: "new_mid", PlanNodeID: "p2", Operation: "Transform", Column: "mid"},
+			{ID: "new_source", PlanNodeID: "p3", Operation: "Source", Column: "new_src", Terminal: true},
+		},
+		AddedEdges: []ColumnLineageGraphEdge{
+			{From: "root", To: "new_mid", SourceInputIndex: 1},
+			{From: "new_mid", To: "new_source", SourceInputIndex: 0},
+		},
+	})
+	if err != nil { t.Fatal(err) }
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) { t.Fatal("composed append graph differs from full rebuild") }
+	if !reflect.DeepEqual(next.forward, full.forward) || !reflect.DeepEqual(next.reverse, full.reverse) {
+		t.Fatal("composed append adjacency differs from full rebuild")
+	}
+	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+		t.Fatalf("composed append topological order is invalid: %v", next.topological)
+	}
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatalf("composed append dependency matrix differs: got %#v want %#v", next.dependencyMatrix, full.dependencyMatrix)
+	}
+	if next.positions["root"] != base.positions["root"] || next.positions["existing"] != base.positions["existing"] {
+		t.Fatal("composed append changed existing node positions")
+	}
+	if !reflect.DeepEqual(base.Graph(), graph) { t.Fatal("composed append mutated base graph") }
+}

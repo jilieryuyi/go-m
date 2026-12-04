@@ -3536,3 +3536,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Design stable tombstone positions for node removals before optimizing deletion; do not compact positions while older snapshots may still reference them.
 - Add randomized mixed node/edge patch sequences and full-rebuild parity checks.
 - Benchmark node append, edge-bearing append, and deletion separately.
+
+- Extend the P7-619 node append fast path to added-edge batches; retain full rebuild for node removals, node metadata updates combined with topology changes, and edge removals until dedicated incremental algorithms are implemented.

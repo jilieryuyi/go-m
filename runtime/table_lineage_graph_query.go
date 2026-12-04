@@ -418,10 +418,21 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	// Metadata-only node patches do not change graph connectivity. Validate the
 	// complete candidate, then reuse immutable adjacency/topology/root indexes.
 	if len(changes.AddedNodes) > 0 && len(changes.RemovedNodeIDs) == 0 &&
-		len(changes.UpdatedNodes) == 0 && len(changes.AddedEdges) == 0 &&
-		len(changes.RemovedEdges) == 0 {
+		len(changes.UpdatedNodes) == 0 && len(changes.RemovedEdges) == 0 {
 		if err := candidate.Validate(); err != nil { return nil, err }
-		return i.reindexAppendedNodes(candidate, changes.AddedNodes), nil
+		// First extend the stable node-position space without connectivity,
+		// then compose the existing edge-only copy-on-write patcher.
+		nodeOnly := TableLineageGraph{
+			Roots: append([]TableLineageRoot(nil), candidate.Roots...),
+			Nodes: cloneTableLineageGraph(candidate).Nodes,
+			Edges: cloneTableLineageGraph(i.graph).Edges,
+		}
+		if err := nodeOnly.Validate(); err != nil { return nil, err }
+		appended := i.reindexAppendedNodes(nodeOnly, changes.AddedNodes)
+		if len(changes.AddedEdges) == 0 {
+			return appended, nil
+		}
+		return appended.reindexEdges(candidate, changes), nil
 	}
 	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.AddedEdges) == 0 && len(changes.RemovedEdges) == 0 &&

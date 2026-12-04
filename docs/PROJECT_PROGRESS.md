@@ -1705,3 +1705,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Node-only additions now extend the immutable index without rebuilding existing positions or adjacency. New nodes are appended to the stable position and topological spaces.
 - Root and dependency indexes are refreshed from the validated candidate. Additions involving edges or removals continue through the safe full rebuild path.
 - Added parity and snapshot-isolation tests; no performance claim is made until CI and benchmarks complete.
+
+
+### P7-619 composition extension
+
+- Extended the append-only node path to compose with edge-only copy-on-write adjacency updates and the bounded topological repairer. A batch may now add disconnected or connected nodes, provided it does not also update/remove nodes or remove edges.
+- The composed path validates the final graph first, constructs a node-only intermediate snapshot, then applies added edges against the extended stable-position space. Unsupported mixed patches retain the full rebuild fallback.
+- Added a connected two-node insertion parity test covering adjacency, topology validity, dependency rows, stable positions, and base-snapshot isolation.
