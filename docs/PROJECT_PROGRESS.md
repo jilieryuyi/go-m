@@ -1855,3 +1855,8 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Removed per-backward-edge hash-set allocation in favor of batch-scoped epoch marks.
 - Reused traversal and reorder buffers; cycle intersection is detected during traversal.
 - This is an allocation-oriented code change, not a measured performance claim. Exact-HEAD CI and benchmarks are pending.
+
+
+### P7-635 benchmark added
+
+Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nodes with batches of 2, 4, and 8 backward edges. Benchmark execution and before/after comparison remain pending; no measured performance claim is made.
