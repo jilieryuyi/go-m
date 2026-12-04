@@ -304,16 +304,23 @@ type tableColumnDependencyVisitKey struct {
 // concurrent graph queries without synchronization.
 type tableColumnDependencyWorkspace struct {
 	queue []tableColumnDependencyState
-	visited map[tableColumnDependencyVisitKey]struct{}
-	seenSources map[string]struct{}
-	seenReferences map[string]struct{}
+	visited map[tableColumnDependencyVisitKey]uint64
+	seenSources map[string]uint64
+	seenReferences map[string]uint64
+	generation uint64
 }
 
+// reset starts an isolated root traversal. Generation stamps avoid clearing
+// the maps on every root; stale entries are ignored by the current generation.
 func (w *tableColumnDependencyWorkspace) reset() {
 	w.queue = w.queue[:0]
-	clear(w.visited)
-	clear(w.seenSources)
-	clear(w.seenReferences)
+	w.generation++
+	if w.generation == 0 {
+		clear(w.visited)
+		clear(w.seenSources)
+		clear(w.seenReferences)
+		w.generation = 1
+	}
 }
 
 func buildTableColumnDependencyRows(
@@ -325,7 +332,7 @@ func buildTableColumnDependencyRows(
 }
 
 // buildTableColumnDependencyRowsWithWorkspace computes a batch of output rows
-// while reusing queue capacity and visited/dedup maps between roots. The
+// while reusing queue capacity and generation-stamped maps between roots. The
 // traversal remains path-aware: distinct source paths through a shared DAG
 // node must remain distinct in SourceReferences.
 func buildTableColumnDependencyRowsWithWorkspace(
@@ -334,10 +341,18 @@ func buildTableColumnDependencyRowsWithWorkspace(
 	adj map[string][]ColumnLineageGraphEdge,
 	workspace *tableColumnDependencyWorkspace,
 ) []TableColumnDependency {
-	if workspace == nil { workspace = &tableColumnDependencyWorkspace{} }
-	if workspace.visited == nil { workspace.visited = make(map[tableColumnDependencyVisitKey]struct{}) }
-	if workspace.seenSources == nil { workspace.seenSources = make(map[string]struct{}) }
-	if workspace.seenReferences == nil { workspace.seenReferences = make(map[string]struct{}) }
+	if workspace == nil {
+		workspace = &tableColumnDependencyWorkspace{}
+	}
+	if workspace.visited == nil {
+		workspace.visited = make(map[tableColumnDependencyVisitKey]uint64)
+	}
+	if workspace.seenSources == nil {
+		workspace.seenSources = make(map[string]uint64)
+	}
+	if workspace.seenReferences == nil {
+		workspace.seenReferences = make(map[string]uint64)
+	}
 
 	result := make([]TableColumnDependency, 0, len(roots))
 	for _, root := range roots {
@@ -348,28 +363,36 @@ func buildTableColumnDependencyRowsWithWorkspace(
 			current := workspace.queue[head]
 			stateKey := tableColumnDependencyVisitKey{
 				nodeID: current.nodeID,
-					path: fmt.Sprintf("%q", current.path),
+				path: fmt.Sprintf("%q", current.path),
 			}
-			if _, visited := workspace.visited[stateKey]; visited { continue }
-			workspace.visited[stateKey] = struct{}{}
+			if workspace.visited[stateKey] == workspace.generation {
+				continue
+			}
+			workspace.visited[stateKey] = workspace.generation
 			node, ok := byID[current.nodeID]
-			if !ok { continue }
-			if node.Unresolved { row.Unresolved = true }
+			if !ok {
+				continue
+			}
+			if node.Unresolved {
+				row.Unresolved = true
+			}
 			if node.Terminal {
-				if _, seen := workspace.seenSources[node.Column]; !seen {
-					workspace.seenSources[node.Column] = struct{}{}
+				if workspace.seenSources[node.Column] != workspace.generation {
+					workspace.seenSources[node.Column] = workspace.generation
 					row.SourceColumns = append(row.SourceColumns, node.Column)
 				}
 				path := current.path
-				if len(path) == 0 && len(node.SourcePath) > 0 { path = node.SourcePath }
+				if len(path) == 0 && len(node.SourcePath) > 0 {
+					path = node.SourcePath
+				}
 				source := TableColumnDependencySource{
 					NodeID: node.ID, PlanNodeID: node.PlanNodeID,
 					Operation: node.Operation, ColumnName: node.Column,
 					Path: append([]string(nil), path...),
 				}
 				identity := lineageDependencyIdentity(source)
-				if _, seen := workspace.seenReferences[identity]; !seen {
-					workspace.seenReferences[identity] = struct{}{}
+				if workspace.seenReferences[identity] != workspace.generation {
+					workspace.seenReferences[identity] = workspace.generation
 					row.SourceReferences = append(row.SourceReferences, source)
 				}
 			}
