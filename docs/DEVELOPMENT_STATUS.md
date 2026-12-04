@@ -6086,7 +6086,7 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 
 - `EvaluateProgram` snapshots the full Program before creating lazy runtime values; `EvaluateSection` snapshots direct section declarations.
 - This closes a deferred-evaluation ownership bug: changing parser-owned AST after evaluation returned can no longer rewrite retained section member expressions.
-- Added regressions for both public entry points, mutating literals before forcing exported lazy fields.
+- Added regressions for both public section entry points and expression documents, mutating literals before forcing exported lazy fields or list items.
 - Program evaluation uses an internal already-snapshotted section path to avoid redundant per-section copies.
 - Runtime snapshots do not clone Environment values or host resources; concurrent mutation during snapshot creation remains unsupported.
-- Exact-HEAD Go tests and CI are pending; no pass is claimed.
+- The initial GitHub Actions run and its retry both reported failure, but the job log endpoint returned no step details; root cause is unknown. A further expression-document regression was committed afterward and awaits CI. No pass is claimed.
