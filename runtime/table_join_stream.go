@@ -203,6 +203,12 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			it.initErr = wrapped
 			return wrapped
 		}
+		// A lazy build-key thunk can cancel the consumer and still return a
+		// valid key. Do not mutate or publish the local index in that turn;
+		// the deferred reservation rollback leaves the snapshot retryable.
+		if err := ctx.HostContext().Err(); err != nil {
+			return err
+		}
 		if !ok {
 			nextCapacity := cap(fallbackRows)
 			var slackBytes int64
