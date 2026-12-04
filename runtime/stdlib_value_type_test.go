@@ -609,8 +609,22 @@ func TestValueIsRejectsIncompatibleNamedFunctionParameters(t *testing.T) {
 	}
 }
 
-func TestFunctionTypeReflectionReportsDeclaredReturnType(t *testing.T) {
-	got := evalTypeLibrary(t, `Type.FunctionReturn(type function (value as number, optional fallback as text) as logical)`)
-	info, ok := got.TypeInfo()
-	if !ok || info.String() != "logical" { t.Fatalf("function return reflection = %v, want type logical", got) }
+func TestFunctionTypeReflectionReportsDeclaredParameterAndReturnTypes(t *testing.T) {
+	context := NewEvaluationContext()
+	parameters := evalTypeLibrary(t, `Type.FunctionParameters(type function (value as number, optional fallback as text) as logical)`)
+	valueParameter, found, err := parameters.FieldWithContext("value", context)
+	if err != nil || !found { t.Fatalf("value parameter reflection = %v, %v, %v", valueParameter, found, err) }
+	valueType, found, err := valueParameter.FieldWithContext("Type", context)
+	if err != nil || !found { t.Fatalf("value parameter type reflection = %v, %v, %v", valueType, found, err) }
+	valueTypeInfo, ok := valueType.TypeInfo()
+	if !ok || valueTypeInfo.String() != "number" { t.Fatalf("value parameter type = %v, want number", valueType) }
+	fallback, found, err := parameters.FieldWithContext("fallback", context)
+	if err != nil || !found { t.Fatalf("fallback parameter reflection = %v, %v, %v", fallback, found, err) }
+	optional, found, err := fallback.FieldWithContext("Optional", context)
+	if err != nil || !found { t.Fatalf("fallback optional reflection = %v, %v, %v", optional, found, err) }
+	isOptional, valid := optional.Logical()
+	if !valid || !isOptional { t.Fatalf("fallback optional = %v, want true", optional) }
+	result := evalTypeLibrary(t, `Type.FunctionReturn(type function (value as number, optional fallback as text) as logical)`)
+	resultInfo, ok := result.TypeInfo()
+	if !ok || resultInfo.String() != "logical" { t.Fatalf("function return reflection = %v, want type logical", result) }
 }
