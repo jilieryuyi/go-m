@@ -6795,3 +6795,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - After every revision, compare graph contents, both adjacency directions, deterministic topological order/ranks, terminal positions, and dependency rows against a fresh full rebuild.
 - Validate stable-slot mappings, stable-slot adjacency, and append-only slot capacity across revisions.
 - Exact-HEAD Go execution, race detection, vet, and benchmark results remain unverified.
+
+
+## P7-632 — Randomized backward-edge topological repair parity
+
+- Added deterministic randomized coverage across 100 DAGs (8–32 nodes), with up to four successive valid backward-edge insertions per graph.
+- Candidate insertions violate the cached topological order but are filtered to avoid introducing a cycle.
+- Every revision validates the repaired order against graph edges and compares adjacency/dependency indexes with a fresh rebuild.
+- Prior graph and topological snapshots are checked for immutability.
+- Exact-HEAD Go execution and CI remain unverified.
