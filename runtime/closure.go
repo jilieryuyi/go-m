@@ -45,15 +45,16 @@ func NewClosure(function *ast.FunctionExpr, captured *Environment, evaluator Exp
 	if function == nil || function.Body == nil || captured == nil {
 		return nil, ErrInvalidClosure
 	}
-	if _, err := closureCallParameters(function.Parameters); err != nil {
+	snapshot := ast.CloneFunctionExpr(function)
+	if _, err := closureCallParameters(snapshot.Parameters); err != nil {
 		return nil, err
 	}
-	return &Closure{function: function, captured: captured, evaluator: evaluator}, nil
+	return &Closure{function: snapshot, captured: captured, evaluator: evaluator}, nil
 }
 
 func (c *Closure) Function() *ast.FunctionExpr {
 	if c == nil { return nil }
-	return c.function
+	return ast.CloneFunctionExpr(c.function)
 }
 
 // FunctionType returns the closure's declared M function signature.
