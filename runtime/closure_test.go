@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"context"
 	"fmt"
 	"testing"
 
@@ -251,5 +252,22 @@ func TestClosureOptionalTypedParameterDistinguishesOmissionFromNull(t *testing.T
 	explicitNull := NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
 	if _, err := closure.InvokeWithThunks([]*Thunk{explicitNull}, NewEvaluationContext()); !errors.Is(err, ErrFunctionTypeMismatch) {
 		t.Fatalf("explicit null should be checked against non-nullable annotation, got %v", err)
+	}
+}
+
+
+func TestClosureDoesNotPublishResultAfterCancellation(t *testing.T) {
+	hostContext, cancel := context.WithCancel(context.Background())
+	evaluator := ExpressionEvaluatorFunc(func(ast.Expr, *Environment) (Value, error) {
+		cancel()
+		return NumberFromInt64(42), nil
+	})
+	closure, err := NewClosure(function(), NewEnvironment(nil), evaluator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = closure.InvokeWithContext(nil, NewEvaluationContext(hostContext))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("closure invocation error = %v, want context.Canceled", err)
 	}
 }
