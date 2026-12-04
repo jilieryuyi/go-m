@@ -64,6 +64,7 @@ See:
 - [P8-80 — Cached-index reads during later-index production](docs/P8-80.md)
 - [P8-81 — Canceled producer panic and retry](docs/P8-81.md)
 - [P8-82 — Nested generator cancellation and panic recovery](docs/P8-82.md)
+- [P8-83 — Nested generator error ownership and retry](docs/P8-83.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
