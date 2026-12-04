@@ -6908,3 +6908,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added tests for mixed node/edge/root changes, edge metadata replacement, snapshot immutability, stable-slot mappings, and deterministic randomized comparison against full rebuilds.
 
 - Exact target slice ordering is part of the reconciliation contract; unsupported mixed patches or order mismatches use a validated rebuild with stable-slot inheritance rather than returning a reordered approximation.
+
+
+## P7-644 — Stable-slot compaction
+
+- Added explicit `CompactStableSlots`, returning a new immutable index and old-slot-to-new-slot remap. Tombstones map to `-1`; live identities are compacted in graph node order.
+- Graph roots/nodes/edges remain unchanged, and stable-slot dense mappings plus forward/reverse adjacency are rebuilt and validated. The old index remains usable and unmodified.
+- Added regression tests for root removal, tombstone remapping, graph preservation, adjacency validity, and invalid receiver handling.
