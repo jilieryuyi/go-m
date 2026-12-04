@@ -160,37 +160,30 @@ func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) 
 	}
 
 	total := canceledWaiters + liveWaiters
-	contexts := make([]*observedAfterFuncContext, canceledWaiters)
+	contexts := make([]*observedAfterFuncContext, total)
 	cancels := make([]context.CancelFunc, canceledWaiters)
 	results := make(chan error, total)
 	for i := 0; i < total; i++ {
 		base, cancel := context.WithCancel(context.Background())
+		contexts[i] = &observedAfterFuncContext{Context: base}
 		if i < canceledWaiters {
-			contexts[i] = &observedAfterFuncContext{Context: base}
 			cancels[i] = cancel
-			go func(ctx context.Context) {
-				_, err := thunk.Force(NewEvaluationContextWithContext(ctx))
-				results <- err
-			}(contexts[i])
-		} else {
-			go func(ctx context.Context) {
-				_, err := thunk.Force(NewEvaluationContextWithContext(ctx))
-				results <- err
-			}(base)
-			// The live waiter contexts are intentionally not canceled.
-			_ = cancel
 		}
+		go func(ctx context.Context) {
+			_, err := thunk.Force(NewEvaluationContextWithContext(ctx))
+			results <- err
+		}(contexts[i])
 	}
 
 	registrationDeadline := time.Now().Add(2 * time.Second)
 	for {
 		registered := 0
 		for _, ctx := range contexts {
-			if ctx != nil && ctx.registrations.Load() == 1 {
+			if ctx.registrations.Load() == 1 {
 				registered++
 			}
 		}
-		if registered == canceledWaiters {
+		if registered == total {
 			break
 		}
 		if time.Now().After(registrationDeadline) {
@@ -242,12 +235,12 @@ func TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation(t *testing.T) 
 		t.Fatalf("evaluator calls = %d, want 1 (permanent failure must be memoized)", got)
 	}
 	for i, ctx := range contexts {
+		if i >= canceledWaiters {
+			if got := ctx.stopCalls.Load(); got != 1 { t.Fatalf("live waiter %d stop calls = %d, want 1", i, got) }
+			continue
+		}
 		deadline := time.Now().Add(time.Second)
-		for ctx.callbacks.Load() != 1 && time.Now().Before(deadline) {
-			time.Sleep(time.Millisecond)
-		}
-		if got := ctx.callbacks.Load(); got != 1 {
-			t.Fatalf("canceled waiter %d callback completions = %d, want 1", i, got)
-		}
+		for ctx.callbacks.Load() != 1 && time.Now().Before(deadline) { time.Sleep(time.Millisecond) }
+		if got := ctx.callbacks.Load(); got != 1 { t.Fatalf("canceled waiter %d callback completions = %d, want 1", i, got) }
 	}
 }
