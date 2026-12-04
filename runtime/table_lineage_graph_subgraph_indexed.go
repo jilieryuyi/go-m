@@ -56,10 +56,25 @@ func (i *TableLineageGraphIndex) subgraphForOutputsIndexed(outputNames []string)
 		}
 	}
 
+	nodeCount := 0
+	for _, isReachable := range reachable {
+		if isReachable {
+			nodeCount++
+		}
+	}
+	edgeCount := 0
+	for _, edge := range i.graph.Edges {
+		fromSlot, fromExists := i.stableSlots[edge.From]
+		toSlot, toExists := i.stableSlots[edge.To]
+		if fromExists && toExists && reachable[fromSlot] && reachable[toSlot] {
+			edgeCount++
+		}
+	}
+
 	result := TableLineageGraph{
 		Roots: append([]TableLineageRoot(nil), selectedRoots...),
-		Nodes: make([]ColumnLineageGraphNode, 0),
-		Edges: make([]ColumnLineageGraphEdge, 0),
+		Nodes: make([]ColumnLineageGraphNode, 0, nodeCount),
+		Edges: make([]ColumnLineageGraphEdge, 0, edgeCount),
 	}
 	for _, node := range i.graph.Nodes {
 		slot, exists := i.stableSlots[node.ID]
