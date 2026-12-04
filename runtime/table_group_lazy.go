@@ -16,6 +16,7 @@ type groupLazyIterator struct {
 	keys         []string
 	aggregations []TableAggregation
 	kind         GroupKind
+	comparer     Value
 	inner        TableRowIterator
 	initialized  bool
 	initErr      error
@@ -29,7 +30,7 @@ type groupLazyIterator struct {
 func (it *groupLazyIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return it.initErr }
 	it.initialized = true
-	grouped, err := it.source.groupWithStats(context, it.keys, it.aggregations, it.kind, it.stats)
+	grouped, err := it.source.groupWithStats(context, it.keys, it.aggregations, it.kind, it.stats, it.comparer)
 	if err != nil {
 		// Evaluation budgets are scoped to the supplied context. Do not turn a
 		// budget exhaustion into a permanent initialization failure: callers may
@@ -87,6 +88,7 @@ func (it *groupLazyIterator) Close() error {
 	it.source = nil
 	it.keys = nil
 	it.aggregations = nil
+	it.comparer = Value{}
 	return it.closeErr
 }
 
@@ -106,6 +108,16 @@ func groupKindName(kind GroupKind) string {
 // complete source before yielding output. Existing evaluation budgets and
 // cancellation checks are reused by Group.
 func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind GroupKind) (*Table, error) {
+	return t.GroupLazyWithComparer(keys, aggregations, kind, Value{})
+}
+
+// GroupLazyWithComparer defers grouping and optionally compares composite keys
+// with an M comparer. Single-column keys are passed as scalar values; multiple
+// keys are passed as a list in the declared key-column order.
+func (t *Table) GroupLazyWithComparer(keys []string, aggregations []TableAggregation, kind GroupKind, comparer Value) (*Table, error) {
+	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull && comparer.Kind() != KindFunction {
+		return nil, fmt.Errorf("Table.Group comparer must be a function or null")
+	}
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if len(keys) == 0 { return nil, fmt.Errorf("Table.Group requires at least one key column") }
 	if kind != GroupKindGlobal && kind != GroupKindLocal { return nil, fmt.Errorf("unsupported group kind %d", kind) }
@@ -130,7 +142,7 @@ func (t *Table) GroupLazy(keys []string, aggregations []TableAggregation, kind G
 	aggregationCopy := append([]TableAggregation(nil), aggregations...)
 	for i := range aggregationCopy { aggregationCopy[i].InputColumns = append([]string(nil), aggregationCopy[i].InputColumns...) }
 	grouped, err := NewLazyTable(columns, func() (TableRowIterator, error) {
-		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind}, nil
+		return &groupLazyIterator{source: t, keys: keyCopy, aggregations: aggregationCopy, kind: kind, comparer: comparer}, nil
 	})
 	if err != nil { return nil, err }
 	grouped.planOperation = "Group"
