@@ -941,7 +941,7 @@ func (p *Parser) isIdentifierWord(t token.Token, word string) bool {
 }
 
 func (p *Parser) badExpr(t token.Token) ast.Expr {
-	return &ast.Literal{Base: ast.Base{Range: spanOf(t)}, Kind: token.Illegal, Value: t.Literal}
+	return &ast.ErrorExpr{Base: ast.Base{Range: spanOf(t)}}
 }
 
 func (p *Parser) expect(kind token.Kind, message string) token.Token {
