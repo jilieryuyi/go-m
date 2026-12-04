@@ -79,3 +79,22 @@ func TestExecuteTableLineageGraphRevisionWithCacheValidatesBeforeEvaluation(t *t
 		t.Fatal("evaluator ran before cache publication inputs were validated")
 	}
 }
+
+func TestExecuteTableLineageGraphRevisionWithCacheRejectsContextMismatch(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	plan.ExecutionContext = "snapshot-a"
+	called := false
+	_, err := ExecuteTableLineageGraphRevisionWithCache(
+		context.Background(), graph, plan, "snapshot-b", NewMemoryTableLineageResultCache(), 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			called = true
+			return nil, nil
+		},
+	)
+	if err == nil {
+		t.Fatal("expected execution-context mismatch")
+	}
+	if called {
+		t.Fatal("evaluator ran with a mismatched execution context")
+	}
+}
