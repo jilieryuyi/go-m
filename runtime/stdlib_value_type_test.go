@@ -1309,6 +1309,15 @@ func TestValueMetadataStandardLibraryRoundTrip(t *testing.T) {
 }
 
 func TestMetadataAndDeclaredTypeRemainIndependent(t *testing.T) {
+	publicReplacement := evalTypeLibrary(t, `Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Tag = "public"])`)
+	if declared, ok := publicReplacement.DeclaredType(); !ok || declared.String() != "number" {
+		t.Fatalf("Value.ReplaceMetadata discarded declared type: %v, %v", declared, ok)
+	}
+	publicRemoval := evalTypeLibrary(t, `Value.RemoveMetadata(Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Tag = "temporary"]))`)
+	if declared, ok := publicRemoval.DeclaredType(); !ok || declared.String() != "number" {
+		t.Fatalf("Value.RemoveMetadata discarded declared type: %v, %v", declared, ok)
+	}
+
 	value := evalTypeLibrary(t, `Value.ReplaceType(42, type number) meta [Tag = "attached"]`)
 	declared, ok := value.DeclaredType()
 	if !ok || declared.String() != "number" {
