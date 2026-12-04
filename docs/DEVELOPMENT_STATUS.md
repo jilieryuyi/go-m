@@ -6216,3 +6216,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added tests for metadata access, empty metadata, replacement, and invalid metadata types.
 - Metadata propagation through all transforms and serialization remains unverified/incomplete.
 - Exact-HEAD CI test execution has not been confirmed.
+
+
+## P7-571 — annotation coexistence (2026-12-04)
+
+- Confirmed metadata records and declared-type annotations coexist without overwriting each other when Value.ReplaceMetadata and Value.ReplaceType are applied in either order.
+- Added interpreter and execution-plan regression tests; underlying value kind and payload are asserted unchanged.
+- No public standard-library surface change; StandardLibraryVersion remains 75.
+- This does not imply metadata is preserved by all value-transforming functions or host serialization paths.
+- Exact-HEAD Go test success remains unverified due to Actions runner jobs with zero executed steps.
