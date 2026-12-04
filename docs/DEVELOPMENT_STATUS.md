@@ -6298,3 +6298,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Evidence is limited to the listed expressions; joins, other group aggregations, custom comparers, and row-level metadata remain open.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
+
+## P7-581 — flat and nested join metadata (2026-12-04)
+
+- Added M-level regression coverage for left- and right-side cell metadata retention in Table.Join.
+- Added a nested-result case verifying Table.NestedJoin retains metadata on a right-side cell inside its nested table.
+- These cases concern matched cell values only; container metadata, unmatched rows across all JoinKind values, comparer callbacks, and lazy failure/re-enumeration remain open.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified; no completed Actions runner result is available.
