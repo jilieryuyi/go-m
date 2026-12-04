@@ -305,3 +305,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-382 — Join index reservation ownership and Close lifecycle](docs/P7-382.md)
 - [P7-383 — Provisional Join output reservation lifecycle](docs/P7-383.md)
 - [P7-384 — Nested expansion iterator close-error replay](docs/P7-384.md)
+- [P7-385 — Join cleanup under probe Close failure](docs/P7-385.md)
