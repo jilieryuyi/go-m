@@ -7860,3 +7860,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `runtime/host_dispatcher_callable_depth_test.go` to verify nested re-entry is limited and depth frames are released.
 - See `docs/P8-88.md`.
 - CI/test/race/vet status remains unverified; latest CI jobs have failed without step logs.
+
+
+## Latest continuation (2026-12-05, P8-89)
+
+- Centralized the legacy Callable depth reservation in `invokeLegacyCallableWithContext`.
+- Both `Evaluator.evaluateInvocation` and `invokeHostFunction` now use the same helper; NativeFunction and Closure remain specialized.
+- Added `runtime/legacy_callable_depth_test.go` for panic cleanup and nil-context handling.
+- Confirmed List.Transform, List.TransformMany, List.Accumulate, Table.TransformColumns, and Table.Group callbacks use `invokeHostFunction`.
+- `invokeMFunction` remains under investigation for Table.TransformRows and List.Generate; coverage is not yet claimed.
+- See `docs/P8-89.md`. CI/test/race/vet status remains unverified because failed jobs expose no step logs.
