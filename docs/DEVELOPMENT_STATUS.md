@@ -7689,3 +7689,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Verifies all mixed-index waiters join the first attempt, a single waiter takes over the retry, remaining waiters rejoin it, and each prefix index is successfully published exactly once.
 - The original owner correctly receives its initial transient error; waiting consumers receive values from the shared retry. The test also checks the completed prefix and cache-hit behavior.
 - See `docs/P8-68.md`. Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-69)
+
+- Audited listGeneratorData.item against the existing thunk publication contract and found that the generator did not recheck owner cancellation after its producer callback returned.
+- Fixed the publication boundary: while holding the generator mutex, recheck the owner's host context; if canceled, discard the callback result and treat the attempt as transient so the producer remains available for a live retry.
+- Added TestListGeneratorCanceledOwnerCannotPublishSuccessfulCallbackResult, covering a callback that deliberately ignores cancellation and returns a successful value. It verifies no publication occurs for the canceled owner and a subsequent live evaluation can retry successfully.
+- See docs/P8-69.md. Go tests, race detector, and vet remain unexecuted in this environment.
