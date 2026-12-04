@@ -1393,3 +1393,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Uses linear matching for custom comparers; default grouping retains its existing hash path.
 - Added source-level tests for case-insensitive and composite key grouping plus invalid comparer values.
 - StandardLibraryVersion: 72. Runtime tests are not yet verified.
+
+
+## 2026-12-04 — P7-456 NestedJoin key equality comparers
+
+- Added the optional `Table.NestedJoin` seventh parameter for per-key comparer functions.
+- Numeric comparer results follow three-way ordering: -1 / 0 / 1; zero matches keys.
+- Added comparer-based pairwise matching and retained default hash-accelerated joins when comparers are omitted.
+- Added source-level coverage for case-insensitive join and invalid comparer forms/results.
+- StandardLibraryVersion: 73. Runtime tests are not yet verified.
