@@ -1,47 +1,26 @@
 # Section runtime foundation
 
-The parser produces an `ast.Program` containing one or more `ast.Section` declarations. The runtime's `Evaluator.EvaluateProgram` initializes these declarations into independent lexical scopes.
+The parser produces an `ast.Program` containing one or more `ast.Section` declarations. `Evaluator.EvaluateProgram` creates a shared program scope and lazy section scopes.
 
-## Evaluate a section document
+## Current M section semantics
 
-```go
-program, diagnostics := parser.Parse(`
-section Sales;
-    shared Total = Taxed + 10;
-    Taxed = Base * 2;
-    Base = 15;
-`)
-if len(diagnostics) != 0 {
-    return diagnostics
-}
+- Every member is declared before any member expression is installed, so same-section forward references work.
+- Member expressions are memoized thunks and are evaluated only when referenced.
+- `SectionName!Member` can access any member in another section, including a member not marked `shared`.
+- `shared` controls unqualified lookup from other sections. A local member shadows a shared member with the same name.
+- If multiple sections declare the same shared name, unqualified access fails with `ErrAmbiguousSharedMember` only when the name is forced. Qualified access remains section-specific.
+- `#sections` is a lazy global record keyed by section name; each section record contains all members, including non-shared members.
+- `#shared` is a lazy global record containing shared section members. Duplicate shared names remain ambiguous when forced.
+- A single-section `EvaluateProgram` call retains the host convenience behavior of returning that section's shared export record. A multi-section call returns the section record view with all members.
+- Empty sections produce an empty member record.
+- Member errors are forced lazily and participate in the shared thunk cycle/error model.
 
-exports, err := runtime.NewEvaluator().EvaluateProgram(
-    program,
-    runtime.NewEnvironment(nil),
-)
-if err != nil {
-    return err
-}
+## Metadata and host boundaries
 
-total, found, err := exports.FieldWithContext(
-    "Total",
-    runtime.NewEvaluationContext(),
-)
-if err != nil || !found {
-    return err
-}
-_ = total
-```
+Section and member literal attributes are parsed and deep-cloned in the AST, but are not yet exposed as runtime metadata. The current `#shared` view includes section-shared members; merging arbitrary identifiers from the host environment into the M global shared record remains a separate integration task. External section loading and document linking are not implemented.
 
-## Current semantics
+## Specification basis
 
-- Every member is declared before any member expression is installed, so forward references resolve.
-- Member expressions are represented by memoizing thunks and are evaluated only when referenced.
-- Members declared with `shared` are exported. Non-shared members remain visible to other members in the same section but are not present in the export record.
-- `SectionName!Member` resolves a shared member through the program scope. Multiple sections are returned as a record keyed by section name; a single section returns its export record directly.
-- Cyclic dependencies are detected by the existing evaluation context when a member is forced.
-- The runtime does not force every member during initialization; an unused member with an unresolved reference does not fail the whole section.
+The visibility and introspection rules follow the Microsoft M sections specification: https://learn.microsoft.com/en-us/powerquery-m/m-spec-sections
 
-## Deliberate boundaries
-
-This is an initial execution model, not complete M section semantics. Section attributes are parsed but not yet applied as runtime metadata. External section loading, connector imports, shared global environment conventions, exact privacy/error semantics, and specification-derived compatibility fixtures remain open. A full section conformance suite is required before treating this subsystem as complete.
+This is still an incomplete section implementation; compatibility fixtures and host integration require further work.
