@@ -7062,3 +7062,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The new test verifies pre-existing destination prefix preservation, same backing-array reuse, reference parity for two batches, and no path-state leakage.
 - Added a 32-root/64-fan-out benchmark comparing allocating and reusable result buffers. No benchmark result is available yet.
 - Local gofmt, unit tests, race, vet, and benchmark execution remain unverified; recent CI runs still expose no useful logs or artifacts.
+
+
+### P7-657 CI follow-up
+
+- GitHub Actions run #5968 for commit `14046836` failed about three seconds after creation.
+- The `test` job again has no exposed step list or logs URL, and the run has no artifacts. The failure point remains unknown; no code-level cause is established.
