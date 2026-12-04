@@ -2306,3 +2306,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Implemented full-member section records, lazy shared-name resolution, duplicate shared-name errors on demand, and `#sections` / `#shared` intrinsic records.
 - Added source regressions for qualified private access, global shared lookup, local shadowing, ambiguity, and introspection. These remain unexecuted because Actions jobs have no steps/logs/artifacts and local Go execution is unavailable.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no increase based on unexecuted code.
+
+## P8-18 — Host globals in #shared (2026-12-05)
+
+- Extended `#shared` to include caller-visible host bindings, retaining nearest-scope lexical shadowing and lazy evaluation.
+- Added an explicit lazy collision error when a host global conflicts with a section-shared name; duplicate section-shared names keep their distinct ambiguity sentinel.
+- Added regression coverage for host thunk laziness and collision timing. The changes remain unverified by executed Go tests due to Actions jobs with no steps and unavailable local execution.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
