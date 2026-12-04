@@ -1225,3 +1225,13 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - No production change was needed: the existing projection cursor and pending-field state already provide this recovery behavior.
 - Fallback comparison cursor remains limited to completed row comparisons; interruption inside a recursive equality operation is explicitly not claimed as resumable.
 - Local Go tests, gofmt, race, and vet have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-364 resumable structural equality for Distinct fallback
+
+- Replaced recursive structural equality traversal with an explicit work stack. The stack records unfinished List/Record child comparisons and removes each completed child as it is committed.
+- Added a resumable equality state used by Distinct's composite-value fallback. Cancellation or a transient lazy-value failure retains the current comparison and resumes it with the next healthy evaluation context.
+- Distinct cleanup now releases the pending equality work stack along with the fallback index and pending row state.
+- Added a nested lazy-list regression that cancels during the second composite child, then verifies retry does not re-evaluate the already completed first child.
+- This change preserves the existing equality contract: kind-sensitive comparison, ordered List elements, and ordered Record field names/values.
+- Formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified; no passing validation is claimed.

@@ -1199,6 +1199,7 @@ type distinctTableIterator struct {
 	fallbackCursor int
 	pendingDuplicate bool
 	hasPendingDecision bool
+	pendingEquality *valueEqualityState
 }
 
 func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, error) {
@@ -1296,8 +1297,12 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	for it.fallbackCursor < len(it.fallback) {
 		if err := context.HostContext().Err(); err != nil { return false, err }
 		if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
-		equal, compareErr := valuesEqualWithContext(row, it.fallback[it.fallbackCursor], context)
+		if it.pendingEquality == nil {
+			it.pendingEquality = newValueEqualityState(row, it.fallback[it.fallbackCursor])
+		}
+		equal, compareErr := it.pendingEquality.Next(context)
 		if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
+		it.pendingEquality = nil
 		it.fallbackCursor++
 		if err := context.HostContext().Err(); err != nil {
 			if equal { it.pendingDuplicate = true; it.hasPendingDecision = true }
@@ -1452,6 +1457,7 @@ func (it *distinctTableIterator) releaseState() {
 	it.fallbackCursor = 0
 	it.pendingDuplicate = false
 	it.hasPendingDecision = false
+	it.pendingEquality = nil
 }
 
 func (it *distinctTableIterator) Close() error {

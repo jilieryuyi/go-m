@@ -4675,3 +4675,14 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added the inverse test proving List.Buffer does not open or materialize a nested lazy table; an explicit subsequent Table.Buffer consumes that table once.
 - These tests establish the shallow boundary for both operations: eagerly buffer the outer container while preserving nested runtime values as-is.
 - Go formatting and test execution remain pending; current CI runs have not exposed executable job steps.
+
+
+
+
+## P7-345 — Resumable composite equality in Distinct fallback
+
+- Structural equality now uses an explicit pending-pair stack instead of Go recursion, preserving ordered List and Record comparison semantics.
+- Distinct retains an in-progress equality state across cancellation and other transient evaluation failures. A retry resumes at the unfinished nested pair rather than repeating completed comparisons.
+- Close/releaseState drops the retained comparison stack.
+- Added regression coverage for cancellation inside a nested lazy List and successful retry without re-evaluating a completed sibling.
+- Validation remains pending: this workflow has not run gofmt, Go tests, race tests, or vet; exact-HEAD Actions must be checked.

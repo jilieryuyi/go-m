@@ -349,39 +349,148 @@ func compareValues(left, right Value) (int, error) {
 	return 0, fmt.Errorf("%w: relational comparison is not defined for kind %d", ErrTypeMismatch, left.Kind())
 }
 
-func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool, error) {
-	if left.Kind() != right.Kind() { return false, nil }
-	switch left.Kind() {
-	case KindInvalid, KindNull:
-		return true, nil
-	case KindLogical:
-		l, _ := left.Logical(); r, _ := right.Logical(); return l == r, nil
-	case KindNumber:
-		l, _ := left.Number(); r, _ := right.Number(); return l.Cmp(r) == 0, nil
-	case KindText:
-		l, _ := left.Text(); r, _ := right.Text(); return l == r, nil
-	case KindList:
-		l, err := left.ListWithContext(context); if err != nil { return false, err }
-		r, err := right.ListWithContext(context); if err != nil { return false, err }
-		if len(l) != len(r) { return false, nil }
-		for i := range l {
-			equal, err := valuesEqualWithContext(l[i], r[i], context)
-			if err != nil || !equal { return equal, err }
-		}
-		return true, nil
-	case KindRecord:
-		l, err := left.FieldsWithContext(context); if err != nil { return false, err }
-		r, err := right.FieldsWithContext(context); if err != nil { return false, err }
-		if len(l) != len(r) { return false, nil }
-		for i := range l {
-			if l[i].Name != r[i].Name { return false, nil }
-			equal, err := valuesEqualWithContext(l[i].Value, r[i].Value, context)
-			if err != nil || !equal { return equal, err }
-		}
-		return true, nil
-	default:
-		return false, nil
+// valueEqualityState evaluates structural equality with an explicit work stack.
+// Completed child comparisons are removed from the stack, so a transient
+// cancellation resumes at the exact unfinished child rather than restarting
+// the entire recursive comparison.
+type valueEqualityPair struct {
+	left  Value
+	right Value
+}
+
+type valueEqualityState struct {
+	pending []valueEqualityPair
+	done    bool
+	equal   bool
+}
+
+func newValueEqualityState(left, right Value) *valueEqualityState {
+	return &valueEqualityState{pending: []valueEqualityPair{{left: left, right: right}}}
+}
+
+// Next advances structural equality until it completes or the caller's
+// evaluation context is interrupted. A transient error leaves the work stack
+// intact and can be retried with another context.
+func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) {
+	if context == nil {
+		context = NewEvaluationContext()
 	}
+	if state == nil {
+		return false, fmt.Errorf("nil value equality state")
+	}
+	if state.done {
+		return state.equal, nil
+	}
+	for len(state.pending) > 0 {
+		if err := context.HostContext().Err(); err != nil {
+			return false, err
+		}
+		pair := state.pending[len(state.pending)-1]
+		if pair.left.Kind() != pair.right.Kind() {
+			state.pending = state.pending[:len(state.pending)-1]
+			state.done = true
+			state.equal = false
+			state.pending = nil
+			return false, nil
+		}
+		switch pair.left.Kind() {
+		case KindInvalid, KindNull:
+			state.pending = state.pending[:len(state.pending)-1]
+		case KindLogical:
+			left, _ := pair.left.Logical()
+			right, _ := pair.right.Logical()
+			state.pending = state.pending[:len(state.pending)-1]
+			if left != right {
+				state.done = true
+				state.equal = false
+				state.pending = nil
+				return false, nil
+			}
+		case KindNumber:
+			left, _ := pair.left.Number()
+			right, _ := pair.right.Number()
+			state.pending = state.pending[:len(state.pending)-1]
+			if left.Cmp(right) != 0 {
+				state.done = true
+				state.equal = false
+				state.pending = nil
+				return false, nil
+			}
+		case KindText:
+			left, _ := pair.left.Text()
+			right, _ := pair.right.Text()
+			state.pending = state.pending[:len(state.pending)-1]
+			if left != right {
+				state.done = true
+				state.equal = false
+				state.pending = nil
+				return false, nil
+			}
+		case KindList:
+			left, err := pair.left.ListWithContext(context)
+			if err != nil {
+				return false, err
+			}
+			right, err := pair.right.ListWithContext(context)
+			if err != nil {
+				return false, err
+			}
+			if err := context.HostContext().Err(); err != nil {
+				return false, err
+			}
+			state.pending = state.pending[:len(state.pending)-1]
+			if len(left) != len(right) {
+				state.done = true
+				state.equal = false
+				state.pending = nil
+				return false, nil
+			}
+			for i := len(left) - 1; i >= 0; i-- {
+				state.pending = append(state.pending, valueEqualityPair{left: left[i], right: right[i]})
+			}
+		case KindRecord:
+			left, err := pair.left.FieldsWithContext(context)
+			if err != nil {
+				return false, err
+			}
+			right, err := pair.right.FieldsWithContext(context)
+			if err != nil {
+				return false, err
+			}
+			if err := context.HostContext().Err(); err != nil {
+				return false, err
+			}
+			state.pending = state.pending[:len(state.pending)-1]
+			if len(left) != len(right) {
+				state.done = true
+				state.equal = false
+				state.pending = nil
+				return false, nil
+			}
+			for i := len(left) - 1; i >= 0; i-- {
+				if left[i].Name != right[i].Name {
+					state.done = true
+					state.equal = false
+					state.pending = nil
+					return false, nil
+				}
+				state.pending = append(state.pending, valueEqualityPair{left: left[i].Value, right: right[i].Value})
+			}
+		default:
+			state.pending = state.pending[:len(state.pending)-1]
+			state.done = true
+			state.equal = false
+			state.pending = nil
+			return false, nil
+		}
+	}
+	state.done = true
+	state.equal = true
+	return true, nil
+}
+
+func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool, error) {
+	return newValueEqualityState(left, right).Next(context)
 }
 
 func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environment) (Value, error) {

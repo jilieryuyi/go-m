@@ -1,0 +1,55 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestValueEqualityStateResumesAfterNestedListCancellation(t *testing.T) {
+	firstCalls := 0
+	secondCalls := 0
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	first := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(1), nil
+		}),
+	})
+	second := lazyListValue([]*Thunk{
+		NewThunk(func(*EvaluationContext) (Value, error) {
+			secondCalls++
+			if secondCalls == 1 {
+				cancel()
+			}
+			return NumberFromInt64(2), nil
+		}),
+	})
+	left := ListValue(first, second)
+	right := ListValue(
+		ListValue(NumberFromInt64(1)),
+		ListValue(NumberFromInt64(2)),
+	)
+	state := newValueEqualityState(left, right)
+
+	if equal, err := state.Next(NewEvaluationContextWithContext(cancelContext)); !errors.Is(err, context.Canceled) || equal {
+		t.Fatalf("first Next = (%t, %v), want cancellation", equal, err)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("calls after cancellation: first=%d second=%d, want 1 and 1", firstCalls, secondCalls)
+	}
+
+	equal, err := state.Next(NewEvaluationContext())
+	if err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("calls after retry: first=%d second=%d, want completed first child retained", firstCalls, secondCalls)
+	}
+
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("completed Next = (%t, %v), want memoized equality", equal, err)
+	}
+}
