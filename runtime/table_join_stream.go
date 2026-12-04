@@ -201,6 +201,17 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			}
 			fallbackIndexBytes += 8
 			reservedIndexBytes += 8
+			if len(fallbackRows) == cap(fallbackRows) {
+				nextCapacity, slackBytes := tableSliceGrowthSlack(cap(fallbackRows), len(fallbackRows)+1, tableHashIndexRowSlotBytes)
+				if slackBytes > 0 {
+					if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, slackBytes, 0, it.nodeID); err != nil { return err }
+					fallbackIndexBytes += slackBytes
+					reservedIndexBytes += slackBytes
+				}
+				grown := make([]int, len(fallbackRows), nextCapacity)
+				copy(grown, fallbackRows)
+				fallbackRows = grown
+			}
 			fallbackRows = append(fallbackRows, i)
 			continue
 		}
@@ -217,7 +228,19 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		}
 		hashIndexBytes += 8
 		reservedIndexBytes += 8
-		buckets[key] = append(buckets[key], i)
+		bucket := buckets[key]
+		if len(bucket) == cap(bucket) {
+			nextCapacity, slackBytes := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
+			if slackBytes > 0 {
+				if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, slackBytes, 0, it.nodeID); err != nil { return err }
+				hashIndexBytes += slackBytes
+				reservedIndexBytes += slackBytes
+			}
+			grown := make([]int, len(bucket), nextCapacity)
+			copy(grown, bucket)
+			bucket = grown
+		}
+		buckets[key] = append(bucket, i)
 	}
 
 	it.rightRows = right
