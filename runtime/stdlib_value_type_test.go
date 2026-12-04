@@ -680,7 +680,11 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 			signature := fn.FunctionType()
 			if len(signature.Parameters) != len(test.parameters) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.parameters)) }
 			for index, parameter := range signature.Parameters {
-				if parameter.Type.Kind != semantic.TypePrimitive || parameter.Type.Name != test.parameters[index] { t.Errorf("parameter %q type = %s, want %s", parameter.Name, parameter.Type.String(), test.parameters[index]) }
+				if test.parameters[index] == "any" {
+					if parameter.Type.Kind != semantic.TypeAny { t.Errorf("parameter %q type = %s, want any", parameter.Name, parameter.Type.String()) }
+				} else if parameter.Type.Kind != semantic.TypePrimitive || parameter.Type.Name != test.parameters[index] {
+					t.Errorf("parameter %q type = %s, want %s", parameter.Name, parameter.Type.String(), test.parameters[index])
+				}
 			}
 			if signature.Return == nil || signature.Return.String() != test.result { t.Fatalf("return type = %v, want %s", signature.Return, test.result) }
 		})
