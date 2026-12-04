@@ -300,3 +300,71 @@ func TestTableLineageGraphValidateRejectsUnknownRootNode(t *testing.T) {
 		t.Fatalf("expected unknown root node error, got %v", err)
 	}
 }
+
+
+func TestTableLineageGraphValidateRejectsConflictingNodeStates(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
+		Nodes: []ColumnLineageGraphNode{{
+			ID: "out", PlanNodeID: "p0", Operation: "Source",
+			Column: "out", Terminal: true, Unresolved: true,
+		}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "both terminal and unresolved") {
+		t.Fatalf("expected conflicting node-state error, got %v", err)
+	}
+}
+
+func TestTableLineageGraphValidateRejectsTerminalOutgoingEdges(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "out", PlanNodeID: "p1", Operation: "Source", Column: "out", Terminal: true},
+			{ID: "child", PlanNodeID: "p0", Operation: "Source", Column: "child", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "out", To: "child", SourceInputIndex: 0}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "terminal node") {
+		t.Fatalf("expected terminal outgoing-edge error, got %v", err)
+	}
+}
+
+func TestTableLineageGraphValidateRejectsUnresolvedOutgoingEdges(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "out", PlanNodeID: "p1", Operation: "Project", Column: "out", Unresolved: true},
+			{ID: "child", PlanNodeID: "p0", Operation: "Source", Column: "child", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "out", To: "child", SourceInputIndex: 0}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "unresolved node") {
+		t.Fatalf("expected unresolved outgoing-edge error, got %v", err)
+	}
+}
+
+func TestTableLineageGraphValidateRejectsEmptyOperation(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
+		Nodes: []ColumnLineageGraphNode{{
+			ID: "out", PlanNodeID: "p0", Column: "out", Terminal: true,
+		}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty operation") {
+		t.Fatalf("expected empty-operation error, got %v", err)
+	}
+}
+
+func TestTableLineageGraphValidateRejectsEmptySourcePathSegment(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "out", PlanNodeID: "p1", Operation: "Project", Column: "out"},
+			{ID: "child", PlanNodeID: "p0", Operation: "Source", Column: "child", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "out", To: "child", SourceInputIndex: 0, SourcePath: []string{"nested", ""}}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty source-path segment") {
+		t.Fatalf("expected empty source-path segment error, got %v", err)
+	}
+}
