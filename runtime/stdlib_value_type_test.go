@@ -628,3 +628,56 @@ func TestFunctionTypeReflectionReportsDeclaredParameterAndReturnTypes(t *testing
 	resultInfo, ok := result.TypeInfo()
 	if !ok || resultInfo.String() != "logical" { t.Fatalf("function return reflection = %v, want type logical", result) }
 }
+
+
+func standardLibraryNativeForTest(t *testing.T, moduleName, functionName string) *NativeFunction {
+	t.Helper()
+	modules, err := NewStandardLibrary()
+	if err != nil { t.Fatal(err) }
+	module, ok := modules[moduleName]
+	if !ok { t.Fatalf("standard library module %q missing", moduleName) }
+	value, found, err := module.FieldWithContext(functionName, NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("%s.%s lookup = %v, %v, %v", moduleName, functionName, value, found, err) }
+	callable, ok := value.Function()
+	if !ok { t.Fatalf("%s.%s is not callable", moduleName, functionName) }
+	native, ok := callable.(*NativeFunction)
+	if !ok { t.Fatalf("%s.%s is not a native function", moduleName, functionName) }
+	return native
+}
+
+func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
+	cases := []struct { module, name string; parameters []string; result string }{
+		{"Number", "Abs", []string{"number"}, "number"},
+		{"Text", "Length", []string{"text"}, "number"},
+		{"List", "Count", []string{"list"}, "number"},
+		{"List", "Transform", []string{"list", "function"}, "list"},
+		{"List", "Select", []string{"list", "function"}, "list"},
+	}
+	for _, test := range cases {
+		t.Run(test.module+"."+test.name, func(t *testing.T) {
+			fn := standardLibraryNativeForTest(t, test.module, test.name)
+			signature := fn.FunctionType()
+			if len(signature.Parameters) != len(test.parameters) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.parameters)) }
+			for index, parameter := range signature.Parameters {
+				if parameter.Type.Kind != semantic.TypePrimitive || parameter.Type.Name != test.parameters[index] { t.Errorf("parameter %q type = %s, want %s", parameter.Name, parameter.Type.String(), test.parameters[index]) }
+			}
+			if signature.Return == nil || signature.Return.String() != test.result { t.Fatalf("return type = %v, want %s", signature.Return, test.result) }
+		})
+	}
+}
+
+func TestCoreStandardLibraryDeclarativeSignaturesRejectWrongKinds(t *testing.T) {
+	cases := []struct { module, name string; arguments []Value }{
+		{"Number", "Abs", []Value{TextValue("not a number")}},
+		{"Text", "Length", []Value{NumberFromInt64(1)}},
+		{"List", "Count", []Value{TextValue("not a list")}},
+		{"List", "Transform", []Value{ListValue(NumberFromInt64(1)), NumberFromInt64(2)}},
+		{"List", "Select", []Value{ListValue(NumberFromInt64(1)), LogicalValue(true)}},
+	}
+	for _, test := range cases {
+		t.Run(test.module+"."+test.name, func(t *testing.T) {
+			fn := standardLibraryNativeForTest(t, test.module, test.name)
+			if _, err := fn.Invoke(test.arguments, NewEvaluationContext()); !errors.Is(err, ErrNativeArgumentType) { t.Fatalf("invalid argument error = %v, want ErrNativeArgumentType", err) }
+		})
+	}
+}
