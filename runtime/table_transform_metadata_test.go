@@ -1,0 +1,64 @@
+package runtime
+
+import "testing"
+
+func TestTransformColumnsMetadataFollowsReturnedValues(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "identity transform retains original metadata",
+			source: `let
+				source = Table.FromRows({
+					{
+						Value.ReplaceMetadata(1, [Origin = "id"]),
+						Value.ReplaceMetadata("keep", [Origin = "sibling"])
+					}
+				}, {"Value", "Sibling"}),
+				result = Table.TransformColumns(source, {{"Value", each _}})
+			in
+				let row = Table.ToRecords(result){0}
+				in {Value.Metadata(row[Value]), Value.Metadata(row[Sibling])}`,
+			want: `{[Origin = "id"], [Origin = "sibling"]}`,
+		},
+		{
+			name: "callback replacement metadata wins and sibling metadata survives",
+			source: `let
+				source = Table.FromRows({
+					{
+						Value.ReplaceMetadata(1, [Origin = "source"]),
+						Value.ReplaceMetadata("keep", [Origin = "sibling"])
+					}
+				}, {"Value", "Sibling"}),
+				result = Table.TransformColumns(source, {
+					{"Value", each Value.ReplaceMetadata(_ + 1, [Origin = "callback"])}
+				})
+			in
+				let row = Table.ToRecords(result){0}
+				in {Value.Metadata(row[Value]), Value.Metadata(row[Sibling]), row[Value]}`,
+			want: `{[Origin = "callback"], [Origin = "sibling"], 2}`,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source).String()
+			if got != test.want {
+				t.Fatalf("result = %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+func TestAddColumnGeneratedValueMetadataSurvivesTableMaterialization(t *testing.T) {
+	value := evalWithStandardLibrary(t, `let
+		source = Table.FromRows({{1}}, {"ID"}),
+		result = Table.AddColumn(source, "Generated", each Value.ReplaceMetadata([ID] + 1, [Origin = "generator"])),
+		row = Table.ToRecords(result){0}
+	in Value.Metadata(row[Generated])`)
+	if got, want := value.String(), `[Origin = "generator"]`; got != want {
+		t.Fatalf("generated metadata = %s, want %s", got, want)
+	}
+}
