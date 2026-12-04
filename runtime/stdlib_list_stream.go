@@ -164,6 +164,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	var hasPending bool
 	var pendingSnapshot Value
 	var hasPendingSnapshot bool
+	var snapshotState *distinctSnapshotState
 	var compared int
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
@@ -179,6 +180,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				pending = item
 				hasPending = true
 				hasPendingSnapshot = false
+				snapshotState = nil
 				pendingSnapshot = Value{}
 				compared = 0
 				sourceIndex++
@@ -195,7 +197,10 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			// Snapshot retained composites to preserve the prior stable-value
 			// behavior and avoid keeping source thunks/environments alive.
 			if !hasPendingSnapshot {
-				snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
+				if snapshotState == nil {
+					snapshotState = newDistinctSnapshotState(pending)
+				}
+				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
 					return Value{}, false, fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
 				}
@@ -208,6 +213,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			result := pendingSnapshot
 			pending = Value{}
 			pendingSnapshot = Value{}
+			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
 			return result, true, nil
@@ -236,6 +242,7 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 	var hasPending bool
 	var pendingSnapshot Value
 	var hasPendingSnapshot bool
+	var snapshotState *distinctSnapshotState
 	var compared int
 	seen := &listValueSet{}
 	generator := &listGeneratorData{}
@@ -275,6 +282,7 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				pending = item
 				hasPending = true
 				hasPendingSnapshot = false
+				snapshotState = nil
 				pendingSnapshot = Value{}
 				compared = 0
 				innerIndex++
@@ -289,7 +297,10 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				continue
 			}
 			if !hasPendingSnapshot {
-				snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
+				if snapshotState == nil {
+					snapshotState = newDistinctSnapshotState(pending)
+				}
+				snapshot, snapshotErr := snapshotState.snapshot(callContext)
 				if snapshotErr != nil {
 					return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
 				}
@@ -302,6 +313,7 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 			result := pendingSnapshot
 			pending = Value{}
 			pendingSnapshot = Value{}
+			snapshotState = nil
 			hasPending = false
 			hasPendingSnapshot = false
 			return result, true, nil
