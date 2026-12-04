@@ -448,6 +448,18 @@ func buildTableColumnDependencyRowsWithWorkspace(
 	adj map[string][]ColumnLineageGraphEdge,
 	workspace *tableColumnDependencyWorkspace,
 ) []TableColumnDependency {
+	graph := indexTableColumnDependencies(byID, adj)
+	return buildTableColumnDependencyRowsWithGraphIndex(roots, graph, workspace)
+}
+
+// buildTableColumnDependencyRowsWithGraphIndex traverses a caller-owned,
+// immutable graph index. Callers may reuse the index across root batches as
+// long as the underlying graph snapshot does not change.
+func buildTableColumnDependencyRowsWithGraphIndex(
+	roots []TableLineageRoot,
+	graph tableColumnDependencyGraphIndex,
+	workspace *tableColumnDependencyWorkspace,
+) []TableColumnDependency {
 	if workspace == nil {
 		workspace = &tableColumnDependencyWorkspace{}
 	}
@@ -463,8 +475,6 @@ func buildTableColumnDependencyRowsWithWorkspace(
 	if workspace.pathIndex == nil {
 		workspace.pathIndex = make(map[tableColumnDependencyPathKey]uint32)
 	}
-	// The graph index is scoped to this batch because node slots are batch-local.
-	graph := indexTableColumnDependencies(byID, adj)
 	workspace.pathNodes = workspace.pathNodes[:0]
 	clear(workspace.pathIndex)
 
