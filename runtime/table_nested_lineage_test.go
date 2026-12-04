@@ -76,3 +76,68 @@ func TestGroupLazyTracksKeysButDoesNotInventAggregationDependencies(t *testing.T
 	}
 }
 
+
+
+func TestNestedRecordExpansionLineageCrossesGeneratedColumnAndBothExpansions(t *testing.T) {
+	source := evalWithStandardLibrary(t, `Table.FromRecords({[id=1, name="Ada"]})`)
+	input, ok := source.Table()
+	if !ok { t.Fatal("source expression did not return a table") }
+
+	generatedValue, err := tableAddColumn([]Value{
+		TableValue(input), TextValue("profile"),
+		evalWithStandardLibrary(t, `each [person=[name=[name]]]`),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatalf("AddColumn: %v", err) }
+	generated, ok := generatedValue.Table()
+	if !ok { t.Fatal("AddColumn did not return a table") }
+
+	firstValue, err := tableExpandRecordColumn([]Value{
+		TableValue(generated), TextValue("profile"),
+		ListValue(TextValue("person")), ListValue(TextValue("person")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatalf("first ExpandRecordColumn: %v", err) }
+	first, _ := firstValue.Table()
+
+	secondValue, err := tableExpandRecordColumn([]Value{
+		TableValue(first), TextValue("person"),
+		ListValue(TextValue("name")), ListValue(TextValue("display_name")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatalf("second ExpandRecordColumn: %v", err) }
+	result, _ := secondValue.Table()
+
+	graph, err := result.TraceColumnLineageGraph("display_name")
+	if err != nil { t.Fatalf("trace generated nested field: %v", err) }
+	if len(graph.Nodes) != 4 || len(graph.Edges) != 3 {
+		t.Fatalf("cross-operation graph shape nodes=%#v edges=%#v", graph.Nodes, graph.Edges)
+	}
+	wantOperations := []string{"ExpandRecordColumn", "ExpandRecordColumn", "AddColumn", "FromRecords"}
+	for i, want := range wantOperations {
+		if graph.Nodes[i].Operation != want {
+			t.Fatalf("node %d operation=%q, want %q; graph=%#v", i, graph.Nodes[i].Operation, want, graph.Nodes)
+		}
+	}
+	if graph.Nodes[len(graph.Nodes)-1].Column != "name" || !graph.Nodes[len(graph.Nodes)-1].Terminal {
+		t.Fatalf("lineage did not reach physical source field: %#v", graph.Nodes[len(graph.Nodes)-1])
+	}
+	if got := graph.Edges[0].SourcePath; len(got) != 1 || got[0] != "name" {
+		t.Fatalf("outer expansion path=%#v, want [name]", got)
+	}
+	if got := graph.Edges[1].SourcePath; len(got) != 1 || got[0] != "person" {
+		t.Fatalf("inner expansion path=%#v, want [person]", got)
+	}
+	if err := graph.Validate(); err != nil { t.Fatalf("validate cross-operation graph: %v", err) }
+
+	tableGraph, err := result.TraceTableLineageGraph()
+	if err != nil { t.Fatalf("trace table graph: %v", err) }
+	matrix := tableGraph.DependencyMatrix()
+	var display *ColumnDependencyMatrixEntry
+	for i := range matrix {
+		if matrix[i].OutputName == "display_name" { display = &matrix[i]; break }
+	}
+	if display == nil || len(display.SourceReferences) != 1 {
+		t.Fatalf("display_name dependency matrix entry=%#v", display)
+	}
+	if got := strings.Join(display.SourceReferences[0].Path, "."); got != "person.name" {
+		t.Fatalf("composed nested source path=%q, want person.name", got)
+	}
+}
