@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestExecuteTableLineageGraphRevisionWithCachePublishesOnlyAfterSuccess(t *testing.T) {
+func TestExecuteTableLineageGraphRevisionWithCachePublishesAfterSuccess(t *testing.T) {
 	graph, plan := executionEngineFixture()
 	cache := NewMemoryTableLineageResultCache()
 	result, err := ExecuteTableLineageGraphRevisionWithCache(
@@ -40,7 +40,7 @@ func TestExecuteTableLineageGraphRevisionWithCachePublishesOnlyAfterSuccess(t *t
 	}
 }
 
-func TestExecuteTableLineageGraphRevisionWithCacheDoesNotPublishFailedRun(t *testing.T) {
+func TestExecuteTableLineageGraphRevisionWithCacheDoesNotPublishOnEvaluationFailure(t *testing.T) {
 	graph, plan := executionEngineFixture()
 	cache := NewMemoryTableLineageResultCache()
 	wantErr := errors.New("evaluation failed")
