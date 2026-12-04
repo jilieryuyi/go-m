@@ -5914,3 +5914,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added coverage for Splitter and Combiner factory functions and 29 Table operations, including constructors, transformations, grouping, joins, projections and row selection.
 - The matrix checks every parameter position, not only the number of optional arguments, so regressions that move an optional marker to the wrong parameter are detected.
 - Runtime invocation coverage remains intentionally separate; optional metadata alone does not prove omitted-argument semantics. Exact-HEAD CI is still failing without accessible job logs, so no passing test result is claimed.
+
+
+## P7-537 — Callable signature validation in shared argument binders (2026-12-04)
+
+- Added one shared signature-validation pass used by eager-value and lazy-thunk argument binders.
+- Empty parameter names and duplicate parameter names are rejected before binding, preventing ambiguous named-argument resolution and keeping eager and lazy invocation behavior aligned.
+- Kept optional parameters in the middle of a signature valid; callers can omit them while supplying later required parameters by name.
+- Added regression tests for duplicate/empty signatures across both binders and for null-valued versus omitted optional slots at the binding boundary.
+- The tests have been committed, but exact-HEAD CI has not yet provided readable logs; no passing test result is claimed.
