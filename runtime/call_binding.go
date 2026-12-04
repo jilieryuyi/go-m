@@ -32,7 +32,7 @@ func validateCallParameters(parameters []callParameter) error {
 
 // bindCallArguments applies M invocation binding rules consistently:
 // positional arguments precede named arguments, names are unique, and
-// omitted optional parameters become null values.
+// omitted optional parameters materialize as null while the presence bitmap retains omission provenance.
 func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
 	if err := validateCallParameters(parameters); err != nil { return nil, err }
 	var parameterIndexes map[string]int
