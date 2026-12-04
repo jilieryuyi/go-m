@@ -209,3 +209,36 @@ func TestDistinctNestedRecordListKeysUseStructuralEquality(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibraryDistinctSupportsEquationCriteriaColumns(t *testing.T) {
+	resultValue := evalWithStandardLibrary(t, `Table.Distinct(Table.FromRecords({[id = 1, label = "first"], [id = 1, label = "duplicate"], [id = 2, label = "second"]}), {"id"})`)
+	result, ok := resultValue.Table()
+	if !ok { t.Fatalf("Table.Distinct result kind = %v", resultValue.Kind()) }
+	materialized, err := result.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("materialize: %v", err) }
+	if materialized.RowCount() != 2 { t.Fatalf("distinct rows = %d, want 2", materialized.RowCount()) }
+	first, found, err := materialized.rows[0].FieldWithContext("label", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("first label found=%t err=%v", found, err) }
+	if got, _ := first.Text(); got != "first" { t.Fatalf("first retained label = %q, want first", got) }
+	second, found, err := materialized.rows[1].FieldWithContext("label", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("second label found=%t err=%v", found, err) }
+	if got, _ := second.Text(); got != "second" { t.Fatalf("second label = %q, want second", got) }
+}
+
+func TestStandardLibraryDistinctRejectsInvalidEquationCriteria(t *testing.T) {
+	for _, source := range []string{
+		`Table.Distinct(Table.FromRecords({[id = 1]}), {"missing"})`,
+		`Table.Distinct(Table.FromRecords({[id = 1]}), {"id", "id"})`,
+		`Table.Distinct(Table.FromRecords({[id = 1]}), {})`,
+		`Table.Distinct(Table.FromRecords({[id = 1]}), "id")`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		environment := NewEnvironment(nil)
+		if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
+			t.Errorf("%s: expected an equationCriteria error", source)
+		}
+	}
+}
