@@ -80,3 +80,70 @@ func TestRetainedByteReservationSupportsPartialRefund(t *testing.T) {
 	reservation.Release()
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after final release=%d, want 0", got) }
 }
+
+
+func TestRetainedByteReservationsConcurrentOwnersRemainIsolated(t *testing.T) {
+	const owners = 64
+	const perOwner int64 = 128
+	const partialRefund int64 = 48
+	ctx := NewEvaluationContextWithLimits(nil, 1000, 1<<20)
+	const unrelated int64 = 37
+	if err := ctx.consumeBytes(unrelated); err != nil { t.Fatal(err) }
+
+	reservations := make([]*retainedByteReservation, owners)
+	for i := range reservations {
+		reservations[i] = newRetainedByteReservation(ctx)
+	}
+	runConcurrent := func(fn func(int)) {
+		t.Helper()
+		var wg sync.WaitGroup
+		for i := 0; i < owners; i++ {
+			wg.Add(1)
+			go func(i int) { defer wg.Done(); fn(i) }(i)
+		}
+		wg.Wait()
+	}
+
+	runConcurrent(func(i int) {
+		if err := reservations[i].Reserve(perOwner); err != nil {
+			t.Errorf("owner %d Reserve: %v", i, err)
+		}
+	})
+	wantTotal := unrelated + owners*perOwner
+	if got := ctx.BytesConsumed(); got != wantTotal {
+		t.Fatalf("bytes after concurrent reserve = %d, want %d", got, wantTotal)
+	}
+
+	runConcurrent(func(i int) {
+		if err := reservations[i].ReleaseBytes(partialRefund); err != nil {
+			t.Errorf("owner %d partial refund: %v", i, err)
+		}
+	})
+	wantTotal -= owners*partialRefund
+	if got := ctx.BytesConsumed(); got != wantTotal {
+		t.Fatalf("bytes after concurrent partial refunds = %d, want %d", got, wantTotal)
+	}
+	for i, reservation := range reservations {
+		if got, want := reservation.Bytes(), perOwner-partialRefund; got != want {
+			t.Fatalf("owner %d balance = %d, want %d", i, got, want)
+		}
+	}
+
+	runConcurrent(func(i int) { reservations[i].Release() })
+	wantTotal = unrelated
+	if got := ctx.BytesConsumed(); got != wantTotal {
+		t.Fatalf("bytes after concurrent owner release = %d, want unrelated %d", got, wantTotal)
+	}
+	for i, reservation := range reservations {
+		reservation.Release()
+		if got := reservation.Bytes(); got != 0 {
+			t.Fatalf("owner %d balance after repeated release = %d, want 0", i, got)
+		}
+		if err := reservation.Reserve(1); err == nil {
+			t.Fatalf("owner %d accepted a reservation after release", i)
+		}
+	}
+	if got := ctx.BytesConsumed(); got != unrelated {
+		t.Fatalf("repeated release changed unrelated budget: got %d, want %d", got, unrelated)
+	}
+}

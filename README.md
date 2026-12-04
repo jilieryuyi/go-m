@@ -390,3 +390,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-431 — GroupIncremental retained-byte callback phase coverage](docs/P7-431.md)
 
 - [P7-432 — Join/Group pipeline preserves source and cleanup failures](docs/P7-432.md)
+
+- [P7-433 — Concurrent reservation ownership isolation](docs/P7-433.md)
