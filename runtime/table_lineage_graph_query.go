@@ -600,8 +600,6 @@ func canReuseTableLineageTopologicalOrder(ranks []int, added []ColumnLineageGrap
 	return len(ranks) == len(positions)
 }
 
-// buildTableLineageTopologicalRanks stores each node's position in the
-// topological order, indexed by the stable node position used by adjacency.
 // repairTableLineageTopologicalOrder incrementally repairs only the rank
 // interval affected by backward-pointing insertions. It preserves relative
 // order within the backward, unaffected, and forward partitions. A false result
@@ -703,6 +701,8 @@ func repairTableLineageTopologicalOrder(
 	return order, ranks, true
 }
 
+// buildTableLineageTopologicalRanks stores each node's position in the
+// topological order, indexed by the stable node position used by adjacency.
 func buildTableLineageTopologicalRanks(order []int, nodeCount int) []int {
 	ranks := make([]int, nodeCount)
 	for rank, nodePosition := range order {
