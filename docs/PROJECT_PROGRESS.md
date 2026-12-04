@@ -1493,3 +1493,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Generic queue and visited storage are reused across output roots.
 - Added payload identity and state-budget regression tests.
 - Full gofmt/test execution is pending: GitHub checkout failed due unavailable outbound network; no passing test claim is made.
+
+## 2026-12-04 — P7-511 path-heavy lineage benchmark coverage
+
+- Added a 32-output, six-diamond path-heavy reverse-lineage allocation benchmark.
+- Added a workspace reuse test that runs the generic walker twice and checks visited-state reset.
+- Kept the existing 256-output many-root benchmark.
+- Benchmarks and tests remain unexecuted because the available hosted runner failed before allocating a runner; no performance result is claimed.
