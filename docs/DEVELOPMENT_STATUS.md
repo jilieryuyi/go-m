@@ -5404,3 +5404,23 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The mapping describes field origin only; it does not claim row-level provenance for one-to-many expansion.
 - Documentation: [P7-484](P7-484.md).
 - Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
+
+
+## P7-485 — Nested expansion lineage verification (2026-12-04)
+
+- Added typed nested-record and nested-table regression cases for `ExpandRecordColumn` and `ExpandTableColumn`.
+- Verified renamed output fields retain the parent source column and exact nested `SourcePath`; pass-through fields retain identity lineage.
+- Added graph-level path assertions and graph validation for both expansion operators.
+- Field-level nested provenance does not claim row-level provenance for one-to-many table expansion.
+- Documentation: [P7-485](P7-485.md).
+- Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
+
+
+## P7-486 — Group aggregate lineage graph verification (2026-12-04)
+
+- Extended Group aggregation coverage to validate the whole-table lineage graph.
+- Asserted distinct graph dependencies for each declared aggregate input (`amount`, `tax`) and verified the same dependency set in `DependencyMatrix`.
+- Existing runtime paths retain declared aggregate inputs across lazy, materialized, local-streaming, and incremental grouping.
+- Arbitrary callback reads remain the caller's responsibility to declare through `InputColumns`.
+- Documentation: [P7-486](P7-486.md).
+- Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
