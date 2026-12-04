@@ -256,3 +256,41 @@ func TestTableLineageGraphTraversalValidatesOptionsBeforeLookup(t *testing.T) {
 		t.Fatal("negative traversal depth should fail for a same-node path")
 	}
 }
+
+
+func TestTableLineageGraphIndexSharedBFSVisitorStopsOnDiscovery(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "root"},
+			{ID: "left", PlanNodeID: "p1", Column: "left"},
+			{ID: "right", PlanNodeID: "p2", Column: "right"},
+			{ID: "leaf", PlanNodeID: "p3", Column: "leaf"},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left"},
+			{From: "root", To: "right"},
+			{From: "left", To: "leaf"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create graph index: %v", err)
+	}
+
+	for _, reverse := range []bool{false, true} {
+		result, err := index.breadthFirst(context.Background(), func() int {
+				if reverse {
+					return index.positions["leaf"]
+				}
+				return index.positions["root"]
+			}(), reverse, LineageTraversalOptions{}, func(_, _ int) bool {
+			return false
+		})
+		if err != nil {
+			t.Fatalf("breadthFirst(reverse=%v): %v", reverse, err)
+		}
+		if len(result.order) != 2 {
+			t.Fatalf("breadthFirst(reverse=%v) visited %d nodes, want start plus first discovery", reverse, len(result.order))
+		}
+	}
+}
