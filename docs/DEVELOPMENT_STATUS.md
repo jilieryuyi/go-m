@@ -6767,3 +6767,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a benchmark comparing pure interior-node deletion through ApplyChanges against construction of the equivalent candidate graph from scratch.
 - The workload uses independent output roots and deletes one terminal source, isolating the benefit of copy-on-write adjacency buckets and selective dependency-row recomputation.
 - Benchmark sizes cover 100, 1,000, and 10,000 roots. Runtime measurements must be collected on a machine with a working Go toolchain; CI runner allocation has not been available in the current environment.
+
+
+## P7-629 — Mixed node deletion and edge patch parity
+
+- Added a regression combining interior-node deletion, removal of an unrelated surviving edge, and insertion of a replacement edge.
+- Compared graph contents, forward/reverse adjacency, deterministic topological order/ranks, terminal positions, and dependency rows with a fresh full index rebuild.
+- Verified stable-slot tombstoning, slot mapping/adjacency invariants, and immutability of the base graph and adjacency.
+- Added invalid mixed-patch rejection coverage to verify failed updates do not mutate the source snapshot.
+- No incremental mixed-patch fast path is claimed; this combination continues to use conservative candidate validation and full index rebuilding.
+- The preceding push workflow failed, and its job-log endpoint returned BlobNotFound. The failure cause is unknown; exact-HEAD validation of P7-629 remains pending.
