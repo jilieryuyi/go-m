@@ -3076,3 +3076,8 @@ Extend graph structural diffs with schema-ordered output summaries. Report added
 ## P7-494 — Path-aware dependency matrix
 
 Make the dependency matrix consume edge-level nested source paths and accumulate them across graph routes. Preserve distinct qualified source paths through shared nodes, deduplicate equivalent references, and keep legacy name-only columns stable. Add regression coverage proving output-level diffs detect edge-only nested-path changes. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-495 — Batched exact-source impact queries
+
+Add a batch query to the reusable lineage graph index so many exact terminal source selectors can be resolved in one pass per output root. Preserve source qualification by plan-node ID and column name, selector order, output schema order, and the existing single-source API. Test duplicate names across inputs, shared outputs, missing selectors, duplicate selectors, and invalid inputs. Require exact-HEAD formatting, full tests, race, vet, and CI.
