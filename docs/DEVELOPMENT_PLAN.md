@@ -3313,3 +3313,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add executable fixtures for each confirmed propagation rule, including lazy records and cancellation.
 - Define a stable host serialization contract for annotations without flattening them into ordinary fields.
 - Restore a functioning CI runner and obtain exact-HEAD go test, race, and vet results.
+
+
+## P7-573 follow-up
+
+- Add metadata construction-boundary fixtures for List.Sort, List.Transform, List.Select, Record.SelectFields, Record.ReorderFields, table conversions and table transforms.
+- Verify metadata behavior of errors, try/otherwise, function invocation and lazy field/list evaluation.
+- Distinguish M metadata from declared-type annotations in all host adapters and serialization contracts.
+- Add Value.RemoveMetadata differential cases and verify exact StandardLibraryVersion 76 registration.
+- Repair/replace CI runner provisioning and obtain exact-HEAD test, race, and vet results.
