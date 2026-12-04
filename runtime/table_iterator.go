@@ -1075,20 +1075,12 @@ func (t *Table) TransformColumnsWithMissingFieldLazy(operations []TableColumnTra
 	result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
 		source, openErr := t.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &transformTableIterator{inner: source, label: "Table.TransformColumns", transform: func(row Value, context *EvaluationContext) (Value, error) {
-			fields, fieldErr := row.FieldsWithContext(context)
-			if fieldErr != nil { return Value{}, fieldErr }
-			for _, name := range missingNames { fields = append(fields, RecordField{Name: name, Value: NullValue()}) }
-			for i := range fields {
-				operation, selected := byName[fields[i].Name]
-				transform := defaultTransform
-				if selected { transform = operation.Function }
-				if transform.Kind() == KindInvalid || transform.Kind() == KindNull { continue }
-				fields[i].Value, fieldErr = invokeHostFunction(transform, []Value{fields[i].Value}, context)
-				if fieldErr != nil { return Value{}, fmt.Errorf("column %q: %w", fields[i].Name, fieldErr) }
-			}
-			return RecordValue(fields...)
-		}}, nil
+		return &transformColumnsTableIterator{
+			inner: source,
+			operations: byName,
+			defaultTransform: defaultTransform,
+			missingNames: missingNames,
+		}, nil
 	})
 	if err != nil { return nil, err }
 	result.planOperation = "TransformColumns"
