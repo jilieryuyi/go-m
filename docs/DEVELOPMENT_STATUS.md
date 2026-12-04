@@ -5040,3 +5040,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime commits: e5084fad658dabdd3615f8466c9a1fe4626cffb0, 069d486bd9a49567a855c215d4467379e246e812.
 - Test commit: bdc23d830ba8f4096aaa8d3b55da535a9acf6850.
 - Actions run #4283 (47254768302) completed as failure, but the job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. This is infrastructure-inconclusive, not evidence of a code test failure or success.
+
+
+## P7-415 — Nested iterator lifecycle regression matrix (2026-12-04)
+
+- Expanded the existing wrapper lifecycle matrix so every tested wrapper must return the cached upstream Close error from a subsequent Next after explicit Close; this corrects a stale expectation that treated a failed Close as clean EOF.
+- Added a nested Filter -> Transform -> source test verifying Close propagates through both wrappers, detaches both upstream references, returns the original source error on later Next, and closes the source exactly once.
+- No runtime code change was required in this batch; the tests now enforce the P7-414 contract across wrapper types and nested ownership chains.
+- Test commit: a5f93ab5cb5ab4fb32dc2b7bc6971fd2e8812d06.
+- Hosted CI validation pending.
