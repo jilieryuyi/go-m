@@ -673,3 +673,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-645 — Incremental dependency-matrix refresh for root changes](docs/P7-645.md)
 
 - [P7-646 — Shared-node reverse output-reference index](docs/P7-646.md)
+
+- [P7-647 — Batched dependency-row traversal workspace](docs/P7-647.md)
