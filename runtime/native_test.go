@@ -485,3 +485,86 @@ func TestLazyNativeFunctionMemoizesForcedArgumentValidation(t *testing.T) {
 	if sourceCalls != 1 { t.Fatalf("source thunk evaluated %d times, want 1", sourceCalls) }
 	if calls != 1 { t.Fatalf("argument validator ran %d times, want 1", calls) }
 }
+
+
+func TestLazyNativeFunctionMemoizesArgumentErrors(t *testing.T) {
+	sentinel := errors.New("argument source failed")
+	sourceCalls := 0
+	validationCalls := 0
+	fn := &NativeFunction{
+		Name: "lazyErrorMemo",
+		Parameters: []NativeParameter{{
+			Name: "value",
+			Validate: func(Value) error {
+				validationCalls++
+				return nil
+			},
+		}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			_, firstErr := arguments[0].Force(context)
+			_, secondErr := arguments[0].Force(context)
+			if !errors.Is(firstErr, sentinel) {
+				return Value{}, errors.New("first force did not preserve source error")
+			}
+			if firstErr != secondErr {
+				return Value{}, errors.New("repeated force did not return memoized error")
+			}
+			return Value{}, firstErr
+		},
+	}
+	source := NewThunk(func(*EvaluationContext) (Value, error) {
+		sourceCalls++
+		return Value{}, sentinel
+	})
+	_, err := fn.InvokeWithThunks([]*Thunk{source}, NewEvaluationContext())
+	if !errors.Is(err, sentinel) {
+		t.Fatalf("lazy native invocation error = %v, want original source error", err)
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source thunk evaluated %d times, want 1", sourceCalls)
+	}
+	if validationCalls != 0 {
+		t.Fatalf("validator ran %d times after source failure, want 0", validationCalls)
+	}
+}
+
+func TestLazyNativeFunctionMemoizesValidationErrors(t *testing.T) {
+	validationErr := errors.New("rejected argument")
+	sourceCalls := 0
+	validationCalls := 0
+	fn := &NativeFunction{
+		Name: "lazyValidationErrorMemo",
+		Parameters: []NativeParameter{{
+			Name: "value",
+			Validate: func(Value) error {
+				validationCalls++
+				return validationErr
+			},
+		}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			_, firstErr := arguments[0].Force(context)
+			_, secondErr := arguments[0].Force(context)
+			if !errors.Is(firstErr, ErrNativeArgumentType) {
+				return Value{}, errors.New("first force did not report native argument type error")
+			}
+			if firstErr != secondErr {
+				return Value{}, errors.New("repeated force did not return memoized validation error")
+			}
+			return Value{}, firstErr
+		},
+	}
+	source := NewThunk(func(*EvaluationContext) (Value, error) {
+		sourceCalls++
+		return NumberFromInt64(3), nil
+	})
+	_, err := fn.InvokeWithThunks([]*Thunk{source}, NewEvaluationContext())
+	if !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("lazy native validation error = %v, want ErrNativeArgumentType", err)
+	}
+	if sourceCalls != 1 {
+		t.Fatalf("source thunk evaluated %d times, want 1", sourceCalls)
+	}
+	if validationCalls != 1 {
+		t.Fatalf("validator ran %d times, want 1", validationCalls)
+	}
+}
