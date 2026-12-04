@@ -4004,3 +4004,13 @@ Next: inspect cancellation arriving after a producer callback has returned but b
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: inspect shared cancellation/wakeup paths and test custom contexts that cancel while many mixed-index waiters are parked; look for missed wakeups, leaked AfterFunc registrations, or waiters that fail to observe terminal publication.
+
+
+## P8-78 — Waiter cancellation callback lifecycle
+
+- [x] Audit `context.AfterFunc` registration and stop behavior around generator condition waits.
+- [x] Add deterministic mixed canceled/live waiter lifecycle coverage.
+- [x] Verify callback execution/completion for canceled waiters and successful callback stop for publication-woken waiters.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: audit cancellation and condition broadcasts under repeated producer handoff and transient-error retries, including waiters arriving as `generating` changes; focus on missed wakeups and producer ownership handoff.
