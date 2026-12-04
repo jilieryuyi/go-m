@@ -45,16 +45,8 @@ func NewClosure(function *ast.FunctionExpr, captured *Environment, evaluator Exp
 	if function == nil || function.Body == nil || captured == nil {
 		return nil, ErrInvalidClosure
 	}
-	seen := make(map[string]struct{}, len(function.Parameters))
-	for _, parameter := range function.Parameters {
-		if parameter == nil || parameter.Name == nil || parameter.Name.Name == "" {
-			return nil, fmt.Errorf("%w: parameter name is empty", ErrInvalidClosure)
-		}
-		name := parameter.Name.Name
-		if _, exists := seen[name]; exists {
-			return nil, fmt.Errorf("%w: %q", ErrDuplicateParameter, name)
-		}
-		seen[name] = struct{}{}
+	if _, err := closureCallParameters(function.Parameters); err != nil {
+		return nil, err
 	}
 	return &Closure{function: function, captured: captured, evaluator: evaluator}, nil
 }
@@ -119,8 +111,9 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 	if c.evaluator == nil { return Value{}, ErrMissingBodyEvaluator }
 	if context == nil { context = NewEvaluationContext() }
 	parameters := c.function.Parameters
-	required := 0
-	for _, parameter := range parameters { if !parameter.Optional { required++ } }
+	signature, signatureErr := closureCallParameters(parameters)
+	if signatureErr != nil { return Value{}, signatureErr }
+	required := requiredCallParameters(signature)
 	if len(arguments) < required || len(arguments) > len(parameters) {
 		return Value{}, fmt.Errorf("%w: got %d argument(s), want %d..%d", ErrInvalidArity, len(arguments), required, len(parameters))
 	}
