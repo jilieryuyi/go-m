@@ -4789,3 +4789,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 
 
 P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity slack atomically; a failed third-entry growth leaves both retained fallback length and byte consumption unchanged. Group reserves each slot plus its growth slack together, and Join rolls back its temporary build-index reservations on initialization failure. Added a regression test for the Distinct failed-growth path.
+
+## P7-378 — Atomic incremental Group and hash-index reservations (2026-12-04)
+
+- Pre-compute outer group-state and global hash-index slice growth before creating a new group.
+- Commit group-retained and hash-index costs through one evaluation-budget reservation; allocate and append only after success.
+- This closes a partial-mutation path where a group descriptor could be appended before a later hash-index budget failure.
+- Added a regression test proving an index-budget rejection leaves group count and committed accounting at the previous complete group.
+- Go map bucket allocation/growth remains outside the deterministic estimate.
+- Exact-HEAD CI and local Go test execution remain unverified; no passing test claim is made.
