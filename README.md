@@ -70,6 +70,7 @@ See:
 - [P8-20 — Linked document runtime](docs/P8-20.md)
 - [P8-21 — Linked document lifecycle and evaluation graph](docs/P8-21.md)
 - [P8-22 — Embedded linked-document values](docs/P8-22.md)
+- [P8-23 — First-class embedded-document Value](docs/P8-23.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
