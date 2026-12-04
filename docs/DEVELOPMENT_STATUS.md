@@ -5137,3 +5137,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a composed regression test in runtime/table_join_group_pipeline_test.go. A Local Group aggregation computes a result and cancels the host context; a healthy retry publishes the saved aggregate, continues to the next group, and completes the streaming Join → Group pipeline.
 - Verified in test assertions: no replay of the completed aggregation callback, Join build-side source closed once, left probe source retained while suspended, and both sources closed exactly once at completion.
 - This milestone adds regression coverage without changing operator code. The test remains uncompiled/unexecuted; Actions metadata reports runner_id=0 and empty steps before runner/test execution.
+
+
+## P7-426 — Local Group source-EOF cancellation checkpoint (2026-12-04)
+
+- Local Group now checks host cancellation immediately after the source reports EOF. The EOF checkpoint is retained, but aggregation and final output publication are deferred until a healthy retry.
+- Added runtime/table_group_eof_cancel_retry_test.go covering source EOF + cancellation in one Next call, no callback execution in the canceled turn, exactly-once aggregation on retry, final group output, and exactly-once source Close.
+- Go compilation and tests remain unconfirmed due to Actions runner-assignment failures (runner_id=0, no executed steps).
