@@ -4911,3 +4911,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime semantics and output ordering are unchanged; no external dependencies.
 - Implementation commit: `fdacb0574613d32ef331f9595b047a1b4a7496b2`; test commit: `ec0b83a93b8e33192d1ec7447c2f3f121a4c7531`.
 - Exact-HEAD CI pending; runner allocation failures without executed steps are inconclusive.
+
+
+## P7-401 — Reservation ownership synchronization (2026-12-04)
+
+- Added a mutex-protected owner-context accessor to retained byte reservations and removed Distinct's direct read of the reservation's mutable context field.
+- Added a failed-transfer regression proving the old owner remains charged, the rejected destination remains uncharged, and the pending row can be retried successfully in a later context.
+- Successful transfer and Close refund the exact context that owns the reservation.
+- Commits: `547de6718a97ad7b6ceed4f2d1bf9d6c7e562713` (reservation accessor), `c14daf096009dbfadace760123e651b64cb91296` (Distinct synchronization), `0d94f2001507ac7545aafc7c7305edabaa0272d2` (regression test).
+- Exact-HEAD CI is inconclusive while Actions fails before runner allocation.
