@@ -232,3 +232,11 @@ func TestStandardLibraryTransformColumnsUseNullAddedColumnHasNoSourceLineage(t *
 		t.Fatalf("column lineage = %#v; want only the original id mapping", lineage)
 	}
 }
+
+
+func TestStandardLibraryTableTransformColumnsExplicitOperationOverridesDefault(t *testing.T) {
+	got := evalWithStandardLibrary(t, `Table.ToRows(Table.TransformColumns(Table.FromRows({{3, 5}}, {"a", "b"}), {{"a", each _ + 1}}, each _ * 2))`).String()
+	if got != `{{4, 10}}` {
+		t.Fatalf("explicit operation/default transformation result = %s, want {{4, 10}}", got)
+	}
+}
