@@ -3726,3 +3726,14 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Compare transition impact against the standalone reference implementation.
 - [ ] Validate exact HEAD with gofmt, `go test ./...`, race tests, vet, and targeted benchmarks.
 - [ ] Add a bounded multi-revision impact accumulator with explicit coalescing semantics.
+
+
+## P7-664 — Multi-revision impact aggregation
+
+- [x] Aggregate impact across two or more adjacent immutable graph snapshots.
+- [x] Preserve each transition diff while coalescing affected output names in deterministic first-seen order.
+- [x] Retain intermediate add/remove semantics rather than collapsing them into a misleading endpoint no-op.
+- [x] Extract first/final snapshot closures for the aggregate affected-output set.
+- [x] Test three-revision transitions and invalid inputs.
+- [ ] Validate exact HEAD with gofmt, `go test ./...`, race tests, vet, and targeted benchmarks.
+- [ ] Add randomized multi-revision differential tests against independently computed per-transition impact.
