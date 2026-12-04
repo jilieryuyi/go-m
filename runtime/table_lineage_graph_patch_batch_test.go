@@ -34,25 +34,33 @@ func TestTableLineageGraphIndexBatchedEdgePatchMatchesFullRebuild(t *testing.T) 
 		},
 	}
 	base, err := NewTableLineageGraphIndex(graph)
-	if err != nil { t.Fatalf("create base index: %v", err) }
-
+	if err != nil {
+		t.Fatalf("create base index: %v", err)
+	}
 	removed := []ColumnLineageGraphEdge{graph.Edges[4], graph.Edges[5]}
 	added := []ColumnLineageGraphEdge{
 		{From: "branch", To: "source_c", SourceInputIndex: 0, SourcePath: []string{"new_c"}},
 		{From: "branch", To: "source_c", SourceInputIndex: 1, SourcePath: []string{"alternate_c"}},
 	}
 	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedEdges: removed, AddedEdges: added})
-	if err != nil { t.Fatalf("apply batched patch: %v", err) }
-
+	if err != nil {
+		t.Fatalf("apply batched patch: %v", err)
+	}
 	expected := cloneTableLineageGraph(graph)
 	expected.Edges = append(expected.Edges[:4], added...)
 	full, err := NewTableLineageGraphIndex(expected)
-	if err != nil { t.Fatalf("build full index: %v", err) }
-	if !reflect.DeepEqual(next.Graph(), full.Graph()) { t.Fatalf("graph differs from full rebuild") }
+	if err != nil {
+		t.Fatalf("build full index: %v", err)
+	}
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) {
+		t.Fatalf("graph differs from full rebuild")
+	}
 	if !reflect.DeepEqual(next.forward, full.forward) || !reflect.DeepEqual(next.reverse, full.reverse) {
 		t.Fatalf("adjacency differs from full rebuild")
 	}
-	if !reflect.DeepEqual(next.topological, full.topological) { t.Fatalf("topological order differs: got %v want %v", next.topological, full.topological) }
+	if !reflect.DeepEqual(next.topological, full.topological) {
+		t.Fatalf("topological order differs: got %v want %v", next.topological, full.topological)
+	}
 	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
 		t.Fatalf("dependency matrix differs:\n got %#v\nwant %#v", next.dependencyMatrix, full.dependencyMatrix)
 	}
@@ -75,8 +83,8 @@ func BenchmarkTableLineageGraphBatchedHighFanOutPatch(b *testing.B) {
 	const fanOut = 2048
 	graph := TableLineageGraph{
 		Roots: make([]TableLineageRoot, 0, fanOut+1),
-		Nodes: make([]ColumnLineageGraphNode, 0, fanOut+2),
-		Edges: make([]ColumnLineageGraphEdge, 0, fanOut+1),
+		Nodes: make([]ColumnLineageGraphNode, 0, fanOut+1),
+		Edges: make([]ColumnLineageGraphEdge, 0, fanOut),
 	}
 	graph.Roots = append(graph.Roots, TableLineageRoot{OutputName: "out", NodeID: "root"})
 	graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: "root", PlanNodeID: "root", Operation: "Project", Column: "out"})
@@ -87,7 +95,9 @@ func BenchmarkTableLineageGraphBatchedHighFanOutPatch(b *testing.B) {
 		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: "root", To: id, SourceInputIndex: n})
 	}
 	index, err := NewTableLineageGraphIndex(graph)
-	if err != nil { b.Fatal(err) }
+	if err != nil {
+		b.Fatal(err)
+	}
 	removed := make([]ColumnLineageGraphEdge, 0, fanOut/2)
 	added := make([]ColumnLineageGraphEdge, 0, fanOut/2)
 	for n := 0; n < fanOut/2; n++ {
@@ -101,6 +111,8 @@ func BenchmarkTableLineageGraphBatchedHighFanOutPatch(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for n := 0; n < b.N; n++ {
-		if _, err := index.ApplyChanges(patch); err != nil { b.Fatal(err) }
+		if _, err := index.ApplyChanges(patch); err != nil {
+			b.Fatal(err)
+		}
 	}
 }

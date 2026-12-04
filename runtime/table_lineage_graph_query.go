@@ -437,8 +437,12 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	snapshot := cloneTableLineageGraph(graph)
 	forward := make(map[string][]ColumnLineageGraphEdge, len(i.forward))
 	reverse := make(map[string][]ColumnLineageGraphEdge, len(i.reverse))
-	for id, edges := range i.forward { forward[id] = edges }
-	for id, edges := range i.reverse { reverse[id] = edges }
+	for id, edges := range i.forward {
+		forward[id] = edges
+	}
+	for id, edges := range i.reverse {
+		reverse[id] = edges
+	}
 
 	type bucketChanges struct {
 		removed map[string]struct{}
@@ -457,23 +461,37 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	for _, edge := range changes.RemovedEdges {
 		key := tableLineageEdgeKey(edge)
 		from := getChanges(forwardChanges, edge.From)
-		if from.removed == nil { from.removed = make(map[string]struct{}) }
+		if from.removed == nil {
+			from.removed = make(map[string]struct{})
+		}
 		from.removed[key] = struct{}{}
 		to := getChanges(reverseChanges, edge.To)
-		if to.removed == nil { to.removed = make(map[string]struct{}) }
+		if to.removed == nil {
+			to.removed = make(map[string]struct{})
+		}
 		to.removed[key] = struct{}{}
 	}
 	for _, edge := range changes.AddedEdges {
-		getChanges(forwardChanges, edge.From).added = append(getChanges(forwardChanges, edge.From).added, edge)
-		getChanges(reverseChanges, edge.To).added = append(getChanges(reverseChanges, edge.To).added, edge)
+		from := getChanges(forwardChanges, edge.From)
+		from.added = append(from.added, edge)
+		to := getChanges(reverseChanges, edge.To)
+		to.added = append(to.added, edge)
 	}
 	for id, bucket := range forwardChanges {
 		updated := applyLineageEdgeBucketChanges(i.forward[id], bucket.removed, bucket.added)
-		if len(updated) == 0 { delete(forward, id) } else { forward[id] = updated }
+		if len(updated) == 0 {
+			delete(forward, id)
+		} else {
+			forward[id] = updated
+		}
 	}
 	for id, bucket := range reverseChanges {
 		updated := applyLineageEdgeBucketChanges(i.reverse[id], bucket.removed, bucket.added)
-		if len(updated) == 0 { delete(reverse, id) } else { reverse[id] = updated }
+		if len(updated) == 0 {
+			delete(reverse, id)
+		} else {
+			reverse[id] = updated
+		}
 	}
 
 	// Only roots that can reach a changed edge's source can observe the patch.
@@ -482,12 +500,18 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	ancestors := make(map[string]struct{})
 	queue := make([]string, 0, len(changes.AddedEdges)+len(changes.RemovedEdges))
 	seed := func(id string) {
-		if _, exists := ancestors[id]; exists { return }
+		if _, exists := ancestors[id]; exists {
+			return
+		}
 		ancestors[id] = struct{}{}
 		queue = append(queue, id)
 	}
-	for _, edge := range changes.RemovedEdges { seed(edge.From) }
-	for _, edge := range changes.AddedEdges { seed(edge.From) }
+	for _, edge := range changes.RemovedEdges {
+		seed(edge.From)
+	}
+	for _, edge := range changes.AddedEdges {
+		seed(edge.From)
+	}
 	for head := 0; head < len(queue); head++ {
 		for _, edge := range i.reverse[queue[head]] {
 			seed(edge.From)
@@ -503,7 +527,9 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	}
 	recomputed := buildTableColumnDependencyRows(affectedRoots, i.nodes, forward)
 	recomputedByOutput := make(map[string]TableColumnDependency, len(recomputed))
-	for _, row := range recomputed { recomputedByOutput[row.OutputName] = row }
+	for _, row := range recomputed {
+		recomputedByOutput[row.OutputName] = row
+	}
 	dependencies := make([]TableColumnDependency, 0, len(i.dependencyMatrix))
 	for _, oldRow := range i.dependencyMatrix {
 		if _, affected := affectedOutputs[oldRow.OutputName]; !affected {
@@ -512,8 +538,6 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 		}
 		row, ok := recomputedByOutput[oldRow.OutputName]
 		if !ok {
-			// Defensive fallback: preserve correctness if a future root/index
-			// representation change invalidates the selective-row assumption.
 			dependencies = snapshot.DependencyMatrix()
 			break
 		}
@@ -531,21 +555,20 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 
 // applyLineageEdgeBucketChanges scans and allocates one adjacency bucket once,
 // regardless of how many edges in that bucket are removed or added.
-func applyLineageEdgeBucketChanges(
-	existing []ColumnLineageGraphEdge,
-	removed map[string]struct{},
-	added []ColumnLineageGraphEdge,
-) []ColumnLineageGraphEdge {
+func applyLineageEdgeBucketChanges(existing []ColumnLineageGraphEdge, removed map[string]struct{}, added []ColumnLineageGraphEdge) []ColumnLineageGraphEdge {
 	result := make([]ColumnLineageGraphEdge, 0, len(existing)+len(added))
 	for _, edge := range existing {
-		if _, drop := removed[tableLineageEdgeKey(edge)]; drop { continue }
-		// Existing edge payloads are immutable and may be shared by snapshots.
+		if _, drop := removed[tableLineageEdgeKey(edge)]; drop {
+			continue
+		}
 		result = append(result, edge)
 	}
 	for _, edge := range added {
 		result = append(result, cloneColumnLineageGraphEdge(edge))
 	}
-	if len(result) == 0 { return nil }
+	if len(result) == 0 {
+		return nil
+	}
 	return result
 }
 
@@ -553,20 +576,30 @@ func buildTableLineageTopologicalOrder(nodes []ColumnLineageGraphNode, forward m
 	indegree := make([]int, len(nodes))
 	for _, edges := range forward {
 		for _, edge := range edges {
-			if target, ok := positions[edge.To]; ok { indegree[target]++ }
+			if target, ok := positions[edge.To]; ok {
+				indegree[target]++
+			}
 		}
 	}
 	queue := make([]int, 0, len(nodes))
-	for position, degree := range indegree { if degree == 0 { queue = append(queue, position) } }
+	for position, degree := range indegree {
+		if degree == 0 {
+			queue = append(queue, position)
+		}
+	}
 	order := make([]int, 0, len(nodes))
 	for head := 0; head < len(queue); head++ {
 		position := queue[head]
 		order = append(order, position)
 		for _, edge := range forward[nodes[position].ID] {
 			next, ok := positions[edge.To]
-			if !ok { continue }
+			if !ok {
+				continue
+			}
 			indegree[next]--
-			if indegree[next] == 0 { queue = append(queue, next) }
+			if indegree[next] == 0 {
+				queue = append(queue, next)
+			}
 		}
 	}
 	return order
