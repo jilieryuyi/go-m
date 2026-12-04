@@ -3,7 +3,6 @@ package ast
 import (
 	"testing"
 
-	"github.com/jilieryuyi/go-m/token"
 )
 
 // TestCloneExprCoversEveryConcreteNode is the executable coverage matrix for
@@ -120,5 +119,16 @@ func TestClonePreservesNilAndEmptySlices(t *testing.T) {
 	functionType = CloneTypeExpr(&FunctionType{})
 	if functionType.Parameters != nil { t.Fatal("nil function type parameters became non-nil") }
 
-	_ = token.Null
+}
+
+func TestCloneProgramAndSectionPreserveNilAndEmptySlices(t *testing.T) {
+	program := CloneProgram(&Program{Sections: []*Section{}})
+	if program.Sections == nil { t.Fatal("empty Program.Sections became nil") }
+	program = CloneProgram(&Program{})
+	if program.Sections != nil { t.Fatal("nil Program.Sections became non-nil") }
+
+	section := CloneSection(&Section{Members: []*SectionMember{}})
+	if section.Members == nil { t.Fatal("empty Section.Members became nil") }
+	section = CloneSection(&Section{})
+	if section.Members != nil { t.Fatal("nil Section.Members became non-nil") }
 }
