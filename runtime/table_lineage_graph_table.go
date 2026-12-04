@@ -214,7 +214,29 @@ func (g TableLineageGraph) Validate() error {
 		}
 		roots[root.OutputName] = true
 	}
+	// Terminal and unresolved nodes represent distinct stopping conditions.
+	// Neither may advertise outgoing dependencies; a node cannot be both.
+	outgoing := make(map[string]int, len(g.Nodes))
+	for _, edge := range g.Edges { outgoing[edge.From]++ }
+	for _, node := range g.Nodes {
+		if node.Operation == "" {
+			return fmt.Errorf("table lineage graph node %q has an empty operation", node.ID)
+		}
+		if node.Terminal && node.Unresolved {
+			return fmt.Errorf("table lineage graph node %q cannot be both terminal and unresolved", node.ID)
+		}
+		if (node.Terminal || node.Unresolved) && outgoing[node.ID] > 0 {
+			state := "terminal"
+			if node.Unresolved { state = "unresolved" }
+			return fmt.Errorf("table lineage graph %s node %q has outgoing dependencies", state, node.ID)
+		}
+	}
 	for _, edge := range g.Edges {
+		for _, segment := range edge.SourcePath {
+			if segment == "" {
+				return fmt.Errorf("table lineage edge %q -> %q contains an empty source-path segment", edge.From, edge.To)
+			}
+		}
 		if edge.SourceInputIndex < 0 {
 			return fmt.Errorf("table lineage edge %q -> %q has negative source input index %d", edge.From, edge.To, edge.SourceInputIndex)
 		}
