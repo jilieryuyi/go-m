@@ -469,3 +469,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-474 — Shared lexical scopes for nested functions and catch handlers](docs/P7-474.md)
 
 - [P7-475 — Structured column dependency analysis](docs/P7-475.md)
+
+- [P7-476 — Source-aware dependency diagnostics](docs/P7-476.md)
