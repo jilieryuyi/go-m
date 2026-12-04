@@ -518,3 +518,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-510 — Payload-aware shared lineage traversal](docs/P7-510.md)
 - [P7-511 — Path-heavy reverse lineage benchmarks](docs/P7-511.md)
+- [P7-512 — BFS enqueue hot-path optimization](docs/P7-512.md)
