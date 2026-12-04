@@ -5524,4 +5524,4 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Routed the existing single-source query through the batch implementation without changing its signature.
 - Added tests for duplicate names across inputs, shared outputs, duplicate/missing selectors, and invalid inputs.
 - Documentation: [P7-495](P7-495.md).
-- The prior Actions retry was accepted and its result is pending. Exact-HEAD gofmt, full tests, race, and vet remain unverified locally.
+- GitHub Actions run 47280651044 for the latest code checkpoint completed as failed; the job returned no step summaries and the log endpoint is unavailable. A retry was accepted by GitHub, but no passing result is confirmed. Exact-HEAD gofmt, full tests, race, and vet remain unverified locally.
