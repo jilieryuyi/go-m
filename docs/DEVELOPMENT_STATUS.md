@@ -4793,8 +4793,8 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 ## P7-378 — Atomic incremental Group and hash-index reservations (2026-12-04)
 
 - Pre-compute outer group-state and global hash-index slice growth before creating a new group.
-- Commit group-retained and hash-index costs through one evaluation-budget reservation; allocate and append only after success.
+- Commit group-retained, hash-index, and factory-initialized accumulator-state costs through one evaluation-budget reservation; allocate and append only after success.
 - This closes a partial-mutation path where a group descriptor could be appended before a later hash-index budget failure.
-- Added a regression test proving an index-budget rejection leaves group count and committed accounting at the previous complete group.
+- Added a regression test proving an index-budget rejection leaves group count and committed accounting at the previous complete group. Initial accumulator memory reported by TableAccumulatorMemory is included in the same reservation.
 - Go map bucket allocation/growth remains outside the deterministic estimate.
 - Exact-HEAD CI and local Go test execution remain unverified; no passing test claim is made.
