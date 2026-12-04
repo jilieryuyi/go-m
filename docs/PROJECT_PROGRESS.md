@@ -1817,3 +1817,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Reuses the deletion-local and edge-local copy-on-write algorithms instead of rebuilding the full index; topology repair and dependency-row updates are composed across the intermediate immutable snapshot.
 - Added an assertion that unaffected adjacency buckets remain structurally shared, while the existing differential test checks full-rebuild parity and snapshot isolation.
 - CI and local Go validation have not yet been observed for this exact head; no measured performance gain is claimed.
+
+
+## P7-631 — Randomized multi-version mixed patch parity
+
+- Added a seeded randomized differential test across 60 generated DAGs and up to five sequential index revisions per graph.
+- Each revision exercises node deletion and, where possible, an unrelated edge removal plus a new order-preserving edge insertion.
+- Checks full-rebuild parity for graph, forward/reverse adjacency, topology/ranks, terminal positions, dependency rows, and stable-slot invariants after every revision.
+- This increases correctness coverage; it does not claim a measured runtime speedup. Exact-HEAD CI execution remains pending.
