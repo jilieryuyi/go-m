@@ -596,7 +596,6 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputs(outputNames []string)
 			node := i.graph.Nodes[current.position]
 			if node.Terminal {
 				pathsByPosition[current.position] = append(pathsByPosition[current.position], current.path)
-				continue
 			}
 			for _, edge := range i.forward[node.ID] {
 				next, found := i.positions[edge.To]
