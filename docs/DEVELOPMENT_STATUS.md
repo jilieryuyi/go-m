@@ -5985,3 +5985,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Eager binding still materializes omitted optional arguments as null and retains the supplied bitmap; lazy binding preserves nil as the omission marker and does not collapse explicit-null thunks.
 - Added a regression test that checks the common position map and verifies eager/lazy bindings agree for a positional argument followed by a named argument with an omitted optional middle parameter.
 - Exact-HEAD CI remains unverified; the preceding run failed before returning job steps or retrievable logs. No test pass is claimed.
+
+
+## P7-545 — Callable binder validation parity (2026-12-04)
+
+- Fixed a remaining eager/lazy discrepancy: lazy thunk payload validation previously ran before shared AST call-shape validation.
+- Lazy binding now validates the callable signature and argument structure first, then validates thunk payloads, matching eager binder error precedence.
+- Added a regression test proving both paths return the same malformed-invocation error for a nil AST argument.
+- Exact-HEAD CI result is pending; previous failed-run logs could not be retrieved, so no test pass is claimed.
