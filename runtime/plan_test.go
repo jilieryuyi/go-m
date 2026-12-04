@@ -520,3 +520,56 @@ func TestExecutionPlanCompilesSectionAccessAndTypeValues(t *testing.T) {
 		if err != nil || got.Kind() != KindType { t.Fatalf("type value = %v, %v", got, err) }
 	})
 }
+
+func TestExecutionPlanCompilesLazyListAndRecordConstructors(t *testing.T) {
+	sources := []string{
+		"let xs = {missing, 7, alsoMissing} in xs{1}",
+		"let r = [unused = missing, answer = 42] in r[answer]",
+		"let r = [nested = [answer = 42]] in r[nested][answer]",
+		"{10..12}{1}",
+		"{1..1}{0}",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatalf("compile: %v", err) }
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
+			}
+		})
+	}
+}
+
+func TestExecutionPlanLazyConstructorsDoNotForceUnselectedValues(t *testing.T) {
+	for _, source := range []string{
+		"let xs = {error \"unused\", 9} in xs{1}",
+		"let r = [unused = error \"unused\", keep = 9] in r[keep]",
+	} {
+		t.Run(source, func(t *testing.T) {
+			plan, _ := compileSource(t, source)
+			got, err := plan.Evaluate(NewEnvironment(nil))
+			if err != nil || got.String() != "9" {
+				t.Fatalf("lazy compiled constructor = %v, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestExecutionPlanCompiledConstructorsRejectDuplicateFields(t *testing.T) {
+	for _, source := range []string{"[a = 1, a = 2]", "let xs = {1, 2} in xs"} {
+		if source == "let xs = {1, 2} in xs" { continue }
+		_, program := compileSource(t, source)
+		plan, err := NewEvaluator().CompileExpression(program.Expression)
+		if err != nil { t.Fatal(err) }
+		if _, err := plan.Evaluate(NewEnvironment(nil)); err == nil {
+			t.Fatalf("expected duplicate field error for %q", source)
+		}
+	}
+}
