@@ -1,0 +1,138 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func joinDistinctGroupPipelineTables(t *testing.T, leftOpens, rightOpens, leftCloses, rightCloses *int) (*Table, *Table) {
+	t.Helper()
+	leftRows := []Value{
+		mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(1)}, RecordField{Name: "amount", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(1)}, RecordField{Name: "amount", Value: NumberFromInt64(10)}),
+		mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(2)}, RecordField{Name: "amount", Value: NumberFromInt64(20)}),
+		mustRecord(t, RecordField{Name: "dept_id", Value: NumberFromInt64(2)}, RecordField{Name: "amount", Value: NumberFromInt64(20)}),
+	}
+	rightRows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "region", Value: TextValue("North")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "region", Value: TextValue("South")}),
+	}
+	left, err := NewLazyTable([]TableColumn{{Name: "dept_id"}, {Name: "amount"}}, func() (TableRowIterator, error) {
+		*leftOpens++
+		return &joinGroupLifecycleIterator{rows: append([]Value(nil), leftRows...), closes: leftCloses}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "region"}}, func() (TableRowIterator, error) {
+		*rightOpens++
+		return &joinGroupLifecycleIterator{rows: append([]Value(nil), rightRows...), closes: rightCloses}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	return left, right
+}
+
+func buildJoinDistinctGroupFilterPipeline(t *testing.T, left, right *Table, predicate Value) *Table {
+	t.Helper()
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatalf("JoinLazy: %v", err) }
+	distinct, err := joined.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLazy([]string{"region"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatalf("GroupLazy: %v", err) }
+	filtered, err := grouped.SelectRowsLazy(predicate)
+	if err != nil { t.Fatalf("SelectRowsLazy: %v", err) }
+	return filtered
+}
+
+func TestJoinDistinctGroupFilterPipelineRemovesDuplicatesAndPreservesOrder(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepEveryGroup",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func([]Value) (Value, error) { return LogicalValue(true), nil },
+	})
+	pipeline := buildJoinDistinctGroupFilterPipeline(t, left, right, predicate)
+
+	plan := pipeline.Plan()
+	if plan.Operation != "Filter" || len(plan.Children) != 1 || plan.Children[0].Operation != "Group" {
+		t.Fatalf("unexpected pipeline root: %#v", plan)
+	}
+	groupPlan := plan.Children[0]
+	if len(groupPlan.Children) != 1 || groupPlan.Children[0].Operation != "Distinct" {
+		t.Fatalf("expected Group -> Distinct: %#v", groupPlan)
+	}
+	distinctPlan := groupPlan.Children[0]
+	if len(distinctPlan.Children) != 1 || distinctPlan.Children[0].Operation != "Join" {
+		t.Fatalf("expected Distinct -> Join: %#v", distinctPlan)
+	}
+	if leftOpens != 0 || rightOpens != 0 {
+		t.Fatalf("sources opened during planning: left=%d right=%d", leftOpens, rightOpens)
+	}
+
+	result, err := pipeline.Materialize(NewEvaluationContextWithRowLimit(nil, 256), 0)
+	if err != nil { t.Fatalf("materialize pipeline: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("pipeline rows=%d, want 2", result.RowCount()) }
+	for i, want := range []string{"North", "South"} {
+		value, found := result.rows[i].Field("region")
+		if !found { t.Fatalf("row %d is missing region", i) }
+		if got, _ := value.Text(); got != want {
+			t.Fatalf("row %d region=%q, want %q", i, got, want)
+		}
+	}
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source lifecycle: opens=(%d,%d) closes=(%d,%d), want one each", leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+}
+
+func TestJoinDistinctGroupFilterPipelineRetriesCanceledPredicateDecision(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	host, cancel := context.WithCancel(context.Background())
+	predicateCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "CancelAfterFirstGroupDecision",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func(args []Value, ctx *EvaluationContext) (Value, error) {
+			predicateCalls++
+			region, found, err := args[0].FieldWithContext("region", ctx)
+			if err != nil { return Value{}, err }
+			if !found { return Value{}, errors.New("group row is missing region") }
+			if predicateCalls == 1 { cancel() }
+			return LogicalValue(true), nil
+		},
+	})
+	pipeline := buildJoinDistinctGroupFilterPipeline(t, left, right, predicate)
+	iterator, err := pipeline.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("first Next: ok=%v err=%v, want cancellation after predicate decision", ok, nextErr)
+	}
+	if predicateCalls != 1 { t.Fatalf("predicate calls after cancellation=%d, want 1", predicateCalls) }
+	if leftOpens != 1 || rightOpens != 1 || leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("blocking upstream lifecycle after cancellation: opens=(%d,%d) closes=(%d,%d), want one each", leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+
+	first, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry first row: ok=%v err=%v", ok, err) }
+	region, found := first.Field("region")
+	if !found { t.Fatal("first row is missing region") }
+	if got, _ := region.Text(); got != "North" { t.Fatalf("first region=%q, want North", got) }
+	if predicateCalls != 1 { t.Fatalf("retry replayed committed predicate: calls=%d, want 1", predicateCalls) }
+
+	second, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("second row: ok=%v err=%v", ok, err) }
+	region, found = second.Field("region")
+	if !found { t.Fatal("second row is missing region") }
+	if got, _ := region.Text(); got != "South" { t.Fatalf("second region=%q, want South", got) }
+	if predicateCalls != 2 { t.Fatalf("predicate calls after second row=%d, want 2", predicateCalls) }
+
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("pipeline EOF: ok=%v err=%v", ok, err)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("final source close counts: left=%d right=%d, want one each", leftCloses, rightCloses)
+	}
+}
