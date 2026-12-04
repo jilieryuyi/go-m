@@ -1356,7 +1356,7 @@ func TestMetadataScopeAcrossTableBufferAndLazyMaterialization(t *testing.T) {
 		},
 		{
 			name: "Buffer does not copy table metadata to cells",
-			source: `Value.Metadata(Table.ToRecords(Table.Buffer(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table]))){0}.A)`,
+			source: `Value.Metadata(Table.ToRecords(Table.Buffer(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]))){0}.A)`,
 			want: `[]`,
 		},
 	}
@@ -1387,7 +1387,7 @@ func TestMetadataScopeAcrossTableCellTransformations(t *testing.T) {
 			want: `[Origin = "generated"]`,
 		},
 		{
-			name: "AddColumn does not inherit source row cell metadata implicitly",
+			name: "AddColumn preserves metadata when generator explicitly returns the source cell",
 			source: `Value.Metadata(Table.ToRecords(Table.AddColumn(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "source"])}}, {"A"}), "B", each [A])){0}.B)`,
 			want: `[Origin = "source"]`,
 		},
