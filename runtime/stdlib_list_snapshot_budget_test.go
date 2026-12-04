@@ -108,12 +108,12 @@ func TestDistinctSnapshotStateResumesNestedSnapshotWithoutRechargingPrefix(t *te
 	)
 	state := newDistinctSnapshotState(source)
 
-	firstContext := NewEvaluationContextWithLimits(nil, 100, 96)
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 144)
 	if _, err := state.snapshot(firstContext); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first snapshot error = %v, want byte-limit error", err)
 	}
-	if got := firstContext.BytesConsumed(); got != 96 {
-		t.Fatalf("first context consumed %d bytes, want 96", got)
+	if got := firstContext.BytesConsumed(); got != 144 {
+		t.Fatalf("first context consumed %d bytes, want 144", got)
 	}
 
 	retryContext := NewEvaluationContextWithLimits(nil, 100, 48)
