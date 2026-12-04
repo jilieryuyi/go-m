@@ -3061,3 +3061,8 @@ Enumerate distinct routes to an exact source identity; support input-branch and 
 ## P7-491 — Reusable lineage graph indexes and structural diffs
 
 Provide immutable reusable indexes for repeated graph queries and structural graph diff reports. Next, extend diffs to output-level impact summaries and add property/fuzz tests for graph validation, snapshot isolation, and deterministic query results.
+
+
+## P7-492 — Lineage graph property and fuzz invariants
+
+Add bounded fuzz/property coverage for generated acyclic lineage graphs. Cross-check reusable-index reachability against the reference graph traversal, verify deterministic graph diffs, and preserve snapshot isolation on invalid inputs. Require exact-HEAD formatting, full tests, race, vet, bounded fuzzing, and CI.
