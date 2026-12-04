@@ -31,6 +31,7 @@ type ColumnLineageGraphEdge struct {
 	From             string `json:"from"`
 	To               string `json:"to"`
 	SourceInputIndex int    `json:"sourceInputIndex"`
+	References []ColumnDependencyReference `json:"references,omitempty"`
 }
 
 // TraceColumnLineageGraph expands explicit lineage metadata recursively. It
@@ -107,9 +108,17 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 				}
 			}
 			edgeKey := id + "->" + to
+			references := make([]ColumnDependencyReference, 0)
+			if mapping != nil {
+				for _, reference := range mapping.References {
+					if reference.Column == sourceColumn {
+						references = append(references, reference)
+					}
+				}
+			}
 			if !edges[edgeKey] {
 				edges[edgeKey] = true
-				graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex})
+				graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex, References:references})
 			}
 			return nil
 		}
