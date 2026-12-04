@@ -176,3 +176,72 @@ func TestRetainedByteReservationZeroByteOperationsRespectLifecycle(t *testing.T)
 		t.Fatalf("released token left %d context bytes, want 0", got)
 	}
 }
+
+
+func TestRetainedByteReservationConcurrentLifecycleLinearization(t *testing.T) {
+	const rounds = 128
+	for round := 0; round < rounds; round++ {
+		ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+		reservation := newRetainedByteReservation(ctx)
+		if err := reservation.Reserve(64); err != nil {
+			t.Fatalf("round %d initial Reserve: %v", round, err)
+		}
+
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			_ = reservation.ReleaseBytes(16)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			reservation.Release()
+		}()
+		close(start)
+		wg.Wait()
+
+		if got := reservation.Bytes(); got != 0 {
+			t.Fatalf("round %d bytes owned after refund/release race = %d, want 0", round, got)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d context bytes after refund/release race = %d, want 0", round, got)
+		}
+		if err := reservation.Reserve(1); err == nil {
+			t.Fatalf("round %d released token accepted a reservation", round)
+		}
+
+		// A fresh token exercises the opposite race: Reserve either commits
+		// before Release and is refunded by it, or observes the released state.
+		next := newRetainedByteReservation(ctx)
+		start = make(chan struct{})
+		var reserveErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			reserveErr = next.Reserve(8)
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			next.Release()
+		}()
+		close(start)
+		wg.Wait()
+
+		if got := next.Bytes(); got != 0 {
+			t.Fatalf("round %d bytes owned after reserve/release race = %d, want 0 (Reserve error: %v)", round, got, reserveErr)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("round %d context bytes after reserve/release race = %d, want 0", round, got)
+		}
+		if reserveErr == nil {
+			if err := next.Reserve(1); err == nil {
+				t.Fatalf("round %d token accepted a reservation after successful raced Reserve and Release", round)
+			}
+		}
+	}
+}
