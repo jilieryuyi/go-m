@@ -7556,3 +7556,8 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Embedded error reasons now retain their shared-export field namespace rather than being wrapped or flattened.
 - Added end-to-end regression coverage for embedded type descriptors, Error accessors, and try error Source.
 - Corrected stale EmbeddedDocument API documentation. Validation remains blocked by Actions runs with missing step summaries/logs; tests are not claimed as passing.
+
+## Latest continuation (2026-12-05)
+
+- **P8-51 committed:** expanded nested lazy cancellation coverage to 24 concurrent live waiters sharing one takeover evaluation, plus three consecutive canceled owners followed by a successful retry. See `docs/P8-51.md` and `runtime/nested_lazy_concurrency_test.go`.
+- Validation remains pending on an executing Go runner; no current-HEAD unit-test, race-detector, or vet pass is claimed.
