@@ -554,6 +554,10 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 	var idInputs []int
 	for _, edge := range graph.Edges { if edge.From == idRoot { idInputs = append(idInputs, edge.SourceInputIndex) } }
 	if !reflect.DeepEqual(idInputs, []int{0, 2}) { t.Fatalf("id graph inputs = %v, want [0 2]", idInputs) }
+	idTrace, err := combined.TraceColumnLineage("id")
+	if err != nil { t.Fatalf("trace id lineage: %v", err) }
+	if len(idTrace) != 1 || len(idTrace[0].Sources) != 2 { t.Fatalf("id trace = %#v, want two contributing inputs", idTrace) }
+	dependencies := graph.DependencyMatrix()
 	idDependency, foundID := func() (TableColumnDependency, bool) {
 		for _, dependency := range dependencies { if dependency.OutputName == "id" { return dependency, true } }
 		return TableColumnDependency{}, false
@@ -571,10 +575,6 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 		if queryErr != nil { t.Fatalf("query outputs by source %s: %v", source.PlanNodeID, queryErr) }
 		if !reflect.DeepEqual(outputs, []string{"id"}) { t.Fatalf("outputs for source %s = %v, want [id]", source.PlanNodeID, outputs) }
 	}
-	idTrace, err := combined.TraceColumnLineage("id")
-	if err != nil { t.Fatalf("trace id lineage: %v", err) }
-	if len(idTrace) != 1 || len(idTrace[0].Sources) != 2 { t.Fatalf("id trace = %#v, want two contributing inputs", idTrace) }
-	dependencies := graph.DependencyMatrix()
 	wantColumns := map[string][]string{"id": {"id"}, "shared": {"shared"}, "active": {"active"}}
 	for _, dependency := range dependencies {
 		want := wantColumns[dependency.OutputName]
