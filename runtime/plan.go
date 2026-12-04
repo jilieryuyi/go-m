@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
@@ -45,60 +46,8 @@ func isTypedNilExpression(expression ast.Expr) bool {
 	if expression == nil {
 		return false
 	}
-	// AST implementations are pointer-backed; reflect is avoided here because
-	// CompileExpression only needs the same typed-nil boundary as the evaluator.
-	switch node := expression.(type) {
-	case *ast.Identifier:
-		return node == nil
-	case *ast.Literal:
-		return node == nil
-	case *ast.ParenthesizedExpr:
-		return node == nil
-	case *ast.LetExpr:
-		return node == nil
-	case *ast.IfExpr:
-		return node == nil
-	case *ast.UnaryExpr:
-		return node == nil
-	case *ast.BinaryExpr:
-		return node == nil
-	case *ast.AsExpr:
-		return node == nil
-	case *ast.IsExpr:
-		return node == nil
-	case *ast.TypeValueExpr:
-		return node == nil
-	case *ast.MetadataExpr:
-		return node == nil
-	case *ast.EachExpr:
-		return node == nil
-	case *ast.FunctionExpr:
-		return node == nil
-	case *ast.InvokeExpr:
-		return node == nil
-	case *ast.FieldAccessExpr:
-		return node == nil
-	case *ast.ProjectionExpr:
-		return node == nil
-	case *ast.ItemAccessExpr:
-		return node == nil
-	case *ast.ListExpr:
-		return node == nil
-	case *ast.ListRangeExpr:
-		return node == nil
-	case *ast.NotImplementedExpr:
-		return node == nil
-	case *ast.SectionAccessExpr:
-		return node == nil
-	case *ast.RecordExpr:
-		return node == nil
-	case *ast.ErrorExpr:
-		return node == nil
-	case *ast.TryExpr:
-		return node == nil
-	default:
-		return false
-	}
+	value := reflect.ValueOf(expression)
+	return value.Kind() == reflect.Ptr && value.IsNil()
 }
 
 // Evaluate runs the plan with a fresh lazy-evaluation context.
