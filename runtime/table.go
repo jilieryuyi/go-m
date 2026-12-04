@@ -609,43 +609,49 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 		if err := reserveIndexBytes(int64(len(rightMaterialized.rows) + 64)); err != nil { return nil, err }
 		rightMatched = make([]bool, len(rightMaterialized.rows))
 	}
-	// Account for the fixed hash-map and fallback-slice metadata before
-	// allocating either structure or forcing any right-side key values.
-	// Per-key entries and row slots are charged separately below.
-	if err := reserveIndexBytes(64); err != nil { return nil, err }
+	// Comparers cannot share the scalar-key hash index. In that case build
+	// one budget-accounted candidate ordinal slice and reuse it for each probe.
 	buckets := make(map[string][]int)
 	compositeRows := make([]int, 0)
-	for ri, row := range rightMaterialized.rows {
-		if err := context.HostContext().Err(); err != nil { return nil, err }
-		key, ok, keyErr := tableRowKey(row, rightKeys, context)
-		if len(comparers) > 0 { ok = false }
-		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
-		if !ok {
+	allRightRows := make([]int, 0)
+	if len(comparers) > 0 {
+		if err := reserveIndexBytes(int64(len(rightMaterialized.rows)) * 8); err != nil { return nil, err }
+		allRightRows = make([]int, len(rightMaterialized.rows))
+		for i := range allRightRows {
+			if err := context.HostContext().Err(); err != nil { return nil, err }
+			allRightRows[i] = i
+		}
+	} else {
+		// Account for fixed hash-map and fallback-slice metadata before
+		// allocating either structure or forcing any right-side key values.
+		if err := reserveIndexBytes(64); err != nil { return nil, err }
+		for ri, row := range rightMaterialized.rows {
+			if err := context.HostContext().Err(); err != nil { return nil, err }
+			key, ok, keyErr := tableRowKey(row, rightKeys, context)
+			if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin right row %d: %w", ri, keyErr) }
+			if !ok {
+				if err := reserveIndexBytes(8); err != nil { return nil, err }
+				compositeRows = append(compositeRows, ri)
+				continue
+			}
+			if _, exists := buckets[key]; !exists {
+				if err := reserveIndexBytes(int64(len(key) + 88)); err != nil { return nil, err }
+			}
 			if err := reserveIndexBytes(8); err != nil { return nil, err }
-			compositeRows = append(compositeRows, ri)
-			continue
+			buckets[key] = append(buckets[key], ri)
 		}
-		if _, exists := buckets[key]; !exists {
-			if err := reserveIndexBytes(int64(len(key) + 88)); err != nil { return nil, err }
-		}
-		if err := reserveIndexBytes(8); err != nil { return nil, err }
-		buckets[key] = append(buckets[key], ri)
 	}
 	outputRows := make([]Value, 0)
 	for li, leftRow := range left.rows {
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		matches := make([]Value, 0)
 		var candidates []int
-		key, hashable, keyErr := tableRowKey(leftRow, leftKeys, context)
-		if len(comparers) > 0 { hashable = false }
-		if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr) }
-		if hashable {
-			candidates = buckets[key]
-		} else if len(comparers) > 0 {
-			candidates = make([]int, len(rightMaterialized.rows))
-			for i := range candidates { candidates[i] = i }
+		if len(comparers) > 0 {
+			candidates = allRightRows
 		} else {
-			candidates = compositeRows
+			key, hashable, keyErr := tableRowKey(leftRow, leftKeys, context)
+			if keyErr != nil { return nil, fmt.Errorf("Table.NestedJoin left row %d: %w", li, keyErr) }
+			if hashable { candidates = buckets[key] } else { candidates = compositeRows }
 		}
 		for _, ri := range candidates {
 			if err := context.HostContext().Err(); err != nil { return nil, err }
