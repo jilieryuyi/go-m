@@ -156,14 +156,15 @@ The iterator contract is synchronous and finite, not yet a full streaming connec
 
 - `Value.Is(value, type)` checks a value against primitive, nullable, list, record, function, and table type shapes. List items and table rows are checked in order; lazy record fields are forced only when they are part of the requested type.
 - `Value.As(value, type)` performs the same validation and returns the original value on success; a mismatch raises a runtime error.
-- `Value.ReplaceType(value, type)` currently validates the type argument and returns the immutable value unchanged. Persisting declared-type metadata is not yet implemented, so this function is not advertised as a full metadata replacement.
+- `Value.ReplaceType(value, type)` validates conformance and attaches a declared-type annotation without coercing or rewriting the underlying value. Hosts can inspect it with `Value.DeclaredType()`.
+- `Value.Metadata(value)` returns the attached metadata record, or an empty record when none is attached. `Value.ReplaceMetadata(value, metadata)` replaces the metadata and requires a record; `Value.RemoveMetadata(value)` clears it.
 - `Type.Is(type1, type2)` reports whether the first normalized type is assignable to the second, using the semantic type compatibility rules.
 - Primitive runtime checks currently cover null, logical, number, text, function, type, table, record, and list. Unsupported primitive names return false rather than being coerced.
 
 
 ### Value.ReplaceType metadata
 
-`Value.ReplaceType(value, type)` validates that the value conforms to the supplied type and returns the same underlying value with a declared type annotation. The annotation can be inspected by Go hosts through `Value.DeclaredType()`. It does not coerce or rewrite the value. New values produced by subsequent transformations do not automatically inherit this annotation unless the operation explicitly preserves it. Table column value enforcement and complete metadata propagation remain incomplete.
+`Value.ReplaceType(value, type)` validates that the value conforms to the supplied type and returns the same underlying value with a declared type annotation. The annotation can be inspected by Go hosts through `Value.DeclaredType()`. It does not coerce or rewrite the value. `Value.Metadata`, `Value.ReplaceMetadata`, and `Value.RemoveMetadata` operate on the separate M metadata record. Replacing or removing metadata does not discard the declared-type annotation. Metadata and declared-type annotations are immutable snapshots; transformations that create new values do not automatically inherit either annotation unless the operation explicitly preserves it. Table column value enforcement and complete annotation propagation remain incomplete.
 
 
 ### Type.Is compatibility notes
