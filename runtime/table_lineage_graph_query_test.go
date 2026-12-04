@@ -1458,7 +1458,7 @@ func TestDiffTableLineageGraphsDetachesAddedAndRemovedRecords(t *testing.T) {
 			{ID: "removed", PlanNodeID: "p-removed", Column: "old", SourcePath: []string{"old-table", "old-column"}, Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
-			{From: "root", To: "removed", SourceInputIndex: 0, SourcePath: []string{"old-edge", "path"}, References: []ColumnDependencyReference{{Column: "old-ref", Path: []string{"old", "selector"}}}},
+			{From: "root", To: "removed", SourceInputIndex: 0, SourcePath: []string{"old-edge", "path"}, References: []ColumnDependencyReference{{Column: "old-ref", AccessKind: "field"}}},
 		},
 	}
 	after := TableLineageGraph{
@@ -1468,7 +1468,7 @@ func TestDiffTableLineageGraphsDetachesAddedAndRemovedRecords(t *testing.T) {
 			{ID: "added", PlanNodeID: "p-added", Column: "new", SourcePath: []string{"new-table", "new-column"}, Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{
-			{From: "root", To: "added", SourceInputIndex: 0, SourcePath: []string{"new-edge", "path"}, References: []ColumnDependencyReference{{Column: "new-ref", Path: []string{"new", "selector"}}}},
+			{From: "root", To: "added", SourceInputIndex: 0, SourcePath: []string{"new-edge", "path"}, References: []ColumnDependencyReference{{Column: "new-ref", AccessKind: "field"}}},
 		},
 	}
 	diff, err := DiffTableLineageGraphs(before, after)
@@ -1496,23 +1496,23 @@ func TestDiffTableLineageGraphsDetachesAddedAndRemovedRecords(t *testing.T) {
 		t.Fatalf("added edge snapshot aliases input: %v", diff.AddedEdges[0].SourcePath)
 	}
 	if diff.RemovedEdges[0].References[0].Column != "old-ref" ||
-		!reflect.DeepEqual(diff.RemovedEdges[0].References[0].Path, []string{"old", "selector"}) {
+		diff.RemovedEdges[0].References[0].AccessKind != "field" {
 		t.Fatalf("removed edge references snapshot aliases input: %#v", diff.RemovedEdges[0].References)
 	}
 	if diff.AddedEdges[0].References[0].Column != "new-ref" ||
-		!reflect.DeepEqual(diff.AddedEdges[0].References[0].Path, []string{"new", "selector"}) {
+		diff.AddedEdges[0].References[0].AccessKind != "field" {
 		t.Fatalf("added edge references snapshot aliases input: %#v", diff.AddedEdges[0].References)
 	}
 	before.Edges[0].References[0].Column = "mutated-old-ref"
-	before.Edges[0].References[0].Path[0] = "mutated-old-selector"
+	before.Edges[0].References[0].AccessKind = "mutated-old-kind"
 	after.Edges[0].References[0].Column = "mutated-new-ref"
-	after.Edges[0].References[0].Path[0] = "mutated-new-selector"
+	after.Edges[0].References[0].AccessKind = "mutated-new-kind"
 	if diff.RemovedEdges[0].References[0].Column != "old-ref" ||
-		!reflect.DeepEqual(diff.RemovedEdges[0].References[0].Path, []string{"old", "selector"}) {
+		diff.RemovedEdges[0].References[0].AccessKind != "field" {
 		t.Fatalf("removed edge reference payload aliases input: %#v", diff.RemovedEdges[0].References)
 	}
 	if diff.AddedEdges[0].References[0].Column != "new-ref" ||
-		!reflect.DeepEqual(diff.AddedEdges[0].References[0].Path, []string{"new", "selector"}) {
+		diff.AddedEdges[0].References[0].AccessKind != "field" {
 		t.Fatalf("added edge reference payload aliases input: %#v", diff.AddedEdges[0].References)
 	}
 }
