@@ -7226,3 +7226,14 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Fingerprints canonicalize node and edge storage order before SHA-256; graph IDs remain part of the fingerprint.
 - Added tests for added/removed/unchanged/impacted outputs, unresolved mapping review, storage-order stability, and invalid graphs.
 - Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-697 — Shared incremental execution DAG and staged scheduling (2026-12-05)
+
+- Added `BuildTableIncrementalExecutionSchedule`, converting P7-696 output-column recompute decisions and after-version lineage graphs into a deterministic DAG schedule.
+- Reverses output-to-input lineage edges into input-before-consumer execution dependencies and groups ready tasks into parallelizable stages.
+- Deduplicates shared plan nodes across output graphs and records all dependent output names on the shared task.
+- Schedules only recompute outputs; reuse candidates, review-required outputs, and removed outputs remain separately visible and are not dispatched.
+- Rejects missing graphs, duplicate outputs, conflicting operation identities for a shared plan node, malformed graphs, and dependency cycles.
+- Added tests for shared dependency deduplication, stage order, output partition preservation, cycle detection, identity conflicts, and missing graph errors.
+- Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
