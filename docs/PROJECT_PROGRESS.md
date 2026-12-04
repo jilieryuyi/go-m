@@ -1952,3 +1952,12 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Root order and per-node output de-duplication are preserved; the workspace is discarded after construction and is not shared by immutable indexes.
 - Added parity coverage for diamond/shared-node reachability and allocation benchmarks for 16, 64, and 256 roots.
 - Exact-HEAD formatting, unit tests, race tests, vet, and benchmark execution remain pending. The preceding pre-change CI run failed without exposing job steps or downloadable logs; no source-level failure has been established.
+
+
+## P7-649 — Generation-stamped output reachability workspace
+
+- Replaced per-root visited-map clearing with generation stamps in the local output-reference indexing workspace.
+- Each root advances a generation; stale map entries are ignored without clearing. A uint64 rollover path clears once and restarts at generation 1.
+- Added rollover regression coverage and benchmark comparison against both a reused-and-cleared map and fresh per-root state.
+- Semantic parity is covered by the P7-648 shared/diamond reference tests. No performance claim or whole-project completion increase is made before benchmark and exact-HEAD validation.
+- Formatting, full tests, race, vet, pinned Unicode verification, lexer fuzz, and exact-HEAD CI remain unverified.
