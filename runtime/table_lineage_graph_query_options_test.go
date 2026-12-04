@@ -365,8 +365,8 @@ func TestWalkLineageStatesKeepsPayloadInStateIdentity(t *testing.T) {
 	err := walkLineageStates(context.Background(), 0, 0, 8,
 		func(position, pathID int) stateKey { return stateKey{position: position, pathID: pathID} },
 		func(position, pathID int) error { visited = append(visited, stateKey{position: position, pathID: pathID}); return nil },
-		func(position, _ int, enqueue func(int, int) error) error {
-			for _, next := range adjacency[position] { if err := enqueue(next.position, next.pathID); err != nil { return err } }
+		func(position, _ int, enqueue *lineageStateEnqueuer[int, stateKey]) error {
+			for _, next := range adjacency[position] { if err := enqueue.enqueue(next.position, next.pathID); err != nil { return err } }
 			return nil
 		},
 		nil,
@@ -381,7 +381,7 @@ func TestWalkLineageStatesEnforcesStateBudget(t *testing.T) {
 	err := walkLineageStates(context.Background(), 0, 0, 1,
 		func(position, payload int) int { return position*10 + payload },
 		nil,
-		func(_ int, _ int, enqueue func(int, int) error) error { return enqueue(1, 0) },
+		func(_ int, _ int, enqueue *lineageStateEnqueuer[int, int]) error { return enqueue.enqueue(1, 0) },
 		nil,
 	)
 	if err == nil || !strings.Contains(err.Error(), "maximum state count 1") {
@@ -397,8 +397,8 @@ func TestWalkLineageStatesReusesWorkspaceWithoutLeakingVisitedStates(t *testing.
 		err := walkLineageStates(context.Background(), 0, 0, 2,
 			func(position, payload int) int { return position*10 + payload },
 			func(int, int) error { visitCount++; return nil },
-			func(position, _ int, enqueue func(int, int) error) error {
-				if position == 0 { return enqueue(1, 0) }
+			func(position, _ int, enqueue *lineageStateEnqueuer[int, stateKey]) error {
+				if position == 0 { return enqueue.enqueue(1, 0) }
 				return nil
 			},
 			workspace,
