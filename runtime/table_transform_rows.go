@@ -37,7 +37,9 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			callCtx = NewEvaluationContext()
 		}
 		if err := callCtx.HostContext().Err(); err != nil {
-			return Value{}, false, errors.Join(err, closeIterator())
+			// Cancellation is transient for memoized generators. Keep the
+			// iterator open so a later uncanceled consumer can resume.
+			return Value{}, false, err
 		}
 		row, ok, nextErr := iterator.Next(callCtx)
 		if nextErr != nil {
@@ -54,7 +56,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 		result, transformErr := invokeMFunction(args[1], []Value{row}, callCtx)
 		if transformErr != nil {
-			return Value{}, false, errors.Join(fmt.Errorf("Table.TransformRows row %d transformation: %w", index, transformErr), closeIterator())
+			wrapped := fmt.Errorf("Table.TransformRows row %d transformation: %w", index, transformErr)
+			if isTransientEvaluationError(transformErr) {
+				return Value{}, false, wrapped
+			}
+			return Value{}, false, errors.Join(wrapped, closeIterator())
 		}
 		return result, true, nil
 	}
