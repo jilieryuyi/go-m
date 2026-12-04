@@ -1356,7 +1356,6 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 		edgePath := make([]ColumnLineageGraphEdge, 0)
 		inputPath := make([]int, 0)
 		sourcePath := make([]string, 0)
-		inPath := make(map[string]bool)
 		stack := []frame{{id: root.NodeID}}
 		for len(stack) > 0 {
 			current := &stack[len(stack)-1]
@@ -1365,8 +1364,6 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 				if !ok {
 					return nil, fmt.Errorf("lineage edge references missing node %q", current.id)
 				}
-				inPath[current.id] = true
-				node.SourcePath = append([]string(nil), node.SourcePath...)
 				nodePath = append(nodePath, node)
 				current.entered = true
 				if node.Terminal && node.PlanNodeID == query.PlanNodeID && node.Column == query.SourceName &&
@@ -1386,7 +1383,7 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 						SourceName: node.Column,
 						SourcePlanNodeID: node.PlanNodeID,
 						SourceOperation: node.Operation,
-						Path: append([]ColumnLineageGraphNode(nil), nodePath...),
+						Path: cloneColumnLineageGraphNodes(nodePath),
 						InputPath: append([]int(nil), inputPath...),
 						SourcePath: append([]string(nil), sourcePath...),
 						EdgePath: edgeCopies,
@@ -1397,9 +1394,6 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 			if current.nextEdge < len(edges) {
 				edge := edges[current.nextEdge]
 				current.nextEdge++
-				if inPath[edge.To] {
-					continue
-				}
 				edgePath = append(edgePath, edge)
 				inputPath = append(inputPath, edge.SourceInputIndex)
 				previousSourcePath := len(sourcePath)
@@ -1413,7 +1407,6 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 			}
 			finished := *current
 			stack = stack[:len(stack)-1]
-			delete(inPath, finished.id)
 			nodePath = nodePath[:len(nodePath)-1]
 			if finished.hasIncoming {
 				sourcePath = sourcePath[:finished.sourcePathLenBefore]
@@ -1423,6 +1416,21 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 		}
 	}
 	return result, nil
+}
+
+
+// cloneColumnLineageGraphNodes detaches nested source paths from an indexed
+// graph snapshot when a query result crosses the public API boundary.
+func cloneColumnLineageGraphNodes(nodes []ColumnLineageGraphNode) []ColumnLineageGraphNode {
+	if len(nodes) == 0 {
+		return nil
+	}
+	result := make([]ColumnLineageGraphNode, len(nodes))
+	for position, node := range nodes {
+		result[position] = node
+		result[position].SourcePath = append([]string(nil), node.SourcePath...)
+	}
+	return result
 }
 
 // TableLineageOutputChange summarizes dependency changes for one output column.
