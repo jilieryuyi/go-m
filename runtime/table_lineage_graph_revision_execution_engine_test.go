@@ -1,0 +1,160 @@
+package runtime
+
+import (
+	"context"
+	"errors"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func executionEngineFixture() (TableLineageGraph, TableLineageGraphRevisionExecutionPlan) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out-a", NodeID: "root-a"}, {OutputName: "out-b", NodeID: "root-b"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root-a", PlanNodeID: "pa", Operation: "Project", Column: "a"},
+			{ID: "root-b", PlanNodeID: "pb", Operation: "Project", Column: "b"},
+			{ID: "shared", PlanNodeID: "s", Operation: "Transform", Column: "x"},
+			{ID: "left", PlanNodeID: "l", Operation: "Source", Column: "l", Terminal: true},
+			{ID: "right", PlanNodeID: "r", Operation: "Source", Column: "r", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root-a", To: "shared"}, {From: "root-b", To: "shared"},
+			{From: "shared", To: "left"}, {From: "shared", To: "right"},
+		},
+	}
+	plan := TableLineageGraphRevisionExecutionPlan{Recompute: []TableLineageNodeExecutionDecision{
+		{NodeID: "root-a"}, {NodeID: "root-b"}, {NodeID: "shared"}, {NodeID: "left"}, {NodeID: "right"},
+	}}
+	return graph, plan
+}
+
+func TestExecuteTableLineageGraphRevisionExecutesDependenciesBeforeConsumers(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
+		func(_ context.Context, node ColumnLineageGraphNode, inputs map[string]any) (any, error) {
+			switch node.ID {
+			case "left", "right":
+				return node.ID, nil
+			case "shared":
+				if inputs["left"] != "left" || inputs["right"] != "right" {
+					t.Fatalf("shared inputs = %#v", inputs)
+				}
+				return "shared-value", nil
+			case "root-a", "root-b":
+				if inputs["shared"] != "shared-value" {
+					t.Fatalf("%s inputs = %#v", node.ID, inputs)
+				}
+				return node.ID + "-value", nil
+			default:
+				t.Fatalf("unexpected node %q", node.ID)
+				return nil, nil
+			}
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Values["root-a"] != "root-a-value" || result.Values["root-b"] != "root-b-value" {
+		t.Fatalf("final values = %#v", result.Values)
+	}
+	if len(result.Schedule.Stages) != 3 {
+		t.Fatalf("stages = %#v", result.Schedule.Stages)
+	}
+}
+
+func TestExecuteTableLineageGraphRevisionReusesCachedValues(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p", Operation: "Project", Column: "out"},
+			{ID: "cached", PlanNodeID: "c", Operation: "Source", Column: "x", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "cached"}},
+	}
+	plan := TableLineageGraphRevisionExecutionPlan{
+		Reusable: []TableLineageCachedNodeLookup{{AfterNodeID: "cached", Hit: true, Value: "cached-value"}},
+		Recompute: []TableLineageNodeExecutionDecision{{NodeID: "root"}},
+	}
+	called := false
+	result, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 1,
+		func(_ context.Context, _ ColumnLineageGraphNode, inputs map[string]any) (any, error) {
+			called = true
+			if inputs["cached"] != "cached-value" {
+				t.Fatalf("cached dependency = %#v", inputs)
+			}
+			return "computed", nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called || result.Values["cached"] != "cached-value" || result.Values["root"] != "computed" {
+		t.Fatalf("execution result = %#v, called=%v", result, called)
+	}
+}
+
+func TestExecuteTableLineageGraphRevisionBoundsConcurrency(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	var active, maximum atomic.Int32
+	_, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 2,
+		func(ctx context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			current := active.Add(1)
+			for {
+				old := maximum.Load()
+				if current <= old || maximum.CompareAndSwap(old, current) {
+					break
+				}
+			}
+			select {
+			case <-time.After(10 * time.Millisecond):
+			case <-ctx.Done():
+				active.Add(-1)
+				return nil, ctx.Err()
+			}
+			active.Add(-1)
+			return node.ID, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if maximum.Load() > 2 || maximum.Load() < 2 {
+		t.Fatalf("maximum concurrency = %d, want 2", maximum.Load())
+	}
+}
+
+func TestExecuteTableLineageGraphRevisionStopsAfterEvaluatorError(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	wantErr := errors.New("source failed")
+	calls := atomic.Int32{}
+	_, err := ExecuteTableLineageGraphRevision(context.Background(), graph, plan, 1,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			calls.Add(1)
+			if node.ID == "left" {
+				return nil, wantErr
+			}
+			return node.ID, nil
+		})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("error = %v, want wrapped source error", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("evaluator calls = %d, want 1", calls.Load())
+	}
+}
+
+func TestExecuteTableLineageGraphRevisionHonorsCancellation(t *testing.T) {
+	graph, plan := executionEngineFixture()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	called := false
+	_, err := ExecuteTableLineageGraphRevision(ctx, graph, plan, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			called = true
+			return nil, nil
+		})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context canceled", err)
+	}
+	if called {
+		t.Fatal("evaluator ran after cancellation")
+	}
+}
