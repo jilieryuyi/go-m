@@ -2227,3 +2227,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - This still executes the live Table operator pipeline; it does not reconstruct executable predicates or source handles from descriptive plan JSON. A serialized-plan operator registry remains a separate future step.
 - Commits: 3d8ffce (lineage attached and validated), 9288375 (mapping assertion).
 - Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
+
+## P7-686 — Execution statistics from the materializing traversal
+
+- Extended `TablePlanExecutionResult` with `TableExecutionStatsSnapshot`.
+- Refactored the materialization internals so the normal path remains unchanged while an opt-in path instruments the very same iterator traversal. This avoids running the lazy source and predicates a second time merely to collect diagnostics.
+- `ExecuteTablePlan` now materializes through `IterateWithStats`, preserving the existing schema/row retained-byte reservation and cleanup behavior while returning operator totals, physical iterator descriptions, logical-node attribution status, and traversal lifecycle details.
+- Partial statistics are retained on materialization errors, including row-limit failures. Iterator close errors continue to be joined with the originating execution error, and the statistics snapshot is taken after close.
+- Tests assert returned-row counts, closed lifecycle state, physical iterator mapping, and partial statistics after a local row-cap failure.
+- Commits: 7f6d3f9 (single-pass stats-capable materialization), 7c3191a (execution result stats), bc6dfd3 (stats and partial-error tests).
+- Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
