@@ -525,3 +525,67 @@ func TestFilterProjectCachesPredicateDecisionAcrossCancellation(t *testing.T) {
 	if _, found := result.Field("id"); !found { t.Fatalf("projected retry row missing id: %v", result) }
 	if calls != 1 { t.Fatalf("predicate calls = %d, want 1", calls) }
 }
+
+
+func TestDistinctCommitsCachedHashDecisionAfterCancellation(t *testing.T) {
+	row := retryTestRow(364)
+	key := "already-inserted"
+	iterator := &distinctTableIterator{
+		seen: map[string]struct{}{key: {}},
+		pendingKey: key,
+		pendingKeyHashable: true,
+		hasPendingKey: true,
+		pendingDuplicate: false,
+		hasPendingDecision: true,
+	}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := iterator.accept(row, NewEvaluationContextWithContext(host)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled decision commit error = %v, want context.Canceled", err)
+	}
+	if iterator.index != 0 { t.Fatalf("index after canceled commit = %d, want 0", iterator.index) }
+	if len(iterator.seen) != 1 { t.Fatalf("hash index size after canceled commit = %d, want 1", len(iterator.seen)) }
+	keep, err := iterator.accept(row, NewEvaluationContext())
+	if err != nil || !keep { t.Fatalf("retry accept = (%t, %v), want keep", keep, err) }
+	if iterator.index != 1 { t.Fatalf("index after retry = %d, want 1", iterator.index) }
+	if len(iterator.seen) != 1 { t.Fatalf("hash index size after retry = %d, want 1 (no duplicate insertion)", len(iterator.seen)) }
+	if iterator.hasPendingDecision || iterator.hasPendingKey { t.Fatal("successful commit retained pending transaction state") }
+}
+
+func TestDistinctCommitsCachedDuplicateDecisionAfterCancellation(t *testing.T) {
+	row := retryTestRow(365)
+	iterator := &distinctTableIterator{
+		seen: map[string]struct{}{"duplicate": {}},
+		pendingKey: "duplicate",
+		pendingKeyHashable: true,
+		hasPendingKey: true,
+		pendingDuplicate: true,
+		hasPendingDecision: true,
+	}
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := iterator.accept(row, NewEvaluationContextWithContext(host)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled duplicate commit error = %v, want context.Canceled", err)
+	}
+	keep, err := iterator.accept(row, NewEvaluationContext())
+	if err != nil || keep { t.Fatalf("duplicate retry = (%t, %v), want rejected row", keep, err) }
+	if iterator.index != 1 { t.Fatalf("duplicate index after retry = %d, want 1", iterator.index) }
+	if len(iterator.seen) != 1 { t.Fatalf("duplicate hash index size = %d, want 1", len(iterator.seen)) }
+}
+
+func TestDistinctCloseReleasesPendingTransactionState(t *testing.T) {
+	iterator := &distinctTableIterator{
+		pendingRow: retryTestRow(366),
+		hasPendingRow: true,
+		pendingKey: "pending",
+		pendingKeyHashable: true,
+		hasPendingKey: true,
+		fallbackCursor: 3,
+		pendingDuplicate: true,
+		hasPendingDecision: true,
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if iterator.hasPendingRow || iterator.hasPendingKey || iterator.hasPendingDecision || iterator.pendingKey != "" || iterator.fallbackCursor != 0 {
+		t.Fatalf("Close retained transaction state: %+v", iterator)
+	}
+}
