@@ -5,9 +5,11 @@ import "fmt"
 // TableLineageOutputSourcesOptions bounds reverse output-to-source traversal.
 // MaxStates limits distinct (graph node, accumulated source path) states per
 // output. MaxPaths limits distinct terminal source descriptors per output.
+// MaxPathSegments limits interned path-prefix nodes per output.
 type TableLineageOutputSourcesOptions struct {
-	MaxStates int
-	MaxPaths  int
+	MaxStates       int
+	MaxPaths        int
+	MaxPathSegments int
 }
 
 // DefaultTableLineageOutputSourcesOptions returns conservative limits for
