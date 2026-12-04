@@ -152,7 +152,13 @@ func (e *Evaluator) evaluateProgram(program *ast.Program, environment *Environme
 		memberName := name
 		definitions := append([]*SectionEnvironment(nil), sectionSharedDefinitions[name]...)
 		if len(definitions) > 1 {
-			return Value{}, Value{}, Value{}, fmt.Errorf("%w: linked document shared member %q has %d definitions", ErrAmbiguousSharedMember, memberName, len(definitions))
+			documentExportFields = append(documentExportFields, LazyRecordField{
+				Name: memberName,
+				Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("%w: linked document shared member %q has %d definitions", ErrAmbiguousSharedMember, memberName, len(definitions))
+				}),
+			})
+			continue
 		}
 		section := definitions[0]
 		documentExportFields = append(documentExportFields, LazyRecordField{
