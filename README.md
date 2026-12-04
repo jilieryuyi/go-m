@@ -677,3 +677,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-647 — Batched dependency-row traversal workspace](docs/P7-647.md)
 
 - [P7-668 — Per-output revision spans and lifecycle classification](docs/P7-668.md)
+
+
+- [P7-690 — Per-operation physical mapping coverage](docs/P7-690.md)
