@@ -242,3 +242,58 @@ func TestTableGroupPreservesCancellationThroughOutputConstruction(t *testing.T) 
 		t.Fatalf("Group error = %v, want caller cancellation", err)
 	}
 }
+
+
+func TestStandardLibraryTableGroupComparerCaseInsensitive(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(Table.Group(
+		Table.FromRows({{"A", 1}, {"a", 2}, {"B", 3}}, {"key", "value"}),
+		"key",
+		{{"count", each Table.RowCount(_)}},
+		null,
+		(x, y) => if Text.Lower(x) = Text.Lower(y) then 0 else 1
+	))`)
+	if got, want := value.String(), `{{"A", 2}, {"B", 1}}`; got != want {
+		t.Fatalf("group comparer result = %s, want %s", got, want)
+	}
+}
+
+func TestStandardLibraryTableGroupComparerCompositeKeys(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(Table.Group(
+		Table.FromRows({{"A", 1, 5}, {"a", 1, 7}, {"A", 2, 9}}, {"k1", "k2", "value"}),
+		{"k1", "k2"},
+		{{"count", each Table.RowCount(_)}},
+		null,
+		(x, y) => if Text.Lower(x{0}) = Text.Lower(y{0}) and x{1} = y{1} then 0 else 1
+	))`)
+	if got, want := value.String(), `{{"A", 1, 2}, {"A", 2, 1}}`; got != want {
+		t.Fatalf("composite group comparer result = %s, want %s", got, want)
+	}
+}
+
+func TestStandardLibraryTableGroupComparerRejectsNonNumber(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.Group(
+		Table.FromRows({{"A"}, {"a"}}, {"key"}),
+		"key",
+		{},
+		null,
+		(x, y) => true
+	)`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+	_, err := table.Materialize(NewEvaluationContext(), 0)
+	if err == nil { t.Fatal("expected comparer result type error") }
+}
+
+func TestStandardLibraryTableGroupComparerRejectsNonFunction(t *testing.T) {
+	for _, source := range []string{
+		`Table.Group(Table.FromRows({{"A"}}, {"key"}), "key", {}, null, 1)`,
+	} {
+		program, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		env := NewEnvironment(nil)
+		if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+			t.Errorf("%s: expected comparer argument error", source)
+		}
+	}
+}
