@@ -4079,3 +4079,14 @@ Next: exercise mixed Thunk → Generator → Thunk nesting, including cancellati
 - [ ] Run focused tests, full suite, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: audit nested lazy cycle detection and evaluation-depth accounting across mixed Thunk/Generator/record/list boundaries; repair any bypasses.
+
+
+## P8-85 — Thunk depth accounting and mixed lazy recursion
+
+- [x] Identify the gap: direct Thunk.Force chains did not reserve EvaluationContext depth frames.
+- [x] Charge depth only to the caller that owns thunk evaluation; cached reads and waiters do not consume frames.
+- [x] Leave a thunk pending and retryable when its depth reservation fails.
+- [x] Verify depth release after depth rejection, successful retry, and indirect cycle failure.
+- [ ] Run focused tests, full suite, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: audit depth accounting at lazy record fields, list transforms, table row callbacks, and native/extension invocation boundaries; ensure every user-code callback is covered exactly once.
