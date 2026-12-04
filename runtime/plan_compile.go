@@ -38,6 +38,46 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		}
 	}
 
+	case *ast.LetExpr:
+		type compiledBinding struct {
+			name string
+			run  compiledExpression
+		}
+		bindings := make([]compiledBinding, len(node.Bindings))
+		for index, binding := range node.Bindings {
+			if binding == nil || binding.Name == nil || binding.Name.Name == "" || binding.Value == nil {
+				return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("invalid let binding")
+				})
+			}
+			bindings[index] = compiledBinding{
+				name: binding.Name.Name,
+				run:  e.compileExpressionNode(binding.Value),
+			}
+		}
+		body := e.compileExpressionNode(node.In)
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
+			scope := environment.Child()
+			// Reserve all names first so forward references and recursive
+			// function definitions retain M's mutually visible let semantics.
+			for _, binding := range bindings {
+				if err := scope.Declare(binding.name); err != nil {
+					return Value{}, err
+				}
+			}
+			for _, binding := range bindings {
+				compiled := binding.run
+				if err := scope.InitializeThunk(binding.name, NewThunk(func(ctx *EvaluationContext) (Value, error) {
+					return compiled(scope, ctx)
+				})); err != nil {
+					return Value{}, err
+				}
+			}
+			return body(scope, context)
+		})
 	switch node := expression.(type) {
 	case *ast.Literal:
 		snapshot := *node
