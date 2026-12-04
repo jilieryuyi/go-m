@@ -270,7 +270,7 @@ func (g TableLineageGraph) dependencyMatrixForRoots(roots []TableLineageRoot) []
 		nodeID string
 		path   []string
 	}
-	for _, root := range g.Roots {
+	for _, root := range roots {
 		row := TableColumnDependency{OutputName: root.OutputName}
 		seenSources := make(map[string]bool)
 		seenReferences := make(map[string]bool)
