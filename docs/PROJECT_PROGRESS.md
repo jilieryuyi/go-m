@@ -1316,3 +1316,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added tests for direct Distinct and fused wrapper close paths, including pending equality state and source-close error preservation.
 - Transient cancellation and budget failures still preserve checkpoints for retry.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-374 Distinct fallback accounting
+
+- Fallback retention now charges a `Value` slot sized from `unsafe.Sizeof(Value{})`, plus conservative capacity-growth/allocator allowance, instead of a fixed 72 bytes.
+- The accounting is intentionally shallow: it charges the extra retained slice entry, not the transitive row payload shared with the upstream value graph.
+- Updated retry-budget regression and added cumulative accounting coverage for multiple retained composite keys.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
