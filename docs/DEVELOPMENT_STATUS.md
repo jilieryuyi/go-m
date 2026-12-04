@@ -7979,3 +7979,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListRepeatTransfersItsOwnedBufferWithinExactBudget`, which checks a three-item result under an exact 72-byte budget.
 - Source and regression test are committed; `gofmt`, Go tests, race detector, vet, and exact-HEAD CI remain unverified.
 - See `docs/P8-100.md`.
+
+## Latest continuation (2026-12-05, P8-101)
+
+- Fixed a retained-memory accounting gap in `List.IsDistinct`: it used the legacy unbudgeted `listValueSet.add` method after snapshotting each unique item.
+- Switched to `addWithContext`, so scalar/composite index storage is reserved before insertion and duplicate detection remains idempotent.
+- Added `TestListIsDistinctChargesRetainedIndexBeforeInsertion`: exact 65-byte scalar index budget succeeds; a 64-byte budget fails without mutating the index or consuming bytes.
+- Changes are committed; formatting, Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+- See `docs/P8-101.md`.
