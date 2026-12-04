@@ -411,15 +411,7 @@ type TableLineageOutputChange struct {
 // lineageDependencyIdentity distinguishes same-named fields from different
 // inputs and includes nested source paths in the identity.
 func lineageDependencyIdentity(source TableColumnDependencySource) string {
-	return fmt.Sprintf("%s\\x00%s\\x00%q", source.PlanNodeID, source.ColumnName, source.Path)
-}
-
-func lineageDependencySet(row TableColumnDependency) map[string]TableColumnDependencySource {
-	result := make(map[string]TableColumnDependencySource, len(row.SourceReferences))
-	for _, source := range row.SourceReferences {
-		result[lineageDependencyIdentity(source)] = source
-	}
-	return result
+	return fmt.Sprintf("%s\x00%s\x00%q", source.PlanNodeID, source.ColumnName, source.Path)
 }
 
 func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChange {
@@ -446,24 +438,35 @@ func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChan
 		oldRow, hadBefore := beforeRows[name]
 		newRow, hasAfter := afterRows[name]
 		change := TableLineageOutputChange{OutputName:name, BeforeRootID:beforeRoots[name], AfterRootID:afterRoots[name]}
-		if !hadBefore {
+		if hadBefore { change.BeforeUnresolved = oldRow.Unresolved }
+		if hasAfter { change.AfterUnresolved = newRow.Unresolved }
+		switch {
+		case !hadBefore:
 			change.ChangeKind = "added"
-		} else if !hasAfter {
+			for _, source := range newRow.SourceReferences { change.AddedSources = append(change.AddedSources, source) }
+		case !hasAfter:
 			change.ChangeKind = "removed"
-		} else {
-			oldSet, newSet := lineageDependencySet(oldRow), lineageDependencySet(newRow)
-			for key, source := range newSet { if _, ok := oldSet[key]; !ok { change.AddedSources = append(change.AddedSources, source) } }
-			for key, source := range oldSet { if _, ok := newSet[key]; !ok { change.RemovedSources = append(change.RemovedSources, source) } }
-			change.BeforeUnresolved, change.AfterUnresolved = oldRow.Unresolved, newRow.Unresolved
-			rootChanged := change.BeforeRootID != change.AfterRootID
-			if len(change.AddedSources) > 0 || len(change.RemovedSources) > 0 || rootChanged || oldRow.Unresolved != newRow.Unresolved {
+			for _, source := range oldRow.SourceReferences { change.RemovedSources = append(change.RemovedSources, source) }
+		default:
+			oldSet := make(map[string]bool, len(oldRow.SourceReferences))
+			newSet := make(map[string]bool, len(newRow.SourceReferences))
+			for _, source := range oldRow.SourceReferences { oldSet[lineageDependencyIdentity(source)] = true }
+			for _, source := range newRow.SourceReferences { newSet[lineageDependencyIdentity(source)] = true }
+			// Iterate the graph's stable dependency order instead of ranging over
+			// maps, so JSON output is deterministic across processes.
+			for _, source := range newRow.SourceReferences {
+				if !oldSet[lineageDependencyIdentity(source)] { change.AddedSources = append(change.AddedSources, source) }
+			}
+			for _, source := range oldRow.SourceReferences {
+				if !newSet[lineageDependencyIdentity(source)] { change.RemovedSources = append(change.RemovedSources, source) }
+			}
+			if len(change.AddedSources) > 0 || len(change.RemovedSources) > 0 ||
+				change.BeforeRootID != change.AfterRootID || change.BeforeUnresolved != change.AfterUnresolved {
 				change.ChangeKind = "changed"
 			} else {
 				continue
 			}
 		}
-		if hadBefore { change.BeforeUnresolved = oldRow.Unresolved }
-		if hasAfter { change.AfterUnresolved = newRow.Unresolved }
 		changes = append(changes, change)
 	}
 	return changes
