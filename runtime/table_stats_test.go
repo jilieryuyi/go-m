@@ -428,6 +428,10 @@ func TestTablePhysicalIteratorMarksRepeatedLogicalCandidatesAmbiguous(t *testing
 	if len(nodes[0].LogicalNodeIDs) != 2 {
 		t.Fatalf("logical candidates = %#v", nodes[0].LogicalNodeIDs)
 	}
+	filterIDs := nodes[0].LogicalNodeIDsByOperation["Filter"]
+	if len(filterIDs) != 2 || filterIDs[0] != "n0" || filterIDs[1] != "n0.0" {
+		t.Fatalf("per-operation Filter candidates = %#v", filterIDs)
+	}
 }
 
 func TestTableExecutionStatsSnapshotDetachesPhysicalMappings(t *testing.T) {
@@ -435,12 +439,14 @@ func TestTableExecutionStatsSnapshotDetachesPhysicalMappings(t *testing.T) {
 	stats.physicalNodes = []TablePhysicalNode{{
 		ID: "p0", Iterator: "FusedProjectFilter",
 		LogicalOperations: []string{"Project", "Filter"},
-		LogicalNodeIDs: []string{"n0", "n0.0"}, MappingStatus: "exact",
+		LogicalNodeIDsByOperation: map[string][]string{"Project": {"n0"}, "Filter": {"n0.0"}},
+		LogicalNodeIDs: []string{"n0", "n0.0"}, MappingStatus: "candidate",
 	}}
 	snapshot := stats.Snapshot()
 	snapshot.PhysicalNodes[0].LogicalNodeIDs[0] = "changed"
 	snapshot.PhysicalNodes[0].LogicalOperations[0] = "changed"
-	if got := stats.Snapshot().PhysicalNodes[0]; got.LogicalNodeIDs[0] != "n0" || got.LogicalOperations[0] != "Project" {
+	snapshot.PhysicalNodes[0].LogicalNodeIDsByOperation["Project"][0] = "changed"
+	if got := stats.Snapshot().PhysicalNodes[0]; got.LogicalNodeIDs[0] != "n0" || got.LogicalOperations[0] != "Project" || got.LogicalNodeIDsByOperation["Project"][0] != "n0" {
 		t.Fatalf("snapshot mutation changed live physical mappings: %#v", got)
 	}
 }
