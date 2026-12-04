@@ -79,6 +79,7 @@ See:
 - [P8-29 — Value metadata and declared-type coexistence](docs/P8-29.md)
 - [P8-30 — Table column conversion nullability](docs/P8-30.md)
 - [P8-31 — Typed AddColumn iterator conformance](docs/P8-31.md)
+- [P8-32 — Typed nullable Record expansion](docs/P8-32.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
