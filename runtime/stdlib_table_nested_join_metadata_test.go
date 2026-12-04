@@ -1,6 +1,11 @@
 package runtime
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+)
 
 func TestMetadataScopeAcrossNestedJoinUnmatchedAndDuplicateRows(t *testing.T) {
 	tests := []struct {
@@ -107,5 +112,72 @@ func TestMetadataScopeAcrossNestedJoinCustomComparers(t *testing.T) {
 				t.Fatalf("result = %s, want %s", got.String(), test.want)
 			}
 		})
+	}
+}
+
+
+func TestNestedJoinComparerErrorReleasesTemporaryResources(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("left")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: TextValue("right")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	wantErr := errors.New("nested comparer failed")
+	comparer := FunctionValue(&NativeFunction{
+		Name: "FailingNestedJoinComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return Value{}, wantErr
+		},
+	})
+	ctx := NewEvaluationContext()
+	_, err = left.NestedJoin(ctx, right, []string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter, []Value{comparer})
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("NestedJoin error = %v; want comparer error", err)
+	}
+	if !strings.Contains(err.Error(), "left row 0 right row 0") {
+		t.Fatalf("NestedJoin error lacks row coordinates: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes retained after comparer error = %d; want 0", got)
+	}
+}
+
+func TestNestedJoinComparerCancellationReleasesTemporaryResources(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	left, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: TextValue("left")}),
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "other", Value: TextValue("right")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	calls := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CancelNestedJoinComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			calls++
+			cancel()
+			return NumberFromInt64(0), nil
+		},
+	})
+	ctx := NewEvaluationContextWithContext(host)
+	_, err = left.NestedJoin(ctx, right, []string{"key"}, []string{"other"}, "matches", JoinKindLeftOuter, []Value{comparer})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("NestedJoin error = %v; want context.Canceled", err)
+	}
+	if calls != 1 {
+		t.Fatalf("comparer calls = %d; want exactly 1", calls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes retained after comparer cancellation = %d; want 0", got)
 	}
 }
