@@ -3575,3 +3575,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-632: added randomized backward-edge insertion parity to exercise bounded topological interval repair across sequential revisions. Next verify repair behavior for multi-edge batches and add explicit rank/order invariant checks before pursuing larger-scale benchmarks.
+
+
+- P7-633: added randomized batched backward-edge parity and mixed-batch cycle atomicity coverage. Current repair remains sequential and conservative; next measure overlapping interval costs and only then design a merged repair algorithm.
