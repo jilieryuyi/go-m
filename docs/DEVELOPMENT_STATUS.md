@@ -6249,3 +6249,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - This extends the P7-573 construction-boundary subset; it does not claim universal metadata behavior for every table operator, nested row value, or host serialization path.
 - No public standard-library function was added; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified until a GitHub Actions runner executes the Go test steps.
+
+## P7-575 — nested metadata scope (2026-12-04)
+
+- Added regression tests showing outer record metadata is not inherited by a plain field.
+- Verified that removing or replacing outer metadata leaves metadata attached to a nested field value intact.
+- This establishes record-field value isolation only; list indexing, table row extraction, transformations, serialization, and compiled-path parity remain open.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified pending a functioning Actions runner.
