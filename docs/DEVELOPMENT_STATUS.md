@@ -5594,3 +5594,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added an unambiguous length-prefixed path identity key, differential regression against DependencyMatrix, path-key tests, and a path-aware shared-root benchmark.
 - Documentation: [P7-502](P7-502.md).
 - Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified locally. Hosted Actions has missing job step/log data and remains unresolved.
+
+
+## P7-502 — Path-consistent reverse lineage traversal (2026-12-04)
+
+- Corrected reverse output-to-source queries to accumulate nested source-path segments from graph edges, matching DependencyMatrix semantics.
+- Distinct paths reaching the same shared terminal remain distinct source references; equivalent node/path states are de-duplicated.
+- Added an unambiguous length-prefixed path identity key. Results preserve graph node order, with multiple routes to a terminal retained in traversal order.
+- Added cross-API regression coverage, graph-order and path-key tests, and a path-aware shared-root benchmark.
+- Documentation: [P7-502](P7-502.md).
+- Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified locally. Hosted Actions has missing job step/log data and remains unresolved.
