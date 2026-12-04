@@ -971,6 +971,7 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 		terminalPositions: terminalPositions,
 		dependencyMatrix: dependencies,
 		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
+		slotToDense: append([]int(nil), i.slotToDense...), denseToSlot: append([]int(nil), i.denseToSlot...),
 		initialized: true,
 	}
 }
