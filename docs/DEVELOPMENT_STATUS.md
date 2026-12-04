@@ -6859,3 +6859,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Root validation now executes for empty output/node IDs, duplicate output names, unknown node references, and root/output-column mismatches. Existing duplicate and mismatch tests now cover the previously skipped branches.
 - Added explicit empty-root-field and unknown-root-node regressions.
 - Source, tests, and task note are committed on `main`. Exact-HEAD formatting, unit tests, race tests, and vet remain unverified; no passing test result is claimed.
+
+
+## P7-639 — Table lineage node-state and edge consistency
+
+- Added shared validation rules rejecting nodes marked both terminal and unresolved, terminal/unresolved nodes with outgoing edges, and empty nested source-path segments.
+- `Operation` remains optional descriptive metadata; no new requirement is imposed on legacy/manual graph snapshots.
+- Added regression tests for the invalid states and edge structures. The checks apply to direct validation, JSON marshal/unmarshal, and index construction.
+- The previous exact-HEAD Actions run failed; its job-log endpoint returned 404, so the failure cause is unknown. No local Go test result is claimed. Exact-HEAD CI remains required.
