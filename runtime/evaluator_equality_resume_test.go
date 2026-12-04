@@ -248,7 +248,7 @@ func TestValueEqualityStateProcessesWideListsIncrementally(t *testing.T) {
 		return lazyListValue(thunks)
 	}
 	state := newValueEqualityState(makeList(leftCalls), makeList(rightCalls))
-	limited := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 3)
 	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
 		t.Fatalf("limited Next = (%t, %v), want row budget error", equal, err)
 	}
