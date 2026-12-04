@@ -128,6 +128,9 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	if err := f.validateSignature(); err != nil { return Value{}, err }
 	if context == nil { context = NewEvaluationContext() }
 	if err := checkInvocationContext(context); err != nil { return Value{}, err }
+	leaveDepth, depthErr := context.enterEvaluationDepth()
+	if depthErr != nil { return Value{}, depthErr }
+	defer leaveDepth()
 	frame, frameErr := prepareCallableArgumentFrame(nativeCallParameters(f.Parameters), arguments, f.Name)
 	if frameErr != nil {
 		return Value{}, frameErr
