@@ -127,3 +127,41 @@ func TestIncrementalExecutionFileStoreSerializesConcurrentRevisionWriters(t *tes
 		if !strings.Contains(err.Error(), "revision conflict") { t.Fatalf("unexpected writer error: %v", err) }
 	}
 }
+
+func TestIncrementalExecutionFileStoreCoordinatesIndependentInstances(t *testing.T) {
+	directory := t.TempDir()
+	seed, err := NewTableIncrementalExecutionFileStore(directory)
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("cross-instance", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	snapshot := run.Snapshot()
+	if _, err := seed.SaveIfRevision(snapshot, 0); err != nil { t.Fatal(err) }
+
+	const writers = 8
+	var wg sync.WaitGroup
+	successes := make(chan uint64, writers)
+	conflicts := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		store, err := NewTableIncrementalExecutionFileStore(directory)
+		if err != nil { t.Fatal(err) }
+		wg.Add(1)
+		go func(store *TableIncrementalExecutionFileStore) {
+			defer wg.Done()
+			revision, err := store.SaveIfRevision(snapshot, 1)
+			if err != nil { conflicts <- err; return }
+			successes <- revision
+		}(store)
+	}
+	wg.Wait()
+	close(successes)
+	close(conflicts)
+	if len(successes) != 1 || len(conflicts) != writers-1 {
+		t.Fatalf("independent instances: successes=%d conflicts=%d; want 1 and %d", len(successes), len(conflicts), writers-1)
+	}
+	for revision := range successes {
+		if revision != 2 { t.Fatalf("winning revision = %d, want 2", revision) }
+	}
+	for err := range conflicts {
+		if !strings.Contains(err.Error(), "revision conflict") { t.Fatalf("unexpected writer error: %v", err) }
+	}
+}
