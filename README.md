@@ -89,6 +89,7 @@ See:
 - [P8-39 — Per-cell TransformColumns retry progress](docs/P8-39.md)
 - [P8-40 — Publish completed transform work across cancellation](docs/P8-40.md)
 - [P8-41 — TransformColumns working-set budget retry](docs/P8-41.md)
+- [P8-42 — Nested lazy value recovery](docs/P8-42.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
