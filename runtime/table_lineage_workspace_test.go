@@ -65,8 +65,8 @@ func TestWalkLineageStatesClearsWorkspaceOnError(t *testing.T) {
 	if len(workspace.queue) != 0 {
 		t.Fatalf("workspace queue length after error = %d, want 0", len(workspace.queue))
 	}
-	if len(workspace.visited) != 3 {
-		t.Fatalf("workspace visited length after error = %d, want 3", len(workspace.visited))
+	if len(workspace.visited) != 0 {
+		t.Fatalf("workspace visited length after error = %d, want 0", len(workspace.visited))
 	}
 	for index, state := range workspace.queue[:cap(workspace.queue)] {
 		if state.payload != nil || state.position != 0 {
