@@ -90,7 +90,7 @@ func (state *distinctSnapshotState) snapshotAt(context *EvaluationContext) (Valu
 					return Value{}, fmt.Errorf("list item %d: %w", len(state.listItems), err)
 				}
 				if !ok {
-					state.result = ListValue(state.listItems...)
+					state.result = Value{kind: KindList, list: state.listItems}
 					state.done = true
 					return state.result, nil
 				}
@@ -98,7 +98,7 @@ func (state *distinctSnapshotState) snapshotAt(context *EvaluationContext) (Valu
 				state.hasListPending = true
 			}
 			if !state.listSlotReserved {
-				if err := reserveListOutputBytesScaled(context, 1, 2, "List snapshot"); err != nil {
+				if err := reserveListOutputBytesScaled(context, 1, 1, "List snapshot"); err != nil {
 					return Value{}, fmt.Errorf("list item %d: %w", len(state.listItems), err)
 				}
 				state.listSlotReserved = true
