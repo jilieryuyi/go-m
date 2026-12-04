@@ -1178,8 +1178,21 @@ func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
 // equality; otherwise the complete table schema is used. Scalar keys use a
 // hash index and composite keys use semantic equality.
 func (t *Table) DistinctLazy(keyColumns ...string) (*Table, error) {
+	return t.distinctLazy(keyColumns, Value{})
+}
+
+// DistinctLazyWithComparer applies an M comparer to complete row records.
+// Comparer-based distinct uses a retained linear index because arbitrary
+// comparers do not provide a compatible hash function.
+func (t *Table) DistinctLazyWithComparer(comparer Value) (*Table, error) {
+	if comparer.Kind() != KindFunction { return nil, fmt.Errorf("Table.Distinct comparer must be a function") }
+	return t.distinctLazy(nil, comparer)
+}
+
+func (t *Table) distinctLazy(keyColumns []string, comparer Value) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	keys := tableColumnNames(t.Columns())
+	if comparer.Kind() == KindFunction { keys = nil }
 	if len(keyColumns) > 0 { keys = append([]string(nil), keyColumns...) }
 	available := make(map[string]struct{}, len(t.Columns()))
 	for _, column := range t.Columns() { available[column.Name] = struct{}{} }
@@ -1202,7 +1215,7 @@ func (t *Table) DistinctLazy(keyColumns ...string) (*Table, error) {
 				predicates: append([]Value(nil), filtered.filterPredicates...),
 				indexes: make([]int, len(filtered.filterPredicates)),
 				names: append([]string(nil), projected.projectionNames...),
-				distinct: distinctTableIterator{keyNames: keys, seen: make(map[string]struct{})},
+				distinct: distinctTableIterator{keyNames: keys, comparer: comparer, seen: make(map[string]struct{})},
 			}, nil
 		}
 		// Project -> Filter -> Distinct predicates observe projected rows.
@@ -1232,16 +1245,39 @@ func (t *Table) DistinctLazy(keyColumns ...string) (*Table, error) {
 		}
 		source, openErr := t.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &distinctTableIterator{inner:source, keyNames:keys, seen:make(map[string]struct{})}, nil
+		return &distinctTableIterator{inner:source, keyNames:keys, comparer:comparer, seen:make(map[string]struct{})}, nil
 	})
 	if err != nil { return nil, err }
 	result.distinctSource = t
 	return result, nil
 }
 
+
+func invokeTableDistinctComparer(comparer, left, right Value, context *EvaluationContext) (bool, error) {
+	callable, ok := comparer.Function()
+	if !ok { return false, fmt.Errorf("Table.Distinct comparer must be a function") }
+	if context == nil { context = NewEvaluationContext() }
+	var result Value
+	var err error
+	switch function := callable.(type) {
+	case *Closure:
+		result, err = function.InvokeWithContext([]Value{left, right}, context)
+	case *NativeFunction:
+		result, err = function.Invoke([]Value{left, right}, context)
+	default:
+		result = callable.Call([]Value{left, right})
+		if result.Kind() == KindError { return false, mErrorFromValue(result) }
+	}
+	if err != nil { return false, err }
+	value, ok := result.Logical()
+	if !ok { return false, fmt.Errorf("Table.Distinct comparer must return a logical value") }
+	return value, nil
+}
+
 type distinctTableIterator struct {
 	inner TableRowIterator
 	keyNames []string
+	comparer Value
 	seen map[string]struct{}
 	fallback []Value // structural tuples containing only the selected key values
 	stats *TableExecutionStats
@@ -1347,13 +1383,16 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	}
 	if !it.hasPendingKey {
 		key, hashable, err := tableRowKey(row, it.keyNames, context)
+		if it.comparer.Kind() == KindFunction { key, hashable, err = "", false, nil }
 		if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
 		it.pendingKey = key
 		it.pendingKeyHashable = hashable
 		it.hasPendingKey = true
 	}
 	if !it.pendingKeyHashable && !it.hasPendingCompositeKey {
-		key, err := tableRowKeyValue(row, it.keyNames, context)
+		key := row
+		var err error
+		if it.comparer.Kind() != KindFunction { key, err = tableRowKeyValue(row, it.keyNames, context) }
 		if err != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, err) }
 		it.pendingCompositeKey = key
 		it.hasPendingCompositeKey = true
@@ -1376,10 +1415,16 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 	for it.fallbackCursor < len(it.fallback) {
 		if err := context.HostContext().Err(); err != nil { return false, err }
 		if it.stats != nil { it.stats.addOperatorAtNode("Distinct", it.nodeID, TableOperatorStats{DistinctFallbackComparisons: 1}) }
-		if it.pendingEquality == nil {
+		if it.comparer.Kind() != KindFunction && it.pendingEquality == nil {
 			it.pendingEquality = newValueEqualityState(it.pendingCompositeKey, it.fallback[it.fallbackCursor])
 		}
-		equal, compareErr := it.pendingEquality.Next(context)
+		var equal bool
+		var compareErr error
+		if it.comparer.Kind() == KindFunction {
+			equal, compareErr = invokeTableDistinctComparer(it.comparer, it.pendingCompositeKey, it.fallback[it.fallbackCursor], context)
+		} else {
+			equal, compareErr = it.pendingEquality.Next(context)
+		}
 		if compareErr != nil { return false, fmt.Errorf("Table.Distinct row %d: %w", rowIndex, compareErr) }
 		it.pendingEquality = nil
 		it.fallbackCursor++
