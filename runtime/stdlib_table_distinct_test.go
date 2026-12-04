@@ -242,3 +242,19 @@ func TestStandardLibraryDistinctRejectsInvalidEquationCriteria(t *testing.T) {
 		}
 	}
 }
+
+
+func TestStandardLibraryDistinctNestedRecordListKeys(t *testing.T) {
+	source := `Table.Distinct(Table.FromRows({
+		{[meta = [label = "alpha", active = true], items = {1, 2, 3}]},
+		{[meta = [label = "alpha", active = true], items = {1, 2, 3}]},
+		{[meta = [label = "alpha", active = true], items = {1, 2, 4}]},
+		{[meta = [label = "beta", active = true], items = {1, 2, 3}]}
+	}, {"key"}))`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+	materialized, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("materialize: %v", err) }
+	if materialized.RowCount() != 3 { t.Fatalf("distinct rows = %d, want 3", materialized.RowCount()) }
+}
