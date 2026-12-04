@@ -1833,3 +1833,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The test forces the incremental topological interval repair path while excluding cycle-producing candidates.
 - Each revision checks topological validity, adjacency/dependency parity with a full rebuild, and immutable prior snapshots.
 - This adds correctness coverage; no performance improvement is claimed without benchmark execution.
+
+
+## P7-633 — Batched edge patch validation
+
+- Added randomized differential coverage for multi-edge backward insertion batches over 80 generated DAGs.
+- Added transaction-atomicity coverage for a batch containing both a valid insertion and a cycle-producing insertion.
+- Checks topology, adjacency, dependency rows, and immutable snapshot preservation against full rebuild behavior.
+- No performance claim is made; merged interval optimization awaits measured evidence.
