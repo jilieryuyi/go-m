@@ -97,7 +97,7 @@ func TestTableColumnDependencyWorkspaceGenerationRollover(t *testing.T) {
 	workspace := &tableColumnDependencyWorkspace{
 		queue: []tableColumnDependencyState{{nodeID: "stale"}},
 		visited: map[tableColumnDependencyVisitKey]uint64{
-			{nodeID: "stale", path: "[]"}: 7,
+			{nodeID: "stale", pathID: 0}: 7,
 		},
 		seenSources: map[string]uint64{"stale": 7},
 		seenReferences: map[string]uint64{"stale": 7},
