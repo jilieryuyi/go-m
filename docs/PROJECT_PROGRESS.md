@@ -1207,3 +1207,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Hash/fallback index mutation remains after successful resource charging; Close/releaseState clears all pending transaction fields.
 - Added regression tests for cached hash acceptance, cached duplicate rejection, and pending-state cleanup.
 - Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD Actions validation is pending.
+
+
+## 2026-12-04 — P7-362 Distinct key retention across budget retries
+
+- Added an end-to-end regression proving a successfully evaluated lazy hash key is retained when the subsequent hash-index byte reservation fails.
+- The retry with a larger budget reuses the key, leaves no partial index mutation on the failed attempt, and commits one index entry and one row advance.
+- Reviewed `chargeTableResource`: budget consumption precedes resource-stat publication; Distinct index mutation remains after successful reservation.
+- Explicitly recorded remaining gaps: cancellation inside an unfinished fallback equality comparison and cancellation integration across fused Project → Distinct.
+- Local Go tests, gofmt, race, and vet have not been executed in this workflow.
