@@ -824,6 +824,9 @@ type LineageMultiSourceResult struct {
 	Nodes        []ColumnLineageGraphNode
 	SourceByNode map[string]string
 	DepthByNode  map[string]int
+	// PreviousByNode records the predecessor on the selected shortest path.
+	// Seed nodes are omitted from this map and terminate reconstructed paths.
+	PreviousByNode map[string]string
 }
 
 // traverseMultiSourceWithContext performs one simultaneous BFS seeded by all
@@ -888,9 +891,11 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 	}
 	depths := make([]int, len(i.graph.Nodes))
 	sources := make([]int, len(i.graph.Nodes))
+	previous := make([]int, len(i.graph.Nodes))
 	for position := range depths {
 		depths[position] = -1
 		sources[position] = -1
+		previous[position] = -1
 	}
 	for _, start := range starts {
 		workspace.markVisited(start, start)
@@ -932,6 +937,7 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 			workspace.queue = append(workspace.queue, lineageTraversalState[int]{position: nextPosition, payload: nextDepth})
 			depths[nextPosition] = nextDepth
 			sources[nextPosition] = sources[current.position]
+			previous[nextPosition] = current.position
 		}
 	}
 
@@ -939,6 +945,7 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 		Nodes: make([]ColumnLineageGraphNode, 0, workspace.visitedCount-len(starts)),
 		SourceByNode: make(map[string]string, workspace.visitedCount-len(starts)),
 		DepthByNode: make(map[string]int, workspace.visitedCount-len(starts)),
+		PreviousByNode: make(map[string]string, workspace.visitedCount-len(starts)),
 	}
 	for position, node := range i.graph.Nodes {
 		if err := ctx.Err(); err != nil {
@@ -955,8 +962,75 @@ func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
 		result.Nodes = append(result.Nodes, copyNode)
 		result.SourceByNode[node.ID] = i.graph.Nodes[sources[position]].ID
 		result.DepthByNode[node.ID] = depths[position]
+		if previous[position] >= 0 {
+			result.PreviousByNode[node.ID] = i.graph.Nodes[previous[position]].ID
+		}
 	}
 	return result, nil
+}
+
+
+// PathTo reconstructs the selected shortest path from its attributed seed to
+// nodeID. The returned slice contains node IDs, including both endpoints.
+// It returns false when nodeID was not reached or the detached witness is
+// incomplete or inconsistent.
+func (r LineageMultiSourceResult) PathTo(nodeID string) ([]string, bool) {
+	path, found, _ := r.PathToWithContext(context.Background(), nodeID, 0)
+	return path, found
+}
+
+// PathToWithContext reconstructs a detached path while honoring cancellation.
+// maxNodes bounds the number of IDs materialized; zero uses the result's
+// maximum possible witness length. A malformed predecessor cycle is rejected.
+func (r LineageMultiSourceResult) PathToWithContext(ctx context.Context, nodeID string, maxNodes int) ([]string, bool, error) {
+	if ctx == nil {
+		return nil, false, fmt.Errorf("lineage path context must not be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	source, reached := r.SourceByNode[nodeID]
+	if !reached {
+		return nil, false, nil
+	}
+	if source == "" {
+		return nil, false, fmt.Errorf("lineage path witness for %q has an empty source", nodeID)
+	}
+	if maxNodes < 0 {
+		return nil, false, fmt.Errorf("lineage path maximum node count must not be negative")
+	}
+	if maxNodes == 0 {
+		maxNodes = len(r.PreviousByNode) + 1
+	}
+	reversed := make([]string, 0)
+	seen := make(map[string]struct{})
+	current := nodeID
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, false, err
+		}
+		if len(reversed) >= maxNodes {
+			return nil, false, fmt.Errorf("lineage path exceeded maximum node count (%d)", maxNodes)
+		}
+		if _, duplicate := seen[current]; duplicate {
+			return nil, false, fmt.Errorf("lineage path witness contains a predecessor cycle at %q", current)
+		}
+		seen[current] = struct{}{}
+		reversed = append(reversed, current)
+		if current == source {
+			break
+		}
+		previous, exists := r.PreviousByNode[current]
+		if !exists || previous == "" {
+			return nil, false, fmt.Errorf("lineage path witness for %q is missing predecessor for %q", nodeID, current)
+		}
+		current = previous
+	}
+	path := make([]string, len(reversed))
+	for position := range reversed {
+		path[len(reversed)-1-position] = reversed[position]
+	}
+	return path, true, nil
 }
 
 // UpstreamMultiSourceWithContext performs one simultaneous BFS from multiple
