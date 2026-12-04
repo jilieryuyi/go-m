@@ -412,6 +412,10 @@ func buildTableColumnDependencyRowsWithWorkspace(
 	if workspace.pathIndex == nil {
 		workspace.pathIndex = make(map[tableColumnDependencyPathKey]uint32)
 	}
+	// Bound path-pool lifetime to one batch invocation while reusing its
+	// allocated storage and map capacity across invocations.
+	workspace.pathNodes = workspace.pathNodes[:0]
+	clear(workspace.pathIndex)
 
 	result := make([]TableColumnDependency, 0, len(roots))
 	for _, root := range roots {
