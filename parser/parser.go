@@ -730,11 +730,15 @@ func (p *Parser) parseType() ast.TypeExpr {
 	}
 	p.depth++
 	defer func() { p.depth-- }()
-	if p.current().Kind == token.Type {
+	t := p.current()
+	if t.Kind == token.Type {
 		p.advance()
 		return p.parsePrimaryType()
 	}
-	if p.current().Kind == token.LeftParen || p.isIdentifierWord(p.current(), "nullable") {
+	if t.Kind == token.LeftParen || t.Kind == token.LeftBrace || t.Kind == token.LeftBracket ||
+		p.isIdentifierWord(t, "nullable") ||
+		p.isIdentifierWord(t, "table") ||
+		p.isIdentifierWord(t, "function") {
 		return p.parsePrimaryType()
 	}
 	return p.parsePrimitiveType()
