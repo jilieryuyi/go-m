@@ -286,25 +286,95 @@ func listCountArgument(value Value, name string) (int64, error) {
 	return count, nil
 }
 
+const maxDistinctSnapshotDepth = 256
+
 func snapshotDistinctValue(value Value, context *EvaluationContext) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	return snapshotDistinctValueAtDepth(value, context, 0)
+}
+
+func snapshotDistinctValueAtDepth(value Value, context *EvaluationContext, depth int) (Value, error) {
+	if depth > maxDistinctSnapshotDepth {
+		return Value{}, fmt.Errorf("List snapshot exceeds maximum nesting depth %d", maxDistinctSnapshotDepth)
+	}
 	switch value.Kind() {
 	case KindList:
-		items, err := value.ListWithContext(context)
-		if err != nil { return Value{}, err }
-		snapshot := make([]Value, len(items))
-		for i, item := range items {
-			snapshot[i], err = snapshotDistinctValue(item, context)
-			if err != nil { return Value{}, fmt.Errorf("list item %d: %w", i, err) }
+		iterator, err := NewListIterator(value, context)
+		if err != nil {
+			return Value{}, err
+		}
+		snapshot := make([]Value, 0)
+		for index := int64(0); ; index++ {
+			item, ok, nextErr := iterator.NextWithContext(context)
+			if nextErr != nil {
+				return Value{}, fmt.Errorf("list item %d: %w", index, nextErr)
+			}
+			if !ok {
+				break
+			}
+			// ListValue copies the supplied slice, so account for both the
+			// incremental builder slot and the immutable value's backing slot.
+			if err := reserveListOutputBytesScaled(context, 1, 2, "List snapshot"); err != nil {
+				return Value{}, fmt.Errorf("list item %d: %w", index, err)
+			}
+			copied, copyErr := snapshotDistinctValueAtDepth(item, context, depth+1)
+			if copyErr != nil {
+				return Value{}, fmt.Errorf("list item %d: %w", index, copyErr)
+			}
+			snapshot = append(snapshot, copied)
 		}
 		return ListValue(snapshot...), nil
 	case KindRecord:
-		fields, err := value.FieldsWithContext(context)
-		if err != nil { return Value{}, err }
-		snapshot := make([]RecordField, len(fields))
-		for i, field := range fields {
-			snapshot[i].Name = field.Name
-			snapshot[i].Value, err = snapshotDistinctValue(field.Value, context)
-			if err != nil { return Value{}, fmt.Errorf("record field %q: %w", field.Name, err) }
+		fields := value.record
+		lazyFields := value.lazyFields
+		if value.embeddedDocument != nil {
+			backing, ok := value.recordBackingValue()
+			if !ok {
+				return Value{}, ErrInvalidEmbeddedDocument
+			}
+			fields = backing.record
+			lazyFields = backing.lazyFields
+		}
+		if lazyFields != nil {
+			snapshot := make([]RecordField, 0, len(lazyFields))
+			for index, field := range lazyFields {
+				if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
+					return Value{}, fmt.Errorf("record field %q: %w", field.Name, err)
+				}
+				// RecordField includes a string header and a Value. Charge a
+				// conservative fixed overhead plus the retained field name.
+				if err := context.consumeBytes(int64(24 + len(field.Name))); err != nil {
+					return Value{}, fmt.Errorf("record field %q allocation: %w", field.Name, err)
+				}
+				fieldValue, forceErr := field.Thunk.Force(context)
+				if forceErr != nil {
+					return Value{}, fmt.Errorf("record field %q: %w", field.Name, forceErr)
+				}
+				copied, copyErr := snapshotDistinctValueAtDepth(fieldValue, context, depth+1)
+				if copyErr != nil {
+					return Value{}, fmt.Errorf("record field %q: %w", field.Name, copyErr)
+				}
+				snapshot = append(snapshot, RecordField{Name: field.Name, Value: copied})
+				_ = index
+			}
+			return RecordValue(snapshot...)
+		}
+		snapshot := make([]RecordField, 0, len(fields))
+		for index, field := range fields {
+			if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
+				return Value{}, fmt.Errorf("record field %q: %w", field.Name, err)
+			}
+			if err := context.consumeBytes(int64(24 + len(field.Name))); err != nil {
+				return Value{}, fmt.Errorf("record field %q allocation: %w", field.Name, err)
+			}
+			copied, copyErr := snapshotDistinctValueAtDepth(field.Value, context, depth+1)
+			if copyErr != nil {
+				return Value{}, fmt.Errorf("record field %q: %w", field.Name, copyErr)
+			}
+			snapshot = append(snapshot, RecordField{Name: field.Name, Value: copied})
+			_ = index
 		}
 		return RecordValue(snapshot...)
 	default:
