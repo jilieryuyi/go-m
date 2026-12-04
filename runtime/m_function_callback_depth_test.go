@@ -200,7 +200,7 @@ func TestRecordTransformFieldsUseNullLegacyCallbackSharesEvaluationDepthBudget(t
 		t.Fatal(err)
 	}
 	ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
-	extension := &contextCapturingExtension{context: ctx}
+	extension := &nullArgumentLegacyCallable{context: ctx}
 	if err := env.Define("Transform", FunctionValue(extension)); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestRecordTransformFieldsUseNullLegacyCallbackSharesEvaluationDepthBudget(t
 	if extension.calls != 1 {
 		t.Fatalf("legacy callback calls = %d, want 1", extension.calls)
 	}
-	if !errors.Is(extension.nestedErr, ErrEvaluationDepthLimit) {
+	if !extension.gotNull {\n\t\tt.Fatal("UseNull callback argument was not null")\n\t}\n\tif !errors.Is(extension.nestedErr, ErrEvaluationDepthLimit) {
 		t.Fatalf("nested evaluation error = %v, want depth limit", extension.nestedErr)
 	}
 	if depth := ctx.DepthConsumed(); depth != 0 {
