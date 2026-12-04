@@ -253,7 +253,7 @@ func (s *TableIncrementalExecutionFileStore) ListRevisions(runID string) ([]uint
 		value := entry.Name()[:len(entry.Name())-len(".json")]
 		revision, err := strconv.ParseUint(value, 10, 64)
 		if err != nil { continue }
-		if _, err := s.readHistoryEnvelope(runID, revision); err != nil { return nil, err }
+		if _, err := s.readValidatedHistorySnapshotLocked(runID, revision); err != nil { return nil, err }
 		revisions = append(revisions, revision)
 	}
 	sort.Slice(revisions, func(i, j int) bool { return revisions[i] < revisions[j] })
@@ -315,4 +315,99 @@ func decodeIncrementalExecutionEnvelope(data []byte) (incrementalExecutionFileEn
 	sum := sha256.Sum256(envelope.Payload)
 	if envelope.Checksum != hex.EncodeToString(sum[:]) { return incrementalExecutionFileEnvelope{}, fmt.Errorf("execution snapshot checksum mismatch") }
 	return envelope, nil
+}
+
+
+// TableIncrementalExecutionCheckpointAudit summarizes a validated checkpoint set.
+type TableIncrementalExecutionCheckpointAudit struct {
+	LatestRevision uint64
+	HistoryRevisions []uint64
+	HistoryCount int
+}
+
+// Audit validates the latest checkpoint and every retained historical snapshot.
+func (s *TableIncrementalExecutionFileStore) Audit(runID string) (TableIncrementalExecutionCheckpointAudit, error) {
+	if s == nil { return TableIncrementalExecutionCheckpointAudit{}, fmt.Errorf("execution snapshot store is nil") }
+	if runID == "" { return TableIncrementalExecutionCheckpointAudit{}, fmt.Errorf("execution run ID must not be empty") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(runID)
+	if err != nil { return TableIncrementalExecutionCheckpointAudit{}, err }
+	defer unlock()
+	latest, err := s.loadEnvelopeLocked(runID)
+	if err != nil { return TableIncrementalExecutionCheckpointAudit{}, err }
+	if _, err := decodeAndValidateIncrementalSnapshot(runID, latest); err != nil { return TableIncrementalExecutionCheckpointAudit{}, fmt.Errorf("audit latest checkpoint: %w", err) }
+	revisions, err := s.listRevisionsLocked(runID)
+	if err != nil { return TableIncrementalExecutionCheckpointAudit{}, err }
+	if latest.Revision > 0 {
+		found := false
+		for _, revision := range revisions { if revision == latest.Revision { found = true; break } }
+		if !found { return TableIncrementalExecutionCheckpointAudit{}, fmt.Errorf("latest revision %d is missing from checkpoint history", latest.Revision) }
+	}
+	return TableIncrementalExecutionCheckpointAudit{LatestRevision: latest.Revision, HistoryRevisions: revisions, HistoryCount: len(revisions)}, nil
+}
+
+// PruneHistory retains the newest keepLatest revisions and always protects the
+// latest published revision. It validates the complete history before deleting
+// anything, so corruption cannot cause a partial retention pass.
+func (s *TableIncrementalExecutionFileStore) PruneHistory(runID string, keepLatest int) ([]uint64, error) {
+	if s == nil { return nil, fmt.Errorf("execution snapshot store is nil") }
+	if runID == "" { return nil, fmt.Errorf("execution run ID must not be empty") }
+	if keepLatest < 1 { return nil, fmt.Errorf("checkpoint history retention must keep at least one revision") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(runID)
+	if err != nil { return nil, err }
+	defer unlock()
+	latest, err := s.loadEnvelopeLocked(runID)
+	if err != nil { return nil, err }
+	revisions, err := s.listRevisionsLocked(runID)
+	if err != nil { return nil, err }
+	if len(revisions) <= keepLatest { return []uint64{}, nil }
+	cut := len(revisions) - keepLatest
+	removed := make([]uint64, 0, cut)
+	for _, revision := range revisions[:cut] {
+		if revision == latest.Revision { continue }
+		removed = append(removed, revision)
+	}
+	for _, revision := range removed {
+		if err := os.Remove(s.historyPath(runID, revision)); err != nil { return removed[:0], fmt.Errorf("remove historical checkpoint revision %d: %w", revision, err) }
+	}
+	if len(removed) > 0 {
+		if err := syncDirectory(s.historyDirectory(runID)); err != nil { return removed, err }
+	}
+	return removed, nil
+}
+
+func (s *TableIncrementalExecutionFileStore) listRevisionsLocked(runID string) ([]uint64, error) {
+	entries, err := os.ReadDir(s.historyDirectory(runID))
+	if err != nil {
+		if os.IsNotExist(err) { return []uint64{}, nil }
+		return nil, fmt.Errorf("list historical execution snapshots: %w", err)
+	}
+	revisions := make([]uint64, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsDir() || filepath.Ext(entry.Name()) != ".json" { continue }
+		value := entry.Name()[:len(entry.Name())-len(".json")]
+		revision, err := strconv.ParseUint(value, 10, 64)
+		if err != nil { continue }
+		if _, err := s.readValidatedHistorySnapshotLocked(runID, revision); err != nil { return nil, err }
+		revisions = append(revisions, revision)
+	}
+	sort.Slice(revisions, func(i, j int) bool { return revisions[i] < revisions[j] })
+	return revisions, nil
+}
+
+func (s *TableIncrementalExecutionFileStore) readValidatedHistorySnapshotLocked(runID string, revision uint64) (TableIncrementalExecutionRunSnapshot, error) {
+	envelope, err := s.readHistoryEnvelope(runID, revision)
+	if err != nil { return TableIncrementalExecutionRunSnapshot{}, err }
+	return decodeAndValidateIncrementalSnapshot(runID, envelope)
+}
+
+func decodeAndValidateIncrementalSnapshot(runID string, envelope incrementalExecutionFileEnvelope) (TableIncrementalExecutionRunSnapshot, error) {
+	var snapshot TableIncrementalExecutionRunSnapshot
+	if err := json.Unmarshal(envelope.Payload, &snapshot); err != nil { return TableIncrementalExecutionRunSnapshot{}, fmt.Errorf("decode execution snapshot: %w", err) }
+	if snapshot.RunID != runID { return TableIncrementalExecutionRunSnapshot{}, fmt.Errorf("execution snapshot run ID mismatch: requested %q, stored %q", runID, snapshot.RunID) }
+	if err := validateIncrementalRunSnapshot(snapshot); err != nil { return TableIncrementalExecutionRunSnapshot{}, fmt.Errorf("invalid execution snapshot: %w", err) }
+	return cloneIncrementalRunSnapshot(snapshot), nil
 }
