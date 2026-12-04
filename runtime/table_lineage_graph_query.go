@@ -1491,7 +1491,7 @@ func cloneTableColumnDependencySource(source TableColumnDependencySource) TableC
 }
 
 func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChange {
-	return diffOutputLineageRows(beforeRootsList, afterRootsList, beforeRowsList, afterRowsList)
+	return diffOutputLineageRows(before.Roots, after.Roots, before.DependencyMatrix(), after.DependencyMatrix())
 }
 
 func diffOutputLineageRows(beforeRootsList, afterRootsList []TableLineageRoot, beforeRowsList, afterRowsList []TableColumnDependency) []TableLineageOutputChange {
