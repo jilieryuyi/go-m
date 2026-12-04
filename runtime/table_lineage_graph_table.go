@@ -306,7 +306,18 @@ func (t *Table) ExplainWithLineage() (string, error) {
 	b.WriteString(t.Explain()); b.WriteString("\nField lineage:")
 	for _, row := range graph.DependencyMatrix() {
 		b.WriteString("\n  "); b.WriteString(row.OutputName); b.WriteString(" <- ")
-		if len(row.SourceColumns) == 0 { b.WriteString("(no resolved source)") } else { b.WriteString(strings.Join(row.SourceColumns, ", ")) }
+		if len(row.SourceReferences) > 0 {
+			for i, source := range row.SourceReferences {
+				if i > 0 { b.WriteString(", ") }
+				b.WriteString(source.Operation); b.WriteString("[")
+				b.WriteString(source.PlanNodeID); b.WriteString("].")
+				b.WriteString(source.ColumnName)
+			}
+		} else if len(row.SourceColumns) == 0 {
+			b.WriteString("(no resolved source)")
+		} else {
+			b.WriteString(strings.Join(row.SourceColumns, ", "))
+		}
 		if row.Unresolved { b.WriteString(" [unresolved dependencies]") }
 	}
 	return b.String(), nil
