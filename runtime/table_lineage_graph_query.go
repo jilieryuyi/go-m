@@ -1641,6 +1641,17 @@ func DiffTableLineageGraphs(before, after TableLineageGraph) (TableLineageGraphD
 			diff.RemovedEdges = append(diff.RemovedEdges, cloneColumnLineageGraphEdge(edge))
 		}
 	}
+	// Preserve the established lexical edge ordering independently of input
+	// slice order while keeping the scan itself free of map iteration.
+	sort.Slice(diff.ChangedEdges, func(a, b int) bool {
+		return tableLineageEdgeKey(diff.ChangedEdges[a].After) < tableLineageEdgeKey(diff.ChangedEdges[b].After)
+	})
+	sort.Slice(diff.AddedEdges, func(a, b int) bool {
+		return tableLineageEdgeKey(diff.AddedEdges[a]) < tableLineageEdgeKey(diff.AddedEdges[b])
+	})
+	sort.Slice(diff.RemovedEdges, func(a, b int) bool {
+		return tableLineageEdgeKey(diff.RemovedEdges[a]) < tableLineageEdgeKey(diff.RemovedEdges[b])
+	})
 	return diff, nil
 }
 
