@@ -479,12 +479,18 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	// enforcement, and scratch cleanup. Depth is the payload; node position is
 	// the state identity, shared by forward and reverse traversals.
 	workspace := &lineageTraversalWorkspace[int, int]{}
+	maxStates := options.MaxStates
+	if maxStates == 0 {
+		// The graph is finite and node position is the state identity, so the
+		// node count is the exact upper bound for an unlimited node traversal.
+		maxStates = len(i.graph.Nodes)
+	}
 	stopErr := fmt.Errorf("lineage traversal stopped by visitor")
 	err := walkLineageStates(
 		ctx,
 		startPosition,
 		0,
-		options.MaxStates,
+		maxStates,
 		func(position, _ int) int { return position },
 		nil,
 		func(currentPosition, depth int, enqueue *lineageStateEnqueuer[int, int]) error {
