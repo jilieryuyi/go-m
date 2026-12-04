@@ -1266,6 +1266,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		it.fallbackCursor = 0
 		it.pendingDuplicate = false
 		it.hasPendingDecision = false
+		it.pendingEquality = nil
 		return keep, nil
 	}
 	if it.hasPendingDecision {

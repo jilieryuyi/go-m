@@ -1235,3 +1235,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added a nested lazy-list regression that cancels during the second composite child, then verifies retry does not re-evaluate the already completed first child.
 - This change preserves the existing equality contract: kind-sensitive comparison, ordered List elements, and ordered Record field names/values.
 - Formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified; no passing validation is claimed.
+
+
+## 2026-12-04 — P7-365 Distinct integration checkpoint for resumable equality
+
+- Added an end-to-end Distinct fallback regression using nested lazy List values. Cancellation occurs after one sibling comparison has completed and while the next nested value is being forced.
+- Verified the Distinct iterator retains the same pending equality state and fallback cursor; a healthy retry resumes the comparison, rejects the duplicate exactly once, and does not re-evaluate the completed sibling.
+- The Distinct acceptance commit path now clears any pending equality state after committing a row decision.
+- GitHub Actions for P7-364 failed before exposing any job steps or logs (the job reports an empty step list and the log blob is unavailable). A local clone/test attempt could not reach GitHub because network DNS is unavailable in the execution environment.
+- Formatting, Go tests, race tests, vet, and exact-HEAD CI remain unverified; no passing validation is claimed.
