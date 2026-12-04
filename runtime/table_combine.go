@@ -98,6 +98,22 @@ func tableCombine(args []Value, context *EvaluationContext) (Value, error) {
 	result.planOperation = "Combine"
 	result.planDetails = fmt.Sprintf("tables=%d, columns=%s", len(tables), strings.Join(names, ","))
 	result.planSources = append([]*Table(nil), tables...)
+	for _, column := range columns {
+		mapping := ColumnLineage{OutputName: column.Name}
+		for inputIndex, source := range tables {
+			if tableColumnIndex(source.columns, column.Name) < 0 { continue }
+			mapping.Sources = append(mapping.Sources, ColumnLineageSource{
+				InputIndex: inputIndex, ColumnName: column.Name,
+				Operation: source.planNode().Operation,
+			})
+		}
+		if len(mapping.Sources) == 1 {
+			mapping.SourceName = mapping.Sources[0].ColumnName
+			mapping.SourceInputIndex = mapping.Sources[0].InputIndex
+			mapping.SourceOperation = mapping.Sources[0].Operation
+		}
+		result.columnLineage = append(result.columnLineage, mapping)
+	}
 	return TableValue(result), nil
 }
 
