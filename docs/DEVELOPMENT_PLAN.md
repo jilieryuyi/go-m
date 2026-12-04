@@ -3675,3 +3675,14 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Test prefix preservation, backing-array reuse, multi-batch parity, and workspace isolation.
 - [x] Benchmark allocating versus reusable result storage.
 - [ ] Run exact-HEAD gofmt, full tests, race, vet, and benchmarks; obtain actionable CI diagnostics.
+
+
+## P7-659 — Patched-index subgraph parity and tombstone lifecycle
+
+- [x] Add differential tests for indexed output subgraphs after node deletion and insertion patches.
+- [x] Verify deleted stable slots remain tombstones and are absent from the live slot lookup.
+- [x] Verify indexed extraction parity before and after explicit stable-slot compaction.
+- [x] Verify the compaction remap marks deleted slots as -1 and both stable-slot validators pass.
+- [x] Exercise repeated delete/insert revisions to detect stale-slot traversal regressions.
+- [ ] Run gofmt, full tests, race, vet, and benchmark on exact HEAD; obtain actionable CI diagnostics.
+- [ ] Add randomized mixed node/edge/root patch differential tests once the current deterministic tombstone suite is green.
