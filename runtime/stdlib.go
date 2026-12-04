@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 71
+const StandardLibraryVersion = 72
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -585,7 +585,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind", "comparer"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			stdlibFunction("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind", "comparer"}, []int{3, 4}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				keys, err := textListOrSingle(a[1], ctx); if err != nil { return Value{}, err }
 				pairs, err := a[2].ListWithContext(ctx); if err != nil { return Value{}, err }
@@ -627,7 +627,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				}
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
-			}, true),
+			}),
 			stdlibFunction("Table.Join", []string{"table1", "key1", "table2", "key2", "joinKind"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				left, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				right, ok := a[2].Table(); if !ok { return Value{}, ErrTypeMismatch }
