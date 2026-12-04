@@ -721,15 +721,16 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 			topologicalRanks = buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
 		}
 	}
-	return &TableLineageGraphIndex{
+	next := &TableLineageGraphIndex{
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
 		roots: i.roots, positions: i.positions, topological: topological, topologicalRanks: topologicalRanks,
 		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
 		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
 		slotToDense: append([]int(nil), i.slotToDense...), denseToSlot: append([]int(nil), i.denseToSlot...),
-		forwardBySlot: i.forwardBySlot, reverseBySlot: i.reverseBySlot,
 		initialized: true,
 	}
+	rebuildLineageStableSlotAdjacency(next)
+	return next
 }
 
 // applyLineageEdgeBucketChanges scans and allocates one adjacency bucket once,
@@ -979,6 +980,7 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 		dependencyMatrix: dependencies,
 		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
 		slotToDense: append([]int(nil), i.slotToDense...), denseToSlot: append([]int(nil), i.denseToSlot...),
+		forwardBySlot: i.forwardBySlot, reverseBySlot: i.reverseBySlot,
 		initialized: true,
 	}
 }
