@@ -7485,3 +7485,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added lazy program-scope bindings for unique shared names, deterministic ambiguity errors for duplicate shared names, and `#sections` / `#shared` intrinsic lookup from member expressions.
 - Added regressions for qualified private-member access, unqualified shared lookup, local shadowing, lazy ambiguous shared failures, and global introspection.
 - Exact-HEAD Actions continues to complete with no steps/logs/artifacts; source tests have not been executed in this environment. No pass claim is made.
+
+## P8-18 — Host globals in #shared (2026-12-05)
+
+- `#shared` now includes visible names from the caller-provided environment as well as section-shared members.
+- Host lexical scopes are traversed nearest-first; a nearer host binding shadows an ancestor binding of the same name.
+- Host values remain lazy: `#shared` record construction does not force host thunks.
+- A collision between a host global and a section-shared member returns `ErrAmbiguousGlobalBinding` only when the global name is forced. Duplicate section-shared definitions retain `ErrAmbiguousSharedMember`.
+- Added regressions for lazy host binding exposure and host/shared collisions.
+- Exact-HEAD Actions still produces completed failed jobs with no steps/logs/artifacts; no Go test execution is confirmed.
