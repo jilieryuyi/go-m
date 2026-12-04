@@ -198,7 +198,7 @@ func (g TableLineageGraph) Validate() error {
 	roots := make(map[string]bool, len(g.Roots))
 	reachable := make(map[string]bool, len(g.Nodes))
 	adjacency := make(map[string][]string, len(g.Edges))
-	for _, root := range roots {
+	for _, root := range g.Roots {
 		if root.OutputName == "" || root.NodeID == "" {
 			return fmt.Errorf("table lineage graph contains an empty root")
 		}
