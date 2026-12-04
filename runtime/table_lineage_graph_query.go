@@ -478,6 +478,13 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 	if limit <= 0 {
 		limit = 10000
 	}
+	type frame struct {
+		id                  string
+		nextEdge            int
+		entered             bool
+		hasIncoming         bool
+		sourcePathLenBefore int
+	}
 	var result []TableColumnImpact
 	for _, root := range i.graph.Roots {
 		nodePath := make([]ColumnLineageGraphNode, 0)
@@ -485,42 +492,46 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 		inputPath := make([]int, 0)
 		sourcePath := make([]string, 0)
 		inPath := make(map[string]bool)
-		var walk func(string) error
-		walk = func(id string) error {
-			node, ok := i.nodes[id]
-			if !ok {
-				return fmt.Errorf("lineage edge references missing node %q", id)
-			}
-			if inPath[id] {
-				return nil
-			}
-			inPath[id] = true
-			node.SourcePath = append([]string(nil), node.SourcePath...)
-			nodePath = append(nodePath, node)
-			if node.Terminal && node.PlanNodeID == query.PlanNodeID && node.Column == query.SourceName &&
-				(len(query.InputPath) == 0 || equalIntPath(inputPath, query.InputPath)) &&
-				(len(query.SourcePath) == 0 || equalStringPath(sourcePath, query.SourcePath)) {
-				if len(result) >= limit {
-					return fmt.Errorf("lineage impact path limit %d exceeded", limit)
+		stack := []frame{{id: root.NodeID}}
+		for len(stack) > 0 {
+			current := &stack[len(stack)-1]
+			if !current.entered {
+				node, ok := i.nodes[current.id]
+				if !ok {
+					return nil, fmt.Errorf("lineage edge references missing node %q", current.id)
 				}
-				edgeCopies := make([]ColumnLineageGraphEdge, len(edgePath))
-				for n, edge := range edgePath {
-					edgeCopies[n] = edge
-					edgeCopies[n].SourcePath = append([]string(nil), edge.SourcePath...)
-					edgeCopies[n].References = append([]ColumnDependencyReference(nil), edge.References...)
+				inPath[current.id] = true
+				node.SourcePath = append([]string(nil), node.SourcePath...)
+				nodePath = append(nodePath, node)
+				current.entered = true
+				if node.Terminal && node.PlanNodeID == query.PlanNodeID && node.Column == query.SourceName &&
+					(len(query.InputPath) == 0 || equalIntPath(inputPath, query.InputPath)) &&
+					(len(query.SourcePath) == 0 || equalStringPath(sourcePath, query.SourcePath)) {
+					if len(result) >= limit {
+						return nil, fmt.Errorf("lineage impact path limit %d exceeded", limit)
+					}
+					edgeCopies := make([]ColumnLineageGraphEdge, len(edgePath))
+					for n, edge := range edgePath {
+						edgeCopies[n] = edge
+						edgeCopies[n].SourcePath = append([]string(nil), edge.SourcePath...)
+						edgeCopies[n].References = append([]ColumnDependencyReference(nil), edge.References...)
+					}
+					result = append(result, TableColumnImpact{
+						OutputName: root.OutputName,
+						SourceName: node.Column,
+						SourcePlanNodeID: node.PlanNodeID,
+						SourceOperation: node.Operation,
+						Path: append([]ColumnLineageGraphNode(nil), nodePath...),
+						InputPath: append([]int(nil), inputPath...),
+						SourcePath: append([]string(nil), sourcePath...),
+						EdgePath: edgeCopies,
+					})
 				}
-				result = append(result, TableColumnImpact{
-					OutputName: root.OutputName,
-					SourceName: node.Column,
-					SourcePlanNodeID: node.PlanNodeID,
-					SourceOperation: node.Operation,
-					Path: append([]ColumnLineageGraphNode(nil), nodePath...),
-					InputPath: append([]int(nil), inputPath...),
-					SourcePath: append([]string(nil), sourcePath...),
-					EdgePath: edgeCopies,
-				})
 			}
-			for _, edge := range i.forward[id] {
+			edges := i.forward[current.id]
+			if current.nextEdge < len(edges) {
+				edge := edges[current.nextEdge]
+				current.nextEdge++
 				if inPath[edge.To] {
 					continue
 				}
@@ -528,19 +539,22 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 				inputPath = append(inputPath, edge.SourceInputIndex)
 				previousSourcePath := len(sourcePath)
 				sourcePath = append(sourcePath, edge.SourcePath...)
-				if err := walk(edge.To); err != nil {
-					return err
-				}
-				sourcePath = sourcePath[:previousSourcePath]
+				stack = append(stack, frame{
+					id: edge.To,
+					hasIncoming: true,
+					sourcePathLenBefore: previousSourcePath,
+				})
+				continue
+			}
+			finished := *current
+			stack = stack[:len(stack)-1]
+			delete(inPath, finished.id)
+			nodePath = nodePath[:len(nodePath)-1]
+			if finished.hasIncoming {
+				sourcePath = sourcePath[:finished.sourcePathLenBefore]
 				inputPath = inputPath[:len(inputPath)-1]
 				edgePath = edgePath[:len(edgePath)-1]
 			}
-			nodePath = nodePath[:len(nodePath)-1]
-			delete(inPath, id)
-			return nil
-		}
-		if err := walk(root.NodeID); err != nil {
-			return nil, err
 		}
 	}
 	return result, nil
