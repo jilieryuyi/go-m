@@ -5403,7 +5403,7 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added plan mapping, trace, graph validation, and dependency-matrix regression coverage.
 - The mapping describes field origin only; it does not claim row-level provenance for one-to-many expansion.
 - Documentation: [P7-484](P7-484.md).
-- Exact-HEAD gofmt, full tests, race, and vet remain unverified. GitHub Actions run 47279773365 for the latest documentation HEAD completed with failure; the job-log endpoint returned BlobNotFound, so the failing step/cause could not be established.
+- Exact-HEAD gofmt, full tests, race, and vet remain unverified. GitHub Actions run 47279890086 for the latest documentation HEAD completed with failure; the job-log endpoint is unavailable (BlobNotFound), so the failing step/cause could not be established.
 
 
 ## P7-485 — Nested expansion lineage verification (2026-12-04)
