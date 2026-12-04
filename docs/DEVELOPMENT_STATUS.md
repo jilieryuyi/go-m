@@ -5076,4 +5076,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Verified cancellation returns no partial result, closes both source iterators exactly once, and releases Join snapshot/index reservations, Distinct index reservation, and GroupIncremental temporary working-set bytes.
 - Verified only the emitted four-field Join output record charge (120 logical bytes) remains; this charge belongs to the emitted value, not iterator-owned retained state.
 - Test commit: b259964527b155a184e2bb6292b22b2bedfa1785.
-- Hosted CI validation pending.
+- Actions run #4310 (47256146457) completed as failure, but the job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. This is infrastructure-inconclusive, not evidence of test failure or success.
