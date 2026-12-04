@@ -649,6 +649,25 @@ func TestStandardLibraryAddColumnCarriesReferenceProvenanceIntoLineageGraph(t *t
 		referencesByColumn["quantity"][0].AccessKind != "direct_row" {
 		t.Fatalf("unexpected reference metadata: %#v", referencesByColumn)
 	}
+	tableGraph, err := result.TraceTableLineageGraph()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tableGraph.Validate(); err != nil {
+		t.Fatalf("table lineage graph validation: %v", err)
+	}
+	wholeGraphReferences := map[string]int{}
+	for _, edge := range tableGraph.Edges {
+		for _, node := range tableGraph.Nodes {
+			if node.ID == edge.To {
+				wholeGraphReferences[node.Column] += len(edge.References)
+				break
+			}
+		}
+	}
+	if wholeGraphReferences["id"] != 2 || wholeGraphReferences["quantity"] != 1 {
+		t.Fatalf("whole-table graph reference provenance = %#v, want id:2 quantity:1", wholeGraphReferences)
+	}
 	// Graphs are detached snapshots: caller mutation must not change the plan.
 	graph.Edges[0].References[0].Column = "mutated"
 	again, err := result.TraceColumnLineageGraph("total")
