@@ -5358,3 +5358,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Removing a column removes it from output roots; it does not erase that column's use in an upstream generated expression.
 - Documentation: [P7-480](P7-480.md).
 - Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified. No test-pass claim is made.
+
+
+## P7-481 — Lineage propagation through column reordering (2026-12-04)
+
+- `Table.ReorderColumns` now records explicit identity mappings for retained input columns in output schema order.
+- `MissingField.UseNull` synthesized columns intentionally receive no source mapping; no lineage is fabricated for generated null fields.
+- Added tests for `AddColumn -> ReorderColumns` graph traversal and the synthetic-column boundary.
+- Documentation: [P7-481](P7-481.md).
+- Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified. No test-pass claim is made.
