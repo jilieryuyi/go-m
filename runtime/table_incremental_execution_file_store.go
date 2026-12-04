@@ -8,11 +8,14 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 const (
 	incrementalExecutionFileStoreVersion = 2
 	maxIncrementalExecutionSnapshotSize = 64 << 20
+	incrementalExecutionLockWait = 10 * time.Second
+	incrementalExecutionLockPoll = 10 * time.Millisecond
 )
 
 type incrementalExecutionFileEnvelope struct {
@@ -42,6 +45,9 @@ func (s *TableIncrementalExecutionFileStore) Save(snapshot TableIncrementalExecu
 	if s == nil { return fmt.Errorf("execution snapshot store is nil") }
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(snapshot.RunID)
+	if err != nil { return err }
+	defer unlock()
 	current, err := s.loadEnvelopeLocked(snapshot.RunID)
 	if err != nil && !os.IsNotExist(err) { return err }
 	revision := uint64(1)
@@ -55,6 +61,9 @@ func (s *TableIncrementalExecutionFileStore) SaveIfRevision(snapshot TableIncrem
 	if s == nil { return 0, fmt.Errorf("execution snapshot store is nil") }
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(snapshot.RunID)
+	if err != nil { return 0, err }
+	defer unlock()
 	current, err := s.loadEnvelopeLocked(snapshot.RunID)
 	if err != nil && !os.IsNotExist(err) { return 0, err }
 	actual := uint64(0)
@@ -107,6 +116,9 @@ func (s *TableIncrementalExecutionFileStore) LoadVersioned(runID string) (TableI
 	if runID == "" { return TableIncrementalExecutionRunSnapshot{}, 0, fmt.Errorf("execution run ID must not be empty") }
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(runID)
+	if err != nil { return TableIncrementalExecutionRunSnapshot{}, 0, err }
+	defer unlock()
 	envelope, err := s.loadEnvelopeLocked(runID)
 	if err != nil { return TableIncrementalExecutionRunSnapshot{}, 0, err }
 	var snapshot TableIncrementalExecutionRunSnapshot
@@ -157,4 +169,34 @@ func syncDirectory(directory string) error {
 	defer dir.Close()
 	if err := dir.Sync(); err != nil { return fmt.Errorf("sync execution snapshot directory: %w", err) }
 	return nil
+}
+
+
+// acquireRunLock coordinates independent store instances and processes on
+// filesystems that provide atomic O_EXCL creation. Locks are intentionally not
+// stolen automatically: a crashed writer can leave a stale lock that requires
+// operator inspection and removal.
+func (s *TableIncrementalExecutionFileStore) acquireRunLock(runID string) (func(), error) {
+	if runID == "" { return nil, fmt.Errorf("execution run ID must not be empty") }
+	lockPath := s.snapshotPath(runID) + ".lock"
+	deadline := time.Now().Add(incrementalExecutionLockWait)
+	for {
+		file, err := os.OpenFile(lockPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if err == nil {
+			_, writeErr := fmt.Fprintf(file, "pid=%d\ncreated=%s\n", os.Getpid(), time.Now().UTC().Format(time.RFC3339Nano))
+			if writeErr == nil { writeErr = file.Sync() }
+			closeErr := file.Close()
+			if writeErr != nil || closeErr != nil {
+				_ = os.Remove(lockPath)
+				if writeErr != nil { return nil, fmt.Errorf("write execution checkpoint lock: %w", writeErr) }
+				return nil, fmt.Errorf("close execution checkpoint lock: %w", closeErr)
+			}
+			return func() { _ = os.Remove(lockPath) }, nil
+		}
+		if !os.IsExist(err) { return nil, fmt.Errorf("acquire execution checkpoint lock: %w", err) }
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("timed out waiting for execution checkpoint lock for run %q; inspect stale lock %q before removing it", runID, lockPath)
+		}
+		time.Sleep(incrementalExecutionLockPoll)
+	}
 }
