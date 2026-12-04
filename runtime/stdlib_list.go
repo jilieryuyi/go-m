@@ -148,18 +148,21 @@ func standardListFunctions() []*NativeFunction {
 			if pageSize > int64(len(items)) { pageSize = int64(len(items)) }
 			size := int(pageSize)
 			pageCount := 1 + (len(items)-1)/size
-			// Split copies every item into a page and allocates an outer page slice.
-			reservationCount, err := checkedListOutputCount(int64(len(items)), int64(pageCount), 2, "List.Split")
+			// Split owns each page buffer and the outer page buffer. Transfer those
+			// buffers directly instead of routing them through defensive-copy constructors.
+			reservationCount, err := checkedListOutputCount(int64(len(items)), int64(pageCount), 1, "List.Split")
 			if err != nil { return Value{}, err }
 			if err := reserveListOutputBytes(ctx, reservationCount, "List.Split"); err != nil { return Value{}, err }
 			pages := make([]Value, 0, pageCount)
 			for start := 0; start < len(items); {
 				end := len(items)
 				if size < len(items)-start { end = start + size }
-				pages = append(pages, ListValue(items[start:end]...))
+				page := make([]Value, end-start)
+				copy(page, items[start:end])
+				pages = append(pages, Value{kind: KindList, list: page})
 				start = end
 			}
-			return ListValue(pages...), nil
+			return Value{kind: KindList, list: pages}, nil
 		}),
 	}
 }
