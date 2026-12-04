@@ -62,12 +62,12 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 		for _, name := range diff.AffectedOutputs {
 			state := states[name]
 			if state == nil { state = &tableLineageOutputRevisionState{first:-1,last:-1}; states[name] = state; names = append(names,name) }
-			state.touched = appendUniqueInt(state.touched, transitionIndex)
+			state.touched = appendUniqueLineageRevisionTransition(state.touched, transitionIndex)
 		}
 		for _, change := range diff.OutputChanges {
 			state := states[change.OutputName]
 			if state == nil { state = &tableLineageOutputRevisionState{first:-1,last:-1}; states[change.OutputName] = state; names = append(names,change.OutputName) }
-			state.touched = appendUniqueInt(state.touched, transitionIndex)
+			state.touched = appendUniqueLineageRevisionTransition(state.touched, transitionIndex)
 			switch change.ChangeKind {
 			case "added":
 				state.present = true
@@ -106,7 +106,7 @@ func TableLineageGraphRevisionSpans(impact TableLineageGraphRevisionImpact) []Ta
 		switch {
 		case !firstPresent && lastPresent: lifecycle = TableLineageOutputAdded
 		case firstPresent && !lastPresent: lifecycle = TableLineageOutputRemoved
-		case firstPresent && lastPresent && containsString(impact.FinalStateAffectedOutputs, name): lifecycle = TableLineageOutputChanged
+		case firstPresent && lastPresent && lineageRevisionContainsOutput(impact.FinalStateAffectedOutputs, name): lifecycle = TableLineageOutputChanged
 		}
 		result = append(result, TableLineageOutputRevisionSpan{
 			OutputName:name, FirstRevision:state.first, LastRevision:state.last,
@@ -122,12 +122,12 @@ func lineageGraphHasOutput(graph TableLineageGraph, name string) bool {
 	return false
 }
 
-func appendUniqueInt(values []int, value int) []int {
+func appendUniqueLineageRevisionTransition(values []int, value int) []int {
 	if len(values) > 0 && values[len(values)-1] == value { return values }
 	return append(values, value)
 }
 
-func containsString(values []string, value string) bool {
+func lineageRevisionContainsOutput(values []string, value string) bool {
 	for _, candidate := range values { if candidate == value { return true } }
 	return false
 }
