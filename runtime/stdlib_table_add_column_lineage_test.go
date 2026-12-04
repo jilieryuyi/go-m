@@ -134,7 +134,9 @@ func TestStandardLibraryAddColumnTracksMultipleRowFields(t *testing.T) {
 		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "quantity" {
 		t.Fatalf("generated lineage = %#v, want id and quantity in schema order", generated)
 	}
-	dependencies := result.TraceTableLineageGraph().DependencyMatrix()
+	graph, err := result.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	dependencies := graph.DependencyMatrix()
 	if len(dependencies) != 3 || dependencies[2].Unresolved ||
 		len(dependencies[2].SourceColumns) != 2 {
 		t.Fatalf("dependency matrix = %#v", dependencies)
