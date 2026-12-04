@@ -3422,3 +3422,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add table-driven Diff cases for root replacement, unresolved-state transitions, empty graphs, and identical graphs; assert deterministic ordering across repeated runs.
 - Measure allocations for large graph diffs before claiming the clone-helper refactor improves performance.
 - Run gofmt, go test ./..., go test -race ./..., and go vet ./... on exact main HEAD once a hosted runner executes steps.
+
+
+## P7-607 follow-up
+
+- Extend reference snapshot tests to changed-edge records and verify all reference value fields (including source spans) remain detached.
+- Add explicit empty-graph and root-only graph diff cases if the graph validation contract permits them.
+- Add allocation benchmarks for 1k/10k-node graph diffs and compare map construction, clone cost, and sorting cost before changing the algorithm.
+- Review whether graph diffs should expose root-only changes as a first-class collection in addition to `OutputChanges`; preserve the existing JSON/API contract unless a concrete consumer need is established.
+- Execute gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact HEAD.
