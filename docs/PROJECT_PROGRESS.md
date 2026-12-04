@@ -1882,3 +1882,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added tests for empty root fields and unknown root-node IDs. Existing duplicate-output and root-column-mismatch tests now exercise the repaired checks.
 - This is a graph-integrity correctness fix, not a new language feature or a compatibility-percentage increase.
 - Exact-HEAD Go tests, formatting, race checks, and vet remain unverified.
+
+
+## P7-639 — Table lineage node-state and edge consistency
+
+- Hardened `TableLineageGraph.Validate` against contradictory terminal/unresolved state, outgoing edges from either stopping state, and empty edge source-path segments.
+- Added focused regressions. Kept `Operation` optional to avoid changing the compatibility contract for manually constructed/older graph snapshots.
+- This is data-integrity hardening, not a new M-language feature or a compatibility percentage increase. Exact-HEAD CI and local Go validation remain pending.
