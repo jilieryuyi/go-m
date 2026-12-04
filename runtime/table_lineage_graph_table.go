@@ -290,13 +290,64 @@ func (g TableLineageGraph) dependencyMatrixForRoots(roots []TableLineageRoot) []
 // buildTableColumnDependencyRows computes selected output summaries against
 // prebuilt node and forward-adjacency indexes.
 type tableColumnDependencyState struct {
-	nodeID string
+	nodeIndex uint32
 	pathID uint32
 }
 
 type tableColumnDependencyVisitKey struct {
-	nodeID string
+	nodeIndex uint32
 	pathID uint32
+}
+
+type tableColumnDependencyIndexedEdge struct {
+	to uint32
+	sourcePath []string
+}
+
+type tableColumnDependencyGraphIndex struct {
+	nodes []ColumnLineageGraphNode
+	adjacency [][]tableColumnDependencyIndexedEdge
+	indexByID map[string]uint32
+}
+
+const invalidTableColumnDependencyNodeIndex = ^uint32(0)
+
+// indexTableColumnDependencies converts string-keyed graph lookups into a
+// batch-local dense index. Traversal states and adjacency then use integers;
+// original node IDs remain on node records for emitted references.
+func indexTableColumnDependencies(
+	byID map[string]ColumnLineageGraphNode,
+	adj map[string][]ColumnLineageGraphEdge,
+) tableColumnDependencyGraphIndex {
+	index := tableColumnDependencyGraphIndex{
+		nodes: make([]ColumnLineageGraphNode, 0, len(byID)),
+		adjacency: make([][]tableColumnDependencyIndexedEdge, 0, len(byID)),
+		indexByID: make(map[string]uint32, len(byID)),
+	}
+	for id, node := range byID {
+		nodeIndex := uint32(len(index.nodes))
+		index.indexByID[id] = nodeIndex
+		index.nodes = append(index.nodes, node)
+		index.adjacency = append(index.adjacency, nil)
+	}
+	for fromID, edges := range adj {
+		fromIndex, ok := index.indexByID[fromID]
+		if !ok {
+			continue
+		}
+		indexed := make([]tableColumnDependencyIndexedEdge, 0, len(edges))
+		for _, edge := range edges {
+			toIndex, exists := index.indexByID[edge.To]
+			if !exists {
+				toIndex = invalidTableColumnDependencyNodeIndex
+			}
+			indexed = append(indexed, tableColumnDependencyIndexedEdge{
+				to: toIndex, sourcePath: edge.SourcePath,
+			})
+		}
+		index.adjacency[fromIndex] = indexed
+	}
+	return index
 }
 
 type tableColumnDependencyPathNode struct {
@@ -412,8 +463,8 @@ func buildTableColumnDependencyRowsWithWorkspace(
 	if workspace.pathIndex == nil {
 		workspace.pathIndex = make(map[tableColumnDependencyPathKey]uint32)
 	}
-	// Bound path-pool lifetime to one batch invocation while reusing its
-	// allocated storage and map capacity across invocations.
+	// The graph index is scoped to this batch because node slots are batch-local.
+	graph := indexTableColumnDependencies(byID, adj)
 	workspace.pathNodes = workspace.pathNodes[:0]
 	clear(workspace.pathIndex)
 
@@ -421,21 +472,26 @@ func buildTableColumnDependencyRowsWithWorkspace(
 	for _, root := range roots {
 		workspace.reset()
 		row := TableColumnDependency{OutputName: root.OutputName}
-		workspace.queue = append(workspace.queue, tableColumnDependencyState{nodeID: root.NodeID})
+		rootIndex, ok := graph.indexByID[root.NodeID]
+		if !ok {
+			rootIndex = invalidTableColumnDependencyNodeIndex
+		}
+		workspace.queue = append(workspace.queue, tableColumnDependencyState{nodeIndex: rootIndex})
 		for head := 0; head < len(workspace.queue); head++ {
 			current := workspace.queue[head]
 			stateKey := tableColumnDependencyVisitKey{
-				nodeID: current.nodeID,
+				nodeIndex: current.nodeIndex,
 				pathID: current.pathID,
 			}
 			if workspace.visited[stateKey] == workspace.generation {
 				continue
 			}
 			workspace.visited[stateKey] = workspace.generation
-			node, ok := byID[current.nodeID]
-			if !ok {
+			if current.nodeIndex == invalidTableColumnDependencyNodeIndex ||
+				uint64(current.nodeIndex) >= uint64(len(graph.nodes)) {
 				continue
 			}
+			node := graph.nodes[current.nodeIndex]
 			if node.Unresolved {
 				row.Unresolved = true
 			}
@@ -459,10 +515,10 @@ func buildTableColumnDependencyRowsWithWorkspace(
 					row.SourceReferences = append(row.SourceReferences, source)
 				}
 			}
-			for _, edge := range adj[current.nodeID] {
-				nextPathID := workspace.appendPath(current.pathID, edge.SourcePath)
+			for _, edge := range graph.adjacency[current.nodeIndex] {
+				nextPathID := workspace.appendPath(current.pathID, edge.sourcePath)
 				workspace.queue = append(workspace.queue, tableColumnDependencyState{
-					nodeID: edge.To,
+					nodeIndex: edge.to,
 					pathID: nextPathID,
 				})
 			}
