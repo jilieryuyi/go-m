@@ -568,7 +568,11 @@ func produceListGeneratorItem(next func(*EvaluationContext, int64) (Value, bool,
 			err = fmt.Errorf("list generator panic: %v", recovered)
 		}
 	}()
-	return next(context, index)
+	value, ok, err = next(context, index)
+	if err == nil && ok && !value.IsValid() {
+		return Value{}, false, fmt.Errorf("list generator returned an invalid value at index %d", index)
+	}
+	return value, ok, err
 }
 
 type listViewData struct {
