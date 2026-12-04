@@ -5,7 +5,7 @@ package runtime
 // is preserved and duplicate paths to a shared node do not duplicate outputs.
 func buildTableLineageOutputReferences(
 	roots []TableLineageRoot,
-	reverse map[string][]ColumnLineageGraphEdge,
+	forward map[string][]ColumnLineageGraphEdge,
 ) map[string][]string {
 	refs := make(map[string][]string)
 	for _, root := range roots {
@@ -15,10 +15,10 @@ func buildTableLineageOutputReferences(
 		for head := 0; head < len(queue); head++ {
 			id := queue[head]
 			refs[id] = append(refs[id], root.OutputName)
-			for _, edge := range reverse[id] {
+			for _, edge := range forward[id] {
 				if _, exists := seen[edge.From]; exists { continue }
 				seen[edge.From] = struct{}{}
-				queue = append(queue, edge.From)
+				queue = append(queue, edge.To)
 			}
 		}
 	}
