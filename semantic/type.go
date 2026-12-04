@@ -199,7 +199,10 @@ func functionAssignable(source, target Type) bool {
 		// A caller typed against the target may omit an optional target
 		// parameter. The source function must therefore also accept omission.
 		if tp.Optional && !sp.Optional { return false }
-		if sp.Name != "" && tp.Name != "" && sp.Name != tp.Name { return false }
+		// M named arguments bind by identifier, so a function with a
+		// different parameter name is not substitutable even when its
+		// positional type and optionality happen to match.
+		if sp.Name != tp.Name { return false }
 		if !functionParameterDomainAssignable(tp.Type, sp.Type) { return false }
 	}
 	return functionReturnTypeAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
