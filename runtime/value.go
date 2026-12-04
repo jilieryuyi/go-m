@@ -219,6 +219,12 @@ func (v Value) Kind() Kind { return v.kind }
 
 func (v Value) IsValid() bool { return v.kind != KindInvalid }
 
+// IsRecordLike reports whether a value supports M record field operations.
+// Linked embedded documents are opaque record-like values with lazy shared exports.
+func (v Value) IsRecordLike() bool {
+	return v.kind == KindRecord || (v.kind == KindEmbeddedDocument && v.embeddedDocument != nil && v.embeddedDocument.document != nil)
+}
+
 func (v Value) Logical() (bool, bool) {
 	return v.logical, v.kind == KindLogical
 }
