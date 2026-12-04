@@ -91,11 +91,11 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 
 	estimate.BuildRows = len(right.rows)
 	estimate.MaterializedRowRefs = int64(len(right.rows)) * 24
-	estimate.HashIndexBase = 64
+	estimate.HashIndexBase = tableHashIndexBaseBytes
 	estimate.Hashable = true
 	estimate.CompositeFallbackAt = -1
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
-		estimate.RightMatchTracking = int64(len(right.rows)) + 64
+		estimate.RightMatchTracking = int64(len(right.rows)) + tableHashIndexBaseBytes
 	}
 
 	context := NewEvaluationContext()
@@ -107,16 +107,16 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		}
 		if !ok {
 			if estimate.CompositeFallbackAt < 0 { estimate.CompositeFallbackAt = index }
-			estimate.CompositeFallbackRows += 8
+			estimate.CompositeFallbackRows += tableHashIndexRowSlotBytes
 			continue
 		}
 		// The production join charges a key once per distinct bucket and one
 		// eight-byte row index for every hashable build row.
 		if _, exists := estimateKeys[key]; !exists {
-			estimate.HashKeyStorage += int64(len(key) + 88)
+			estimate.HashKeyStorage += tableHashIndexKeyEntryBytes(key)
 			estimateKeys[key] = struct{}{}
 		}
-		estimate.HashBucketEntries += 8
+		estimate.HashBucketEntries += tableHashIndexRowSlotBytes
 	}
 	estimate.Hashable = estimate.CompositeFallbackAt < 0
 	return estimate, nil
