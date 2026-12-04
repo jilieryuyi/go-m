@@ -979,11 +979,13 @@ func TestTableLineageGraphIndexMixedNodeDeletionAndEdgePatchMatchesFullRebuild(t
 			{ID: "root_b", PlanNodeID: "p3", Operation: "Project", Column: "out_b"},
 			{ID: "source_b", PlanNodeID: "p4", Operation: "Source", Column: "src_b", Terminal: true},
 			{ID: "source_c", PlanNodeID: "p5", Operation: "Source", Column: "src_c", Terminal: true},
+			{ID: "root_c", PlanNodeID: "p6", Operation: "Project", Column: "out_c"},
 		},
 		Edges: []ColumnLineageGraphEdge{
 			{From: "root_a", To: "middle"},
 			{From: "middle", To: "source_a"},
 			{From: "root_b", To: "source_b"},
+			{From: "root_c", To: "source_a"},
 		},
 	}
 	base, err := NewTableLineageGraphIndex(graph)
@@ -991,6 +993,7 @@ func TestTableLineageGraphIndexMixedNodeDeletionAndEdgePatchMatchesFullRebuild(t
 		t.Fatalf("create base index: %v", err)
 	}
 	original := base.Graph()
+	unaffectedBucket := base.forward["root_c"]
 	middleSlot, ok := base.StableSlot("middle")
 	if !ok {
 		t.Fatal("middle node has no stable slot")
@@ -1041,6 +1044,9 @@ func TestTableLineageGraphIndexMixedNodeDeletionAndEdgePatchMatchesFullRebuild(t
 	}
 	if !reflect.DeepEqual(base.Graph(), original) {
 		t.Fatal("mixed patch mutated the base graph snapshot")
+	}
+	if len(unaffectedBucket) == 0 || len(next.forward["root_c"]) == 0 || &unaffectedBucket[0] != &next.forward["root_c"][0] {
+		t.Fatal("mixed patch did not share an unaffected immutable adjacency bucket")
 	}
 	if len(base.forward["root_b"]) != 1 || base.forward["root_b"][0].To != "source_b" {
 		t.Fatalf("mixed patch mutated base adjacency: %#v", base.forward["root_b"])
