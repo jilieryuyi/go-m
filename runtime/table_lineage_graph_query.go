@@ -565,38 +565,28 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSourcesWithContext(
  wordsPerNode := (rootCount + 63) / 64
  const maxRootMembershipWords = 8 * 1024 * 1024 // cap temporary storage at 64 MiB
  if wordsPerNode > 0 && nodeCount > maxRootMembershipWords/wordsPerNode {
-  visited := make([]uint32, nodeCount)
-  queue := make([]int, 0, nodeCount)
-  var generation uint32
   for _, root := range i.graph.Roots {
-   if err := ctx.Err(); err != nil { return nil, err }
-   rootPosition, exists := i.positions[root.NodeID]
-   if !exists { continue }
-   generation++
-   if generation == 0 { clear(visited); generation = 1 }
-   queue = queue[:0]
-   queue = append(queue, rootPosition)
-   visited[rootPosition] = generation
-   for head := 0; head < len(queue); head++ {
-    if err := ctx.Err(); err != nil { return nil, err }
-    position := queue[head]
-    node := i.graph.Nodes[position]
-    if node.Terminal {
-     if resultIndex, found := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]; found {
-      result[resultIndex].OutputNames = append(result[resultIndex].OutputNames, root.OutputName)
-     }
-    }
-    for _, edge := range i.forward[node.ID] {
-     next, found := i.positions[edge.To]
-     if !found || visited[next] == generation { continue }
-     visited[next] = generation
-     queue = append(queue, next)
-    }
-   }
+ if err := ctx.Err(); err != nil { return nil, err }
+ rootPosition, exists := i.positions[root.NodeID]
+ if !exists { continue }
+ appendMatch := func(position int) {
+  node := i.graph.Nodes[position]
+  if !node.Terminal { return }
+  if resultIndex, found := indexBySource[sourceKey{planNodeID: node.PlanNodeID, columnName: node.Column}]; found {
+   result[resultIndex].OutputNames = append(result[resultIndex].OutputNames, root.OutputName)
   }
-  return result, nil
  }
- memberships := make([]uint64, nodeCount*wordsPerNode)
+ appendMatch(rootPosition)
+ _, err := i.breadthFirst(ctx, rootPosition, false, LineageTraversalOptions{}, func(_, nextPosition int) bool {
+  appendMatch(nextPosition)
+  return true
+ })
+ if err != nil { return nil, err }
+}
+return result, nil
+}
+
+memberships := make([]uint64, nodeCount*wordsPerNode)
  for rootIndex, root := range i.graph.Roots {
   if err := ctx.Err(); err != nil { return nil, err }
   position, ok := i.positions[root.NodeID]
