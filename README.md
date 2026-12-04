@@ -540,3 +540,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-522 — Batched lineage traversal](docs/P7-522.md)
 
 - [P7-523 — Simultaneous multi-source lineage BFS](docs/P7-523.md)
+
+- [P7-524 — Multi-source lineage path witnesses (design checkpoint)](docs/P7-524.md)
