@@ -1,6 +1,10 @@
 package runtime
 
-import ("context"; "errors"; "testing")
+import (
+	"context"
+	"errors"
+	"testing"
+)
 
 func TestLineageTraversalWorkspaceResetClearsPayloadReferences(t *testing.T) {
 	payload := new(int)
@@ -26,7 +30,6 @@ func TestLineageTraversalWorkspaceResetClearsPayloadReferences(t *testing.T) {
 		t.Fatalf("stale queue entry retained after reset: %#v", got)
 	}
 }
-
 
 func TestWalkLineageStatesClearsWorkspaceOnError(t *testing.T) {
 	wantErr := errors.New("stop traversal")
