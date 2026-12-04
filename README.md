@@ -80,6 +80,7 @@ See:
 - [P8-30 — Table column conversion nullability](docs/P8-30.md)
 - [P8-31 — Typed AddColumn iterator conformance](docs/P8-31.md)
 - [P8-32 — Typed nullable Record expansion](docs/P8-32.md)
+- [P8-33 — Projection schema preservation and allocation accounting](docs/P8-33.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
