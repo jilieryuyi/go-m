@@ -519,7 +519,8 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-510 — Payload-aware shared lineage traversal](docs/P7-510.md)
 - [P7-511 — Path-heavy reverse lineage benchmarks](docs/P7-511.md)
 - [P7-512 — BFS enqueue hot-path optimization](docs/P7-512.md)
-- [P7-513 — Clear retained payloads in reusable lineage BFS workspaces](docs/P7-513.md)\n
+- [P7-513 — Clear retained payloads in reusable lineage BFS workspaces](docs/P7-513.md)
+
 - [P7-514 — Release queued lineage payloads on every traversal exit](docs/P7-514.md)
 
 - [P7-515 — Unify indexed lineage traversal on the shared BFS kernel](docs/P7-515.md)
