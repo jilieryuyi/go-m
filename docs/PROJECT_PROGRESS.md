@@ -1919,3 +1919,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 
 - Added a target-snapshot reconciliation API for immutable lineage indexes. It derives a structured diff and change set rather than requiring callers to manually construct patches.
 - Structural changes flow through existing patch machinery; same-identity edge metadata replacements use a conservative validated rebuild while preserving stable identity slots. Output graph equality is checked before publishing the new index.
+
+
+## P7-644 — Stable-slot compaction
+
+- Added an explicit tombstone compaction operation for long-lived immutable lineage indexes. It returns an old-to-new slot remap and a new index, leaving the original index and graph snapshot untouched.
+- Live slots are compacted in graph order, deleted slots map to `-1`, and stable-slot adjacency is validated after rebuilding.
