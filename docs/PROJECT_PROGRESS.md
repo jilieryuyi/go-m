@@ -2286,3 +2286,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added regression coverage for malformed later sections, nil sections, typed-nil member expressions, and host-environment isolation.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); executed compatibility and CI evidence is still insufficient to revise the estimate.
 - A prior Actions run failed and its logs could not be retrieved; rerun was requested. Current HEAD validation is pending.
+
+
+## Validation risk update (2026-12-05)
+
+- P8-14 and P8-15 GitHub Actions runs both reported failure, but the job log artifacts and step summaries were unavailable through the connected GitHub interface. Root cause is unknown; no passing test evidence is available.
+- A retry was requested for P8-15 before the final typed-nil regression was added. Latest HEAD still needs a fresh validation run.
