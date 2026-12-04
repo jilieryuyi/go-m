@@ -52,6 +52,7 @@ See:
 - [P8-02 — Record type field grammar](docs/P8-02.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
+- [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
