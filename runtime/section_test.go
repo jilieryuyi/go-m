@@ -424,3 +424,19 @@ func TestEvaluateProgramPreflightRejectsTypedNilMemberExpression(t *testing.T) {
 	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
 	if !errors.Is(err, ErrInvalidSectionDeclaration) { t.Fatalf("typed nil expression error = %v, want ErrInvalidSectionDeclaration", err) }
 }
+
+func TestSectionRuntimeAllowsEmptySection(t *testing.T) {
+	value, err := evaluateProgramSource(t, "section Empty;")
+	if err != nil { t.Fatalf("evaluate empty section: %v", err) }
+	if value.Kind() != KindRecord { t.Fatalf("empty section export kind = %v, want record", value.Kind()) }
+	if count, ok := value.RecordFieldCount(); !ok || count != 0 { t.Fatalf("empty section export fields = %d, %v; want 0, true", count, ok) }
+}
+
+func TestEvaluateProgramPreflightErrorOrderFollowsSourceOrder(t *testing.T) {
+	program, diagnostics := parser.Parse("section Duplicate; shared Value = 1; section Duplicate; shared Other = 2;")
+	if len(diagnostics) != 0 { t.Fatalf("parse program: %v", diagnostics) }
+	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if !errors.Is(err, ErrInvalidSectionDeclaration) { t.Fatalf("preflight error = %v, want ErrInvalidSectionDeclaration", err) }
+	want := "duplicate section \"Duplicate\""
+	if !strings.Contains(err.Error(), want) { t.Fatalf("preflight error = %v, want %q", err, want) }
+}
