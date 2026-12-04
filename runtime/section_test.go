@@ -360,17 +360,17 @@ func TestEvaluateProgramRejectsSyntaxDamagedSectionDocument(t *testing.T) {
 	if !errors.Is(err, ErrProgramHasSyntaxErrors) { t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasSyntaxErrors", err) }
 }
 
-func TestSectionRuntimePrivateMembersAreNotVisibleAcrossSections(t *testing.T) {
+func TestSectionRuntimeQualifiedAccessCanReadNonSharedMembers(t *testing.T) {
 	program, diagnostics := parser.Parse("section Alpha; shared Result = Beta!Private; section Beta; Private = 41; shared Public = 42;")
 	if len(diagnostics) != 0 { t.Fatalf("parse program: %v", diagnostics) }
 	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
 	if err != nil { t.Fatalf("initialize sections lazily: %v", err) }
 	alpha, ok := value.Field("Alpha")
 	if !ok { t.Fatal("missing Alpha section") }
-	_, found, err := alpha.FieldWithContext("Result", NewEvaluationContext())
-	if !found { t.Fatal("Alpha.Result was not exported") }
-	if err == nil { t.Fatal("expected private cross-section member lookup to fail") }
-	if !strings.Contains(err.Error(), "Private") { t.Fatalf("private lookup error = %v; want missing Private field", err) }
+	got, found, err := alpha.FieldWithContext("Result", NewEvaluationContext())
+	if err != nil || !found || got.String() != "41" {
+		t.Fatalf("Alpha.Result = %v, %v, %v; want 41", got, found, err)
+	}
 }
 
 func TestSectionRuntimeUsesHostBindingsAndShadowsThemWithLocalMembers(t *testing.T) {
@@ -440,3 +440,69 @@ func TestEvaluateProgramPreflightErrorOrderFollowsSourceOrder(t *testing.T) {
 	want := "duplicate section \"Duplicate\""
 	if !strings.Contains(err.Error(), want) { t.Fatalf("preflight error = %v, want %q", err, want) }
 }
+
+
+func TestSectionRuntimeResolvesSharedMembersUnqualifiedAcrossSections(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section Producer; shared Answer = 41;
+		section Consumer; shared Result = Answer + 1;`)
+	if err != nil { t.Fatal(err) }
+	consumer, ok := value.Field("Consumer")
+	if !ok { t.Fatal("missing Consumer section") }
+	got, found, err := consumer.FieldWithContext("Result", NewEvaluationContext())
+	if err != nil || !found || got.String() != "42" {
+		t.Fatalf("Consumer.Result = %v, %v, %v; want 42", got, found, err)
+	}
+}
+
+func TestSectionRuntimeLocalMemberShadowsAmbiguousSharedName(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section First; shared Value = 1;
+		section Second; shared Value = 2;
+		section Consumer; shared Local = Value; Value = 3;`)
+	if err != nil { t.Fatal(err) }
+	consumer, ok := value.Field("Consumer")
+	if !ok { t.Fatal("missing Consumer section") }
+	got, found, err := consumer.FieldWithContext("Local", NewEvaluationContext())
+	if err != nil || !found || got.String() != "3" {
+		t.Fatalf("Consumer.Local = %v, %v, %v; want local shadow 3", got, found, err)
+	}
+}
+
+func TestSectionRuntimeAmbiguousSharedNameFailsOnlyWhenForced(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section First; shared Value = 1;
+		section Second; shared Value = 2;
+		section Consumer; shared Result = Value;`)
+	if err != nil { t.Fatalf("lazy initialization should succeed: %v", err) }
+	consumer, ok := value.Field("Consumer")
+	if !ok { t.Fatal("missing Consumer section") }
+	_, found, err := consumer.FieldWithContext("Result", NewEvaluationContext())
+	if !found || !errors.Is(err, ErrAmbiguousSharedMember) {
+		t.Fatalf("ambiguous shared lookup = found %v, err %v; want ErrAmbiguousSharedMember", found, err)
+	}
+}
+
+func TestSectionRuntimeIntrinsicsExposeAllSectionsAndOnlySharedGlobals(t *testing.T) {
+	value, err := evaluateProgramSource(t, `section Alpha;
+		shared Snapshot = #sections;
+		shared Globals = #shared;
+		Private = 1;
+		section Beta;
+		shared Public = 2;
+		Private = 3;`)
+	if err != nil { t.Fatal(err) }
+	snapshot, found, err := value.FieldWithContext("Snapshot", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("Snapshot = %v, %v, %v", snapshot, found, err) }
+	alpha, found, err := snapshot.FieldWithContext("Alpha", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("#sections.Alpha = %v, %v, %v", alpha, found, err) }
+	if local, ok, err := alpha.FieldWithContext("Private", NewEvaluationContext()); err != nil || !ok || local.String() != "1" {
+		t.Fatalf("#sections.Alpha.Private = %v, %v, %v; want 1", local, ok, err)
+	}
+	globals, found, err := value.FieldWithContext("Globals", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("Globals = %v, %v, %v", globals, found, err) }
+	if _, ok, err := globals.FieldWithContext("Public", NewEvaluationContext()); err != nil || !ok {
+		t.Fatalf("#shared.Public = found %v, err %v; want present", ok, err)
+	}
+	if _, ok, err := globals.FieldWithContext("Private", NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("#shared.Private = found %v, err %v; want absent", ok, err)
+	}
+}
+
