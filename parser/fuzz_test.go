@@ -28,6 +28,7 @@ func FuzzParserDoesNotPanic(f *testing.F) {
 		"\xff\xfe\x80",
 		strings.Repeat("(", MaxParseDepth+32) + "0" + strings.Repeat(")", MaxParseDepth+32),
 		strings.Repeat("nullable ", MaxParseDepth+32) + "number",
+		"type " + strings.Repeat("nullable ", MaxParseDepth+32) + "number",
 	}
 	for _, seed := range seeds {
 		f.Add(seed)
