@@ -1216,3 +1216,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Reviewed `chargeTableResource`: budget consumption precedes resource-stat publication; Distinct index mutation remains after successful reservation.
 - Explicitly recorded remaining gaps: cancellation inside an unfinished fallback equality comparison and cancellation integration across fused Project → Distinct.
 - Local Go tests, gofmt, race, and vet have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-363 Project → Distinct projection checkpoint
+
+- Added an execution-path test for the fused Project → Distinct iterator where the second lazy projected field cancels the first caller's context.
+- Verified the iterator retains the pending source row, first projected field, and projection cursor; a healthy retry does not re-evaluate the first field and commits the projected row to Distinct once.
+- No production change was needed: the existing projection cursor and pending-field state already provide this recovery behavior.
+- Fallback comparison cursor remains limited to completed row comparisons; interruption inside a recursive equality operation is explicitly not claimed as resumable.
+- Local Go tests, gofmt, race, and vet have not been executed in this workflow.
