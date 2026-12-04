@@ -5502,3 +5502,14 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added tests for dependency replacement, duplicate names across inputs, nested paths, unresolved transitions, added/removed outputs, and unchanged-output omission.
 - Documentation: [P7-493](P7-493.md).
 - Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
+
+
+## P7-494 — Path-aware dependency matrix (2026-12-04)
+
+- Updated `DependencyMatrix` to accumulate nested source-path segments from lineage edges, not only terminal-node metadata.
+- Traverses node-plus-path states so shared nodes retain distinct nested routes while equivalent routes are deduplicated.
+- Fixed qualified source-reference de-duplication and preserved legacy name-only source-column ordering.
+- Kept terminal-node path fallback for older graph snapshots.
+- Added tests for multi-edge paths, equivalent/distinct shared routes, legacy source de-duplication, fallback behavior, and output-level nested-path diffs.
+- Documentation: [P7-494](P7-494.md).
+- GitHub Actions run 47280259664 completed as failed without step summaries; log retrieval is unavailable. Source-level cause is unknown. Exact-HEAD gofmt, full tests, race, and vet remain unverified.
