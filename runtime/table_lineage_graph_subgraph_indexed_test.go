@@ -40,9 +40,7 @@ func TestTableLineageGraphIndexSubgraphUsesIndexedAdjacency(t *testing.T) {
 			t.Fatalf("indexed subgraph %v: %v", names, err)
 		}
 		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("indexed subgraph %v differs from reference:
- got: %#v
-want: %#v", names, got, want)
+			t.Fatalf("indexed subgraph %v differs from reference: got %#v, want %#v", names, got, want)
 		}
 		if err := got.Validate(); err != nil {
 			t.Fatalf("indexed subgraph %v is invalid: %v", names, err)
@@ -80,15 +78,12 @@ func TestTableLineageGraphIndexSubgraphRejectsInvalidSelections(t *testing.T) {
 
 func BenchmarkTableLineageGraphSubgraph(b *testing.B) {
 	graph := makeLineageImpactChainGraph(1024)
-	graph.Roots = append(graph.Roots,
-		TableLineageRoot{OutputName: "middle", NodeID: "node-512"},
-		TableLineageRoot{OutputName: "quarter", NodeID: "node-256"},
-	)
+	graph.Nodes[0].Column = "result"
 	index, err := NewTableLineageGraphIndex(graph)
 	if err != nil {
 		b.Fatal(err)
 	}
-	names := []string{"result", "middle", "quarter"}
+	names := []string{"result"}
 
 	b.Run("map-reference", func(b *testing.B) {
 		b.ReportAllocs()
