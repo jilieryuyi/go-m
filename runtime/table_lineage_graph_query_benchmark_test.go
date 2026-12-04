@@ -443,3 +443,57 @@ func BenchmarkTableLineageGraphApplyChangesVsRebuild(b *testing.B) {
 		})
 	}
 }
+
+
+func benchmarkSparseLineageRootGraph(b *testing.B, rootCount int) TableLineageGraph {
+	b.Helper()
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, 0, rootCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, rootCount*2),
+		Edges: make([]ColumnLineageGraphEdge, 0, rootCount),
+	}
+	for position := 0; position < rootCount; position++ {
+		rootID := fmt.Sprintf("root-%d", position)
+		sourceID := fmt.Sprintf("source-%d", position)
+		graph.Roots = append(graph.Roots, TableLineageRoot{OutputName: fmt.Sprintf("output-%d", position), NodeID: rootID})
+		graph.Nodes = append(graph.Nodes,
+			ColumnLineageGraphNode{ID: rootID, PlanNodeID: rootID, Operation: "Project", Column: fmt.Sprintf("output_col_%d", position)},
+			ColumnLineageGraphNode{ID: sourceID, PlanNodeID: sourceID, Operation: "Scan", Column: fmt.Sprintf("source_col_%d", position), Terminal: true},
+		)
+		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: rootID, To: sourceID, SourceInputIndex: 0})
+	}
+	return graph
+}
+
+// BenchmarkTableLineageGraphSparseMetadataUpdate measures a one-source update
+// when only one output among many independent roots is affected.
+func BenchmarkTableLineageGraphSparseMetadataUpdate(b *testing.B) {
+	for _, rootCount := range []int{100, 1000, 10000} {
+		b.Run(fmt.Sprintf("incremental/roots_%d", rootCount), func(b *testing.B) {
+			graph := benchmarkSparseLineageRootGraph(b, rootCount)
+			index, err := NewTableLineageGraphIndex(graph)
+			if err != nil { b.Fatal(err) }
+			updated := cloneColumnLineageGraphNode(graph.Nodes[1])
+			updated.Operation = "ExternalScan"
+			changes := TableLineageGraphChangeSet{UpdatedNodes: []ColumnLineageGraphNode{updated}}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				next, err := index.ApplyChanges(changes)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = next
+			}
+		})
+		b.Run(fmt.Sprintf("full_rebuild/roots_%d", rootCount), func(b *testing.B) {
+			graph := benchmarkSparseLineageRootGraph(b, rootCount)
+			graph.Nodes[1].Operation = "ExternalScan"
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				index, err := NewTableLineageGraphIndex(graph)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = index
+			}
+		})
+	}
+}
