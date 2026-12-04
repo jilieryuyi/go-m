@@ -5741,3 +5741,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added cancellation-during-expansion coverage to ensure the shared BFS observes context cancellation between adjacency entries.
 - Documentation: [P7-517](P7-517.md).
 - Test source is committed; hosted Actions does not expose retrievable logs, so execution, formatting, vet, race, and benchmarks remain unverified.
+
+## P7-518 — Indexed lineage BFS shape benchmarks (2026-12-04)
+
+- Added 4,096-node chain, sparse, and high-fan-out benchmarks for the shared indexed BFS kernel.
+- Benchmarks report allocations and exclude graph/index construction from the timed region.
+- Documentation: [P7-518](P7-518.md).
+- Benchmark source is committed but has not been executed; no performance figures are claimed.
