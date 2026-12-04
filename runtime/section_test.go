@@ -1097,3 +1097,33 @@ func TestEmbeddedDocumentValueRejectsInvalidAndHonorsCancellation(t *testing.T) 
 		t.Fatalf("canceled embedded lookup = found %v, err %v", found, err)
 	}
 }
+
+func TestEmbeddedDocumentValuesParticipateInFieldProjectionAndEquality(t *testing.T) {
+	program, diagnostics := parser.Parse(`section Comparable; shared Answer = 42;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
+	if err != nil { t.Fatal(err) }
+	handle, err := EmbedLinkedDocument(linked)
+	if err != nil { t.Fatal(err) }
+	left, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+	right, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Left", left); err != nil { t.Fatal(err) }
+	if err := environment.Define("Right", right); err != nil { t.Fatal(err) }
+
+	fieldProgram, diagnostics := parser.Parse("Left.Answer")
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	field, err := NewEvaluator().EvaluateProgram(fieldProgram, environment)
+	if err != nil || field.String() != "42" {
+		t.Fatalf("embedded field expression = %v, err %v", field, err)
+	}
+	equalityProgram, diagnostics := parser.Parse("Left = Right")
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	equal, err := NewEvaluator().EvaluateProgram(equalityProgram, environment)
+	if err != nil { t.Fatal(err) }
+	if result, ok := equal.Logical(); !ok || !result {
+		t.Fatalf("embedded document equality = %v; want true", equal)
+	}
+}
