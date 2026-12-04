@@ -645,3 +645,51 @@ func TestLineageSourcePathKeyIsUnambiguous(t *testing.T) {
 		t.Fatal("nil and empty paths should have the same identity")
 	}
 }
+
+func BenchmarkTableLineageGraphIndexReverseSourcesPathAwareSharedRoots(b *testing.B) {
+	const rootCount = 256
+	const branchCount = 16
+	const terminalCount = 64
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, rootCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, rootCount+branchCount+terminalCount),
+		Edges: make([]ColumnLineageGraphEdge, 0, rootCount*branchCount+branchCount*terminalCount),
+	}
+	for n := 0; n < rootCount; n++ {
+		id := fmt.Sprintf("path-root-%03d", n)
+		graph.Roots[n] = TableLineageRoot{OutputName: id, NodeID: id}
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: id, PlanNodeID: "output", Operation: "Project", Column: "value"})
+		for branch := 0; branch < branchCount; branch++ {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+				From: id, To: fmt.Sprintf("path-branch-%02d", branch),
+				SourcePath: []string{fmt.Sprintf("output-%d", n), fmt.Sprintf("branch-%d", branch)},
+			})
+		}
+	}
+	for branch := 0; branch < branchCount; branch++ {
+		id := fmt.Sprintf("path-branch-%02d", branch)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: id, PlanNodeID: "transform", Operation: "Transform", Column: "value"})
+		for source := 0; source < terminalCount; source++ {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+				From: id, To: fmt.Sprintf("path-source-%02d", source),
+				SourcePath: []string{fmt.Sprintf("source-%d", source)},
+			})
+		}
+	}
+	for source := 0; source < terminalCount; source++ {
+		id := fmt.Sprintf("path-source-%02d", source)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+			ID: id, PlanNodeID: fmt.Sprintf("source-plan-%02d", source),
+			Operation: "Source", Column: "value", Terminal: true,
+		})
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { b.Fatalf("create path-aware index: %v", err) }
+	outputs := make([]string, rootCount)
+	for n := range outputs { outputs[n] = graph.Roots[n].OutputName }
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := index.SourcesDependingOnOutputs(outputs); err != nil { b.Fatal(err) }
+	}
+}
