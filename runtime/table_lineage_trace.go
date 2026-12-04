@@ -40,6 +40,14 @@ func (t *Table) TraceColumnLineage(outputName string) ([]ColumnLineage, error) {
 		}
 		if mapping != nil {
 			result = append(result, *mapping)
+			if len(mapping.Sources) > 0 {
+				if len(plan.Children) == 0 { return nil, fmt.Errorf("multi-input dependencies for column %q have no source plan", currentName) }
+				for _, source := range mapping.Sources {
+					if source.InputIndex < 0 || source.InputIndex >= len(plan.Children) { return nil, fmt.Errorf("invalid source input %d for column %q at plan node %s", source.InputIndex, currentName, plan.ID) }
+					if !containsPlanColumn(plan.Children[source.InputIndex].OutputColumns, source.ColumnName) { return nil, fmt.Errorf("source column %q is absent from input %d at plan node %s", source.ColumnName, source.InputIndex, plan.ID) }
+				}
+				break
+			}
 			if len(mapping.SourceColumns) > 0 {
 				if len(plan.Children) == 0 {
 					return nil, fmt.Errorf("aggregate dependencies for column %q have no source plan", currentName)
