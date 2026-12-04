@@ -465,3 +465,49 @@ func TestStandardLibraryAddColumnCatchParameterShadowsCapturedRowAlias(t *testin
 		t.Fatalf("factory dependency graph = %#v, want conservative unresolved result", graph)
 	}
 }
+
+func TestAnalyzeColumnDependenciesReturnsDetachedStructuredResult(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	generator := evalWithStandardLibrary(t, `each [quantity] + [id]`)
+	analysis := AnalyzeColumnDependencies(generator, source)
+	if !analysis.Complete || analysis.Reason != "" {
+		t.Fatalf("analysis = %#v, want complete dependency result", analysis)
+	}
+	if len(analysis.Columns) != 2 || analysis.Columns[0] != "id" || analysis.Columns[1] != "quantity" {
+		t.Fatalf("analysis columns = %#v, want schema order [id quantity]", analysis.Columns)
+	}
+	analysis.Columns[0] = "mutated"
+	again := AnalyzeColumnDependencies(generator, source)
+	if !again.Complete || again.Columns[0] != "id" {
+		t.Fatalf("subsequent analysis was affected by caller mutation: %#v", again)
+	}
+}
+
+func TestAnalyzeColumnDependenciesExplainsIncompleteAnalysis(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(5)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	generator := evalWithStandardLibrary(t, `each 42`)
+	analysis := AnalyzeColumnDependencies(generator, source)
+	if analysis.Complete || analysis.Reason != "dependencies_unresolved" || len(analysis.Columns) != 0 {
+		t.Fatalf("analysis = %#v, want explicit unresolved result", analysis)
+	}
+}
