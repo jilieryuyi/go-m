@@ -5001,3 +5001,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime cleanup already joins deferred accumulator-close errors with the operation error; this test makes the error-composition contract explicit.
 - Test commit: `eaa93b8ec6b95446258b8e4459aafca075dbaf4d`.
 - Actions run #4254 (`47253766635`) failed without exposing any job steps; runner/test execution is not confirmed, so this is infrastructure-inconclusive rather than a Go test failure. Local Go test validation remains pending.
+
+
+## P7-411 — Preserve cancellation and source iterator cleanup errors (2026-12-04)
+
+- Added `TestGroupIncrementalPreservesCancellationAndSourceCloseErrors`: an accumulator cancels the host context while the source iterator returns a distinct error from `Close`.
+- The regression requires both causes to remain discoverable with `errors.Is`, rejects the partial result, and verifies source iterator cleanup runs exactly once.
+- This extends the lifecycle matrix from accumulator callbacks/cleanup to the upstream iterator boundary.
+- Test commit: `7bb619786d07f6adbf6bbc3d9d4e00bcb713e5b7`.
+- Hosted CI and local Go test validation are pending.
