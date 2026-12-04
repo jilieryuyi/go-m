@@ -3407,3 +3407,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add coverage for nested field selectors when the right input itself is a projected, renamed, or expanded plan.
 - Characterize ordinary Error-key equality only after confirming the canonical M equality implementation and expected semantics.
 - Validate the latest commit with the complete test, race, and vet workflow when an Actions runner is assigned.
+
+
+## P7-605 follow-up
+
+- Extend detached-result ownership tests to added/removed node and edge payloads, including edge reference slices, not only changed nodes and output-source records.
+- Audit other lineage query result APIs for nested slice aliasing at public boundaries; reuse the same snapshot helpers where ownership contracts require detachment.
+- Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact main HEAD once an Actions runner is available.
