@@ -231,3 +231,77 @@ func TestValueEqualityStateDoesNotCommitContainerBeforeStackReservation(t *testi
 		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
 	}
 }
+
+
+func TestValueEqualityStateProcessesWideListsIncrementally(t *testing.T) {
+	leftCalls := []int{0, 0, 0}
+	rightCalls := []int{0, 0, 0}
+	makeList := func(calls []int) Value {
+		thunks := make([]*Thunk, len(calls))
+		for i := range calls {
+			index := i
+			thunks[i] = NewThunk(func(*EvaluationContext) (Value, error) {
+				calls[index]++
+				return NumberFromInt64(int64(index + 1)), nil
+			})
+		}
+		return lazyListValue(thunks)
+	}
+	state := newValueEqualityState(makeList(leftCalls), makeList(rightCalls))
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want row budget error", equal, err)
+	}
+	if leftCalls[0] != 1 || rightCalls[0] != 1 {
+		t.Fatalf("first item calls = (%v, %v), want first pair forced once", leftCalls, rightCalls)
+	}
+	if leftCalls[1] != 0 || rightCalls[1] != 0 {
+		t.Fatalf("second item was eagerly forced: (%v, %v)", leftCalls, rightCalls)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	for i := range leftCalls {
+		if leftCalls[i] != 1 || rightCalls[i] != 1 {
+			t.Fatalf("item %d calls = (%v, %v), want exactly once", i, leftCalls, rightCalls)
+		}
+	}
+}
+
+func TestValueEqualityStateProcessesWideRecordsIncrementally(t *testing.T) {
+	leftCalls := []int{0, 0, 0}
+	rightCalls := []int{0, 0, 0}
+	makeRecord := func(calls []int) Value {
+		fields := make([]LazyRecordField, len(calls))
+		for i := range calls {
+			index := i
+			fields[i] = LazyRecordField{
+				Name: string(rune('a' + i)),
+				Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+					calls[index]++
+					return NumberFromInt64(int64(index + 1)), nil
+				}),
+			}
+		}
+		return lazyRecordValue(fields)
+	}
+	state := newValueEqualityState(makeRecord(leftCalls), makeRecord(rightCalls))
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want row budget error", equal, err)
+	}
+	if leftCalls[0] != 1 || rightCalls[0] != 1 {
+		t.Fatalf("first field calls = (%v, %v), want first pair forced once", leftCalls, rightCalls)
+	}
+	if leftCalls[1] != 0 || rightCalls[1] != 0 {
+		t.Fatalf("second field was eagerly forced: (%v, %v)", leftCalls, rightCalls)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	for i := range leftCalls {
+		if leftCalls[i] != 1 || rightCalls[i] != 1 {
+			t.Fatalf("field %d calls = (%v, %v), want exactly once", i, leftCalls, rightCalls)
+		}
+	}
+}
