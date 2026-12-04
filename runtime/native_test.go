@@ -747,3 +747,73 @@ func TestNativeFunctionRequiresExactlyOneImplementationMode(t *testing.T) {
 		})
 	}
 }
+
+
+func TestEagerNativeCallValidatesShapeBeforeEvaluatingArguments(t *testing.T) {
+	registry := NewNativeRegistry()
+	argumentEvaluated := false
+	if err := registry.Register(&NativeFunction{
+		Name: "markArgument",
+		Implementation: func([]Value) (Value, error) {
+			argumentEvaluated = true
+			return NumberFromInt64(1), nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(&NativeFunction{
+		Name: "zeroArguments",
+		Implementation: func([]Value) (Value, error) {
+			return NumberFromInt64(0), nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := evalWithNative(t, "zeroArguments(markArgument())", registry)
+	if !errors.Is(err, ErrInvalidArity) {
+		t.Fatalf("invalid eager call error = %v, want ErrInvalidArity", err)
+	}
+	if argumentEvaluated {
+		t.Fatal("eager argument was evaluated before call-shape validation")
+	}
+}
+
+func TestEagerNativeNamedArgumentsPreserveSourceEvaluationOrder(t *testing.T) {
+	registry := NewNativeRegistry()
+	var evaluationOrder []string
+	for _, name := range []string{"firstValue", "secondValue"} {
+		name := name
+		if err := registry.Register(&NativeFunction{
+			Name: name,
+			Implementation: func([]Value) (Value, error) {
+				evaluationOrder = append(evaluationOrder, name)
+				if name == "firstValue" {
+					return NumberFromInt64(1), nil
+				}
+				return NumberFromInt64(2), nil
+			},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := registry.Register(&NativeFunction{
+		Name: "orderedPair",
+		Parameters: []NativeParameter{{Name: "first"}, {Name: "second"}},
+		Implementation: func(arguments []Value) (Value, error) {
+			if arguments[0].String() != "1" || arguments[1].String() != "2" {
+				t.Fatalf("ordered arguments = %v, want [1 2]", arguments)
+			}
+			return arguments[0], nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "orderedPair(second = secondValue(), first = firstValue())", registry)
+	if err != nil || got.String() != "1" {
+		t.Fatalf("named eager invocation = %v, %v", got, err)
+	}
+	if strings.Join(evaluationOrder, ",") != "secondValue,firstValue" {
+		t.Fatalf("argument evaluation order = %v, want source order", evaluationOrder)
+	}
+}
