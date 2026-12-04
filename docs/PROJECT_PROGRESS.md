@@ -2010,3 +2010,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added an indexed traversal helper for reusing one immutable graph snapshot across multiple root batches; retained the existing map-based wrapper.
 - Added multi-batch index/workspace reuse parity coverage and benchmarks separating index construction from traversal.
 - Validation and benchmark execution remain pending.
+
+## P7-656 — Dense source identities
+
+- Graph indexes now assign batch-local dense IDs to source column names; per-root name-only deduplication uses integer stamps.
+- Source-reference deduplication now uses `(PlanNodeID, ColumnName, PathID)` instead of formatted identity strings, matching the existing identity contract.
+- Added parity tests for duplicate identity, distinct plan IDs, and terminal fallback paths, plus a 24-root/96-source benchmark.
+- Execution and benchmark evidence remain pending.
