@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"reflect"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/semantic"
@@ -36,7 +37,10 @@ func (e *Evaluator) Evaluate(expression ast.Expr, environment *Environment) (Val
 // EvaluateWithContext evaluates expression while preserving the caller's
 // thunk dependency chain. Lazy bindings must use this method for nested work.
 func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Environment, context *EvaluationContext) (Value, error) {
-	if expression == nil {
+	if e == nil {
+		return Value{}, fmt.Errorf("nil M evaluator")
+	}
+	if expression == nil || (reflect.ValueOf(expression).Kind() == reflect.Ptr && reflect.ValueOf(expression).IsNil()) {
 		return Value{}, fmt.Errorf("%w: nil expression", ErrUnsupportedExpression)
 	}
 	if environment == nil {
