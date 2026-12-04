@@ -939,3 +939,57 @@ func TestTableLineageGraphIndexRandomizedMultiSourcePathWitnesses(t *testing.T) 
 		}
 	}
 }
+
+
+func TestLineageMultiSourcePathToManyWithContext(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "seed", PlanNodeID: "p0", Column: "seed"},
+			{ID: "a", PlanNodeID: "p1", Column: "a"},
+			{ID: "b", PlanNodeID: "p2", Column: "b"},
+			{ID: "target", PlanNodeID: "p3", Column: "target"},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "seed", To: "a"},
+			{From: "seed", To: "b"},
+			{From: "a", To: "target"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := index.UpstreamMultiSourceWithContext(context.Background(), []string{"seed"}, LineageTraversalOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := result.PathToManyWithContext(context.Background(), []string{"target", "b", "target", "missing"}, 5)
+	if err != nil {
+		t.Fatalf("batch path reconstruction: %v", err)
+	}
+	if len(paths) != 2 {
+		t.Fatalf("batch paths = %#v, want only two reached unique targets", paths)
+	}
+	if want := []string{"seed", "a", "target"}; !reflect.DeepEqual(paths["target"], want) {
+		t.Fatalf("target path = %v, want %v", paths["target"], want)
+	}
+	if want := []string{"seed", "b"}; !reflect.DeepEqual(paths["b"], want) {
+		t.Fatalf("b path = %v, want %v", paths["b"], want)
+	}
+	paths["target"][0] = "mutated"
+	again, err := result.PathToManyWithContext(context.Background(), []string{"target"}, 3)
+	if err != nil || again["target"][0] != "seed" {
+		t.Fatalf("batch paths must be detached: paths=%v err=%v", again, err)
+	}
+	if partial, err := result.PathToManyWithContext(context.Background(), []string{"target", "b"}, 4); err == nil || partial != nil {
+		t.Fatalf("aggregate budget should fail atomically, got paths=%v err=%v", partial, err)
+	}
+	if _, err := result.PathToManyWithContext(context.Background(), nil, -1); err == nil {
+		t.Fatal("negative aggregate budget should fail")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if partial, err := result.PathToManyWithContext(ctx, []string{"target"}, 3); !errors.Is(err, context.Canceled) || partial != nil {
+		t.Fatalf("cancelled batch = %v, %v", partial, err)
+	}
+}
