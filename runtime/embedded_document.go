@@ -1,16 +1,14 @@
 package runtime
 
-// EmbeddedDocument is a validated host-side embedding handle. It deliberately
-// remains outside the M Value tag set until the runtime has a first-class
-// embedded-document value kind and the corresponding equality/serialization
-// semantics.
+// EmbeddedDocument is a validated host-side handle for an opaque, first-class
+// embedded-document M value. Its linked exports remain lazy and identity-bearing.
 type EmbeddedDocument struct {
 	document *LinkedDocument
 }
 
 // EmbedLinkedDocument validates and wraps a linked document without forcing
 // any exported member. The returned handle can be installed with
-// Environment.DefineEmbeddedDocument.
+// Environment.DefineEmbeddedDocument or wrapped with EmbeddedDocumentValue.
 func EmbedLinkedDocument(document *LinkedDocument) (*EmbeddedDocument, error) {
 	if document == nil || document.exports.Kind() != KindRecord {
 		return nil, ErrInvalidEmbeddedDocument
