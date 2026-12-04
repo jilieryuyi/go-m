@@ -36,6 +36,9 @@ func valueTypeStandardLibraryFunctions() []*NativeFunction {
 			if found { return metadata, nil }
 			return RecordValue()
 		}),
+		stdlibFunction("Value.RemoveMetadata", []string{"value"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
+			return args[0].WithoutMetadata(), nil
+		}),
 		stdlibFunction("Value.ReplaceMetadata", []string{"value", "metadata"}, nil, func(args []Value, _ *EvaluationContext) (Value, error) {
 			return args[0].WithMetadata(args[1])
 		}),
