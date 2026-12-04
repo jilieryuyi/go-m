@@ -5048,4 +5048,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a nested Filter -> Transform -> source test verifying Close propagates through both wrappers, detaches both upstream references, returns the original source error on later Next, and closes the source exactly once.
 - No runtime code change was required in this batch; the tests now enforce the P7-414 contract across wrapper types and nested ownership chains.
 - Test commit: a5f93ab5cb5ab4fb32dc2b7bc6971fd2e8812d06.
-- Hosted CI validation pending.
+- Actions run #4289 (47255077762) completed as failure, but its job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. Treat this as infrastructure-inconclusive, not evidence of a code test failure or success.
