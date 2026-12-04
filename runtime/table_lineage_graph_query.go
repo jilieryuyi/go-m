@@ -380,7 +380,7 @@ func (e *lineageStateEnqueuer[T, K]) enqueue(position int, payload T) error {
 	if err := e.ctx.Err(); err != nil { return err }
 	key := e.stateKey(position, payload)
 	if _, exists := e.workspace.visited[key]; exists { return nil }
-	if len(e.workspace.visited) >= e.maxStates { return fmt.Errorf("lineage traversal exceeded maximum state count %d", e.maxStates) }
+	if len(e.workspace.visited) >= e.maxStates { return fmt.Errorf("lineage traversal exceeded maximum states (%d)", e.maxStates) }
 	e.workspace.visited[key] = struct{}{}
 	e.workspace.queue = append(e.workspace.queue, lineageTraversalState[T]{position: position, payload: payload})
 	return nil
@@ -455,56 +455,101 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	if err := validateLineageTraversal(ctx, options); err != nil {
 		return lineageBFSResult{}, err
 	}
+	if startPosition < 0 || startPosition >= len(i.graph.Nodes) {
+		return lineageBFSResult{}, fmt.Errorf("lineage traversal start position %d is out of range", startPosition)
+	}
+
 	capacity := len(i.graph.Nodes)
 	if options.MaxStates > 0 && options.MaxStates < capacity {
 		capacity = options.MaxStates
 	}
-	if capacity < 1 { capacity = 1 }
+	if capacity < 1 {
+		capacity = 1
+	}
 	result := lineageBFSResult{order: make([]int, 1, capacity)}
+	result.order[0] = startPosition
 	if options.TrackPrevious {
 		result.previous = make([]int, len(i.graph.Nodes))
-		for position := range result.previous { result.previous[position] = -1 }
+		for position := range result.previous {
+			result.previous[position] = -1
+		}
 	}
-	visited := make([]bool, len(i.graph.Nodes))
-	depths := make([]int, len(i.graph.Nodes))
-	visited[startPosition] = true
-	result.order[0] = startPosition
-	for head := 0; head < len(result.order); head++ {
-		if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
-		currentPosition := result.order[head]
-		currentID := i.graph.Nodes[currentPosition].ID
-		edges := i.forward[currentID]
-		if reverse { edges = i.reverse[currentID] }
-		if options.MaxDepth > 0 && depths[currentPosition] >= options.MaxDepth {
+
+	// The generic walker owns discovery, de-duplication, cancellation, budget
+	// enforcement, and scratch cleanup. Depth is the payload; node position is
+	// the state identity, shared by forward and reverse traversals.
+	workspace := &lineageTraversalWorkspace[int, int]{}
+	stopErr := fmt.Errorf("lineage traversal stopped by visitor")
+	err := walkLineageStates(
+		ctx,
+		startPosition,
+		0,
+		options.MaxStates,
+		func(position, _ int) int { return position },
+		nil,
+		func(currentPosition, depth int, enqueue *lineageStateEnqueuer[int, int]) error {
+			currentID := i.graph.Nodes[currentPosition].ID
+			edges := i.forward[currentID]
+			if reverse {
+				edges = i.reverse[currentID]
+			}
+			if options.MaxDepth > 0 && depth >= options.MaxDepth {
+				for _, edge := range edges {
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					nextID := edge.To
+					if reverse {
+						nextID = edge.From
+					}
+					nextPosition, exists := i.positions[nextID]
+					if !exists {
+						continue
+					}
+					if _, seen := workspace.visited[nextPosition]; !seen {
+						return fmt.Errorf("lineage traversal exceeded maximum depth (%d)", options.MaxDepth)
+					}
+				}
+				return nil
+			}
 			for _, edge := range edges {
-				if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
+				if err := ctx.Err(); err != nil {
+					return err
+				}
 				nextID := edge.To
-				if reverse { nextID = edge.From }
-				if nextPosition, exists := i.positions[nextID]; exists && !visited[nextPosition] {
-					return lineageBFSResult{}, fmt.Errorf("lineage traversal exceeded maximum depth (%d)", options.MaxDepth)
+				if reverse {
+					nextID = edge.From
+				}
+				nextPosition, exists := i.positions[nextID]
+				if !exists {
+					continue
+				}
+				if _, seen := workspace.visited[nextPosition]; seen {
+					continue
+				}
+				if err := enqueue.enqueue(nextPosition, depth+1); err != nil {
+					return err
+				}
+				result.order = append(result.order, nextPosition)
+				if options.TrackPrevious {
+					result.previous[nextPosition] = currentPosition
+				}
+				if visitor != nil && !visitor(currentPosition, nextPosition) {
+					return stopErr
 				}
 			}
-			continue
-		}
-		for _, edge := range edges {
-			if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
-			nextID := edge.To
-			if reverse { nextID = edge.From }
-			nextPosition, exists := i.positions[nextID]
-			if !exists || visited[nextPosition] { continue }
-			if options.MaxStates > 0 && len(result.order) >= options.MaxStates {
-				return lineageBFSResult{}, fmt.Errorf("lineage traversal exceeded maximum states (%d)", options.MaxStates)
-			}
-			visited[nextPosition] = true
-			depths[nextPosition] = depths[currentPosition] + 1
-			if options.TrackPrevious { result.previous[nextPosition] = currentPosition }
-			result.order = append(result.order, nextPosition)
-			if visitor != nil && !visitor(currentPosition, nextPosition) { return result, nil }
-		}
+			return nil
+		},
+		workspace,
+	)
+	if err == stopErr {
+		return result, nil
+	}
+	if err != nil {
+		return lineageBFSResult{}, err
 	}
 	return result, nil
 }
-
 func (i *TableLineageGraphIndex) traverseWithContext(ctx context.Context, start string, reverse bool, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
 	if i == nil { return nil, nil }
 	if err := validateLineageTraversal(ctx, options); err != nil { return nil, err }
