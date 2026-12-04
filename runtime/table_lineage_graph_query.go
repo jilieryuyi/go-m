@@ -1577,34 +1577,71 @@ type ColumnLineageGraphEdgeChange struct {
 }
 
 // DiffTableLineageGraphs compares node identities and complete edge identities.
-func DiffTableLineageGraphs(before,after TableLineageGraph) (TableLineageGraphDiff,error) {
- if err:=before.Validate(); err!=nil { return TableLineageGraphDiff{},fmt.Errorf("invalid before graph: %w",err) }
- if err:=after.Validate(); err!=nil { return TableLineageGraphDiff{},fmt.Errorf("invalid after graph: %w",err) }
- diff:=TableLineageGraphDiff{OutputChanges:diffOutputLineage(before,after)}
- beforeNodes:=make(map[string]ColumnLineageGraphNode,len(before.Nodes))
- afterNodes:=make(map[string]ColumnLineageGraphNode,len(after.Nodes))
- for _,node:=range before.Nodes { beforeNodes[node.ID]=node }
- for _,node:=range after.Nodes { afterNodes[node.ID]=node }
- for _,node:=range after.Nodes {
-  old,ok:=beforeNodes[node.ID]
-  if !ok { diff.AddedNodes=append(diff.AddedNodes,cloneColumnLineageGraphNode(node)); continue }
-  if !reflect.DeepEqual(old,node) { diff.ChangedNodes=append(diff.ChangedNodes,ColumnLineageGraphNodeChange{Before:cloneColumnLineageGraphNode(old),After:cloneColumnLineageGraphNode(node)}) }
- }
- for _,node:=range before.Nodes { if _,ok:=afterNodes[node.ID]; !ok { diff.RemovedNodes=append(diff.RemovedNodes,cloneColumnLineageGraphNode(node)) } }
- beforeEdges:=make(map[string]ColumnLineageGraphEdge,len(before.Edges))
- afterEdges:=make(map[string]ColumnLineageGraphEdge,len(after.Edges))
- for _,edge:=range before.Edges { beforeEdges[tableLineageEdgeKey(edge)]=edge }
- for _,edge:=range after.Edges { afterEdges[tableLineageEdgeKey(edge)]=edge }
- for key,edge:=range afterEdges {
-  old,ok:=beforeEdges[key]
-  if !ok { diff.AddedEdges=append(diff.AddedEdges,cloneColumnLineageGraphEdge(edge)); continue }
-  if !reflect.DeepEqual(old,edge) { diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:cloneColumnLineageGraphEdge(old),After:cloneColumnLineageGraphEdge(edge)}) }
- }
- for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,cloneColumnLineageGraphEdge(edge)) } }
- sort.Slice(diff.ChangedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.ChangedEdges[a].After)<tableLineageEdgeKey(diff.ChangedEdges[b].After)})
- sort.Slice(diff.AddedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.AddedEdges[a])<tableLineageEdgeKey(diff.AddedEdges[b])})
- sort.Slice(diff.RemovedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.RemovedEdges[a])<tableLineageEdgeKey(diff.RemovedEdges[b])})
- return diff,nil
+func DiffTableLineageGraphs(before, after TableLineageGraph) (TableLineageGraphDiff, error) {
+	if err := before.Validate(); err != nil {
+		return TableLineageGraphDiff{}, fmt.Errorf("invalid before graph: %w", err)
+	}
+	if err := after.Validate(); err != nil {
+		return TableLineageGraphDiff{}, fmt.Errorf("invalid after graph: %w", err)
+	}
+
+	diff := TableLineageGraphDiff{OutputChanges: diffOutputLineage(before, after)}
+	beforeNodes := make(map[string]ColumnLineageGraphNode, len(before.Nodes))
+	afterNodes := make(map[string]struct{}, len(after.Nodes))
+	for _, node := range before.Nodes {
+		beforeNodes[node.ID] = node
+	}
+	for _, node := range after.Nodes {
+		afterNodes[node.ID] = struct{}{}
+	}
+	for _, node := range after.Nodes {
+		old, ok := beforeNodes[node.ID]
+		if !ok {
+			diff.AddedNodes = append(diff.AddedNodes, cloneColumnLineageGraphNode(node))
+			continue
+		}
+		if !reflect.DeepEqual(old, node) {
+			diff.ChangedNodes = append(diff.ChangedNodes, ColumnLineageGraphNodeChange{
+				Before: cloneColumnLineageGraphNode(old),
+				After:  cloneColumnLineageGraphNode(node),
+			})
+		}
+	}
+	for _, node := range before.Nodes {
+		if _, ok := afterNodes[node.ID]; !ok {
+			diff.RemovedNodes = append(diff.RemovedNodes, cloneColumnLineageGraphNode(node))
+		}
+	}
+
+	// Keep only keys in the after-side membership index. The graph slice remains
+	// the source of iteration order, avoiding map iteration and a second full
+	// edge-record map while preserving deterministic output.
+	beforeEdges := make(map[string]ColumnLineageGraphEdge, len(before.Edges))
+	afterEdgeKeys := make(map[string]struct{}, len(after.Edges))
+	for _, edge := range before.Edges {
+		beforeEdges[tableLineageEdgeKey(edge)] = edge
+	}
+	for _, edge := range after.Edges {
+		key := tableLineageEdgeKey(edge)
+		afterEdgeKeys[key] = struct{}{}
+		old, ok := beforeEdges[key]
+		if !ok {
+			diff.AddedEdges = append(diff.AddedEdges, cloneColumnLineageGraphEdge(edge))
+			continue
+		}
+		if !reflect.DeepEqual(old, edge) {
+			diff.ChangedEdges = append(diff.ChangedEdges, ColumnLineageGraphEdgeChange{
+				Before: cloneColumnLineageGraphEdge(old),
+				After:  cloneColumnLineageGraphEdge(edge),
+			})
+		}
+	}
+	for _, edge := range before.Edges {
+		if _, ok := afterEdgeKeys[tableLineageEdgeKey(edge)]; !ok {
+			diff.RemovedEdges = append(diff.RemovedEdges, cloneColumnLineageGraphEdge(edge))
+		}
+	}
+	return diff, nil
 }
 
 func tableLineageEdgeKey(edge ColumnLineageGraphEdge) string {
