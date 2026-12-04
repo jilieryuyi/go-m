@@ -5424,3 +5424,15 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Arbitrary callback reads remain the caller's responsibility to declare through `InputColumns`.
 - Documentation: [P7-486](P7-486.md).
 - Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
+
+
+## P7-487 — Multi-input column lineage model (2026-12-04)
+
+- Added canonical `ColumnLineageSource` descriptors with input index, source column, source operation, and optional nested path.
+- Added `ColumnLineage.Sources` while retaining legacy single-source fields for compatibility; plan cloning now deep-copies descriptors and paths.
+- `Table.Combine` now records all input tables contributing each output field, including partial schema overlap.
+- `Join` now emits the same canonical source descriptor alongside its legacy mapping.
+- Single-column tracing validates all declared source inputs; graph tracing emits one dependency edge per source and carries source paths on edges.
+- Added Combine tests for exact input indexes, trace metadata, graph edges, graph validation, and dependency matrix.
+- Documentation: [P7-487](P7-487.md).
+- Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
