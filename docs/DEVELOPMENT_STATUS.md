@@ -5766,3 +5766,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The one-eighth coverage threshold is an initial heuristic, not a measured optimum.
 - Documentation: [P7-520](P7-520.md).
 - Tests, race checks, and benchmarks have not been executed; hosted Actions logs remain unavailable.
+
+## P7-521 — Pooled lineage workspaces and generation-stamped visited state (2026-12-04)
+
+- Replaced dense boolean marks with generation-stamped `[]uint32`; resets invalidate marks in O(1), with a full clear only on uint32 wraparound.
+- Added a concurrency-safe `sync.Pool` for indexed BFS workspaces, with exclusive checkout/return per traversal.
+- Added retention limits based on queue capacity, dense-array capacity, and peak visited-state count.
+- Added generation reuse, stale-mark, wraparound, and concurrent traversal regression tests.
+- Documentation: [P7-521](P7-521.md).
+- Tests, race checks, vet, formatting, and benchmarks have not been executed; hosted Actions logs remain unavailable.
