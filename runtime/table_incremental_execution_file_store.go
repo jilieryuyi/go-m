@@ -51,7 +51,10 @@ func (s *TableIncrementalExecutionFileStore) Save(snapshot TableIncrementalExecu
 	current, err := s.loadEnvelopeLocked(snapshot.RunID)
 	if err != nil && !os.IsNotExist(err) { return err }
 	revision := uint64(1)
-	if err == nil { revision = current.Revision + 1 }
+	if err == nil {
+		if current.Revision == ^uint64(0) { return fmt.Errorf("execution snapshot revision exhausted") }
+		revision = current.Revision + 1
+	}
 	return s.saveLocked(snapshot, revision)
 }
 
@@ -71,6 +74,7 @@ func (s *TableIncrementalExecutionFileStore) SaveIfRevision(snapshot TableIncrem
 	if actual != expectedRevision {
 		return actual, fmt.Errorf("execution snapshot revision conflict: expected %d, found %d", expectedRevision, actual)
 	}
+	if actual == ^uint64(0) { return actual, fmt.Errorf("execution snapshot revision exhausted") }
 	next := actual + 1
 	if err := s.saveLocked(snapshot, next); err != nil { return actual, err }
 	return next, nil
