@@ -97,8 +97,9 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	estimate.Hashable = true
 	estimate.CompositeFallbackAt = -1
 	if kind == JoinKindRightOuter || kind == JoinKindFullOuter || kind == JoinKindRightAnti {
-		estimate.RightMatchTracking, err = tableJoinMatchTrackingBytes(len(right.rows))
-		if err != nil { return JoinBuildMemoryEstimate{}, err }
+		trackingBytes, sizeErr := tableJoinMatchTrackingBytes(len(right.rows))
+		if sizeErr != nil { return JoinBuildMemoryEstimate{}, sizeErr }
+		estimate.RightMatchTracking = trackingBytes
 	}
 
 	context := NewEvaluationContext()
