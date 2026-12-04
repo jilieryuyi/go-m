@@ -3101,3 +3101,8 @@ Add stable node positions to the immutable graph index. Use integer queues and s
 ## P7-499 — Shared-root lineage impact propagation
 
 Cache a deterministic topological order in the immutable index and propagate output-root membership once through shared DAGs for batched exact-source impact queries. Use uint64 bitsets with a bounded temporary-memory budget and retain per-root BFS as the large-graph fallback. Preserve selector and output order, exact source identity, and prior duplicate-terminal behavior. Add multi-root tests across a 64-bit boundary and a shared-subgraph allocation benchmark. Require exact-HEAD gofmt, full tests, race, vet, benchmark execution, and CI.
+
+
+## P7-500 — Reverse output-to-source lineage queries
+
+Add a reusable-index API to retrieve exact terminal source descriptors for selected output roots. Preserve plan-node identity, operation, column, nested paths, deterministic output/source ordering, duplicate-selector behavior, and detached results. Reuse BFS queue and generation-stamped visitation storage across requested outputs. Test shared subgraphs, distinct nested paths, duplicate and unknown selectors, empty outputs, and snapshot isolation. Require exact-HEAD gofmt, full tests, race, vet, and CI.
