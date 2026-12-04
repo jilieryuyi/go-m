@@ -57,6 +57,9 @@ type TablePhysicalNode struct {
 	ID string `json:"id"`
 	Iterator string `json:"iterator"`
 	LogicalOperations []string `json:"logicalOperations,omitempty"`
+	// LogicalNodeIDsByOperation preserves candidates per fused logical operation;
+	// the flattened LogicalNodeIDs field is retained for compact consumers.
+	LogicalNodeIDsByOperation map[string][]string `json:"logicalNodeIdsByOperation,omitempty"`
 	LogicalNodeIDs []string `json:"logicalNodeIds,omitempty"`
 	MappingStatus string `json:"mappingStatus"`
 }
@@ -175,6 +178,12 @@ func (s *TableExecutionStats) Snapshot() TableExecutionStatsSnapshot {
 		physicalNodes[i] = node
 		physicalNodes[i].LogicalOperations = append([]string(nil), node.LogicalOperations...)
 		physicalNodes[i].LogicalNodeIDs = append([]string(nil), node.LogicalNodeIDs...)
+		if node.LogicalNodeIDsByOperation != nil {
+			physicalNodes[i].LogicalNodeIDsByOperation = make(map[string][]string, len(node.LogicalNodeIDsByOperation))
+			for operation, ids := range node.LogicalNodeIDsByOperation {
+				physicalNodes[i].LogicalNodeIDsByOperation[operation] = append([]string(nil), ids...)
+			}
+		}
 	}
 	unattributed := make([]string, 0, len(s.ambiguousOperators))
 	for name := range s.ambiguousOperators { unattributed = append(unattributed, name) }
@@ -315,10 +324,16 @@ func describePhysicalTableIterators(iterator TableRowIterator, plan TablePlanNod
 			iteratorName, operations, children = "FilterThenProjectDistinct", []string{"Filter", "Project", "Distinct"}, []TableRowIterator{it.inner}
 		}
 		if iteratorName == "" { return }
-		node := TablePhysicalNode{ID: id, Iterator: iteratorName, LogicalOperations: append([]string(nil), operations...), MappingStatus: "unmapped"}
+		node := TablePhysicalNode{
+			ID: id, Iterator: iteratorName,
+			LogicalOperations: append([]string(nil), operations...),
+			LogicalNodeIDsByOperation: make(map[string][]string, len(operations)),
+			MappingStatus: "unmapped",
+		}
 		ambiguous := false
 		for _, operation := range operations {
-			ids := byOperation[operation]
+			ids := append([]string(nil), byOperation[operation]...)
+			node.LogicalNodeIDsByOperation[operation] = ids
 			if len(ids) > 1 { ambiguous = true }
 			for _, logicalID := range ids { node.LogicalNodeIDs = append(node.LogicalNodeIDs, logicalID) }
 		}
