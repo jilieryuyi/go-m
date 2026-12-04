@@ -7086,3 +7086,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Verified indexed extraction matches the map-based reference both before and after CompactStableSlots; checked tombstone remapping to -1 and both stable-slot validators.
 - Added a repeated 12-revision delete/insert test to catch stale-slot traversal and adjacency reuse errors.
 - Exact-HEAD gofmt, tests, race, vet, and benchmark have not been run in this environment. CI diagnostics remain unavailable; no passing result is claimed.
+
+
+## P7-660 — Indexed before/after impact subgraphs (2026-12-05)
+
+- Added BuildTableLineageGraphIndexImpactSubgraph to calculate graph diffs and extract affected-output closures directly through initialized lineage indexes.
+- The indexed path uses stable-slot adjacency for both snapshots, preserving affected-output ordering and including outputs added or removed between snapshots.
+- Added differential parity coverage against the existing graph-based impact API, added/removed output coverage, nil-index validation, and snapshot-detachment assertions.
+- Exact-HEAD gofmt, tests, race, vet, and benchmark remain unexecuted in this environment; no passing test result or measured speedup is claimed.
