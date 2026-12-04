@@ -4838,3 +4838,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a lifecycle test for reservation/estimate parity, owner identity, exact release, and repeated Close.
 - Output-record and build-snapshot materialization charges remain owned by their respective allocation paths and are not released as Join index bytes.
 - Local Go tests and exact-HEAD CI remain unverified.
+
+
+## P7-383 — Provisional Join output reservation lifecycle (2026-12-04)
+
+- Track the byte count and owning context for a not-yet-emitted Join output reservation.
+- Same-context retries retain the reservation; context-switch retries refund the previous context before reserving in the new one.
+- Successful emission commits the output charge; Close refunds only a provisional, unpublished output charge.
+- Added tests for Close refund, context-switch transfer, and retained emitted-output charge.
+- Corrected P7-382 repeated-Close assertion so the build snapshot's independent charge remains retained.
+- Local Go tests and exact-HEAD CI remain unverified.
