@@ -199,7 +199,9 @@ func listIsDistinctValue(list Value, context *EvaluationContext) (Value, error) 
 		if snapshotErr != nil {
 			return Value{}, fmt.Errorf("List.IsDistinct item %d snapshot: %w", index, snapshotErr)
 		}
-		seen.add(snapshot)
+		if err := seen.addWithContext(snapshot, context, fmt.Sprintf("List.IsDistinct item %d", index)); err != nil {
+			return Value{}, err
+		}
 		index++
 	}
 }
