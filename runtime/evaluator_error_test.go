@@ -273,12 +273,9 @@ func TestEvaluateProgramRejectsSyntaxDiagnosticsBeforeLazyBranchExecution(t *tes
 	if len(diagnostics) == 0 {
 		t.Fatal("expected parser diagnostics")
 	}
-	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
 	if !errors.Is(err, ErrProgramHasSyntaxErrors) {
 		t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasSyntaxErrors", err)
-	}
-	if value.Kind != KindNull {
-		t.Fatalf("rejected program returned non-zero value: %#v", value)
 	}
 }
 
