@@ -38,7 +38,9 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	markIncomplete := func(code string, expression ast.Expr) {
 		complete = false
 		span := ast.Span{}
-		if expression != nil { span = expression.GetSpan() }
+		if expression != nil {
+			span = expression.GetSpan()
+		}
 		diagnostics = append(diagnostics, ColumnDependencyDiagnostic{Code: code, Span: span})
 	}
 
@@ -89,7 +91,9 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	visitFunction = func(function *ast.FunctionExpr) {
 		if function == nil || function.Body == nil {
 			var body ast.Expr
-			if function != nil { body = function.Body }
+			if function != nil {
+				body = function.Body
+			}
 			markIncomplete("invalid_function_body", body)
 			return
 		}
@@ -272,17 +276,17 @@ type ColumnDependencyDiagnostic struct {
 }
 
 type ColumnDependencyReference struct {
-	Column string
+	Column     string
 	AccessKind string
-	Span ast.Span
+	Span       ast.Span
 }
 
 type ColumnDependencyAnalysis struct {
-	Columns []string
-	Complete bool
-	Reason string
+	Columns     []string
+	Complete    bool
+	Reason      string
 	Diagnostics []ColumnDependencyDiagnostic
-	References []ColumnDependencyReference
+	References  []ColumnDependencyReference
 }
 
 // AnalyzeColumnDependencies inspects an interpreted M closure and reports
