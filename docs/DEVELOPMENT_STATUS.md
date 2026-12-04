@@ -6257,3 +6257,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - This establishes record-field value isolation only; list indexing, table row extraction, transformations, serialization, and compiled-path parity remain open.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified pending a functioning Actions runner.
+
+## P7-576 — list indexing metadata scope (2026-12-04)
+
+- Added regression cases showing that list-level metadata does not flow into an indexed item.
+- Verified that removing or replacing list-level metadata does not remove or overwrite metadata explicitly attached to the item.
+- The evidence is limited to list indexing; list transforms, lazy generators, table row/column access, serialization, and compiled-path parity remain open.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified pending a functioning Actions runner.
