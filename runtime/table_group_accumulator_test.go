@@ -343,7 +343,7 @@ func (a *lifecycleTestAccumulator) Result(*EvaluationContext) (Value, error) {
 	return NumberFromInt64(1), nil
 }
 func (a *lifecycleTestAccumulator) Close() error {
-	*a.closeCalls++
+	(*a.closeCalls)++
 	return a.closeErr
 }
 
