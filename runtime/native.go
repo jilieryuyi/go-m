@@ -120,7 +120,7 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	if err := f.validateSignature(); err != nil { return Value{}, err }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, err }
-	required := requiredNativeArguments(f.Parameters)
+	required := requiredCallParameters(nativeCallParameters(f.Parameters))
 	if len(arguments) < required || len(arguments) > len(f.Parameters) {
 		return Value{}, fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
 	}
@@ -189,15 +189,8 @@ func (f *NativeFunction) validateSignature() error {
 	if implementationModes != 1 {
 		return fmt.Errorf("%w: %s must configure exactly one implementation mode", ErrInvalidNativeFunction, f.Name)
 	}
-	seen := make(map[string]struct{}, len(f.Parameters))
-	for _, parameter := range f.Parameters {
-		if parameter.Name == "" {
-			return fmt.Errorf("%w: empty parameter name", ErrInvalidNativeFunction)
-		}
-		if _, exists := seen[parameter.Name]; exists {
-			return fmt.Errorf("%w: duplicate parameter %q", ErrInvalidNativeFunction, parameter.Name)
-		}
-		seen[parameter.Name] = struct{}{}
+	if err := validateCallParameters(nativeCallParameters(f.Parameters)); err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidNativeFunction, err)
 	}
 	return nil
 }
@@ -267,13 +260,7 @@ func (r *NativeRegistry) Register(function *NativeFunction) error {
 }
 
 func requiredNativeArguments(parameters []NativeParameter) int {
-	required := 0
-	for _, parameter := range parameters {
-		if !parameter.Optional {
-			required++
-		}
-	}
-	return required
+	return requiredCallParameters(nativeCallParameters(parameters))
 }
 
 func (r *NativeRegistry) Get(name string) (*NativeFunction, error) {
