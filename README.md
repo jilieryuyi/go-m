@@ -278,3 +278,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-368 — Structural equality work-stack memory budget](docs/P7-368.md)
+
+
+- [P7-369 — Incremental structural equality cursors](docs/P7-369.md)
