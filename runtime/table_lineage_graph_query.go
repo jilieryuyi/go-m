@@ -1325,6 +1325,12 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID, sourceName
 // root to the requested exact source. The reusable index avoids rebuilding
 // graph adjacency for repeated impact queries. MaxPaths defaults to 10000.
 func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQuery) ([]TableColumnImpact, error) {
+	return i.TraceColumnImpactPathsWithContext(context.Background(), query)
+}
+
+// TraceColumnImpactPathsWithContext enumerates concrete source routes with cancellation and resource budgets.
+func (i *TableLineageGraphIndex) TraceColumnImpactPathsWithContext(ctx context.Context, query TableColumnImpactQuery) ([]TableColumnImpact, error) {
+	if err := validateLineageTraversal(ctx, LineageTraversalOptions{MaxDepth: query.MaxDepth, MaxStates: query.MaxStates}); err != nil { return nil, err }
 	if i == nil {
 		return nil, fmt.Errorf("cannot trace impact on a nil lineage graph index")
 	}
@@ -1351,6 +1357,7 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 		sourcePathLenBefore int
 	}
 	var result []TableColumnImpact
+	states := 0
 	for _, root := range i.graph.Roots {
 		nodePath := make([]ColumnLineageGraphNode, 0)
 		edgePath := make([]ColumnLineageGraphEdge, 0)
@@ -1358,6 +1365,10 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 		sourcePath := make([]string, 0)
 		stack := []frame{{id: root.NodeID}}
 		for len(stack) > 0 {
+			if err := ctx.Err(); err != nil { return nil, err }
+			states++
+			if query.MaxStates > 0 && states > query.MaxStates { return nil, fmt.Errorf("lineage impact traversal exceeded maximum states (%d)", query.MaxStates) }
+			if query.MaxDepth > 0 && len(stack)-1 > query.MaxDepth { return nil, fmt.Errorf("lineage impact traversal exceeded maximum depth (%d)", query.MaxDepth) }
 			current := &stack[len(stack)-1]
 			if !current.entered {
 				node, ok := i.nodes[current.id]
