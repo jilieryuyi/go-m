@@ -5437,3 +5437,14 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added graph coverage for nested paths on multi-input source descriptors and deep-copy isolation of those paths.
 - Documentation: [P7-487](P7-487.md).
 - Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
+
+
+## P7-488 — Qualified dependency matrix identities (2026-12-04)
+
+- Added `TableColumnDependencySource` and `SourceReferences` so terminal dependencies retain graph node ID, plan node ID, operation, column name, and optional path.
+- Kept legacy `SourceColumns` name-only and de-duplicated for additive compatibility.
+- Extended impact report rows with source plan-node identity and operation.
+- Updated `ExplainWithLineage` to render qualified source identities.
+- Added regression assertions for same-named fields from separate Combine inputs and for qualified identities in joined Group aggregation impact reports.
+- Documentation: [P7-488](P7-488.md).
+- Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
