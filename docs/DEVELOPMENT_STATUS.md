@@ -5239,3 +5239,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Rows omitting an optional nested-table field are skipped, consistent with null/empty nested tables producing no expanded rows; missing required fields remain errors.
 - The iterator retains its retry semantics for transient field evaluation failures.
 - Added tests for optional omission, null behavior and required-field rejection. Exact-HEAD test execution remains unverified.
+
+- P7-457 follow-up: added an M-source end-to-end regression path covering `NestedJoin → ExpandTableColumn → SelectColumns → TransformColumns`, including a case-insensitive join comparer. Execution remains unverified.
