@@ -369,3 +369,26 @@ func TestValueEqualityStateResumesAfterOneSidedDynamicRead(t *testing.T) {
 		t.Fatalf("left generator produced %d items, want exactly 2", len(left.listGenerator.items))
 	}
 }
+
+
+func TestValueEqualityStateResumesDynamicListAfterRowBudget(t *testing.T) {
+	left := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil)
+	right := equalityGenerator([]Value{NumberFromInt64(1), NumberFromInt64(2)}, nil)
+	state := newValueEqualityState(left, right)
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want row budget error", equal, err)
+	}
+	if got := len(left.listGenerator.items); got != 1 {
+		t.Fatalf("left generated items = %d, want one buffered item", got)
+	}
+	if got := len(right.listGenerator.items); got != 0 {
+		t.Fatalf("right generated items = %d, want no item before budget retry", got)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if len(left.listGenerator.items) != 2 || len(right.listGenerator.items) != 2 {
+		t.Fatalf("generated item counts = (%d, %d), want (2, 2)", len(left.listGenerator.items), len(right.listGenerator.items))
+	}
+}
