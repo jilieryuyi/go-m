@@ -19,6 +19,11 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			return Value{}, fmt.Errorf("%w: nil expression", ErrUnsupportedExpression)
 		}
 	}
+	if isTypedNilExpression(expression) {
+		return func(*Environment, *EvaluationContext) (Value, error) {
+			return Value{}, fmt.Errorf("%w: typed nil expression", ErrUnsupportedExpression)
+		}
+	}
 	withDepth := func(run compiledExpression) compiledExpression {
 		return func(environment *Environment, context *EvaluationContext) (Value, error) {
 			if context == nil {
