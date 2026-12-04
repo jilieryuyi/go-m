@@ -6133,3 +6133,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Binary compilation preserves short-circuit behavior for `and`, `or`, and `??`; structural equality and relational operators reuse existing runtime helpers.
 - Other AST forms retain the interpreter fallback, notably let/function/lazy collection/section behavior.
 - Added interpreter-versus-plan differential tests and fallback regressions. Local Go tests remain unexecuted; exact-HEAD CI is pending.
+
+
+## P7-562 — Compiled lazy let scopes (2026-12-04)
+
+- Execution plans now compile LetExpr binding expressions and the let body once.
+- Each evaluation creates a fresh child scope, reserves all binding names first, then installs memoizing thunks. Forward references, mutual visibility, laziness, and cyclic-thunk detection reuse the established Environment/Thunk implementation.
+- Added tests for forward references, unused bindings, cyclic bindings, and interpreter/plan parity. Function expressions and invocation remain interpreter-backed.
+- Local Go tests were not executed; exact-HEAD CI remains the validation gate.
