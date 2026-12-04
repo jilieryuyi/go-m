@@ -653,3 +653,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-592 — Unified table column lineage construction](docs/P7-592.md)
 
 - [P7-593 — Whole-row dependencies in generated-column lineage](docs/P7-593.md)
+
+- [P7-594 — Cross-operator nested-field lineage](docs/P7-594.md)
