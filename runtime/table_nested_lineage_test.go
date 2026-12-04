@@ -79,17 +79,11 @@ func TestGroupLazyTracksKeysButDoesNotInventAggregationDependencies(t *testing.T
 
 
 func TestNestedRecordExpansionLineageCrossesGeneratedColumnAndBothExpansions(t *testing.T) {
-	source := evalWithStandardLibrary(t, `Table.FromRecords({[id=1, name="Ada"]})`)
-	input, ok := source.Table()
-	if !ok { t.Fatal("source expression did not return a table") }
-
-	generatedValue, err := tableAddColumn([]Value{
-		TableValue(input), TextValue("profile"),
-		evalWithStandardLibrary(t, `each [person=[name=[name]]]`),
-	}, NewEvaluationContext())
-	if err != nil { t.Fatalf("AddColumn: %v", err) }
-	generated, ok := generatedValue.Table()
-	if !ok { t.Fatal("AddColumn did not return a table") }
+	input, err := NewTable([]TableColumn{{Name:"id"}, {Name:"name"}}, []Value{
+		mustRecord(t, RecordField{Name:"id", Value:NumberFromInt64(1)}, RecordField{Name:"name", Value:TextValue("Ada")}),
+	})
+	if err != nil { t.Fatal(err) }
+	generated := evaluateTableExpression(t, `Table.AddColumn(source, "profile", each [person=[name=[name]]])`, input)
 
 	firstValue, err := tableExpandRecordColumn([]Value{
 		TableValue(generated), TextValue("profile"),
@@ -130,7 +124,7 @@ func TestNestedRecordExpansionLineageCrossesGeneratedColumnAndBothExpansions(t *
 	tableGraph, err := result.TraceTableLineageGraph()
 	if err != nil { t.Fatalf("trace table graph: %v", err) }
 	matrix := tableGraph.DependencyMatrix()
-	var display *ColumnDependencyMatrixEntry
+	var display *TableColumnDependency
 	for i := range matrix {
 		if matrix[i].OutputName == "display_name" { display = &matrix[i]; break }
 	}
