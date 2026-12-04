@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func waitForGeneratorWaiters(t *testing.T, hosts []*observedAfterFuncContext) {
+type terminalObservedAfterFuncContext struct {\n\tcontext.Context\n\tregistrations atomic.Int32\n}\n\nfunc (c *terminalObservedAfterFuncContext) AfterFunc(callback func()) func() bool {\n\tc.registrations.Add(1)\n\treturn context.AfterFunc(c.Context, callback)\n}\n\nfunc waitForGeneratorWaiters(t *testing.T, hosts []*terminalObservedAfterFuncContext) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
@@ -62,14 +62,14 @@ func TestListGeneratorEOFPublicationWakesAllWaiters(t *testing.T) {
 		t.Fatal("EOF producer did not start")
 	}
 
-	hosts := make([]*observedAfterFuncContext, waiterCount)
+	hosts := make([]*terminalObservedAfterFuncContext, waiterCount)
 	results := make(chan error, waiterCount)
 	var started sync.WaitGroup
 	started.Add(waiterCount)
 	for i := range hosts {
-		host := &observedAfterFuncContext{Context: context.Background()}
+		host := &terminalObservedAfterFuncContext{Context: context.Background()}
 		hosts[i] = host
-		go func(ctx *observedAfterFuncContext) {
+		go func(ctx *terminalObservedAfterFuncContext) {
 			started.Done()
 			_, err := list.ListItem(NewEvaluationContextWithContext(ctx), 1)
 			results <- err
