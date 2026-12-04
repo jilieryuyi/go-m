@@ -5160,3 +5160,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The filter predicate cancels after returning a successful keep decision. The test protects the fused Filter/Project pending-row and pending-decision checkpoint, verifies the upstream Group aggregation is not replayed, and checks build/probe source ownership and exactly-once cleanup.
 - This milestone adds composition coverage without duplicating iterator state machinery; the existing checkpoints are tested together.
 - Go compilation and tests remain unconfirmed while Actions fails before runner assignment (runner_id=0, no executed steps).
+
+
+## P7-429 — GroupIncremental cancellation boundaries (2026-12-04)
+
+- GroupIncremental is eager and invocation-scoped, not a resumable iterator. Cancellation aborts the invocation and must release its source, accumulators, and working-set reservations.
+- Added post-source-Next checks (including EOF), post-accumulator-factory ownership checks, post-Add checks, and post-Result checks so callbacks cannot silently cancel while the operation continues or publishes a result.
+- Added regression tests for source EOF cancellation, Add cancellation, and Result cancellation; tests assert no partial result and exactly-once cleanup.
+- Go tests remain unverified because GitHub Actions has been failing before runner assignment; the latest available job reports runner_id=0 and no steps.
