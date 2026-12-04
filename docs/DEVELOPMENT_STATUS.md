@@ -5993,3 +5993,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Lazy binding now validates the callable signature and argument structure first, then validates thunk payloads, matching eager binder error precedence.
 - Added a regression test proving both paths return the same malformed-invocation error for a nil AST argument.
 - Exact-HEAD CI result is pending; previous failed-run logs could not be retrieved, so no test pass is claimed.
+
+
+## P7-546 — Shared native invocation result contract (2026-12-04)
+
+- Extracted `validateNativeResult` and routed eager and lazy native-function invocation through the same result-validation path.
+- Centralized invalid-value rejection, M error propagation, and declared return-type enforcement, preserving the established precedence.
+- Added a regression test that checks invalid return values are rejected consistently by eager and lazy native implementations.
+- Exact-HEAD CI is pending. No local test execution was available through the repository integration, so no test pass is claimed.
