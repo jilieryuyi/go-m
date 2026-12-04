@@ -65,6 +65,7 @@ See:
 - [P8-15 — Section graph preflight and failure isolation](docs/P8-15.md)
 - [P8-16 — Section document conformance and CI repair](docs/P8-16.md)
 - [P8-17 — M section visibility and global introspection](docs/P8-17.md)
+- [P8-18 — Host globals in #shared](docs/P8-18.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
