@@ -5906,3 +5906,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a dedicated signature metadata matrix for 11 Number/Text functions, verifying each parameter's Optional flag independently from its declared type.
 - Added expression-level regression cases for omitted optional arguments across numeric conversion, text combination, slicing, padding, delimiter extraction, and text conversion.
 - CI remains unresolved: recent workflow jobs fail and their downloadable log blobs are unavailable. No successful exact-HEAD test run is claimed.
+
+
+## P7-536 — List/Record/Table optional-parameter metadata audit (2026-12-04)
+
+- Expanded the explicit optional-parameter metadata matrix from 11 to 45 standard-library functions.
+- Added coverage for Splitter and Combiner factory functions and 34 Table operations, including constructors, transformations, grouping, joins, projections and row selection.
+- The matrix checks every parameter position, not only the number of optional arguments, so regressions that move an optional marker to the wrong parameter are detected.
+- Runtime invocation coverage remains intentionally separate; optional metadata alone does not prove omitted-argument semantics. Exact-HEAD CI is still failing without accessible job logs, so no passing test result is claimed.
