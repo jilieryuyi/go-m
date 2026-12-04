@@ -1228,3 +1228,48 @@ func TestEmbeddedDocumentPreservesMetadataAndDeclaredType(t *testing.T) {
 		t.Fatalf("encoding embedded document = %v, want ErrUnsupportedHostValue", err)
 	}
 }
+
+func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
+	program, diagnostics := parser.Parse(`section DescriptorSource; shared Name = type text; shared Age = [Type = type number, Optional = true]; shared Answer = 42;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
+	if err != nil { t.Fatal(err) }
+	handle, err := EmbedLinkedDocument(linked)
+	if err != nil { t.Fatal(err) }
+	embedded, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	if err := environment.Define("Source", embedded); err != nil { t.Fatal(err) }
+	evaluate := func(source string) Value {
+		t.Helper()
+		expression, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		value, err := NewEvaluator().Evaluate(expression.Expression, environment)
+		if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+		return value
+	}
+
+	constructed := evaluate(`Type.ForRecord(Source)`)
+	typeInfo, ok := constructed.TypeInfo()
+	if !ok || typeInfo.String() != "record{Name: text, optional Age: number, Answer: number}" {
+		t.Fatalf("Type.ForRecord(Source) = %v, want record{Name: text, optional Age: number, Answer: number}", constructed)
+	}
+
+	tried := evaluate(`try error Source`)
+	hasError, ok := tried.Field("HasError")
+	if !ok { t.Fatal("try result has no HasError field") }
+	if value, valid := hasError.Logical(); !valid || !value { t.Fatalf("HasError = %v, want true", hasError) }
+	errorValue, ok := tried.Field("Error")
+	if !ok || !errorValue.IsRecordLike() {
+		t.Fatalf("try error payload = %v, want record-like embedded error record", errorValue)
+	}
+	answer, found, err := errorValue.FieldWithContext("Answer", NewEvaluationContext())
+	if err != nil || !found {
+		t.Fatalf("embedded error field lookup: found=%v err=%v", found, err)
+	}
+	if value, valid := answer.Number(); !valid || value.RatString() != "42" {
+		t.Fatalf("error Answer = %v, want 42", answer)
+	}
+}
