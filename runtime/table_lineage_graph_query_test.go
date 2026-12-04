@@ -1218,3 +1218,26 @@ func TestDiffTableLineageGraphsReportsChangedEdgeMetadata(t *testing.T) {
 		t.Fatalf("JSON round trip changed edge diff: %#v",decoded.ChangedEdges)
 	}
 }
+
+func BenchmarkTraceColumnImpactPathsHighFanOut(b *testing.B) {
+	const branches = 128
+	graph := TableLineageGraph{Roots: []TableLineageRoot{{OutputName:"out", NodeID:"root"}}}
+	graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID:"root", PlanNodeID:"p0", Column:"out"})
+	for i := 0; i < branches; i++ {
+		id := fmt.Sprintf("branch-%03d", i)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID:id, PlanNodeID:id, Column:"value"})
+		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:"root", To:id, SourceInputIndex:i})
+		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From:id, To:"leaf", SourceInputIndex:0})
+	}
+	graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID:"leaf", PlanNodeID:"source", Column:"value", Terminal:true})
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { b.Fatal(err) }
+	query := TableColumnImpactQuery{PlanNodeID:"source", SourceName:"value", MaxPaths:branches, MaxStates:branches*3+1}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		paths, err := index.TraceColumnImpactPaths(query)
+		if err != nil { b.Fatal(err) }
+		if len(paths) != branches { b.Fatalf("got %d paths, want %d", len(paths), branches) }
+	}
+}
