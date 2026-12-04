@@ -14,17 +14,17 @@ func buildTableLineageOutputReferences(
 	}
 	for _, root := range roots {
 		workspace.queue = workspace.queue[:0]
-		clear(workspace.visited)
+		workspace.nextGeneration()
 		workspace.queue = append(workspace.queue, root.NodeID)
-		workspace.visited[root.NodeID] = struct{}{}
+		workspace.visited[root.NodeID] = workspace.generation
 		for head := 0; head < len(workspace.queue); head++ {
 			id := workspace.queue[head]
 			refs[id] = append(refs[id], root.OutputName)
 			for _, edge := range forward[id] {
-				if _, exists := workspace.visited[edge.To]; exists {
+				if workspace.visited[edge.To] == workspace.generation {
 					continue
 				}
-				workspace.visited[edge.To] = struct{}{}
+				workspace.visited[edge.To] = workspace.generation
 				workspace.queue = append(workspace.queue, edge.To)
 			}
 		}
@@ -33,11 +33,21 @@ func buildTableLineageOutputReferences(
 }
 
 // tableLineageOutputReferenceWorkspace reuses per-root reachability state while
-// constructing one immutable node-to-output index. It is local to the build,
-// never retained by the index, and therefore needs no synchronization.
+// constructing one immutable node-to-output index. Generation stamps avoid
+// clearing the visited map for each root. It is local to the build, never
+// retained by the index, and therefore needs no synchronization.
 type tableLineageOutputReferenceWorkspace struct {
 	queue []string
-	visited map[string]struct{}
+	visited map[string]uint64
+	generation uint64
+}
+
+func (w *tableLineageOutputReferenceWorkspace) nextGeneration() {
+	w.generation++
+	if w.generation == 0 {
+		clear(w.visited)
+		w.generation = 1
+	}
 }
 
 // AffectedOutputsForNode returns output names whose reachable lineage contains
