@@ -610,3 +610,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-570 — Standard-library metadata access and replacement](docs/P7-570.md)
+
+
+- [P7-571 — Metadata and declared-type coexistence](docs/P7-571.md)
