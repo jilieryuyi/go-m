@@ -422,3 +422,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-447 — Fused predicate visibility and short-circuit semantics](docs/P7-447.md)
 
 - [P7-448 — Fused predicate-stage retry matrix](docs/P7-448.md)
+
+- [P7-449 — Fused Distinct boundary differential matrix](docs/P7-449.md)
