@@ -561,3 +561,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-533 — Table, Error, and numeric intrinsic signatures](docs/P7-533.md)
 - [P7-534 — Text, Record, and conversion intrinsic signatures](docs/P7-534.md)
+- [P7-535 — Optional-parameter contract tests](docs/P7-535.md)
