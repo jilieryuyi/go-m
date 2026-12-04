@@ -3120,3 +3120,7 @@ Ensure reverse output-to-source queries accumulate edge-level nested source path
 ## P7-502 — Path-consistent reverse lineage traversal
 
 Ensure reverse output-to-source queries accumulate edge-level nested source paths exactly like DependencyMatrix, preserve distinct routes to shared terminals, and use collision-free path identity keys. Preserve graph-node ordering and test traversal through terminal nodes. Add direct cross-API regression tests and path-aware shared-root benchmarks. Require exact-HEAD formatting, full tests, race, vet, benchmark execution, and a diagnosable green CI run.
+
+## P7-503 — Bounded reverse lineage source expansion
+
+Bound reverse output-to-source path expansion with explicit per-query limits for distinct (node, accumulated source path) states and emitted terminal source descriptors. Preserve the existing API as a wrapper using conservative defaults; expose an options-based API for callers that need explicit budgets. Preserve edge-path accumulation, terminal fallback/continuation, collision-free path identity, graph-node ordering, and detached results. Add invalid-limit, state-explosion, path-explosion, and ordering tests. Require exact-HEAD formatting, full tests, race, vet, and benchmark/CI validation.
