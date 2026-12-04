@@ -3111,3 +3111,8 @@ Add a reusable-index API to retrieve exact terminal source descriptors for selec
 ## P7-501 — Randomized lineage query conformance and sparse-terminal indexing
 
 Add deterministic randomized DAG differential tests comparing forward batch impact and reverse output-to-source queries against independent BFS reference implementations. Cache terminal node positions in the immutable index and use them in both query directions to avoid repeated full-node scans for sparse-terminal graphs. Add a shared-root reverse-query allocation benchmark. Require exact-HEAD gofmt, full tests, race, vet, benchmark execution, and CI.
+
+
+## P7-502 — Path-consistent reverse lineage traversal
+
+Ensure reverse output-to-source queries accumulate edge-level nested source paths exactly like DependencyMatrix, preserve distinct routes to shared terminals, and use collision-free path identity keys. Add direct cross-API regression tests and path-aware shared-root benchmarks. Require exact-HEAD formatting, full tests, race, vet, benchmark execution, and a diagnosable green CI run.
