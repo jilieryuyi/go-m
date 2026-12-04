@@ -109,3 +109,48 @@ func TestStandardLibraryTableAddIndexColumnRejectsInvalidArguments(t *testing.T)
 		t.Fatal("expected int64 overflow while generating index")
 	}
 }
+
+func TestStandardLibraryTableAddIndexColumnExposesLineageAndDerivedColumnStatus(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "label", TypeName: "text"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("one")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := evaluateTableExpression(t, `Table.AddIndexColumn(source, "row_number", 1, 1)`, source)
+
+	graph, err := result.TraceTableLineageGraph()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.Validate(); err != nil {
+		t.Fatalf("lineage graph validation: %v", err)
+	}
+	dependencies := graph.DependencyMatrix()
+	if len(dependencies) != 3 {
+		t.Fatalf("dependency matrix = %#v", dependencies)
+	}
+	for i, name := range []string{"id", "label"} {
+		if dependencies[i].OutputName != name || len(dependencies[i].SourceColumns) != 1 ||
+			dependencies[i].SourceColumns[0] != name || dependencies[i].Unresolved {
+			t.Errorf("dependency[%d] = %#v; want direct source %q", i, dependencies[i], name)
+		}
+	}
+	indexDependency := dependencies[2]
+	if indexDependency.OutputName != "row_number" || len(indexDependency.SourceColumns) != 0 || !indexDependency.Unresolved {
+		t.Fatalf("generated index dependency = %#v; want unresolved row-derived value without a field source", indexDependency)
+	}
+
+	if _, err := result.TraceColumnLineage("row_number"); err == nil {
+		t.Fatal("generated index unexpectedly reported a direct input-field lineage")
+	}
+	if _, err := result.TraceColumnLineage("id"); err != nil {
+		t.Fatalf("pass-through id lineage: %v", err)
+	}
+}
