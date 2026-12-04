@@ -6616,3 +6616,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a differential test for edge replacement that compares graph, dependency matrix, topological order, and both adjacency indexes with a full rebuild; it also checks old-index isolation and caller-owned edge path isolation.
 - Added `BenchmarkTableLineageGraphSparseEdgePatch` at 100/1K/10K independent output roots, comparing a one-edge replacement with full index construction and reporting allocations.
 - No benchmark numbers or test-pass claim are recorded. Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
+
+- CI observation for P7-614 HEAD `7122274c1cd7b1e9873b780cc4113c7324d01ab8`: Actions run #5636 completed with `failure`; its `test` job exposes no step details or retrievable logs. The failure cause cannot be determined from available metadata. No local Go execution was available; formatting, tests, race, vet, and benchmarks remain unverified.
