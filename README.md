@@ -315,3 +315,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-392 — Blocking table operator snapshot ownership](docs/P7-392.md)
 - [P7-393 — Pivot temporary snapshot ownership](docs/P7-393.md)
 - [P7-394 — GroupIncremental temporary working-set ownership](docs/P7-394.md)
+- [P7-395 — Incremental accumulator lifecycle contract](docs/P7-395.md)
