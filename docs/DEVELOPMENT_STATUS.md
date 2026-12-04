@@ -6168,3 +6168,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - This preserves named and optional argument binding, unused argument laziness, parameter/return type checks, recursion, and native callable dispatch without duplicating binder logic.
 - Added differential tests for positional calls, reordered named arguments, lazy unused named arguments, optional typed parameters, recursion, and invalid call shapes.
 - The P7-564 test commit's GitHub Actions run failed; job logs could not be retrieved through the available endpoint. P7-565 exact-HEAD CI is pending; no passing test claim is made.
+
+
+## P7-566 — Compiled field and item access (2026-12-04)
+
+- Added compiled FieldAccessExpr and ItemAccessExpr paths. Field selection supports explicit and implicit targets and retains optional-null/missing-field behavior.
+- Item selection compiles target and index, preserves evaluation order, validates integer indices, delegates to Value.ListItem, and preserves optional out-of-range behavior.
+- Added differential tests for record/list selection, nested field access, and lazy unselected list elements.
+- List/record construction remains on the interpreter fallback; compiled selectors reuse existing lazy container APIs.
+- Exact test commit has no visible push-triggered workflow run yet. No test/race/vet/benchmark pass is claimed.
