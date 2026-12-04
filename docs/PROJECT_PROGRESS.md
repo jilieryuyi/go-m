@@ -1867,3 +1867,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added direct tests for traversal-time cycle rejection and epoch reuse across independent backward edges.
 - Added 120 deterministic randomized helper-level batches with rank/order validation and full Kahn reference validation.
 - CI still fails almost immediately without readable logs; benchmark execution and performance measurements remain pending.
+
+
+## P7-637 — Topology bounds validation
+
+- Hardened the incremental topology repair helper against negative node positions and invalid rank bounds.
+- Added four malformed-metadata regression cases.
+- CI remains unverified because the latest failed Actions job has no runner ID or executed steps; no code failure has been established.
