@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"reflect"
 	"errors"
 	"testing"
 
@@ -120,4 +121,34 @@ func TestExpandListColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t *
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after second emitted row=%d, want 0 temporary bytes", got) }
 	if fieldCalls != 2 { t.Fatalf("list field evaluations=%d, want 2", fieldCalls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+
+func TestTableExpandListColumnPreservesColumnLineage(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"items"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := tableExpandListColumn([]Value{TableValue(source), TextValue("items")}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, ok := result.Table()
+	if !ok { t.Fatal("ExpandListColumn did not return a table") }
+	want := []ColumnLineage{
+		{OutputName:"id", SourceName:"id", SourceOperation:"Materialized"},
+		{OutputName:"items", SourceName:"items", SourceOperation:"Materialized"},
+	}
+	if got := expanded.Plan().ColumnLineage; !reflect.DeepEqual(got, want) {
+		t.Fatalf("ExpandListColumn lineage = %#v, want %#v", got, want)
+	}
+	for _, name := range []string{"id", "items"} {
+		trace, traceErr := expanded.TraceColumnLineage(name)
+		if traceErr != nil { t.Fatalf("trace %q: %v", name, traceErr) }
+		if len(trace) != 1 || trace[0].SourceName != name {
+			t.Fatalf("trace %q = %#v", name, trace)
+		}
+	}
+	graph, err := expanded.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("ExpandListColumn graph invalid: %v", err) }
+	if matrix := graph.DependencyMatrix(); len(matrix) != 2 {
+		t.Fatalf("ExpandListColumn dependency matrix = %#v", matrix)
+	}
 }
