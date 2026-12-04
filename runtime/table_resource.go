@@ -27,8 +27,23 @@ const (
 	tableHashIndexBaseBytes int64 = 64
 	tableHashIndexRowSlotBytes int64 = 8
 	tableHashIndexKeyEntryOverheadBytes int64 = 88
+	tableJoinMatchTrackingBaseBytes int64 = 64
+	tableJoinMatchTrackingSlotBytes int64 = 1
 	distinctHashIndexKeyEntryOverheadBytes int64 = 96
 )
+
+// tableJoinMatchTrackingBytes estimates a fixed bitmap header plus one byte per build row.
+// The arithmetic is checked so estimates remain valid even for adversarial lengths.
+func tableJoinMatchTrackingBytes(rowCount int) (int64, error) {
+	if rowCount < 0 {
+		return 0, fmt.Errorf("negative Join match-tracking row count: %d", rowCount)
+	}
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if uint64(rowCount) > uint64((maxInt64-tableJoinMatchTrackingBaseBytes)/tableJoinMatchTrackingSlotBytes) {
+		return 0, fmt.Errorf("Join match-tracking size overflow: rows=%d", rowCount)
+	}
+	return tableJoinMatchTrackingBaseBytes + int64(rowCount)*tableJoinMatchTrackingSlotBytes, nil
+}
 
 // tableHashIndexKeyEntryBytes estimates one logical encoded-key directory
 // entry, including the key bytes and a fixed entry/header allowance. It does
