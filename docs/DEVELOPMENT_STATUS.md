@@ -6573,3 +6573,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exact-HEAD Go formatting, tests, race checks, vet, and benchmark execution remain unverified because the GitHub Actions diagnostic endpoint has not exposed step logs and the local environment cannot reach GitHub to clone the repository.
 
 - CI observation for P7-610 HEAD `e3c679b99b53cb83d7f6e16d935fa4bf1eb39797`: Actions run #5603 completed with `failure`, but its `test` job exposes neither steps nor retrievable logs. The failure cannot be attributed to a Go test or compilation error from the available evidence. Local test execution was also unavailable because this environment could not resolve GitHub for a repository clone; no passing test result is claimed.
+
+## P7-611 — Reuse connectivity indexes for metadata-only patches (2026-12-04)
+
+- Added a metadata-only fast path to `TableLineageGraphIndex.ApplyChanges`: when a patch only updates existing node metadata and does not alter node/edge membership or roots, the candidate graph is still fully validated, but immutable forward/reverse adjacency maps, root lookup, node positions, and topological order are reused from the base index.
+- Node lookup is copied and refreshed from the new detached graph; terminal positions and the output dependency matrix are recomputed because node metadata such as terminal status, source path, operation, and column can affect query results.
+- Structural patches (node/edge additions or removals, or root replacement) continue to use the full index builder as a correctness-first fallback.
+- Added differential coverage comparing metadata-patched graph, dependency matrix, and connectivity-derived indexes against a full rebuild, and verified the base snapshot remains unchanged.
+- Existing apply-vs-rebuild benchmark now exercises the metadata-only fast path for its single-node Operation update.
+- This reduces repeated connectivity-index construction for metadata-only updates, but full candidate validation, graph snapshot copying, node-map copying, and dependency-matrix computation remain. No measured speedup is claimed until benchmarks run.
+- Exact-HEAD formatting, tests, race checks, vet, and benchmark execution remain unverified.
