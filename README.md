@@ -281,3 +281,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-369 — Incremental structural equality cursors](docs/P7-369.md)
+
+
+- [P7-370 — Streaming dynamic List equality](docs/P7-370.md)
