@@ -108,7 +108,7 @@ func (t *Table) TraceColumnLineageGraphWithOptions(outputName string, options Li
 					if graph.Nodes[i].ID == id { graph.Nodes[i].SourcePath = append([]string(nil), sourcePath...) }
 				}
 			}
-			edgeKey := id + "->" + to
+			edgeKey := fmt.Sprintf("%s->%s#%d:%q", id, to, inputIndex, sourcePath)
 			references := make([]ColumnDependencyReference, 0)
 			if mapping != nil {
 				for _, reference := range mapping.References {
