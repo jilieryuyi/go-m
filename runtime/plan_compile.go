@@ -1,0 +1,152 @@
+package runtime
+
+import (
+	"fmt"
+	"math/big"
+
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/token"
+)
+
+type compiledExpression func(*Environment, *EvaluationContext) (Value, error)
+
+// compileExpressionNode lowers a deliberately small, semantics-sensitive
+// subset into immutable evaluator closures. Unsupported forms retain the
+// interpreter as the single semantic implementation.
+func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpression {
+	if expression == nil {
+		return func(*Environment, *EvaluationContext) (Value, error) {
+			return Value{}, fmt.Errorf("%w: nil expression", ErrUnsupportedExpression)
+		}
+	}
+	withDepth := func(run compiledExpression) compiledExpression {
+		return func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if context == nil {
+				context = NewEvaluationContext()
+			}
+			leave, err := context.enterEvaluationDepth()
+			if err != nil {
+				return Value{}, err
+			}
+			defer leave()
+			return run(environment, context)
+		}
+	}
+
+	switch node := expression.(type) {
+	case *ast.Literal:
+		snapshot := *node
+		return withDepth(func(_ *Environment, _ *EvaluationContext) (Value, error) {
+			return evaluateLiteral(&snapshot)
+		})
+	case *ast.Identifier:
+		name := node.Name
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
+			return environment.GetWithContext(name, context)
+		})
+	case *ast.ParenthesizedExpr:
+		inner := e.compileExpressionNode(node.Expression)
+		return withDepth(inner)
+	case *ast.IfExpr:
+		condition := e.compileExpressionNode(node.Condition)
+		thenBranch := e.compileExpressionNode(node.Then)
+		elseBranch := e.compileExpressionNode(node.Else)
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			value, err := condition(environment, context)
+			if err != nil { return Value{}, err }
+			logical, ok := value.Logical()
+			if !ok {
+				return Value{}, fmt.Errorf("%w: if condition must be logical, got %v", ErrTypeMismatch, value.Kind())
+			}
+			if logical { return thenBranch(environment, context) }
+			return elseBranch(environment, context)
+		})
+	case *ast.UnaryExpr:
+		operand := e.compileExpressionNode(node.Operand)
+		operator := node.Operator
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			value, err := operand(environment, context)
+			if err != nil { return Value{}, err }
+			switch operator {
+			case token.At:
+				return value, nil
+			case token.Not:
+				logical, ok := value.Logical()
+				if !ok { return Value{}, fmt.Errorf("%w: 'not' requires logical", ErrTypeMismatch) }
+				return LogicalValue(!logical), nil
+			case token.Plus:
+				if _, ok := value.Number(); !ok { return Value{}, fmt.Errorf("%w: unary '+' requires number", ErrTypeMismatch) }
+				return value, nil
+			case token.Minus:
+				number, ok := value.Number()
+				if !ok { return Value{}, fmt.Errorf("%w: unary '-' requires number", ErrTypeMismatch) }
+				return NumberValue(new(big.Rat).Neg(number)), nil
+			default:
+				return Value{}, fmt.Errorf("%w: unary operator %q", ErrUnsupportedExpression, operator)
+			}
+		})
+	case *ast.BinaryExpr:
+		left := e.compileExpressionNode(node.Left)
+		right := e.compileExpressionNode(node.Right)
+		operator := node.Operator
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			lvalue, err := left(environment, context)
+			if err != nil { return Value{}, err }
+			switch operator {
+			case token.And:
+				logical, ok := lvalue.Logical()
+				if !ok { return Value{}, fmt.Errorf("%w: 'and' requires logical operands", ErrTypeMismatch) }
+				if !logical { return LogicalValue(false), nil }
+			case token.Or:
+				logical, ok := lvalue.Logical()
+				if !ok { return Value{}, fmt.Errorf("%w: 'or' requires logical operands", ErrTypeMismatch) }
+				if logical { return LogicalValue(true), nil }
+			case token.Coalesce:
+				if lvalue.Kind() != KindNull { return lvalue, nil }
+			}
+			rvalue, err := right(environment, context)
+			if err != nil { return Value{}, err }
+			switch operator {
+			case token.And, token.Or:
+				l, lok := lvalue.Logical(); r, rok := rvalue.Logical()
+				if !lok || !rok { return Value{}, fmt.Errorf("%w: logical operators require logical operands", ErrTypeMismatch) }
+				if operator == token.And { return LogicalValue(l && r), nil }
+				return LogicalValue(l || r), nil
+			case token.Coalesce:
+				return rvalue, nil
+			case token.Plus, token.Minus, token.Star, token.Slash:
+				return evaluateArithmetic(operator, lvalue, rvalue)
+			case token.Ampersand:
+				l, lok := lvalue.Text(); r, rok := rvalue.Text()
+				if !lok || !rok { return Value{}, fmt.Errorf("%w: '&' requires text operands", ErrTypeMismatch) }
+				return TextValue(l + r), nil
+			case token.Assign, token.NotEqual:
+				equal, err := valuesEqualWithContext(lvalue, rvalue, context)
+				if err != nil { return Value{}, err }
+				if operator == token.NotEqual { equal = !equal }
+				return LogicalValue(equal), nil
+			case token.Less, token.LessEq, token.Greater, token.GreaterEq:
+				comparison, err := compareValues(lvalue, rvalue)
+				if err != nil { return Value{}, err }
+				switch operator {
+				case token.Less: return LogicalValue(comparison < 0), nil
+				case token.LessEq: return LogicalValue(comparison <= 0), nil
+				case token.Greater: return LogicalValue(comparison > 0), nil
+				default: return LogicalValue(comparison >= 0), nil
+				}
+			default:
+				return Value{}, fmt.Errorf("%w: binary operator %q", ErrUnsupportedExpression, operator)
+			}
+		})
+	default:
+		// Keep one authoritative implementation for constructs whose behavior
+		// involves lexical scopes, closures, deferred collections, or section state.
+		snapshot := expression
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			return e.EvaluateWithContext(snapshot, environment, context)
+		})
+	}
+}
