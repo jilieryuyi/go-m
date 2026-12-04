@@ -352,6 +352,13 @@ type LineageTraversalOptions struct {
 	TrackPrevious  bool
 }
 
+func validateLineageTraversal(ctx context.Context, options LineageTraversalOptions) error {
+	if ctx == nil { return fmt.Errorf("lineage traversal context is nil") }
+	if err := ctx.Err(); err != nil { return err }
+	if options.MaxDepth < 0 || options.MaxStates < 0 { return fmt.Errorf("lineage traversal limits cannot be negative") }
+	return nil
+}
+
 // breadthFirst performs deterministic, budgeted BFS over the indexed graph.
 // The visitor is called when a node is first discovered; false stops the walk.
 func (i *TableLineageGraphIndex) breadthFirst(
@@ -361,14 +368,8 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	options LineageTraversalOptions,
 	visitor func(currentPosition, nextPosition int) bool,
 ) (lineageBFSResult, error) {
-	if ctx == nil {
-		return lineageBFSResult{}, fmt.Errorf("lineage traversal context is nil")
-	}
-	if err := ctx.Err(); err != nil {
+	if err := validateLineageTraversal(ctx, options); err != nil {
 		return lineageBFSResult{}, err
-	}
-	if options.MaxDepth < 0 || options.MaxStates < 0 {
-		return lineageBFSResult{}, fmt.Errorf("lineage traversal limits cannot be negative")
 	}
 	capacity := len(i.graph.Nodes)
 	if options.MaxStates > 0 && options.MaxStates < capacity {
@@ -392,6 +393,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 		if reverse { edges = i.reverse[currentID] }
 		if options.MaxDepth > 0 && depths[currentPosition] >= options.MaxDepth {
 			for _, edge := range edges {
+				if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
 				nextID := edge.To
 				if reverse { nextID = edge.From }
 				if nextPosition, exists := i.positions[nextID]; exists && !visited[nextPosition] {
@@ -421,6 +423,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 
 func (i *TableLineageGraphIndex) traverseWithContext(ctx context.Context, start string, reverse bool, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
 	if i == nil { return nil, nil }
+	if err := validateLineageTraversal(ctx, options); err != nil { return nil, err }
 	startPosition, ok := i.positions[start]
 	if !ok {
 		if ctx == nil { return nil, fmt.Errorf("lineage traversal context is nil") }
@@ -479,7 +482,7 @@ func (i *TableLineageGraphIndex) FindPathWithContext(ctx context.Context, fromID
 	if ctx == nil { return nil, false, fmt.Errorf("lineage traversal context is nil") }
 	fromPosition, fromOK := i.positions[fromID]
 	toPosition, toOK := i.positions[toID]
-	if err := ctx.Err(); err != nil { return nil, false, err }
+	if err := validateLineageTraversal(ctx, options); err != nil { return nil, false, err }
 	if !fromOK || !toOK { return nil, false, nil }
 	if fromPosition == toPosition {
 		node := i.graph.Nodes[fromPosition]
