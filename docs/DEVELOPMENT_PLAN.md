@@ -3901,6 +3901,7 @@ Audit all Value operations before adding a dedicated kind: formatting/String, eq
 - [x] Add a distinct Value kind and host constructor/accessor.
 - [x] Delegate lazy field access and enumeration to linked shared exports.
 - [x] Preserve context cancellation and invalid-handle errors.
+- [x] Integrate embedded values into field selection, record projection, and structural equality.
 - [ ] Audit evaluator operators, type inference, equality, metadata, cloning, and serialization.
 - [ ] Define embedded payload/path grammar and implement M Embedded.Value(value, path).
 - [ ] Execute tests and repository quality gates.
