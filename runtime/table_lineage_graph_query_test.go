@@ -1122,3 +1122,38 @@ func TestColumnLineageGraphRejectsNegativeInputIndex(t *testing.T) {
 		t.Fatalf("JSON decoder accepted negative source input index: %v", err)
 	}
 }
+
+
+// TestImpactPathResultsDetachNodeAndEdgeMetadata checks that moving deep copies
+// from every DFS visit to the result boundary does not expose index-owned slices.
+func TestImpactPathResultsDetachNodeAndEdgeMetadata(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"out", NodeID:"root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"root", PlanNodeID:"p0", Column:"out", SourcePath:[]string{"root-field"}},
+			{ID:"leaf", PlanNodeID:"p1", Column:"value", Terminal:true, SourcePath:[]string{"leaf-field"}},
+		},
+		Edges: []ColumnLineageGraphEdge{{
+			From:"root", To:"leaf", SourceInputIndex:0,
+			SourcePath:[]string{"nested"}, References:[]ColumnDependencyReference{{Column:"value"}},
+		}},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	impacts, err := index.TraceColumnImpactPaths(TableColumnImpactQuery{PlanNodeID:"p1", SourceName:"value"})
+	if err != nil { t.Fatal(err) }
+	if len(impacts) != 1 { t.Fatalf("got %d impacts, want 1", len(impacts)) }
+
+	impacts[0].Path[0].SourcePath[0] = "mutated-node"
+	impacts[0].Path[1].SourcePath[0] = "mutated-leaf"
+	impacts[0].EdgePath[0].SourcePath[0] = "mutated-edge"
+	impacts[0].EdgePath[0].References[0].Column = "mutated-reference"
+
+	snapshot := index.Graph()
+	if snapshot.Nodes[0].SourcePath[0] != "root-field" || snapshot.Nodes[1].SourcePath[0] != "leaf-field" {
+		t.Fatalf("impact result mutated indexed node metadata: %#v", snapshot.Nodes)
+	}
+	if snapshot.Edges[0].SourcePath[0] != "nested" || snapshot.Edges[0].References[0].Column != "value" {
+		t.Fatalf("impact result mutated indexed edge metadata: %#v", snapshot.Edges[0])
+	}
+}
