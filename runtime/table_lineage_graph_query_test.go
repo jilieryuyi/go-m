@@ -1199,7 +1199,10 @@ func TestDiffTableLineageGraphsReportsChangedEdgeMetadata(t *testing.T) {
 		},
 		Edges: []ColumnLineageGraphEdge{{From:"root",To:"leaf",SourceInputIndex:0,References:[]ColumnDependencyReference{{Column:"old"}}}},
 	}
-	after := cloneTableLineageGraph(before)
+	after := before
+	after.Nodes = append([]ColumnLineageGraphNode(nil), before.Nodes...)
+	after.Edges = append([]ColumnLineageGraphEdge(nil), before.Edges...)
+	after.Edges[0].References = append([]ColumnDependencyReference(nil), before.Edges[0].References...)
 	after.Edges[0].References[0].Column = "new"
 	diff,err := DiffTableLineageGraphs(before,after)
 	if err != nil { t.Fatal(err) }
