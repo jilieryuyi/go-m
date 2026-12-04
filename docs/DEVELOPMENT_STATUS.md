@@ -6558,3 +6558,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added parity and snapshot-isolation tests, plus nil and zero-value index rejection.
 - Added benchmarks for indexed diff reuse and index construction at 1K/10K/100K nodes. Benchmarks are instrumentation only; no speedup is claimed until executed.
 - Exact-HEAD gofmt, Go tests, race checks, vet, and benchmark execution remain pending.
+
+- CI observation for P7-609 HEAD: Actions run #5593 completed with `failure`; the reported `test` job has no step list or retrievable log. This is not evidence of a particular Go compile/test failure, and no test pass is claimed. Local exact-HEAD validation remains outstanding.
