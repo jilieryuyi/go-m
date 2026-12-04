@@ -308,6 +308,7 @@ func BenchmarkTableLineageGraphIndexMultiSourcePathBatch(b *testing.B) {
 
 
 var lineageDiffBenchmarkSink TableLineageGraphDiff
+var lineageIndexBenchmarkSink *TableLineageGraphIndex
 
 func benchmarkTableLineageDiffGraphs(b *testing.B, nodeCount int) (TableLineageGraph, TableLineageGraph) {
 	b.Helper()
@@ -388,6 +389,24 @@ func BenchmarkDiffTableLineageGraphIndexes(b *testing.B) {
 					b.Fatal(err)
 				}
 				lineageDiffBenchmarkSink = diff
+			}
+		})
+	}
+}
+
+
+func BenchmarkNewTableLineageGraphIndex(b *testing.B) {
+	for _, nodeCount := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("nodes_%d", nodeCount), func(b *testing.B) {
+			before, _ := benchmarkTableLineageDiffGraphs(b, nodeCount)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				index, err := NewTableLineageGraphIndex(before)
+				if err != nil {
+					b.Fatal(err)
+				}
+				lineageIndexBenchmarkSink = index
 			}
 		})
 	}
