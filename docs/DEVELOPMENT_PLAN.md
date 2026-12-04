@@ -3706,3 +3706,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Cover shared dependencies, root self-matches, tombstones, compaction, and invalid inputs.
 - [ ] Run gofmt, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD; diagnose the existing Actions failures.
 - [ ] Add benchmark comparisons against per-output traversal before making performance claims.
+
+
+## P7-662 — Batched changed-node impact extraction
+
+- [x] Add a batch API that maps changed node IDs to affected outputs and their dependency subgraph.
+- [x] Perform reverse reachability once for the whole change batch and extract all affected roots together.
+- [x] Return a valid empty impact for isolated nodes without dependent outputs.
+- [x] Test overlapping source/intermediate changes, parity with indexed extraction, input-slice isolation, and invalid batches.
+- [ ] Validate exact HEAD with gofmt, `go test ./...`, race tests, vet, and targeted benchmarks.
+- [ ] Add revision-to-revision incremental impact caching only after correctness and invalidation rules are specified.
