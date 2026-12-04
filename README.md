@@ -667,3 +667,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-642 — Before/after impact subgraph assembly](docs/P7-642.md)
 
 - [P7-643 — Indexed snapshot reconciliation](docs/P7-643.md)
+
+- [P7-644 — Stable-slot compaction](docs/P7-644.md)
