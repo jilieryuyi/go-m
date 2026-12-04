@@ -535,7 +535,7 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 	combined, ok := value.Table()
 	if !ok { t.Fatal("expected combined table") }
 	plan := combined.Plan()
-	if len(plan.ColumnLineage) != 4 { t.Fatalf("lineage mappings = %#v", plan.ColumnLineage) }
+	if len(plan.ColumnLineage) != 3 { t.Fatalf("lineage mappings = %#v", plan.ColumnLineage) }
 	wantSources := map[string][]int{"id": {0, 2}, "shared": {0, 1}, "active": {1}}
 	for _, mapping := range plan.ColumnLineage {
 		want := wantSources[mapping.OutputName]
