@@ -259,6 +259,7 @@ type TableLineageGraphIndex struct {
  topological []int
  terminalPositions []int
  dependencyMatrix []TableColumnDependency
+ initialized bool
 }
 
 // NewTableLineageGraphIndex validates and indexes a table lineage graph.
@@ -309,6 +310,7 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
  }
  for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
  index.dependencyMatrix = snapshot.DependencyMatrix()
+ index.initialized = true
  return index,nil
 }
 
@@ -1490,15 +1492,11 @@ func cloneTableColumnDependencySource(source TableColumnDependencySource) TableC
 	return source
 }
 
-func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChange {
-	return diffOutputLineageRows(before.Roots, after.Roots, before.DependencyMatrix(), after.DependencyMatrix())
-}
-
 func diffOutputLineageRows(beforeRootsList, afterRootsList []TableLineageRoot, beforeRowsList, afterRowsList []TableColumnDependency) []TableLineageOutputChange {
-	beforeRows := make(map[string]TableColumnDependency)
-	afterRows := make(map[string]TableColumnDependency)
-	beforeRoots := make(map[string]string)
-	afterRoots := make(map[string]string)
+	beforeRows := make(map[string]TableColumnDependency, len(beforeRowsList))
+	afterRows := make(map[string]TableColumnDependency, len(afterRowsList))
+	beforeRoots := make(map[string]string, len(beforeRootsList))
+	afterRoots := make(map[string]string, len(afterRootsList))
 	for _, root := range beforeRootsList { beforeRoots[root.OutputName] = root.NodeID }
 	for _, root := range afterRootsList { afterRoots[root.OutputName] = root.NodeID }
 	for _, row := range beforeRowsList { beforeRows[row.OutputName] = row }
@@ -1599,6 +1597,9 @@ func DiffTableLineageGraphs(before, after TableLineageGraph) (TableLineageGraphD
 func DiffTableLineageGraphIndexes(before, after *TableLineageGraphIndex) (TableLineageGraphDiff, error) {
 	if before == nil || after == nil {
 		return TableLineageGraphDiff{}, fmt.Errorf("table lineage graph indexes must not be nil")
+	}
+	if !before.initialized || !after.initialized {
+		return TableLineageGraphDiff{}, fmt.Errorf("table lineage graph indexes must be created with NewTableLineageGraphIndex")
 	}
 	return diffValidatedTableLineageGraphs(before.graph, after.graph,
 		before.dependencyMatrix, after.dependencyMatrix), nil
