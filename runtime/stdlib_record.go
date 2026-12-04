@@ -10,7 +10,7 @@ import (
 // recordAdvancedFunctions contains record operations whose behavior is shared
 // by the M standard library and the table runtime.
 func recordAdvancedFunctions() []*NativeFunction {
-	return []*NativeFunction{
+	functions := []*NativeFunction{
 		stdlibFunction("Record.FieldCount", []string{"record"}, nil, recordFieldCount),
 		stdlibFunction("Record.FieldValues", []string{"record"}, nil, recordFieldValues),
 		stdlibFunction("Record.ToList", []string{"record"}, nil, recordFieldValues),
@@ -20,6 +20,17 @@ func recordAdvancedFunctions() []*NativeFunction {
 		stdlibFunction("Record.ToTable", []string{"record"}, nil, recordToTable),
 		stdlibFunction("Record.FromTable", []string{"table"}, tableUnary, recordFromTable),
 	}
+	for index, function := range functions {
+		switch function.Name {
+		case "Record.FieldCount": functions[index] = typedNativeNames(function, []string{"record"}, "number")
+		case "Record.FieldValues", "Record.ToList": functions[index] = typedNativeNames(function, []string{"record"}, "list")
+		case "Record.FromList": functions[index] = typedNativeNames(function, []string{"list", "any"}, "record")
+		case "Record.ReorderFields", "Record.TransformFields": functions[index] = typedNativeNames(function, []string{"record", "list", "any"}, "record")
+		case "Record.ToTable": functions[index] = typedNativeNames(function, []string{"record"}, "table")
+		case "Record.FromTable": functions[index] = typedNativeNames(function, []string{"table"}, "record")
+		}
+	}
+	return functions
 }
 
 func recordFieldThunks(record Value) ([]LazyRecordField, error) {
