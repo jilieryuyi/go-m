@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 74
+const StandardLibraryVersion = 75
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -1082,6 +1082,8 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Record.SelectFields": {[]string{"record", "any"}, "record"},
 		"Record.RenameFields": {[]string{"record", "list"}, "record"},
 		"Record.Combine": {[]string{"list"}, "record"},
+		"Value.Metadata": {[]string{"any"}, "record"},
+		"Value.ReplaceMetadata": {[]string{"any", "record"}, "any"},
 		"Error.Record": {[]string{"text", "text", "any"}, "record"},
 		"Error.Reason": {[]string{"record"}, "text"},
 		"Error.Message": {[]string{"record"}, "text"},
