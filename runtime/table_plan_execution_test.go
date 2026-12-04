@@ -66,6 +66,16 @@ func TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot(t *tes
 	if rootLineage == nil || rootLineage.Operation != "Project" || rootLineage.PlanNodeID != "n0" {
 		t.Fatalf("root lineage mapping = %#v", rootLineage)
 	}
+	if got := result.LineageNodeIDsByPlanNodeID["n0"]; len(got) != 1 || got[0] != rootLineageID {
+		t.Fatalf("root plan-to-lineage index = %#v, want [%q]", got, rootLineageID)
+	}
+	if _, ok := result.Stats.NodeOperations["n0"]; !ok {
+		t.Fatalf("execution stats lack root plan node operation: %#v", result.Stats.NodeOperations)
+	}
+	result.LineageNodeIDsByPlanNodeID["n0"][0] = "mutated"
+	if result.LineageGraph.Roots[0].NodeID == "mutated" {
+		t.Fatal("plan-to-lineage index must be detached from lineage graph")
+	}
 	if result.Plan.Operation != "Project" || len(result.Plan.Children) != 1 || result.Plan.Children[0].Operation != "Filter" {
 		t.Fatalf("execution plan snapshot = %#v", result.Plan)
 	}
