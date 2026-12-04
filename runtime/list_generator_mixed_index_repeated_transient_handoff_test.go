@@ -29,21 +29,19 @@ func (c *listHandoffWaiterContext) AfterFunc(callback func()) func() bool {
 	return context.AfterFunc(c.Context, callback)
 }
 
-func waitForHandoffRegistrations(hosts []*listHandoffWaiterContext, minimum int32, excludedID int) bool {
+func waitForHandoffRegistrations(hosts []*listHandoffWaiterContext, minimum int32, excludedIDs ...int) bool {
+	excluded := make(map[int]bool, len(excludedIDs))
+	for _, id := range excludedIDs { excluded[id] = true }
 	deadline := time.Now().Add(3 * time.Second)
 	for {
-		registered := 0
+		registered, required := 0, 0
 		for _, host := range hosts {
-			if host.id != excludedID && host.registrations.Load() >= minimum {
-				registered++
-			}
+			if excluded[host.id] { continue }
+			required++
+			if host.registrations.Load() >= minimum { registered++ }
 		}
-		if registered == len(hosts)-1 {
-			return true
-		}
-		if time.Now().After(deadline) {
-			return false
-		}
+		if registered == required { return true }
+		if time.Now().After(deadline) { return false }
 		time.Sleep(time.Millisecond)
 	}
 }
@@ -56,7 +54,7 @@ func TestListGeneratorMixedIndexWaitersSurviveRepeatedTransientOwnerHandoff(t *t
 	releaseFirst := make(chan struct{})
 	secondEntered := make(chan int, 1)
 	releaseSecond := make(chan struct{})
-	thirdEntered := make(chan struct{})
+	thirdEntered := make(chan int, 1)
 	releaseThird := make(chan struct{})
 	var calls atomic.Int32
 
@@ -87,7 +85,9 @@ func TestListGeneratorMixedIndexWaitersSurviveRepeatedTransientOwnerHandoff(t *t
 			if index != 0 {
 				return Value{}, false, errors.New("third attempt did not restart at index zero")
 			}
-			close(thirdEntered)
+			id, ok := eval.HostContext().Value(listHandoffWaiterIDKey{}).(int)
+			if !ok { return Value{}, false, errors.New("third producer owner has no waiter identity") }
+			thirdEntered <- id
 			<-releaseThird
 			return NumberFromInt64(1100 + index), true, nil
 		default:
@@ -180,23 +180,15 @@ func TestListGeneratorMixedIndexWaitersSurviveRepeatedTransientOwnerHandoff(t *t
 		t.Fatalf("canceled retry owner %d remained blocked", retryOwnerID)
 	}
 
+	var thirdOwnerID int
 	select {
-	case <-thirdEntered:
+	case thirdOwnerID = <-thirdEntered:
 	case <-time.After(2 * time.Second):
 		close(releaseThird)
 		t.Fatal("no remaining waiter took ownership after the retry owner canceled")
 	}
-	// The third producer owner is already executing; every other non-canceled
-	// waiter must have rejoined the condition wait at least once more.
-	thirdOwnerID := -1
-	generator.mu.Lock()
-	// Producer context identity is captured by the callback below in the
-	// channel-less third attempt; ownership is therefore excluded by observing
-	// the waiter whose result is not yet parked only via registration counts.
-	generator.mu.Unlock()
-	_ = thirdOwnerID
-
-	if !waitForHandoffRegistrations(hosts, 3, retryOwnerID) {
+	// Exclude both active producer owners; all other waiters must have rejoined.
+	if !waitForHandoffRegistrations(hosts, 3, retryOwnerID, thirdOwnerID) {
 		close(releaseThird)
 		t.Fatal("remaining waiters did not rejoin after the second transient attempt")
 	}
