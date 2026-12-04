@@ -139,6 +139,10 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		if err := context.HostContext().Err(); err != nil { return nil, err }
 		row, ok, nextErr := iterator.Next(context)
 		if nextErr != nil { return nil, nextErr }
+		// A source may cancel the consumer while returning either a row or EOF.
+		// This eager operator aborts the invocation rather than publishing a
+		// partial result; check immediately after the source callback boundary.
+		if err := context.HostContext().Err(); err != nil { return nil, err }
 		if !ok { break }
 		stats.addOperator("GroupIncremental", TableOperatorStats{RowsIn:1, GroupRows:1})
 
@@ -221,6 +225,9 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				state.accumulators[i] = aggregation.NewAccumulator()
 				if state.accumulators[i] == nil { return nil, fmt.Errorf("group aggregation %q factory returned nil", aggregation.Name) }
 				createdAccumulators = append(createdAccumulators, state.accumulators[i])
+				// Register ownership before observing cancellation so the deferred
+				// cleanup closes this accumulator even when its factory cancels.
+				if err := context.HostContext().Err(); err != nil { return nil, err }
 				if memory, ok := state.accumulators[i].(TableAccumulatorMemory); ok {
 					retained := memory.RetainedBytes()
 					if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
@@ -272,6 +279,10 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				return nil, fmt.Errorf("Table.GroupIncremental row %d aggregation %q: %w", rowIndex, aggregation.Name, addErr)
 			}
 			stats.addOperator("GroupIncremental", TableOperatorStats{AccumulatorAdds:1})
+			// Add may complete its state mutation and cancel the host context.
+			// Since GroupIncremental is eager and non-resumable, abort and close
+			// all invocation-owned accumulators instead of continuing silently.
+			if err := context.HostContext().Err(); err != nil { return nil, err }
 			if memory, ok := accumulator.(TableAccumulatorMemory); ok {
 				retained := memory.RetainedBytes()
 				if retained < 0 { return nil, fmt.Errorf("Table.GroupIncremental aggregation %q reported negative retained bytes", aggregation.Name) }
@@ -303,6 +314,9 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 		for i, aggregation := range aggregations {
 			value, aggregationErr := group.accumulators[i].Result(context)
 			stats.addOperator("GroupIncremental", TableOperatorStats{AggregationCalls:1})
+			// Result can finish successfully while canceling the host context.
+			// Do not publish its value (or invoke later results) in that turn.
+			if err := context.HostContext().Err(); err != nil { return nil, err }
 			// Result may release or grow accumulator-owned state. Reconcile its
 			// retained-byte estimate before invoking the next accumulator so
 			// later results observe the correct working-set budget.
