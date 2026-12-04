@@ -340,6 +340,44 @@ func (i *TableLineageGraphIndex) Node(id string) (ColumnLineageGraphNode,bool) {
 }
 
 // lineageBFSResult is the shared scratch result for unweighted graph walks.
+// walkLineageStates is the shared BFS kernel for queries whose state identity
+// may include more than a graph node (for example, a node plus an interned path).
+// The key function defines semantic de-duplication; payloads remain query-owned.
+func walkLineageStates[T any, K comparable](
+	ctx context.Context,
+	startPosition int,
+	startPayload T,
+	maxStates int,
+	stateKey func(int, T) K,
+	visit func(int, T) error,
+	expand func(int, T, func(int, T) error) error,
+) error {
+	if ctx == nil { return fmt.Errorf("lineage traversal context is nil") }
+	if err := ctx.Err(); err != nil { return err }
+	if maxStates < 1 { return fmt.Errorf("lineage traversal maximum states must be positive") }
+	type state struct { position int; payload T }
+	queue := make([]state, 1, min(maxStates, 256))
+	queue[0] = state{position: startPosition, payload: startPayload}
+	visited := make(map[K]struct{}, min(maxStates, 256))
+	visited[stateKey(startPosition, startPayload)] = struct{}{}
+	for head := 0; head < len(queue); head++ {
+		if err := ctx.Err(); err != nil { return err }
+		current := queue[head]
+		if visit != nil { if err := visit(current.position, current.payload); err != nil { return err } }
+		enqueue := func(position int, payload T) error {
+			if err := ctx.Err(); err != nil { return err }
+			key := stateKey(position, payload)
+			if _, exists := visited[key]; exists { return nil }
+			if len(visited) >= maxStates { return fmt.Errorf("lineage traversal exceeded maximum state count %d", maxStates) }
+			visited[key] = struct{}{}
+			queue = append(queue, state{position: position, payload: payload})
+			return nil
+		}
+		if expand != nil { if err := expand(current.position, current.payload, enqueue); err != nil { return err } }
+	}
+	return nil
+}
+
 type lineageBFSResult struct {
 	order    []int
 	previous []int
