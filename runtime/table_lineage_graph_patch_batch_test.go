@@ -790,3 +790,81 @@ func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterAppendAndEdgePatch(t
 		t.Fatalf("reverse multi-source traversal after tombstone returned %#v", upstream)
 	}
 }
+
+func TestTableLineageGraphIndexInteriorDeletionUsesCopyOnWriteAdjacency(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out_a", NodeID: "root_a"}, {OutputName: "out_b", NodeID: "root_b"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "out_a"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "mid"},
+			{ID: "source_a", PlanNodeID: "p2", Operation: "Source", Column: "src_a", Terminal: true},
+			{ID: "root_b", PlanNodeID: "p3", Operation: "Project", Column: "out_b"},
+			{ID: "source_b", PlanNodeID: "p4", Operation: "Source", Column: "src_b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root_a", To: "middle"},
+			{From: "middle", To: "source_a"},
+			{From: "root_b", To: "source_b"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	unaffectedForward := &base.forward["root_b"][0]
+	unaffectedReverse := &base.reverse["source_b"][0]
+	changedForward := &base.forward["root_a"][0]
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
+	if err != nil { t.Fatal(err) }
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) { t.Fatal("deleted graph differs from full rebuild") }
+	if !reflect.DeepEqual(next.topological, full.topological) { t.Fatalf("topological order differs: %v vs %v", next.topological, full.topological) }
+	if !reflect.DeepEqual(next.topologicalRanks, full.topologicalRanks) { t.Fatal("topological ranks differ from full rebuild") }
+	if !reflect.DeepEqual(next.terminalPositions, full.terminalPositions) { t.Fatal("terminal positions differ from full rebuild") }
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) { t.Fatal("dependency matrix differs from full rebuild") }
+	if err := next.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
+	if err := next.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
+	if &next.forward["root_b"][0] != unaffectedForward || &next.reverse["source_b"][0] != unaffectedReverse {
+		t.Fatal("unaffected immutable adjacency buckets were not shared")
+	}
+	if _, exists := next.forward["root_a"]; exists { t.Fatal("removed node's outgoing bucket remains") }
+	if len(next.forward["root_a"]) != 0 { t.Fatal("removed incident edge remains in forward adjacency") }
+	if &next.forward["root_a"] == changedForward { t.Fatal("changed bucket unexpectedly retained the old slice") }
+	if len(base.forward["root_a"]) != 1 || base.forward["root_a"][0].To != "middle" {
+		t.Fatal("deletion mutated prior snapshot's adjacency")
+	}
+	if len(next.Graph().Edges) != 1 || next.Graph().Edges[0].From != "root_b" {
+		t.Fatalf("unexpected surviving edges: %#v", next.Graph().Edges)
+	}
+}
+
+func TestTableLineageGraphIndexMultipleInteriorDeletionsMatchFullRebuild(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "a", PlanNodeID: "p1", Operation: "Transform", Column: "a"},
+			{ID: "b", PlanNodeID: "p2", Operation: "Transform", Column: "b"},
+			{ID: "c", PlanNodeID: "p3", Operation: "Transform", Column: "c"},
+			{ID: "source", PlanNodeID: "p4", Operation: "Source", Column: "src", Terminal: true},
+			{ID: "other", PlanNodeID: "p5", Operation: "Source", Column: "other", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "a"}, {From: "root", To: "other"},
+			{From: "a", To: "b"}, {From: "b", To: "c"}, {From: "c", To: "source"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"a", "c"}})
+	if err != nil { t.Fatal(err) }
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) ||
+		!reflect.DeepEqual(next.topological, full.topological) ||
+		!reflect.DeepEqual(next.topologicalRanks, full.topologicalRanks) ||
+		!reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatal("multi-node interior deletion differs from full rebuild")
+	}
+	if err := next.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
+	if err := next.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
+}

@@ -443,6 +443,10 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		if next, ok := i.reindexRemovedIsolatedTailNodes(candidate, changes.RemovedNodeIDs); ok {
 			return next, nil
 		}
+		// Any other node deletion still needs fresh dense positions and derived
+		// indexes, but its adjacency changes are limited to buckets incident to
+		// the removed nodes. Preserve unaffected immutable buckets by sharing them.
+		return i.reindexRemovedNodes(candidate, changes.RemovedNodeIDs), nil
 	}
 	if len(changes.AddedNodes) > 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.UpdatedNodes) == 0 && len(changes.RemovedEdges) == 0 {
@@ -911,6 +915,107 @@ func buildTableLineageTopologicalOrder(nodes []ColumnLineageGraphNode, forward m
 		}
 	}
 	return order
+}
+
+// reindexRemovedNodes applies an arbitrary node deletion with copy-on-write
+// adjacency buckets. Removing vertices cannot invalidate the relative order of
+// surviving vertices in an existing topological order, so that order is
+// filtered and remapped instead of being recomputed. Dependency summaries are
+// rebuilt because every root that reached a removed vertex may have changed.
+func (i *TableLineageGraphIndex) reindexRemovedNodes(graph TableLineageGraph, removedIDs []string) *TableLineageGraphIndex {
+	snapshot := cloneTableLineageGraph(graph)
+	removed := make(map[string]struct{}, len(removedIDs))
+	for _, id := range removedIDs { removed[id] = struct{}{} }
+
+	nodes := make(map[string]ColumnLineageGraphNode, len(snapshot.Nodes))
+	positions := make(map[string]int, len(snapshot.Nodes))
+	for position, node := range snapshot.Nodes {
+		nodes[node.ID] = node
+		positions[node.ID] = position
+	}
+
+	forward := make(map[string][]ColumnLineageGraphEdge, len(i.forward))
+	for id, edges := range i.forward {
+		if _, drop := removed[id]; drop { continue }
+		changed := false
+		for _, edge := range edges {
+			if _, drop := removed[edge.To]; drop { changed = true; break }
+		}
+		if !changed {
+			forward[id] = edges
+			continue
+		}
+		filtered := make([]ColumnLineageGraphEdge, 0, len(edges))
+		for _, edge := range edges {
+			if _, drop := removed[edge.To]; !drop { filtered = append(filtered, edge) }
+		}
+		if len(filtered) > 0 { forward[id] = filtered }
+	}
+
+	reverse := make(map[string][]ColumnLineageGraphEdge, len(i.reverse))
+	for id, edges := range i.reverse {
+		if _, drop := removed[id]; drop { continue }
+		changed := false
+		for _, edge := range edges {
+			if _, drop := removed[edge.From]; drop { changed = true; break }
+		}
+		if !changed {
+			reverse[id] = edges
+			continue
+		}
+		filtered := make([]ColumnLineageGraphEdge, 0, len(edges))
+		for _, edge := range edges {
+			if _, drop := removed[edge.From]; !drop { filtered = append(filtered, edge) }
+		}
+		if len(filtered) > 0 { reverse[id] = filtered }
+	}
+
+	topological := make([]int, 0, len(snapshot.Nodes))
+	for _, oldPosition := range i.topological {
+		if oldPosition < 0 || oldPosition >= len(i.graph.Nodes) { continue }
+		id := i.graph.Nodes[oldPosition].ID
+		if _, drop := removed[id]; drop { continue }
+		if position, exists := positions[id]; exists { topological = append(topological, position) }
+	}
+	// ApplyChanges validates the candidate DAG before entering this path. A
+	// filtered topological order must therefore contain every surviving node.
+	if len(topological) != len(snapshot.Nodes) {
+		topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, positions)
+	}
+	ranks := buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
+	terminalPositions := make([]int, 0)
+	for position, node := range snapshot.Nodes {
+		if node.Terminal { terminalPositions = append(terminalPositions, position) }
+	}
+	roots := make(map[string]string, len(snapshot.Roots))
+	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
+
+	stableSlots := cloneLineageStableSlots(i.stableSlots)
+	slotIDs := append([]string(nil), i.slotIDs...)
+	for id := range removed {
+		if slot, exists := stableSlots[id]; exists {
+			delete(stableSlots, id)
+			if slot >= 0 && slot < len(slotIDs) { slotIDs[slot] = "" }
+		}
+	}
+	next := &TableLineageGraphIndex{
+		graph: snapshot,
+		nodes: nodes,
+		forward: forward,
+		reverse: reverse,
+		roots: roots,
+		positions: positions,
+		topological: topological,
+		topologicalRanks: ranks,
+		terminalPositions: terminalPositions,
+		dependencyMatrix: snapshot.DependencyMatrix(),
+		stableSlots: stableSlots,
+		slotIDs: slotIDs,
+		initialized: true,
+	}
+	rebuildLineageSlotDenseMaps(next)
+	rebuildLineageStableSlotAdjacency(next)
+	return next
 }
 
 // reindexNodeMetadata reuses connectivity-derived structures from the previous

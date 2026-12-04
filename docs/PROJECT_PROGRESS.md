@@ -1770,3 +1770,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added forward and reverse multi-source tests after an interior deletion followed by node append and edge insertion; assertions cover reached nodes, depth, and nearest-seed attribution.
 - BFS-backed FindPath, UpstreamMany, and DownstreamMany also now traverse via stable-slot adjacency. The specialized multi-source walker is migrated in this phase.
 - Arbitrary interior deletion still uses safe full index rebuilding; incremental deletion-local topology and dependency-matrix maintenance remain future work.
+
+
+## P7-626 — Copy-on-write interior node deletion
+
+- Generalized the pure node-removal path beyond isolated suffixes. After validating the candidate graph, deletion now removes only adjacency buckets owned by deleted nodes and copy-filters only surviving buckets that contain incident edges to/from deleted nodes; unaffected immutable buckets are shared with the previous snapshot.
+- Dense positions are rebuilt for the compact public graph. The prior topological order is filtered and remapped: deleting vertices and their incident edges cannot invalidate the relative order of surviving vertices. A defensive full topological-order fallback remains if the filtered order is unexpectedly incomplete.
+- Stable slots are tombstoned without reuse, and dense maps / stable-slot adjacency are rebuilt for the new snapshot.
+- Terminal positions and root lookup are refreshed; the dependency matrix is recomputed from the validated candidate because deletion can change every ancestor output's source set.
+- Added parity tests for single and multiple interior deletions, including topology, ranks, terminal positions, dependency rows, slot invariants, and immutable adjacency bucket sharing.
+- Explicit edge changes combined with node deletion and node metadata updates combined with deletion continue to use the general full-rebuild fallback.

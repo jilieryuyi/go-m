@@ -3555,3 +3555,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - P7-624: shared BFS traversal now uses stable-slot state and adjacency; continue with path/multi-source traversal migration and deletion-local index maintenance.
 
 - P7-625: migrate specialized simultaneous multi-source traversal to stable-slot state and adjacency, including tombstone-aware workspace sizing and forward/reverse regression coverage.
+
+- P7-626: pure interior node deletions now use copy-on-write adjacency bucket maintenance and filtered/remapped topological order; continue with incremental dependency-row recomputation and mixed deletion/edge patch parity.
