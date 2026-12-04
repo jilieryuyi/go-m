@@ -96,6 +96,7 @@ See:
 - [P8-46 — Retry across composed table operators](docs/P8-46.md)
 - [P8-47 — Resource transfer across composed iterators](docs/P8-47.md)
 - [P8-48 — Permanent error propagation through composed tables](docs/P8-48.md)
+- [P8-49 — Nested lazy-value concurrency stress](docs/P8-49.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
