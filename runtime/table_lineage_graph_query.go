@@ -440,10 +440,6 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 	// dependency rows can observe the updated metadata.
 	ancestors := make(map[string]struct{}, len(nodes))
 	queue := make([]string, 0, len(nodes))
-	for id := range nodes {
-		// The node map includes all nodes; seed only IDs whose values changed.
-		_ = id
-	}
 	// Compare against the previous snapshot so a no-op patch does not trigger
 	// dependency-row work.
 	for _, node := range snapshot.Nodes {
