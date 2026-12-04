@@ -6944,3 +6944,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added old-algorithm parity coverage for shared/diamond paths and allocation benchmarks at 16, 64, and 256 roots.
 - The workspace is discarded after construction and is not retained by immutable indexes, so concurrent read behavior is unchanged.
 - Exact-HEAD formatting, unit tests, race tests, vet, and benchmark execution remain pending. The previous HEAD's Actions run failed without exposing job steps or downloadable logs; this is not evidence of a source-level test failure.
+
+
+## P7-649 — Generation-stamped output reachability workspace (2026-12-05)
+
+- Replaced per-root visited-map clearing with uint64 generation stamps in the local output-reference workspace.
+- Added rollover handling and a direct regression test; stale stamps are cleared only on generation overflow.
+- Extended allocation benchmarks to compare generation stamps, a reused-and-cleared map, and fresh per-root state.
+- The workspace remains call-local and is not retained by immutable indexes.
+- No Go commands or benchmarks have been run here; exact-HEAD CI and all required validation remain pending. No measured speedup is claimed.
