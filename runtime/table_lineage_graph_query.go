@@ -258,6 +258,7 @@ type TableLineageGraphIndex struct {
  positions map[string]int
  topological []int
  terminalPositions []int
+ dependencyMatrix []TableColumnDependency
 }
 
 // NewTableLineageGraphIndex validates and indexes a table lineage graph.
@@ -307,6 +308,7 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
   return nil, fmt.Errorf("lineage graph topological index is incomplete")
  }
  for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
+ index.dependencyMatrix = snapshot.DependencyMatrix()
  return index,nil
 }
 
@@ -1489,21 +1491,25 @@ func cloneTableColumnDependencySource(source TableColumnDependencySource) TableC
 }
 
 func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChange {
+	return diffOutputLineageRows(beforeRootsList, afterRootsList, beforeRowsList, afterRowsList)
+}
+
+func diffOutputLineageRows(beforeRootsList, afterRootsList []TableLineageRoot, beforeRowsList, afterRowsList []TableColumnDependency) []TableLineageOutputChange {
 	beforeRows := make(map[string]TableColumnDependency)
 	afterRows := make(map[string]TableColumnDependency)
 	beforeRoots := make(map[string]string)
 	afterRoots := make(map[string]string)
-	for _, root := range before.Roots { beforeRoots[root.OutputName] = root.NodeID }
-	for _, root := range after.Roots { afterRoots[root.OutputName] = root.NodeID }
-	for _, row := range before.DependencyMatrix() { beforeRows[row.OutputName] = row }
-	for _, row := range after.DependencyMatrix() { afterRows[row.OutputName] = row }
+	for _, root := range beforeRootsList { beforeRoots[root.OutputName] = root.NodeID }
+	for _, root := range afterRootsList { afterRoots[root.OutputName] = root.NodeID }
+	for _, row := range beforeRowsList { beforeRows[row.OutputName] = row }
+	for _, row := range afterRowsList { afterRows[row.OutputName] = row }
 
-	ordered := make([]string, 0, len(before.Roots)+len(after.Roots))
+	ordered := make([]string, 0, len(beforeRootsList)+len(afterRootsList))
 	seen := make(map[string]bool)
-	for _, root := range after.Roots {
+	for _, root := range afterRootsList {
 		if !seen[root.OutputName] { ordered = append(ordered, root.OutputName); seen[root.OutputName] = true }
 	}
-	for _, root := range before.Roots {
+	for _, root := range beforeRootsList {
 		if !seen[root.OutputName] { ordered = append(ordered, root.OutputName); seen[root.OutputName] = true }
 	}
 
@@ -1584,8 +1590,22 @@ func DiffTableLineageGraphs(before, after TableLineageGraph) (TableLineageGraphD
 	if err := after.Validate(); err != nil {
 		return TableLineageGraphDiff{}, fmt.Errorf("invalid after graph: %w", err)
 	}
+	return diffValidatedTableLineageGraphs(before, after,
+		before.DependencyMatrix(), after.DependencyMatrix()), nil
+}
 
-	diff := TableLineageGraphDiff{OutputChanges: diffOutputLineage(before, after)}
+// DiffTableLineageGraphIndexes compares two immutable, validated graph snapshots.
+// Reusing indexes avoids repeating graph validation and dependency-matrix traversal.
+func DiffTableLineageGraphIndexes(before, after *TableLineageGraphIndex) (TableLineageGraphDiff, error) {
+	if before == nil || after == nil {
+		return TableLineageGraphDiff{}, fmt.Errorf("table lineage graph indexes must not be nil")
+	}
+	return diffValidatedTableLineageGraphs(before.graph, after.graph,
+		before.dependencyMatrix, after.dependencyMatrix), nil
+}
+
+func diffValidatedTableLineageGraphs(before, after TableLineageGraph, beforeRows, afterRows []TableColumnDependency) TableLineageGraphDiff {
+	diff := TableLineageGraphDiff{OutputChanges: diffOutputLineageRows(before.Roots, after.Roots, beforeRows, afterRows)}
 	beforeNodes := make(map[string]ColumnLineageGraphNode, len(before.Nodes))
 	afterNodes := make(map[string]struct{}, len(after.Nodes))
 	for _, node := range before.Nodes {
@@ -1652,7 +1672,7 @@ func DiffTableLineageGraphs(before, after TableLineageGraph) (TableLineageGraphD
 	sort.Slice(diff.RemovedEdges, func(a, b int) bool {
 		return tableLineageEdgeKey(diff.RemovedEdges[a]) < tableLineageEdgeKey(diff.RemovedEdges[b])
 	})
-	return diff, nil
+	return diff
 }
 
 func tableLineageEdgeKey(edge ColumnLineageGraphEdge) string {
