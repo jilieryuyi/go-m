@@ -705,3 +705,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-702 — End-to-end file checkpoint recovery and state invariants](docs/P7-702.md)
 - [P7-703 — Revisioned checkpoint compare-and-swap](docs/P7-703.md)
 - [P7-704 — Cross-instance checkpoint locking](docs/P7-704.md)
+- [P7-705 — Checkpoint history and revision restore](docs/P7-705.md)
