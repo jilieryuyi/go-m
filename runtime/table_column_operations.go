@@ -116,11 +116,7 @@ func tableRemoveColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "RemoveColumns"; result.planDetails = fmt.Sprint(names); result.planSources = []*Table{table}
-	sourceOperation := table.planNode().Operation
-	result.columnLineage = make([]ColumnLineage, 0, len(columns))
-	for _, column := range columns {
-		result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, column.Name, sourceOperation))
-	}
+	result.columnLineage = tableIdentityColumnLineage(table, columns, nil)
 	return TableValue(result), nil
 }
 
@@ -180,11 +176,11 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "RenameColumns"; result.planDetails = fmt.Sprint(active); result.planSources = []*Table{table}
-	sourceOperation := table.planNode().Operation
-	result.columnLineage = make([]ColumnLineage, 0, len(columns))
-	for i, column := range columns {
-		result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, table.columns[i].Name, sourceOperation))
+	lineageOverrides := make(map[string]string, len(active))
+	for sourceName, outputName := range active {
+		lineageOverrides[outputName] = sourceName
 	}
+	result.columnLineage = tableIdentityColumnLineage(table, columns, lineageOverrides)
 	return TableValue(result), nil
 }
 
@@ -213,11 +209,6 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "DuplicateColumn"; result.planDetails = sourceName+" -> "+newName; result.planSources = []*Table{table}
-	sourceOperation := table.planNode().Operation
-	result.columnLineage = make([]ColumnLineage, 0, len(columns))
-	for _, column := range table.columns {
-		result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, column.Name, sourceOperation))
-	}
-	result.columnLineage = append(result.columnLineage, directColumnLineage(newName, sourceName, sourceOperation))
+	result.columnLineage = tableIdentityColumnLineage(table, columns, map[string]string{newName: sourceName})
 	return TableValue(result), nil
 }
