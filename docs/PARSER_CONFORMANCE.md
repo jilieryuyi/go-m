@@ -30,7 +30,7 @@ The implementation follows the type productions documented in the [Microsoft M t
 | Primitive type | PrimitiveType | Primitive/nullable type fixtures | Partial |
 | Nullable type | NullableType | Nullable value and annotation tests | Implemented initial |
 | List type | ListType | type { number } | Implemented initial |
-| Record type | RecordType, optional fields and open marker | Open record fixture | Implemented initial |
+| Record type | RecordType, optional fields and open marker; every field requires an explicit `= type-expression` | Open record fixture; missing annotation rejection and recovery fixtures | Initial implementation; required field annotations enforced |
 | Function type | Named/optional parameters and return type | type function (...) as ... | Implemented initial |
 | Table type | TableType with closed row record | type table [ A = number, B = text ] | Implemented initial |
 | Expression-backed type | TypeFromExpression for parenthesized expression in type context | type nullable (Type.ForList(...)) | Initial |
@@ -112,3 +112,11 @@ A separate `semantic` package now provides `Analyze(*ast.Program)`. Its initial 
 - Nested section references inside supported expression nodes.
 
 This pass intentionally does not resolve ordinary identifiers or validate let/function lexical scopes, intrinsic names, environment names, types, or dependency cycles. Parsing remains independent: semantic diagnostics are produced only after a syntactically parsed program is available.
+
+
+## P8-02 — Required record type field annotations
+
+- Record-type fields now diagnose a missing `= type-expression` rather than silently producing an untyped field.
+- Recovery preserves commas and closing brackets and continues parsing subsequent fields.
+- The same rule applies to table row record types through the shared parser.
+- Regression fixtures cover missing equals signs, missing types, optional fields without types, and preservation of later valid fields.
