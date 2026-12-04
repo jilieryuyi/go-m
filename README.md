@@ -486,3 +486,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-494 — Path-aware dependency matrix](docs/P7-494.md)
 
 - [P7-495 — Batched exact-source impact queries](docs/P7-495.md)
+
+- [P7-496 — Reusable indexed impact-path queries](docs/P7-496.md)
