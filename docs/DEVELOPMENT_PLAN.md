@@ -3148,3 +3148,7 @@ Extend the shared BFS engine with Context cancellation, explicit depth/state bud
 ## P7-509 — Batch lineage fallback migration
 
 Reuse the shared BFS engine in the large-graph fallback for batch source-impact queries. Preserve per-root path-independent reachability and terminal matching order. Standardize limit validation at public API boundaries. Keep path-aware reverse traversal specialized until the shared engine supports payload-aware state identity without collapsing distinct paths.
+
+## P7-510 — Payload-aware shared lineage traversal
+
+Add a reusable BFS kernel with caller-defined state identity and migrate reverse output-to-source traversal using (node position, interned path ID). Preserve path interning and output semantics. Follow with shared workspace reuse, explicit cancellation/budget tests, and benchmark coverage for path-heavy graphs.
