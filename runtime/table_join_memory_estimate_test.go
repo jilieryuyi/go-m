@@ -248,3 +248,17 @@ func TestJoinMatchTrackingBudgetFormula(t *testing.T) {
 		if _, err := tableJoinMatchTrackingBytes(maxInt); err != nil { t.Fatalf("maximum platform int should fit on this architecture: %v", err) }
 	}
 }
+
+func TestJoinBuildMemoryEstimateSaturatesPublicTotalsAndRejectsInvalidComponents(t *testing.T) {
+	maxInt64 := int64(^uint64(0) >> 1)
+	estimate := JoinBuildMemoryEstimate{MaterializedRowRefs: 1, RightMatchTracking: maxInt64, HashIndexBase: 1}
+	if got := estimate.BudgetBytes(); got != maxInt64 { t.Fatalf("overflowing budget total=%d, want MaxInt64", got) }
+	if got := estimate.TotalBytes(); got != maxInt64 { t.Fatalf("overflowing total=%d, want MaxInt64", got) }
+	if estimate.FitsBudget(maxInt64) { t.Fatal("overflowing estimate unexpectedly fits MaxInt64") }
+	if err := estimate.CheckBudget(maxInt64); !errors.Is(err, ErrJoinBuildMemoryBudget) { t.Fatalf("overflowing estimate CheckBudget error=%v", err) }
+	invalid := JoinBuildMemoryEstimate{HashIndexBase: -1}
+	if invalid.FitsBudget(maxInt64) { t.Fatal("negative estimate component unexpectedly fits") }
+	if err := invalid.CheckBudget(maxInt64); !errors.Is(err, ErrJoinBuildMemoryBudget) { t.Fatalf("negative estimate CheckBudget error=%v", err) }
+	if got, err := checkedJoinEstimateAdd(maxInt64, 1); err == nil || got != 0 { t.Fatalf("checked addition=(%d,%v), want (0,error)", got, err) }
+	if got, err := checkedJoinEstimateAdd(12, 30); err != nil || got != 42 { t.Fatalf("checked addition=(%d,%v), want (42,nil)", got, err) }
+}

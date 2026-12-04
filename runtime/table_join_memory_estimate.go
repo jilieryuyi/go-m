@@ -32,37 +32,40 @@ type JoinBuildMemoryEstimate struct {
 	CompositeFallbackAt int // -1 when every build key is hashable
 }
 
-// TotalBytes returns the sum of all estimate components, including row
-// references for callers comparing the full retained-state estimate.
+// checkedJoinEstimateAdd adds non-negative estimate components without overflow.
+func checkedJoinEstimateAdd(current, delta int64) (int64, error) {
+	if current < 0 || delta < 0 { return 0, fmt.Errorf("negative join memory estimate component: current=%d delta=%d", current, delta) }
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if delta > maxInt64-current { return 0, fmt.Errorf("join memory estimate overflow: %d + %d", current, delta) }
+	return current + delta, nil
+}
+
+func (e JoinBuildMemoryEstimate) budgetBytesChecked() (int64, bool) {
+	components := [...]int64{e.RightMatchTracking, e.HashIndexBase, e.HashKeyStorage, e.HashBucketEntries, e.HashBucketCapacitySlack, e.CompositeFallbackRows, e.CompositeFallbackCapacitySlack}
+	var total int64
+	for _, component := range components { if component < 0 || component > int64(^uint64(0)>>1)-total { return int64(^uint64(0)>>1), false }; total += component }
+	return total, true
+}
+
+// TotalBytes returns the sum of all estimate components, saturating on overflow.
 func (e JoinBuildMemoryEstimate) TotalBytes() int64 {
-	return e.MaterializedRowRefs + e.BudgetBytes()
+	budget, ok := e.budgetBytesChecked()
+	if !ok || e.MaterializedRowRefs < 0 || e.MaterializedRowRefs > int64(^uint64(0)>>1)-budget { return int64(^uint64(0)>>1) }
+	return e.MaterializedRowRefs + budget
 }
 
-// BudgetBytes returns only the components currently charged by the streaming
-// join to EvaluationContext's shared byte budget. MaterializedRowRefs describes
-// retained references in the build snapshot but is not currently charged by
-// JoinLazy; callers must not subtract it from an execution budget.
-func (e JoinBuildMemoryEstimate) BudgetBytes() int64 {
-	return e.RightMatchTracking + e.HashIndexBase + e.HashKeyStorage + e.HashBucketEntries + e.HashBucketCapacitySlack + e.CompositeFallbackRows + e.CompositeFallbackCapacitySlack
-}
+// BudgetBytes returns charged components, saturating on invalid or overflowing totals.
+func (e JoinBuildMemoryEstimate) BudgetBytes() int64 { total, _ := e.budgetBytesChecked(); return total }
 
-// FitsBudget reports whether the currently budget-accounted estimate fits
-// within availableBytes. A negative budget is always rejected.
 func (e JoinBuildMemoryEstimate) FitsBudget(availableBytes int64) bool {
-	return availableBytes >= 0 && e.BudgetBytes() <= availableBytes
+	needed, valid := e.budgetBytesChecked()
+	return availableBytes >= 0 && valid && needed <= availableBytes
 }
 
-// CheckBudget performs a preflight check against an explicitly supplied
-// remaining byte budget. It does not reserve or consume bytes in an
-// EvaluationContext, and it does not account for materializing a lazy source.
 func (e JoinBuildMemoryEstimate) CheckBudget(availableBytes int64) error {
-	if availableBytes < 0 {
-		return ErrInvalidJoinBuildMemoryBudget
-	}
-	needed := e.BudgetBytes()
-	if needed > availableBytes {
-		return fmt.Errorf("%w: need %d bytes, have %d", ErrJoinBuildMemoryBudget, needed, availableBytes)
-	}
+	if availableBytes < 0 { return ErrInvalidJoinBuildMemoryBudget }
+	needed, valid := e.budgetBytesChecked()
+	if !valid || needed > availableBytes { return fmt.Errorf("%w: need %d bytes, have %d", ErrJoinBuildMemoryBudget, needed, availableBytes) }
 	return nil
 }
 
@@ -92,6 +95,7 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 	}
 
 	estimate.BuildRows = len(right.rows)
+	if uint64(len(right.rows)) > uint64(int64(^uint64(0)>>1)/24) { return estimate, fmt.Errorf("join materialized row-reference estimate overflow: rows=%d", len(right.rows)) }
 	estimate.MaterializedRowRefs = int64(len(right.rows)) * 24
 	estimate.HashIndexBase = tableHashIndexBaseBytes
 	estimate.Hashable = true
@@ -115,10 +119,12 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		}
 		if !ok {
 			if estimate.CompositeFallbackAt < 0 { estimate.CompositeFallbackAt = index }
-			estimate.CompositeFallbackRows += tableHashIndexRowSlotBytes
+			estimate.CompositeFallbackRows, err = checkedJoinEstimateAdd(estimate.CompositeFallbackRows, tableHashIndexRowSlotBytes)
+			if err != nil { return JoinBuildMemoryEstimate{}, err }
 			if fallbackLength == fallbackCapacity {
 				nextCapacity, slack := tableSliceGrowthSlack(fallbackCapacity, fallbackLength+1, tableHashIndexRowSlotBytes)
-				estimate.CompositeFallbackCapacitySlack += slack
+				estimate.CompositeFallbackCapacitySlack, err = checkedJoinEstimateAdd(estimate.CompositeFallbackCapacitySlack, slack)
+				if err != nil { return JoinBuildMemoryEstimate{}, err }
 				fallbackCapacity = nextCapacity
 			}
 			fallbackLength++
@@ -127,15 +133,18 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		// The production join charges a key once per distinct bucket and one
 		// eight-byte row index for every hashable build row.
 		if _, exists := estimateKeys[key]; !exists {
-			estimate.HashKeyStorage += tableHashIndexKeyEntryBytes(key)
+			estimate.HashKeyStorage, err = checkedJoinEstimateAdd(estimate.HashKeyStorage, tableHashIndexKeyEntryBytes(key))
+			if err != nil { return JoinBuildMemoryEstimate{}, err }
 			estimateKeys[key] = struct{}{}
 		}
-		estimate.HashBucketEntries += tableHashIndexRowSlotBytes
+		estimate.HashBucketEntries, err = checkedJoinEstimateAdd(estimate.HashBucketEntries, tableHashIndexRowSlotBytes)
+		if err != nil { return JoinBuildMemoryEstimate{}, err }
 		bucketLength := bucketLengths[key]
 		bucketCapacity := bucketCapacities[key]
 		if bucketLength == bucketCapacity {
 			nextCapacity, slack := tableSliceGrowthSlack(bucketCapacity, bucketLength+1, tableHashIndexRowSlotBytes)
-			estimate.HashBucketCapacitySlack += slack
+			estimate.HashBucketCapacitySlack, err = checkedJoinEstimateAdd(estimate.HashBucketCapacitySlack, slack)
+			if err != nil { return JoinBuildMemoryEstimate{}, err }
 			bucketCapacities[key] = nextCapacity
 		}
 		bucketLengths[key] = bucketLength + 1

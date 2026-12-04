@@ -400,3 +400,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-436 — Concurrent operations on a shared working-set owner](docs/P7-436.md)
 
 - [P7-437 — Saturating table slice-growth budget arithmetic](docs/P7-437.md)
+
+- [P7-438 — Checked Join memory estimate aggregation](docs/P7-438.md)
