@@ -1825,3 +1825,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Each revision exercises node deletion and, where possible, an unrelated edge removal plus a new order-preserving edge insertion.
 - Checks full-rebuild parity for graph, forward/reverse adjacency, topology/ranks, terminal positions, dependency rows, and stable-slot invariants after every revision.
 - This increases correctness coverage; it does not claim a measured runtime speedup. Exact-HEAD CI execution remains pending.
+
+
+## P7-632 — Backward-edge repair differential coverage
+
+- Added a deterministic randomized regression for 100 DAGs and sequential backward-edge insertions.
+- The test forces the incremental topological interval repair path while excluding cycle-producing candidates.
+- Each revision checks topological validity, adjacency/dependency parity with a full rebuild, and immutable prior snapshots.
+- This adds correctness coverage; no performance improvement is claimed without benchmark execution.
