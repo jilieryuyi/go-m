@@ -17,6 +17,10 @@ type SectionEnvironment struct {
 	Exports Value
 }
 
+const sectionBindingPrefix = "\\x00section:"
+
+func sectionBindingKey(name string) string { return sectionBindingPrefix + name }
+
 type sharedDefinition struct {
 	section *SectionEnvironment
 	host    bool
@@ -58,17 +62,10 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 	sharedDefinitions := make(map[string][]sharedDefinition)
 	sharedOrder := make([]string, 0)
 	sharedSeen := make(map[string]struct{})
-	sectionNames := make(map[string]struct{}, len(program.Sections))
-	for _, declaration := range program.Sections {
-		sectionNames[declaration.Name.Name] = struct{}{}
-	}
 	// Caller-provided environment bindings are part of the host global scope.
 	// Walk nearest-to-farthest so ordinary lexical shadowing is retained.
 	for scope := environment; scope != nil; scope = scope.Parent() {
 		for _, name := range scope.LocalNames() {
-			if _, isSectionName := sectionNames[name]; isSectionName {
-				continue
-			}
 			if _, exists := sharedSeen[name]; exists {
 				continue
 			}
@@ -83,7 +80,7 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 		if err != nil {
 			return Value{}, fmt.Errorf("section %q: %w", declaration.Name.Name, err)
 		}
-		if err := programScope.Define(section.Name, section.Members); err != nil {
+		if err := programScope.Define(sectionBindingKey(section.Name), section.Members); err != nil {
 			return Value{}, err
 		}
 		sectionEnvironments = append(sectionEnvironments, section)
