@@ -265,7 +265,7 @@ func CloneSection(section *Section) *Section {
 		return nil
 	}
 	clone := *section
-	clone.Attributes = CloneExpr(section.Attributes).(*RecordExpr)
+	clone.Attributes = cloneRecordExpr(section.Attributes)
 	clone.Name = cloneIdentifier(section.Name)
 	clone.Members = make([]*SectionMember, len(section.Members))
 	for i, member := range section.Members {
@@ -280,8 +280,15 @@ func CloneSectionMember(member *SectionMember) *SectionMember {
 		return nil
 	}
 	clone := *member
-	clone.Attributes = CloneExpr(member.Attributes).(*RecordExpr)
+	clone.Attributes = cloneRecordExpr(member.Attributes)
 	clone.Name = cloneIdentifier(member.Name)
 	clone.Value = CloneExpr(member.Value)
 	return &clone
+}
+
+func cloneRecordExpr(record *RecordExpr) *RecordExpr {
+	if record == nil {
+		return nil
+	}
+	return CloneExpr(record).(*RecordExpr)
 }
