@@ -1327,9 +1327,17 @@ func TestTraceColumnImpactPathsRandomDAGMatchesIndependentDFS(t *testing.T) {
 			for nodeIndex, node := range actual.Path { ids[nodeIndex] = node.ID }
 			if !reflect.DeepEqual(ids, want[pathIndex].nodes) ||
 				!reflect.DeepEqual(actual.InputPath, want[pathIndex].inputs) ||
-				!reflect.DeepEqual(actual.SourcePath, want[pathIndex].sourcePath) {
-				t.Fatalf("seed %d path %d mismatch: nodes=%v inputs=%v sourcePath=%v; want %#v",
-					seed, pathIndex, ids, actual.InputPath, actual.SourcePath, want[pathIndex])
+				!reflect.DeepEqual(actual.SourcePath, want[pathIndex].sourcePath) ||
+				len(actual.EdgePath) != len(want[pathIndex].inputs) {
+				t.Fatalf("seed %d path %d mismatch: nodes=%v inputs=%v sourcePath=%v edges=%d; want %#v",
+					seed, pathIndex, ids, actual.InputPath, actual.SourcePath, len(actual.EdgePath), want[pathIndex])
+			}
+			for edgeIndex, edge := range actual.EdgePath {
+				if edge.From != want[pathIndex].nodes[edgeIndex] ||
+					edge.To != want[pathIndex].nodes[edgeIndex+1] ||
+					edge.SourceInputIndex != want[pathIndex].inputs[edgeIndex] {
+					t.Fatalf("seed %d path %d edge %d mismatch: %#v", seed, pathIndex, edgeIndex, edge)
+				}
 			}
 		}
 	}
