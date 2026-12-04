@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"reflect"
 	"errors"
 	"testing"
 	"github.com/jilieryuyi/go-m/parser"
@@ -547,6 +548,14 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 	graph, err := combined.TraceTableLineageGraph()
 	if err != nil { t.Fatalf("trace combine graph: %v", err) }
 	if err := graph.Validate(); err != nil { t.Fatalf("combine graph invalid: %v", err) }
+	var idRoot string
+	for _, root := range graph.Roots { if root.OutputName == "id" { idRoot = root.NodeID } }
+	var idInputs []int
+	for _, edge := range graph.Edges { if edge.From == idRoot { idInputs = append(idInputs, edge.SourceInputIndex) } }
+	if !reflect.DeepEqual(idInputs, []int{0, 2}) { t.Fatalf("id graph inputs = %v, want [0 2]", idInputs) }
+	idTrace, err := combined.TraceColumnLineage("id")
+	if err != nil { t.Fatalf("trace id lineage: %v", err) }
+	if len(idTrace) != 1 || len(idTrace[0].Sources) != 2 { t.Fatalf("id trace = %#v, want two contributing inputs", idTrace) }
 	dependencies := graph.DependencyMatrix()
 	wantColumns := map[string][]string{"id": {"id"}, "shared": {"shared"}, "active": {"active"}}
 	for _, dependency := range dependencies {
