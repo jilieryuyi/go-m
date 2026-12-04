@@ -175,7 +175,8 @@ func invokeMFunction(function Value, arguments []Value, context *EvaluationConte
 	if !ok { return Value{}, ErrTypeMismatch }
 	if closure, ok := callable.(*Closure); ok { return closure.InvokeWithContext(arguments, context) }
 	if native, ok := callable.(*NativeFunction); ok { return native.Invoke(arguments, context) }
-	result := callable.Call(arguments)
+	result, callErr := invokeLegacyCallableWithContext(callable, arguments, context)
+	if callErr != nil { return Value{}, callErr }
 	if result.Kind() == KindError { return Value{}, mErrorFromValue(result) }
 	if !result.IsValid() { return Value{}, fmt.Errorf("function returned an invalid value") }
 	return result, nil
