@@ -58,6 +58,15 @@ type TableColumnImpactQuery struct {
 	MaxPaths int
 }
 
+// LineageGraphIndex builds a validated reusable index for this table's current
+// lineage snapshot. The returned index is detached from subsequent table changes.
+func (t *Table) LineageGraphIndex() (*TableLineageGraphIndex, error) {
+ if t == nil { return nil, fmt.Errorf("cannot index lineage on a nil table") }
+ graph,err:=t.TraceTableLineageGraph()
+ if err!=nil { return nil,err }
+ return NewTableLineageGraphIndex(graph)
+}
+
 // TraceTableLineageGraph uses one shared traversal state for every output root.
 // Common plan-node/column vertices are expanded once and shared by all roots.
 func (t *Table) TraceTableLineageGraph() (TableLineageGraph, error) {
