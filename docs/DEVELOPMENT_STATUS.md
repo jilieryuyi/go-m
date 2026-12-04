@@ -85,6 +85,15 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 - Added post-Unicode-3.0 rejection fixtures for Nag Mundari letters/marks, U+205F whitespace, and U+1E4D0 direct text.
 - Added an explicit final-newline normalization matrix: CR, LF, CRLF, LS and PS suppress the appended CR; NEL remains a lexical newline but does not suppress the document-final CR insertion.
 
+## P7-377 — Incremental Group state-slice capacity budgets
+
+- Added explicit capacity growth and byte-budget reservation for the outer group-state slice in Table.GroupIncremental.
+- The group descriptor, logical groupState slot, and geometric-growth slack are charged atomically before allocating or appending.
+- Added exact accounting coverage for three local groups and a one-byte-short budget regression proving the third group is rejected without mutating retained group state.
+- Updated the existing two-group statistics expectation to include both logical group-state slots.
+- The estimate remains logical and does not include Go map bucket allocation/growth or transitive payloads.
+- Exact-HEAD CI is not yet confirmed; no test pass is claimed.
+
 ## Validation
 
 - CI workflow: .github/workflows/go.yml.
