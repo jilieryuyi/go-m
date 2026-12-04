@@ -3815,3 +3815,18 @@ Expand source-level coverage for empty sections, attributes, malformed nested ex
 ## Current continuation: P8-17 — Section metadata contract
 
 Review the language specification and existing AST/parser behavior for section and member attributes. Document which attributes are retained as metadata, whether/how they are exposed to hosts, and whether attributes influence evaluation. Add tests for AST cloning and parser validation first. Do not invent runtime semantics or eagerly evaluate metadata without an explicit contract.
+
+## P8-17 — M section visibility and global introspection
+
+- [x] Permit qualified access to shared and non-shared members through `SectionName!Member`.
+- [x] Resolve unique shared members by unqualified name across sections.
+- [x] Preserve local-member shadowing over global shared names.
+- [x] Raise `ErrAmbiguousSharedMember` lazily when a shared name has multiple definitions.
+- [x] Add lazy `#sections` (all members) and `#shared` (shared members) records.
+- [x] Correct the earlier P8-14 visibility assertion against the M specification.
+- [ ] Merge host-provided global bindings into `#shared` with explicit collision semantics.
+- [ ] Run tests, vet, race, and exact-HEAD CI when a runner executes job steps.
+
+## Current continuation: P8-18 — Host global environment and section linking
+
+Specify how caller-provided global bindings coexist with section-shared names, define collision behavior, and implement a stable merged `#shared` view. Then add document-linking support only after its opaque shared-record contract and closure behavior are tested.
