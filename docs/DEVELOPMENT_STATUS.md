@@ -5910,7 +5910,7 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 
 ## P7-536 — List/Record/Table optional-parameter metadata audit (2026-12-04)
 
-- Expanded the explicit optional-parameter metadata matrix from 11 to 45 standard-library functions.
-- Added coverage for Splitter and Combiner factory functions and 34 Table operations, including constructors, transformations, grouping, joins, projections and row selection.
+- Expanded the explicit optional-parameter metadata matrix from 11 to 46 standard-library functions.
+- Added coverage for Splitter and Combiner factory functions and 29 Table operations, including constructors, transformations, grouping, joins, projections and row selection.
 - The matrix checks every parameter position, not only the number of optional arguments, so regressions that move an optional marker to the wrong parameter are detected.
 - Runtime invocation coverage remains intentionally separate; optional metadata alone does not prove omitted-argument semantics. Exact-HEAD CI is still failing without accessible job logs, so no passing test result is claimed.
