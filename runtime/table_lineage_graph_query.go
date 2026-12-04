@@ -816,6 +816,161 @@ func (i *TableLineageGraphIndex) DownstreamManyWithContext(ctx context.Context, 
 	return i.traverseManyWithContext(ctx, nodeIDs, true, options)
 }
 
+// LineageMultiSourceResult describes nodes reached by a simultaneous multi-source BFS.
+// SourceByNode records the first (nearest) start that reached each returned node;
+// ties follow the caller's start order and the graph's adjacency order.
+// DepthByNode records the shortest distance from that selected start.
+type LineageMultiSourceResult struct {
+	Nodes        []ColumnLineageGraphNode
+	SourceByNode map[string]string
+	DepthByNode  map[string]int
+}
+
+// traverseMultiSourceWithContext performs one simultaneous BFS seeded by all
+// distinct valid starts. MaxStates is a global unique-node budget for the batch.
+func (i *TableLineageGraphIndex) traverseMultiSourceWithContext(
+	ctx context.Context,
+	nodeIDs []string,
+	reverse bool,
+	options LineageTraversalOptions,
+) (LineageMultiSourceResult, error) {
+	if i == nil {
+		return LineageMultiSourceResult{}, fmt.Errorf("cannot traverse a nil lineage graph index")
+	}
+	if err := validateLineageTraversal(ctx, options); err != nil {
+		return LineageMultiSourceResult{}, err
+	}
+	starts := make([]int, 0, len(nodeIDs))
+	startSet := make(map[int]struct{}, len(nodeIDs))
+	for _, nodeID := range nodeIDs {
+		if err := ctx.Err(); err != nil {
+			return LineageMultiSourceResult{}, err
+		}
+		position, exists := i.positions[nodeID]
+		if !exists {
+			continue
+		}
+		if _, duplicate := startSet[position]; duplicate {
+			continue
+		}
+		startSet[position] = struct{}{}
+		starts = append(starts, position)
+	}
+	if len(starts) == 0 {
+		return LineageMultiSourceResult{
+			Nodes: []ColumnLineageGraphNode{},
+			SourceByNode: map[string]string{},
+			DepthByNode: map[string]int{},
+		}, nil
+	}
+
+	maxStates := options.MaxStates
+	if maxStates == 0 {
+		maxStates = len(i.graph.Nodes)
+	}
+	workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
+	workspace.denseStateCount = 0
+	if shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
+		workspace.denseStateCount = len(i.graph.Nodes)
+	}
+	defer releaseLineageIndexWorkspace(workspace)
+	workspace.reset(maxStates)
+	defer func() {
+		clear(workspace.queue)
+		workspace.queue = workspace.queue[:0]
+		clear(workspace.visited)
+		workspace.advanceDenseGeneration()
+		workspace.visitedCount = 0
+	}()
+
+	if len(starts) > maxStates {
+		return LineageMultiSourceResult{}, fmt.Errorf("lineage traversal exceeded maximum states (%d)", maxStates)
+	}
+	depths := make([]int, len(i.graph.Nodes))
+	sources := make([]int, len(i.graph.Nodes))
+	for position := range depths {
+		depths[position] = -1
+		sources[position] = -1
+	}
+	for _, start := range starts {
+		workspace.markVisited(start, start)
+		workspace.queue = append(workspace.queue, lineageTraversalState[int]{position: start, payload: 0})
+		depths[start] = 0
+		sources[start] = start
+	}
+
+	for head := 0; head < len(workspace.queue); head++ {
+		if err := ctx.Err(); err != nil {
+			return LineageMultiSourceResult{}, err
+		}
+		current := workspace.queue[head]
+		currentID := i.graph.Nodes[current.position].ID
+		edges := i.forward[currentID]
+		if reverse {
+			edges = i.reverse[currentID]
+		}
+		for _, edge := range edges {
+			if err := ctx.Err(); err != nil {
+				return LineageMultiSourceResult{}, err
+			}
+			nextID := edge.To
+			if reverse {
+				nextID = edge.From
+			}
+			nextPosition, exists := i.positions[nextID]
+			if !exists || workspace.hasVisited(nextPosition, nextPosition) {
+				continue
+			}
+			if options.MaxDepth > 0 && current.payload >= options.MaxDepth {
+				return LineageMultiSourceResult{}, fmt.Errorf("lineage traversal exceeded maximum depth (%d)", options.MaxDepth)
+			}
+			if workspace.visitedCount >= maxStates {
+				return LineageMultiSourceResult{}, fmt.Errorf("lineage traversal exceeded maximum states (%d)", maxStates)
+			}
+			nextDepth := current.payload + 1
+			workspace.markVisited(nextPosition, nextPosition)
+			workspace.queue = append(workspace.queue, lineageTraversalState[int]{position: nextPosition, payload: nextDepth})
+			depths[nextPosition] = nextDepth
+			sources[nextPosition] = sources[current.position]
+		}
+	}
+
+	result := LineageMultiSourceResult{
+		Nodes: make([]ColumnLineageGraphNode, 0, workspace.visitedCount-len(starts)),
+		SourceByNode: make(map[string]string, workspace.visitedCount-len(starts)),
+		DepthByNode: make(map[string]int, workspace.visitedCount-len(starts)),
+	}
+	for position, node := range i.graph.Nodes {
+		if err := ctx.Err(); err != nil {
+			return LineageMultiSourceResult{}, err
+		}
+		if depths[position] < 0 {
+			continue
+		}
+		if _, isStart := startSet[position]; isStart {
+			continue
+		}
+		copyNode := node
+		copyNode.SourcePath = append([]string(nil), node.SourcePath...)
+		result.Nodes = append(result.Nodes, copyNode)
+		result.SourceByNode[node.ID] = i.graph.Nodes[sources[position]].ID
+		result.DepthByNode[node.ID] = depths[position]
+	}
+	return result, nil
+}
+
+// UpstreamMultiSourceWithContext performs one simultaneous BFS from multiple
+// nodes and returns their union of upstream dependencies with nearest-start attribution.
+func (i *TableLineageGraphIndex) UpstreamMultiSourceWithContext(ctx context.Context, nodeIDs []string, options LineageTraversalOptions) (LineageMultiSourceResult, error) {
+	return i.traverseMultiSourceWithContext(ctx, nodeIDs, false, options)
+}
+
+// DownstreamMultiSourceWithContext performs one simultaneous BFS from multiple
+// nodes and returns their union of downstream outputs with nearest-start attribution.
+func (i *TableLineageGraphIndex) DownstreamMultiSourceWithContext(ctx context.Context, nodeIDs []string, options LineageTraversalOptions) (LineageMultiSourceResult, error) {
+	return i.traverseMultiSourceWithContext(ctx, nodeIDs, true, options)
+}
+
 // FindPath returns the deterministic shortest output-to-input path.
 func (i *TableLineageGraphIndex) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
 	path, found, _ := i.FindPathWithContext(context.Background(), fromID, toID, LineageTraversalOptions{})
