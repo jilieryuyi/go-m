@@ -100,3 +100,75 @@ func assertPanics(t *testing.T, fn func()) {
 	}()
 	fn()
 }
+
+
+func TestCloneProgramDetachesExpressionAndSectionTree(t *testing.T) {
+	original := &Program{
+		Expression: &RecordExpr{Fields: []*RecordField{{
+			Name: &Identifier{Name: "root"},
+			Value: &Literal{Kind: token.Text, Value: "original"},
+		}}},
+		Sections: []*Section{{
+			Name: &Identifier{Name: "Section"},
+			Attributes: &RecordExpr{Fields: []*RecordField{{
+				Name: &Identifier{Name: "Documentation"},
+				Value: &Literal{Kind: token.Text, Value: "section"},
+			}}},
+			Members: []*SectionMember{{
+				Name: &Identifier{Name: "Member"},
+				Shared: true,
+				Attributes: &RecordExpr{Fields: []*RecordField{{
+					Name: &Identifier{Name: "Tag"},
+					Value: &Literal{Kind: token.Text, Value: "member"},
+				}}},
+				Value: &FunctionExpr{Body: &Literal{Kind: token.Number, Value: "1"}},
+			}},
+		}},
+	}
+	clone := CloneProgram(original)
+
+	original.Expression.(*RecordExpr).Fields[0].Name.Name = "changed-root"
+	original.Expression.(*RecordExpr).Fields[0].Value.(*Literal).Value = "changed"
+	original.Sections[0].Name.Name = "ChangedSection"
+	original.Sections[0].Attributes.Fields[0].Value.(*Literal).Value = "changed-section"
+	original.Sections[0].Members[0].Name.Name = "ChangedMember"
+	original.Sections[0].Members[0].Attributes.Fields[0].Name.Name = "ChangedTag"
+	original.Sections[0].Members[0].Value.(*FunctionExpr).Body.(*Literal).Value = "99"
+
+	if got := clone.Expression.(*RecordExpr).Fields[0].Name.Name; got != "root" {
+		t.Fatalf("cloned expression name = %q", got)
+	}
+	if got := clone.Expression.(*RecordExpr).Fields[0].Value.(*Literal).Value; got != "original" {
+		t.Fatalf("cloned expression value = %q", got)
+	}
+	section := clone.Sections[0]
+	if section.Name.Name != "Section" || section.Attributes.Fields[0].Value.(*Literal).Value != "section" {
+		t.Fatalf("section clone shares mutable descendants: %#v", section)
+	}
+	member := section.Members[0]
+	if member.Name.Name != "Member" || member.Attributes.Fields[0].Name.Name != "Tag" ||
+		member.Value.(*FunctionExpr).Body.(*Literal).Value != "1" {
+		t.Fatalf("section member clone shares mutable descendants: %#v", member)
+	}
+}
+
+func TestCloneProgramPreservesNilOptionalNodes(t *testing.T) {
+	clone := CloneProgram(&Program{
+		Sections: []*Section{nil, {
+			Name: &Identifier{Name: "S"},
+			Members: []*SectionMember{nil, {
+				Name: &Identifier{Name: "M"},
+			}},
+		}},
+	})
+	if clone.Sections[0] != nil || clone.Sections[1].Attributes != nil ||
+		clone.Sections[1].Members[0] != nil || clone.Sections[1].Members[1].Attributes != nil {
+		t.Fatalf("clone did not preserve nil optional nodes: %#v", clone)
+	}
+}
+
+func TestCloneProgramNil(t *testing.T) {
+	if CloneProgram(nil) != nil {
+		t.Fatal("CloneProgram(nil) must return nil")
+	}
+}
