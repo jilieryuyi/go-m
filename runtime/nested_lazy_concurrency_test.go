@@ -380,3 +380,115 @@ func TestThunkPanicIsRecoveredAndMemoized(t *testing.T) {
 		t.Fatalf("panic evaluator calls = %d, want 1", got)
 	}
 }
+
+
+func TestThunkWaitersWithDifferentDeadlinesAreIsolated(t *testing.T) {
+	ownerEntered := make(chan struct{})
+	releaseOwner := make(chan struct{})
+	var calls atomic.Int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls.Add(1)
+		close(ownerEntered)
+		<-releaseOwner
+		return NumberFromInt64(610), nil
+	})
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		value, err := thunk.Force(NewEvaluationContext())
+		if err == nil && value.String() != "610" {
+			err = ErrTypeMismatch
+		}
+		ownerResult <- err
+	}()
+	select {
+	case <-ownerEntered:
+	case <-time.After(time.Second):
+		t.Fatal("owner evaluator did not start")
+	}
+
+	shortCtx, cancelShort := context.WithTimeout(context.Background(), 25*time.Millisecond)
+	defer cancelShort()
+	shortResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContextWithContext(shortCtx))
+		shortResult <- err
+	}()
+
+	longCtx, cancelLong := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelLong()
+	longResult := make(chan error, 1)
+	go func() {
+		value, err := thunk.Force(NewEvaluationContextWithContext(longCtx))
+		if err == nil && value.String() != "610" {
+			err = ErrTypeMismatch
+		}
+		longResult <- err
+	}()
+
+	select {
+	case err := <-shortResult:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			close(releaseOwner)
+			t.Fatalf("short-deadline waiter error = %v, want context.DeadlineExceeded", err)
+		}
+	case <-time.After(time.Second):
+		close(releaseOwner)
+		t.Fatal("short-deadline waiter did not leave the condition wait")
+	}
+
+	close(releaseOwner)
+	if err := <-ownerResult; err != nil {
+		t.Fatalf("owner failed after short waiter deadline: %v", err)
+	}
+	if err := <-longResult; err != nil {
+		t.Fatalf("long-deadline waiter was affected by short waiter: %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("evaluator calls = %d, want 1", got)
+	}
+}
+
+func TestThunkCancellationWinsOverConcurrentEvaluatorPanic(t *testing.T) {
+	var calls atomic.Int32
+	panicEntered := make(chan struct{})
+	releasePanic := make(chan struct{})
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		if calls.Add(1) == 1 {
+			close(panicEntered)
+			<-releasePanic
+			panic("late extension panic")
+		}
+		return NumberFromInt64(987), nil
+	})
+
+	ownerCtx, cancelOwner := context.WithCancel(context.Background())
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContextWithContext(ownerCtx))
+		ownerResult <- err
+	}()
+	select {
+	case <-panicEntered:
+	case <-time.After(time.Second):
+		cancelOwner()
+		t.Fatal("panic-producing evaluator did not start")
+	}
+
+	// Cancellation is established before the evaluator is allowed to panic.
+	// Force rechecks the owner context under the publication lock, so the
+	// context-scoped failure wins and the thunk remains retryable.
+	cancelOwner()
+	close(releasePanic)
+	if err := <-ownerResult; !errors.Is(err, context.Canceled) {
+		t.Fatalf("owner result = %v, want context.Canceled to win publication", err)
+	}
+
+	value, err := thunk.Force(NewEvaluationContext())
+	if err != nil || value.String() != "987" {
+		t.Fatalf("retry after canceled panic: value=%v err=%v", value, err)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("evaluator calls = %d, want canceled panic attempt plus successful retry", got)
+	}
+}
