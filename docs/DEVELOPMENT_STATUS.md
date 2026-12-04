@@ -5168,3 +5168,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added post-source-Next checks (including EOF), post-accumulator-factory ownership checks, post-Add checks, and post-Result checks so callbacks cannot silently cancel while the operation continues or publishes a result.
 - Added regression tests for source EOF cancellation, Add cancellation, and Result cancellation; tests assert no partial result and exactly-once cleanup.
 - Go tests remain unverified because GitHub Actions has been failing before runner assignment; the latest available job reports runner_id=0 and no steps.
+
+
+## P7-450 — Fused Distinct ordering and rejected-duplicate differential matrix (2026-12-04)
+
+- Extended both fused operator orders with a key that is first rejected and later accepted, followed by a duplicate accepted row; the key must be emitted exactly once.
+- Added a multi-key case that verifies stable first-accepted-occurrence order while one key's first appearance is rejected.
+- The regression compares complete fused and composed rows, expected identifiers/order, predicate call counts, and exactly-once source cleanup.
+- Exact-HEAD Go formatting/tests/race/vet remain unverified. The latest push has no associated workflow run, and earlier runner-allocation failures are not passing evidence.
