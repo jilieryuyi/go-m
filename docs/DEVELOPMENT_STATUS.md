@@ -6206,3 +6206,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added tests for metadata attachment, invalid metadata types, metadata evaluation errors, and compiled/interpreted parity.
 - Standard-library metadata accessors/replacement, serialization, merge rules, and transform propagation remain unimplemented.
 - Exact-HEAD CI test execution remains unverified.
+
+
+## P7-570 — Standard-library metadata functions (2026-12-04)
+
+- Implemented Value.Metadata(value) and Value.ReplaceMetadata(value, metadata).
+- Metadata returns an empty record when the value has no metadata; ReplaceMetadata replaces rather than merges the existing record.
+- Both APIs use the shared record validation path. Standard-library signatures added and StandardLibraryVersion incremented to 75.
+- Added tests for metadata access, empty metadata, replacement, and invalid metadata types.
+- Metadata propagation through all transforms and serialization remains unverified/incomplete.
+- Exact-HEAD CI test execution has not been confirmed.
