@@ -779,4 +779,14 @@ func TestTableLineageGraphIndexTraversalUsesStableSlotsAfterAppendAndEdgePatch(t
 	if _, found := patched.FindPath("root", "source"); found {
 		t.Fatal("FindPath crossed a deleted node slot")
 	}
+	multi, err := patched.DownstreamMultiSourceWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
+	if err != nil { t.Fatal(err) }
+	if len(multi.Nodes) != 1 || multi.Nodes[0].ID != "new" || multi.DepthByNode["new"] != 1 || multi.SourceByNode["new"] != "root" {
+		t.Fatalf("multi-source traversal after tombstone returned %#v", multi)
+	}
+	upstream, err := patched.UpstreamMultiSourceWithContext(context.Background(), []string{"new"}, LineageTraversalOptions{})
+	if err != nil { t.Fatal(err) }
+	if len(upstream.Nodes) != 1 || upstream.Nodes[0].ID != "root" || upstream.DepthByNode["root"] != 1 {
+		t.Fatalf("reverse multi-source traversal after tombstone returned %#v", upstream)
+	}
 }
