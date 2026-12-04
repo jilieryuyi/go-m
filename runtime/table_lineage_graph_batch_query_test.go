@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"reflect"
 	"testing"
 )
@@ -53,5 +54,44 @@ func TestTableLineageGraphIndexBatchSourceImpactValidatesSelectors(t *testing.T)
 	var nilIndex *TableLineageGraphIndex
 	if _, err := nilIndex.OutputsDependingOnSources([]TableColumnDependencySource{{PlanNodeID: "p0", ColumnName: "amount"}}); err == nil {
 		t.Fatal("expected nil index to fail")
+	}
+}
+
+
+func TestTableLineageGraphIndexBatchSourceImpactHonorsContext(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p1", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source"}},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	selectors := []TableColumnDependencySource{{PlanNodeID: "p0", ColumnName: "value"}}
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := index.OutputsDependingOnSourcesWithContext(cancelled, selectors); err != context.Canceled {
+		t.Fatalf("pre-cancelled batch query error = %v, want context.Canceled", err)
+	}
+	if _, err := index.OutputsDependingOnSourcesWithContext(nil, selectors); err == nil {
+		t.Fatal("nil context should be rejected")
+	}
+
+	progressive := &cancelAfterErrContext{Context: context.Background(), cancelAt: 2}
+	if _, err := index.OutputsDependingOnSourcesWithContext(progressive, selectors); err != context.Canceled {
+		t.Fatalf("in-propagation cancellation error = %v, want context.Canceled", err)
+	}
+
+	got, err := index.OutputsDependingOnSourcesWithContext(context.Background(), selectors)
+	if err != nil {
+		t.Fatalf("live-context batch query: %v", err)
+	}
+	if len(got) != 1 || !reflect.DeepEqual(got[0].OutputNames, []string{"out"}) {
+		t.Fatalf("unexpected live-context batch result: %#v", got)
 	}
 }
