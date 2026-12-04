@@ -1,8 +1,6 @@
 package runtime
 
 import (
-	"fmt"
-
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
@@ -52,4 +50,3 @@ func validatedArgumentThunk(
 	})
 }
 
-var _ = fmt.Sprintf
