@@ -6123,3 +6123,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - A plan owns a deep-cloned AST snapshot and can be evaluated repeatedly against different environments and evaluation contexts.
 - Added regression tests for AST mutation isolation, environment reuse, lazy let/list behavior, nil inputs, and nil receivers.
 - Scope is intentionally a prepared AST snapshot, not bytecode or a compiled dispatch graph. Local tests remain unexecuted; CI is pending.
+
+- Follow-up coverage now includes concurrent reuse with independent environments and a benchmark contrasting compile-once with repeated plan creation. Benchmark numbers are not available because Go execution has not been run here.
