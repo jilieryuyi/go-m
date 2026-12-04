@@ -4,7 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/jilieryuyi/go-m/ast"\n\t"github.com/jilieryuyi/go-m/parser"\n\t"github.com/jilieryuyi/go-m/token"
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/token"
 )
 
 // These integration tests exercise legacy Callable values through the same
@@ -158,7 +160,24 @@ func TestRecordTransformFieldsLegacyCallbackReleasesDepthOnPanic(t *testing.T) {
 	}
 }
 
-type nullArgumentLegacyCallable struct {\n\tcontext *EvaluationContext\n\tcalls int\n\tgotNull bool\n\tnestedErr error\n}\n\nfunc (callable *nullArgumentLegacyCallable) Call(arguments []Value) Value {\n\tcallable.calls++\n\tcallable.gotNull = len(arguments) == 1 && arguments[0].Kind() == KindNull\n\t_, callable.nestedErr = NewEvaluator().EvaluateWithContext(\n\t\t&ast.Literal{Kind: token.Number, Value: "1"},\n\t\tNewEnvironment(nil), callable.context,\n\t)\n\treturn NumberFromInt64(99)\n}\n\ntype fixedValueLegacyCallable struct {
+type nullArgumentLegacyCallable struct {
+	context *EvaluationContext
+	calls int
+	gotNull bool
+	nestedErr error
+}
+
+func (callable *nullArgumentLegacyCallable) Call(arguments []Value) Value {
+	callable.calls++
+	callable.gotNull = len(arguments) == 1 && arguments[0].Kind() == KindNull
+	_, callable.nestedErr = NewEvaluator().EvaluateWithContext(
+		&ast.Literal{Kind: token.Number, Value: "1"},
+		NewEnvironment(nil), callable.context,
+	)
+	return NumberFromInt64(99)
+}
+
+type fixedValueLegacyCallable struct {
 	value Value
 }
 
@@ -226,7 +245,10 @@ func TestRecordTransformFieldsUseNullLegacyCallbackSharesEvaluationDepthBudget(t
 	if extension.calls != 1 {
 		t.Fatalf("legacy callback calls = %d, want 1", extension.calls)
 	}
-	if !extension.gotNull {\n\t\tt.Fatal("UseNull callback argument was not null")\n\t}\n\tif !errors.Is(extension.nestedErr, ErrEvaluationDepthLimit) {
+	if !extension.gotNull {
+		t.Fatal("UseNull callback argument was not null")
+	}
+	if !errors.Is(extension.nestedErr, ErrEvaluationDepthLimit) {
 		t.Fatalf("nested evaluation error = %v, want depth limit", extension.nestedErr)
 	}
 	if depth := ctx.DepthConsumed(); depth != 0 {
