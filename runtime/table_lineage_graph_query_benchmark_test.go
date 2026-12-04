@@ -1,0 +1,91 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"testing"
+)
+
+var lineageBFSBenchmarkSink int
+
+func benchmarkLineageIndex(b *testing.B, nodeCount int, edges func(int) []int) *TableLineageGraphIndex {
+	b.Helper()
+	graph := TableLineageGraph{
+		Nodes: make([]ColumnLineageGraphNode, nodeCount),
+	}
+	for position := range graph.Nodes {
+		id := fmt.Sprintf("bench-%d", position)
+		graph.Nodes[position] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Column: id}
+	}
+	for from := 0; from < nodeCount; from++ {
+		for _, to := range edges(from) {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+				From: graph.Nodes[from].ID,
+				To:   graph.Nodes[to].ID,
+			})
+		}
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		b.Fatalf("create benchmark lineage index: %v", err)
+	}
+	return index
+}
+
+func BenchmarkTableLineageGraphIndexBFS(b *testing.B) {
+	const nodeCount = 4096
+	benchmarks := []struct {
+		name  string
+		edges func(int) []int
+	}{
+		{
+			name: "chain",
+			edges: func(from int) []int {
+				if from+1 < nodeCount {
+					return []int{from + 1}
+				}
+				return nil
+			},
+		},
+		{
+			name: "sparse",
+			edges: func(from int) []int {
+				var result []int
+				if from+1 < nodeCount {
+					result = append(result, from+1)
+				}
+				if from+17 < nodeCount {
+					result = append(result, from+17)
+				}
+				return result
+			},
+		},
+		{
+			name: "high_fan_out",
+			edges: func(from int) []int {
+				if from == 0 {
+					result := make([]int, 0, nodeCount-1)
+					for to := 1; to < nodeCount; to++ {
+						result = append(result, to)
+					}
+					return result
+				}
+				return nil
+			},
+		},
+	}
+	for _, benchmark := range benchmarks {
+		b.Run(benchmark.name, func(b *testing.B) {
+			index := benchmarkLineageIndex(b, nodeCount, benchmark.edges)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				result, err := index.breadthFirst(context.Background(), 0, false, LineageTraversalOptions{}, nil)
+				if err != nil {
+					b.Fatal(err)
+				}
+				lineageBFSBenchmarkSink = len(result.order)
+			}
+		})
+	}
+}
