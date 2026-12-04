@@ -5678,3 +5678,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Reverse source traversal intentionally remains specialized because path-prefix identity is part of its visited-state key.
 - Documentation: [P7-509](P7-509.md).
 - Test execution remains pending a functioning Go runner.
+
+## P7-510 — Payload-aware shared lineage traversal (2026-12-04)
+
+- Added a generic BFS kernel with caller-defined comparable state identity.
+- Migrated reverse output-to-source traversal to the shared kernel using (node position, interned path ID) as the identity.
+- Preserved path interning, path budgets, terminal path ordering, and source materialization.
+- Added tests for distinct payloads at the same node and maximum-state enforcement.
+- Fixed the traversal error variable scope after static review.
+- Documentation: [P7-510](P7-510.md).
+- Go 1.23.2 exists in the execution container, but the repository checkout could not be fetched because outbound DNS/network access to GitHub is unavailable. Full gofmt and go test have therefore not been run; hosted Actions has also previously failed before runner allocation.
