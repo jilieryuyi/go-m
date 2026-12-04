@@ -74,38 +74,48 @@ func ExecuteTableLineageGraphRevision(
 		results := make([]stageResult, len(stage.Nodes))
 		stageCtx, cancel := context.WithCancel(ctx)
 		var wg sync.WaitGroup
-		sem := make(chan struct{}, maxConcurrency)
+		workers := maxConcurrency
+		if workers > len(stage.Nodes) {
+			workers = len(stage.Nodes)
+		}
+		jobs := make(chan int, len(stage.Nodes))
+		for i := range stage.Nodes {
+			jobs <- i
+		}
+		close(jobs)
 
-		for i, scheduled := range stage.Nodes {
-			i, scheduled := i, scheduled
+		for worker := 0; worker < workers; worker++ {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				select {
-				case sem <- struct{}{}:
-				case <-stageCtx.Done():
-					results[i] = stageResult{id: scheduled.NodeID, err: stageCtx.Err()}
-					return
-				}
-				defer func() { <-sem }()
-
-				inputs := make(map[string]any, len(dependencies[scheduled.NodeID]))
-				for _, dependencyID := range dependencies[scheduled.NodeID] {
-					value, ok := values[dependencyID]
-					if !ok {
-						results[i] = stageResult{id: scheduled.NodeID, err: fmt.Errorf("node %q dependency %q has no execution result", scheduled.NodeID, dependencyID)}
-						cancel()
-						return
+				for i := range jobs {
+					scheduled := stage.Nodes[i]
+					if err := stageCtx.Err(); err != nil {
+						results[i] = stageResult{id: scheduled.NodeID, err: err}
+						continue
 					}
-					inputs[dependencyID] = value
+
+					inputs := make(map[string]any, len(dependencies[scheduled.NodeID]))
+					for _, dependencyID := range dependencies[scheduled.NodeID] {
+						value, ok := values[dependencyID]
+						if !ok {
+							results[i] = stageResult{id: scheduled.NodeID, err: fmt.Errorf("node %q dependency %q has no execution result", scheduled.NodeID, dependencyID)}
+							cancel()
+							break
+						}
+						inputs[dependencyID] = value
+					}
+					if results[i].err != nil {
+						continue
+					}
+					value, evalErr := evaluate(stageCtx, nodeByID[scheduled.NodeID], inputs)
+					if evalErr != nil {
+						results[i] = stageResult{id: scheduled.NodeID, err: fmt.Errorf("evaluate lineage node %q: %w", scheduled.NodeID, evalErr)}
+						cancel()
+						continue
+					}
+					results[i] = stageResult{id: scheduled.NodeID, value: value}
 				}
-				value, evalErr := evaluate(stageCtx, nodeByID[scheduled.NodeID], inputs)
-				if evalErr != nil {
-					results[i] = stageResult{id: scheduled.NodeID, err: fmt.Errorf("evaluate lineage node %q: %w", scheduled.NodeID, evalErr)}
-					cancel()
-					return
-				}
-				results[i] = stageResult{id: scheduled.NodeID, value: value}
 			}()
 		}
 		wg.Wait()
