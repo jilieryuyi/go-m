@@ -52,11 +52,19 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 	for _, lookup := range plan.Reusable {
 		if _, ok := nodeByID[lookup.AfterNodeID]; !ok { return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("execution plan references unknown reusable node %q", lookup.AfterNodeID) }
 		if _, duplicate := reused[lookup.AfterNodeID]; duplicate { return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("execution plan contains duplicate reusable node %q", lookup.AfterNodeID) }
+		if !lookup.Hit { return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("reusable node %q has no cache hit", lookup.AfterNodeID) }
 		if _, conflict := recompute[lookup.AfterNodeID]; conflict { return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("node %q is both reusable and recompute", lookup.AfterNodeID) }
 		reused[lookup.AfterNodeID] = struct{}{}
 	}
 	if len(recompute)+len(reused) != len(nodeByID) {
 		return TableLineageGraphRevisionExecutionSchedule{}, fmt.Errorf("execution plan covers %d of %d graph nodes", len(recompute)+len(reused), len(nodeByID))
+	}
+
+	// Build consumer-to-dependency adjacency once. Reusing it for every output
+	// avoids rescanning the complete edge list for each visited node.
+	dependencies := make(map[string][]string, len(nodeByID))
+	for _, edge := range graph.Edges {
+		dependencies[edge.From] = append(dependencies[edge.From], edge.To)
 	}
 
 	outputsByNode := make(map[string][]string, len(nodeByID))
@@ -68,7 +76,7 @@ func BuildTableLineageGraphRevisionExecutionSchedule(graph TableLineageGraph, pl
 			if _, ok := seen[id]; ok { continue }
 			seen[id] = struct{}{}
 			if _, ok := recompute[id]; ok { outputsByNode[id] = append(outputsByNode[id], root.OutputName) }
-			for _, edge := range graph.Edges { if edge.From == id { queue = append(queue, edge.To) } }
+			queue = append(queue, dependencies[id]...)
 		}
 	}
 	for id := range outputsByNode { sort.Strings(outputsByNode[id]) }
