@@ -3194,3 +3194,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 - Runtime evaluation now has the same typed-nil defensive boundary as AST cloning.
 - Next, complete the AST node/clone coverage inventory and add systematic nested-mutation tests. Then prioritize missing M language semantics and standard-library coverage before introducing a broad execution-plan layer.
+
+
+## P7-559 follow-up
+
+- Keep the Expr/TypeExpr clone coverage matrices synchronized whenever AST nodes are added.
+- Next audit nested child mutation coverage and the clone contract for every auxiliary AST container (parameters, arguments, fields, sections).
+- Then move back toward runtime feature completeness; do not introduce a broad execution-plan cache until cache ownership and lazy evaluation behavior are specified and tested.
