@@ -283,3 +283,31 @@ func sortStrings(values []string) {
 		}
 	}
 }
+
+// snapshotEnvironment copies the visible lexical binding tables while
+// retaining immutable Values and lazy thunk identities. Linked M documents
+// use this at evaluation time so bindings added to the caller later cannot
+// silently enter the document's captured global environment.
+func snapshotEnvironment(source *Environment) *Environment {
+	if source == nil {
+		return NewEnvironment(nil)
+	}
+	parent := snapshotEnvironment(source.parent)
+	snapshot := NewEnvironment(parent)
+
+	source.mu.RLock()
+	copied := make(map[string]*binding, len(source.bindings))
+	for name, slot := range source.bindings {
+		slot.mu.RLock()
+		copied[name] = &binding{
+			value:       slot.value,
+			thunk:       slot.thunk,
+			initialized: slot.initialized,
+		}
+		slot.mu.RUnlock()
+	}
+	source.mu.RUnlock()
+
+	snapshot.bindings = copied
+	return snapshot
+}
