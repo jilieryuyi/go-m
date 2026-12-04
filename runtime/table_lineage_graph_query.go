@@ -272,6 +272,7 @@ type TableLineageGraphIndex struct {
  topologicalRanks []int
  terminalPositions []int
  dependencyMatrix []TableColumnDependency
+ outputRefs map[string][]string
  // stableSlots maps immutable node identities to append-only slot IDs. Empty
  // entries in slotIDs are tombstones and are never reused within a lineage.
  stableSlots map[string]int
@@ -342,6 +343,7 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
  index.topologicalRanks = buildTableLineageTopologicalRanks(index.topological, len(snapshot.Nodes))
  for _, root := range snapshot.Roots { index.roots[root.OutputName] = root.NodeID }
  index.dependencyMatrix = snapshot.DependencyMatrix()
+ index.outputRefs = buildTableLineageOutputReferences(snapshot.Roots, index.forward)
  index.outputRefs = buildTableLineageOutputReferences(snapshot.Roots, index.forward)
  rebuildLineageStableSlotAdjacency(index)
  index.initialized = true
