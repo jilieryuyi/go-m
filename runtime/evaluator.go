@@ -504,11 +504,15 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 		}
 
-		if pair.left.Kind() == KindList && pair.dynamic {
+		if pair.left.Kind() == KindList && !pair.dynamic && pair.index >= pair.length {
+			state.pending = state.pending[:last]
+			continue
+		}
+		if pair.left.Kind() == KindList {
 			if !pair.leftReady && !pair.leftDone {
 				if err := context.consumeRows(1); err != nil { return false, err }
 				value, err := pair.left.ListItem(context, pair.index)
-				if errors.Is(err, ErrListIndexOutOfRange) {
+				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.leftDone = true
 				} else if err != nil {
 					return false, err
@@ -519,7 +523,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			if !pair.rightReady && !pair.rightDone {
 				if err := context.consumeRows(1); err != nil { return false, err }
 				value, err := pair.right.ListItem(context, pair.index)
-				if errors.Is(err, ErrListIndexOutOfRange) {
+				if errors.Is(err, ErrListIndexOutOfRange) && pair.dynamic {
 					pair.rightDone = true
 				} else if err != nil {
 					return false, err
@@ -527,7 +531,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					pair.rightValue, pair.rightReady = value, true
 				}
 			}
-			if pair.leftDone || pair.rightDone {
+			if pair.dynamic && (pair.leftDone || pair.rightDone) {
 				if pair.leftDone && pair.rightDone {
 					state.pending = state.pending[:last]
 					continue
@@ -535,10 +539,6 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				state.done, state.equal, state.pending = true, false, nil
 				return false, nil
 			}
-		}
-		if pair.left.Kind() == KindList && !pair.dynamic && pair.index >= pair.length {
-			state.pending = state.pending[:last]
-			continue
 		}
 		if pair.left.Kind() == KindRecord && pair.index >= pair.length {
 			state.pending = state.pending[:last]
@@ -552,17 +552,9 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		}
 		var childLeft, childRight Value
 		if pair.left.Kind() == KindList {
-			if pair.dynamic {
-				childLeft, childRight = pair.leftValue, pair.rightValue
-				pair.leftReady, pair.rightReady = false, false
-				pair.leftValue, pair.rightValue = Value{}, Value{}
-			} else {
-				var err error
-				childLeft, err = pair.left.ListItem(context, pair.index)
-				if err != nil { return false, err }
-				childRight, err = pair.right.ListItem(context, pair.index)
-				if err != nil { return false, err }
-			}
+			childLeft, childRight = pair.leftValue, pair.rightValue
+			pair.leftReady, pair.rightReady = false, false
+			pair.leftValue, pair.rightValue = Value{}, Value{}
 		} else {
 			leftField, err := pair.left.RecordFieldAtWithContext(pair.index, context)
 			if err != nil { return false, err }
