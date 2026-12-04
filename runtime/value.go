@@ -565,6 +565,49 @@ func lazyRecordValue(fields []LazyRecordField) Value {
 }
 
 // FieldsWithContext forces record fields in declaration order.
+// RecordFieldAtWithContext retrieves one ordered record field without
+// materializing or forcing the remaining fields.
+func (v Value) RecordFieldAtWithContext(index int64, context *EvaluationContext) (RecordField, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
+	if err := context.HostContext().Err(); err != nil {
+		return RecordField{}, err
+	}
+	if v.kind != KindRecord {
+		return RecordField{}, ErrTypeMismatch
+	}
+	if index < 0 {
+		return RecordField{}, ErrListIndexOutOfRange
+	}
+	if v.lazyFields != nil {
+		if index >= int64(len(v.lazyFields)) {
+			return RecordField{}, ErrListIndexOutOfRange
+		}
+		field := v.lazyFields[index]
+		value, err := field.Thunk.Force(context)
+		if err != nil {
+			return RecordField{}, err
+		}
+		return RecordField{Name: field.Name, Value: value}, nil
+	}
+	if index >= int64(len(v.record)) {
+		return RecordField{}, ErrListIndexOutOfRange
+	}
+	return v.record[index], nil
+}
+
+// RecordFieldCount returns the number of fields without forcing lazy values.
+func (v Value) RecordFieldCount() (int64, bool) {
+	if v.kind != KindRecord {
+		return 0, false
+	}
+	if v.lazyFields != nil {
+		return int64(len(v.lazyFields)), true
+	}
+	return int64(len(v.record)), true
+}
+
 func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
