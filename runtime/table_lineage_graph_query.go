@@ -538,10 +538,8 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
   Sources []TableColumnDependencySource `json:"sources"`
  }
 
- // SourcesDependingOnOutputs resolves the terminal sources of selected output
- // roots. Output selector order is preserved; sources follow graph node order.
- // Exact source paths are retained, and duplicate selectors are ignored.
- func lineageSourcePathKey(path []string) string {
+// lineageSourcePathKey encodes path segments without ambiguous boundaries.
+func lineageSourcePathKey(path []string) string {
 	var builder strings.Builder
 	for _, part := range path {
 		builder.WriteString(strconv.Itoa(len(part)))
