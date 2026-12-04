@@ -436,8 +436,9 @@ func (it *streamJoinIterator) reserveOutput(ctx *EvaluationContext, fieldCount i
 	// retries with a different context, return the old provisional charge before
 	// acquiring the replacement so abandoned contexts do not leak budget.
 	it.releaseOutputReservation()
-	bytes := int64(24) + int64(fieldCount)*24
 	if err := chargeJoinOutputRecord(ctx, fieldCount); err != nil { return err }
+	// chargeJoinOutputRecord validated the multiplication before this estimate.
+	bytes := int64(24) + int64(fieldCount)*24
 	it.outputReservedContext = ctx
 	it.outputReservedBytes = bytes
 	return nil
