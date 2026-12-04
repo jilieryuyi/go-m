@@ -585,3 +585,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-560 — Reusable expression snapshot plans](docs/P7-560.md)
 
 - [P7-561 — First compiled expression nodes](docs/P7-561.md)
+
+- [P7-562 — Compiled lazy let scopes](docs/P7-562.md)
