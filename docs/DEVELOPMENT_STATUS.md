@@ -7013,3 +7013,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - GitHub Actions run #5937 for commit c38a5427 completed with failure in the test job.
 - The jobs endpoint returned no step summaries or log URL; the run-artifacts endpoint returned an empty artifact list, and the job-log endpoint returned 404. The failure stage and cause therefore remain unknown.
 - The workflow now has an always-run JSON test-report upload step, but this run did not expose an artifact through the available API. Continue treating exact-HEAD validation as pending.
+
+## P7-654 — Dense traversal stress coverage (2026-12-05)
+
+- Added high-fan-out/shared-DAG differential coverage with 32 roots, 48 branches per root, and two shared terminal nodes.
+- Added a 512-edge deep-chain differential test and complete path-length assertion.
+- Added high-fan-out benchmarks at 8, 32, and 128 branches across 16 roots.
+- No local Go execution is available; exact-HEAD gofmt, tests, race, vet, and benchmark results remain unverified. CI diagnostics from the previous batch remain unavailable.
