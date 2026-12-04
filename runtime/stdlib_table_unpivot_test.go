@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -332,4 +333,43 @@ func TestTableUnpivotReleasesWorkingSetAfterTransientFieldFailureAndCompletedRow
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after source row completed=%d, want 0", got) }
 	if calls != 2 { t.Fatalf("lazy field evaluations=%d, want 2", calls) }
 	if _, ok, err := iterator.Next(ctx); err != nil || ok { t.Fatalf("EOF = (ok=%v, err=%v), want clean EOF", ok, err) }
+}
+
+
+func TestTableUnpivotRecordsManyToOneColumnLineage(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"jan"}, {Name:"feb"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := source.UnpivotLazy([]string{"jan", "feb"}, "month", "amount", false)
+	if err != nil { t.Fatal(err) }
+	want := []ColumnLineage{
+		{OutputName:"id", SourceName:"id", SourceOperation:"Materialized"},
+		{OutputName:"month", SourceOperation:"Unpivot", SourceColumns:[]string{"jan", "feb"}},
+		{OutputName:"amount", SourceOperation:"Unpivot", SourceColumns:[]string{"jan", "feb"}},
+	}
+	if got := result.Plan().ColumnLineage; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Unpivot lineage = %#v, want %#v", got, want)
+	}
+	graph, err := result.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("Unpivot graph invalid: %v", err) }
+	matrix := graph.DependencyMatrix()
+	if len(matrix) != 3 ||
+		!reflect.DeepEqual(matrix[0].SourceColumns, []string{"id"}) ||
+		!reflect.DeepEqual(matrix[1].SourceColumns, []string{"jan", "feb"}) ||
+		!reflect.DeepEqual(matrix[2].SourceColumns, []string{"jan", "feb"}) {
+		t.Fatalf("Unpivot dependency matrix = %#v", matrix)
+	}
+}
+
+func TestTableUnpivotOtherColumnsMapsSelectedColumnsToLongOutputs(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"jan"}, {Name:"feb"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := source.UnpivotLazy([]string{"id"}, "attribute", "value", true)
+	if err != nil { t.Fatal(err) }
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 3 || lineage[0].OutputName != "id" ||
+		!reflect.DeepEqual(lineage[1].SourceColumns, []string{"jan", "feb"}) ||
+		!reflect.DeepEqual(lineage[2].SourceColumns, []string{"jan", "feb"}) {
+		t.Fatalf("UnpivotOtherColumns lineage = %#v", lineage)
+	}
 }
