@@ -363,3 +363,98 @@ func TestTableLineageGraphIndexRandomDAGMatchesGraphQueries(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTableLineageGraphIndexRandomDAGTraversalBudgets(t *testing.T) {
+	for seed := int64(31); seed <= 42; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		const nodeCount = 20
+		graph := TableLineageGraph{
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+			Edges: make([]ColumnLineageGraphEdge, 0, nodeCount*2),
+		}
+		for position := range graph.Nodes {
+			id := fmt.Sprintf("budget-%d", position)
+			graph.Nodes[position] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Column: id}
+		}
+		for from := 0; from < nodeCount; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(5) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+						From: graph.Nodes[from].ID, To: graph.Nodes[to].ID,
+					})
+				}
+			}
+		}
+		index, err := NewTableLineageGraphIndex(graph)
+		if err != nil {
+			t.Fatalf("seed %d: create index: %v", seed, err)
+		}
+
+		for start := 0; start < nodeCount; start++ {
+			unbounded, err := index.breadthFirst(context.Background(), start, false, LineageTraversalOptions{}, nil)
+			if err != nil {
+				t.Fatalf("seed %d start %d: unbounded traversal: %v", seed, start, err)
+			}
+			depths := make(map[int]int, len(unbounded.order))
+			depths[start] = 0
+			for _, position := range unbounded.order[1:] {
+				parentDepth := -1
+				for _, edge := range index.reverse[graph.Nodes[position].ID] {
+					parent := index.positions[edge.From]
+					if depth, ok := depths[parent]; ok && (parentDepth < 0 || depth < parentDepth) {
+						parentDepth = depth
+					}
+				}
+				if parentDepth < 0 {
+					t.Fatalf("seed %d start %d: no discovered parent for %d", seed, start, position)
+				}
+				depths[position] = parentDepth + 1
+			}
+
+			for _, limit := range []int{1, 2, 4, 8, nodeCount} {
+				_, boundedErr := index.breadthFirst(context.Background(), start, false, LineageTraversalOptions{MaxStates: limit}, nil)
+				wantExceeded := len(unbounded.order) > limit
+				if wantExceeded != (boundedErr != nil) {
+					t.Fatalf("seed %d start %d maxStates %d: error=%v, wantExceeded=%v", seed, start, limit, boundedErr, wantExceeded)
+				}
+			}
+			for _, limit := range []int{1, 2, 3, 4} {
+				_, boundedErr := index.breadthFirst(context.Background(), start, false, LineageTraversalOptions{MaxDepth: limit}, nil)
+				wantExceeded := false
+				for _, depth := range depths {
+					if depth > limit {
+						wantExceeded = true
+						break
+					}
+				}
+				if wantExceeded != (boundedErr != nil) {
+					t.Fatalf("seed %d start %d maxDepth %d: error=%v, wantExceeded=%v", seed, start, limit, boundedErr, wantExceeded)
+				}
+			}
+		}
+	}
+}
+
+func TestTableLineageGraphIndexTraversalCancellationDuringExpansion(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "root"},
+			{ID: "a", PlanNodeID: "p1", Column: "a"},
+			{ID: "b", PlanNodeID: "p2", Column: "b"},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "a"}, {From: "root", To: "b"}},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create graph index: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	_, err = index.breadthFirst(ctx, index.positions["root"], false, LineageTraversalOptions{}, func(_, _ int) bool {
+		cancel()
+		return true
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("traversal cancellation error = %v, want context.Canceled", err)
+	}
+}
