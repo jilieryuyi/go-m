@@ -85,7 +85,7 @@ func TestTableLineageGraphRevisionIncrementalImpactDeduplicatesSharedNodes(t *te
 		Nodes:[]ColumnLineageGraphNode{
 			{ID:"root-a2",PlanNodeID:"pa",Operation:"Project",Column:"a"},
 			{ID:"root-b2",PlanNodeID:"pb",Operation:"Project",Column:"b"},
-			{ID:"shared2",PlanNodeID:"s",Operation:"Source",Column:"x",Terminal:true},
+			{ID:"shared2",PlanNodeID:"s2",Operation:"Source",Column:"x",Terminal:true},
 		},
 		Edges:[]ColumnLineageGraphEdge{{From:"root-a2",To:"shared2",SourceInputIndex:0},{From:"root-b2",To:"shared2",SourceInputIndex:0}},
 	}
@@ -95,5 +95,41 @@ func TestTableLineageGraphRevisionIncrementalImpactDeduplicatesSharedNodes(t *te
 	if err!=nil { t.Fatal(err) }
 	if !reflect.DeepEqual(got.RecomputeNodeIDs,[]string{"root-a2","root-b2","shared2"}) {
 		t.Fatalf("shared recompute nodes not deduplicated: %v",got.RecomputeNodeIDs)
+	}
+}
+
+
+func TestTableLineageGraphRevisionIncrementalImpactInvalidatesNodeSharedByMatchedAndAddedRoutes(t *testing.T) {
+	before:=TableLineageGraph{
+		Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes:[]ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"p",Operation:"Project",Column:"out"},
+			{ID:"stable",PlanNodeID:"stable",Operation:"Source",Column:"a",Terminal:true},
+			{ID:"old",PlanNodeID:"old",Operation:"Source",Column:"b",Terminal:true},
+		},
+		Edges:[]ColumnLineageGraphEdge{{From:"root",To:"stable",SourceInputIndex:0},{From:"root",To:"old",SourceInputIndex:1}},
+	}
+	after:=TableLineageGraph{
+		Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes:[]ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"p",Operation:"Project",Column:"out"},
+			{ID:"stable2",PlanNodeID:"stable",Operation:"Source",Column:"a",Terminal:true},
+			{ID:"new",PlanNodeID:"new",Operation:"Source",Column:"c",Terminal:true},
+		},
+		Edges:[]ColumnLineageGraphEdge{{From:"root",To:"stable2",SourceInputIndex:0},{From:"root",To:"new",SourceInputIndex:1}},
+	}
+	got,err:=TableLineageGraphRevisionIncrementalImpact(TableLineageGraphRevisionImpact{
+		Before:before,After:after,FinalStateAffectedOutputs:[]string{"out"},
+	})
+	if err!=nil { t.Fatal(err) }
+	out:=got.Outputs[0]
+	if out.MatchedPathCount!=1 || out.AddedPathCount!=1 || out.RemovedPathCount!=1 {
+		t.Fatalf("unexpected route counts: %#v",out)
+	}
+	if !reflect.DeepEqual(out.RecomputeNodeIDs,[]string{"root","new"}) {
+		t.Fatalf("recompute nodes = %v",out.RecomputeNodeIDs)
+	}
+	if !reflect.DeepEqual(out.ReusableNodeIDs,[]string{"stable2"}) {
+		t.Fatalf("shared root must not be reusable: %v",out.ReusableNodeIDs)
 	}
 }
