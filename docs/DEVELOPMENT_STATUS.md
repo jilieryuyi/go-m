@@ -7870,3 +7870,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Confirmed List.Transform, List.TransformMany, List.Accumulate, Table.TransformColumns, and Table.Group callbacks use `invokeHostFunction`.
 - `invokeMFunction` remains under investigation for Table.TransformRows and List.Generate; coverage is not yet claimed.
 - See `docs/P8-89.md`. CI/test/race/vet status remains unverified because failed jobs expose no step logs.
+
+
+## Latest continuation (2026-12-05, P8-90)
+
+- Closed the callback-boundary audit left open in P8-89: `Table.TransformRows` and `List.Generate` both call `invokeMFunction`; that dispatcher already routes legacy extensions through `invokeLegacyCallableWithContext`, while Closure and NativeFunction use their context-aware depth-accounted invocation paths.
+- Added `TestInvokeMFunctionLegacyCallbackReleasesDepthOnEveryFailurePath`, covering a legacy callback panic, an M Error result, and an invalid result. Each path must leave the shared EvaluationContext depth at zero.
+- No runtime change was needed: the common helper's deferred depth release already covers callback unwinding, and M result validation runs after the helper has released its frame.
+- Exact-HEAD Go tests, race detector, and vet remain unverified because the repository's Actions job has been failing before runner allocation (zero steps, runner ID 0).
+- See `docs/P8-90.md`.
