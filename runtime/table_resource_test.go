@@ -194,3 +194,69 @@ func TestTableWorkingSetReserveItemsRespectsLifecycleForZeroCostRequests(t *test
 		t.Fatalf("released zero-cost requests changed budget to %d", got)
 	}
 }
+
+
+func TestTableWorkingSetConcurrentReserveAndRefundSameOwner(t *testing.T) {
+	const workers = 64
+	const rounds = 32
+	const charge = int64(3)
+	const unrelated = int64(19)
+	ctx := NewEvaluationContextWithLimits(nil, 100, workers*charge+unrelated)
+	if err := ctx.consumeBytes(unrelated); err != nil {
+		t.Fatal(err)
+	}
+	working := newTableWorkingSet(ctx)
+	for round := 0; round < rounds; round++ {
+		var reserveWG sync.WaitGroup
+		reserveWG.Add(workers)
+		errs := make(chan error, workers)
+		for i := 0; i < workers; i++ {
+			go func() {
+				defer reserveWG.Done()
+				errs <- working.Reserve(charge)
+			}()
+		}
+		reserveWG.Wait()
+		close(errs)
+		for err := range errs {
+			if err != nil {
+				t.Fatalf("round %d concurrent reserve: %v", round, err)
+			}
+		}
+		wantOwned := int64(workers) * charge
+		if got := working.reservation.Bytes(); got != wantOwned {
+			t.Fatalf("round %d token balance after reserve = %d, want %d", round, got, wantOwned)
+		}
+		if got := ctx.BytesConsumed(); got != unrelated+wantOwned {
+			t.Fatalf("round %d context bytes after reserve = %d, want %d", round, got, unrelated+wantOwned)
+		}
+
+		var refundWG sync.WaitGroup
+		refundWG.Add(workers)
+		refundErrs := make(chan error, workers)
+		for i := 0; i < workers; i++ {
+			go func() {
+				defer refundWG.Done()
+				refundErrs <- working.ReleaseBytes(charge)
+			}()
+		}
+		refundWG.Wait()
+		close(refundErrs)
+		for err := range refundErrs {
+			if err != nil {
+				t.Fatalf("round %d concurrent refund: %v", round, err)
+			}
+		}
+		if got := working.reservation.Bytes(); got != 0 {
+			t.Fatalf("round %d token balance after refund = %d, want 0", round, got)
+		}
+		if got := ctx.BytesConsumed(); got != unrelated {
+			t.Fatalf("round %d context bytes after refund = %d, want unrelated %d", round, got, unrelated)
+		}
+	}
+	working.Release()
+	ctx.releaseBytes(unrelated)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("context bytes after cleanup = %d, want 0", got)
+	}
+}
