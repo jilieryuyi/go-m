@@ -495,10 +495,12 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 func cloneTableColumnDependency(row TableColumnDependency) TableColumnDependency {
 	result := row
 	result.SourceColumns = append([]string(nil), row.SourceColumns...)
-	result.SourceReferences = make([]TableColumnDependencySource, len(row.SourceReferences))
-	for position, source := range row.SourceReferences {
-		result.SourceReferences[position] = source
-		result.SourceReferences[position].Path = append([]string(nil), source.Path...)
+	if row.SourceReferences != nil {
+		result.SourceReferences = make([]TableColumnDependencySource, len(row.SourceReferences))
+		for position, source := range row.SourceReferences {
+			result.SourceReferences[position] = source
+			result.SourceReferences[position].Path = append([]string(nil), source.Path...)
+		}
 	}
 	return result
 }
