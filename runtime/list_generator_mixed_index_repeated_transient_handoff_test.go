@@ -31,17 +31,27 @@ func (c *listHandoffWaiterContext) AfterFunc(callback func()) func() bool {
 
 func waitForHandoffRegistrations(hosts []*listHandoffWaiterContext, minimum int32, excludedIDs ...int) bool {
 	excluded := make(map[int]bool, len(excludedIDs))
-	for _, id := range excludedIDs { excluded[id] = true }
+	for _, id := range excludedIDs {
+		excluded[id] = true
+	}
 	deadline := time.Now().Add(3 * time.Second)
 	for {
 		registered, required := 0, 0
 		for _, host := range hosts {
-			if excluded[host.id] { continue }
+			if excluded[host.id] {
+				continue
+			}
 			required++
-			if host.registrations.Load() >= minimum { registered++ }
+			if host.registrations.Load() >= minimum {
+				registered++
+			}
 		}
-		if registered == required { return true }
-		if time.Now().After(deadline) { return false }
+		if registered == required {
+			return true
+		}
+		if time.Now().After(deadline) {
+			return false
+		}
 		time.Sleep(time.Millisecond)
 	}
 }
@@ -86,7 +96,9 @@ func TestListGeneratorMixedIndexWaitersSurviveRepeatedTransientOwnerHandoff(t *t
 				return Value{}, false, errors.New("third attempt did not restart at index zero")
 			}
 			id, ok := eval.HostContext().Value(listHandoffWaiterIDKey{}).(int)
-			if !ok { return Value{}, false, errors.New("third producer owner has no waiter identity") }
+			if !ok {
+				return Value{}, false, errors.New("third producer owner has no waiter identity")
+			}
 			thirdEntered <- id
 			<-releaseThird
 			return NumberFromInt64(1100 + index), true, nil
@@ -108,7 +120,7 @@ func TestListGeneratorMixedIndexWaitersSurviveRepeatedTransientOwnerHandoff(t *t
 	}
 
 	type waiter struct {
-		host *listHandoffWaiterContext
+		host   *listHandoffWaiterContext
 		cancel context.CancelFunc
 		result chan error
 	}
