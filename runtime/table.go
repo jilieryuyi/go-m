@@ -569,10 +569,12 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	}
 	if newColumn == "" { return nil, fmt.Errorf("Table.NestedJoin output column name must not be empty") }
 	if kind < JoinKindInner || kind > JoinKindRightAnti { return nil, fmt.Errorf("unsupported join kind %d", kind) }
-	left, err := t.Materialize(context, 0)
+	left, leftSnapshotReservation, err := t.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
-	rightMaterialized, err := right.Materialize(context, 0)
+	defer leftSnapshotReservation.Release()
+	rightMaterialized, rightSnapshotReservation, err := right.materializeWithReservation(context, 0)
 	if err != nil { return nil, err }
+	defer rightSnapshotReservation.Release()
 	for i := range leftKeys {
 		if tableColumnIndex(left.columns, leftKeys[i]) < 0 { return nil, fmt.Errorf("unknown left join key column %q", leftKeys[i]) }
 		if tableColumnIndex(rightMaterialized.columns, rightKeys[i]) < 0 { return nil, fmt.Errorf("unknown right join key column %q", rightKeys[i]) }
