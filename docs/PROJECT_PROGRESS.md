@@ -2266,3 +2266,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Inclusive operator elapsed time remains explicitly inclusive. Exclusive timing is deferred until nested iterator timing can be measured at actual call boundaries; subtracting aggregated child durations would be incorrect for fused operators and repeated `Next` calls.
 - Commits: f59eed2 (mapping confidence summary), 2abe201 (summary tests).
 - Exact-HEAD CI and local Go test/race/vet/format/benchmark results remain unverified.
+
+## P8-13 — Program evaluation boundary consolidation (2026-12-05)
+
+- Consolidated the expression and section document paths behind one `Evaluator.EvaluateProgram` method, eliminating a duplicate-method compile blocker while preserving section runtime behavior.
+- Syntax diagnostics are checked before any AST snapshot or lazy section thunk is created. Regression coverage now targets both malformed expression and malformed section documents.
+- This is a correctness/compilation repair, not evidence of broader M compatibility; the whole-project estimate remains approximately 38% (plausible range 33–43%, low confidence) until conformance and exact-HEAD validation improve.
+- Local Go checks were not available; exact-HEAD CI is pending.
