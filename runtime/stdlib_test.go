@@ -1337,3 +1337,67 @@ func TestTableMetadataDoesNotFlowIntoExtractedCells(t *testing.T) {
 		})
 	}
 }
+
+func TestMetadataScopeAcrossTableBufferAndLazyMaterialization(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "Buffer preserves cell metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.Buffer(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}}, {"A"}))){0}.A)`,
+			want: `[Origin = "cell"]`,
+		},
+		{
+			name: "lazy SelectRows materialization preserves cell metadata",
+			source: `Value.Metadata(Table.ToRecords(Table.SelectRows(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}, {2}}, {"A"}), each [A] = 1)){0}.A)`,
+			want: `[Origin = "cell"]`,
+		},
+		{
+			name: "Buffer does not copy table metadata to cells",
+			source: `Value.Metadata(Table.ToRecords(Table.Buffer(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table]))){0}.A)`,
+			want: `[]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestMetadataScopeAcrossTableCellTransformations(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name: "TransformColumns preserves metadata returned by transformer",
+			source: `Value.Metadata(Table.ToRecords(Table.TransformColumns(Table.FromRows({{1}}, {"A"}), {{"A", each Value.ReplaceMetadata(_, [Origin = "transformed"])}})){0}.A)`,
+			want: `[Origin = "transformed"]`,
+		},
+		{
+			name: "AddColumn preserves metadata returned by generator",
+			source: `Value.Metadata(Table.ToRecords(Table.AddColumn(Table.FromRows({{1}}, {"A"}), "B", each Value.ReplaceMetadata([A], [Origin = "generated"]))){0}.B)`,
+			want: `[Origin = "generated"]`,
+		},
+		{
+			name: "AddColumn does not inherit source row cell metadata implicitly",
+			source: `Value.Metadata(Table.ToRecords(Table.AddColumn(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "source"])}}, {"A"}), "B", each [A])){0}.B)`,
+			want: `[Origin = "source"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
