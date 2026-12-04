@@ -4124,3 +4124,15 @@ Next: trace and test the callback dispatcher used by List.Transform/Select/Trans
 - [ ] Run focused tests, full suite, race detector, vet, and CI with usable logs.
 
 Next: complete callback-path inventory and prove exactly-once depth charging, including Table.TransformRows, Table.TransformColumns, and Table.Group.
+
+
+## P8-89 — Legacy Callable accounting consolidation
+
+- [x] Consolidate evaluator and higher-order callback legacy Callable accounting in one helper.
+- [x] Preserve specialized NativeFunction and Closure invocation paths.
+- [x] Cover panic cleanup and nil-context behavior.
+- [ ] Resolve the exact invokeMFunction implementation and verify its legacy Callable behavior.
+- [ ] Add Table.TransformRows and List.Generate integration tests for legacy extension callbacks.
+- [ ] Run focused tests, full suite, race detector, vet, and CI with usable logs.
+
+Next: close the invokeMFunction trace and complete callback-path integration coverage before marking the shared depth-budget audit complete.
