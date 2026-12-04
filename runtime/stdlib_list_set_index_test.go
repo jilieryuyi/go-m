@@ -136,3 +136,49 @@ func TestListValueSetAddWithContextChargesCompositeSlots(t *testing.T) {
 		t.Fatalf("charged bytes = %d, want 24", ctx.BytesConsumed())
 	}
 }
+
+
+func TestListValueSetAddWithContextDoesNotChargeDuplicateScalar(t *testing.T) {
+	set := &listValueSet{}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 65)
+	if err := set.addWithContext(NumberFromInt64(1), ctx, "test duplicate"); err != nil {
+		t.Fatalf("first insertion failed: %v", err)
+	}
+	if err := set.addWithContext(NumberFromStringMustForTest(t, "1.0"), ctx, "test duplicate"); err != nil {
+		t.Fatalf("duplicate insertion failed: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 65 {
+		t.Fatalf("charged bytes after duplicate = %d, want 65", got)
+	}
+	if got := len(set.scalars); got != 1 {
+		t.Fatalf("scalar entries = %d, want 1", got)
+	}
+}
+
+func TestListValueSetAddWithContextDoesNotChargeDuplicateComposite(t *testing.T) {
+	set := &listValueSet{}
+	ctx := NewEvaluationContextWithLimits(nil, 10, 24)
+	first := ListValue(NumberFromInt64(1))
+	duplicate := ListValue(NumberFromInt64(1))
+	if err := set.addWithContext(first, ctx, "test composite duplicate"); err != nil {
+		t.Fatalf("first insertion failed: %v", err)
+	}
+	if err := set.addWithContext(duplicate, ctx, "test composite duplicate"); err != nil {
+		t.Fatalf("duplicate insertion failed: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 24 {
+		t.Fatalf("charged bytes after duplicate = %d, want 24", got)
+	}
+	if got := len(set.composites); got != 1 {
+		t.Fatalf("composite entries = %d, want 1", got)
+	}
+}
+
+func NumberFromStringMustForTest(t *testing.T, value string) Value {
+	t.Helper()
+	result, err := NumberFromString(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result
+}
