@@ -5378,3 +5378,8 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Field-level lineage does not claim row-level temporal provenance for FillDown/FillUp or inspect arbitrary splitter function internals.
 - Documentation: [P7-482](P7-482.md).
 - Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain pending.
+
+
+### P7-482 verification note
+
+The GitHub Actions push run for the P7-482 head commit (run 47274394293) was retried. GitHub reported the single `test` job as failed with no step summaries; the job-log download returned `BlobNotFound`. This indicates the run did not provide executable test evidence. It does not establish a source-level test failure. Local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` have not been run in this environment.
