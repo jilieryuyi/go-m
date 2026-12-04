@@ -1,6 +1,6 @@
 package runtime
 
-import "fmt"
+import ("fmt"; "sort")
 
 // TableLineageOutputIncrementalImpact describes the conservative recomputation
 // decision for one output across the first and last snapshots.
@@ -83,8 +83,8 @@ func TableLineageGraphRevisionIncrementalImpact(impact TableLineageGraphRevision
 	}
 	for id:=range globalRemoved { result.RemovedNodeIDs=append(result.RemovedNodeIDs,id) }
 	// Sort aggregate sets for deterministic serialization independent of map iteration.
-	sortLineageNames(result.RecomputeNodeIDs)
-	sortLineageNames(result.ReusableNodeIDs)
-	sortLineageNames(result.RemovedNodeIDs)
+	sort.Strings(result.RecomputeNodeIDs)
+	sort.Strings(result.ReusableNodeIDs)
+	sort.Strings(result.RemovedNodeIDs)
 	return result,nil
 }
