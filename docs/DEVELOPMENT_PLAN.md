@@ -3304,3 +3304,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add host-boundary serialization/deserialization tests for both annotations.
 - Add differential fixtures for metadata and declared-type behavior using authoritative M reference cases.
 - Diagnose Actions runner provisioning and execute go test ./..., go test -race ./..., go vet ./... on an exact main commit.
+
+
+## P7-572 follow-up
+
+- Resolve metadata and declared-type propagation for each list transformation using authoritative M semantics before implementation.
+- Extend the matrix to record field projection/reordering/merge and table conversion/filter/sort/group operations.
+- Add executable fixtures for each confirmed propagation rule, including lazy records and cancellation.
+- Define a stable host serialization contract for annotations without flattening them into ordinary fields.
+- Restore a functioning CI runner and obtain exact-HEAD go test, race, and vet results.
