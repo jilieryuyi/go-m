@@ -29,6 +29,7 @@ func (e *Evaluator) EvaluateLinkedDocument(program *ast.Program, environment *En
 	if program == nil {
 		return nil, fmt.Errorf("%w: nil program", ErrInvalidLinkedDocument)
 	}
+	program = ast.CloneProgram(program)
 	if program.Expression != nil {
 		return nil, fmt.Errorf("%w: only section documents can be linked", ErrInvalidLinkedDocument)
 	}
