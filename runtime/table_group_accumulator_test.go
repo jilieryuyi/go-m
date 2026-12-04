@@ -402,3 +402,73 @@ func TestGroupIncrementalCloseErrorIsReturned(t *testing.T) {
 	if result != nil { t.Fatalf("result=%#v, want nil when accumulator cleanup fails", result) }
 	if closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", closeCalls) }
 }
+
+
+type declaredMemoryAccumulator struct {
+	retained int64
+	closeCalls *int
+}
+func (a *declaredMemoryAccumulator) Add(Value, *EvaluationContext) error { return nil }
+func (a *declaredMemoryAccumulator) Result(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil }
+func (a *declaredMemoryAccumulator) RetainedBytes() int64 { return a.retained }
+func (a *declaredMemoryAccumulator) Close() error {
+	if a.closeCalls != nil { (*a.closeCalls)++ }
+	return nil
+}
+
+func TestGroupIncrementalReservesDeclaredAccumulatorBytesBeforeFactory(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	factoryCalls := 0
+	ctx := NewEvaluationContextWithLimits(nil, 100, 199)
+	_, stats, err := source.GroupIncrementalWithStats(ctx, []string{"key"}, []IncrementalTableAggregation{{
+		Name:"custom",
+		InitialRetainedBytes:40,
+		NewAccumulator:func() TableAccumulator {
+			factoryCalls++
+			return &declaredMemoryAccumulator{retained:40}
+		},
+	}}, GroupKindLocal)
+	if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error=%v, want byte-budget error", err) }
+	if factoryCalls != 0 { t.Fatalf("factory calls=%d, want zero before reservation succeeds", factoryCalls) }
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after rejected admission=%d, want 0", got) }
+	if stats.GroupAccumulatorBytes != 0 { t.Fatalf("accumulator stats=%d, want 0", stats.GroupAccumulatorBytes) }
+}
+
+func TestGroupIncrementalDeclaredAccumulatorReservationAndLegacyAccounting(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	_, stats, err := source.GroupIncrementalWithStats(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"declared",
+		InitialRetainedBytes:40,
+		NewAccumulator:func() TableAccumulator { return &declaredMemoryAccumulator{retained:32} },
+	}, {
+		Name:"legacy",
+		NewAccumulator:func() TableAccumulator { return &initiallyAllocatedAccumulator{retained:24} },
+	}}, GroupKindLocal)
+	if err != nil { t.Fatal(err) }
+	if stats.GroupAccumulatorBytes != 64 {
+		t.Fatalf("initial accumulator bytes=%d, want declared 40 plus legacy 24", stats.GroupAccumulatorBytes)
+	}
+}
+
+func TestGroupIncrementalRejectsAccumulatorExceedingDeclaredInitialBytesAndClosesIt(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	closeCalls := 0
+	_, err = source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"underdeclared",
+		InitialRetainedBytes:40,
+		NewAccumulator:func() TableAccumulator {
+			return &declaredMemoryAccumulator{retained:41, closeCalls:&closeCalls}
+		},
+	}}, GroupKindLocal)
+	if err == nil { t.Fatal("expected initial retained bytes to exceed declaration") }
+	if closeCalls != 1 { t.Fatalf("Close calls=%d, want 1 after declaration mismatch", closeCalls) }
+}
