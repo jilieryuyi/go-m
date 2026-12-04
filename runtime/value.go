@@ -158,7 +158,7 @@ func EmbeddedDocumentValue(document *EmbeddedDocument) (Value, error) {
 
 // EmbeddedDocument returns the host embedding handle carried by this value.
 func (v Value) EmbeddedDocument() (*EmbeddedDocument, bool) {
-	if v.kind != KindEmbeddedDocument || v.embeddedDocument == nil {
+	if v.kind != KindEmbeddedDocument || v.embeddedDocument == nil || v.embeddedDocument.document == nil {
 		return nil, false
 	}
 	return v.embeddedDocument, true
@@ -632,7 +632,7 @@ func (v Value) RecordFieldAtWithContext(index int64, context *EvaluationContext)
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return RecordField{}, err }
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil { return RecordField{}, ErrInvalidEmbeddedDocument }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return RecordField{}, ErrInvalidEmbeddedDocument }
 		return v.embeddedDocument.document.exports.RecordFieldAtWithContext(index, context)
 	}
 	if v.kind != KindRecord { return RecordField{}, ErrTypeMismatch }
@@ -651,7 +651,7 @@ func (v Value) RecordFieldAtWithContext(index int64, context *EvaluationContext)
 // RecordFieldCount returns the number of fields without forcing lazy values.
 func (v Value) RecordFieldCount() (int64, bool) {
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil { return 0, false }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return 0, false }
 		return v.embeddedDocument.document.exports.RecordFieldCount()
 	}
 	if v.kind != KindRecord { return 0, false }
@@ -664,7 +664,7 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil { return nil, ErrInvalidEmbeddedDocument }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return nil, ErrInvalidEmbeddedDocument }
 		return v.embeddedDocument.document.exports.FieldsWithContext(context)
 	}
 	if v.kind != KindRecord { return nil, ErrTypeMismatch }
@@ -683,7 +683,7 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil { return Value{}, false, ErrInvalidEmbeddedDocument }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return Value{}, false, ErrInvalidEmbeddedDocument }
 		return v.embeddedDocument.document.exports.FieldWithContext(name, context)
 	}
 	if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
@@ -708,7 +708,7 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 
 func (v Value) Fields() ([]RecordField, bool) {
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil { return nil, false }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return nil, false }
 		return v.embeddedDocument.document.exports.Fields()
 	}
 	if v.kind != KindRecord || v.lazyFields != nil { return nil, false }
@@ -717,7 +717,7 @@ func (v Value) Fields() ([]RecordField, bool) {
 
 func (v Value) Field(name string) (Value, bool) {
 	if v.kind == KindEmbeddedDocument {
-		if v.embeddedDocument == nil { return Value{}, false }
+		if v.embeddedDocument == nil || v.embeddedDocument.document == nil { return Value{}, false }
 		return v.embeddedDocument.document.exports.Field(name)
 	}
 	if v.kind != KindRecord || v.lazyFields != nil { return Value{}, false }
