@@ -603,3 +603,45 @@ func BenchmarkTableLineageGraphIndexReverseSourcesSharedRoots(b *testing.B) {
 		if _, err := index.SourcesDependingOnOutputs(outputs); err != nil { b.Fatal(err) }
 	}
 }
+
+func TestTableLineageGraphIndexReverseSourcesAccumulatesEdgePaths(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "result", NodeID: "out"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "out", PlanNodeID: "p-out", Operation: "Project", Column: "result"},
+			{ID: "left", PlanNodeID: "p-left", Operation: "Transform", Column: "value"},
+			{ID: "right", PlanNodeID: "p-right", Operation: "Transform", Column: "value"},
+			{ID: "source", PlanNodeID: "p-source", Operation: "Source", Column: "value", SourcePath: []string{"fallback"}, Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "out", To: "left", SourcePath: []string{"record", "left"}},
+			{From: "out", To: "right", SourcePath: []string{"record", "right"}},
+			{From: "left", To: "source", SourcePath: []string{"value"}},
+			{From: "right", To: "source", SourcePath: []string{"value"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatalf("create index: %v", err) }
+	got, err := index.SourcesDependingOnOutputs([]string{"result"})
+	if err != nil { t.Fatalf("reverse query: %v", err) }
+	want := []TableColumnDependencySource{
+		{NodeID: "source", PlanNodeID: "p-source", Operation: "Source", ColumnName: "value", Path: []string{"record", "left", "value"}},
+		{NodeID: "source", PlanNodeID: "p-source", Operation: "Source", ColumnName: "value", Path: []string{"record", "right", "value"}},
+	}
+	if len(got) != 1 || !reflect.DeepEqual(got[0].Sources, want) {
+		t.Fatalf("reverse sources = %#v, want %#v", got, want)
+	}
+	matrix := graph.DependencyMatrix()
+	if len(matrix) != 1 || !reflect.DeepEqual(matrix[0].SourceReferences, want) {
+		t.Fatalf("dependency matrix sources = %#v, want %#v", matrix, want)
+	}
+}
+
+func TestLineageSourcePathKeyIsUnambiguous(t *testing.T) {
+	if lineageSourcePathKey([]string{"ab", "c"}) == lineageSourcePathKey([]string{"a", "bc"}) {
+		t.Fatal("path key collides for different segment boundaries")
+	}
+	if lineageSourcePathKey(nil) != lineageSourcePathKey([]string{}) {
+		t.Fatal("nil and empty paths should have the same identity")
+	}
+}
