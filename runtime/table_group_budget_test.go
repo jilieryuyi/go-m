@@ -158,10 +158,10 @@ func TestTableGroupRollsBackTemporaryWorkingSetAfterTransientKeyFailure(t *testi
 func newBlockingOperatorLazyTable(t *testing.T) *Table {
 	t.Helper()
 	rows := []Value{
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
-		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}, RecordField{Name: "payload", Value: TextValue("a")}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}, RecordField{Name: "payload", Value: TextValue("b")}),
 	}
-	table, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "number"}}, func() (TableRowIterator, error) {
+	table, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "number"}, {Name: "payload", TypeName: "text"}}, func() (TableRowIterator, error) {
 		return &sliceTableIterator{rows: append([]Value(nil), rows...)}, nil
 	})
 	if err != nil { t.Fatal(err) }
