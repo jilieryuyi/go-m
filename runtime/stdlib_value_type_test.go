@@ -673,6 +673,30 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"Record", "FromList", []string{"list", "any"}, "record"},
 		{"Record", "ToTable", []string{"record"}, "table"},
 		{"Record", "FromTable", []string{"table"}, "record"},
+		{"Number", "IntegerDivide", []string{"number", "number"}, "number"},
+		{"Number", "IsEven", []string{"number"}, "logical"},
+		{"Number", "IsOdd", []string{"number"}, "logical"},
+		{"Number", "Factorial", []string{"number"}, "number"},
+		{"Number", "Combinations", []string{"number", "number"}, "number"},
+		{"Number", "Permutations", []string{"number", "number"}, "number"},
+		{"Error", "Record", []string{"text", "text", "any"}, "record"},
+		{"Error", "Reason", []string{"record"}, "text"},
+		{"Error", "Message", []string{"record"}, "text"},
+		{"Error", "Detail", []string{"record"}, "any"},
+		{"Table", "ColumnCount", []string{"table"}, "number"},
+		{"Table", "RowCount", []string{"table"}, "number"},
+		{"Table", "IsEmpty", []string{"table"}, "logical"},
+		{"Table", "ColumnNames", []string{"table"}, "list"},
+		{"Table", "Column", []string{"table", "text"}, "list"},
+		{"Table", "ToRows", []string{"table"}, "list"},
+		{"Table", "ToColumns", []string{"table"}, "list"},
+		{"Table", "ToRecords", []string{"table"}, "list"},
+		{"Table", "Schema", []string{"table"}, "table"},
+		{"Table", "Buffer", []string{"table"}, "table"},
+		{"Table", "SelectRows", []string{"table", "function"}, "table"},
+		{"Table", "AddColumn", []string{"table", "text", "function", "any"}, "table"},
+		{"Table", "Group", []string{"table", "any", "list", "any", "any"}, "table"},
+		{"Table", "NestedJoin", []string{"table", "any", "table", "any", "text", "any", "any"}, "table"},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
@@ -703,6 +727,12 @@ func TestCoreStandardLibraryDeclarativeSignaturesRejectWrongKinds(t *testing.T) 
 		{"Record", "FieldCount", []Value{TextValue("not a record")}},
 		{"Record", "ToTable", []Value{ListValue()}},
 		{"Record", "FromTable", []Value{ListValue()}},
+		{"Number", "Factorial", []Value{TextValue("not a number")}},
+		{"Error", "Record", []Value{NumberFromInt64(1), TextValue("message")}},
+		{"Error", "Reason", []Value{ListValue()}},
+		{"Table", "ColumnCount", []Value{ListValue()}},
+		{"Table", "Column", []Value{ListValue(), TextValue("A")}},
+		{"Table", "SelectRows", []Value{ListValue(), LogicalValue(true)}},
 	}
 	for _, test := range cases {
 		t.Run(test.module+"."+test.name, func(t *testing.T) {
@@ -719,4 +749,23 @@ func TestListGenerateSignatureMarksSelectorOptional(t *testing.T) {
 	if len(signature.Parameters) != 4 { t.Fatalf("List.Generate parameter count = %d, want 4", len(signature.Parameters)) }
 	if !signature.Parameters[3].Optional { t.Fatal("List.Generate selector parameter must be optional") }
 	if signature.Parameters[0].Optional || signature.Parameters[1].Optional || signature.Parameters[2].Optional { t.Fatal("List.Generate initial, condition, and next parameters must be required") }
+}
+
+
+func TestTableFunctionSignaturesPreserveOptionalParameters(t *testing.T) {
+	cases := []struct { name string; optional []bool }{
+		{"FromList", []bool{false, true, true, true, true}},
+		{"AddColumn", []bool{false, false, false, true}},
+		{"Group", []bool{false, false, false, true, true}},
+		{"NestedJoin", []bool{false, false, false, false, false, true, true}},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			signature := standardLibraryNativeForTest(t, "Table", test.name).FunctionType()
+			if len(signature.Parameters) != len(test.optional) { t.Fatalf("parameter count = %d, want %d", len(signature.Parameters), len(test.optional)) }
+			for index, want := range test.optional {
+				if signature.Parameters[index].Optional != want { t.Errorf("parameter %q optional = %v, want %v", signature.Parameters[index].Name, signature.Parameters[index].Optional, want) }
+			}
+		})
+	}
 }
