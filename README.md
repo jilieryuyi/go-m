@@ -616,3 +616,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-572 — Metadata propagation baseline](docs/P7-572.md)
+
+
+- [P7-573 — Metadata removal and construction-boundary semantics](docs/P7-573.md)
