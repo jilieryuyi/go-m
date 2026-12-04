@@ -2180,3 +2180,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Cache publication uses the existing `Set` interface, which has no transactional/batch-write contract. The guarantee is no publication on execution failure, not crash-atomic multi-key persistence.
 - Commits: cff4c81 (cache-aware execution entry point), 5d22f7b (single semantic index for key generation), 856b729 (publication tests), 90ff662 (test naming clarification).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+### P7-682 follow-up — Batch cache publication
+
+- Added the optional `TableLineageResultCacheBatchWriter` extension and a `SetMany` implementation on the in-memory LRU cache.
+- `SetMany` validates every key before taking effect, then holds one cache lock across the whole batch so concurrent readers cannot observe intermediate publication states.
+- Updated the cache-aware execution entry point to validate and assemble all recompute results before writing. Batch-capable caches use `SetMany`; existing third-party caches remain compatible through the original `Set` interface.
+- Added tests for invalid-batch no-write behavior, batch publication, and capacity-driven LRU eviction. The execution wrapper's success/failure tests now exercise the batch-capable path.
+- This is atomic visibility for the in-memory batch operation, not durable transactionality or crash consistency. Generic caches that do not implement the optional interface retain sequential publication semantics.
+- Commits: 55e7fe6 (batch writer and in-memory implementation), c058f82 (execution integration), 674ef47 (batch cache tests).
+- GitHub Actions run 6082 for the preceding P7-682 documentation commit concluded failure; job steps/logs and artifacts were unavailable, so the cause could not be isolated. The current follow-up commits' test status is pending; exact-HEAD tests, race, vet, formatting, and benchmarks are not claimed as passing.
