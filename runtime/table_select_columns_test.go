@@ -102,10 +102,22 @@ func TestTableSelectAndRenamePreserveNestedNullableOptionalSchema(t *testing.T) 
 	if !ok {
 		t.Fatalf("selected value kind = %v", selectedValue.Kind())
 	}
-	assertTableSchemaEqual(t, selected.Columns(), []TableColumn{
-		{Name: "profile", TypeName: nullableRecord.String(), Type: &nullableRecord, Optional: true},
-		{Name: "id", TypeName: "number", Type: &number},
-	})
+	assertColumn := func(columns []TableColumn, index int, name, typeName string, optional bool) {
+		t.Helper()
+		if index >= len(columns) {
+			t.Fatalf("missing schema column %d in %#v", index, columns)
+		}
+		column := columns[index]
+		if column.Name != name || column.TypeName != typeName || column.Type == nil || column.Type.String() != typeName || column.Optional != optional {
+			t.Fatalf("column %d = %#v; want name=%q type=%q optional=%t", index, column, name, typeName, optional)
+		}
+	}
+	if got := selected.Columns(); len(got) != 2 {
+		t.Fatalf("selected schema = %#v", got)
+	} else {
+		assertColumn(got, 0, "profile", nullableRecord.String(), true)
+		assertColumn(got, 1, "id", "number", false)
+	}
 
 	renamedValue, err := tableRenameColumns([]Value{
 		selectedValue,
@@ -118,10 +130,12 @@ func TestTableSelectAndRenamePreserveNestedNullableOptionalSchema(t *testing.T) 
 	if !ok {
 		t.Fatalf("renamed value kind = %v", renamedValue.Kind())
 	}
-	assertTableSchemaEqual(t, renamed.Columns(), []TableColumn{
-		{Name: "details", TypeName: nullableRecord.String(), Type: &nullableRecord, Optional: true},
-		{Name: "id", TypeName: "number", Type: &number},
-	})
+	if got := renamed.Columns(); len(got) != 2 {
+		t.Fatalf("renamed schema = %#v", got)
+	} else {
+		assertColumn(got, 0, "details", nullableRecord.String(), true)
+		assertColumn(got, 1, "id", "number", false)
+	}
 
 	materialized, err := renamed.Materialize(NewEvaluationContext(), 0)
 	if err != nil {
