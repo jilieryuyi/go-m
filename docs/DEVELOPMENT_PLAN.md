@@ -3341,3 +3341,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add differential coverage for nested Join result enumeration and materialization in independent evaluation contexts.
 - Inspect the Actions workflow and repository runner configuration; distinguish runner provisioning failures from test failures and restore exact-HEAD validation.
 - Keep StandardLibraryVersion unchanged unless a public M behavior or registration changes.
+
+
+## P7-586 follow-up
+
+- Exercise comparer-based NestedJoin with lazy key values, comparer exceptions, and cancellation during comparer invocation; assert retry and metadata ownership remain deterministic.
+- Verify comparer callbacks are evaluated with the documented argument order and that composite comparer lists preserve per-column correspondence.
+- Add cross-checks for null and error-valued keys under custom comparers before changing runtime semantics.
+- Diagnose Actions runner provisioning independently of test correctness; restore an assigned runner and capture actual go test, race, and vet output.
