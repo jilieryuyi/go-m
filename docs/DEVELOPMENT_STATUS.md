@@ -5152,3 +5152,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Healthy retry resumes at the right-tail cursor without polling the exhausted probe source again.
 - Added `runtime/table_join_eof_cancel_retry_test.go` covering cancellation, retained EOF, right-outer tail publication, and exactly-once source cleanup.
 - Go compilation and tests remain unconfirmed because recent Actions jobs fail before runner assignment (runner_id=0, no executed steps).
+
+
+## P7-428 — Join → Local Group → Filter → Project cancellation recovery (2026-12-04)
+
+- Added a cross-operator retry test covering Lazy Source → Streaming Hash Join → Local Streaming Group → Filter → Project.
+- The filter predicate cancels after returning a successful keep decision. The test protects the fused Filter/Project pending-row and pending-decision checkpoint, verifies the upstream Group aggregation is not replayed, and checks build/probe source ownership and exactly-once cleanup.
+- This milestone adds composition coverage without duplicating iterator state machinery; the existing checkpoints are tested together.
+- Go compilation and tests remain unconfirmed while Actions fails before runner assignment (runner_id=0, no executed steps).
