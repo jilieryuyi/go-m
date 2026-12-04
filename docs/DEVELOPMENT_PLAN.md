@@ -3476,3 +3476,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Benchmark sparse-impact updates with many output roots, comparing selective recomputation against full dependency-matrix rebuild.
 - Measure reverse-ancestor discovery and row traversal independently; consider cached root-to-node reachability only if profiles justify its memory cost.
 - Evaluate whether validation and graph snapshot copying can be reduced without weakening atomicity or immutable snapshot guarantees.
+
+
+## P7-613 follow-up
+
+- Execute randomized differential tests and sparse-impact benchmarks in a Go-capable CI/local environment; investigate the current Actions job failure with retrievable logs.
+- Add randomized structural patch differential sequences before introducing incremental adjacency mutations.
+- Prototype copy-on-write Forward/Reverse adjacency bucket updates for edge additions/removals, with full validation and atomic publication retained.
+- Benchmark high-fan-out, high-fan-in, shared-subgraph, and many-root workloads separately; report both time and allocations.
