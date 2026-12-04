@@ -60,6 +60,7 @@ func tableReplaceValue(args []Value, context *EvaluationContext) (Value, error) 
 	result.planOperation = "ReplaceValue"
 	result.planDetails = fmt.Sprintf("columns=%v", columns)
 	result.planSources = []*Table{table}
+	result.columnLineage = tableIdentityColumnLineage(table, result.columns, nil)
 	return TableValue(result), nil
 }
 
