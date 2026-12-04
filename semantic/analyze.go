@@ -240,6 +240,8 @@ func visitExpr(expr ast.Expr, visit func(*ast.SectionAccessExpr)) {
 		}
 	case *ast.ErrorExpr:
 		visitExpr(node.Reason, visit)
+	case *ast.InvalidExpr:
+		// Parser recovery nodes have no semantic children to traverse.
 	case *ast.TryExpr:
 		visitExpr(node.Expression, visit)
 		visitExpr(node.Otherwise, visit)
@@ -357,6 +359,8 @@ func visitBareIdentifiers(expr ast.Expr, inherited map[string]struct{}, visit fu
 		}
 	case *ast.ErrorExpr:
 		visitBareIdentifiers(node.Reason, inherited, visit)
+	case *ast.InvalidExpr:
+		// Invalid syntax must not introduce identifier-resolution diagnostics.
 	case *ast.TryExpr:
 		visitBareIdentifiers(node.Expression, inherited, visit)
 		visitBareIdentifiers(node.Otherwise, inherited, visit)
