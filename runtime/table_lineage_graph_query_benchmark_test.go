@@ -497,3 +497,40 @@ func BenchmarkTableLineageGraphSparseMetadataUpdate(b *testing.B) {
 		})
 	}
 }
+
+
+// BenchmarkTableLineageGraphSparseEdgePatch measures a single-root edge
+// replacement while the graph contains many otherwise independent outputs.
+func BenchmarkTableLineageGraphSparseEdgePatch(b *testing.B) {
+	for _, rootCount := range []int{100, 1000, 10000} {
+		graph := benchmarkSparseLineageRootGraph(b, rootCount)
+		removed := graph.Edges[0]
+		added := ColumnLineageGraphEdge{From: removed.From, To: "source-1", SourceInputIndex: 0}
+		changes := TableLineageGraphChangeSet{
+			RemovedEdges: []ColumnLineageGraphEdge{removed},
+			AddedEdges: []ColumnLineageGraphEdge{added},
+		}
+		b.Run(fmt.Sprintf("incremental/roots_%d", rootCount), func(b *testing.B) {
+			index, err := NewTableLineageGraphIndex(graph)
+			if err != nil { b.Fatal(err) }
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				next, err := index.ApplyChanges(changes)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = next
+			}
+		})
+		b.Run(fmt.Sprintf("full_rebuild/roots_%d", rootCount), func(b *testing.B) {
+			candidate := cloneTableLineageGraph(graph)
+			candidate.Edges[0] = added
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				index, err := NewTableLineageGraphIndex(candidate)
+				if err != nil { b.Fatal(err) }
+				lineageIndexBenchmarkSink = index
+			}
+		})
+	}
+}
