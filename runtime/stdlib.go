@@ -72,15 +72,15 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNativeNames(stdlibFunction("Number.Sign", []string{"number"}, numberUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				n, _ := a[0].Number()
 				return NumberFromInt64(int64(n.Sign())), nil
-			}),, []string{"number"}, "number")
+			}), []string{"number"}, "number")
 			typedNativeNames(stdlibFunction("Number.Min", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) <= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
-			}),, []string{"number", "number"}, "number")
+			}), []string{"number", "number"}, "number")
 			typedNativeNames(stdlibFunction("Number.Max", []string{"number1", "number2"}, numberBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				x, _ := a[0].Number(); y, _ := a[1].Number()
 				if x.Cmp(y) >= 0 { return NumberValue(x), nil }; return NumberValue(y), nil
-			}),, []string{"number", "number"}, "number")
+			}), []string{"number", "number"}, "number")
 			stdlibFunctionWithOptional("Number.FromText", []string{"text", "culture"}, []int{1}, func(a []Value, _ *EvaluationContext) (Value, error) {
 				return numberFromTextValue(a)
 			}),
@@ -94,13 +94,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 		"Logical": {
 			typedNativeNames(stdlibFunction("Logical.Not", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				v, _ := a[0].Logical(); return LogicalValue(!v), nil
-			}),, []string{"logical"}, "logical")
+			}), []string{"logical"}, "logical")
 			stdlibFunction("Logical.From", []string{"value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				if a[0].Kind() != KindLogical { return Value{}, fmt.Errorf("%w: Logical.From requires a logical value", ErrTypeMismatch) }; return a[0], nil
 			}),
 			typedNativeNames(stdlibFunction("Logical.ToText", []string{"logical"}, logicalUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				v, _ := a[0].Logical(); if v { return TextValue("true"), nil }; return TextValue("false"), nil
-			}),, []string{"logical"}, "text")
+			}), []string{"logical"}, "text")
 		},
 		"Text": {
 			typedNative(stdlibFunction("Text.Length", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
@@ -108,13 +108,13 @@ func NewStandardLibrary() (map[string]Value, error) {
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}),
 			typedNativeNames(stdlibFunction("Text.Upper", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.ToUpper(s)), nil
-			}),, []string{"text"}, "text")
+			}), []string{"text"}, "text")
 			typedNativeNames(stdlibFunction("Text.Lower", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.ToLower(s)), nil
-			}),, []string{"text"}, "text")
+			}), []string{"text"}, "text")
 			typedNativeNames(stdlibFunction("Text.Trim", []string{"text"}, textUnary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); return TextValue(strings.TrimSpace(s)), nil
-			}),, []string{"text"}, "text")
+			}), []string{"text"}, "text")
 			stdlibFunction("Text.Contains", []string{"text", "substring"}, textBinary, func(a []Value, _ *EvaluationContext) (Value, error) {
 				s, _ := a[0].Text(); part, _ := a[1].Text(); return LogicalValue(strings.Contains(s, part)), nil
 			}),
@@ -348,7 +348,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				_, ok, err := iterator.NextWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err) }
 				return LogicalValue(!ok), nil
-			}),, []string{"list"}, "logical")
+			}), []string{"list"}, "logical")
 			stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AllTrue: %w", err) }
@@ -377,7 +377,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.Reverse: %w", err) }
 				return listReverseView(a[0], length), nil
-			}),, []string{"list"}, "list")
+			}), []string{"list"}, "list")
 			stdlibFunction("List.TransformMany", []string{"list", "collectionTransform", "resultTransform"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 			if a[0].Kind() != KindList {
 				return Value{}, fmt.Errorf("%w: List.TransformMany expects a list", ErrTypeMismatch)
