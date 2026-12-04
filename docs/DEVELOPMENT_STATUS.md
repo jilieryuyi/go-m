@@ -7797,3 +7797,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The live waiter takes over at index zero and publishes exactly one successful value; the generator remains nonterminal and reusable.
 - No production change was justified by the inspected state machine. See `docs/P8-81.md`.
 - Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-82)
+
+- Added `TestNestedListGeneratorCanceledInnerPanicRemainsRetryable`.
+- An outer generator delegates to an inner generator with the same EvaluationContext; the owner is canceled while the inner callback is blocked and the callback then panics.
+- Confirms cancellation crosses both generator publication boundaries without becoming a shared permanent error.
+- A live outer waiter retries; both inner and outer generators publish exactly one value, each with exactly two producer calls.
+- No production change was justified by the inspected state machine. See `docs/P8-82.md`.
+- Go tests, race detector, vet, and exact-HEAD CI remain unverified.
