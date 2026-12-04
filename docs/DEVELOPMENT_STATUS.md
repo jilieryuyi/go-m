@@ -4734,3 +4734,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Cancellation and resource-budget errors intentionally retain the pending stack because those states are resumable.
 - Added regression tests for reference clearing on successful completion and early mismatch.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
+
+
+## P7-372 — Mixed known/dynamic List equality (2026-12-04)
+
+- Added bidirectional coverage for comparing a generator-backed unknown-length List with a finite known-length List.
+- Covered equal values and both length-mismatch orientations (dynamic side shorter; finite side shorter).
+- Asserted terminal comparison state releases its pending stack in every case.
+- The equality depth cap is 1024, so stack capacity is already bounded; no unaccounted shrink/reallocation was introduced.
+- Go formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified in this workflow.
