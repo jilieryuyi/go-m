@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"math/rand"
 	"reflect"
 	"testing"
 )
@@ -152,5 +153,95 @@ func TestBuildTableColumnDependencyRowsStructuredPathParity(t *testing.T) {
 	}
 	if gotPath := got[0].SourceReferences[0].Path; !reflect.DeepEqual(gotPath, []string{"record", "customer"}) {
 		t.Fatalf("source path = %#v", gotPath)
+	}
+}
+
+
+func TestBuildTableColumnDependencyRowsStructuredPathsRandomDAGParity(t *testing.T) {
+	for seed := int64(1); seed <= 40; seed++ {
+		random := rand.New(rand.NewSource(seed))
+		const nodeCount = 24
+		byID := make(map[string]ColumnLineageGraphNode, nodeCount)
+		adj := make(map[string][]ColumnLineageGraphEdge, nodeCount)
+		for i := 0; i < nodeCount; i++ {
+			id := fmt.Sprintf("n%02d", i)
+			node := ColumnLineageGraphNode{
+				ID: id, PlanNodeID: fmt.Sprintf("plan-%02d", i),
+				Operation: "Transform", Column: fmt.Sprintf("column-%02d", i),
+			}
+			if i >= 17 || random.Intn(5) == 0 {
+				node.Terminal = true
+				node.Operation = "Source"
+				node.Column = fmt.Sprintf("source-%d", random.Intn(7))
+				if random.Intn(3) == 0 {
+					node.SourcePath = []string{"fallback", fmt.Sprintf("field-%d", i)}
+				}
+			} else if random.Intn(9) == 0 {
+				node.Unresolved = true
+			}
+			byID[id] = node
+		}
+		// Edges only point toward larger node indexes, producing a DAG with
+		// converging paths, repeated segments, and occasional empty edge paths.
+		for i := 0; i < nodeCount-1; i++ {
+			from := fmt.Sprintf("n%02d", i)
+			if byID[from].Terminal || byID[from].Unresolved {
+				continue
+			}
+			for j := i + 1; j < nodeCount; j++ {
+				if random.Intn(7) != 0 {
+					continue
+				}
+				to := fmt.Sprintf("n%02d", j)
+				segments := make([]string, random.Intn(3))
+				for k := range segments {
+					segments[k] = fmt.Sprintf("field-%d", random.Intn(5))
+				}
+				adj[from] = append(adj[from], ColumnLineageGraphEdge{
+					From: from, To: to, SourcePath: segments,
+				})
+			}
+		}
+		roots := make([]TableLineageRoot, 0, 5)
+		for i := 0; i < 5; i++ {
+			id := fmt.Sprintf("n%02d", i)
+			roots = append(roots, TableLineageRoot{OutputName: "out-" + id, NodeID: id})
+		}
+		want := referenceTableColumnDependencyRows(roots, byID, adj)
+		workspace := &tableColumnDependencyWorkspace{}
+		got := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, workspace)
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("seed %d: structured-path traversal differs from reference\ngot: %#v\nwant: %#v", seed, got, want)
+		}
+	}
+}
+
+func TestTableColumnDependencyWorkspaceReuseAcrossDifferentBatches(t *testing.T) {
+	workspace := &tableColumnDependencyWorkspace{}
+	firstNodes := map[string]ColumnLineageGraphNode{
+		"out-a": {ID: "out-a", Column: "out-a"},
+		"src-a": {ID: "src-a", Column: "a", Terminal: true},
+	}
+	firstEdges := map[string][]ColumnLineageGraphEdge{
+		"out-a": {{From: "out-a", To: "src-a", SourcePath: []string{"first", "value"}}},
+	}
+	firstRoots := []TableLineageRoot{{OutputName: "a", NodeID: "out-a"}}
+	first := buildTableColumnDependencyRowsWithWorkspace(firstRoots, firstNodes, firstEdges, workspace)
+
+	secondNodes := map[string]ColumnLineageGraphNode{
+		"out-b": {ID: "out-b", Column: "out-b"},
+		"src-b": {ID: "src-b", Column: "b", Terminal: true},
+	}
+	secondEdges := map[string][]ColumnLineageGraphEdge{
+		"out-b": {{From: "out-b", To: "src-b", SourcePath: []string{"second", "value"}}},
+	}
+	secondRoots := []TableLineageRoot{{OutputName: "b", NodeID: "out-b"}}
+	got := buildTableColumnDependencyRowsWithWorkspace(secondRoots, secondNodes, secondEdges, workspace)
+	want := referenceTableColumnDependencyRows(secondRoots, secondNodes, secondEdges)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reused workspace retained stale path state\ngot: %#v\nwant: %#v", got, want)
+	}
+	if reflect.DeepEqual(first, got) {
+		t.Fatalf("different batches unexpectedly produced identical rows: %#v", got)
 	}
 }
