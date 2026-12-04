@@ -41,8 +41,8 @@ func TestNestedJoinRollsBackIndexBudgetAfterTransientBuildKeyFailure(t *testing.
 	if _, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first NestedJoin error = %v; want transient byte-budget error", err)
 	}
-	if got := ctx.BytesConsumed(); got != snapshotBytes {
-		t.Fatalf("bytes after failed NestedJoin = %d; want retained snapshots only (%d)", got, snapshotBytes)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed NestedJoin = %d; want 0 after releasing temporary snapshots and index", got)
 	}
 
 	result, err := left.NestedJoin(ctx, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
@@ -116,18 +116,6 @@ func TestNestedJoinReleasesInvocationLocalIndexAfterSuccess(t *testing.T) {
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
 	)
 
-	// Input snapshots are retained by NestedJoin's context. Measure that
-	// baseline independently so the assertion isolates output retention from
-	// the invocation-local hash index.
-	snapshotContext := NewEvaluationContextWithLimits(nil, 100, 4096)
-	if _, err := left.Materialize(snapshotContext, 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := right.Materialize(snapshotContext, 0); err != nil {
-		t.Fatal(err)
-	}
-	snapshotBytes := snapshotContext.BytesConsumed()
-
 	context := NewEvaluationContextWithLimits(nil, 100, 4096)
 	result, err := left.NestedJoin(context, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter)
 	if err != nil {
@@ -169,8 +157,29 @@ func TestNestedJoinReleasesInvocationLocalIndexAfterSuccess(t *testing.T) {
 		t.Fatalf("rebuild expected outer output: %v", err)
 	}
 
-	want := snapshotBytes + expectedContext.BytesConsumed()
+	want := expectedContext.BytesConsumed()
 	if got := context.BytesConsumed(); got != want {
-		t.Fatalf("NestedJoin retained bytes = %d; want %d (input snapshots + output only; invocation-local index must be released)", got, want)
+		t.Fatalf("NestedJoin retained bytes = %d; want %d (output only; input snapshots and invocation-local index must be released)", got, want)
+	}
+}
+
+
+func TestNestedJoinReleasesInputSnapshotsWhenRightMaterializationFails(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	)
+	right := joinTestTable(t, []TableColumn{{Name: "key"}},
+		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	)
+
+	context := NewEvaluationContextWithLimits(nil, 100, 4096)
+	// Left snapshot admission consumes 64 schema bytes and 24 row-slot bytes.
+	// A limit of 88 rejects the right snapshot's first reservation.
+	context.byteLimit = 88
+	if _, err := left.NestedJoin(context, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("NestedJoin error = %v; want ErrEvaluationByteLimit", err)
+	}
+	if got := context.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after right snapshot admission failure = %d; want 0", got)
 	}
 }
