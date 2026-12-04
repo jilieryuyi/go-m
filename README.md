@@ -592,3 +592,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-564 — Compiled Each, Error, and Try expressions](docs/P7-564.md)
+
+
+- [P7-565 — Compiled invocation with shared callable binding](docs/P7-565.md)
