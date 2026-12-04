@@ -3365,3 +3365,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add NestedJoin → ExpandTableColumn integration coverage for null-key matches and unmatched rows, including output schema and metadata preservation.
 - Add composite-key cases where an early component is Null and a later component differs, ensuring no false positive.
 - Once CI runner assignment is restored, run go test ./..., go test -race ./..., and go vet ./... against the exact main commit.
+
+
+## P7-590 follow-up
+
+- Add ordinary-comparer Error-key characterization for both equal and unequal Error values, and verify the precise error/equality contract against M semantics.
+- Exercise NestedJoin → ExpandTableColumn with duplicate right-side matches and metadata-bearing payload fields, checking multiplicity and metadata ownership.
+- Cover right/full outer expansion and unmatched-right synthetic rows, including nullable left-side schema.
+- Re-run the complete test, race, and vet workflow after an Actions runner is available; runner provisioning failures are not test failures.
