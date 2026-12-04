@@ -1298,3 +1298,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Resumable cancellation and budget failures keep their pending state intact.
 - Added tests that inspect retained stack backing storage after successful comparison and early inequality.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-372 mixed List equality
+
+- Added tests for finite and generator-backed Lists in both operand orders.
+- Covered equality and unequal lengths regardless of which side is shorter.
+- Verified terminal results release the equality work stack.
+- Kept stack capacity policy unchanged: the 1024-level depth guard already bounds it, while shrinking would require explicit allocation-budget accounting.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
