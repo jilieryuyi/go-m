@@ -204,3 +204,68 @@ func TestExpandRecordColumnLineageRetainsNestedFieldPath(t *testing.T) {
 		if err := graph.Validate(); err != nil { t.Fatalf("graph for %q invalid: %v", want.name, err) }
 	}
 }
+
+func TestTableExpandRecordColumnTypedNullableRowsConformToExpandedSchema(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	recordType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "required", Type: textType},
+		{Name: "optional", Type: numberType, Optional: true},
+	}}
+	nullableRecord := semantic.NullableType(recordType)
+	nested, err := RecordValue(RecordField{Name: "required", Value: TextValue("present")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable([]TableColumn{{
+		Name: "payload", TypeName: nullableRecord.String(), Type: &nullableRecord,
+	}}, []Value{
+		mustRecord(t, RecordField{Name: "payload", Value: NullValue()}),
+		mustRecord(t, RecordField{Name: "payload", Value: nested}),
+	})
+	if err != nil {
+		t.Fatalf("construct typed source: %v", err)
+	}
+
+	expandedValue, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("payload"),
+		ListValue(TextValue("required"), TextValue("optional")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("expand typed nullable record: %v", err)
+	}
+	expanded, ok := expandedValue.Table()
+	if !ok {
+		t.Fatalf("expanded result kind = %v", expandedValue.Kind())
+	}
+	columns := expanded.Columns()
+	if len(columns) != 2 || columns[0].Type == nil || columns[0].Type.String() != "text?" || columns[0].Optional {
+		t.Fatalf("required output schema = %#v", columns)
+	}
+	if columns[1].Type == nil || columns[1].Type.String() != "number?" || !columns[1].Optional {
+		t.Fatalf("optional output schema = %#v", columns)
+	}
+
+	rows, err := expanded.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("consume expanded rows: %v", err)
+	}
+	items, err := rows.ListWithContext(NewEvaluationContext())
+	if err != nil || len(items) != 2 {
+		t.Fatalf("expanded rows = %v, err=%v", items, err)
+	}
+	for rowIndex, name := range []string{"required", "optional"} {
+		value, found, fieldErr := items[0].FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !found || value.Kind() != KindNull {
+			t.Fatalf("null outer record row field %q = %v found=%t err=%v; want present null", name, value, found, fieldErr)
+		}
+	}
+	required, found, err := items[1].FieldWithContext("required", NewEvaluationContext())
+	if err != nil || !found || required.String() != `"present"` {
+		t.Fatalf("expanded required field = %v found=%t err=%v", required, found, err)
+	}
+	optional, found, err := items[1].FieldWithContext("optional", NewEvaluationContext())
+	if err != nil || !found || optional.Kind() != KindNull {
+		t.Fatalf("missing optional field = %v found=%t err=%v; want normalized null", optional, found, err)
+	}
+}
