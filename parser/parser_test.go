@@ -1176,3 +1176,15 @@ func TestParserDiagnosticsAreDeterministicForMalformedInput(t *testing.T) {
 		}
 	}
 }
+
+
+func TestProgramRecordsWhetherParsingProducedDiagnostics(t *testing.T) {
+	valid, validDiagnostics := Parse("1 + 2")
+	if len(validDiagnostics) != 0 || valid.HasSyntaxErrors {
+		t.Fatalf("valid program diagnostics=%v HasSyntaxErrors=%v", validDiagnostics, valid.HasSyntaxErrors)
+	}
+	invalid, invalidDiagnostics := Parse("if true then else 2")
+	if len(invalidDiagnostics) == 0 || !invalid.HasSyntaxErrors {
+		t.Fatalf("invalid program diagnostics=%v HasSyntaxErrors=%v; want diagnostics and syntax-error marker", invalidDiagnostics, invalid.HasSyntaxErrors)
+	}
+}
