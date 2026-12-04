@@ -3895,3 +3895,12 @@ Add a typed host API for embedding and retrieving linked-document values, reject
 ## Current continuation: P8-23 — First-class embedded-document Value design
 
 Audit all Value operations before adding a dedicated kind: formatting/String, equality, clone/copy, metadata/type annotations, field access, record/list containment, serialization, error conversion, and standard-library registration. Define identity and evaluation-context rules, then implement the tag and M-level Embedded.Value intrinsic with conformance tests.
+
+## P8-23 — First-class embedded-document Value
+
+- [x] Add a distinct Value kind and host constructor/accessor.
+- [x] Delegate lazy field access and enumeration to linked shared exports.
+- [x] Preserve context cancellation and invalid-handle errors.
+- [ ] Audit evaluator operators, type inference, equality, metadata, cloning, and serialization.
+- [ ] Define embedded payload/path grammar and implement M Embedded.Value(value, path).
+- [ ] Execute tests and repository quality gates.
