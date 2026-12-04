@@ -1426,3 +1426,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added M-source tests for all members of JoinKind, GroupKind, RoundingMode, RelativePosition and Occurrence, plus structural coverage of the declared module inventory.
 - Bumped StandardLibraryVersion to 74.
 - Build/test status pending CI.
+
+## 2026-12-04 — P7-503 bounded reverse lineage expansion
+
+- Added an options-based reverse lineage query with per-output limits for unique traversal states and terminal source paths; the existing API delegates to conservative defaults.
+- Preserved P7-502 path accumulation and deterministic graph-node result ordering.
+- Added boundary and limit-failure regression tests.
+- Overall estimate remains approximately 41% weighted / 38% conservative (low confidence). This is a targeted lineage-query reliability milestone, not evidence of broader M grammar or runtime compatibility.
+- Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified.
