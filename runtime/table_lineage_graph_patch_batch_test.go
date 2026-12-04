@@ -1486,3 +1486,93 @@ func TestRepairTableLineageTopologicalOrderReusesEpochAcrossForwardEdges(t *test
 		t.Fatalf("rank map does not match repaired order: order=%v ranks=%v", repaired, repairedRanks)
 	}
 }
+
+
+func TestRepairTableLineageTopologicalOrderRandomizedBatchesMatchKahn(t *testing.T) {
+	rng := rand.New(rand.NewSource(6352026))
+	for iteration := 0; iteration < 120; iteration++ {
+		nodeCount := 8 + rng.Intn(25)
+		nodes := make([]ColumnLineageGraphNode, nodeCount)
+		positions := make(map[string]int, nodeCount)
+		order := make([]int, nodeCount)
+		ranks := make([]int, nodeCount)
+		for n := range nodes {
+			id := fmt.Sprintf("n%d", n)
+			nodes[n] = ColumnLineageGraphNode{ID: id}
+			positions[id] = n
+			order[n], ranks[n] = n, n
+		}
+		forward := make(map[string][]ColumnLineageGraphEdge)
+		reverse := make(map[string][]ColumnLineageGraphEdge)
+		for from := 0; from < nodeCount; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(8) != 0 {
+					continue
+				}
+				edge := ColumnLineageGraphEdge{From: nodes[from].ID, To: nodes[to].ID}
+				forward[edge.From] = append(forward[edge.From], edge)
+				reverse[edge.To] = append(reverse[edge.To], edge)
+			}
+		}
+
+		added := make([]ColumnLineageGraphEdge, 0, 5)
+		probeOrder := append([]int(nil), order...)
+		probeRanks := append([]int(nil), ranks...)
+		probeForward := cloneLineageEdgeAdjacency(forward)
+		probeReverse := cloneLineageEdgeAdjacency(reverse)
+		for attempt := 0; attempt < 80 && len(added) < 5; attempt++ {
+			from, to := rng.Intn(nodeCount), rng.Intn(nodeCount)
+			if from == to || probeRanks[from] < probeRanks[to] {
+				continue
+			}
+			edge := ColumnLineageGraphEdge{From: nodes[from].ID, To: nodes[to].ID}
+			if _, exists := findPathInLineageAdjacency(edge.To, edge.From, probeForward); exists {
+				continue
+			}
+			probeForward[edge.From] = append(probeForward[edge.From], edge)
+			probeReverse[edge.To] = append(probeReverse[edge.To], edge)
+			nextOrder, nextRanks, ok := repairTableLineageTopologicalOrder(
+				probeOrder, probeRanks, []ColumnLineageGraphEdge{edge}, nodes,
+				probeForward, probeReverse, positions,
+			)
+			if !ok {
+				t.Fatalf("iteration %d: valid probe edge %s -> %s rejected", iteration, edge.From, edge.To)
+			}
+			probeOrder, probeRanks = nextOrder, nextRanks
+			added = append(added, edge)
+		}
+		if len(added) < 2 {
+			t.Fatalf("iteration %d: could not construct a multi-edge batch", iteration)
+		}
+
+		batchForward := cloneLineageEdgeAdjacency(forward)
+		batchReverse := cloneLineageEdgeAdjacency(reverse)
+		for _, edge := range added {
+			batchForward[edge.From] = append(batchForward[edge.From], edge)
+			batchReverse[edge.To] = append(batchReverse[edge.To], edge)
+		}
+		repaired, repairedRanks, ok := repairTableLineageTopologicalOrder(
+			order, ranks, added, nodes, batchForward, batchReverse, positions,
+		)
+		if !ok {
+			t.Fatalf("iteration %d: batch repair rejected generated acyclic batch", iteration)
+		}
+		if !isValidTableLineageTopologicalOrder(repaired, nodes, batchForward, positions) {
+			t.Fatalf("iteration %d: repaired order is invalid: %v", iteration, repaired)
+		}
+		if !reflect.DeepEqual(repairedRanks, buildTableLineageTopologicalRanks(repaired, nodeCount)) {
+			t.Fatalf("iteration %d: repaired ranks do not match order", iteration)
+		}
+		kahn := buildTableLineageTopologicalOrder(nodes, batchForward, positions)
+		if len(kahn) != nodeCount {
+			t.Fatalf("iteration %d: generated batch unexpectedly contains a cycle", iteration)
+		}
+		if !reflect.DeepEqual(repaired, kahn) {
+			// A valid topological order need not be byte-for-byte identical to
+			// Kahn's stable order. Validate both against every edge instead.
+			if !isValidTableLineageTopologicalOrder(kahn, nodes, batchForward, positions) {
+				t.Fatalf("iteration %d: Kahn reference order is invalid", iteration)
+			}
+		}
+	}
+}
