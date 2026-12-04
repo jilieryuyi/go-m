@@ -2555,6 +2555,7 @@ type TableLineageGraphDiff struct {
  RemovedEdges []ColumnLineageGraphEdge `json:"removedEdges,omitempty"`
  ChangedEdges []ColumnLineageGraphEdgeChange `json:"changedEdges,omitempty"`
  OutputChanges []TableLineageOutputChange `json:"outputChanges,omitempty"`
+ AffectedOutputs []string `json:"affectedOutputs,omitempty"`
 }
 
 // ColumnLineageGraphNodeChange contains the before and after node records.
@@ -2662,7 +2663,42 @@ func diffValidatedTableLineageGraphs(before, after TableLineageGraph, beforeRows
 	sort.Slice(diff.RemovedEdges, func(a, b int) bool {
 		return tableLineageEdgeKey(diff.RemovedEdges[a]) < tableLineageEdgeKey(diff.RemovedEdges[b])
 	})
+	diff.AffectedOutputs = affectedTableLineageOutputs(before, after, diff)
 	return diff
+}
+
+// affectedTableLineageOutputs returns roots whose reachable subgraph intersects
+// a structural node or edge change. Root order is stable: after snapshot first,
+// then removed roots from the before snapshot.
+func affectedTableLineageOutputs(before, after TableLineageGraph, diff TableLineageGraphDiff) []string {
+	changedNodes := make(map[string]struct{}, len(diff.AddedNodes)+len(diff.RemovedNodes)+len(diff.ChangedNodes))
+	for _, node := range diff.AddedNodes { changedNodes[node.ID] = struct{}{} }
+	for _, node := range diff.RemovedNodes { changedNodes[node.ID] = struct{}{} }
+	for _, change := range diff.ChangedNodes { changedNodes[change.Before.ID] = struct{}{} }
+	changedEdges := make(map[string]struct{}, 2*(len(diff.AddedEdges)+len(diff.RemovedEdges)+len(diff.ChangedEdges)))
+	markEdge := func(edge ColumnLineageGraphEdge) { changedEdges[edge.From] = struct{}{}; changedEdges[edge.To] = struct{}{} }
+	for _, edge := range diff.AddedEdges { markEdge(edge) }
+	for _, edge := range diff.RemovedEdges { markEdge(edge) }
+	for _, change := range diff.ChangedEdges { markEdge(change.Before); markEdge(change.After) }
+	if len(changedNodes) == 0 && len(changedEdges) == 0 { return nil }
+	isAffected := func(graph TableLineageGraph, root TableLineageRoot) bool {
+		adjacency := make(map[string][]string, len(graph.Nodes))
+		for _, edge := range graph.Edges { adjacency[edge.From] = append(adjacency[edge.From], edge.To) }
+		seen := map[string]bool{root.NodeID:true}
+		queue := []string{root.NodeID}
+		for len(queue) > 0 {
+			id := queue[0]; queue = queue[1:]
+			if _, ok := changedNodes[id]; ok { return true }
+			if _, ok := changedEdges[id]; ok { return true }
+			for _, next := range adjacency[id] { if !seen[next] { seen[next] = true; queue = append(queue,next) } }
+		}
+		return false
+	}
+	result := make([]string,0)
+	seenRoots := make(map[string]bool)
+	for _, root := range after.Roots { if isAffected(after,root) { result=append(result,root.OutputName); seenRoots[root.OutputName]=true } }
+	for _, root := range before.Roots { if !seenRoots[root.OutputName] && isAffected(before,root) { result=append(result,root.OutputName); seenRoots[root.OutputName]=true } }
+	return result
 }
 
 func tableLineageEdgeKey(edge ColumnLineageGraphEdge) string {
