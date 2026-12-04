@@ -7215,3 +7215,14 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Reports ambiguous/unmapped physical IDs explicitly; shared dependencies can impact multiple outputs without duplicating an output record.
 - Added tests for direct/indirect/mixed impact, ambiguous and unmapped mappings, duplicate outputs, and malformed graphs.
 - Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-696 — Column-level incremental recompute decisions (2026-12-05)
+
+- Added `BuildTableColumnIncrementalRecomputePlan` to combine before/after column-lineage graph fingerprints with P7-695 physical-plan impact.
+- Emits deterministic per-output decisions: recompute, reuse_candidate, review_required, and removed.
+- New outputs and changed lineage fingerprints are recomputed; physical-plan impact forces recomputation; unchanged outputs with no attributed impact are only reuse candidates, not authorized cache hits.
+- Unresolved physical mappings conservatively place all surviving outputs into review_required because attribution cannot be established safely.
+- Fingerprints canonicalize node and edge storage order before SHA-256; graph IDs remain part of the fingerprint.
+- Added tests for added/removed/unchanged/impacted outputs, unresolved mapping review, storage-order stability, and invalid graphs.
+- Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
