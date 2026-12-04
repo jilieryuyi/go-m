@@ -13,9 +13,10 @@ func TestSourcesDependingOnOutputsWithOptionsRejectsInvalidLimits(t *testing.T) 
 	}
 	for _, options := range []TableLineageOutputSourcesOptions{
 		{},
-		{MaxStates: 1},
-		{MaxPaths: 1},
-		{MaxStates: -1, MaxPaths: 1},
+		{MaxStates: 1, MaxPaths: 1},
+		{MaxStates: 1, MaxPaths: 1, MaxPathSegments: 0},
+		{MaxPaths: 1, MaxPathSegments: 1},
+		{MaxStates: -1, MaxPaths: 1, MaxPathSegments: 1},
 	} {
 		if _, err := index.SourcesDependingOnOutputsWithOptions(nil, options); err == nil {
 			t.Fatalf("expected invalid limits to fail: %#v", options)
@@ -49,7 +50,7 @@ func TestSourcesDependingOnOutputsWithOptionsBoundsStateExpansion(t *testing.T) 
 	}
 	_, err = index.SourcesDependingOnOutputsWithOptions(
 		[]string{"out"},
-		TableLineageOutputSourcesOptions{MaxStates: 2, MaxPaths: 10},
+		TableLineageOutputSourcesOptions{MaxStates: 2, MaxPaths: 10, MaxPathSegments: 10},
 	)
 	if err == nil || !strings.Contains(err.Error(), "maximum state count 2") {
 		t.Fatalf("expected bounded state expansion error, got %v", err)
@@ -78,7 +79,7 @@ func TestSourcesDependingOnOutputsWithOptionsBoundsDistinctSourcePaths(t *testin
 	}
 	_, err = index.SourcesDependingOnOutputsWithOptions(
 		[]string{"out"},
-		TableLineageOutputSourcesOptions{MaxStates: 10, MaxPaths: 1},
+		TableLineageOutputSourcesOptions{MaxStates: 10, MaxPaths: 1, MaxPathSegments: 10},
 	)
 	if err == nil || !strings.Contains(err.Error(), "maximum source path count 1") {
 		t.Fatalf("expected bounded source path error, got %v", err)
@@ -143,5 +144,30 @@ func TestSourcesDependingOnOutputsWithOptionsPreservesEmptyPathSegments(t *testi
 	want := []string{"", "field"}
 	if len(got) != 1 || len(got[0].Sources) != 1 || !reflect.DeepEqual(got[0].Sources[0].Path, want) {
 		t.Fatalf("source path = %#v, want %#v", got, want)
+	}
+}
+
+
+func TestSourcesDependingOnOutputsWithOptionsBoundsInternedPathSegments(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p1", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "source", SourcePath: []string{"a", "b", "c"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+	_, err = index.SourcesDependingOnOutputsWithOptions(
+		[]string{"out"},
+		TableLineageOutputSourcesOptions{MaxStates: 10, MaxPaths: 10, MaxPathSegments: 2},
+	)
+	if err == nil || !strings.Contains(err.Error(), "maximum interned path segment count 2") {
+		t.Fatalf("expected interned path segment limit error, got %v", err)
 	}
 }
