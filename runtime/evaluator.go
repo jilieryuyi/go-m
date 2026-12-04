@@ -399,6 +399,12 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			state.terminalErr = fmt.Errorf("%w: maximum depth %d", ErrValueEqualityDepthLimit, maxValueEqualityDepth)
 			return false, state.terminalErr
 		}
+		// Structural comparison is traversal work too. Charge one unit before
+		// consuming the pending pair so a budget failure leaves the checkpoint
+		// intact and a caller with a fresh context can resume it.
+		if err := context.consumeRows(1); err != nil {
+			return false, err
+		}
 		if pair.left.Kind() != pair.right.Kind() {
 			state.pending = state.pending[:len(state.pending)-1]
 			state.done = true
