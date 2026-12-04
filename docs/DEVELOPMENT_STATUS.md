@@ -7299,3 +7299,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added stale-write rejection and concurrent same-instance writer regression tests.
 - Concurrency guarantee is scoped to a single store instance; cross-process locking is not implemented.
 - Exact-HEAD CI status is pending and no passing result is claimed.
+
+
+## P7-704 — Cross-instance checkpoint locking (2026-12-05)
+
+- Added per-run exclusive lock files around file-store load and save operations.
+- Revision compare-and-swap now coordinates separate store instances and cooperating local processes on filesystems with atomic exclusive creation.
+- Lock waits are bounded; stale locks are not automatically reclaimed and require operator inspection.
+- Added concurrent independent-instance regression coverage.
+- Network filesystem behavior and exact-HEAD CI remain unverified.
