@@ -1624,3 +1624,14 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Metadata standard-library accessors, replacement/merge semantics, serialization, and broad propagation through transforming functions remain follow-up work.
 - Compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence); this increment is runtime feature coverage, not evidence of broad specification conformance.
 - CI has not yet executed test steps for this HEAD.
+
+
+## 2026-12-04 — P7-570 metadata standard-library functions
+
+- Added Value.Metadata and Value.ReplaceMetadata to the Value module.
+- Value.Metadata returns an empty record when no metadata is attached; Value.ReplaceMetadata replaces the prior metadata record and rejects non-record metadata.
+- Added type signatures and incremented StandardLibraryVersion to 75.
+- Added standard-library tests for retrieval, absent metadata, replacement, and invalid metadata types.
+- Full metadata propagation through all library transformations and host serialization remains future work.
+- Compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence); this feature addition is not a broad conformance measurement.
+- Exact-HEAD CI test execution is unverified.
