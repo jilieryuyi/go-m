@@ -247,7 +247,7 @@ func TestStandardLibraryNestedJoinKeyEqualityComparers(t *testing.T) {
 			{"other"},
 			"matches",
 			null,
-			{(x, y) => if Text.Lower(x) = Text.Lower(y) then 0 else 1}
+			{Comparer.OrdinalIgnoreCase}
 		),
 		"matches",
 		{"value"}
@@ -269,5 +269,25 @@ func TestStandardLibraryNestedJoinKeyEqualityComparersValidateArityAndResult(t *
 		if _, err := NewEvaluator().Evaluate(program.Expression, environment); err == nil {
 			t.Errorf("%s: expected comparer validation error", source)
 		}
+	}
+}
+
+
+func TestStandardLibraryNestedJoinKeyEqualityComparersCompositeKeys(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(Table.ExpandTableColumn(
+		Table.NestedJoin(
+			Table.FromRecords({[k1 = "A", k2 = 1], [k1 = "B", k2 = 2]}),
+			{"k1", "k2"},
+			Table.FromRecords({[other1 = "a", other2 = 1, value = "first"], [other1 = "A", other2 = 2, value = "second"]}),
+			{"other1", "other2"},
+			"matches",
+			null,
+			{Comparer.OrdinalIgnoreCase, (x, y) => if x = y then 0 else 1}
+		),
+		"matches",
+		{"value"}
+	))`)
+	if got, want := value.String(), `{{"A", 1, "first"}, {"B", 2, null}}`; got != want {
+		t.Fatalf("composite NestedJoin comparer result = %s, want %s", got, want)
 	}
 }
