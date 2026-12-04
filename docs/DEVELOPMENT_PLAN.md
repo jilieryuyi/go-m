@@ -3046,3 +3046,8 @@ Introduce an additive, backwards-compatible source descriptor for output fields 
 ## P7-488 — Qualified dependency matrix identities
 
 Add a qualified source-reference view to the table dependency matrix so same-named fields from different input tables remain distinct. Preserve the legacy name-only list. Include graph node and plan node identity, operation, field name, and optional path; expose qualified identities in impact reports and human-readable explanations. Test Combine duplicate names and Join + Group paths. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-489 — Exact-source lineage impact queries
+
+Provide source-qualified reverse impact queries using terminal plan-node identity plus column name. Preserve the existing name-only API. Test duplicate field names contributed by different Combine inputs and ensure each source independently resolves the affected outputs. Validate stable identity through multi-input lineage paths.
