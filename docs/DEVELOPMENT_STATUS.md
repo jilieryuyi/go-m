@@ -7943,3 +7943,14 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added regression tests for flat/nested List snapshots, Record field/name/index accounting, rejection before append when the byte budget is insufficient, and excessive nesting.
 - Source-level review only; Go tests, race detector, and vet remain unexecuted in this environment.
 - See `docs/P8-96.md`.
+
+
+## Latest continuation (2026-12-05, P8-97)
+
+- Extracted recursive snapshot traversal into `distinctSnapshotState`, a resumable single-consumer state machine.
+- List snapshots now retain the iterator, fetched-but-not-yet-reserved item, completed prefix, and nested child state. A byte-limit or cancellation error no longer causes already completed list elements to be re-read and charged again when the same snapshot state is retried with a new EvaluationContext.
+- Record snapshots retain the current field, reservation state, completed prefix, and nested child snapshot. Lazy record fields are forced incrementally; successful fields are not forced or copied again after a later field fails.
+- Updated streaming List.Distinct, List.Union, List.Intersect and List.Difference paths to keep the pending snapshot state across generator retries.
+- Added tests for retrying after an item-slot budget failure and resuming a nested snapshot without recharging the completed prefix.
+- Source-level review only; Go tests, race detector, and vet remain unexecuted in this environment.
+- See `docs/P8-97.md`.
