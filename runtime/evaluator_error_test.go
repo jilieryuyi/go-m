@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/parser"
 )
 
