@@ -38,6 +38,7 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 		}
 	}
 
+	switch node := expression.(type) {
 	case *ast.LetExpr:
 		type compiledBinding struct {
 			name string
@@ -78,7 +79,6 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			}
 			return body(scope, context)
 		})
-	switch node := expression.(type) {
 	case *ast.Literal:
 		snapshot := *node
 		return withDepth(func(_ *Environment, _ *EvaluationContext) (Value, error) {
