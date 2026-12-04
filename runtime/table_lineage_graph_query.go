@@ -272,6 +272,10 @@ type TableLineageGraphIndex struct {
  topologicalRanks []int
  terminalPositions []int
  dependencyMatrix []TableColumnDependency
+ // stableSlots maps immutable node identities to append-only slot IDs. Empty
+ // entries in slotIDs are tombstones and are never reused within a lineage.
+ stableSlots map[string]int
+ slotIDs []string
  initialized bool
 }
 
@@ -288,10 +292,14 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
   positions:make(map[string]int,len(snapshot.Nodes)),
   topological:make([]int,0,len(snapshot.Nodes)),
   terminalPositions:make([]int,0),
+  stableSlots:make(map[string]int,len(snapshot.Nodes)),
+  slotIDs:make([]string,0,len(snapshot.Nodes)),
  }
  for position, node := range snapshot.Nodes {
   index.nodes[node.ID] = node
   index.positions[node.ID] = position
+  index.stableSlots[node.ID] = position
+  index.slotIDs = append(index.slotIDs,node.ID)
   if node.Terminal { index.terminalPositions = append(index.terminalPositions, position) }
  }
  for _, edge := range snapshot.Edges {
@@ -454,7 +462,10 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		if err := candidate.Validate(); err != nil { return nil, err }
 		return i.reindexEdges(candidate, changes), nil
 	}
-	return NewTableLineageGraphIndex(candidate)
+	rebuilt, err := NewTableLineageGraphIndex(candidate)
+	if err != nil { return nil, err }
+	i.inheritStableSlots(rebuilt, candidate)
+	return rebuilt, nil
 }
 
 // reindexRemovedIsolatedTailNodes removes a contiguous suffix of isolated
@@ -512,7 +523,11 @@ func (i *TableLineageGraphIndex) reindexRemovedIsolatedTailNodes(graph TableLine
 		graph: snapshot, nodes: nodes, forward: forward, reverse: reverse,
 		roots: roots, positions: positions, topological: topological,
 		topologicalRanks: ranks, terminalPositions: terminalPositions,
-		dependencyMatrix: snapshot.DependencyMatrix(), initialized: true,
+		dependencyMatrix: snapshot.DependencyMatrix(),
+		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
+		initialized: true,
+		stableSlots: cloneLineageStableSlots(i.stableSlots),
+		slotIDs: append([]string(nil), i.slotIDs...),
 	}, true
 }
 
@@ -531,6 +546,8 @@ func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, a
 	reverse := make(map[string][]ColumnLineageGraphEdge, len(i.reverse))
 	for id, edges := range i.reverse { reverse[id] = edges }
 
+	stableSlots := cloneLineageStableSlots(i.stableSlots)
+	slotIDs := append([]string(nil), i.slotIDs...)
 	topological := append([]int(nil), i.topological...)
 	ranks := append([]int(nil), i.topologicalRanks...)
 	terminalPositions := append([]int(nil), i.terminalPositions...)
@@ -539,9 +556,13 @@ func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, a
 		detached := cloneColumnLineageGraphNode(node)
 		nodes[node.ID] = detached
 		positions[node.ID] = position
+		stableSlots[node.ID] = len(slotIDs)
+		slotIDs = append(slotIDs, node.ID)
 		topological = append(topological, position)
 		ranks = append(ranks, len(topological)-1)
 		if node.Terminal { terminalPositions = append(terminalPositions, position) }
+		stableSlots[node.ID] = len(slotIDs)
+		slotIDs = append(slotIDs, node.ID)
 	}
 	roots := make(map[string]string, len(snapshot.Roots))
 	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
@@ -556,6 +577,7 @@ func (i *TableLineageGraphIndex) reindexAppendedNodes(graph TableLineageGraph, a
 		topologicalRanks: ranks,
 		terminalPositions: terminalPositions,
 		dependencyMatrix: snapshot.DependencyMatrix(),
+		stableSlots: stableSlots, slotIDs: slotIDs,
 		initialized: true,
 	}
 }
@@ -690,6 +712,7 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
 		roots: i.roots, positions: i.positions, topological: topological, topologicalRanks: topologicalRanks,
 		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
+		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
 		initialized: true,
 	}
 }
@@ -939,6 +962,7 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 		topologicalRanks: i.topologicalRanks,
 		terminalPositions: terminalPositions,
 		dependencyMatrix: dependencies,
+		stableSlots: cloneLineageStableSlots(i.stableSlots), slotIDs: append([]string(nil), i.slotIDs...),
 		initialized: true,
 	}
 }
@@ -978,6 +1002,57 @@ func cloneTableLineageGraph(graph TableLineageGraph) TableLineageGraph {
 func (i *TableLineageGraphIndex) Graph() TableLineageGraph {
  if i == nil { return TableLineageGraph{} }
  return cloneTableLineageGraph(i.graph)
+}
+
+
+// StableSlot returns the append-only identity slot assigned to nodeID.
+// Slots are lineage-local, survive graph rebuilds and are never reused after
+// deletion. The boolean is false for unknown or deleted node IDs.
+func (i *TableLineageGraphIndex) StableSlot(nodeID string) (int, bool) {
+	if i == nil || !i.initialized { return 0, false }
+	slot, ok := i.stableSlots[nodeID]
+	return slot, ok
+}
+
+// StableSlotCount reports the number of slots ever allocated by this index,
+// including tombstones. It is not the number of live graph nodes.
+func (i *TableLineageGraphIndex) StableSlotCount() int {
+	if i == nil || !i.initialized { return 0 }
+	return len(i.slotIDs)
+}
+
+// StableSlotIDs returns a detached slot table. Empty strings identify deleted
+// slots; callers must not interpret a slot as a dense graph position.
+func (i *TableLineageGraphIndex) StableSlotIDs() []string {
+	if i == nil || !i.initialized { return nil }
+	return append([]string(nil), i.slotIDs...)
+}
+
+// cloneLineageStableSlots detaches the identity-to-slot map for a new snapshot.
+func cloneLineageStableSlots(slots map[string]int) map[string]int {
+	result := make(map[string]int, len(slots))
+	for id, slot := range slots { result[id] = slot }
+	return result
+}
+
+// inheritStableSlots carries forward identity slots across a conservative
+// dense-index rebuild. Deleted slots become tombstones; new identities append.
+func (i *TableLineageGraphIndex) inheritStableSlots(next *TableLineageGraphIndex, graph TableLineageGraph) {
+	next.stableSlots = cloneLineageStableSlots(i.stableSlots)
+	next.slotIDs = append([]string(nil), i.slotIDs...)
+	live := make(map[string]struct{}, len(graph.Nodes))
+	for _, node := range graph.Nodes { live[node.ID] = struct{}{} }
+	for id, slot := range next.stableSlots {
+		if _, exists := live[id]; !exists {
+			delete(next.stableSlots, id)
+			next.slotIDs[slot] = ""
+		}
+	}
+	for _, node := range graph.Nodes {
+		if _, exists := next.stableSlots[node.ID]; exists { continue }
+		next.stableSlots[node.ID] = len(next.slotIDs)
+		next.slotIDs = append(next.slotIDs, node.ID)
+	}
 }
 
 // Node returns a detached node by its stable graph ID.

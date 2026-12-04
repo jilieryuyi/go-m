@@ -3545,3 +3545,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Implemented safe incremental deletion for isolated append-only tail nodes.
 - Preserve full rebuild for interior or edge-connected deletion until stable slot/tombstone indexing is introduced across all position-based algorithms.
 - Next: randomized append/tail-delete sequences, then design slot-to-dense-position indirection before general deletion optimization.
+
+- P7-621 introduces append-only identity slots with tombstones, preserved through safe full rebuilds. Dense traversal positions remain separate until slot-to-dense indirection is implemented.

@@ -549,3 +549,48 @@ func TestTableLineageGraphIndexDeletionWithIncidentEdgesUsesSafeRebuild(t *testi
 		t.Fatal("node deletion mutated base snapshot")
 	}
 }
+
+func TestTableLineageGraphIndexStableSlotsSurviveInteriorDeletionAndNeverReuse(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "mid"},
+			{ID: "source", PlanNodeID: "p2", Operation: "Source", Column: "src", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "middle"}, {From: "middle", To: "source"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	rootSlot, _ := base.StableSlot("root")
+	middleSlot, _ := base.StableSlot("middle")
+	sourceSlot, _ := base.StableSlot("source")
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
+	if err != nil { t.Fatal(err) }
+	if _, ok := next.StableSlot("middle"); ok { t.Fatal("deleted node still has a live slot mapping") }
+	if got, ok := next.StableSlot("root"); !ok || got != rootSlot { t.Fatalf("root slot changed: %d, %v", got, ok) }
+	if got, ok := next.StableSlot("source"); !ok || got != sourceSlot { t.Fatalf("source slot changed: %d, %v", got, ok) }
+	if next.StableSlotCount() != base.StableSlotCount() { t.Fatal("deletion unexpectedly compacted the slot table") }
+	slots := next.StableSlotIDs()
+	if slots[middleSlot] != "" { t.Fatalf("deleted slot is not a tombstone: %#v", slots) }
+	if slots[rootSlot] != "root" || slots[sourceSlot] != "source" { t.Fatalf("surviving slots changed: %#v", slots) }
+	added, err := next.ApplyChanges(TableLineageGraphChangeSet{AddedNodes: []ColumnLineageGraphNode{
+		{ID: "replacement", PlanNodeID: "p3", Operation: "Source", Column: "replacement", Terminal: true},
+	}})
+	if err != nil { t.Fatal(err) }
+	replacementSlot, ok := added.StableSlot("replacement")
+	if !ok || replacementSlot != base.StableSlotCount() { t.Fatalf("new node reused a tombstone or got wrong slot: %d, %v", replacementSlot, ok) }
+	if _, ok := added.StableSlot("middle"); ok { t.Fatal("deleted identity was resurrected") }
+	if len(base.Graph().Nodes) != 3 || base.StableSlotIDs()[middleSlot] != "middle" { t.Fatal("old snapshot's slot table was mutated") }
+}
+
+func TestTableLineageGraphIndexStableSlotMetadataIsDetached(t *testing.T) {
+	graph := TableLineageGraph{Nodes: []ColumnLineageGraphNode{
+		{ID: "a", PlanNodeID: "p0", Operation: "Source", Column: "a", Terminal: true},
+	}}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	slots := index.StableSlotIDs()
+	slots[0] = "caller"
+	if got := index.StableSlotIDs()[0]; got != "a" { t.Fatalf("slot table aliases caller: %q", got) }
+}

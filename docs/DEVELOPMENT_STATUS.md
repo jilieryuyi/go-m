@@ -6688,3 +6688,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Deletion of nodes with incident edges, or non-suffix deletion, still uses the full validated rebuild. This is deliberate: current topology and traversal arrays use dense graph positions, so compacting an interior slot would renumber surviving nodes.
 - Added parity and snapshot-isolation tests for isolated-tail deletion, plus a regression test confirming incident edges and affected roots are handled by the safe rebuild path.
 - Tombstone slots for arbitrary interior deletion remain a separate architectural change; no stable-slot behavior is claimed yet.
+
+
+## P7-621 — Append-only stable identity slots
+
+- Added a lineage-local stable slot registry independent from dense graph positions. Slots are assigned in append order and never reused.
+- Conservative full rebuilds now inherit the prior slot registry, tombstone removed identities, and append newly introduced identities. This lets arbitrary deletion preserve identity slots even while dense traversal positions are rebuilt for correctness.
+- Exposed read-only accessors for a node's slot, slot-table length, and a detached slot-ID snapshot. Empty slot entries represent tombstones.
+- Added tests for interior deletion, surviving slot stability, tombstone persistence, non-reuse after append, and detached slot-table access.
+- Important boundary: traversal, topology, and adjacency still use dense positions. Stable slots are an identity layer, not yet a replacement for dense positions; the next phase will add explicit slot-to-dense translation and use it in incremental deletion.
