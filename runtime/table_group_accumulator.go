@@ -42,14 +42,14 @@ type IncrementalTableAggregation struct {
 	Type *semantic.Type
 	// InputColumns declares the fields consumed by this accumulator.
 	// Empty means unknown dependencies; no lineage is fabricated.
-		InputColumns []string
-		// InitialRetainedBytes is an optional up-front byte reservation for
-		// each accumulator created by this aggregation. When positive, it is
-		// reserved before NewAccumulator runs. If the accumulator implements
-		// TableAccumulatorMemory, its initial RetainedBytes must not exceed
-		// this declaration. Zero preserves legacy post-factory accounting.
-		InitialRetainedBytes int64
-		NewAccumulator func() TableAccumulator
+	InputColumns []string
+	// InitialRetainedBytes is an optional up-front byte reservation for
+	// each accumulator created by this aggregation. When positive, it is
+	// reserved before NewAccumulator runs. If the accumulator implements
+	// TableAccumulatorMemory, its initial RetainedBytes must not exceed
+	// this declaration. Zero preserves legacy post-factory accounting.
+	InitialRetainedBytes int64
+	NewAccumulator func() TableAccumulator
 }
 
 // GroupIncremental groups a table while retaining only group keys and
