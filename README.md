@@ -607,3 +607,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 
 - [P7-569 — M metadata expressions](docs/P7-569.md)
+
+
+- [P7-570 — Standard-library metadata access and replacement](docs/P7-570.md)
