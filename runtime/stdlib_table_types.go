@@ -61,12 +61,13 @@ func (t *Table) TransformColumnTypesWithCultureLazy(operations []TableColumnType
 	result.planOperation = "TransformColumnTypes"
 	result.planDetails = fmt.Sprintf("%v", operations)
 	result.planSources = []*Table{t}
+	sourceOperation := t.planNode().Operation
 	result.columnLineage = make([]ColumnLineage, len(columns))
 	for i, column := range columns {
 		result.columnLineage[i] = ColumnLineage{
 			OutputName: column.Name,
 			SourceName: column.Name,
-			SourceOperation: t.planNode().Operation,
+			SourceOperation: sourceOperation,
 		}
 	}
 	return result, nil
