@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"sort"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
@@ -99,7 +98,6 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 		if _, exists := fields[column.Name]; exists { ordered = append(ordered, column.Name); delete(fields, column.Name) }
 	}
 	if len(fields) != 0 { return nil, false }
-	sort.Strings(ordered) // replaced below by schema order when schema is already deterministic
 	return ordered, true
 }
 
