@@ -6009,3 +6009,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - This prevents silent dispatch precedence from masking a mistakenly configured implementation.
 - Added tests for zero modes, every pair of conflicting modes, and all three modes together, checking both direct signature validation and registry registration.
 - The preceding P7-546 workflow failed before runner allocation and reported no test steps; it provides no actionable test output and is not treated as a code-test failure or a passing result. P7-547 CI remains to be checked.
+
+
+## P7-548 — Shared callable signature projection (2026-12-04)
+
+- Added canonical projections from Closure AST parameters and NativeFunction descriptors into the shared `callParameter` representation.
+- Routed closure construction and eager/lazy binding, plus native eager/lazy binding, through those projections.
+- Unified required-parameter counting and native duplicate/empty-name validation with the common callable signature contract.
+- Added tests for Closure/NativeFunction metadata parity, required-arity parity, equivalent named eager binding, and malformed/duplicate closure declarations.
+- Exact-HEAD CI is pending; no local Go test execution was available through the repository integration, so no test pass is claimed.
