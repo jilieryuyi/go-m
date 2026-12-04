@@ -2024,3 +2024,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Retained the existing allocating helper as a compatibility wrapper.
 - Added multi-batch append parity, prefix-preservation, backing-array reuse, and workspace-isolation coverage.
 - Added a benchmark for fresh result allocation versus reusable result storage; execution remains pending.
+
+
+## P7-669 — Exact output presence timelines
+
+- Extended TableLineageOutputRevisionSpan with PresentRevisions, a detached, zero-based list of every snapshot revision in which the output exists.
+- This supplements FirstRevision/LastRevision: those fields remain the bounding interval, while PresentRevisions preserves gaps when an output is removed and later reintroduced inside one revision window.
+- Added a remove-then-add regression proving a transient output can be present in revisions 0 and 2 but absent in revision 1; retained endpoint lifecycle and touched-transition semantics.
+- Added result-ownership coverage to ensure callers cannot mutate internal timeline state through returned slices.
+- Commits: 953e92e (runtime API), 10a8a66 (regression tests).
+- Validation: commits are on main; exact-HEAD Go tests, race, vet, formatting, and benchmark execution remain unverified. Do not infer a pass from a queued or unrelated workflow run.
