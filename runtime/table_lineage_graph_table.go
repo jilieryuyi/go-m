@@ -16,9 +16,22 @@ type TableLineageGraph struct {
 	Edges []ColumnLineageGraphEdge `json:"edges"`
 }
 
+// TableColumnDependencySource identifies a terminal source field without
+// collapsing same-named columns from different input tables.
+type TableColumnDependencySource struct {
+	NodeID string `json:"nodeId"`
+	PlanNodeID string `json:"planNodeId"`
+	Operation string `json:"operation"`
+	ColumnName string `json:"columnName"`
+	Path []string `json:"path,omitempty"`
+}
+
 type TableColumnDependency struct {
 	OutputName string `json:"outputName"`
+	// SourceColumns is the legacy name-only view. It intentionally remains
+	// deduplicated by column name; use SourceReferences for unambiguous identity.
 	SourceColumns []string `json:"sourceColumns,omitempty"`
+	SourceReferences []TableColumnDependencySource `json:"sourceReferences,omitempty"`
 	Unresolved bool `json:"unresolved,omitempty"`
 }
 
@@ -26,6 +39,8 @@ type TableColumnDependency struct {
 type TableColumnImpact struct {
 	OutputName string `json:"outputName"`
 	SourceName string `json:"sourceName"`
+	SourcePlanNodeID string `json:"sourcePlanNodeId,omitempty"`
+	SourceOperation string `json:"sourceOperation,omitempty"`
 	Path []ColumnLineageGraphNode `json:"path"`
 }
 
@@ -209,9 +224,21 @@ func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 			}
 			// Preserve deterministic graph discovery order. The graph is built
 			// from plan/schema order, so sorting here would discard that order.
-			if node.Terminal && !seenSources[node.Column] {
-				seenSources[node.Column] = true
-				row.SourceColumns = append(row.SourceColumns, node.Column)
+			if node.Terminal {
+				if !seenSources[node.Column] {
+					seenSources[node.Column] = true
+					row.SourceColumns = append(row.SourceColumns, node.Column)
+				}
+				identity := node.PlanNodeID + "::" + node.Column
+				seenReferences := make(map[string]bool, len(row.SourceReferences))
+				for _, source := range row.SourceReferences { seenReferences[source.NodeID] = true }
+				if !seenReferences[identity] {
+					row.SourceReferences = append(row.SourceReferences, TableColumnDependencySource{
+						NodeID: node.ID, PlanNodeID: node.PlanNodeID,
+						Operation: node.Operation, ColumnName: node.Column,
+						Path: append([]string(nil), node.SourcePath...),
+					})
+				}
 			}
 			queue = append(queue, adj[id]...)
 		}
@@ -258,7 +285,7 @@ func (t *Table) TraceColumnImpactReport(sourceNames []string) ([]TableColumnImpa
 				for _, id := range current.path {
 					path = append(path, byID[id])
 				}
-				result = append(result, TableColumnImpact{OutputName: root.OutputName, SourceName: node.Column, Path: path})
+				result = append(result, TableColumnImpact{OutputName: root.OutputName, SourceName: node.Column, SourcePlanNodeID: node.PlanNodeID, SourceOperation: node.Operation, Path: path})
 			}
 			for _, next := range adj[current.id] {
 				if !visited[next] {
