@@ -1179,3 +1179,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Cancellation does not close the iterator or discard retained rows; healthy callers can retry the same pending row.
 - Added transform/filter pending-row regression tests proving canceled callers do not invoke callbacks and healthy retries still commit the row.
 - Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD CI validation is pending.
+
+
+## 2026-12-04 — P7-359 callback result retention across cancellation
+
+- `filterTableIterator` caches a successful predicate decision before the post-callback cancellation check. A healthy retry commits the same decision without rerunning the predicate.
+- `transformTableIterator` caches a successful transformed Value before the publication cancellation check. A healthy retry publishes that result without rerunning the transform.
+- `validatingTableIterator` no longer closes itself when cancellation is observed before source advancement; the cancellation remains caller-local and retryable.
+- Added regression tests that cancel the host context from inside successful predicate/transform callbacks and assert exactly one callback invocation across retry.
+- Local Go tests, gofmt, race, and vet have not been executed in this workflow. Exact-HEAD CI validation is pending.
