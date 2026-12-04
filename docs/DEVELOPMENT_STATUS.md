@@ -5894,7 +5894,7 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 
 ## P7-534 — Text, Record, and conversion intrinsic signatures (2026-12-04)
 
-- Added declarative outer-kind signatures for 28 Number, Text, and Record native functions, extending metadata coverage beyond the Table/Error slice.
+- Added declarative outer-kind signatures for 30 Number, Text, and Record native functions, extending metadata coverage beyond the Table/Error slice.
 - Kept union-shaped and nullable optional parameters as `any` so signature validation does not narrow accepted M values or alter omission/null behavior.
 - Expanded the explicit signature matrix and raised the runtime-wide typed-descriptor minimum to 95; the reflection test checks names, arity, optional flags, and return metadata.
 - Exact-HEAD validation remains failing: push workflow runs #5124 and #5125 failed on the code/test commits in this batch. The job-log endpoint returned no downloadable log blob, so the failure cause is unknown; no passing test result is claimed.
