@@ -5176,3 +5176,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a multi-key case that verifies stable first-accepted-occurrence order while one key's first appearance is rejected.
 - The regression compares complete fused and composed rows, expected identifiers/order, predicate call counts, and exactly-once source cleanup.
 - Exact-HEAD Go formatting/tests/race/vet remain unverified. The latest push has no associated workflow run, and earlier runner-allocation failures are not passing evidence.
+
+
+## P7-451 — Distinct null and composite-key equality (2026-12-04)
+
+- Added a lazy Distinct iterator regression for repeated null keys, separately allocated but structurally equal List keys, and a structurally different List key.
+- The test verifies first-occurrence retention and stable output order across scalar hash and composite structural-equality paths.
+- Exact-HEAD gofmt, unit tests, race, vet, and CI remain unverified; the commit must be exercised by GitHub Actions or a local Go runner before claiming a pass.
