@@ -3953,3 +3953,14 @@ Next: continue auditing generator publication, wake-up, and terminal-state trans
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: inspect list-generator waiter wake-up and cancellation handoff under mixed-index contention; prioritize correctness gaps and production fixes over adding redundant scenario tests.
+
+
+## P8-73 — Transient failure after all waiters cancel
+
+- [x] Register multiple independent waiters on an in-flight producer.
+- [x] Cancel all waiters without canceling the independent producer owner.
+- [x] Return a transient error after no waiters remain.
+- [x] Verify a later fresh consumer can take over and publish the first item.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: audit mixed cancellation, transient failure, and later-index demand for any state transition that can strand `generating` or lose the producer callback; fix implementation defects where found.
