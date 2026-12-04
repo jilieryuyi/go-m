@@ -18,6 +18,23 @@ const (
 	tableResourceJoinFallbackIndex
 )
 
+// Shared deterministic hash-index accounting constants. These estimate
+// logical retained structures, not Go map bucket allocation or growth slack.
+const (
+	tableHashIndexBaseBytes int64 = 64
+	tableHashIndexRowSlotBytes int64 = 8
+	tableHashIndexKeyEntryOverheadBytes int64 = 88
+	distinctHashIndexKeyEntryOverheadBytes int64 = 96
+)
+
+func tableHashIndexKeyEntryBytes(encoded string) int64 {
+	return int64(len(encoded)) + tableHashIndexKeyEntryOverheadBytes
+}
+
+func distinctHashIndexKeyEntryBytes(encoded string) int64 {
+	return int64(len(encoded)) + distinctHashIndexKeyEntryOverheadBytes
+}
+
 // chargeTableResource atomically applies one operator's resource charge to the
 // evaluation budget and, only after a successful charge, records the same
 // amount in execution statistics. rows is used for retained source-row counts.
