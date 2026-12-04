@@ -290,3 +290,38 @@ func TestSectionRuntimeNestedContainerFailureRemainsLazy(t *testing.T) {
 		t.Fatalf("forcing nested missing dependency = %v, want ErrUnknownBinding", err)
 	}
 }
+
+func TestEvaluateProgramSnapshotsSectionASTBeforeLazyEvaluation(t *testing.T) {
+	program, diagnostics := parser.Parse(`section Snapshot; shared Value = 41;`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse program: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The exported record is lazy. Mutating parser-owned AST after evaluation
+	// returns must not rewrite the expression retained by its thunk.
+	program.Sections[0].Members[0].Value.(*ast.Literal).Value = "99"
+	got, found, err := value.FieldWithContext("Value", NewEvaluationContext())
+	if err != nil || !found || got.String() != "41" {
+		t.Fatalf("snapshot value = %v, %v, %v; want 41", got, found, err)
+	}
+}
+
+func TestEvaluateSectionSnapshotsDeclarationBeforeLazyEvaluation(t *testing.T) {
+	program, diagnostics := parser.Parse(`section Snapshot; shared Value = 7;`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse program: %v", diagnostics)
+	}
+	section, err := NewEvaluator().EvaluateSection(program.Sections[0], NewEnvironment(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program.Sections[0].Members[0].Value.(*ast.Literal).Value = "88"
+	got, found, err := section.Exports.FieldWithContext("Value", NewEvaluationContext())
+	if err != nil || !found || got.String() != "7" {
+		t.Fatalf("direct section snapshot = %v, %v, %v; want 7", got, found, err)
+	}
+}
