@@ -173,3 +173,15 @@ func TestTableLineageImpactPathsPreserveParallelInputBranches(t *testing.T) {
   t.Fatalf("input paths=%#v, want [0] and [1]", impacts)
  }
 }
+
+
+func TestTableLineageImpactPathsRejectNegativeInputFilter(t *testing.T) {
+ source, err := NewTable([]TableColumn{{Name:"value"}}, nil)
+ if err != nil { t.Fatal(err) }
+ _, err = source.TraceColumnImpactPaths(TableColumnImpactQuery{
+  PlanNodeID:"source", SourceName:"value", InputPath:[]int{-1},
+ })
+ if err == nil || !strings.Contains(err.Error(), "negative input index") {
+  t.Fatalf("expected negative input index error, got %v", err)
+ }
+}
