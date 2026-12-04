@@ -388,3 +388,74 @@ func TestWalkLineageStatesEnforcesStateBudget(t *testing.T) {
 		t.Fatalf("state budget error = %v, want maximum state count error", err)
 	}
 }
+
+
+func TestWalkLineageStatesReusesWorkspaceWithoutLeakingVisitedStates(t *testing.T) {
+	workspace := &lineageTraversalWorkspace[int, int]{}
+	visitCount := 0
+	for run := 0; run < 2; run++ {
+		err := walkLineageStates(context.Background(), 0, 0, 2,
+			func(position, payload int) int { return position*10 + payload },
+			func(int, int) error { visitCount++; return nil },
+			func(position, _ int, enqueue func(int, int) error) error {
+				if position == 0 { return enqueue(1, 0) }
+				return nil
+			},
+			workspace,
+		)
+		if err != nil { t.Fatalf("workspace run %d: %v", run, err) }
+	}
+	if visitCount != 4 { t.Fatalf("visited %d states across two runs, want 4", visitCount) }
+	if len(workspace.visited) != 2 || len(workspace.queue) != 2 {
+		t.Fatalf("workspace retained unexpected state: visited=%d queue=%d", len(workspace.visited), len(workspace.queue))
+	}
+}
+
+func BenchmarkSourcesDependingOnOutputsWithOptionsPathHeavy(b *testing.B) {
+	const rootCount = 32
+	const diamondCount = 6
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, rootCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, rootCount+1+diamondCount*3),
+		Edges: make([]ColumnLineageGraphEdge, 0, rootCount+diamondCount*4),
+	}
+	outputNames := make([]string, rootCount)
+	for n := 0; n < rootCount; n++ {
+		rootID := fmt.Sprintf("path-root-%03d", n)
+		outputName := fmt.Sprintf("path-output-%03d", n)
+		graph.Roots[n] = TableLineageRoot{OutputName: outputName, NodeID: rootID}
+		outputNames[n] = outputName
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: rootID, PlanNodeID: "projection", Operation: "Project", Column: outputName})
+		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: rootID, To: "diamond-entry", SourcePath: []string{"output", outputName}})
+	}
+	graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: "diamond-entry", PlanNodeID: "entry", Operation: "Project", Column: "entry"})
+	current := "diamond-entry"
+	for level := 0; level < diamondCount; level++ {
+		left := fmt.Sprintf("diamond-%d-left", level)
+		right := fmt.Sprintf("diamond-%d-right", level)
+		merge := fmt.Sprintf("diamond-%d-merge", level)
+		graph.Nodes = append(graph.Nodes,
+			ColumnLineageGraphNode{ID: left, PlanNodeID: left, Operation: "Project", Column: "left"},
+			ColumnLineageGraphNode{ID: right, PlanNodeID: right, Operation: "Project", Column: "right"},
+			ColumnLineageGraphNode{ID: merge, PlanNodeID: merge, Operation: "Project", Column: "merge"},
+		)
+		graph.Edges = append(graph.Edges,
+			ColumnLineageGraphEdge{From: current, To: left, SourcePath: []string{fmt.Sprintf("left-%d", level)}},
+			ColumnLineageGraphEdge{From: current, To: right, SourcePath: []string{fmt.Sprintf("right-%d", level)}},
+			ColumnLineageGraphEdge{From: left, To: merge, SourcePath: []string{"value"}},
+			ColumnLineageGraphEdge{From: right, To: merge, SourcePath: []string{"value"}},
+		)
+		current = merge
+	}
+	graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: "path-terminal", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true})
+	graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: current, To: "path-terminal", SourcePath: []string{"value"}})
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { b.Fatalf("create path-heavy index: %v", err) }
+	options := DefaultTableLineageOutputSourcesOptions()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := index.SourcesDependingOnOutputsWithOptions(outputNames, options); err != nil { b.Fatal(err) }
+	}
+}
+
