@@ -544,3 +544,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-524 — Multi-source lineage path witnesses](docs/P7-524.md)
 
 - [P7-525 — Bounded batch reconstruction and differential validation](docs/P7-525.md)
+
+- [P7-526 — Concurrent batch path readers and comparative benchmarks](docs/P7-526.md)
