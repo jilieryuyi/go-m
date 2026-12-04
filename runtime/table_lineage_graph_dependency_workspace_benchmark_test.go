@@ -75,7 +75,8 @@ func buildDependencyRowsWithClearedWorkspace(
 	}
 	result := make([]TableColumnDependency, 0, len(roots))
 	queue := make([]state, 0)
-	visited := make(map[tableColumnDependencyVisitKey]struct{})
+	type legacyVisitKey struct { nodeID string; path string }
+	visited := make(map[legacyVisitKey]struct{})
 	seenSources := make(map[string]struct{})
 	seenReferences := make(map[string]struct{})
 	for _, root := range roots {
@@ -87,7 +88,7 @@ func buildDependencyRowsWithClearedWorkspace(
 		queue = append(queue, state{nodeID: root.NodeID})
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
-			key := tableColumnDependencyVisitKey{nodeID: current.nodeID, path: fmt.Sprintf("%q", current.path)}
+			key := legacyVisitKey{nodeID: current.nodeID, path: fmt.Sprintf("%q", current.path)}
 			if _, ok := visited[key]; ok {
 				continue
 			}
