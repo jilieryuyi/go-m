@@ -2034,3 +2034,12 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added result-ownership coverage to ensure callers cannot mutate internal timeline state through returned slices.
 - Commits: 953e92e (runtime API), 10a8a66 (regression tests).
 - Validation: commits are on main; exact-HEAD Go tests, race, vet, formatting, and benchmark execution remain unverified. Do not infer a pass from a queued or unrelated workflow run.
+
+
+## P7-670 — Separate structural touches from output changes
+
+- Extended each output revision span with OutputChangeTransitions, the zero-based transition indexes that contain an explicit OutputChanges entry for that output.
+- TouchedTransitions continues to include both structural impact and explicit output changes; OutputChangeTransitions is the narrower event set. This lets downstream schedulers distinguish a dependency-route touch from an output-level change without rescanning every transition diff.
+- Added coverage for a structurally affected output with no OutputChanges entry alongside a semantically changed output.
+- Commits: c4947c4 (runtime API), e6226b4 (tests), e79fba3 (documentation clarification).
+- Exact-HEAD tests, race, vet, formatting, and benchmark results remain unverified because the current Actions job exposes no steps or downloadable logs.
