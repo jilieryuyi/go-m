@@ -5708,3 +5708,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a regression test checking queue entry zeroing, empty visited state, and retained queue capacity.
 - Documentation: [P7-513](P7-513.md).
 - Source and test changes are committed; execution, gofmt, race, vet, and benchmark validation remain unverified because hosted Actions has not allocated a runner.
+
+## P7-514 — Release queued lineage payloads on every traversal exit (2026-12-04)
+
+- The shared generic BFS kernel now clears the queue and resets its length on every return path, including cancellation and callback errors.
+- Queue backing capacity and visited-map allocation remain reusable across output roots.
+- Added a regression test that aborts traversal after enqueuing pointer payloads and verifies the entire backing array is zeroed.
+- Documentation: [P7-514](P7-514.md).
+- Source and test are committed; test execution, formatting, vet, race, and benchmarks remain unverified.
