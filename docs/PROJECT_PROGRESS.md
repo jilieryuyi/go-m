@@ -1500,3 +1500,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a workspace reuse test that runs the generic walker twice and checks visited-state reset.
 - Kept the existing 256-output many-root benchmark.
 - Benchmarks and tests remain unexecuted because the available hosted runner failed before allocating a runner; no performance result is claimed.
+
+## 2026-12-04 — P7-512 BFS enqueue hot-path optimization
+
+- Replaced per-state enqueue closures with a reusable typed enqueuer.
+- Removed local queue/visited copy-back and defer overhead by mutating the query-local workspace directly.
+- Updated reverse traversal and focused tests without changing public APIs or state-key semantics.
+- Static source checks completed; gofmt, tests, and benchmarks remain unexecuted due unavailable Go runner. No performance improvement is claimed.
