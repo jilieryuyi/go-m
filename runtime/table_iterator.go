@@ -1174,8 +1174,9 @@ func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
 
 
 // DistinctLazy returns a repeatable, incremental first-occurrence-preserving
-// distinct pipeline. Scalar rows use a hash index; composite rows use a
-// separate semantic-equality fallback so they do not disable scalar hashing.
+// distinct pipeline. When keyColumns is supplied, only those columns define
+// equality; otherwise the complete table schema is used. Scalar keys use a
+// hash index and composite keys use semantic equality.
 func (t *Table) DistinctLazy(keyColumns ...string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	keys := tableColumnNames(t.Columns())
@@ -1242,7 +1243,7 @@ type distinctTableIterator struct {
 	inner TableRowIterator
 	keyNames []string
 	seen map[string]struct{}
-	fallback []Value
+	fallback []Value // structural tuples containing only the selected key values
 	stats *TableExecutionStats
 	nodeID string
 	initialized bool
