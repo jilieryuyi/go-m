@@ -72,9 +72,17 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			if err != nil { return err }
 			if len(sourcePath) > 0 && len(result.Nodes[nodeIndex].SourcePath) == 0 { result.Nodes[nodeIndex].SourcePath = append([]string(nil), sourcePath...) }
 			key := id + "\x00" + to
+			references := make([]ColumnDependencyReference, 0)
+			if mapping != nil {
+				for _, reference := range mapping.References {
+					if reference.Column == sourceColumn {
+						references = append(references, reference)
+					}
+				}
+			}
 			if !edgeIndexes[key] {
 				edgeIndexes[key] = true
-				result.Edges = append(result.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex})
+				result.Edges = append(result.Edges, ColumnLineageGraphEdge{From:id, To:to, SourceInputIndex:inputIndex, References:references})
 			}
 			return nil
 		}
