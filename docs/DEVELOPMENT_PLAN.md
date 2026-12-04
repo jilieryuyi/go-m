@@ -3124,3 +3124,7 @@ Ensure reverse output-to-source queries accumulate edge-level nested source path
 ## P7-503 — Bounded reverse lineage source expansion
 
 Bound reverse output-to-source path expansion with explicit per-query limits for distinct (node, accumulated source path) states and emitted terminal source descriptors. Preserve the existing API as a wrapper using conservative defaults; expose an options-based API for callers that need explicit budgets. Preserve edge-path accumulation, terminal fallback/continuation, collision-free path identity, graph-node ordering, and detached results. Add invalid-limit, state-explosion, path-explosion, and ordering tests. Require exact-HEAD formatting, full tests, race, vet, and benchmark/CI validation.
+
+## P7-504 — Interned path-prefix storage
+
+Replace per-edge accumulated path slice copying and repeated encoded-key construction with query-local immutable path-prefix interning. Identify each prefix by (parent path ID, segment), carry compact integer IDs in traversal states, and materialize slices only for terminal output. Preserve empty segments, exact path distinctions, ordering, P7-503 budgets, and detached results. Add empty-segment and deep/shared-path regression coverage. Require exact-HEAD gofmt, full tests, race, vet, benchmarks, and CI.
