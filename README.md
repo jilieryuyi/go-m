@@ -412,3 +412,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-442 — Join, Expand, and Distinct composition regression](docs/P7-442.md)
 
 - [P7-443 — Join to Group shared evaluation budget](docs/P7-443.md)
+
+- [P7-444 — Distinct to Group lazy pipeline composition](docs/P7-444.md)
