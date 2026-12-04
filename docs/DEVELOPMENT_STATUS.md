@@ -5028,4 +5028,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regressions for filter, validating, and transform wrappers: after Close, upstream references are nil; validating schema and transform callback are cleared; repeated Close does not close the source twice; the first cleanup error is replayed.
 - Runtime implementation commit: `63626cfb3a7523f1b23a97565c6360043a4a9c28` and follow-up pointer-callsite correction: `7ab69e6c339e5c7e061d7d4df810ce79e51022d0`.
 - Regression test commits: `1384383b370c0c6cde5dc6a4084e9a557288f86b` and `634fc59f1ebee38c13587b7c16e0c70ff865f781`.
-- Hosted CI and local Go test validation are pending.
+- Actions run #4275 (`47254471514`) completed as failure, but its job exposed no steps and no logs; actual Go test execution is unconfirmed. Local validation could not run because this environment cannot resolve github.com for cloning. Treat CI as infrastructure-inconclusive, not as evidence of a code test failure or success.
