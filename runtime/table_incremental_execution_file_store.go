@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -281,7 +282,10 @@ func (s *TableIncrementalExecutionFileStore) writeHistoryLocked(runID string, re
 	directory := s.historyDirectory(runID)
 	if err := os.MkdirAll(directory, 0o700); err != nil { return fmt.Errorf("create checkpoint history directory: %w", err) }
 	path := s.historyPath(runID, revision)
-	if _, err := os.Stat(path); err == nil { return fmt.Errorf("historical checkpoint revision %d already exists", revision) } else if !os.IsNotExist(err) { return fmt.Errorf("inspect historical checkpoint: %w", err) }
+	if existing, err := os.ReadFile(path); err == nil {
+		if bytes.Equal(existing, data) { return nil }
+		return fmt.Errorf("historical checkpoint revision %d already exists with different content", revision)
+	} else if !os.IsNotExist(err) { return fmt.Errorf("inspect historical checkpoint: %w", err) }
 	temp, err := os.CreateTemp(directory, ".history-*.tmp")
 	if err != nil { return fmt.Errorf("create historical checkpoint temporary file: %w", err) }
 	tempName := temp.Name()
