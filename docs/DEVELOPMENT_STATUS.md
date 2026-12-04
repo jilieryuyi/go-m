@@ -7110,3 +7110,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The result includes a detached copy of the requested node IDs, affected output names in snapshot root order, and the affected output dependency closure. Nodes with no dependent output produce an empty subgraph rather than an error.
 - Added tests for overlapping changes, shared dependency paths, indexed subgraph parity, caller-slice isolation, empty impact, and invalid batches.
 - Formatting and Go test execution against this exact HEAD remain unavailable in this environment; CI jobs are still failing without exposed step logs. No test-pass or speedup claim is made.
+
+
+## P7-663 — Snapshot reconciliation with impact result (2026-12-05)
+
+- Added `TableLineageGraphIndex.ApplyGraphSnapshotWithImpact`, a single transition API that reconciles an immutable index to a target graph and returns the new index together with the before/after dependency subgraphs affected by that transition.
+- Refactored indexed impact extraction to accept a precomputed `TableLineageGraphDiff`; the new transition path reuses the diff produced during snapshot reconciliation instead of diffing the same snapshots a second time.
+- Added tests for parity with the standalone impact builder, exact target snapshot application, base snapshot immutability, no-op transitions, and nil receivers.
+- Formatting and Go tests remain unverified in this environment; CI diagnostics have not yet exposed actionable step logs.
