@@ -63,3 +63,40 @@ right := &Table{
 	}
 	_ = iterator.Close()
 }
+
+
+func TestStreamJoinFallbackEntryAndGrowthReservationRollsBackAtomically(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name:"key"}},
+		joinTestNumberRow(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(7))}))
+	right := joinTestTable(t, []TableColumn{{Name:"key"}},
+		joinTestNumberRow(t, RecordField{Name:"key", Value:ListValue(NumberFromInt64(7))}))
+	joined, err := left.JoinLazy(right, []string{"key"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	// Materialization retains 72 bytes and the hash-index header reserves 64.
+	// A 143-byte limit leaves only seven bytes for the first fallback row slot.
+	limited := NewEvaluationContextWithLimits(nil, 100, 143)
+	if _, ok, err := iterator.Next(limited); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("limited Next = (ok=%v, err=%v); want fallback-index budget error", ok, err)
+	}
+	if iterator.inner.(*streamJoinIterator).initialized {
+		t.Fatal("Join published an index after fallback reservation failed")
+	}
+	if got := limited.BytesConsumed(); got != 72 {
+		t.Fatalf("bytes after failed fallback reservation = %d; want materialized snapshot 72", got)
+	}
+
+	// The failed attempt must not retain a partial fallback entry. A fresh
+	// context can rebuild from the retained materialized snapshot.
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%v, err=%v); want joined row", ok, err)
+	}
+	value, found := row.Field("key")
+	if !found || value.String() != "{7}" {
+		t.Fatalf("joined key = %v, found=%v; want original composite key", value, found)
+	}
+}
