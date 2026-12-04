@@ -465,7 +465,7 @@ func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *T
 			affectedOutputs[root.OutputName] = struct{}{}
 		}
 	}
-	recomputed := (TableLineageGraph{Nodes: snapshot.Nodes, Edges: snapshot.Edges}).dependencyMatrixForRoots(affectedRoots)
+	recomputed := buildTableColumnDependencyRows(affectedRoots, nodes, i.forward)
 	recomputedByOutput := make(map[string]TableColumnDependency, len(recomputed))
 	for _, row := range recomputed { recomputedByOutput[row.OutputName] = row }
 	dependencies := make([]TableColumnDependency, 0, len(i.dependencyMatrix))
