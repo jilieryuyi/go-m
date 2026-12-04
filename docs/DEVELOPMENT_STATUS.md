@@ -7720,3 +7720,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListGeneratorCanceledSuccessfulOwnerDoesNotShiftLaterIndexTakeover` for a later-index waiter joining a producer whose callback ignores owner cancellation and returns a successful sentinel value.
 - Confirms the canceled owner's value is discarded, a live waiter takes over from the first unpublished index, and requesting index 2 yields the contiguous prefix `[100, 101, 102]` with exactly one discarded attempt plus three successful producer calls.
 - See `docs/P8-72.md`. Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-73)
+
+- Added `TestListGeneratorTransientFailureAfterAllWaitersCancelRemainsRetryable`.
+- Covers 16 waiters canceling while the producer remains active, followed by the owner returning `ErrEvaluationRowLimit` after all waiters have exited.
+- Verifies the generator clears its in-flight state without becoming terminal or losing its producer, and a later fresh consumer successfully retries and publishes item 888.
+- See `docs/P8-73.md`. Go tests, race detector, and vet remain unexecuted in this environment.
