@@ -387,7 +387,8 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		if _, toRemoved := removedNodes[edge.To]; toRemoved { continue }
 		edges = append(edges, cloneColumnLineageGraphEdge(edge))
 	}
-	for key := range removedEdges {
+	for _, edge := range changes.RemovedEdges {
+		key := tableLineageEdgeKey(edge)
 		if _, exists := edgeKeys[key]; !exists { return nil, fmt.Errorf("cannot remove unknown edge key %q", key) }
 	}
 	for _, edge := range changes.AddedEdges {
