@@ -410,3 +410,28 @@ func TestListRepeatTransfersItsOwnedBufferWithinExactBudget(t *testing.T) {
 		t.Fatalf("List.Repeat should return an eager three-item list")
 	}
 }
+
+
+func TestListIsDistinctChargesRetainedIndexBeforeInsertion(t *testing.T) {
+	list := ListValue(NumberFromInt64(1))
+	ctx := NewEvaluationContextWithLimits(nil, 10, 65)
+	result, err := listIsDistinctValue(list, ctx)
+	if err != nil {
+		t.Fatalf("List.IsDistinct with exact scalar-index budget: %v", err)
+	}
+	if got := result.String(); got != "true" {
+		t.Fatalf("result = %s, want true", got)
+	}
+	if got, want := ctx.BytesConsumed(), int64(65); got != want {
+		t.Fatalf("charged bytes = %d, want %d", got, want)
+	}
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 64)
+	_, err = listIsDistinctValue(list, limited)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short index budget error = %v, want byte-limit error", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("charged bytes after rejected index insertion = %d, want 0", got)
+	}
+}
