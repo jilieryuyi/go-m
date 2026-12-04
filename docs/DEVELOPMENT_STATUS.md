@@ -6350,3 +6350,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a composite comparer case where only the row matching both comparer-defined key components is emitted, and its payload metadata remains attached.
 - This batch adds conformance tests only; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
 - Exact-HEAD Go tests remain unverified: Actions jobs terminate before any step starts, with runner_id 0 and no assigned runner.
+
+
+## P7-587 — NestedJoin comparer failure and cancellation (2026-12-04)
+
+- Added direct runtime regression coverage for a native M comparer returning a Go error; NestedJoin must preserve the cause and add left/right row coordinates.
+- Added a context-aware comparer that cancels the host context during invocation; NestedJoin must return context.Canceled rather than publishing a successful match.
+- Both failure paths assert that invocation-local byte reservations are fully released.
+- Test-only change; runtime implementation and StandardLibraryVersion remain unchanged.
+- CI has not yet supplied a trustworthy test result; inspect the exact-head Actions run before treating this batch as validated.
