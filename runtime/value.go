@@ -28,6 +28,7 @@ const (
 	KindType
 	KindError
 	KindTable
+	KindEmbeddedDocument
 )
 
 // Value is an immutable-by-convention tagged M value. Constructors and
@@ -53,6 +54,7 @@ type Value struct {
 	typeInfo semantic.Type
 	err      *Error
 	table    *Table
+	embeddedDocument *EmbeddedDocument
 	declaredType *semantic.Type
 	metadata *Value
 }
@@ -143,6 +145,23 @@ func TypeValue(value semantic.Type) Value {
 
 func ErrorValue(message string, reason Value) Value {
 	return Value{kind: KindError, err: &Error{Message: message, Reason: reason}}
+}
+
+// EmbeddedDocumentValue creates an opaque M value that retains the identity
+// and lazy shared exports of a validated linked document.
+func EmbeddedDocumentValue(document *EmbeddedDocument) (Value, error) {
+	if document == nil || document.document == nil || document.document.exports.Kind() != KindRecord {
+		return Value{}, ErrInvalidEmbeddedDocument
+	}
+	return Value{kind: KindEmbeddedDocument, embeddedDocument: document}, nil
+}
+
+// EmbeddedDocument returns the host embedding handle carried by this value.
+func (v Value) EmbeddedDocument() (*EmbeddedDocument, bool) {
+	if v.kind != KindEmbeddedDocument || v.embeddedDocument == nil {
+		return nil, false
+	}
+	return v.embeddedDocument, true
 }
 
 // TableValue wraps an immutable table snapshot as an M value.
@@ -636,7 +655,7 @@ func (v Value) RecordFieldCount() (int64, bool) {
 func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
-	if v.kind != KindRecord { return nil, ErrTypeMismatch }
+	if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return nil, ErrInvalidEmbeddedDocument }; return v.embeddedDocument.document.exports.FieldsWithContext(context) }; if v.kind != KindRecord { return nil, ErrTypeMismatch }
 	if v.lazyFields == nil { return append([]RecordField(nil), v.record...), nil }
 	fields := make([]RecordField, len(v.lazyFields))
 	for i, field := range v.lazyFields {
@@ -651,7 +670,7 @@ func (v Value) FieldsWithContext(context *EvaluationContext) ([]RecordField, err
 func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value, bool, error) {
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
+	if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return Value{}, false, ErrInvalidEmbeddedDocument }; return v.embeddedDocument.document.exports.FieldWithContext(name, context) }; if v.kind != KindRecord { return Value{}, false, ErrTypeMismatch }
 	if v.lazyFields != nil {
 		if index, exists := v.lazyRecordIndex[name]; exists {
 			value, err := v.lazyFields[index].Thunk.Force(context)
@@ -674,7 +693,7 @@ func (v Value) FieldWithContext(name string, context *EvaluationContext) (Value,
 }
 
 func (v Value) Fields() ([]RecordField, bool) {
-	if v.kind != KindRecord || v.lazyFields != nil {
+	if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return nil, false }; return v.embeddedDocument.document.exports.Fields() }; if v.kind == KindEmbeddedDocument { if v.embeddedDocument == nil { return Value{}, false }; return v.embeddedDocument.document.exports.Field(name) }; if v.kind != KindRecord || v.lazyFields != nil {
 		return nil, false
 	}
 	return append([]RecordField(nil), v.record...), true
@@ -770,6 +789,9 @@ func (v Value) String() string {
 			fields[index] = field.Name + " = " + field.Value.String()
 		}
 		return "[" + strings.Join(fields, ", ") + "]"
+	case KindEmbeddedDocument:
+		if v.embeddedDocument == nil { return "<invalid-embedded-document>" }
+		return "<embedded-document>"
 	case KindFunction:
 		return "<function>"
 	case KindType:
