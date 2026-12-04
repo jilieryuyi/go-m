@@ -1046,3 +1046,60 @@ func TestLineageMultiSourcePathToManyWithContext(t *testing.T) {
 		t.Fatalf("cancelled batch = %v, %v", partial, err)
 	}
 }
+
+
+func TestLineageMultiSourcePathToManyConcurrentReaders(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "root"},
+			{ID: "left", PlanNodeID: "p1", Column: "left"},
+			{ID: "right", PlanNodeID: "p2", Column: "right"},
+			{ID: "leaf", PlanNodeID: "p3", Column: "leaf"},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left"},
+			{From: "root", To: "right"},
+			{From: "left", To: "leaf"},
+			{From: "right", To: "leaf"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := index.UpstreamMultiSourceWithContext(context.Background(), []string{"root"}, LineageTraversalOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const readers = 24
+	const iterations = 40
+	var wg sync.WaitGroup
+	errs := make(chan error, readers)
+	for reader := 0; reader < readers; reader++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for iteration := 0; iteration < iterations; iteration++ {
+				paths, err := result.PathToManyWithContext(context.Background(), []string{"leaf", "left", "right"}, 12)
+				if err != nil {
+					errs <- err
+					return
+				}
+				if len(paths) != 3 || paths["leaf"][0] != "root" || paths["leaf"][len(paths["leaf"])-1] != "leaf" {
+					errs <- fmt.Errorf("unexpected concurrent batch paths: %#v", paths)
+					return
+				}
+				paths["leaf"][0] = "caller-owned"
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	original, found := result.PathTo("leaf")
+	if !found || original[0] != "root" {
+		t.Fatalf("concurrent callers modified detached result: path=%v found=%v", original, found)
+	}
+}
