@@ -1,6 +1,9 @@
 package runtime
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+)
 
 // TableLineageOutputSourcesOptions bounds reverse output-to-source traversal.
 // MaxStates limits distinct (graph node, accumulated source path) states per
@@ -29,6 +32,34 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 	outputNames []string,
 	options TableLineageOutputSourcesOptions,
 ) ([]TableLineageOutputSources, error) {
+	return i.SourcesDependingOnOutputsWithContextAndOptions(context.Background(), outputNames, options)
+}
+
+// SourcesDependingOnOutputsWithContext resolves terminal sources while
+// honoring cancellation and using the default traversal budgets.
+func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContext(
+	ctx context.Context,
+	outputNames []string,
+) ([]TableLineageOutputSources, error) {
+	return i.SourcesDependingOnOutputsWithContextAndOptions(
+		ctx, outputNames, DefaultTableLineageOutputSourcesOptions(),
+	)
+}
+
+// SourcesDependingOnOutputsWithContextAndOptions is the cancellable form of
+// SourcesDependingOnOutputsWithOptions. Cancellation is checked between
+// outputs, traversal states, and terminal source descriptors.
+func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
+	ctx context.Context,
+	outputNames []string,
+	options TableLineageOutputSourcesOptions,
+) ([]TableLineageOutputSources, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("reverse lineage query context must not be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if i == nil {
 		return nil, fmt.Errorf("cannot query outputs on a nil lineage graph index")
 	}
@@ -73,6 +104,9 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 	sourceSeen := make(map[sourceKey]struct{})
 
 	for _, name := range outputNames {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if name == "" {
 			return nil, fmt.Errorf("output name must not be empty")
 		}
@@ -134,6 +168,9 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 			pathOrderByPosition[position] = pathOrderByPosition[position][:0]
 		}
 		for head := 0; head < len(queue); head++ {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			current := queue[head]
 			node := i.graph.Nodes[current.position]
 			if node.Terminal {
@@ -171,6 +208,9 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		sources := make([]TableColumnDependencySource, 0)
 		clear(sourceSeen)
 		for _, position := range i.terminalPositions {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
 			node := i.graph.Nodes[position]
 			for _, pathID := range pathOrderByPosition[position] {
 				path := materializePath(pathID)
