@@ -843,7 +843,7 @@ func TestNestedFunctionTypesAreParsedRecursively(t *testing.T) {
 }
 
 func TestListTypeParserPreservesClosingBraceAfterMissingItemType(t *testing.T) {
-	program, diagnostics := Parse("type function (items as {,}, next as text) as logical")
+	program, diagnostics := Parse("type function (items as {}, next as text) as logical")
 	if len(diagnostics) == 0 {
 		t.Fatal("expected diagnostic for missing list item type")
 	}
