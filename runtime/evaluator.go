@@ -14,6 +14,7 @@ import (
 var (
 	ErrNilEnvironment        = errors.New("expression evaluation requires an environment")
 	ErrUnsupportedExpression = errors.New("unsupported M expression")
+	ErrInvalidSyntaxExpression = errors.New("cannot evaluate an expression produced by parser error recovery")
 	ErrInvalidLiteral        = errors.New("invalid M literal")
 	ErrTypeMismatch          = errors.New("M value type mismatch")
 	ErrDivisionByZero        = errors.New("division by zero")
@@ -105,6 +106,8 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 		return e.evaluateProjection(node, environment, context)
 	case *ast.EachExpr:
 		return e.evaluateEach(node, environment)
+	case *ast.InvalidExpr:
+		return Value{}, ErrInvalidSyntaxExpression
 	case *ast.ErrorExpr:
 		return e.evaluateError(node, environment, context)
 	case *ast.TryExpr:
