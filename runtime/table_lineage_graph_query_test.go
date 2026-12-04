@@ -742,3 +742,53 @@ func TestTableLineageGraphIndexMultiSourceTraversal(t *testing.T) {
 		t.Fatalf("cancelled multi-source error = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestTableLineageGraphIndexMultiSourceMatchesBatchUnion(t *testing.T) {
+	for seed := int64(1); seed <= 12; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		graph := TableLineageGraph{}
+		for position := 0; position < 24; position++ {
+			graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+				ID: fmt.Sprintf("n%d", position), PlanNodeID: fmt.Sprintf("p%d", position), Column: fmt.Sprintf("c%d", position),
+			})
+		}
+		for from := 0; from < len(graph.Nodes); from++ {
+			for to := from + 1; to < len(graph.Nodes); to++ {
+				if rng.Intn(5) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: graph.Nodes[from].ID, To: graph.Nodes[to].ID})
+				}
+			}
+		}
+		index, err := NewTableLineageGraphIndex(graph)
+		if err != nil {
+			t.Fatalf("seed %d: create index: %v", seed, err)
+		}
+		starts := []string{graph.Nodes[rng.Intn(8)].ID, graph.Nodes[8+rng.Intn(8)].ID, graph.Nodes[16+rng.Intn(8)].ID}
+		for _, reverse := range []bool{false, true} {
+			var want []ColumnLineageGraphNode
+			var got LineageMultiSourceResult
+			if reverse {
+				want = index.DownstreamMany(starts)
+				got, err = index.DownstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{})
+			} else {
+				want = index.UpstreamMany(starts)
+				got, err = index.UpstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{})
+			}
+			if err != nil {
+				t.Fatalf("seed %d reverse=%v: multi-source: %v", seed, reverse, err)
+			}
+			if len(got.Nodes) != len(want) {
+				t.Fatalf("seed %d reverse=%v: multi-source count %d, batch union count %d", seed, reverse, len(got.Nodes), len(want))
+			}
+			for position := range want {
+				if got.Nodes[position].ID != want[position].ID {
+					t.Fatalf("seed %d reverse=%v: node[%d]=%q, batch union=%q", seed, reverse, position, got.Nodes[position].ID, want[position].ID)
+				}
+				if got.SourceByNode[want[position].ID] == "" || got.DepthByNode[want[position].ID] < 1 {
+					t.Fatalf("seed %d reverse=%v: missing source/depth attribution for %q", seed, reverse, want[position].ID)
+				}
+			}
+		}
+	}
+}
