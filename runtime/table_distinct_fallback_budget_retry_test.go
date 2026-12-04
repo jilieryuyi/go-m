@@ -25,8 +25,8 @@ func TestDistinctCompositeFallbackRetriesBudgetWithoutDoubleCounting(t *testing.
 		stats:    stats,
 	}
 
-	// 64 bytes initializes the distinct index; the additional 72-byte
-	// fallback retention charge must fail under this budget.
+	// 64 bytes initializes the distinct index; one fallback Value-slot
+	// reservation must fail because the budget is one byte too small.
 	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 64+distinctFallbackEntryBytes-1)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next: ok=%t err=%v, want fallback retention budget failure", ok, err)
 	}
@@ -54,5 +54,29 @@ func TestDistinctCompositeFallbackRetriesBudgetWithoutDoubleCounting(t *testing.
 	got := stats.Snapshot().Operators["Distinct"]
 	if got.RowsIn != 1 || got.RowsOut != 1 || got.DistinctFallbackBytes != uint64(distinctFallbackEntryBytes) {
 		t.Fatalf("distinct stats after retry=%#v, want one row and one conservative Value-slot fallback charge", got)
+	}
+}
+
+
+func TestDistinctFallbackChargesEveryRetainedValueSlot(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(1))}),
+		mustRecord(t, RecordField{Name: "key", Value: ListValue(NumberFromInt64(2))}),
+	}
+	consumed := 0
+	source := &countingDistinctIterator{rows: rows, consumed: &consumed}
+	iterator := &distinctTableIterator{inner: source, keyNames: []string{"key"}, seen: make(map[string]struct{})}
+	context := NewEvaluationContextWithLimits(nil, 10, 64+2*distinctFallbackEntryBytes)
+	for index := range rows {
+		if _, ok, err := iterator.Next(context); err != nil || !ok {
+			t.Fatalf("Next row %d: ok=%t err=%v", index, ok, err)
+		}
+		want := int64(64) + int64(index+1)*distinctFallbackEntryBytes
+		if got := context.BytesConsumed(); got != want {
+			t.Fatalf("bytes after row %d = %d, want %d", index, got, want)
+		}
+	}
+	if len(iterator.fallback) != 2 {
+		t.Fatalf("fallback entries=%d, want 2", len(iterator.fallback))
 	}
 }
