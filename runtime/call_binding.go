@@ -13,6 +13,23 @@ type callParameter struct {
 	optional bool
 }
 
+// validateCallParameters rejects ambiguous signatures before argument binding.
+// A duplicate name is especially dangerous for named calls: silently choosing
+// the first parameter makes eager and lazy invocation paths behave unpredictably.
+func validateCallParameters(parameters []callParameter) error {
+	seen := make(map[string]struct{}, len(parameters))
+	for index, parameter := range parameters {
+		if parameter.name == "" {
+			return fmt.Errorf("invalid callable parameter at index %d: empty name", index)
+		}
+		if _, exists := seen[parameter.name]; exists {
+			return fmt.Errorf("duplicate callable parameter %q", parameter.name)
+		}
+		seen[parameter.name] = struct{}{}
+	}
+	return nil
+}
+
 // bindCallArguments applies M invocation binding rules consistently:
 // positional arguments precede named arguments, names are unique, and
 // omitted optional parameters become null values.
@@ -34,11 +51,7 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 			namedStarted = true
 			if parameterIndexes == nil {
 				parameterIndexes = make(map[string]int, len(parameters))
-				for index, parameter := range parameters {
-					if _, exists := parameterIndexes[parameter.name]; !exists {
-						parameterIndexes[parameter.name] = index
-					}
-				}
+				for index, parameter := range parameters { parameterIndexes[parameter.name] = index }
 			}
 			if candidate, exists := parameterIndexes[argument.Name.Name]; exists {
 				position = candidate
@@ -102,11 +115,7 @@ func bindClosureArguments(parameters []*ast.Parameter, callArguments []*ast.Argu
 // parameters receive a thunk yielding M null.
 func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
 	parameterIndexes := make(map[string]int, len(parameters))
-	for index, parameter := range parameters {
-		if _, exists := parameterIndexes[parameter.name]; !exists {
-			parameterIndexes[parameter.name] = index
-		}
-	}
+	for index, parameter := range parameters { parameterIndexes[parameter.name] = index }
 	if len(callArguments) != len(values) {
 		return nil, fmt.Errorf("invocation argument/thunk count mismatch")
 	}
