@@ -1938,3 +1938,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added an immutable node-to-output reference index and `AffectedOutputsForNode` lookup. Shared DAG nodes resolve to every dependent output in root order; lookup results are detached.
 - Metadata-only patches now use the precomputed reference index to identify affected output rows rather than repeating reverse-adjacency traversal. Root-only and edge-only paths refresh the references for their new topology; conservative paths retain a correctness fallback.
 - Added shared intermediate/terminal node, unknown node, detached result, metadata update, root update, and full dependency-matrix equivalence tests.
+
+
+## P7-647 — Batched dependency-row traversal workspace
+
+- Dependency-row batches now reuse a call-local BFS queue and visited/deduplication maps across output roots; queue processing uses a head index rather than repeatedly dropping the first element.
+- The traversal remains path-aware so alternate nested source paths are not collapsed. The workspace is local to each call and is not shared by immutable indexes.
+- Added old-algorithm parity tests covering diamond paths, unresolved nodes, and repeated workspace use, plus a 16/64/256-root allocation benchmark.
