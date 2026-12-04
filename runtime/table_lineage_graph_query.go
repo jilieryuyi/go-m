@@ -711,6 +711,111 @@ func (i *TableLineageGraphIndex) DownstreamWithContext(ctx context.Context, node
 	return i.traverseWithContext(ctx, nodeID, true, options)
 }
 
+// traverseManyWithContext computes the union of reachability from multiple
+// roots. Each root receives the caller's traversal budget; one scratch workspace
+// is reused sequentially for all roots in this batch.
+func (i *TableLineageGraphIndex) traverseManyWithContext(
+	ctx context.Context,
+	nodeIDs []string,
+	reverse bool,
+	options LineageTraversalOptions,
+) ([]ColumnLineageGraphNode, error) {
+	if i == nil {
+		return nil, fmt.Errorf("cannot traverse a nil lineage graph index")
+	}
+	if err := validateLineageTraversal(ctx, options); err != nil {
+		return nil, err
+	}
+	starts := make([]int, 0, len(nodeIDs))
+	startSet := make(map[int]struct{}, len(nodeIDs))
+	for _, nodeID := range nodeIDs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		position, exists := i.positions[nodeID]
+		if !exists {
+			continue
+		}
+		if _, duplicate := startSet[position]; duplicate {
+			continue
+		}
+		startSet[position] = struct{}{}
+		starts = append(starts, position)
+	}
+	if len(starts) == 0 {
+		return []ColumnLineageGraphNode{}, nil
+	}
+
+	maxStates := options.MaxStates
+	if maxStates == 0 {
+		maxStates = len(i.graph.Nodes)
+	}
+	workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
+	workspace.denseStateCount = 0
+	if shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
+		workspace.denseStateCount = len(i.graph.Nodes)
+	}
+	defer releaseLineageIndexWorkspace(workspace)
+
+	reachable := make([]bool, len(i.graph.Nodes))
+	for _, start := range starts {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		walk, err := i.breadthFirstWithWorkspace(ctx, start, reverse, options, nil, workspace)
+		if err != nil {
+			return nil, err
+		}
+		for _, position := range walk.order {
+			if _, isStart := startSet[position]; isStart {
+				continue
+			}
+			reachable[position] = true
+		}
+	}
+	result := make([]ColumnLineageGraphNode, 0)
+	for position, node := range i.graph.Nodes {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !reachable[position] {
+			continue
+		}
+		copyNode := node
+		copyNode.SourcePath = append([]string(nil), node.SourcePath...)
+		result = append(result, copyNode)
+	}
+	return result, nil
+}
+
+// UpstreamMany returns the union of dependencies reachable from multiple
+// starting nodes. All starting nodes are excluded from the result.
+func (i *TableLineageGraphIndex) UpstreamMany(nodeIDs []string) []ColumnLineageGraphNode {
+	result, _ := i.UpstreamManyWithContext(context.Background(), nodeIDs, LineageTraversalOptions{})
+	return result
+}
+
+// UpstreamManyWithContext returns the union of upstream dependencies while
+// reusing one traversal workspace for the entire batch. MaxStates and MaxDepth
+// apply independently to each starting node.
+func (i *TableLineageGraphIndex) UpstreamManyWithContext(ctx context.Context, nodeIDs []string, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
+	return i.traverseManyWithContext(ctx, nodeIDs, false, options)
+}
+
+// DownstreamMany returns the union of outputs reachable from multiple starting
+// nodes. All starting nodes are excluded from the result.
+func (i *TableLineageGraphIndex) DownstreamMany(nodeIDs []string) []ColumnLineageGraphNode {
+	result, _ := i.DownstreamManyWithContext(context.Background(), nodeIDs, LineageTraversalOptions{})
+	return result
+}
+
+// DownstreamManyWithContext returns the union of downstream outputs while
+// reusing one traversal workspace for the entire batch. MaxStates and MaxDepth
+// apply independently to each starting node.
+func (i *TableLineageGraphIndex) DownstreamManyWithContext(ctx context.Context, nodeIDs []string, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
+	return i.traverseManyWithContext(ctx, nodeIDs, true, options)
+}
+
 // FindPath returns the deterministic shortest output-to-input path.
 func (i *TableLineageGraphIndex) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
 	path, found, _ := i.FindPathWithContext(context.Background(), fromID, toID, LineageTraversalOptions{})
