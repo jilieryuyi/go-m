@@ -2119,3 +2119,14 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Invalidation is scoped to the exact execution context. The caller remains responsible for supplying correct changed node IDs and a context that captures all external inputs; persistent/distributed storage and per-output cache namespaces remain future work.
 - Commits: dc2380b (LRU and batch invalidation), 2bbe094 (LRU tests), afea303 (dependent invalidation), 2e713e7 (cascade tests).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+
+## P7-678 — Cache-aware revision execution planning
+
+- Added `BuildTableLineageGraphRevisionExecutionPlan` to combine semantic cross-revision node matching with real cache lookup in one conservative plan.
+- The plan partitions final-snapshot nodes into cache-hit reusable nodes and recompute decisions, with explicit reasons (`cache_miss` or `new_or_changed_node`), cache keys where applicable, and removed prior-snapshot node IDs.
+- Decisions are deterministic and sorted by final node ID. A node is marked reusable only when a semantic predecessor exists and the exact execution-context cache lookup hits; structural similarity alone never authorizes reuse.
+- Added tests for hit-driven reuse with regenerated concrete IDs, changed/new and removed nodes, and invalid input handling.
+- The API returns decisions and opaque cached values; it does not execute M expressions, enforce operator purity, or manage external source transactions. Execution context must remain a complete identity for every non-lineage input.
+- Commits: d66ec6b (execution planner), 0aa89e8 (planner tests).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
