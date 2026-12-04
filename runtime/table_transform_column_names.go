@@ -74,13 +74,11 @@ func tableTransformColumnNames(args []Value, context *EvaluationContext) (Value,
 	result.planOperation = "TransformColumnNames"
 	result.planDetails = fmt.Sprintf("renames=%v maxLength=%d comparer=%t", renames, maxLength, comparer.Kind() == KindFunction)
 	result.planSources = []*Table{table}
-	sourceOperation := table.planNode().Operation
-	result.columnLineage = make([]ColumnLineage, len(columns))
+	lineageOverrides := make(map[string]string, len(columns))
 	for i, column := range columns {
-		result.columnLineage[i] = ColumnLineage{
-			OutputName: column.Name, SourceName: sourceNames[i], SourceOperation: sourceOperation,
-		}
+		lineageOverrides[column.Name] = sourceNames[i]
 	}
+	result.columnLineage = tableIdentityColumnLineage(table, columns, lineageOverrides)
 	return TableValue(result), nil
 }
 
