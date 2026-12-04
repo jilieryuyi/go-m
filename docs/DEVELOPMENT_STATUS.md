@@ -5467,6 +5467,7 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Fixed table-level graph construction to consume canonical multi-input `ColumnLineage.Sources`; preserved distinct parallel edges by input index and nested path.
 - Updated graph validation to distinguish valid parallel edges from duplicate edges.
 - Added validated JSON marshal/unmarshal for `TableLineageGraph`.
+- Nested path filters retain path segments across successive operators; negative input-index filters fail explicitly.
 - Added regression coverage for Combine input selection, two branches reaching one shared source node, nested-path selection, and JSON round trips.
 - Documentation: [P7-490](P7-490.md).
 - Exact-HEAD formatting and tests have not been run locally; hosted CI result is pending.
