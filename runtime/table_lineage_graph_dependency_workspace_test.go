@@ -273,3 +273,68 @@ func TestTableColumnDependencyDenseIndexPreservesLookupKeysAndEdgeOrder(t *testi
 		t.Fatalf("emitted node identity should come from node record, got %#v", got[0].SourceReferences[0])
 	}
 }
+
+
+func TestTableColumnDependencyDenseIndexHighFanoutSharedDAGParity(t *testing.T) {
+	const rootsCount = 32
+	const branchCount = 48
+	byID := make(map[string]ColumnLineageGraphNode, rootsCount+branchCount+2)
+	adj := make(map[string][]ColumnLineageGraphEdge, rootsCount+branchCount)
+	roots := make([]TableLineageRoot, rootsCount)
+	for i := 0; i < rootsCount; i++ {
+		id := fmt.Sprintf("root-%02d", i)
+		roots[i] = TableLineageRoot{OutputName: id, NodeID: id}
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Project", Column: id}
+		edges := make([]ColumnLineageGraphEdge, 0, branchCount)
+		for branch := 0; branch < branchCount; branch++ {
+			target := fmt.Sprintf("branch-%02d", branch)
+			edges = append(edges, ColumnLineageGraphEdge{
+				From: id, To: target, SourcePath: []string{fmt.Sprintf("root-field-%d", i), fmt.Sprintf("branch-field-%d", branch)},
+			})
+		}
+		adj[id] = edges
+	}
+	for branch := 0; branch < branchCount; branch++ {
+		id := fmt.Sprintf("branch-%02d", branch)
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Transform", Column: id}
+		adj[id] = []ColumnLineageGraphEdge{
+			{From: id, To: "shared-a", SourcePath: []string{"shared", "a"}},
+			{From: id, To: "shared-b", SourcePath: []string{"shared", "b"}},
+		}
+	}
+	byID["shared-a"] = ColumnLineageGraphNode{ID: "shared-a", PlanNodeID: "source-a", Operation: "Source", Column: "a", Terminal: true}
+	byID["shared-b"] = ColumnLineageGraphNode{ID: "shared-b", PlanNodeID: "source-b", Operation: "Source", Column: "b", Terminal: true}
+
+	want := referenceTableColumnDependencyRows(roots, byID, adj)
+	got := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, &tableColumnDependencyWorkspace{})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("high-fanout shared-DAG traversal differs from reference: got %d rows, want %d", len(got), len(want))
+	}
+	for i, row := range got {
+		if len(row.SourceReferences) != branchCount*2 {
+			t.Fatalf("root %d emitted %d references, want %d", i, len(row.SourceReferences), branchCount*2)
+		}
+	}
+}
+
+func TestTableColumnDependencyDenseIndexDeepChainParity(t *testing.T) {
+	const depth = 512
+	byID := make(map[string]ColumnLineageGraphNode, depth+1)
+	adj := make(map[string][]ColumnLineageGraphEdge, depth)
+	for i := 0; i < depth; i++ {
+		id := fmt.Sprintf("node-%03d", i)
+		next := fmt.Sprintf("node-%03d", i+1)
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Transform", Column: id}
+		adj[id] = []ColumnLineageGraphEdge{{From: id, To: next, SourcePath: []string{fmt.Sprintf("segment-%d", i%11)}}}
+	}
+	byID["node-512"] = ColumnLineageGraphNode{ID: "node-512", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true}
+	roots := []TableLineageRoot{{OutputName: "deep-output", NodeID: "node-000"}}
+	want := referenceTableColumnDependencyRows(roots, byID, adj)
+	got := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, &tableColumnDependencyWorkspace{})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("deep-chain traversal differs from reference")
+	}
+	if len(got) != 1 || len(got[0].SourceReferences) != 1 || len(got[0].SourceReferences[0].Path) != depth {
+		t.Fatalf("deep path length mismatch: %#v", got)
+	}
+}
