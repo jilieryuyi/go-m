@@ -7970,3 +7970,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added an exact-budget regression for splitting five elements into three pages (192 bytes: five page slots plus three outer references).
 - Source changes and tests are committed; formatting, unit tests, race detector, vet, and exact-HEAD CI remain unverified.
 - See `docs/P8-99.md`.
+
+## Latest continuation (2026-12-05, P8-100)
+
+- Found `List.Repeat` allocated its output slice and then passed it through `ListValue`, causing a second full backing-slice copy despite reserving only one output buffer.
+- Changed the internal return to transfer the freshly allocated slice directly into `Value`; public `ListValue` defensive-copy behavior is unchanged.
+- Kept the existing item-count limit and pre-allocation item/byte reservation.
+- Added `TestListRepeatTransfersItsOwnedBufferWithinExactBudget`, which checks a three-item result under an exact 72-byte budget.
+- Source and regression test are committed; `gofmt`, Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+- See `docs/P8-100.md`.
