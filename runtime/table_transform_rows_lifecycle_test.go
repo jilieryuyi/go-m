@@ -1,6 +1,9 @@
 package runtime
 
-import (\n\t"errors"\n\t"testing"\n)
+import (
+	"errors"
+	"testing"
+)
 
 func TestTableTransformRowsOpensSourceOnlyOnFirstDemand(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
