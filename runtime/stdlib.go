@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 76
+const StandardLibraryVersion = 77
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -915,9 +915,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				name, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; value, found, err := a[0].FieldWithContext(name, ctx); if err != nil { return Value{}, err }; if !found { return Value{}, fmt.Errorf("record field %q not found", name) }; return value, nil
 			}),
 			stdlibFunction("Record.HasFields", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
-				names, err := recordFieldNames(a[0], ctx); if err != nil { return Value{}, err }; wanted := make(map[string]struct{}, len(names)); for _, name := range names { wanted[name] = struct{}{} }
-				if a[1].Kind() == KindText { name, _ := a[1].Text(); _, ok := wanted[name]; return LogicalValue(ok), nil }
-				fields, err := a[1].ListWithContext(ctx); if err != nil { return Value{}, err }; for _, field := range fields { name, ok := field.Text(); if !ok { return Value{}, ErrTypeMismatch }; if _, exists := wanted[name]; !exists { return LogicalValue(false), nil } }; return LogicalValue(true), nil
+				return recordHasFieldsValue(a, ctx)
 			}),
 			stdlibFunction("Record.FieldNames", []string{"record"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				names, err := recordFieldNames(a[0], ctx); if err != nil { return Value{}, err }; out := make([]Value, len(names)); for i, name := range names { out[i] = TextValue(name) }; return ListValue(out...), nil
@@ -1208,9 +1206,20 @@ func textBinary(value Value) error { if value.Kind() != KindText { return ErrTyp
 func listUnary(value Value) error { if value.Kind() != KindList { return ErrTypeMismatch }; return nil }
 func tableUnary(value Value) error { if value.Kind() != KindTable { return ErrTypeMismatch }; return nil }
 
-func recordFieldNames(value Value, context *EvaluationContext) ([]string, error) {
-	fields, err := value.FieldsWithContext(context); if err != nil { return nil, err }
-	names := make([]string, len(fields)); for i, field := range fields { names[i] = field.Name }; return names, nil
+func recordFieldNames(value Value, _ *EvaluationContext) ([]string, error) {
+	backing, ok := value.recordBackingValue()
+	if !ok { return nil, ErrTypeMismatch }
+	count := len(backing.record)
+	if backing.lazyFields != nil { count = len(backing.lazyFields) }
+	names := make([]string, count)
+	for i := 0; i < count; i++ {
+		if backing.lazyFields != nil {
+			names[i] = backing.lazyFields[i].Name
+		} else {
+			names[i] = backing.record[i].Name
+		}
+	}
+	return names, nil
 }
 
 func textList(value Value, context *EvaluationContext) ([]string, error) {
