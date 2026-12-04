@@ -6596,3 +6596,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
 
 - CI observation for P7-612 HEAD `728d01e82cbc3957edebfa0c51c473422e0eb032`: Actions run #5622 completed with `failure`; the `test` job provides neither step details nor retrievable logs. The available metadata cannot establish whether this is a compile error, test failure, or infrastructure issue. No local Go execution was available, so formatting, tests, race, vet, and benchmarks remain unverified.
+
+## P7-613 — Randomized differential sequences and sparse-impact benchmarks (2026-12-04)
+
+- Added a deterministic randomized differential test that builds a multi-root DAG with shared intermediate nodes and terminal sources, then applies 60 sequential metadata-only patches. Each resulting immutable index is compared with a fresh full rebuild for graph and dependency-matrix parity.
+- The randomized mutations cover Operation, Column, Unresolved, and SourcePath changes, with multiple changed nodes per patch. The test uses a fixed seed for reproducibility.
+- Added a sparse-impact benchmark for 100, 1,000, and 10,000 independent output roots. Each incremental case changes one terminal source and compares ApplyChanges with a full index rebuild; allocation reporting is enabled.
+- The benchmark measures the full ApplyChanges cost, including candidate validation and snapshot copying, rather than isolating only row traversal. No performance result is claimed until it is executed.
+- Structural node/edge patching remains on the full rebuild path. This iteration improves confidence and adds a workload for measuring sparse metadata updates; it does not yet introduce copy-on-write adjacency bucket maintenance.
+- Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
