@@ -1896,3 +1896,8 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Extended graph diff results with deterministic `AffectedOutputs`, derived from structural changes and root reachability in both snapshots.
 - This distinguishes semantic dependency-row changes from structural route changes and exposes the output impact of either.
 - Shared DAG and disconnected-output regressions added. No language compatibility percentage increase is claimed; exact-HEAD CI and Go tests remain pending.
+
+
+### P7-640 optimization
+
+- Affected-output classification now uses reverse adjacency and multi-source traversal, avoiding repeated whole-graph walks for each output root. Complexity is linear in vertices and edges per snapshot.
