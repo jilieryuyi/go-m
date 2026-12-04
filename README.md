@@ -587,3 +587,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-561 — First compiled expression nodes](docs/P7-561.md)
 
 - [P7-562 — Compiled lazy let scopes](docs/P7-562.md)
+
+- [P7-563 — Compiled function bodies and closures](docs/P7-563.md)
