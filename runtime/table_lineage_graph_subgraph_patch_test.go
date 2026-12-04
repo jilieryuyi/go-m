@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -71,18 +72,18 @@ func TestIndexedSubgraphRemainsCorrectAcrossRepeatedNodeTombstones(t *testing.T)
 		Nodes: []ColumnLineageGraphNode{
 			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
 			{ID: "source", PlanNodeID: "p1", Operation: "Source", Column: "value", Terminal: true},
-			{ID: "spare", PlanNodeID: "p2", Operation: "Source", Column: "spare", Terminal: true},
+			{ID: "spare-0", PlanNodeID: "p2", Operation: "Source", Column: "spare", Terminal: true},
 		},
 		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source"}},
 	}
 	index, err := NewTableLineageGraphIndex(graph)
 	if err != nil { t.Fatal(err) }
 	for revision := 0; revision < 12; revision++ {
-		id := "spare"
-		if revision > 0 { id = "spare-" + string(rune('a'+revision-1)) }
+		currentID := fmt.Sprintf("spare-%d", revision)
+		nextID := fmt.Sprintf("spare-%d", revision+1)
 		next, err := index.ApplyChanges(TableLineageGraphChangeSet{
-			RemovedNodeIDs: []string{id},
-			AddedNodes: []ColumnLineageGraphNode{{ID: "next-" + string(rune('a'+revision)), PlanNodeID: "p", Operation: "Source", Column: "next", Terminal: true}},
+			RemovedNodeIDs: []string{currentID},
+			AddedNodes: []ColumnLineageGraphNode{{ID: nextID, PlanNodeID: "p", Operation: "Source", Column: "next", Terminal: true}},
 		})
 		if err != nil { t.Fatalf("revision %d patch: %v", revision, err) }
 		want, err := next.graph.SubgraphForOutputs([]string{"out"})
