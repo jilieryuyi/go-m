@@ -34,6 +34,7 @@ func validateCallParameters(parameters []callParameter) error {
 // positional arguments precede named arguments, names are unique, and
 // omitted optional parameters become null values.
 func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
+	if err := validateCallParameters(parameters); err != nil { return nil, err }
 	var parameterIndexes map[string]int
 	if len(callArguments) != len(values) {
 		return nil, fmt.Errorf("invocation argument/value count mismatch")
@@ -114,6 +115,7 @@ func bindClosureArguments(parameters []*ast.Parameter, callArguments []*ast.Argu
 // them. Each parameter receives its own memoizing thunk; omitted optional
 // parameters receive a thunk yielding M null.
 func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
+	if err := validateCallParameters(parameters); err != nil { return nil, err }
 	parameterIndexes := make(map[string]int, len(parameters))
 	for index, parameter := range parameters { parameterIndexes[parameter.name] = index }
 	if len(callArguments) != len(values) {
