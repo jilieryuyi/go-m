@@ -207,3 +207,43 @@ func bindClosureArgumentThunks(parameters []*ast.Parameter, callArguments []*ast
 func bindNativeArgumentThunks(parameters []NativeParameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
 	return bindCallArgumentThunks(nativeCallParameters(parameters), callArguments, values)
 }
+
+ 
+// callableArgumentFrame is the normalized argument state shared by every
+// callable implementation. Supplied records source-level presence while
+// Thunks contains a usable lazy value for every declared parameter.
+type callableArgumentFrame struct {
+	Thunks   []*Thunk
+	Supplied []bool
+}
+
+// prepareCallableArgumentFrame validates positional arity and normalizes
+// omitted optional parameters without forcing any supplied argument.
+func prepareCallableArgumentFrame(parameters []callParameter, arguments []*Thunk, callableName string) (*callableArgumentFrame, error) {
+	if err := validateCallParameters(parameters); err != nil {
+		return nil, err
+	}
+	required := requiredCallParameters(parameters)
+	if len(arguments) < required || len(arguments) > len(parameters) {
+		if callableName == "" {
+			return nil, fmt.Errorf("%w: got %d argument(s), want %d..%d", ErrInvalidArity, len(arguments), required, len(parameters))
+		}
+		return nil, fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, callableName, len(arguments), required, len(parameters))
+	}
+	frame := &callableArgumentFrame{
+		Thunks: make([]*Thunk, len(parameters)),
+		Supplied: make([]bool, len(parameters)),
+	}
+	for index, parameter := range parameters {
+		if index < len(arguments) && arguments[index] != nil {
+			frame.Thunks[index] = arguments[index]
+			frame.Supplied[index] = true
+			continue
+		}
+		if !parameter.optional {
+			return nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.name)
+		}
+		frame.Thunks[index] = omittedOptionalArgumentThunk()
+	}
+	return frame, nil
+}
