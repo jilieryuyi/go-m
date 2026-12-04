@@ -1782,3 +1782,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Explicit edge changes combined with node deletion and node metadata updates combined with deletion continue to use the general full-rebuild fallback.
 
 - Topological order is recomputed from the surviving copy-on-write adjacency after deletion to preserve the constructor's deterministic Kahn ordering exactly; stable slots and adjacency are incremental, while this derived ordering remains O(V+E).
+
+- Added an 80-case deterministic randomized deletion differential test covering varied DAG shapes and multi-node removal sets; each result is compared with a fresh full index rebuild, including topology, ranks, terminal positions, dependency rows, stable-slot maps, and stable-slot adjacency.

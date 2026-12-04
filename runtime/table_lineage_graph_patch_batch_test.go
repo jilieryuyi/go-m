@@ -527,7 +527,7 @@ func TestTableLineageGraphIndexRemovesIsolatedTailNodesWithoutRenumbering(t *tes
 	}
 }
 
-func TestTableLineageGraphIndexDeletionWithIncidentEdgesUsesSafeRebuild(t *testing.T) {
+func TestTableLineageGraphIndexDeletionWithIncidentEdgesUsesIncrementalPath(t *testing.T) {
 	graph := TableLineageGraph{
 		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
 		Nodes: []ColumnLineageGraphNode{
