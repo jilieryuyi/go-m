@@ -71,6 +71,7 @@ See:
 - [P8-87 — Legacy extension callable depth accounting](docs/P8-87.md)
 - [P8-88 — Higher-order callback dispatcher depth accounting](docs/P8-88.md)
 - [P8-89 — Legacy Callable depth accounting consolidation](docs/P8-89.md)
+- [P8-90 — M-function callback depth accounting audit](docs/P8-90.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
