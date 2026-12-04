@@ -5833,3 +5833,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Reused `valueMatchesType` for primitive and structured runtime type validation; cancellation and resource errors propagate.
 - Added closure-level and parser-to-runtime tests covering valid/invalid parameters, unused invalid arguments, optional null, and return mismatches.
 - Exact-HEAD CI remains blocked: Actions runs fail in approximately three seconds without step metadata or retrievable logs. No local test pass is claimed.
+
+
+## P7-528 — Runtime function signature conformance (2026-12-04)
+
+- Interpreted closures expose normalized function signatures with declared parameter/return types and optional metadata.
+- Native functions expose known parameter names and optionality; type annotations remain unknown until declarative native type metadata is added.
+- Runtime function type checks now delegate to `semantic.IsAssignable`, applying parameter contravariance, return covariance, and optional-parameter safety.
+- Added conformance tests for interpreted closures and native callable shape reflection.
+- CI remains unverified: Actions jobs still fail without step metadata or retrievable logs; no local test pass is claimed.
