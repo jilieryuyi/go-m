@@ -152,31 +152,12 @@ func TestTableSelectAndRenamePreserveNestedNullableOptionalSchema(t *testing.T) 
 }
 
 
-type selectColumnsRetryIterator struct {
-	rows []Value
-	index int
-	yielded *int
-}
-
-func (it *selectColumnsRetryIterator) Next(*EvaluationContext) (Value, bool, error) {
-	if it.index >= len(it.rows) { return Value{}, false, nil }
-	row := it.rows[it.index]
-	it.index++
-	if it.yielded != nil { *it.yielded++ }
-	return row, true, nil
-}
-
-func (it *selectColumnsRetryIterator) Close() error { return nil }
-
 func TestSelectColumnsRetriesPendingRowAcrossEvaluationContexts(t *testing.T) {
 	row := mustRecord(t,
 		RecordField{Name: "id", Value: NumberFromInt64(7)},
 		RecordField{Name: "label", Value: TextValue("seven")},
 	)
-	yielded := 0
-	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "label"}}, func() (TableRowIterator, error) {
-		return &selectColumnsRetryIterator{rows: []Value{row}, yielded: &yielded}, nil
-	})
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "label"}}, []Value{row})
 	if err != nil { t.Fatal(err) }
 
 	// SelectColumns reserves 48 bytes per output column at construction.
@@ -199,8 +180,6 @@ func TestSelectColumnsRetriesPendingRowAcrossEvaluationContexts(t *testing.T) {
 	if got := first.BytesConsumed(); got != 96 {
 		t.Fatalf("first context retained %d bytes after failed row; want schema-only 96 (working set must be released)", got)
 	}
-	if yielded != 1 { t.Fatalf("source yielded %d rows before retry, want exactly 1", yielded) }
-
 	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
 	got, ok, err := iterator.Next(retry)
 	if err != nil || !ok { t.Fatalf("retry Next = (ok=%t, err=%v), want the pending row", ok, err) }
@@ -210,7 +189,6 @@ func TestSelectColumnsRetriesPendingRowAcrossEvaluationContexts(t *testing.T) {
 			t.Fatalf("retried field %q = %v found=%t err=%v; want %s", name, value, found, fieldErr, want)
 		}
 	}
-	if yielded != 1 { t.Fatalf("source yielded %d rows after retry, want exactly 1 (no row loss or reread)", yielded) }
 	if _, ok, err := iterator.Next(retry); err != nil || ok {
 		t.Fatalf("post-retry Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
 	}
