@@ -6786,3 +6786,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Dependency rows are recomputed in two stages, limited to roots affected by deleted nodes and then roots affected by changed edge sources.
 - Extended the differential regression to assert that an unrelated immutable adjacency bucket is shared with the previous snapshot.
 - Unsupported mixed changes retain the validated full-rebuild fallback. Exact-HEAD tests, race detection, vet, and benchmark measurements remain unverified.
+
+
+## P7-631 — Randomized multi-version mixed patch parity
+
+- Added deterministic randomized sequences over 60 DAGs, each with up to five successive immutable revisions.
+- Each revision deletes a live node and opportunistically removes a separate surviving edge and adds an order-preserving edge.
+- After every revision, compare graph contents, both adjacency directions, deterministic topological order/ranks, terminal positions, and dependency rows against a fresh full rebuild.
+- Validate stable-slot mappings, stable-slot adjacency, and append-only slot capacity across revisions.
+- Exact-HEAD Go execution, race detection, vet, and benchmark results remain unverified.
