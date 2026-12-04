@@ -20,6 +20,7 @@ var (
 type NativeParameter struct {
 	Name     string
 	Optional bool
+	Type     *semantic.Type
 	Validate func(Value) error
 }
 
@@ -43,6 +44,7 @@ type NativeFunction struct {
 	Implementation    NativeImplementation
 	Contextual        ContextualNativeImplementation
 	Lazy              LazyNativeImplementation
+	ReturnType        *semantic.Type
 }
 
 // FunctionType exposes the callable shape of a native function. Native
@@ -54,10 +56,11 @@ func (f *NativeFunction) FunctionType() semantic.Type {
 	result := semantic.Type{Kind: semantic.TypeFunction}
 	for _, parameter := range f.Parameters {
 		result.Parameters = append(result.Parameters, semantic.FunctionTypeParameter{
-			Name: parameter.Name, Type: semantic.UnknownType(), Optional: parameter.Optional,
+			Name: parameter.Name, Type: nativeParameterType(parameter), Optional: parameter.Optional,
 		})
 	}
 	returnType := semantic.UnknownType()
+	if f.ReturnType != nil { returnType = cloneType(*f.ReturnType) }
 	result.Return = &returnType
 	return result
 }
@@ -214,7 +217,8 @@ func (r *NativeRegistry) Register(function *NativeFunction) error {
 		return fmt.Errorf("%w: %s", ErrDuplicateNative, function.Name)
 	}
 	copyOfFunction := *function
-	copyOfFunction.Parameters = append([]NativeParameter(nil), function.Parameters...)
+	copyOfFunction.Parameters = cloneNativeParameters(function.Parameters)
+	if function.ReturnType != nil { returnType := cloneType(*function.ReturnType); copyOfFunction.ReturnType = &returnType }
 	r.functions[function.Name] = &copyOfFunction
 	return nil
 }
@@ -240,7 +244,8 @@ func (r *NativeRegistry) Get(name string) (*NativeFunction, error) {
 		return nil, fmt.Errorf("%w: %s", ErrUnknownNative, name)
 	}
 	copyOfFunction := *function
-	copyOfFunction.Parameters = append([]NativeParameter(nil), function.Parameters...)
+	copyOfFunction.Parameters = cloneNativeParameters(function.Parameters)
+	if function.ReturnType != nil { returnType := cloneType(*function.ReturnType); copyOfFunction.ReturnType = &returnType }
 	return &copyOfFunction, nil
 }
 
@@ -271,4 +276,23 @@ func sortNativeFunctions(functions []*NativeFunction) {
 			functions[j], functions[j-1] = functions[j-1], functions[j]
 		}
 	}
+}
+
+
+// cloneNativeParameters isolates declarative type metadata across registry
+// boundaries while retaining host validator function values.
+func cloneNativeParameters(parameters []NativeParameter) []NativeParameter {
+	result := append([]NativeParameter(nil), parameters...)
+	for index := range result {
+		if parameters[index].Type != nil {
+			typeInfo := cloneType(*parameters[index].Type)
+			result[index].Type = &typeInfo
+		}
+	}
+	return result
+}
+
+func nativeParameterType(parameter NativeParameter) semantic.Type {
+	if parameter.Type == nil { return semantic.UnknownType() }
+	return cloneType(*parameter.Type)
 }
