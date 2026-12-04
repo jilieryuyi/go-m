@@ -7888,3 +7888,5 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `runtime/list_generator_invalid_result_test.go`: verifies invalid output is rejected before publication, the permanent error is memoized by identity, the producer is invoked once, and terminal state releases producer/pipeline references; also verifies the unused value on end-of-stream is not validated.
 - See `docs/P8-91.md`.
 - Source-level validation only. Go tests, race detector, and vet remain unexecuted; recent Actions jobs have failed before runner allocation (runner ID 0, no steps).
+
+- P8-91 follow-up: added a prefix-preservation regression proving a permanent invalid-result failure at index 1 does not discard the already published index-0 item, while all reads at/after the failure boundary reuse the same terminal error.
