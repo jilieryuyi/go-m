@@ -926,7 +926,7 @@ func (e *Evaluator) evaluateError(expression *ast.ErrorExpr, environment *Enviro
 		reason = NullValue()
 	}
 	record := reason
-	if record.Kind() != KindRecord {
+	if !record.IsRecordLike() {
 		record, err = RecordValue(RecordField{Name: "Reason", Value: reason})
 		if err != nil {
 			return Value{}, err
@@ -974,7 +974,7 @@ func (e *Evaluator) evaluateTry(expression *ast.TryExpr, environment *Environmen
 // failures to the standard Reason/Message record shape.
 func errorRecordFor(err error) Value {
 	var mError *MError
-	if errors.As(err, &mError) && mError != nil && mError.Record.Kind() == KindRecord {
+	if errors.As(err, &mError) && mError != nil && mError.Record.IsRecordLike() {
 		return mError.Record
 	}
 	message := TextValue(err.Error())
