@@ -5725,3 +5725,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added forward/reverse early-stop regression coverage; existing context and budget tests cover default unlimited budgets and bounded traversals.
 - Documentation: [P7-515](P7-515.md).
 - Code and tests are committed; hosted Actions remains unverified because jobs fail without retrievable logs.
+
+## P7-516 — Randomized differential coverage for indexed lineage queries (2026-12-04)
+
+- Added 24 reproducible random DAG cases with 24 nodes each.
+- Compared indexed and reference upstream/downstream traversal results for every node.
+- Compared indexed and reference shortest paths for every ordered node pair, including disconnected pairs and same-node paths.
+- Documentation: [P7-516](P7-516.md).
+- Test source is committed; test execution, gofmt, vet, race, and benchmark validation remain unverified because hosted Actions logs are unavailable.
