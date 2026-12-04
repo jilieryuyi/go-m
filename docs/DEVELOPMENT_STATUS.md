@@ -5085,3 +5085,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The row is retained before returning caller-local cancellation, so a healthy retry resumes without advancing the upstream source or losing input.
 - Added runtime/table_iterator_cancellation_test.go covering all five wrapper shapes; canceled turns must not invoke predicates/transforms, and healthy retries process the row exactly once.
 - Exact-HEAD Go tests, gofmt, race tests, vet, and CI remain unverified; no test-pass claim is made.
+
+
+## P7-420 — Retry-safe streaming Join output publication (2026-12-04)
+
+- Added a pending-output checkpoint to streaming Join. Matched, unmatched-left, and unmatched-right output records are retained if lazy field evaluation cancels the consumer before publication.
+- Candidate equality now checks cancellation before advancing its cursor or publishing match state. A healthy retry reuses the constructed output rather than rebuilding it.
+- The provisional output reservation stays with the pending record and is committed only when publication succeeds; Close drops pending output and refunds uncommitted output reservation.
+- Added runtime/table_join_publish_retry_test.go: a lazy payload field cancels during output construction; the test checks no premature cursor/match commit, exactly-once thunk execution, successful retry, and normal EOF.
+- Go tests, gofmt, race tests, vet, and exact-HEAD CI remain unverified; no test-pass claim is made.
