@@ -372,7 +372,7 @@ func (s *TableIncrementalExecutionFileStore) PruneHistory(runID string, keepLate
 		removed = append(removed, revision)
 	}
 	for _, revision := range removed {
-		if err := os.Remove(s.historyPath(runID, revision)); err != nil { return removed[:0], fmt.Errorf("remove historical checkpoint revision %d: %w", revision, err) }
+		if err := os.Remove(s.historyPath(runID, revision)); err != nil { return removed, fmt.Errorf("remove historical checkpoint revision %d: %w", revision, err) }
 	}
 	if len(removed) > 0 {
 		if err := syncDirectory(s.historyDirectory(runID)); err != nil { return removed, err }
@@ -419,7 +419,11 @@ func decodeAndValidateIncrementalSnapshot(runID string, envelope incrementalExec
 type TableIncrementalExecutionRecoveryInspection struct {
 	LockPresent bool
 	LockContents string
+	// TemporaryFiles contains only files scoped to this RunID's history directory.
 	TemporaryFiles []string
+	// GlobalTemporaryFiles are shared-directory artifacts. They are reported
+	// for diagnostics but cannot be safely cleaned under a single RunID lock.
+	GlobalTemporaryFiles []string
 }
 
 // InspectRecovery reports a lock file and recognized temporary files. The
@@ -428,13 +432,23 @@ type TableIncrementalExecutionRecoveryInspection struct {
 func (s *TableIncrementalExecutionFileStore) InspectRecovery(runID string) (TableIncrementalExecutionRecoveryInspection, error) {
 	if s == nil { return TableIncrementalExecutionRecoveryInspection{}, fmt.Errorf("execution snapshot store is nil") }
 	if runID == "" { return TableIncrementalExecutionRecoveryInspection{}, fmt.Errorf("execution run ID must not be empty") }
-	report := TableIncrementalExecutionRecoveryInspection{TemporaryFiles: []string{}}
+	report := TableIncrementalExecutionRecoveryInspection{
+		TemporaryFiles: []string{},
+		GlobalTemporaryFiles: []string{},
+	}
 	lockPath := s.snapshotPath(runID) + ".lock"
 	if data, err := os.ReadFile(lockPath); err == nil {
 		report.LockPresent = true
 		report.LockContents = string(data)
 	} else if !os.IsNotExist(err) { return report, fmt.Errorf("inspect execution checkpoint lock: %w", err) }
-	for _, directory := range []string{s.directory, s.historyDirectory(runID)} {
+	for _, scope := range []struct {
+		directory string
+		global bool
+	}{
+		{directory: s.directory, global: true},
+		{directory: s.historyDirectory(runID)},
+	} {
+		directory := scope.directory
 		entries, err := os.ReadDir(directory)
 		if err != nil {
 			if os.IsNotExist(err) { continue }
@@ -445,17 +459,22 @@ func (s *TableIncrementalExecutionFileStore) InspectRecovery(runID string) (Tabl
 			name := entry.Name()
 			if strings.HasPrefix(name, ".checkpoint-") && strings.HasSuffix(name, ".tmp") ||
 				strings.HasPrefix(name, ".history-") && strings.HasSuffix(name, ".tmp") {
-				report.TemporaryFiles = append(report.TemporaryFiles, filepath.Join(directory, name))
+				if scope.global {
+					report.GlobalTemporaryFiles = append(report.GlobalTemporaryFiles, filepath.Join(directory, name))
+				} else {
+					report.TemporaryFiles = append(report.TemporaryFiles, filepath.Join(directory, name))
+				}
 			}
 		}
 	}
 	sort.Strings(report.TemporaryFiles)
+	sort.Strings(report.GlobalTemporaryFiles)
 	return report, nil
 }
 
-// CleanupTemporaryFiles removes only recognized temporary files older than
-// olderThan. It never removes checkpoint data or lock files. A run lock
-// serializes cleanup with cooperating writers.
+// CleanupTemporaryFiles removes only recognized per-run history temporary files
+// older than olderThan. Shared-directory temporary files are intentionally
+// excluded because a RunID lock cannot protect another run's active writer.
 func (s *TableIncrementalExecutionFileStore) CleanupTemporaryFiles(runID string, olderThan time.Duration) ([]string, error) {
 	if s == nil { return nil, fmt.Errorf("execution snapshot store is nil") }
 	if runID == "" { return nil, fmt.Errorf("execution run ID must not be empty") }
@@ -467,7 +486,7 @@ func (s *TableIncrementalExecutionFileStore) CleanupTemporaryFiles(runID string,
 	defer unlock()
 	cutoff := time.Now().Add(-olderThan)
 	removed := make([]string, 0)
-	for _, directory := range []string{s.directory, s.historyDirectory(runID)} {
+	for _, directory := range []string{s.historyDirectory(runID)} {
 		entries, err := os.ReadDir(directory)
 		if err != nil {
 			if os.IsNotExist(err) { continue }
@@ -488,7 +507,6 @@ func (s *TableIncrementalExecutionFileStore) CleanupTemporaryFiles(runID string,
 		}
 	}
 	if len(removed) > 0 {
-		if err := syncDirectory(s.directory); err != nil { return removed, err }
 		if err := syncDirectory(s.historyDirectory(runID)); err != nil && !os.IsNotExist(err) { return removed, err }
 	}
 	sort.Strings(removed)
