@@ -7,7 +7,7 @@ import (
 )
 
 func TestSnapshotDistinctValueChargesListBackingStorage(t *testing.T) {
-	ctx := NewEvaluationContextWithLimits(nil, 100, 24)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 48)
 	source := ListValue(NumberFromInt64(1))
 	snapshot, err := snapshotDistinctValue(source, ctx)
 	if err != nil {
@@ -16,13 +16,13 @@ func TestSnapshotDistinctValueChargesListBackingStorage(t *testing.T) {
 	if got := snapshot.String(); got != "{1}" {
 		t.Fatalf("snapshot = %s, want {1}", got)
 	}
-	if got := ctx.BytesConsumed(); got != 24 {
-		t.Fatalf("bytes consumed = %d, want 24", got)
+	if got := ctx.BytesConsumed(); got != 96 {
+		t.Fatalf("bytes consumed = %d, want 96", got)
 	}
 }
 
 func TestSnapshotDistinctValueChargesNestedListBackingStorage(t *testing.T) {
-	ctx := NewEvaluationContextWithLimits(nil, 100, 48)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 96)
 	source := ListValue(ListValue(NumberFromInt64(1)))
 	snapshot, err := snapshotDistinctValue(source, ctx)
 	if err != nil {
@@ -55,7 +55,7 @@ func TestSnapshotDistinctValueChargesRecordFieldsAndNames(t *testing.T) {
 }
 
 func TestSnapshotDistinctValueRejectsOverBudgetBeforeAppending(t *testing.T) {
-	ctx := NewEvaluationContextWithLimits(nil, 100, 23)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 47)
 	_, err := snapshotDistinctValue(ListValue(NumberFromInt64(1)), ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("snapshot error = %v, want byte-limit error", err)
@@ -109,12 +109,12 @@ func TestDistinctSnapshotStateResumesNestedSnapshotWithoutRechargingPrefix(t *te
 	)
 	state := newDistinctSnapshotState(source)
 
-	firstContext := NewEvaluationContextWithLimits(nil, 100, 72)
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 144)
 	if _, err := state.snapshot(firstContext); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first snapshot error = %v, want byte-limit error", err)
 	}
-	if got := firstContext.BytesConsumed(); got != 72 {
-		t.Fatalf("first context consumed %d bytes, want 72", got)
+	if got := firstContext.BytesConsumed(); got != 144 {
+		t.Fatalf("first context consumed %d bytes, want 144", got)
 	}
 
 	retryContext := NewEvaluationContextWithLimits(nil, 100, 24)
