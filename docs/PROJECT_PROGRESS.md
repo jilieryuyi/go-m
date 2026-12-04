@@ -2319,3 +2319,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Decoupled section qualification from ordinary global identifiers using an internal section binding key.
 - Section names can now coexist with host globals and shared members; qualified access remains unambiguous while unqualified lookup follows global/shared rules.
 - Added regression coverage for both collision classes. Execution evidence remains pending due to Actions jobs with no steps and unavailable local Go execution.
+
+## P8-20 — Linked document runtime (2026-12-05)
+
+- Implemented opaque linked-document host wrapper, section-document evaluation against a lexical environment snapshot, and lazy multi-document export composition.
+- Linked records contain only section-shared members; host globals remain available inside the captured document but are not exported. Duplicate names fail with `ErrAmbiguousSharedMember`.
+- Added tests for laziness, private export exclusion, composition, duplicate detection, snapshot isolation, and embedded-document reuse. These tests have not been executed.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no estimate increase is justified before test execution.
