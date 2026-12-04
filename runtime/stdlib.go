@@ -555,6 +555,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 						SourceOperation: sourceOperation,
 						SourceInputIndex: 0,
 						SourceColumns: analysis.Columns,
+						References: append([]ColumnDependencyReference(nil), analysis.References...),
 					})
 				}
 				return TableValue(result), nil
