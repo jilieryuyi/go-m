@@ -56,6 +56,8 @@ type TableColumnImpactQuery struct {
 	InputPath []int
 	SourcePath []string
 	MaxPaths int
+	MaxDepth int
+	MaxStates int
 }
 
 // LineageGraphIndex builds a validated reusable index for this table's current
