@@ -127,6 +127,19 @@ func TestColumnLineageGraphPreservesMultiInputNestedSourcePaths(t *testing.T) {
 	if len(graph.Edges) != 1 || strings.Join(graph.Edges[0].SourcePath, ".") != "nested.value" {
 		t.Fatalf("graph edges = %#v, want nested source path", graph.Edges)
 	}
+	tableGraph, err := output.TraceTableLineageGraph()
+	if err != nil { t.Fatalf("trace table graph: %v", err) }
+	var terminalID string
+	for _, node := range tableGraph.Nodes { if node.Terminal && node.Column == "payload" { terminalID = node.PlanNodeID } }
+	if terminalID == "" { t.Fatalf("terminal payload node missing: %#v", tableGraph.Nodes) }
+	impacts, err := output.TraceColumnImpactPaths(TableColumnImpactQuery{
+		PlanNodeID:terminalID, SourceName:"payload", InputPath:[]int{0},
+		SourcePath:[]string{"nested","value"},
+	})
+	if err != nil { t.Fatalf("trace nested source path: %v", err) }
+	if len(impacts) != 1 || strings.Join(impacts[0].SourcePath, ".") != "nested.value" {
+		t.Fatalf("nested source impact paths = %#v", impacts)
+	}
 	plan := output.Plan()
 	plan.ColumnLineage[0].Sources[0].Path[0] = "mutated"
 	if got := output.Plan().ColumnLineage[0].Sources[0].Path[0]; got != "nested" {
