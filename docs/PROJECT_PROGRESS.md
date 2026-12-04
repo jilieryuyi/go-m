@@ -1961,3 +1961,12 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added rollover regression coverage and benchmark comparison against both a reused-and-cleared map and fresh per-root state.
 - Semantic parity is covered by the P7-648 shared/diamond reference tests. No performance claim or whole-project completion increase is made before benchmark and exact-HEAD validation.
 - Formatting, full tests, race, vet, pinned Unicode verification, lexer fuzz, and exact-HEAD CI remain unverified.
+
+
+## P7-650 — Generation-stamped dependency matrix workspace
+
+- Replaced per-root clearing of visited, source-name, and qualified-reference maps with generation stamps.
+- Added safe uint64 rollover handling that clears stale entries once and restarts at generation 1.
+- Preserved path-aware traversal and distinct nested source paths across shared DAG nodes.
+- Added rollover regression coverage and benchmarks comparing generation stamps, reused maps with clear, and fresh per-root workspaces at 16/64/256 roots.
+- Exact-commit gofmt, full tests, race, vet, and benchmark execution remain pending; no measured speedup is claimed.
