@@ -5348,3 +5348,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Arbitrary transformation closures remain opaque; no cross-column dependencies are inferred from their bodies.
 - Documentation: [P7-479](P7-479.md).
 - Exact-HEAD CI remains unverified because the hosted runner fails before executing steps.
+
+
+## P7-480 — Lineage propagation through column removal (2026-12-04)
+
+- `Table.RemoveColumns` now records explicit identity mappings for every retained output column, pointing to the immediate input operation.
+- Preserved lazy row execution, missing-field behavior, and deterministic validation order.
+- Added an M-source end-to-end regression for `AddColumn -> RemoveColumns`, verifying the complete lineage path, retained expression references, whole-table graph validity, and output schema.
+- Removing a column removes it from output roots; it does not erase that column's use in an upstream generated expression.
+- Documentation: [P7-480](P7-480.md).
+- Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified. No test-pass claim is made.
