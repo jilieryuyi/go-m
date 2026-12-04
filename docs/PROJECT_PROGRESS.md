@@ -1614,3 +1614,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added differential tests for lazy lists/records, nested records, range indexing, and unused failing elements/fields.
 - This extends backend coverage; overall compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence), unchanged pending specification-based conformance evidence.
 - CI/test execution remains unverified; no passing test claim is made.
+
+
+## 2026-12-04 — P7-569 M metadata expressions
+
+- Added metadata storage and retrieval APIs on runtime Value, plus record validation when attaching metadata.
+- Implemented MetadataExpr in both interpreter and compiled execution. Both paths preserve the wrapped value and evaluate value before metadata.
+- Added tests for metadata content, invalid metadata types, error propagation, and interpreter/compiled parity.
+- Metadata standard-library accessors, replacement/merge semantics, serialization, and broad propagation through transforming functions remain follow-up work.
+- Compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence); this increment is runtime feature coverage, not evidence of broad specification conformance.
+- CI has not yet executed test steps for this HEAD.
