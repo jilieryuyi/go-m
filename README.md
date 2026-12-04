@@ -67,6 +67,7 @@ See:
 - [P8-17 — M section visibility and global introspection](docs/P8-17.md)
 - [P8-18 — Host globals in #shared](docs/P8-18.md)
 - [P8-19 — Isolated section qualifier namespace](docs/P8-19.md)
+- [P8-20 — Linked document runtime](docs/P8-20.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
