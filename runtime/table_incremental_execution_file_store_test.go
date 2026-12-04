@@ -22,6 +22,12 @@ func TestIncrementalExecutionFileStoreRoundTripAndDetachedLoad(t *testing.T) {
 	if got.RunID != want.RunID || got.ScheduleFingerprint != want.ScheduleFingerprint || len(got.Tasks) != len(want.Tasks) {
 		t.Fatalf("loaded snapshot differs: got %#v want %#v", got, want)
 	}
+	restored, err := RestoreTableIncrementalExecutionRun(got, incrementalTestSchedule(), TableIncrementalExecutionRecoveryOptions{})
+	if err != nil { t.Fatal(err) }
+	next, ok, err := restored.ClaimReadyTask()
+	if err != nil || !ok || next.PlanNodeID != "left" {
+		t.Fatalf("restored file-backed run claim = %#v, %v, %v", next, ok, err)
+	}
 	got.Tasks[0].PlanNodeID = "mutated"
 	again, err := store.Load(want.RunID)
 	if err != nil { t.Fatal(err) }
