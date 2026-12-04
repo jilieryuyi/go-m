@@ -7622,3 +7622,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListGeneratorManyCanceledWaitersDoNotCancelOwner`: 32 independently cancelable waiters register on one in-flight producer and are all canceled before publication.
 - Verifies all waiters exit independently, the producer is neither canceled nor duplicated, one value is published, and subsequent reads hit the cache.
 - See `docs/P8-61.md`. Test and note are committed; execution, race detection, and vet remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-62)
+
+- Added `TestListGeneratorPublicationRacingWaiterCancellation`: 64 isolated rounds race waiter cancellation against publication by an independent producer.
+- The test accepts either cancellation or a successfully observed published cache value at the waiter boundary, while requiring exactly one producer call, successful owner completion, and stable subsequent cached reads.
+- See `docs/P8-62.md`. Test and note are committed; unit, race, and vet execution remain unverified.
