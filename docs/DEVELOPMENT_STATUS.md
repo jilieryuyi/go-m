@@ -7752,3 +7752,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Confirms prefix requests still return `960`/`961`, future requests receive the identical memoized permanent error, producer calls remain exactly three, and terminal producer/pipeline references are released.
 - No runtime behavior change was justified; see `docs/P8-76.md` for the combined regression scenario.
 - Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-77)
+
+- Added `TestListGeneratorCancellationAtTerminalPublicationBoundary`, covering both EOF and permanent-error callback results.
+- A gated host context pauses the fourth `Err()` check, which occurs after the producer callback returns and immediately before terminal publication. Cancellation at this exact boundary must override the terminal callback result.
+- Verifies no terminal state or item is published, the producer remains available, and a live consumer can take over successfully. No runtime code change was necessary because the existing publication guard enforces the intended ordering.
+- Go tests, race detector, and vet remain unexecuted in this environment.
