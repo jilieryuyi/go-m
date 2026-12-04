@@ -1,0 +1,212 @@
+package runtime
+
+import (
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+)
+
+type TableIncrementalTaskState string
+
+const (
+	TableIncrementalTaskPending   TableIncrementalTaskState = "pending"
+	TableIncrementalTaskReady     TableIncrementalTaskState = "ready"
+	TableIncrementalTaskRunning   TableIncrementalTaskState = "running"
+	TableIncrementalTaskSucceeded TableIncrementalTaskState = "succeeded"
+	TableIncrementalTaskFailed    TableIncrementalTaskState = "failed"
+	TableIncrementalTaskSkipped   TableIncrementalTaskState = "skipped"
+	TableIncrementalTaskCancelled TableIncrementalTaskState = "cancelled"
+)
+
+type TableIncrementalRunState string
+
+const (
+	TableIncrementalRunPending   TableIncrementalRunState = "pending"
+	TableIncrementalRunRunning   TableIncrementalRunState = "running"
+	TableIncrementalRunSucceeded TableIncrementalRunState = "succeeded"
+	TableIncrementalRunFailed    TableIncrementalRunState = "failed"
+	TableIncrementalRunCancelled TableIncrementalRunState = "cancelled"
+)
+
+type TableIncrementalTaskStatus struct {
+	PlanNodeID string `json:"planNodeId"`
+	State TableIncrementalTaskState `json:"state"`
+	Attempt int `json:"attempt"`
+	Error string `json:"error,omitempty"`
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+}
+
+type TableIncrementalExecutionRunSnapshot struct {
+	RunID string `json:"runId"`
+	BeforeVersionID string `json:"beforeVersionId"`
+	AfterVersionID string `json:"afterVersionId"`
+	State TableIncrementalRunState `json:"state"`
+	Tasks []TableIncrementalTaskStatus `json:"tasks"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+type TableIncrementalExecutionRun struct {
+	mu sync.Mutex
+	schedule TableIncrementalExecutionSchedule
+	snapshot TableIncrementalExecutionRunSnapshot
+	taskIndex map[string]int
+	dependencies map[string][]string
+	dependents map[string][]string
+}
+
+// NewTableIncrementalExecutionRun creates an in-memory, concurrency-safe run
+// controller from a validated DAG schedule. Run IDs must be unique to the
+// caller's persistence domain.
+func NewTableIncrementalExecutionRun(runID string, schedule TableIncrementalExecutionSchedule) (*TableIncrementalExecutionRun, error) {
+	if runID == "" { return nil, fmt.Errorf("run ID must not be empty") }
+	run := &TableIncrementalExecutionRun{
+		schedule:schedule,
+		taskIndex:make(map[string]int),
+		dependencies:make(map[string][]string),
+		dependents:make(map[string][]string),
+		snapshot:TableIncrementalExecutionRunSnapshot{
+			RunID:runID, BeforeVersionID:schedule.BeforeVersionID,
+			AfterVersionID:schedule.AfterVersionID, State:TableIncrementalRunPending,
+			Tasks:make([]TableIncrementalTaskStatus,0,schedule.UniqueTaskCount),
+			UpdatedAt:time.Now().UTC(),
+		},
+	}
+	for _, stage := range schedule.Stages {
+		for _, task := range stage.Tasks {
+			if task.PlanNodeID == "" { return nil, fmt.Errorf("scheduled task has empty plan node ID") }
+			if _, exists := run.taskIndex[task.PlanNodeID]; exists { return nil, fmt.Errorf("duplicate scheduled task %q",task.PlanNodeID) }
+			run.taskIndex[task.PlanNodeID]=len(run.snapshot.Tasks)
+			run.snapshot.Tasks=append(run.snapshot.Tasks,TableIncrementalTaskStatus{PlanNodeID:task.PlanNodeID,State:TableIncrementalTaskPending})
+			run.dependencies[task.PlanNodeID]=dedupeSortedStrings(append([]string(nil),task.DependsOn...))
+		}
+	}
+	if schedule.UniqueTaskCount != len(run.taskIndex) { return nil, fmt.Errorf("schedule declares %d tasks but contains %d",schedule.UniqueTaskCount,len(run.taskIndex)) }
+	for id,deps:=range run.dependencies {
+		for _,dep:=range deps {
+			if _,ok:=run.taskIndex[dep];!ok { return nil,fmt.Errorf("task %q depends on unknown task %q",id,dep) }
+			run.dependents[dep]=append(run.dependents[dep],id)
+		}
+	}
+	for id:=range run.dependents { sort.Strings(run.dependents[id]) }
+	if err:=run.refreshReadyLocked();err!=nil{return nil,err}
+	run.updateRunStateLocked()
+	return run,nil
+}
+
+// ClaimReadyTask atomically claims the lexically first ready task. Only one
+// worker can claim a task; callers may invoke this method concurrently.
+func (r *TableIncrementalExecutionRun) ClaimReadyTask() (TableIncrementalTaskStatus,bool,error) {
+	if r==nil{return TableIncrementalTaskStatus{},false,fmt.Errorf("execution run is nil")}
+	r.mu.Lock();defer r.mu.Unlock()
+	if r.snapshot.State==TableIncrementalRunCancelled{return TableIncrementalTaskStatus{},false,nil}
+	ids:=make([]string,0)
+	for _,status:=range r.snapshot.Tasks {if status.State==TableIncrementalTaskReady{ids=append(ids,status.PlanNodeID)}}
+	sort.Strings(ids)
+	if len(ids)==0{return TableIncrementalTaskStatus{},false,nil}
+	id:=ids[0];index:=r.taskIndex[id];now:=time.Now().UTC()
+	status:=&r.snapshot.Tasks[index]
+	status.State=TableIncrementalTaskRunning;status.Attempt++;status.StartedAt=&now
+	r.snapshot.UpdatedAt=now;r.updateRunStateLocked()
+	return cloneIncrementalTaskStatus(*status),true,nil
+}
+
+// CompleteTask records a terminal result and releases dependents only after
+// every dependency has succeeded. Failure skips all transitive descendants;
+// unrelated branches remain runnable.
+func (r *TableIncrementalExecutionRun) CompleteTask(planNodeID string, taskErr error) error {
+	if r==nil{return fmt.Errorf("execution run is nil")}
+	r.mu.Lock();defer r.mu.Unlock()
+	index,ok:=r.taskIndex[planNodeID];if !ok{return fmt.Errorf("unknown task %q",planNodeID)}
+	status:=&r.snapshot.Tasks[index]
+	if status.State!=TableIncrementalTaskRunning{return fmt.Errorf("task %q cannot complete from state %q",planNodeID,status.State)}
+	now:=time.Now().UTC();status.FinishedAt=&now
+	if taskErr!=nil {status.State=TableIncrementalTaskFailed;status.Error=taskErr.Error();r.skipDescendantsLocked(planNodeID,now)} else {status.State=TableIncrementalTaskSucceeded}
+	if r.snapshot.State!=TableIncrementalRunCancelled {
+		if err:=r.refreshReadyLocked();err!=nil{return err}
+	}
+	r.snapshot.UpdatedAt=now;r.updateRunStateLocked()
+	return nil
+}
+
+func (r *TableIncrementalExecutionRun) Cancel() error {
+	if r==nil{return fmt.Errorf("execution run is nil")}
+	r.mu.Lock();defer r.mu.Unlock()
+	if r.snapshot.State==TableIncrementalRunSucceeded||r.snapshot.State==TableIncrementalRunFailed{return fmt.Errorf("cannot cancel terminal run %q",r.snapshot.State)}
+	now:=time.Now().UTC()
+	for i:=range r.snapshot.Tasks {
+		state:=r.snapshot.Tasks[i].State
+		if state==TableIncrementalTaskPending||state==TableIncrementalTaskReady||state==TableIncrementalTaskRunning {
+			r.snapshot.Tasks[i].State=TableIncrementalTaskCancelled;r.snapshot.Tasks[i].FinishedAt=&now
+		}
+	}
+	r.snapshot.State=TableIncrementalRunCancelled;r.snapshot.UpdatedAt=now
+	return nil
+}
+
+func (r *TableIncrementalExecutionRun) Snapshot() TableIncrementalExecutionRunSnapshot {
+	if r==nil{return TableIncrementalExecutionRunSnapshot{}}
+	r.mu.Lock();defer r.mu.Unlock()
+	out:=r.snapshot
+	out.Tasks=make([]TableIncrementalTaskStatus,len(r.snapshot.Tasks))
+	for i,status:=range r.snapshot.Tasks{out.Tasks[i]=cloneIncrementalTaskStatus(status)}
+	return out
+}
+
+func (r *TableIncrementalExecutionRun) skipDescendantsLocked(failedID string,now time.Time) {
+	queue:=append([]string(nil),r.dependents[failedID]...)
+	seen:=make(map[string]struct{})
+	for len(queue)>0 {
+		id:=queue[0];queue=queue[1:]
+		if _,ok:=seen[id];ok{continue};seen[id]=struct{}{}
+		index:=r.taskIndex[id];status:=&r.snapshot.Tasks[index]
+		if status.State==TableIncrementalTaskPending||status.State==TableIncrementalTaskReady {
+			status.State=TableIncrementalTaskSkipped;status.Error="dependency_failed";status.FinishedAt=&now
+		}
+		queue=append(queue,r.dependents[id]...)
+	}
+}
+
+func (r *TableIncrementalExecutionRun) refreshReadyLocked() error {
+	for i:=range r.snapshot.Tasks {
+		status:=&r.snapshot.Tasks[i]
+		if status.State!=TableIncrementalTaskPending{continue}
+		allSucceeded:=true
+		for _,dependency:=range r.dependencies[status.PlanNodeID] {
+			dependencyState:=r.snapshot.Tasks[r.taskIndex[dependency]].State
+			if dependencyState==TableIncrementalTaskFailed||dependencyState==TableIncrementalTaskSkipped||dependencyState==TableIncrementalTaskCancelled {
+				status.State=TableIncrementalTaskSkipped;status.Error="dependency_not_successful";status.FinishedAt=timePointer(time.Now().UTC());allSucceeded=false;break
+			}
+			if dependencyState!=TableIncrementalTaskSucceeded{allSucceeded=false}
+		}
+		if allSucceeded{status.State=TableIncrementalTaskReady}
+	}
+	return nil
+}
+
+func (r *TableIncrementalExecutionRun) updateRunStateLocked() {
+	if r.snapshot.State==TableIncrementalRunCancelled{return}
+	allTerminal:=true;hasFailure:=false;hasRunning:=false
+	for _,status:=range r.snapshot.Tasks {
+		switch status.State {
+		case TableIncrementalTaskPending,TableIncrementalTaskReady,TableIncrementalTaskRunning:allTerminal=false
+		case TableIncrementalTaskFailed:hasFailure=true
+		}
+		if status.State==TableIncrementalTaskRunning{hasRunning=true}
+	}
+	switch {
+	case allTerminal&&hasFailure:r.snapshot.State=TableIncrementalRunFailed
+	case allTerminal:r.snapshot.State=TableIncrementalRunSucceeded
+	case hasRunning||r.snapshot.State==TableIncrementalRunRunning:r.snapshot.State=TableIncrementalRunRunning
+	default:r.snapshot.State=TableIncrementalRunPending
+	}
+}
+
+func cloneIncrementalTaskStatus(in TableIncrementalTaskStatus)TableIncrementalTaskStatus {
+	out:=in
+	if in.StartedAt!=nil{v:=*in.StartedAt;out.StartedAt=&v}
+	if in.FinishedAt!=nil{v:=*in.FinishedAt;out.FinishedAt=&v}
+	return out
+}
+func timePointer(v time.Time)*time.Time{return &v}
