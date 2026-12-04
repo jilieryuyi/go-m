@@ -6992,3 +6992,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added cross-batch workspace reuse regression coverage for different graph/path inputs.
 - Added deep-path benchmark comparisons at 2, 8, and 32 path segments with 64 output roots.
 - Validation remains pending: gofmt, full tests, race, vet, and benchmarks have not run locally. Prior CI test logs were inaccessible, so the cause of the existing failure remains unknown.
+
+
+### P7-652 validation follow-up
+
+- GitHub Actions run #5927 for commit `3e473794` completed with conclusion `failure`; the `test` job failed.
+- The GitHub API again returned no job steps and no job log URL, so the cause remains unidentifiable from available CI data.
+- No local Go toolchain execution was performed. The new randomized tests and benchmarks are committed but not verified as passing.
