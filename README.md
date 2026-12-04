@@ -57,6 +57,7 @@ See:
 - [P8-73 — Retry after transient failure when every waiter has canceled](docs/P8-73.md)
 - [P8-74 — Canceled transient owner with later-index waiter takeover](docs/P8-74.md)
 - [P8-75 — Mixed future-index waiters at EOF publication](docs/P8-75.md)
+- [P8-76 — Mixed-index consumers at permanent-error boundary](docs/P8-76.md)
 - [P8-03 — Record type field recovery](docs/P8-03.md)
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
