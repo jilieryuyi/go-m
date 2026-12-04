@@ -349,8 +349,11 @@ type lineageTraversalState[T any] struct {
 }
 
 type lineageTraversalWorkspace[T any, K comparable] struct {
-	queue   []lineageTraversalState[T]
-	visited map[K]struct{}
+	queue           []lineageTraversalState[T]
+	visited         map[K]struct{}
+	denseVisited    []bool
+	denseStateCount int
+	visitedCount    int
 }
 
 func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
@@ -362,11 +365,42 @@ func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
 	} else {
 		w.queue = w.queue[:0]
 	}
+	w.visitedCount = 0
+	if w.denseStateCount > 0 {
+		if cap(w.denseVisited) < w.denseStateCount {
+			w.denseVisited = make([]bool, w.denseStateCount)
+		} else {
+			w.denseVisited = w.denseVisited[:w.denseStateCount]
+			clear(w.denseVisited)
+		}
+		clear(w.visited)
+		w.visited = nil
+		return
+	}
+	clear(w.denseVisited)
+	w.denseVisited = w.denseVisited[:0]
 	if w.visited == nil {
 		w.visited = make(map[K]struct{}, min(maxStates, 256))
 	} else {
 		clear(w.visited)
 	}
+}
+
+func (w *lineageTraversalWorkspace[T, K]) hasVisited(position int, key K) bool {
+	if len(w.denseVisited) > 0 {
+		return position >= 0 && position < len(w.denseVisited) && w.denseVisited[position]
+	}
+	_, exists := w.visited[key]
+	return exists
+}
+
+func (w *lineageTraversalWorkspace[T, K]) markVisited(position int, key K) {
+	if len(w.denseVisited) > 0 {
+		w.denseVisited[position] = true
+	} else {
+		w.visited[key] = struct{}{}
+	}
+	w.visitedCount++
 }
 
 type lineageStateEnqueuer[T any, K comparable] struct {
@@ -379,9 +413,9 @@ type lineageStateEnqueuer[T any, K comparable] struct {
 func (e *lineageStateEnqueuer[T, K]) enqueue(position int, payload T) error {
 	if err := e.ctx.Err(); err != nil { return err }
 	key := e.stateKey(position, payload)
-	if _, exists := e.workspace.visited[key]; exists { return nil }
-	if len(e.workspace.visited) >= e.maxStates { return fmt.Errorf("lineage traversal exceeded maximum states (%d)", e.maxStates) }
-	e.workspace.visited[key] = struct{}{}
+	if e.workspace.hasVisited(position, key) { return nil }
+	if e.workspace.visitedCount >= e.maxStates { return fmt.Errorf("lineage traversal exceeded maximum states (%d)", e.maxStates) }
+	e.workspace.markVisited(position, key)
 	e.workspace.queue = append(e.workspace.queue, lineageTraversalState[T]{position: position, payload: payload})
 	return nil
 }
@@ -411,9 +445,11 @@ func walkLineageStates[T any, K comparable](
 		clear(workspace.queue)
 		workspace.queue = workspace.queue[:0]
 		clear(workspace.visited)
+		clear(workspace.denseVisited)
+		workspace.visitedCount = 0
 	}()
 	workspace.queue = append(workspace.queue, lineageTraversalState[T]{position: startPosition, payload: startPayload})
-	workspace.visited[stateKey(startPosition, startPayload)] = struct{}{}
+	workspace.markVisited(startPosition, stateKey(startPosition, startPayload))
 	enqueuer := lineageStateEnqueuer[T, K]{ctx: ctx, maxStates: maxStates, stateKey: stateKey, workspace: workspace}
 	for head := 0; head < len(workspace.queue); head++ {
 		if err := ctx.Err(); err != nil { return err }
@@ -478,7 +514,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	// The generic walker owns discovery, de-duplication, cancellation, budget
 	// enforcement, and scratch cleanup. Depth is the payload; node position is
 	// the state identity, shared by forward and reverse traversals.
-	workspace := &lineageTraversalWorkspace[int, int]{}
+	workspace := &lineageTraversalWorkspace[int, int]{denseStateCount: len(i.graph.Nodes)}
 	maxStates := options.MaxStates
 	if maxStates == 0 {
 		// The graph is finite and node position is the state identity, so the
@@ -512,7 +548,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 					if !exists {
 						continue
 					}
-					if _, seen := workspace.visited[nextPosition]; !seen {
+					if !workspace.hasVisited(nextPosition, nextPosition) {
 						return fmt.Errorf("lineage traversal exceeded maximum depth (%d)", options.MaxDepth)
 					}
 				}
@@ -530,7 +566,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 				if !exists {
 					continue
 				}
-				if _, seen := workspace.visited[nextPosition]; seen {
+				if workspace.hasVisited(nextPosition, nextPosition) {
 					continue
 				}
 				if err := enqueue.enqueue(nextPosition, depth+1); err != nil {
