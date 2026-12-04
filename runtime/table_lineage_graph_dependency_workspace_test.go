@@ -96,9 +96,9 @@ func TestBuildTableColumnDependencyRowsWorkspaceCanBeReused(t *testing.T) {
 
 func TestTableColumnDependencyWorkspaceGenerationRollover(t *testing.T) {
 	workspace := &tableColumnDependencyWorkspace{
-		queue: []tableColumnDependencyState{{nodeID: "stale"}},
+		queue: []tableColumnDependencyState{{nodeIndex: 0}},
 		visited: map[tableColumnDependencyVisitKey]uint64{
-			{nodeID: "stale", pathID: 0}: 7,
+			{nodeIndex: 0, pathID: 0}: 7,
 		},
 		seenSources: map[string]uint64{"stale": 7},
 		seenReferences: map[string]uint64{"stale": 7},
