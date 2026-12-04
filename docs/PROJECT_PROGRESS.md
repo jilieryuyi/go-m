@@ -1809,3 +1809,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added base-snapshot isolation and invalid-patch atomicity regressions.
 - This closes a correctness-test gap only. Mixed updates still use the general rebuild path; no runtime performance or overall M-compatibility increase is claimed.
 - Exact-HEAD CI remains unverified because the preceding push workflow failed and its job logs were unavailable.
+
+
+## P7-630 — Incremental mixed deletion and edge patches
+
+- Implemented a composed incremental path for node deletion plus edge addition/removal without node addition, metadata update, or root replacement.
+- Reuses the deletion-local and edge-local copy-on-write algorithms instead of rebuilding the full index; topology repair and dependency-row updates are composed across the intermediate immutable snapshot.
+- Added an assertion that unaffected adjacency buckets remain structurally shared, while the existing differential test checks full-rebuild parity and snapshot isolation.
+- CI and local Go validation have not yet been observed for this exact head; no measured performance gain is claimed.
