@@ -4818,3 +4818,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a one-byte-short fallback-index test covering non-publication, retained snapshot-only accounting, and retry with a fresh evaluation context.
 - Go map bucket allocation/growth and allocator size classes remain outside the deterministic logical estimate.
 - Local Go tests and exact-HEAD CI remain unverified; no passing test claim is made.
+
+
+## P7-381 — Explicit Join match-tracking bitmap budget (2026-12-04)
+
+- Named the fixed Join match-bitmap header cost (64 bytes) and per-right-row slot cost (1 byte).
+- Centralized size calculation with negative-length and int64-overflow checks.
+- Streaming Join initialization and EstimateJoinBuildMemory now share the exact same helper, preventing preflight/runtime drift.
+- Added boundary tests for zero, one, multiple, negative, and overflowing row counts.
+- Preserved the existing logical estimate; it is not a physical Go heap measurement.
+- Local Go tests and exact-HEAD CI remain unverified.
