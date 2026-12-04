@@ -873,3 +873,69 @@ func TestLineageMultiSourcePathWitnessRejectsCorruption(t *testing.T) {
 		t.Fatal("incomplete witness must not produce a path")
 	}
 }
+
+
+func TestTableLineageGraphIndexRandomizedMultiSourcePathWitnesses(t *testing.T) {
+	for seed := int64(31); seed <= 50; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		graph := TableLineageGraph{}
+		for position := 0; position < 32; position++ {
+			graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+				ID: fmt.Sprintf("w%d", position), PlanNodeID: fmt.Sprintf("wp%d", position), Column: fmt.Sprintf("wc%d", position),
+			})
+		}
+		edgeSet := make(map[[2]int]bool)
+		for from := 0; from < len(graph.Nodes); from++ {
+			for to := from + 1; to < len(graph.Nodes); to++ {
+				if rng.Intn(4) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: graph.Nodes[from].ID, To: graph.Nodes[to].ID})
+					edgeSet[[2]int{from, to}] = true
+				}
+			}
+		}
+		index, err := NewTableLineageGraphIndex(graph)
+		if err != nil {
+			t.Fatalf("seed %d: create index: %v", seed, err)
+		}
+		starts := []string{graph.Nodes[0].ID, graph.Nodes[8].ID, graph.Nodes[16].ID, graph.Nodes[24].ID}
+		for _, reverse := range []bool{false, true} {
+			var result LineageMultiSourceResult
+			if reverse {
+				result, err = index.DownstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{})
+			} else {
+				result, err = index.UpstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{})
+			}
+			if err != nil {
+				t.Fatalf("seed %d reverse=%v: traverse: %v", seed, reverse, err)
+			}
+			for _, node := range result.Nodes {
+				path, found := result.PathTo(node.ID)
+				if !found {
+					t.Fatalf("seed %d reverse=%v: missing path for %q", seed, reverse, node.ID)
+				}
+				source := result.SourceByNode[node.ID]
+				if path[0] != source || path[len(path)-1] != node.ID {
+					t.Fatalf("seed %d reverse=%v: path endpoints %v disagree with source=%q node=%q", seed, reverse, path, source, node.ID)
+				}
+				if len(path)-1 != result.DepthByNode[node.ID] {
+					t.Fatalf("seed %d reverse=%v: path length %d disagrees with depth %d for %q", seed, reverse, len(path)-1, result.DepthByNode[node.ID], node.ID)
+				}
+				for position := 0; position+1 < len(path); position++ {
+					from, to := -1, -1
+					for graphPosition := range graph.Nodes {
+						if graph.Nodes[graphPosition].ID == path[position] { from = graphPosition }
+						if graph.Nodes[graphPosition].ID == path[position+1] { to = graphPosition }
+					}
+					if from < 0 || to < 0 {
+						t.Fatalf("seed %d: path contains unknown node: %v", seed, path)
+					}
+					edge := [2]int{from, to}
+					if reverse { edge = [2]int{to, from} }
+					if !edgeSet[edge] {
+						t.Fatalf("seed %d reverse=%v: witness step %q -> %q is not a graph edge", seed, reverse, path[position], path[position+1])
+					}
+				}
+			}
+		}
+	}
+}
