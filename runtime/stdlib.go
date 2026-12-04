@@ -534,6 +534,20 @@ func NewStandardLibrary() (map[string]Value, error) {
 				result.planOperation = "AddColumn"
 				result.planDetails = name
 				result.planSources = []*Table{table}
+
+				// The generator is an arbitrary M function, so its field-level
+				// dependencies are not yet statically known. Preserve exact
+				// pass-through lineage for existing columns and leave the new
+				// expression-derived column unresolved rather than guessing.
+				sourceOperation := table.planNode().Operation
+				result.columnLineage = make([]ColumnLineage, len(table.columns))
+				for i, column := range table.columns {
+					result.columnLineage[i] = ColumnLineage{
+						OutputName: column.Name,
+						SourceName: column.Name,
+						SourceOperation: sourceOperation,
+					}
+				}
 				return TableValue(result), nil
 			}),
 			stdlibFunction("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
