@@ -7637,3 +7637,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - After the producer publishes, the owner and long-deadline waiter receive the same value; a later cache read confirms exactly-once production.
 - The P8-62 Actions run was retried once. Both attempts failed before runner allocation (no runner ID/name, no steps, no logs); no Go test failure was observed, and local test/race/vet execution remains unverified.
 - See `docs/P8-63.md`.
+
+
+### P8-63 follow-up
+
+- Increased the short waiter deadline to 500 ms and allowed a 2-second registration window to reduce scheduler-related flakiness under loaded CI runners.
+- The P8-63 push workflow also failed before exposing any job steps or runner metadata; this remains an infrastructure-level failure with no test output available.
