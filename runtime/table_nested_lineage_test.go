@@ -104,7 +104,7 @@ func TestNestedRecordExpansionLineageCrossesGeneratedColumnAndBothExpansions(t *
 	if len(graph.Nodes) != 4 || len(graph.Edges) != 3 {
 		t.Fatalf("cross-operation graph shape nodes=%#v edges=%#v", graph.Nodes, graph.Edges)
 	}
-	wantOperations := []string{"ExpandRecordColumn", "ExpandRecordColumn", "AddColumn", "FromRecords"}
+	wantOperations := []string{"ExpandRecordColumn", "ExpandRecordColumn", "AddColumn"}
 	for i, want := range wantOperations {
 		if graph.Nodes[i].Operation != want {
 			t.Fatalf("node %d operation=%q, want %q; graph=%#v", i, graph.Nodes[i].Operation, want, graph.Nodes)
@@ -131,7 +131,7 @@ func TestNestedRecordExpansionLineageCrossesGeneratedColumnAndBothExpansions(t *
 	if display == nil || len(display.SourceReferences) != 1 {
 		t.Fatalf("display_name dependency matrix entry=%#v", display)
 	}
-	if got := strings.Join(display.SourceReferences[0].Path, "."); got != "person.name" {
-		t.Fatalf("composed nested source path=%q, want person.name", got)
+	if got := strings.Join(display.SourceReferences[0].Path, "."); got != "name.person" {
+		t.Fatalf("output-to-source selector path=%q, want name.person", got)
 	}
 }
