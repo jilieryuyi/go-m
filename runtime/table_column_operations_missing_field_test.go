@@ -92,3 +92,19 @@ func TestTableRemoveAndRenameColumnsRemainLazyAndRepeatable(t *testing.T) {
 		}
 	}
 }
+
+func TestTableRenameColumnsReportsFirstMissingSourceInInputOrder(t *testing.T) {
+	source := `Table.RenameColumns(Table.FromRows({{1}}, {"id"}), {{"z_missing", "z"}, {"a_missing", "a"}})`
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse %q: %v", source, diagnostics)
+	}
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	_, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err == nil || !strings.Contains(err.Error(), `column "z_missing" not found`) {
+		t.Fatalf("error = %v, want first input column z_missing", err)
+	}
+}
