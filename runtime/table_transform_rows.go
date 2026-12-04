@@ -21,6 +21,7 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	var closed bool
 	var closeErr error
 	var pendingRow *Value
+	pendingRowCharged := false
 
 	openIterator := func() error {
 		if iterator != nil {
@@ -71,8 +72,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			pendingRow = &row
 		}
 
-		if err := callCtx.consumeRows(1); err != nil {
-			return Value{}, false, err
+		if !pendingRowCharged {
+			if err := callCtx.consumeRows(1); err != nil {
+				return Value{}, false, err
+			}
+			pendingRowCharged = true
 		}
 		result, transformErr := invokeMFunction(args[1], []Value{*pendingRow}, callCtx)
 		if transformErr != nil {
@@ -81,9 +85,11 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				return Value{}, false, wrapped
 			}
 			pendingRow = nil
+			pendingRowCharged = false
 			return Value{}, false, errors.Join(wrapped, closeIterator())
 		}
 		pendingRow = nil
+		pendingRowCharged = false
 		return result, true, nil
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
