@@ -7494,3 +7494,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - A collision between a host global and a section-shared member returns `ErrAmbiguousGlobalBinding` only when the global name is forced. Duplicate section-shared definitions retain `ErrAmbiguousSharedMember`.
 - Added regressions for lazy host binding exposure and host/shared collisions.
 - Exact-HEAD Actions still produces completed failed jobs with no steps/logs/artifacts; no Go test execution is confirmed.
+
+## P8-19 — Isolated section qualifier namespace (2026-12-05)
+
+- Section names are now stored under an internal, non-source-addressable binding key rather than sharing the ordinary global identifier namespace.
+- `SectionName!Member` resolves through that dedicated namespace, so a section name can coexist with a host global or a shared member of the same spelling.
+- Removed the earlier workaround that excluded host globals matching section names from the shared registry.
+- Added regressions for section/host name collisions and section/shared-member name collisions, covering both qualified and unqualified access.
+- Exact-HEAD Actions remains unverified because jobs report failure without steps, logs, or artifacts; local Go test execution is unavailable.
