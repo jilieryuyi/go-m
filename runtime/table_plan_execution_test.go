@@ -46,6 +46,20 @@ func TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot(t *tes
 	if result.Rows != 2 || len(result.Table.Rows()) != 2 {
 		t.Fatalf("materialized rows = %d, result rows = %d", result.Rows, len(result.Table.Rows()))
 	}
+	if len(result.LineageGraph.Roots) != 1 || len(result.LineageGraph.Nodes) == 0 {
+		t.Fatalf("execution lineage graph = %#v", result.LineageGraph)
+	}
+	rootLineageID := result.LineageGraph.Roots[0].NodeID
+	var rootLineage *ColumnLineageGraphNode
+	for i := range result.LineageGraph.Nodes {
+		if result.LineageGraph.Nodes[i].ID == rootLineageID {
+			rootLineage = &result.LineageGraph.Nodes[i]
+			break
+		}
+	}
+	if rootLineage == nil || rootLineage.Operation != "Project" || rootLineage.PlanNodeID != "n0" {
+		t.Fatalf("root lineage mapping = %#v", rootLineage)
+	}
 	if result.Plan.Operation != "Project" || len(result.Plan.Children) != 1 || result.Plan.Children[0].Operation != "Filter" {
 		t.Fatalf("execution plan snapshot = %#v", result.Plan)
 	}
