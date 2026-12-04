@@ -7561,3 +7561,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - **P8-51 committed:** expanded nested lazy cancellation coverage to 24 concurrent live waiters sharing one takeover evaluation, plus three consecutive canceled owners followed by a successful retry. See `docs/P8-51.md` and `runtime/nested_lazy_concurrency_test.go`.
 - Validation remains pending on an executing Go runner; no current-HEAD unit-test, race-detector, or vet pass is claimed.
+
+## Latest continuation (2026-12-05, P8-52)
+
+- Added `TestThunkWaitingCallerCancellationDoesNotCancelOwner`: a caller canceled while another context owns an in-flight thunk must return independently; the live owner still publishes the value with one evaluator invocation.
+- Added `TestThunkPanicIsRecoveredAndMemoized`: extension evaluator panics are converted to stable errors and are not re-executed on later Force calls.
+- See `docs/P8-52.md`. Tests are committed but current-HEAD execution, race detection, and vet remain unverified.
