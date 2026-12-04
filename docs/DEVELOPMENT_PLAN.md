@@ -3578,3 +3578,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-633: added randomized batched backward-edge parity and mixed-batch cycle atomicity coverage. Current repair remains sequential and conservative; next measure overlapping interval costs and only then design a merged repair algorithm.
+
+
+- P7-634: topology repair now clones the working order/rank arrays once per batch instead of once per backward edge. Next profile the remaining per-edge interval searches and allocations; do not merge intervals without preserving sequential semantics and parity coverage.
