@@ -124,3 +124,57 @@ func TestFusedDistinctBoundaryCardinalityMatchesComposedExecution(t *testing.T) 
 		})
 	}
 }
+
+
+func TestDistinctNullAndCompositeKeysUseConsistentEquality(t *testing.T) {
+	makeRow := func(id Value, keep bool) Value {
+		row, err := RecordValue(
+			RecordField{Name: "id", Value: id},
+			RecordField{Name: "keep", Value: LogicalValue(keep)},
+		)
+		if err != nil {
+			t.Fatalf("create row: %v", err)
+		}
+		return row
+	}
+
+	compositeA := ListValue(NumberFromInt64(1), TextValue("x"))
+	compositeAEqual := ListValue(NumberFromInt64(1), TextValue("x"))
+	compositeB := ListValue(NumberFromInt64(1), TextValue("y"))
+	rows := []Value{
+		makeRow(NullValue(), true),
+		makeRow(NullValue(), true),
+		makeRow(compositeA, true),
+		makeRow(compositeAEqual, true),
+		makeRow(compositeB, true),
+	}
+
+	iterator := &distinctTableIterator{
+		inner:    &sliceTableIterator{rows: rows},
+		keyNames: []string{"id"},
+		seen:     make(map[string]struct{}),
+	}
+	got := collectTableIteratorRows(t, iterator)
+	if len(got) != 3 {
+		t.Fatalf("distinct rows=%d, want 3", len(got))
+	}
+
+	wantIDs := []Value{NullValue(), compositeA, compositeB}
+	context := NewEvaluationContext()
+	for index, want := range wantIDs {
+		actual, found, err := got[index].FieldWithContext("id", context)
+		if err != nil {
+			t.Fatalf("read output id %d: %v", index, err)
+		}
+		if !found {
+			t.Fatalf("output row %d is missing id", index)
+		}
+		equal, err := valuesEqualWithContext(actual, want, context)
+		if err != nil {
+			t.Fatalf("compare output id %d: %v", index, err)
+		}
+		if !equal {
+			t.Fatalf("output id %d differs from first accepted value", index)
+		}
+	}
+}
