@@ -112,6 +112,7 @@ type streamJoinIterator struct {
 	rightMatched []bool
 	trackRight bool
 	leftIndex int
+	leftDone bool
 	rightTailIndex int
 	currentLeft Value
 	leftKeyPending bool
@@ -302,9 +303,16 @@ func (it *streamJoinIterator) prepareLeftKey(ctx *EvaluationContext) error {
 }
 
 func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
+	if it.leftDone { return false, nil }
 	row, ok, err := it.left.Next(ctx)
-	if err != nil || !ok {
-		return ok, err
+	if err != nil { return false, err }
+	if !ok {
+		// EOF is durable: if the source cancels in the same call, retry must
+		// continue with the right-side tail rather than polling the left source
+		// again or publishing unmatched build rows in the canceled turn.
+		it.leftDone = true
+		if err := ctx.HostContext().Err(); err != nil { return false, err }
+		return false, nil
 	}
 	it.currentLeft = row
 	it.leftIndex++
@@ -550,6 +558,7 @@ func (it *streamJoinIterator) Close() error {
 	it.releaseOutputReservation()
 	it.leftKeyPending = false
 	it.haveLeft = false
+	it.leftDone = false
 	it.matched = false
 	it.trackRight = false
 	if it.indexReservation != nil {
