@@ -661,3 +661,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-639 — Table lineage node-state and edge consistency](docs/P7-639.md)
 
 - [P7-640 — Structural diff impact classification](docs/P7-640.md)
+
+- [P7-641 — Minimal lineage subgraph extraction](docs/P7-641.md)
