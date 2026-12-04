@@ -5393,3 +5393,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Field-level dependencies do not claim row-level provenance or inspect arbitrary aggregation internals.
 - Documentation: [P7-483](P7-483.md).
 - Exact-HEAD gofmt, full Go tests, race, vet, and hosted CI remain unverified.
+
+- Empty Unpivot selection leaves generated outputs explicitly unresolved; added graph-validation and dependency-matrix regression coverage.
