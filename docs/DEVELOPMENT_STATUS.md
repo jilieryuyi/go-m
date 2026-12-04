@@ -5757,3 +5757,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added dense-versus-map differential coverage and a 4,096-node chain benchmark comparing the two strategies.
 - Documentation: [P7-519](P7-519.md).
 - Tests and benchmarks are committed but have not been executed; hosted Actions logs remain unavailable.
+
+## P7-520 — Adaptive visited storage for local and broad lineage traversals (2026-12-04)
+
+- Added a deterministic graph-size/state-budget selector: small graphs and tight-budget local traversals use map-backed visited state; broad traversals of large graphs use dense positions.
+- Added selector boundary tests and concurrent BFS coverage mixing local and full-graph traversals on the same index.
+- Added 4,096-node benchmarks for a 32-node local traversal and a full-graph traversal.
+- The one-eighth coverage threshold is an initial heuristic, not a measured optimum.
+- Documentation: [P7-520](P7-520.md).
+- Tests, race checks, and benchmarks have not been executed; hosted Actions logs remain unavailable.
