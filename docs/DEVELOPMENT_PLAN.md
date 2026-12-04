@@ -3984,3 +3984,13 @@ Next: inspect generator lifecycle transitions around terminal EOF/permanent erro
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: combine permanent-error publication with mixed-index consumers, distinguishing cached-prefix reads from indexes at and beyond the terminal failure boundary; investigate any inconsistent result or unnecessary producer invocation.
+
+
+## P8-76 — Mixed-index consumers at permanent-error boundary
+
+- [x] Combine cached-prefix reads with concurrent requests at and beyond a permanent-error boundary.
+- [x] Verify prefix values survive, all future requests receive the memoized error, and no duplicate producer calls occur.
+- [x] Verify permanent terminal state releases producer and pipeline references.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: inspect cancellation arriving after a producer callback has returned but before terminal publication acquires the mutex; extend the deterministic publication-race coverage to both permanent errors and EOF, and fix any linearization inconsistency found.
