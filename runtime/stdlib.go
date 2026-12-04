@@ -349,7 +349,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, fmt.Errorf("List.IsEmpty first item: %w", err) }
 				return LogicalValue(!ok), nil
 			}), []string{"list"}, "logical")
-			stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("List.AllTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AllTrue: %w", err) }
 				for index := int64(0); ; index++ {
@@ -360,8 +360,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if !logical { return Value{}, fmt.Errorf("List.AllTrue item %d: %w: expected logical value", index, ErrTypeMismatch) }
 					if !value { return LogicalValue(false), nil }
 				}
-			}),
-			stdlibFunction("List.AnyTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			}), []string{"list"}, "logical"),
+			typedNativeNames(stdlibFunction("List.AnyTrue", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.AnyTrue: %w", err) }
 				for index := int64(0); ; index++ {
@@ -372,7 +372,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if !logical { return Value{}, fmt.Errorf("List.AnyTrue item %d: %w: expected logical value", index, ErrTypeMismatch) }
 					if value { return LogicalValue(true), nil }
 				}
-			}),
+			}), []string{"list"}, "logical"),
 			typedNativeNames(stdlibFunction("List.Reverse", []string{"list"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				length, err := a[0].ListLengthWithContext(ctx)
 				if err != nil { return Value{}, fmt.Errorf("List.Reverse: %w", err) }
@@ -414,7 +414,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			typedNative(stdlibFunction("List.Select", []string{"list", "predicate"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				return listSelectValue(a[0], a[1], ctx)
 			}), []semantic.Type{semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}, semantic.Type{Kind: semantic.TypePrimitive, Name: "function"}}, semantic.Type{Kind: semantic.TypePrimitive, Name: "list"}),
-			stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			typedNativeNames(stdlibFunction("List.Accumulate", []string{"list", "seed", "accumulator"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				iterator, err := NewListIterator(a[0], ctx)
 				if err != nil { return Value{}, fmt.Errorf("%w: List.Accumulate expects a list", ErrTypeMismatch) }
 				state := a[1]
@@ -426,7 +426,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 					if err != nil { return Value{}, fmt.Errorf("List.Accumulate item %d: %w", index, err) }
 				}
 				return state, nil
-			}),
+			}), []string{"list", "any", "function"}, "any"),
 		},
 
 		"Splitter": {
