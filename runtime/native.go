@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 var (
@@ -41,6 +43,23 @@ type NativeFunction struct {
 	Implementation    NativeImplementation
 	Contextual        ContextualNativeImplementation
 	Lazy              LazyNativeImplementation
+}
+
+// FunctionType exposes the callable shape of a native function. Native
+// validators are executable predicates rather than semantic type descriptors,
+// so their parameter and return types remain unknown until richer metadata is
+// supplied by the host integration.
+func (f *NativeFunction) FunctionType() semantic.Type {
+	if f == nil { return semantic.UnknownType() }
+	result := semantic.Type{Kind: semantic.TypeFunction}
+	for _, parameter := range f.Parameters {
+		result.Parameters = append(result.Parameters, semantic.FunctionTypeParameter{
+			Name: parameter.Name, Type: semantic.UnknownType(), Optional: parameter.Optional,
+		})
+	}
+	returnType := semantic.UnknownType()
+	result.Return = &returnType
+	return result
 }
 
 func (f *NativeFunction) Call(arguments []Value) Value {
