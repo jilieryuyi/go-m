@@ -2,6 +2,9 @@ package runtime
 
 import (
 	"fmt"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"sort"
 	"sync"
 	"time"
@@ -45,6 +48,7 @@ type TableIncrementalExecutionRunSnapshot struct {
 	State TableIncrementalRunState `json:"state"`
 	Tasks []TableIncrementalTaskStatus `json:"tasks"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	ScheduleFingerprint string `json:"scheduleFingerprint"`
 }
 
 type TableIncrementalExecutionRun struct {
@@ -91,6 +95,9 @@ func NewTableIncrementalExecutionRun(runID string, schedule TableIncrementalExec
 	}
 	for id:=range run.dependents { sort.Strings(run.dependents[id]) }
 	if err:=run.refreshReadyLocked();err!=nil{return nil,err}
+	fingerprint, err := tableIncrementalScheduleFingerprint(schedule)
+	if err != nil { return nil, err }
+	run.snapshot.ScheduleFingerprint = fingerprint
 	run.updateRunStateLocked()
 	return run,nil
 }
