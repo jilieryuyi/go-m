@@ -434,29 +434,12 @@ func equalStringPath(a, b []string) bool {
 // OutputsDependingOnSource returns output column names that depend on the
 // exact terminal source plan node and column. Output order follows graph roots.
 func (g TableLineageGraph) OutputsDependingOnSource(planNodeID, sourceName string) ([]string, error) {
-	if planNodeID == "" { return nil, fmt.Errorf("source plan node ID must not be empty") }
-	if sourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
-	byID := make(map[string]ColumnLineageGraphNode, len(g.Nodes))
-	adj := make(map[string][]string, len(g.Nodes))
-	for _, node := range g.Nodes { byID[node.ID] = node }
-	for _, edge := range g.Edges { adj[edge.From] = append(adj[edge.From], edge.To) }
-	var outputs []string
-	for _, root := range g.Roots {
-		queue := []string{root.NodeID}
-		visited := make(map[string]bool)
-		found := false
-		for len(queue) > 0 && !found {
-			id := queue[0]; queue = queue[1:]
-			if visited[id] { continue }; visited[id] = true
-			node, ok := byID[id]; if !ok { continue }
-			if node.Terminal && node.PlanNodeID == planNodeID && node.Column == sourceName { found = true; break }
-			queue = append(queue, adj[id]...)
-		}
-		if found { outputs = append(outputs, root.OutputName) }
-	}
-	return outputs, nil
+ if planNodeID == "" { return nil, fmt.Errorf("source plan node ID must not be empty") }
+ if sourceName == "" { return nil, fmt.Errorf("source column name must not be empty") }
+ index,err:=NewTableLineageGraphIndex(g)
+ if err!=nil { return nil,err }
+ return index.OutputsDependingOnSource(planNodeID,sourceName),nil
 }
-
 // ExplainWithLineage appends a field dependency summary to the regular plan explanation.
 func (t *Table) ExplainWithLineage() (string, error) {
 	if t == nil { return "", fmt.Errorf("cannot explain lineage for a nil table") }
