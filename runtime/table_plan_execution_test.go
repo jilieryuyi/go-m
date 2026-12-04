@@ -1,0 +1,83 @@
+package runtime
+
+import "testing"
+
+func TestExecuteTablePlanMaterializesLazyPipelineAndPreservesPlanSnapshot(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "keep", Value: LogicalValue(false)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+	}
+	consumed := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		return &countingDistinctIterator{rows: rows, consumed: &consumed}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepRows",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			value, found := args[0].Field("keep")
+			if !found {
+				return Value{}, ErrTypeMismatch
+			}
+			keep, ok := value.Logical()
+			if !ok {
+				return Value{}, ErrTypeMismatch
+			}
+			return LogicalValue(keep), nil
+		},
+	})
+	filtered, err := source.SelectRowsLazy(predicate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := ExecuteTablePlan(projected, NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Rows != 2 || len(result.Table.Rows()) != 2 {
+		t.Fatalf("materialized rows = %d, result rows = %d", result.Rows, len(result.Table.Rows()))
+	}
+	if result.Plan.Operation != "Project" || len(result.Plan.Children) != 1 || result.Plan.Children[0].Operation != "Filter" {
+		t.Fatalf("execution plan snapshot = %#v", result.Plan)
+	}
+	if result.Plan.Children[0].Children[0].Operation != "LazySource" {
+		t.Fatalf("source plan was not preserved: %#v", result.Plan)
+	}
+	if consumed != 3 {
+		t.Fatalf("source rows consumed = %d, want 3", consumed)
+	}
+	if projected.Rows() != nil {
+		t.Fatal("executing the plan must not mutate or materialize the original lazy table")
+	}
+}
+
+func TestExecuteTablePlanHonorsMaterializationRowLimit(t *testing.T) {
+	table, err := NewTable(
+		[]TableColumn{{Name: "id"}},
+		[]Value{
+			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+			mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExecuteTablePlan(table, NewEvaluationContext(), 1); err != ErrTableMaterializationLimit {
+		t.Fatalf("row limit error = %v, want %v", err, ErrTableMaterializationLimit)
+	}
+}
+
+func TestExecuteTablePlanRejectsNilTable(t *testing.T) {
+	if _, err := ExecuteTablePlan(nil, NewEvaluationContext(), 0); err == nil {
+		t.Fatal("expected nil table rejection")
+	}
+}
