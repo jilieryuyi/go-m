@@ -35,9 +35,8 @@ func TestDistinctCloseReleasesPendingRowAndAllIndexes(t *testing.T) {
 
 func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
 	closeErr := errors.New("distinct close")
-	makeDistinct := func(inner TableRowIterator) distinctTableIterator {
+	makeDistinct := func() distinctTableIterator {
 		return distinctTableIterator{
-			inner: inner,
 			keyNames: []string{"complex"},
 			seen: map[string]struct{}{"scalar": {}},
 			fallback: []Value{ListValue(TextValue("retained fallback"))},
@@ -54,14 +53,15 @@ func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
 		{
 			name: "distinct",
 			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
-				it := makeDistinct(inner)
+				it := makeDistinct()
+				it.inner = inner
 				return it.Close, func() *distinctTableIterator { return &it }, func() bool { return true }
 			},
 		},
 		{
 			name: "project-distinct",
 			close: func(inner TableRowIterator) (func() error, func() *distinctTableIterator, func() bool) {
-				it := &projectDistinctTableIterator{inner: inner, names: []string{"complex"}, distinct: makeDistinct(inner)}
+				it := &projectDistinctTableIterator{inner: inner, names: []string{"complex"}, distinct: makeDistinct()}
 				return it.Close, func() *distinctTableIterator { return &it.distinct }, func() bool { return it.names == nil }
 			},
 		},
@@ -94,8 +94,8 @@ func TestDistinctCloseReleasesPendingEqualityAndConfiguration(t *testing.T) {
 				t.Fatalf("Close = %v, want source close error", err)
 			}
 			state := distinct()
-			if state.pendingEquality != nil || state.seen != nil || state.fallback != nil || state.keyNames != nil {
-				t.Fatalf("distinct retained state after Close: equality=%t seen=%v fallback=%v keys=%v", state.pendingEquality != nil, state.seen, state.fallback, state.keyNames)
+			if state.pendingEquality != nil || state.seen != nil || state.fallback != nil || state.keyNames != nil || state.inner != nil {
+				t.Fatalf("distinct retained state after Close: equality=%t seen=%v fallback=%v keys=%v inner=%t", state.pendingEquality != nil, state.seen, state.fallback, state.keyNames, state.inner != nil)
 			}
 			if !configReleased() {
 				t.Fatal("fused distinct wrapper retained callback/configuration slices after Close")
