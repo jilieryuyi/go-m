@@ -3563,3 +3563,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - P7-628: benchmark copy-on-write interior deletion against full rebuild at increasing graph sizes; next add mixed deletion/edge patch differential coverage and investigate local topological-order repair.
 
 - P7-628: benchmark copy-on-write interior deletion against full rebuild at increasing graph sizes; collect Go benchmark results when CI runner capacity is restored.
+
+
+- P7-629: mixed node deletion plus edge removal/addition now has deterministic full-rebuild differential coverage and invalid-patch atomicity checks. Next optimize this combination only after the parity baseline is green; preserve full rebuild fallback for unsupported mixed updates.
