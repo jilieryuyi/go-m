@@ -76,7 +76,21 @@ func invokeHostFunction(function Value, arguments []Value, evaluation *Evaluatio
 	case *Closure:
 		return typed.InvokeWithContext(arguments, evaluation)
 	default:
-		result := callable.Call(arguments)
+		if evaluation == nil {
+			evaluation = NewEvaluationContext()
+		}
+		// Legacy extension callables do not accept an EvaluationContext. Charge
+		// their activation here as well, because List/Table higher-order
+		// operators dispatch callbacks through invokeHostFunction rather than
+		// Evaluator.evaluateInvocation.
+		leaveDepth, depthErr := evaluation.enterEvaluationDepth()
+		if depthErr != nil {
+			return Value{}, depthErr
+		}
+		result := func() Value {
+			defer leaveDepth()
+			return callable.Call(arguments)
+		}()
 		if result.Kind() == KindError { return Value{}, mErrorFromValue(result) }
 		if result.Kind() == KindInvalid { return Value{}, errors.New("host function returned an invalid value") }
 		return result, nil
