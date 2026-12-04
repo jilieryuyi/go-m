@@ -255,3 +255,56 @@ func TestRecordTransformFieldsUseNullLegacyCallbackSharesEvaluationDepthBudget(t
 		t.Fatalf("Record.TransformFields UseNull leaked callback depth frames: %d", depth)
 	}
 }
+
+func TestRecordTransformFieldsClosureCallbackPromotesMErrorValue(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("CallbackResult", ErrorValue("closure callback failed", NullValue())); err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContext()
+	program, diagnostics := parser.Parse(`Record.TransformFields([A=1], {{"A", each CallbackResult}})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	_, _, err = value.FieldWithContext("A", ctx)
+	if err == nil {
+		t.Fatal("closure callback M error value was returned as an ordinary value")
+	}
+	var mErr *MError
+	if !errors.As(err, &mErr) {
+		t.Fatalf("error = %T %v, want *MError", err, err)
+	}
+}
+
+func TestRecordTransformFieldsClosureCallbackRejectsInvalidResult(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.Define("CallbackResult", Value{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := NewEvaluationContext()
+	program, diagnostics := parser.Parse(`Record.TransformFields([A=1], {{"A", each CallbackResult}})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+	_, _, err = value.FieldWithContext("A", ctx)
+	if err == nil {
+		t.Fatal("closure callback invalid result was accepted")
+	}
+	if !strings.Contains(err.Error(), "function returned an invalid value") {
+		t.Fatalf("error = %v, want invalid callback result error", err)
+	}
+}
