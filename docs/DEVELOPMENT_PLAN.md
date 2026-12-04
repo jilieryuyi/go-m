@@ -3116,3 +3116,8 @@ Add deterministic randomized DAG differential tests comparing forward batch impa
 ## P7-502 — Path-consistent reverse lineage traversal
 
 Ensure reverse output-to-source queries accumulate edge-level nested source paths exactly like DependencyMatrix, preserve distinct routes to shared terminals, and use collision-free path identity keys. Add direct cross-API regression tests and path-aware shared-root benchmarks. Require exact-HEAD formatting, full tests, race, vet, benchmark execution, and a diagnosable green CI run.
+
+
+## P7-502 — Path-consistent reverse lineage traversal
+
+Ensure reverse output-to-source queries accumulate edge-level nested source paths exactly like DependencyMatrix, preserve distinct routes to shared terminals, and use collision-free path identity keys. Preserve graph-node ordering and test traversal through terminal nodes. Add direct cross-API regression tests and path-aware shared-root benchmarks. Require exact-HEAD formatting, full tests, race, vet, benchmark execution, and a diagnosable green CI run.
