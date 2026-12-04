@@ -3767,3 +3767,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Verify deterministic ordering and detached slice ownership.
 - [ ] Add per-output revision-span lookup and lifecycle classification.
 - [ ] Run gofmt, full tests, race detector, vet, and benchmarks on a Go-enabled runner.
+
+
+## P7-668 — Per-output revision spans and lifecycle classification
+
+- [x] Add an ordered per-output revision-span projection over a multi-revision impact.
+- [x] Report zero-based first/last presence revisions and touched transition indexes.
+- [x] Classify endpoint lifecycle as added, removed, changed, or transient.
+- [x] Cover endpoint classifications, repeated touches, empty input, and detached result slices.
+- [ ] Run gofmt, full tests, race, vet, and targeted benchmarks on the exact HEAD; obtain actionable CI diagnostics.
