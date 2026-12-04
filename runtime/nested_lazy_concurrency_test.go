@@ -9,6 +9,26 @@ import (
 	"time"
 )
 
+
+type observedAfterFuncContext struct {
+	context.Context
+	registrations atomic.Int32
+	callbacks     atomic.Int32
+	stopCalls     atomic.Int32
+}
+
+func (c *observedAfterFuncContext) AfterFunc(fn func()) func() bool {
+	c.registrations.Add(1)
+	stop := context.AfterFunc(c.Context, func() {
+		fn()
+		c.callbacks.Add(1)
+	})
+	return func() bool {
+		c.stopCalls.Add(1)
+		return stop()
+	}
+}
+
 func TestNestedLazyRecordConcurrentFieldDemandEvaluatesOnce(t *testing.T) {
 	var outerCalls, fieldCalls atomic.Int32
 	entered := make(chan struct{})
@@ -490,5 +510,98 @@ func TestThunkCancellationWinsOverConcurrentEvaluatorPanic(t *testing.T) {
 	}
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("evaluator calls = %d, want canceled panic attempt plus successful retry", got)
+	}
+}
+
+func TestThunkManyCanceledWaitersStopCancellationCallbacks(t *testing.T) {
+	const waiters = 48
+	ownerEntered := make(chan struct{})
+	releaseOwner := make(chan struct{})
+	var calls atomic.Int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls.Add(1)
+		close(ownerEntered)
+		<-releaseOwner
+		return NumberFromInt64(2048), nil
+	})
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContext())
+		ownerResult <- err
+	}()
+	select {
+	case <-ownerEntered:
+	case <-time.After(time.Second):
+		t.Fatal("owner evaluator did not start")
+	}
+
+	contexts := make([]*observedAfterFuncContext, waiters)
+	cancels := make([]context.CancelFunc, waiters)
+	results := make(chan error, waiters)
+	for i := 0; i < waiters; i++ {
+		base, cancel := context.WithCancel(context.Background())
+		contexts[i] = &observedAfterFuncContext{Context: base}
+		cancels[i] = cancel
+		go func(ctx context.Context) {
+			_, err := thunk.Force(NewEvaluationContextWithContext(ctx))
+			results <- err
+		}(contexts[i])
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		registered := 0
+		for _, ctx := range contexts {
+			if ctx.registrations.Load() == 1 {
+				registered++
+			}
+		}
+		if registered == waiters {
+			break
+		}
+		if time.Now().After(deadline) {
+			close(releaseOwner)
+			for _, cancel := range cancels {
+				cancel()
+			}
+			t.Fatalf("only %d/%d waiters registered cancellation callbacks", registered, waiters)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	for _, cancel := range cancels {
+		cancel()
+	}
+	for i := 0; i < waiters; i++ {
+		select {
+		case err := <-results:
+			if !errors.Is(err, context.Canceled) {
+				close(releaseOwner)
+				t.Fatalf("waiter error = %v, want context.Canceled", err)
+			}
+		case <-time.After(2 * time.Second):
+			close(releaseOwner)
+			t.Fatal("canceled waiter did not finish")
+		}
+	}
+
+	for i, ctx := range contexts {
+		if got := ctx.stopCalls.Load(); got != 1 {
+			close(releaseOwner)
+			t.Fatalf("waiter %d stop calls = %d, want 1", i, got)
+		}
+		if got := ctx.callbacks.Load(); got != 1 {
+			close(releaseOwner)
+			t.Fatalf("waiter %d callback completions = %d, want 1", i, got)
+		}
+	}
+
+	close(releaseOwner)
+	if err := <-ownerResult; err != nil {
+		t.Fatalf("owner failed after all waiters canceled: %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("evaluator calls = %d, want 1", got)
 	}
 }
