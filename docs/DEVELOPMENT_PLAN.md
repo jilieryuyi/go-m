@@ -3569,3 +3569,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-630: composed a deletion-first + edge-delta copy-on-write path for mixed node deletion/edge updates (without node additions, metadata updates, or root replacement). Next expand deterministic randomized mixed-patch sequences and compare every revision with a fresh rebuild; retain the conservative fallback for unsupported combinations.
+
+
+- P7-631: added deterministic randomized multi-version mixed-patch parity (60 generated DAGs, up to five successive revisions each). Next add adversarial backward-edge insertions and cycle-rejection atomicity, then use benchmark evidence to decide whether to optimize local topological repair further.
