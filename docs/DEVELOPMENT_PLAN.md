@@ -3587,3 +3587,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-636: add helper-level deterministic randomized topology-repair batches, direct cycle-intersection coverage, and allocation benchmarks. Validate against exact-HEAD CI; investigate the Actions job's immediate failure independently of code changes.
+
+
+- P7-637: validate malformed topology metadata at the helper boundary; keep CI infrastructure failures distinct from code failures. Next secure a runner-backed test result and execute allocation benchmarks before deeper batch interval coalescing.
