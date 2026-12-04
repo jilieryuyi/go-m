@@ -7398,3 +7398,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added a depth regression specifically for a deeply nested first-class type value, plus a matching fuzz seed.
 - Existing recursive type parsing remains bounded by the shared parser depth counter; this milestone does not claim complete grammar conformance.
 - Exact-HEAD CI and local Go test execution remain unverified.
+
+## P8-08 — Shared depth-limit recovery boundaries (2026-12-05)
+
+- Confirmed expression and type parsing share the same parser depth counter and both restore it with deferred decrement.
+- Centralized the maximum-depth diagnostic and introduced a common recovery-boundary predicate.
+- When the depth limit is reached, expression and type recovery now preserve commas, semicolons, closing parentheses/brackets/braces, and EOF for the enclosing production instead of consuming them.
+- Added direct regression tests for both parser entry points and for depth-counter restoration after nested parses.
+- Exact-HEAD CI and local Go test execution remain unverified.
