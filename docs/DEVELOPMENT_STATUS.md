@@ -5458,3 +5458,15 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added Combine regression coverage proving the two same-named `id` source nodes can be queried independently.
 - Documentation: [P7-489](P7-489.md).
 - Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
+
+
+## P7-490 — Multi-route lineage impact and graph integrity (2026-12-04)
+
+- Added `TraceColumnImpactPaths` with exact source identity, optional operator input-index path, nested source-path filtering, and a bounded path count.
+- Impact results now include full node path, edge path, input-index sequence, and nested source path.
+- Fixed table-level graph construction to consume canonical multi-input `ColumnLineage.Sources`; preserved distinct parallel edges by input index and nested path.
+- Updated graph validation to distinguish valid parallel edges from duplicate edges.
+- Added validated JSON marshal/unmarshal for `TableLineageGraph`.
+- Added regression coverage for Combine input selection, two branches reaching one shared source node, nested-path selection, and JSON round trips.
+- Documentation: [P7-490](P7-490.md).
+- Exact-HEAD formatting and tests have not been run locally; hosted CI result is pending.
