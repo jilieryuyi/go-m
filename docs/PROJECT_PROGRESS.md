@@ -2273,3 +2273,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Syntax diagnostics are checked before any AST snapshot or lazy section thunk is created. Regression coverage now targets both malformed expression and malformed section documents.
 - This is a correctness/compilation repair, not evidence of broader M compatibility; the whole-project estimate remains approximately 38% (plausible range 33–43%, low confidence) until conformance and exact-HEAD validation improve.
 - Local Go checks were not available; exact-HEAD CI is pending.
+
+## P8-14 — Section visibility and host-scope conformance (2026-12-05)
+
+- Added regression coverage for private cross-section member denial, host binding fallback, and local section shadowing.
+- This strengthens the section execution contract without claiming broader M language conformance. Overall project estimate remains approximately 38% (33–43%, low confidence) pending executed compatibility tests.
+- Exact-HEAD Go checks and CI are not yet verified.
