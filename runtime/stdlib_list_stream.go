@@ -162,6 +162,8 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 	var sourceIndex int64
 	var pending Value
 	var hasPending bool
+	var pendingSnapshot Value
+	var hasPendingSnapshot bool
 	var compared int
 	generator := &listGeneratorData{}
 	generator.next = func(callContext *EvaluationContext, _ int64) (Value, bool, error) {
@@ -176,6 +178,8 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				}
 				pending = item
 				hasPending = true
+				hasPendingSnapshot = false
+				pendingSnapshot = Value{}
 				compared = 0
 				sourceIndex++
 			}
@@ -190,16 +194,23 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			}
 			// Snapshot retained composites to preserve the prior stable-value
 			// behavior and avoid keeping source thunks/environments alive.
-			snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
-			if snapshotErr != nil {
-				return Value{}, false, fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
+			if !hasPendingSnapshot {
+				snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
+				if snapshotErr != nil {
+					return Value{}, false, fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
+				}
+				pendingSnapshot = snapshot
+				hasPendingSnapshot = true
 			}
-			if err := seen.addWithContext(snapshot, callContext, fmt.Sprintf("List.Distinct item %d", sourceIndex-1)); err != nil {
+			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.Distinct item %d", sourceIndex-1)); err != nil {
 				return Value{}, false, err
 			}
+			result := pendingSnapshot
 			pending = Value{}
+			pendingSnapshot = Value{}
 			hasPending = false
-			return snapshot, true, nil
+			hasPendingSnapshot = false
+			return result, true, nil
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
@@ -223,6 +234,8 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 	var innerIndex int64
 	var pending Value
 	var hasPending bool
+	var pendingSnapshot Value
+	var hasPendingSnapshot bool
 	var compared int
 	seen := &listValueSet{}
 	generator := &listGeneratorData{}
@@ -261,6 +274,8 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				}
 				pending = item
 				hasPending = true
+				hasPendingSnapshot = false
+				pendingSnapshot = Value{}
 				compared = 0
 				innerIndex++
 			}
@@ -273,16 +288,23 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 				hasPending = false
 				continue
 			}
-			snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
-			if snapshotErr != nil {
-				return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
+			if !hasPendingSnapshot {
+				snapshot, snapshotErr := snapshotDistinctValue(pending, callContext)
+				if snapshotErr != nil {
+					return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
+				}
+				pendingSnapshot = snapshot
+				hasPendingSnapshot = true
 			}
-			if err := seen.addWithContext(snapshot, callContext, fmt.Sprintf("List.Union input %d item %d", outerIndex-1, innerIndex-1)); err != nil {
+			if err := seen.addWithContext(pendingSnapshot, callContext, fmt.Sprintf("List.Union input %d item %d", outerIndex-1, innerIndex-1)); err != nil {
 				return Value{}, false, err
 			}
+			result := pendingSnapshot
 			pending = Value{}
+			pendingSnapshot = Value{}
 			hasPending = false
-			return snapshot, true, nil
+			hasPendingSnapshot = false
+			return result, true, nil
 		}
 	}
 	return Value{kind: KindList, listGenerator: generator}, nil
