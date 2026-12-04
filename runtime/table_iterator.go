@@ -509,7 +509,7 @@ func (it *projectFilterTableIterator) Close() error {
 	it.names = nil
 	it.predicates = nil
 	it.indexes = nil
-	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
+	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
 // filterProjectTableIterator fuses source-row filtering followed by projection.
@@ -686,7 +686,7 @@ func (it *filterProjectTableIterator) Close() error {
 	it.indexes = nil
 	it.names = nil
 	it.outputNames = nil
-	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
+	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
 type transformTableIterator struct {
@@ -778,7 +778,7 @@ func (it *transformTableIterator) Close() error {
 	it.hasPendingResult = false
 	// Transform closures can capture the full evaluation environment.
 	it.transform = nil
-	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
+	return closeTableIteratorOnce(&it.inner, &it.closed, &it.closeErr)
 }
 
 // NewLazyTable creates a table backed by a repeatable row-iterator factory.
