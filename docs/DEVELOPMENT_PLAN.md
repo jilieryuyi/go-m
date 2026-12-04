@@ -3644,3 +3644,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Add targeted key-identity regression coverage and retain randomized DAG differential tests.
 - [x] Improve CI test diagnostics with an always-uploaded JSON unit-test report.
 - [ ] Obtain artifact/log output from a subsequent CI run, then run full tests, race, vet, and benchmarks on exact HEAD.
+
+## P7-654 — Dense traversal stress coverage
+
+- [x] Add high-fan-out/shared-DAG differential test with many roots and alternate paths.
+- [x] Add deep-chain path reconstruction parity test.
+- [x] Add high-fan-out benchmark matrix at multiple branching factors.
+- [ ] Run gofmt, full tests, race, vet, and benchmarks on exact HEAD; inspect uploaded CI report.
