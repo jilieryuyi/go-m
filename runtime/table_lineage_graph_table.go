@@ -286,8 +286,6 @@ func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 }
 
 // TraceColumnImpactReport returns one deterministic output/source/path row for
-// every requested source field that is reachable from an output root.
-// TraceColumnImpactReport returns one deterministic output/source/path row for
 // every requested source field name reachable from an output root. When the
 // same name exists in multiple input tables, use TraceColumnImpactReportBySource
 // to select a specific source plan node.
