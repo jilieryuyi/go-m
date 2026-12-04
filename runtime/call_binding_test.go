@@ -161,3 +161,50 @@ func TestCallBinderPresenceTracksNamedArgumentAfterOmittedMiddle(t *testing.T) {
 		if supplied[i] != want[i] { t.Fatalf("presence = %v, want %v", supplied, want) }
 	}
 }
+
+
+func TestSharedArgumentPositionBinderDrivesEagerAndLazyBinding(t *testing.T) {
+	parameters := []callParameter{
+		{name: "first"},
+		{name: "middle", optional: true},
+		{name: "last"},
+	}
+	arguments := []*ast.Argument{
+		{Value: &ast.Literal{}},
+		{Name: &ast.Identifier{Name: "last"}, Value: &ast.Literal{}},
+	}
+
+	positions, supplied, err := bindArgumentPositions(parameters, arguments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(positions, []int{0, 2}) {
+		t.Fatalf("argument positions = %v, want [0 2]", positions)
+	}
+	if !reflect.DeepEqual(supplied, []bool{true, false, true}) {
+		t.Fatalf("presence = %v, want [true false true]", supplied)
+	}
+
+	eager, eagerPresence, err := bindCallArgumentsWithPresence(
+		parameters, arguments, []Value{NumberFromInt64(1), NumberFromInt64(3)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(eagerPresence, supplied) {
+		t.Fatalf("eager presence = %v, want %v", eagerPresence, supplied)
+	}
+	if eager[1].Kind() != KindNull {
+		t.Fatalf("eager omitted optional = %v, want null", eager[1])
+	}
+
+	first := NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil })
+	last := NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(3), nil })
+	lazy, err := bindCallArgumentThunks(parameters, arguments, []*Thunk{first, last})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lazy[0] != first || lazy[1] != nil || lazy[2] != last {
+		t.Fatalf("lazy binding = %#v, want [first nil last]", lazy)
+	}
+}
