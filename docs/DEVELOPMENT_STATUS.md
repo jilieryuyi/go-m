@@ -5566,3 +5566,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a 70-root regression crossing the bitset word boundary and a 512-root shared-subgraph benchmark.
 - Documentation: [P7-499](P7-499.md).
 - Benchmark execution and exact-HEAD formatting/full tests/race/vet remain unverified pending CI.
+
+
+## P7-500 — Reverse output-to-source lineage queries (2026-12-04)
+
+- Added an indexed API to retrieve exact terminal source descriptors for selected output roots.
+- Results retain plan-node identity, operation, column name, and nested source paths; output and source ordering are deterministic.
+- Duplicate output selectors and equivalent source identities are de-duplicated. BFS queue and generation-stamped visitation storage are reused across requested outputs.
+- Added shared-subgraph, nested-path, selector-order, empty-output, detached-snapshot, and validation tests.
+- Documentation: [P7-500](P7-500.md).
+- Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified locally.
