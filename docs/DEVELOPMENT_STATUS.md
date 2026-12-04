@@ -6273,3 +6273,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Evidence is limited to the tested expressions. Other list functions, nested lazy/error paths, table operations, and host serialization remain separate conformance targets.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Exact-HEAD test execution remains unverified pending a functioning Actions runner.
+
+## P7-578 — metadata scope across table extraction (2026-12-04)
+
+- Added tests for Table.ToRecords, Table.ToRows, Table.Column, and Table.SelectColumns.
+- Tests assert that metadata attached to a cell remains attached through extraction/projection, while metadata attached to the table container is not copied onto extracted cells.
+- Evidence is limited to eager Table.FromRows and the tested operations; lazy materialization, row-level metadata, Table.Buffer, transforms, joins/grouping, and serialization remain open.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified pending a completed Actions runner.
