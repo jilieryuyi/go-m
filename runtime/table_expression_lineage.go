@@ -1,6 +1,9 @@
 package runtime
 
-import "github.com/jilieryuyi/go-m/ast"
+import (
+	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/token"
+)
 
 // addColumnExpressionDependencies extracts row-field references from a
 // supported interpreted M closure. Let-bound values are followed lazily:
@@ -103,9 +106,14 @@ func addColumnExpressionDependencies(generator Value, input *Table) ([]string, b
 			visit(node.Target)
 		case *ast.ItemAccessExpr:
 			if isRowValue(node.Target) {
-				// Computed item access is not statically attributable to a
-				// single schema field.
-				complete = false
+				literal, ok := node.Item.(*ast.Literal)
+				if !ok || literal.Kind != token.Text || literal.Value == "" {
+					// Computed item access is not statically attributable to a
+					// single schema field.
+					complete = false
+					return
+				}
+				fields[literal.Value] = struct{}{}
 				return
 			}
 			visit(node.Target)
