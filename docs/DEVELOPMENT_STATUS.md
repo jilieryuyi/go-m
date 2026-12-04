@@ -6242,3 +6242,10 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression coverage for List.Buffer and Record.ToList producing new values with empty metadata.
 - M semantics grounded in Microsoft's metadata and operators documentation.
 - Test execution remains unverified until a functioning CI runner executes the job.
+
+## P7-574 — table metadata construction boundaries (2026-12-04)
+
+- Added regression coverage proving Table.Buffer, Table.ToRecords, and Table.ToRows do not inherit metadata from their source table value.
+- This extends the P7-573 construction-boundary subset; it does not claim universal metadata behavior for every table operator, nested row value, or host serialization path.
+- No public standard-library function was added; StandardLibraryVersion remains 76.
+- Exact-HEAD test execution remains unverified until a GitHub Actions runner executes the Go test steps.
