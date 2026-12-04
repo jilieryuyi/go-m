@@ -5513,3 +5513,15 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added tests for multi-edge paths, equivalent/distinct shared routes, legacy source de-duplication, fallback behavior, and output-level nested-path diffs.
 - Documentation: [P7-494](P7-494.md).
 - GitHub Actions run 47280259664 completed as failed without step summaries; log retrieval is unavailable. Source-level cause is unknown. Exact-HEAD gofmt, full tests, race, and vet remain unverified.
+
+
+## P7-495 — Batched exact-source impact queries (2026-12-04)
+
+- Added `TableLineageGraphIndex.OutputsDependingOnSources` to resolve multiple exact terminal source selectors in one traversal pass per output root.
+- Added typed `TableLineageSourceImpact` results, preserving selector order and output-root order.
+- Exact selectors remain qualified by source plan-node ID and column name; same-named fields from different inputs remain distinct.
+- Duplicate selectors are removed; unmatched selectors return empty output lists; invalid selectors and nil indexes return errors.
+- Routed the existing single-source query through the batch implementation without changing its signature.
+- Added tests for duplicate names across inputs, shared outputs, duplicate/missing selectors, and invalid inputs.
+- Documentation: [P7-495](P7-495.md).
+- The prior Actions retry was accepted and its result is pending. Exact-HEAD gofmt, full tests, race, and vet remain unverified locally.
