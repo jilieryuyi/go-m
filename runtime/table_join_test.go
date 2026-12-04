@@ -463,3 +463,29 @@ func TestNestedJoinAllKindsWithPerKeyComparer(t *testing.T) {
 		})
 	}
 }
+
+
+func TestStandardLibraryNestedJoinComparerAllJoinKinds(t *testing.T) {
+	cases := []struct { kind string; want string }{
+		{"JoinKind.Inner", "1"},
+		{"JoinKind.LeftOuter", "2"},
+		{"JoinKind.RightOuter", "2"},
+		{"JoinKind.FullOuter", "3"},
+		{"JoinKind.LeftAnti", "1"},
+		{"JoinKind.RightAnti", "1"},
+	}
+	for _, tc := range cases {
+		source := `Table.RowCount(Table.NestedJoin(
+			Table.FromRecords({[key = "ALPHA"], [key = "BETA"]}),
+			{"key"},
+			Table.FromRecords({[other = "alpha"], [other = "GAMMA"]}),
+			{"other"},
+			"matches",
+			` + tc.kind + `,
+			{Comparer.OrdinalIgnoreCase}
+		))`
+		if got := evalWithStandardLibrary(t, source).String(); got != tc.want {
+			t.Errorf("%s: result=%s want=%s", tc.kind, got, tc.want)
+		}
+	}
+}
