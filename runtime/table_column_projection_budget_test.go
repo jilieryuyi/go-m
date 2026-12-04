@@ -22,6 +22,7 @@ func TestLazyColumnOperationsChargeProjectionAllocations(t *testing.T) {
 	}{
 		{name: "remove", args: func() []Value { return []Value{TableValue(source), ListValue(TextValue("value"))} }, schemaBytes: 48},
 		{name: "rename", args: func() []Value { return []Value{TableValue(source), ListValue(ListValue(TextValue("id"), TextValue("key")))} }, schemaBytes: 96},
+		{name: "select", args: func() []Value { return []Value{TableValue(source), ListValue(TextValue("id"), TextValue("value"))} }, schemaBytes: 96},
 		{name: "duplicate", args: func() []Value { return []Value{TableValue(source), TextValue("id"), TextValue("copy")} }, schemaBytes: 144},
 	}
 	for _, test := range tests {
@@ -32,6 +33,7 @@ func TestLazyColumnOperationsChargeProjectionAllocations(t *testing.T) {
 			switch test.name {
 			case "remove": result, callErr = tableRemoveColumns(test.args(), ctx)
 			case "rename": result, callErr = tableRenameColumns(test.args(), ctx)
+			case "select": result, callErr = tableSelectColumns(test.args(), ctx)
 			case "duplicate": result, callErr = tableDuplicateColumn(test.args(), ctx)
 			}
 			if callErr != nil { t.Fatalf("construct lazy projection: %v", callErr) }
