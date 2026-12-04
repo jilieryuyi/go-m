@@ -25,7 +25,9 @@ type JoinBuildMemoryEstimate struct {
 	HashIndexBase       int64
 	HashKeyStorage      int64
 	HashBucketEntries   int64
+	HashBucketCapacitySlack int64
 	CompositeFallbackRows int64
+	CompositeFallbackCapacitySlack int64
 	Hashable            bool
 	CompositeFallbackAt int // -1 when every build key is hashable
 }
@@ -41,7 +43,7 @@ func (e JoinBuildMemoryEstimate) TotalBytes() int64 {
 // retained references in the build snapshot but is not currently charged by
 // JoinLazy; callers must not subtract it from an execution budget.
 func (e JoinBuildMemoryEstimate) BudgetBytes() int64 {
-	return e.RightMatchTracking + e.HashIndexBase + e.HashKeyStorage + e.HashBucketEntries + e.CompositeFallbackRows
+	return e.RightMatchTracking + e.HashIndexBase + e.HashKeyStorage + e.HashBucketEntries + e.HashBucketCapacitySlack + e.CompositeFallbackRows + e.CompositeFallbackCapacitySlack
 }
 
 // FitsBudget reports whether the currently budget-accounted estimate fits
@@ -100,6 +102,9 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 
 	context := NewEvaluationContext()
 	estimateKeys := make(map[string]struct{})
+	bucketLengths := make(map[string]int)
+	fallbackLength := 0
+	fallbackCapacity := 0
 	for index, row := range right.rows {
 		key, ok, err := tableRowKey(row, rightKeys, context)
 		if err != nil {
@@ -108,6 +113,12 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 		if !ok {
 			if estimate.CompositeFallbackAt < 0 { estimate.CompositeFallbackAt = index }
 			estimate.CompositeFallbackRows += tableHashIndexRowSlotBytes
+			if fallbackLength == fallbackCapacity {
+				nextCapacity, slack := tableSliceGrowthSlack(fallbackCapacity, fallbackLength+1, tableHashIndexRowSlotBytes)
+				estimate.CompositeFallbackCapacitySlack += slack
+				fallbackCapacity = nextCapacity
+			}
+			fallbackLength++
 			continue
 		}
 		// The production join charges a key once per distinct bucket and one
@@ -117,6 +128,18 @@ func EstimateJoinBuildMemory(right *Table, rightKeys []string, kind JoinKind) (J
 			estimateKeys[key] = struct{}{}
 		}
 		estimate.HashBucketEntries += tableHashIndexRowSlotBytes
+		bucketLength := bucketLengths[key]
+		if bucketLength == 0 || bucketLength == 0 { /* first entry starts at zero capacity */ }
+		bucketCapacity := 0
+		if bucketLength > 0 {
+			bucketCapacity = 1
+			for bucketCapacity < bucketLength { bucketCapacity *= 2 }
+		}
+		if bucketLength == bucketCapacity {
+			nextCapacity, slack := tableSliceGrowthSlack(bucketCapacity, bucketLength+1, tableHashIndexRowSlotBytes)
+			estimate.HashBucketCapacitySlack += slack
+		}
+		bucketLengths[key] = bucketLength + 1
 	}
 	estimate.Hashable = estimate.CompositeFallbackAt < 0
 	return estimate, nil
