@@ -457,3 +457,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-468 — Static AddColumn expression dependencies](docs/P7-468.md)
 
 - [P7-469 — Let-bound AddColumn dependencies](docs/P7-469.md)
+
+- [P7-470 — AddColumn lexical shadowing and row aliases](docs/P7-470.md)
