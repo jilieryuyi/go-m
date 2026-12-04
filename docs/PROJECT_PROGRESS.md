@@ -1411,3 +1411,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added positive and negative M-runtime coverage. Validation pending.
 
 - Added end-to-end M-source pipeline coverage for `NestedJoin → ExpandTableColumn → SelectColumns → TransformColumns` using `Comparer.OrdinalIgnoreCase`.
+
+
+## 2026-12-04 — P7-458 NestedJoin comparer × JoinKind matrix
+
+- Added regression coverage for all six supported join kinds with a custom per-key comparer.
+- Checks matched and unmatched nested result cardinalities and right-only rows.
+- Validation pending CI and exact-HEAD Go execution.
