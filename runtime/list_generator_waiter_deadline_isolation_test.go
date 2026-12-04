@@ -48,7 +48,7 @@ func TestListGeneratorWaiterDeadlinesAreIndependent(t *testing.T) {
 		t.Fatal("generator owner did not start")
 	}
 
-	shortBase, cancelShort := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	shortBase, cancelShort := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancelShort()
 	shortHost := &deadlineObservedContext{Context: shortBase}
 	shortResult := make(chan error, 1)
@@ -57,7 +57,7 @@ func TestListGeneratorWaiterDeadlinesAreIndependent(t *testing.T) {
 		shortResult <- err
 	}()
 
-	longBase, cancelLong := context.WithTimeout(context.Background(), 3*time.Second)
+	longBase, cancelLong := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelLong()
 	longHost := &deadlineObservedContext{Context: longBase}
 	longResult := make(chan error, 1)
@@ -69,7 +69,7 @@ func TestListGeneratorWaiterDeadlinesAreIndependent(t *testing.T) {
 		longResult <- err
 	}()
 
-	registrationDeadline := time.Now().Add(2 * time.Second)
+	registrationDeadline := time.Now().Add(time.Second)
 	for shortHost.registrations.Load() == 0 || longHost.registrations.Load() == 0 {
 		if time.Now().After(registrationDeadline) {
 			close(release)
