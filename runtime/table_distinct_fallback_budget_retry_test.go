@@ -27,7 +27,7 @@ func TestDistinctCompositeFallbackRetriesBudgetWithoutDoubleCounting(t *testing.
 
 	// 64 bytes initializes the distinct index; the additional 72-byte
 	// fallback retention charge must fail under this budget.
-	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 128)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+	if _, ok, err := iterator.Next(NewEvaluationContextWithLimits(nil, 10, 64+distinctFallbackEntryBytes-1)); ok || !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Next: ok=%t err=%v, want fallback retention budget failure", ok, err)
 	}
 	if consumed != 1 {
@@ -52,7 +52,7 @@ func TestDistinctCompositeFallbackRetriesBudgetWithoutDoubleCounting(t *testing.
 		t.Fatalf("successful retry state: index=%d fallback=%d, want 1 and 1", iterator.index, len(iterator.fallback))
 	}
 	got := stats.Snapshot().Operators["Distinct"]
-	if got.RowsIn != 1 || got.RowsOut != 1 || got.DistinctFallbackBytes != 72 {
-		t.Fatalf("distinct stats after retry=%#v, want one row and one 72-byte fallback charge", got)
+	if got.RowsIn != 1 || got.RowsOut != 1 || got.DistinctFallbackBytes != uint64(distinctFallbackEntryBytes) {
+		t.Fatalf("distinct stats after retry=%#v, want one row and one conservative Value-slot fallback charge", got)
 	}
 }
