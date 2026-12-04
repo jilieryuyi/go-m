@@ -557,7 +557,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil {
 		context = NewEvaluationContext()
 	}
@@ -722,7 +722,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil { context = NewEvaluationContext() }
 	if it.stats != nil && it.label == "Table.SelectColumns" {
 		started := time.Now()
@@ -1247,7 +1247,7 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	started := time.Now()
 	defer func() { if it.stats != nil { it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if err := it.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 	for {
 		if err := context.HostContext().Err(); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
@@ -1401,7 +1401,7 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	started := time.Now()
 	defer func() {
 		if it.stats != nil {
