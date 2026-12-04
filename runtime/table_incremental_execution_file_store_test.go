@@ -165,3 +165,65 @@ func TestIncrementalExecutionFileStoreCoordinatesIndependentInstances(t *testing
 		if !strings.Contains(err.Error(), "revision conflict") { t.Fatalf("unexpected writer error: %v", err) }
 	}
 }
+
+func TestIncrementalExecutionFileStoreHistoryAndRestore(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	run, err := NewTableIncrementalExecutionRun("history-run", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	initial := run.Snapshot()
+	if revision, err := store.SaveIfRevision(initial, 0); err != nil || revision != 1 {
+		t.Fatalf("save initial = %d, %v; want revision 1", revision, err)
+	}
+
+	task, ok, err := run.ClaimReadyTask()
+	if err != nil || !ok { t.Fatalf("claim task = %#v, %v, %v", task, ok, err) }
+	if err := run.CompleteTask(task.PlanNodeID, nil); err != nil { t.Fatal(err) }
+	advanced := run.Snapshot()
+	if revision, err := store.SaveIfRevision(advanced, 1); err != nil || revision != 2 {
+		t.Fatalf("save advanced = %d, %v; want revision 2", revision, err)
+	}
+
+	revisions, err := store.ListRevisions(initial.RunID)
+	if err != nil { t.Fatal(err) }
+	if len(revisions) != 2 || revisions[0] != 1 || revisions[1] != 2 {
+		t.Fatalf("history revisions = %v; want [1 2]", revisions)
+	}
+	historical, err := store.LoadRevision(initial.RunID, 1)
+	if err != nil { t.Fatal(err) }
+	if historical.State != initial.State || len(historical.Tasks) != len(initial.Tasks) {
+		t.Fatalf("revision 1 differs from original snapshot: got %#v want %#v", historical, initial)
+	}
+
+	restoredRevision, err := store.RestoreRevision(initial.RunID, 1, 2)
+	if err != nil || restoredRevision != 3 {
+		t.Fatalf("restore revision = %d, %v; want new revision 3", restoredRevision, err)
+	}
+	latest, latestRevision, err := store.LoadVersioned(initial.RunID)
+	if err != nil || latestRevision != 3 {
+		t.Fatalf("latest revision = %d, %v; want 3", latestRevision, err)
+	}
+	if latest.State != initial.State {
+		t.Fatalf("restored latest state = %q, want historical state %q", latest.State, initial.State)
+	}
+	revisions, err = store.ListRevisions(initial.RunID)
+	if err != nil { t.Fatal(err) }
+	if len(revisions) != 3 || revisions[2] != 3 {
+		t.Fatalf("history after restore = %v; want [1 2 3]", revisions)
+	}
+}
+
+func TestIncrementalExecutionFileStoreHistoryIsIsolatedByRunID(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	for _, runID := range []string{"history-a", "history-b"} {
+		run, err := NewTableIncrementalExecutionRun(runID, incrementalTestSchedule())
+		if err != nil { t.Fatal(err) }
+		if err := store.Save(run.Snapshot()); err != nil { t.Fatal(err) }
+	}
+	for _, runID := range []string{"history-a", "history-b"} {
+		revisions, err := store.ListRevisions(runID)
+		if err != nil { t.Fatal(err) }
+		if len(revisions) != 1 || revisions[0] != 1 { t.Fatalf("%s revisions = %v; want [1]", runID, revisions) }
+	}
+}
