@@ -1423,3 +1423,66 @@ func TestRepairTableLineageTopologicalOrderCopiesWorkingStateOnceWithoutMutating
 		t.Fatal("repair mutated caller-owned order or rank slices")
 	}
 }
+
+
+func TestRepairTableLineageTopologicalOrderRejectsCycleDuringBackwardTraversal(t *testing.T) {
+	nodes := []ColumnLineageGraphNode{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}}
+	positions := map[string]int{"a": 0, "b": 1, "c": 2, "d": 3}
+	order := []int{0, 1, 2, 3}
+	ranks := []int{0, 1, 2, 3}
+	// Existing path b -> c -> d combined with the candidate d -> b forms a
+	// cycle. The forward traversal from b and backward traversal from d meet.
+	added := []ColumnLineageGraphEdge{{From: "d", To: "b"}}
+	forward := map[string][]ColumnLineageGraphEdge{
+		"b": {{From: "b", To: "c"}},
+		"c": {{From: "c", To: "d"}},
+		"d": {added[0]},
+	}
+	reverse := map[string][]ColumnLineageGraphEdge{
+		"c": {{From: "b", To: "c"}},
+		"d": {{From: "c", To: "d"}},
+		"b": {added[0]},
+	}
+
+	if repaired, repairedRanks, ok := repairTableLineageTopologicalOrder(
+		order, ranks, added, nodes, forward, reverse, positions,
+	); ok {
+		t.Fatalf("expected cycle rejection, got order=%v ranks=%v", repaired, repairedRanks)
+	}
+	if !reflect.DeepEqual(order, []int{0, 1, 2, 3}) || !reflect.DeepEqual(ranks, []int{0, 1, 2, 3}) {
+		t.Fatal("cycle rejection mutated caller-owned topology")
+	}
+}
+
+func TestRepairTableLineageTopologicalOrderReusesEpochAcrossForwardEdges(t *testing.T) {
+	nodes := []ColumnLineageGraphNode{{ID: "a"}, {ID: "b"}, {ID: "c"}, {ID: "d"}, {ID: "e"}}
+	positions := map[string]int{"a": 0, "b": 1, "c": 2, "d": 3, "e": 4}
+	order := []int{0, 1, 2, 3, 4}
+	ranks := []int{0, 1, 2, 3, 4}
+	// Both edges are backward in the original order and are valid together.
+	added := []ColumnLineageGraphEdge{
+		{From: "e", To: "b"},
+		{From: "d", To: "a"},
+	}
+	forward := map[string][]ColumnLineageGraphEdge{
+		"e": {added[0]},
+		"d": {added[1]},
+	}
+	reverse := map[string][]ColumnLineageGraphEdge{
+		"b": {added[0]},
+		"a": {added[1]},
+	}
+
+	repaired, repairedRanks, ok := repairTableLineageTopologicalOrder(
+		order, ranks, added, nodes, forward, reverse, positions,
+	)
+	if !ok {
+		t.Fatal("expected independent backward edges to be repaired")
+	}
+	if !isValidTableLineageTopologicalOrder(repaired, nodes, forward, positions) {
+		t.Fatalf("repaired order is invalid: %v", repaired)
+	}
+	if !reflect.DeepEqual(repairedRanks, buildTableLineageTopologicalRanks(repaired, len(nodes))) {
+		t.Fatalf("rank map does not match repaired order: order=%v ranks=%v", repaired, repairedRanks)
+	}
+}
