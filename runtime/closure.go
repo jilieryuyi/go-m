@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 var (
@@ -12,6 +13,7 @@ var (
 	ErrInvalidArity         = errors.New("invalid function arity")
 	ErrDuplicateParameter   = errors.New("duplicate function parameter")
 	ErrMissingBodyEvaluator = errors.New("function body evaluator is not configured")
+	ErrFunctionTypeMismatch = errors.New("M function type annotation mismatch")
 )
 
 // ExpressionEvaluator evaluates an AST expression in the supplied lexical scope.
@@ -113,11 +115,55 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 			thunks[index] = arguments[index]
 		}
 	}
+	for index, parameter := range parameters {
+		if parameter.Type == nil {
+			continue
+		}
+		expected := semantic.TypeFromAST(parameter.Type)
+		// An omitted optional parameter is represented by M null. Its
+		// annotation therefore accepts null in addition to the declared type.
+		if parameter.Optional {
+			expected = semantic.NullableType(expected)
+		}
+		argument := thunks[index]
+		name := names[index]
+		thunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
+			value, err := argument.Force(ctx)
+			if err != nil {
+				return Value{}, err
+			}
+			matches, err := valueMatchesType(value, expected, ctx)
+			if err != nil {
+				return Value{}, err
+			}
+			if !matches {
+				return Value{}, fmt.Errorf("%w: parameter %q expects %s, got %s", ErrFunctionTypeMismatch, name, expected.String(), value.Kind())
+			}
+			return value, nil
+		})
+	}
 	if err := callEnvironment.DefineThunks(names, thunks); err != nil {
 		return Value{}, err
 	}
+	var result Value
+	var err error
 	if contextual, ok := c.evaluator.(ContextualExpressionEvaluator); ok {
-		return contextual.EvaluateWithContext(c.function.Body, callEnvironment, context)
+		result, err = contextual.EvaluateWithContext(c.function.Body, callEnvironment, context)
+	} else {
+		result, err = c.evaluator.Evaluate(c.function.Body, callEnvironment)
 	}
-	return c.evaluator.Evaluate(c.function.Body, callEnvironment)
+	if err != nil {
+		return Value{}, err
+	}
+	if c.function.ReturnType != nil {
+		expected := semantic.TypeFromAST(c.function.ReturnType)
+		matches, matchErr := valueMatchesType(result, expected, context)
+		if matchErr != nil {
+			return Value{}, matchErr
+		}
+		if !matches {
+			return Value{}, fmt.Errorf("%w: function return expects %s, got %s", ErrFunctionTypeMismatch, expected.String(), result.Kind())
+		}
+	}
+	return result, nil
 }
