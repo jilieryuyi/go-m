@@ -34,9 +34,8 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 	return value, err
 }
 
-// evaluateProgram returns both the legacy host-facing result and the complete
-// global shared record. Keeping both views lets linked-document APIs expose only
-// shared exports without changing EvaluateProgram's established behavior.
+// evaluateProgram returns the legacy host-facing result, the global #shared
+// record, and the section-only export record used by linked-document APIs.
 func (e *Evaluator) evaluateProgram(program *ast.Program, environment *Environment) (Value, Value, Value, error) {
 	if program == nil {
 		return Value{}, Value{}, Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
