@@ -82,6 +82,7 @@ See:
 - [P8-32 — Typed nullable Record expansion](docs/P8-32.md)
 - [P8-33 — Projection schema preservation and allocation accounting](docs/P8-33.md)
 - [P8-34 — TransformColumns type widening and projection budget regression](docs/P8-34.md)
+- [P8-35 — Lazy projection retry and composed schema conformance](docs/P8-35.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
