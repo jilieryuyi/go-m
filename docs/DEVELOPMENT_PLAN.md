@@ -3659,3 +3659,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Add multi-batch index/workspace reuse parity coverage.
 - [x] Benchmark index-build and traversal costs separately.
 - [ ] Run exact-HEAD formatting, full tests, race, vet, and benchmark matrix; obtain actionable CI logs.
+
+## P7-656 — Dense source identities
+
+- [x] Assign dense IDs to source-column names in the graph index.
+- [x] Replace formatted reference identity strings with a structured key matching the existing identity contract.
+- [x] Preserve terminal fallback paths in path identity and add differential coverage.
+- [x] Add a benchmark for graphs with many distinct terminal sources.
+- [ ] Run exact-HEAD gofmt, full tests, race, vet, and benchmark matrix; obtain actionable CI diagnostics.
