@@ -386,3 +386,33 @@ func TestSectionRuntimeUsesHostBindingsAndShadowsThemWithLocalMembers(t *testing
 		if err != nil || !found || got.String() != want { t.Errorf("%s = %v, %v, %v; want %s", name, got, found, err, want) }
 	}
 }
+
+func TestEvaluateProgramRejectsMixedExpressionAndSectionShape(t *testing.T) {
+	program, diagnostics := parser.Parse("42")
+	if len(diagnostics) != 0 { t.Fatalf("parse expression: %v", diagnostics) }
+	sections, diagnostics := parser.Parse("section Extra; shared Value = 1;")
+	if len(diagnostics) != 0 { t.Fatalf("parse section: %v", diagnostics) }
+	program.Sections = sections.Sections
+	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if !errors.Is(err, ErrInvalidProgramShape) { t.Fatalf("mixed program error = %v, want ErrInvalidProgramShape", err) }
+}
+
+func TestEvaluateProgramPreflightsAllSectionDeclarations(t *testing.T) {
+	program, diagnostics := parser.Parse("section First; shared Value = 1; section Second; shared A = 1; A = 2;")
+	if len(diagnostics) != 0 { t.Fatalf("parse program: %v", diagnostics) }
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Host", NumberFromInt64(9)); err != nil { t.Fatal(err) }
+	before := environment.LocalNames()
+	_, err := NewEvaluator().EvaluateProgram(program, environment)
+	if !errors.Is(err, ErrInvalidSectionDeclaration) { t.Fatalf("preflight error = %v, want ErrInvalidSectionDeclaration", err) }
+	after := environment.LocalNames()
+	if strings.Join(before, ",") != strings.Join(after, ",") { t.Fatalf("host environment changed: before %v, after %v", before, after) }
+}
+
+func TestEvaluateProgramPreflightRejectsNilLaterSection(t *testing.T) {
+	program, diagnostics := parser.Parse("section First; shared Value = 1;")
+	if len(diagnostics) != 0 { t.Fatalf("parse program: %v", diagnostics) }
+	program.Sections = append(program.Sections, nil)
+	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if !errors.Is(err, ErrInvalidSectionDeclaration) { t.Fatalf("nil section error = %v, want ErrInvalidSectionDeclaration", err) }
+}
