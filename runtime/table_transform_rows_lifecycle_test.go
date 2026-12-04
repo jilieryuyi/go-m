@@ -1,6 +1,6 @@
 package runtime
 
-import "testing"
+import (\n\t"errors"\n\t"testing"\n)
 
 func TestTableTransformRowsOpensSourceOnlyOnFirstDemand(t *testing.T) {
 	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
@@ -60,6 +60,89 @@ func (it *countingTransformRowsIterator) Next(*EvaluationContext) (Value, bool, 
 }
 
 func (it *countingTransformRowsIterator) Close() error {
+	if it.onClose != nil {
+		it.onClose()
+	}
+	return nil
+}
+
+
+func TestTableTransformRowsClosesSourceAfterTerminalTransformError(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(9)})
+	closes := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &countingTransformRowsIterator{
+			rows: []Value{row},
+			onClose: func() { closes++ },
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("transform failed")
+	result, err := tableTransformRows([]Value{
+		TableValue(table),
+		FunctionValue(&NativeFunction{
+			Name: "Fail",
+			Parameters: []NativeParameter{{Name: "row"}},
+			Implementation: func([]Value) (Value, error) { return Value{}, failure },
+		}),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, failure) {
+		t.Fatalf("TransformRows error = %v, want %v", err, failure)
+	}
+	if closes != 1 {
+		t.Fatalf("source close count = %d, want exactly once", closes)
+	}
+	if _, err := result.ListItem(NewEvaluationContext(), 0); !errors.Is(err, failure) {
+		t.Fatalf("cached TransformRows error = %v, want %v", err, failure)
+	}
+	if closes != 1 {
+		t.Fatalf("source close count after cached error = %d, want exactly once", closes)
+	}
+}
+
+func TestTableTransformRowsClosesSourceAfterTerminalIteratorError(t *testing.T) {
+	closes := 0
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &failingTransformRowsIterator{
+			err: errors.New("source failed"),
+			onClose: func() { closes++ },
+		}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := FunctionValue(&NativeFunction{
+		Name: "Identity",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) { return args[0], nil },
+	})
+	result, err := tableTransformRows([]Value{TableValue(table), identity}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := result.ListItem(NewEvaluationContext(), 0); err == nil {
+		t.Fatal("expected source iterator error")
+	}
+	if closes != 1 {
+		t.Fatalf("source close count = %d, want exactly once", closes)
+	}
+}
+
+type failingTransformRowsIterator struct {
+	err error
+	onClose func()
+}
+
+func (it *failingTransformRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.err
+}
+
+func (it *failingTransformRowsIterator) Close() error {
 	if it.onClose != nil {
 		it.onClose()
 	}
