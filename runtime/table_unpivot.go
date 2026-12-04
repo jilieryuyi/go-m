@@ -262,6 +262,17 @@ func (t *Table) UnpivotLazy(columns []string, attributeName, valueName string, o
 	result.planOperation = operation
 	result.planDetails = fmt.Sprintf("keep=%s, unpivot=%s", strings.Join(keep, ","), strings.Join(unpivot, ","))
 	result.planSources = []*Table{source}
+	sourceOperation := source.planNode().Operation
+	for _, name := range keep {
+		result.columnLineage = append(result.columnLineage, directColumnLineage(name, name, sourceOperation))
+	}
+	// Both generated columns depend on the selected source columns: the
+	// attribute records which source field supplied a value, while value
+	// carries the selected field value itself.
+	result.columnLineage = append(result.columnLineage,
+		ColumnLineage{OutputName: attributeName, SourceOperation: operation, SourceColumns: append([]string(nil), unpivot...)},
+		ColumnLineage{OutputName: valueName, SourceOperation: operation, SourceColumns: append([]string(nil), unpivot...)},
+	)
 	return result, nil
 }
 
