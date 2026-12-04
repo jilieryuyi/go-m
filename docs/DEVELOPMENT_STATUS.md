@@ -6921,3 +6921,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - Added a root-only patch path that validates the candidate graph, preserves immutable adjacency/topology/stable-slot structures, reuses unchanged output rows, computes only added or redirected root rows, and drops removed rows.
 - Added regression tests for root addition, removal, redirection, full-matrix equivalence, snapshot immutability, and stable-slot adjacency.
+
+
+## P7-646 — Shared-node reverse output-reference index
+
+- Added an immutable node-to-output reference index and `AffectedOutputsForNode` lookup. Shared DAG nodes resolve to every dependent output in root order; lookup results are detached.
+- Metadata-only patches now use the precomputed reference index to identify affected output rows rather than repeating reverse-adjacency traversal. Root-only and edge-only paths refresh the references for their new topology; conservative paths retain a correctness fallback.
+- Added shared intermediate/terminal node, unknown node, detached result, metadata update, root update, and full dependency-matrix equivalence tests.
