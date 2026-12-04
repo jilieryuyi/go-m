@@ -7456,3 +7456,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added host-scope fallback and local-member shadowing coverage.
 - Confirmed by static code inspection that these behaviors use the existing lazy export boundary and lexical parent environment; new tests are committed but not executed locally.
 - Exact-HEAD gofmt, tests, race, vet, and CI remain unverified.
+
+## P8-15 — Section graph preflight and failure isolation (2026-12-05)
+
+- Added explicit program-shape and section-declaration error sentinels.
+- Added whole-document preflight before runtime scope construction, including duplicate names and typed-nil member expressions.
+- Added regressions for mixed expression/section documents, malformed later sections, nil later sections, and unchanged host-environment local names after preflight failure.
+- A previous exact-HEAD Actions run failed, but its job log artifact was unavailable; a retry was requested. P8-15 exact-HEAD CI and test results remain pending.
