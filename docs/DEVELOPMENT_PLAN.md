@@ -3071,3 +3071,8 @@ Add bounded fuzz/property coverage for generated acyclic lineage graphs. Cross-c
 ## P7-493 — Output-level lineage impact summaries
 
 Extend graph structural diffs with schema-ordered output summaries. Report added/removed outputs and changed dependency sets using qualified source identity (plan node, column, nested path), root changes, and unresolved transitions. Keep existing diff fields additive/source-compatible. Require deterministic repeated-call tests, duplicate-name and nested-path coverage, exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-494 — Path-aware dependency matrix
+
+Make the dependency matrix consume edge-level nested source paths and accumulate them across graph routes. Preserve distinct qualified source paths through shared nodes, deduplicate equivalent references, and keep legacy name-only columns stable. Add regression coverage proving output-level diffs detect edge-only nested-path changes. Require exact-HEAD gofmt, full tests, race, vet, and CI.
