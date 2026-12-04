@@ -196,18 +196,20 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			return wrapped
 		}
 		if !ok {
-			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, tableHashIndexRowSlotBytes, 0, it.nodeID); err != nil {
+			nextCapacity := cap(fallbackRows)
+			var slackBytes int64
+			if len(fallbackRows) == cap(fallbackRows) {
+				nextCapacity, slackBytes = tableSliceGrowthSlack(cap(fallbackRows), len(fallbackRows)+1, tableHashIndexRowSlotBytes)
+			}
+			// Reserve the logical row and any growth slack together. No slice
+			// mutation or allocation occurs until the complete charge succeeds.
+			chargeBytes := tableHashIndexRowSlotBytes + slackBytes
+			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, chargeBytes, 0, it.nodeID); err != nil {
 				return err
 			}
-			fallbackIndexBytes += 8
-			reservedIndexBytes += 8
+			fallbackIndexBytes += chargeBytes
+			reservedIndexBytes += chargeBytes
 			if len(fallbackRows) == cap(fallbackRows) {
-				nextCapacity, slackBytes := tableSliceGrowthSlack(cap(fallbackRows), len(fallbackRows)+1, tableHashIndexRowSlotBytes)
-				if slackBytes > 0 {
-					if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, slackBytes, 0, it.nodeID); err != nil { return err }
-					fallbackIndexBytes += slackBytes
-					reservedIndexBytes += slackBytes
-				}
 				grown := make([]int, len(fallbackRows), nextCapacity)
 				copy(grown, fallbackRows)
 				fallbackRows = grown
@@ -215,27 +217,26 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			fallbackRows = append(fallbackRows, i)
 			continue
 		}
-		if _, exists := buckets[key]; !exists {
-			entryBytes := tableHashIndexKeyEntryBytes(key)
-			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, entryBytes, 0, it.nodeID); err != nil {
-				return err
-			}
-			hashIndexBytes += entryBytes
-			reservedIndexBytes += entryBytes
+		_, exists := buckets[key]
+		bucket := buckets[key]
+		nextCapacity := cap(bucket)
+		var slackBytes int64
+		if len(bucket) == cap(bucket) {
+			nextCapacity, slackBytes = tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
 		}
-		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, tableHashIndexRowSlotBytes, 0, it.nodeID); err != nil {
+		var entryBytes int64
+		if !exists {
+			entryBytes = tableHashIndexKeyEntryBytes(key)
+		}
+		// The key directory entry, row slot, and bucket growth are one
+		// reservation. The local index is mutated only after admission.
+		chargeBytes := entryBytes + tableHashIndexRowSlotBytes + slackBytes
+		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, chargeBytes, 0, it.nodeID); err != nil {
 			return err
 		}
-		hashIndexBytes += 8
-		reservedIndexBytes += 8
-		bucket := buckets[key]
+		hashIndexBytes += chargeBytes
+		reservedIndexBytes += chargeBytes
 		if len(bucket) == cap(bucket) {
-			nextCapacity, slackBytes := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
-			if slackBytes > 0 {
-				if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, slackBytes, 0, it.nodeID); err != nil { return err }
-				hashIndexBytes += slackBytes
-				reservedIndexBytes += slackBytes
-			}
 			grown := make([]int, len(bucket), nextCapacity)
 			copy(grown, bucket)
 			bucket = grown
