@@ -3843,3 +3843,15 @@ Specify how caller-provided global bindings coexist with section-shared names, d
 ## Current continuation: P8-19 — Shared-name resolution and linked documents
 
 Audit name collisions involving section names, host globals, and shared members. Then design document linking around an opaque record of shared exports, ensuring linked closures remain isolated from accidental host-scope capture. Keep linking separate from ordinary in-document `#sections` / `#shared` introspection.
+
+## P8-19 — Isolated section qualifier namespace
+
+- [x] Move section-name bindings out of the ordinary identifier namespace.
+- [x] Resolve `SectionName!Member` through the dedicated internal section namespace.
+- [x] Include host bindings even when their spelling matches a section name.
+- [x] Cover section/host and section/shared-member name collisions.
+- [ ] Verify tests and race behavior on an executing runner.
+
+## Current continuation: P8-20 — Linked document scope isolation
+
+Define an explicit linked-document value that contains only a document's shared exports, does not capture the linking caller's lexical environment, and remains lazily evaluable. Add tests for name collisions across linked documents and for section-local values that must not leak into the linked export record.
