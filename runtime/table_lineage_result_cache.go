@@ -1,9 +1,11 @@
 package runtime
 
 import (
+	"container/list"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"sort"
 	"sync"
 )
 
@@ -18,88 +20,146 @@ type TableLineageResultCache interface {
 // TableLineageResultCacheStats is a point-in-time snapshot of cache operations.
 type TableLineageResultCacheStats struct {
 	Entries uint64 `json:"entries"`
+	Capacity uint64 `json:"capacity"`
 	Hits uint64 `json:"hits"`
 	Misses uint64 `json:"misses"`
 	Writes uint64 `json:"writes"`
 	Deletes uint64 `json:"deletes"`
+	Evictions uint64 `json:"evictions"`
+	Invalidations uint64 `json:"invalidations"`
 }
 
-// MemoryTableLineageResultCache is a concurrency-safe, process-local cache.
-// It deliberately does not clone values: callers own value immutability and
-// must not mutate an object after inserting it if other readers may use it.
+// TableLineageCacheInvalidation describes a batch of explicitly invalidated keys.
+type TableLineageCacheInvalidation struct {
+	Reason string `json:"reason"`
+	Requested int `json:"requested"`
+	Removed int `json:"removed"`
+}
+
+// cacheEntry stores an opaque value and its LRU list element.
+type cacheEntry struct {
+	key string
+	value any
+}
+
+// MemoryTableLineageResultCache is a concurrency-safe, process-local LRU cache.
+// It deliberately does not clone values: callers own value immutability.
 type MemoryTableLineageResultCache struct {
-	mu sync.RWMutex
-	values map[string]any
-	hits uint64
-	misses uint64
-	writes uint64
-	deletes uint64
+	mu sync.Mutex
+	values map[string]*list.Element
+	lru *list.List
+	maxEntries int
+	hits,misses,writes,deletes,evictions,invalidations uint64
 }
 
-// NewMemoryTableLineageResultCache creates an initialized in-memory cache.
+// NewMemoryTableLineageResultCache creates an unbounded in-memory cache.
 func NewMemoryTableLineageResultCache() *MemoryTableLineageResultCache {
-	return &MemoryTableLineageResultCache{values:make(map[string]any)}
+	return NewBoundedMemoryTableLineageResultCache(0)
 }
 
-// Get retrieves a cached value and records a hit or miss.
+// NewBoundedMemoryTableLineageResultCache creates an LRU cache. A capacity
+// less than or equal to zero means unlimited entries.
+func NewBoundedMemoryTableLineageResultCache(maxEntries int) *MemoryTableLineageResultCache {
+	return &MemoryTableLineageResultCache{values:make(map[string]*list.Element),lru:list.New(),maxEntries:maxEntries}
+}
+
+// Get retrieves a value, records a hit or miss, and promotes hits to most-recently-used.
 func (c *MemoryTableLineageResultCache) Get(key string) (any,bool) {
 	if c==nil || key=="" { return nil,false }
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	value,ok:=c.values[key]
-	if ok { c.hits++ } else { c.misses++ }
-	return value,ok
+	c.mu.Lock(); defer c.mu.Unlock()
+	el,ok:=c.values[key]
+	if !ok { c.misses++; return nil,false }
+	c.hits++; c.lru.MoveToFront(el)
+	return el.Value.(*cacheEntry).value,true
 }
 
-// Set stores or replaces a cached value. Empty keys are ignored.
+// Set stores or replaces a value and evicts least-recently-used entries over capacity.
 func (c *MemoryTableLineageResultCache) Set(key string,value any) {
 	if c==nil || key=="" { return }
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.values==nil { c.values=make(map[string]any) }
-	c.values[key]=value
-	c.writes++
+	c.mu.Lock(); defer c.mu.Unlock()
+	if c.values==nil { c.values=make(map[string]*list.Element) }
+	if c.lru==nil { c.lru=list.New() }
+	if el,ok:=c.values[key];ok {
+		el.Value.(*cacheEntry).value=value
+		c.lru.MoveToFront(el)
+		c.writes++
+		return
+	}
+	el:=c.lru.PushFront(&cacheEntry{key:key,value:value})
+	c.values[key]=el; c.writes++
+	c.evictOverflow()
 }
 
-// Delete removes a cached entry and reports whether it existed.
+func (c *MemoryTableLineageResultCache) evictOverflow() {
+	if c.maxEntries<=0 { return }
+	for len(c.values)>c.maxEntries {
+		el:=c.lru.Back(); if el==nil { return }
+		entry:=el.Value.(*cacheEntry)
+		delete(c.values,entry.key); c.lru.Remove(el); c.evictions++
+	}
+}
+
+// Delete removes a cache entry and reports whether it existed.
 func (c *MemoryTableLineageResultCache) Delete(key string) bool {
 	if c==nil || key=="" { return false }
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if _,ok:=c.values[key];!ok { return false }
-	delete(c.values,key)
-	c.deletes++
+	c.mu.Lock(); defer c.mu.Unlock()
+	el,ok:=c.values[key]; if !ok { return false }
+	delete(c.values,key); c.lru.Remove(el); c.deletes++
 	return true
+}
+
+// DeleteMany removes keys in one critical section and records an invalidation batch.
+func (c *MemoryTableLineageResultCache) DeleteMany(keys []string,reason string) TableLineageCacheInvalidation {
+	result:=TableLineageCacheInvalidation{Reason:reason,Requested:len(keys)}
+	if c==nil { return result }
+	c.mu.Lock(); defer c.mu.Unlock()
+	seen:=make(map[string]struct{},len(keys))
+	for _,key:=range keys {
+		if key=="" { continue }; if _,ok:=seen[key];ok { continue }; seen[key]=struct{}{}
+		if el,ok:=c.values[key];ok { delete(c.values,key); c.lru.Remove(el); c.deletes++; result.Removed++ }
+	}
+	if result.Removed>0 { c.invalidations++ }
+	return result
 }
 
 // Clear removes all entries without resetting cumulative operation counters.
 func (c *MemoryTableLineageResultCache) Clear() {
 	if c==nil { return }
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.values=make(map[string]any)
+	c.mu.Lock(); defer c.mu.Unlock()
+	c.values=make(map[string]*list.Element); c.lru=list.New()
 }
 
-// Stats returns a consistent snapshot of cache size and operation counters.
+// Stats returns a consistent snapshot of cache size, capacity, and counters.
 func (c *MemoryTableLineageResultCache) Stats() TableLineageResultCacheStats {
 	if c==nil { return TableLineageResultCacheStats{} }
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	return TableLineageResultCacheStats{
-		Entries:uint64(len(c.values)),Hits:c.hits,Misses:c.misses,
-		Writes:c.writes,Deletes:c.deletes,
-	}
+	c.mu.Lock(); defer c.mu.Unlock()
+	capacity:=uint64(0); if c.maxEntries>0 { capacity=uint64(c.maxEntries) }
+	return TableLineageResultCacheStats{Entries:uint64(len(c.values)),Capacity:capacity,Hits:c.hits,Misses:c.misses,Writes:c.writes,Deletes:c.deletes,Evictions:c.evictions,Invalidations:c.invalidations}
 }
 
-// TableLineageResultCacheKey creates a namespace- and execution-context-aware
-// key from a semantic node fingerprint. The execution context should include
-// source snapshot/version IDs and any other inputs not represented by lineage.
-// Including it prevents reusing a structurally identical node against changed
-// external data or a different execution environment.
+// TableLineageResultCacheKey creates a versioned key from semantic identity
+// and a mandatory context containing all non-lineage evaluation inputs.
 func TableLineageResultCacheKey(fingerprint,executionContext string) (string,error) {
 	if fingerprint=="" { return "",fmt.Errorf("lineage fingerprint must not be empty") }
 	if executionContext=="" { return "",fmt.Errorf("execution context must not be empty") }
-	payload:=[]byte("go-m-lineage-cache-v1\x00"+fingerprint+"\x00"+executionContext)
+	payload:=[]byte("go-m-lineage-cache-v1\\x00"+fingerprint+"\\x00"+executionContext)
 	sum:=sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:]),nil
+}
+
+// TableLineageGraphNodeResultCacheKeys derives cache keys for selected nodes.
+// Unknown IDs fail the whole operation; duplicates in nodeIDs are removed.
+func TableLineageGraphNodeResultCacheKeys(graph TableLineageGraph,nodeIDs []string,executionContext string) ([]string,error) {
+	if executionContext=="" { return nil,fmt.Errorf("execution context must not be empty") }
+	index,err:=BuildTableLineageGraphReuseIndex(graph); if err!=nil { return nil,err }
+	ids:=append([]string(nil),nodeIDs...); sort.Strings(ids)
+	result:=make([]string,0,len(ids)); previous:=""
+	for _,id:=range ids {
+		if id=="" { return nil,fmt.Errorf("node ID must not be empty") }
+		if id==previous { continue }; previous=id
+		fingerprint,ok:=index.NodeFingerprints[id]; if !ok { return nil,fmt.Errorf("unknown lineage node %q",id) }
+		key,err:=TableLineageResultCacheKey(fingerprint,executionContext); if err!=nil { return nil,err }
+		result=append(result,key)
+	}
+	return result,nil
 }
