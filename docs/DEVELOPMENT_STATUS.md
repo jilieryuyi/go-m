@@ -6233,3 +6233,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Documented confirmed behavior and open semantic questions for list, record, table transformations and host serialization.
 - No runtime code behavior changed; StandardLibraryVersion remains 75.
 - CI runner execution remains unverified (runner_id 0, no steps).
+
+
+## P7-573 — metadata removal and construction boundaries (2026-12-04)
+
+- Implemented Value.RemoveMetadata(value) and Value.WithoutMetadata(); removal clears only the metadata record and leaves the declared-type annotation and payload intact.
+- StandardLibraryVersion increased from 75 to 76 for the new public intrinsic.
+- Added regression coverage for List.Buffer and Record.ToList producing new values with empty metadata.
+- M semantics grounded in Microsoft's metadata and operators documentation.
+- Test execution remains unverified until a functioning CI runner executes the job.
