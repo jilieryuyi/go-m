@@ -6607,3 +6607,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
 
 - CI observation for P7-613 HEAD `fbcd82bf707f472418e905fe48ac3b8b22c9aeb4`: Actions run #5628 completed with `failure`; the `test` job again has no step details or retrievable logs. This does not establish a source-code test failure. Go formatting, tests, race, vet, and benchmark execution remain unverified.
+
+## P7-614 — Copy-on-write adjacency updates for edge-only patches (2026-12-04)
+
+- Added an edge-only structural fast path to `TableLineageGraphIndex.ApplyChanges`. It applies only when node membership, node metadata, and roots are unchanged and at least one edge is added or removed.
+- Forward and reverse adjacency maps are shallow-copied; only buckets touched by removed/added edges are detached and rewritten. Empty buckets are removed to preserve parity with a freshly built index. Unchanged buckets remain shared as immutable data.
+- Node lookup, node positions, root lookup, and terminal positions are reused. Topological order is recalculated against the updated adjacency, and the dependency matrix is recalculated against the candidate graph. Full candidate validation still runs before publication; node additions/removals, metadata+edge combinations, and root changes retain the full rebuild fallback.
+- Added a differential test for edge replacement that compares graph, dependency matrix, topological order, and both adjacency indexes with a full rebuild; it also checks old-index isolation and caller-owned edge path isolation.
+- Added `BenchmarkTableLineageGraphSparseEdgePatch` at 100/1K/10K independent output roots, comparing a one-edge replacement with full index construction and reporting allocations.
+- No benchmark numbers or test-pass claim are recorded. Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
