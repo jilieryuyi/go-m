@@ -242,6 +242,8 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		if n.Otherwise != nil { typ = in.commonType(body, in.infer(n.Otherwise), n.GetSpan()) } else if n.Catch != nil { in.infer(n.Catch); typ = body } else { typ = body }
 	case *ast.ErrorExpr:
 		in.infer(n.Reason); typ = UnknownType()
+	case *ast.InvalidExpr:
+		typ = UnknownType()
 	case *ast.NotImplementedExpr:
 		typ = UnknownType()
 	default:
