@@ -5049,3 +5049,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - No runtime code change was required in this batch; the tests now enforce the P7-414 contract across wrapper types and nested ownership chains.
 - Test commit: a5f93ab5cb5ab4fb32dc2b7bc6971fd2e8812d06.
 - Actions run #4289 (47255077762) completed as failure, but its job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. Treat this as infrastructure-inconclusive, not evidence of a code test failure or success.
+
+
+## P7-416 — Distinct retained-budget context rebinding (2026-12-04)
+
+- Fixed a context-switch accounting gap: Distinct and ProjectDistinct now transfer their full retained-index reservation at the beginning of every active Next call, before source advancement or pending-decision/EOF paths.
+- Migration remains transactional: acquire the full balance in the new EvaluationContext before releasing the old reservation. A too-small new context leaves the old balance and source cursor unchanged.
+- Reject negative Distinct retained-resource requests.
+- Added regressions for duplicate/EOF and ProjectDistinct resume paths, including failed transfer atomicity and eventual cleanup.
+- Runtime commit: 2cd7704a5c49d8b81747fa3df74768dfde6f9ac4; test commit: c3b894d344f37a43778ec1137df444b45adfb9ac.
+- Hosted CI validation pending.
