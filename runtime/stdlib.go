@@ -585,7 +585,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
-			stdlibFunction("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind", "comparer"}, []int{3, 4}, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			stdlibFunctionWithOptional("Table.Group", []string{"table", "key", "aggregatedColumns", "groupKind", "comparer"}, []int{3, 4}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table(); if !ok { return Value{}, ErrTypeMismatch }
 				keys, err := textListOrSingle(a[1], ctx); if err != nil { return Value{}, err }
 				pairs, err := a[2].ListWithContext(ctx); if err != nil { return Value{}, err }
