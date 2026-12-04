@@ -3626,3 +3626,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Bound path-pool logical lifetime to one batch invocation.
 - [x] Add path identity, reconstruction, differential parity tests, and nested-path benchmarks.
 - [ ] Run gofmt, full tests, race tests, vet, and benchmark on exact HEAD; inspect CI and record measured results.
+
+
+## P7-652 — Structured lineage path differential stress coverage
+
+- [x] Add deterministic randomized DAG parity tests against the formatted-path reference.
+- [x] Cover shared routes, repeated path segments, terminal/unresolved states, and empty edge paths.
+- [x] Verify workspace reuse across different graph batches.
+- [x] Add deep-path benchmarks for 2/8/32 segments and 64 roots.
+- [ ] Run gofmt, full tests, race tests, vet, and benchmarks on exact HEAD; inspect CI and record measured results.
