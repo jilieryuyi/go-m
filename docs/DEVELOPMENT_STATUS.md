@@ -6368,3 +6368,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Together with P7-587, the failure matrix now covers Go errors, M errors, cancellation, row-coordinate diagnostics, reservation cleanup, and same-context recovery.
 - Test-only change; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
 - Validation is pending actual runner execution; the current Actions jobs have repeatedly terminated with runner_id 0 and empty steps.
+
+
+## P7-589 — NestedJoin null-key semantics (2026-12-04)
+
+- Added regression coverage establishing the current scalar-key behavior: Null matches Null, while Null does not match a non-null text key.
+- Added a comparer-driven null-key case, proving custom comparers receive Null values and determine the match result explicitly.
+- No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
+- Tests are committed but remain unverified until an Actions runner executes the Go test steps.
