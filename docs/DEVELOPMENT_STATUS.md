@@ -7470,3 +7470,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - GitHub Actions reported failure for the P8-15 document commit as well as the prior P8-14 document commit. The job log download endpoint returned a missing artifact and job-step summaries were empty, so the failing command cannot be attributed from available evidence.
 - A retry was requested for the P8-15 workflow. An additional typed-nil member-expression regression was committed after that workflow run; therefore it is not covered by the retry unless a new run is triggered for the latest HEAD.
 - Do not treat the workflow as passing. Run local `gofmt`, `go test ./...`, `go vet ./...`, and `go test -race ./...` or obtain a successful exact-HEAD Actions run before proceeding on test confidence.
+
+## P8-16 — Section document conformance and CI repair (2026-12-05)
+
+- Static inspection found and removed an unused `errors` import in `runtime/section.go`, a definite Go compile blocker that plausibly contributed to the previous CI failures; unavailable logs prevent attributing the historical failure with certainty.
+- Direct `EvaluateSection` now uses the same typed-nil expression guard as whole-document preflight.
+- Added empty-section export and source-order duplicate-section diagnostic regressions.
+- Fresh exact-HEAD Actions results and local Go test/vet/race results remain unverified. No passing claim is made.
