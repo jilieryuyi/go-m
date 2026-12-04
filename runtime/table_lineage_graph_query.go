@@ -345,7 +345,8 @@ type lineageBFSResult struct {
 	previous []int
 }
 
-type lineageTraversalOptions struct {
+// LineageTraversalOptions bounds indexed graph traversal. Zero limits are unlimited.
+type LineageTraversalOptions struct {
 	MaxDepth       int
 	MaxStates      int
 	TrackPrevious  bool
@@ -357,7 +358,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	ctx context.Context,
 	startPosition int,
 	reverse bool,
-	options lineageTraversalOptions,
+	options LineageTraversalOptions,
 	visitor func(currentPosition, nextPosition int) bool,
 ) (lineageBFSResult, error) {
 	if ctx == nil {
@@ -391,6 +392,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 		edges := i.forward[currentID]
 		if reverse { edges = i.reverse[currentID] }
 		for _, edge := range edges {
+			if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
 			nextID := edge.To
 			if reverse { nextID = edge.From }
 			nextPosition, exists := i.positions[nextID]
@@ -408,7 +410,7 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	return result, nil
 }
 
-func (i *TableLineageGraphIndex) traverseWithContext(ctx context.Context, start string, reverse bool, options lineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
+func (i *TableLineageGraphIndex) traverseWithContext(ctx context.Context, start string, reverse bool, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
 	if i == nil { return nil, nil }
 	startPosition, ok := i.positions[start]
 	if !ok {
@@ -432,7 +434,7 @@ func (i *TableLineageGraphIndex) traverseWithContext(ctx context.Context, start 
 }
 
 func (i *TableLineageGraphIndex) traverse(start string, reverse bool) []ColumnLineageGraphNode {
-	result, _ := i.traverseWithContext(context.Background(), start, reverse, lineageTraversalOptions{})
+	result, _ := i.traverseWithContext(context.Background(), start, reverse, LineageTraversalOptions{})
 	return result
 }
 
@@ -441,19 +443,29 @@ func (i *TableLineageGraphIndex) Upstream(nodeID string) []ColumnLineageGraphNod
  return i.traverse(nodeID,false)
 }
 
+// UpstreamWithContext returns transitive input dependencies with optional traversal limits.
+func (i *TableLineageGraphIndex) UpstreamWithContext(ctx context.Context, nodeID string, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
+	return i.traverseWithContext(ctx, nodeID, false, options)
+}
+
 // Downstream returns transitive outputs in graph node order.
 func (i *TableLineageGraphIndex) Downstream(nodeID string) []ColumnLineageGraphNode {
  return i.traverse(nodeID,true)
 }
 
+// DownstreamWithContext returns transitive outputs with optional traversal limits.
+func (i *TableLineageGraphIndex) DownstreamWithContext(ctx context.Context, nodeID string, options LineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
+	return i.traverseWithContext(ctx, nodeID, true, options)
+}
+
 // FindPath returns the deterministic shortest output-to-input path.
 func (i *TableLineageGraphIndex) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
-	path, found, _ := i.FindPathWithContext(context.Background(), fromID, toID, lineageTraversalOptions{})
+	path, found, _ := i.FindPathWithContext(context.Background(), fromID, toID, LineageTraversalOptions{})
 	return path, found
 }
 
 // FindPathWithContext returns the deterministic shortest path subject to context and traversal budgets.
-func (i *TableLineageGraphIndex) FindPathWithContext(ctx context.Context, fromID, toID string, options lineageTraversalOptions) ([]ColumnLineageGraphNode, bool, error) {
+func (i *TableLineageGraphIndex) FindPathWithContext(ctx context.Context, fromID, toID string, options LineageTraversalOptions) ([]ColumnLineageGraphNode, bool, error) {
 	if i == nil { return nil, false, nil }
 	if ctx == nil { return nil, false, fmt.Errorf("lineage traversal context is nil") }
 	fromPosition, fromOK := i.positions[fromID]
