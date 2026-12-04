@@ -268,3 +268,35 @@ func TestTableColumnImpactReportIncludesSameNamedColumnsFromDifferentInputs(t *t
 		t.Fatalf("qualified impact report = %#v", qualified)
 	}
 }
+
+
+func TestTableLineageGraphValidateRejectsEmptyRootFields(t *testing.T) {
+	for _, root := range []TableLineageRoot{
+		{OutputName: "", NodeID: "n0"},
+		{OutputName: "out", NodeID: ""},
+	} {
+		graph := TableLineageGraph{
+			Roots: []TableLineageRoot{root},
+			Nodes: []ColumnLineageGraphNode{{
+				ID: "n0", PlanNodeID: "p0", Operation: "Source",
+				Column: "out", Terminal: true,
+			}},
+		}
+		if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty root") {
+			t.Errorf("root %#v: expected empty-root error, got %v", root, err)
+		}
+	}
+}
+
+func TestTableLineageGraphValidateRejectsUnknownRootNode(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "missing"}},
+		Nodes: []ColumnLineageGraphNode{{
+			ID: "n0", PlanNodeID: "p0", Operation: "Source",
+			Column: "out", Terminal: true,
+		}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "unknown node") {
+		t.Fatalf("expected unknown root node error, got %v", err)
+	}
+}
