@@ -392,3 +392,43 @@ func TestValueEqualityStateResumesDynamicListAfterRowBudget(t *testing.T) {
 		t.Fatalf("generated item counts = (%d, %d), want (2, 2)", len(left.listGenerator.items), len(right.listGenerator.items))
 	}
 }
+
+
+func TestDistinctFallbackStreamsDynamicListEqualityAcrossRetry(t *testing.T) {
+	cancelled, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	rightCalls := 0
+	existing := equalityRecord(t, RecordField{Name: "key", Value: equalityGenerator([]Value{
+		NumberFromInt64(1), NumberFromInt64(2),
+	}, nil)})
+	incoming := equalityRecord(t, RecordField{Name: "key", Value: equalityGenerator([]Value{
+		NumberFromInt64(1), NumberFromInt64(2),
+	}, func(index int64) error {
+		rightCalls++
+		if index == 0 && rightCalls == 1 {
+			cancel()
+			return context.Canceled
+		}
+		return nil
+	})})
+	iterator := &distinctTableIterator{
+		keyNames: []string{"key"},
+		seen:     make(map[string]struct{}),
+		fallback: []Value{existing},
+	}
+	if keep, err := iterator.accept(incoming, NewEvaluationContextWithContext(cancelled)); !errors.Is(err, context.Canceled) || keep {
+		t.Fatalf("first accept = (%t, %v), want cancellation", keep, err)
+	}
+	if iterator.pendingEquality == nil || iterator.fallbackCursor != 0 {
+		t.Fatalf("dynamic comparison checkpoint lost: pending=%t cursor=%d", iterator.pendingEquality != nil, iterator.fallbackCursor)
+	}
+	if keep, err := iterator.accept(incoming, NewEvaluationContext()); err != nil || keep {
+		t.Fatalf("retry accept = (%t, %v), want duplicate rejection", keep, err)
+	}
+	if iterator.pendingEquality != nil || iterator.fallbackCursor != 0 || iterator.index != 1 {
+		t.Fatalf("committed duplicate state: pending=%t cursor=%d index=%d", iterator.pendingEquality != nil, iterator.fallbackCursor, iterator.index)
+	}
+	if rightCalls != 4 {
+		t.Fatalf("right generator calls = %d, want 4 (transient error, two values, EOF)", rightCalls)
+	}
+}
