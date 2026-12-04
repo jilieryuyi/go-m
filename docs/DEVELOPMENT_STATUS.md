@@ -5300,4 +5300,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added an M-source regression for a catch parameter named `row` shadowing `let row = _`.
 - Dynamic and control-flow-dependent dependencies remain conservative; no runtime path evaluation is inferred.
 - Documentation: [P7-474](P7-474.md).
-- Exact-HEAD Go tests and hosted CI remain unverified; no passing validation is claimed.
+- The exact-HEAD Actions run failed before a runner was assigned (job has `runner_id: 0`, empty `runner_name`, and no steps); retrying the failed job produced the same result. This is an infrastructure-level startup failure, not evidence that Go tests passed or failed. Exact-HEAD Go tests remain unverified.
