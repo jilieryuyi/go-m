@@ -6045,4 +6045,4 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Generic Callable named-argument rejection now precedes argument evaluation.
 - Added a shared host-context guard and applied it before/after native execution and before/after Closure body execution, preventing successful results from escaping canceled calls.
 - Added tests for eager arity preflight, named eager source evaluation order, and cancellation during eager/lazy native and Closure execution.
-- CI runner-allocation failures remain inconclusive; no test pass is claimed without an executed workflow.
+- Exact-HEAD workflow run 47303765945 failed on both attempts before runner allocation (`runner_id=0`, empty step list); no Go tests or static checks ran, so the result is inconclusive.
