@@ -34,10 +34,11 @@ func recordAdvancedFunctions() []*NativeFunction {
 }
 
 func recordFieldThunks(record Value) ([]LazyRecordField, error) {
-	if record.Kind() != KindRecord { return nil, ErrTypeMismatch }
-	if record.lazyFields != nil { return append([]LazyRecordField(nil), record.lazyFields...), nil }
-	fields := make([]LazyRecordField, len(record.record))
-	for i, field := range record.record {
+	backing, ok := record.recordBackingValue()
+	if !ok { return nil, ErrTypeMismatch }
+	if backing.lazyFields != nil { return append([]LazyRecordField(nil), backing.lazyFields...), nil }
+	fields := make([]LazyRecordField, len(backing.record))
+	for i, field := range backing.record {
 		value := field.Value
 		fields[i] = LazyRecordField{Name:field.Name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })}
 	}
@@ -190,14 +191,16 @@ func (it *recordTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	if it.closed { return Value{}, false, nil }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	count := len(it.record.record)
-	if it.record.lazyFields != nil { count = len(it.record.lazyFields) }
+	backing, ok := it.record.recordBackingValue()
+	if !ok { return Value{}, false, ErrTypeMismatch }
+	count := len(backing.record)
+	if backing.lazyFields != nil { count = len(backing.lazyFields) }
 	if it.index >= count { return Value{}, false, nil }
 	var name string
-	if it.record.lazyFields != nil {
-		name = it.record.lazyFields[it.index].Name
+	if backing.lazyFields != nil {
+		name = backing.lazyFields[it.index].Name
 	} else {
-		name = it.record.record[it.index].Name
+		name = backing.record[it.index].Name
 	}
 	value, found, err := it.record.FieldWithContext(name, context)
 	if err != nil { return Value{}, false, fmt.Errorf("Record.ToTable field %q: %w", name, err) }
@@ -215,7 +218,7 @@ func (it *recordTableIterator) Close() error { it.closed = true; return nil }
 
 func recordToTable(args []Value, _ *EvaluationContext) (Value, error) {
 	record := args[0]
-	if record.Kind() != KindRecord { return Value{}, ErrTypeMismatch }
+	if !record.IsRecordLike() { return Value{}, ErrTypeMismatch }
 	table, err := NewLazyTable(
 		[]TableColumn{{Name:"Name", TypeName:"text"}, {Name:"Value", TypeName:"any"}},
 		func() (TableRowIterator, error) { return &recordTableIterator{record:record}, nil },
@@ -263,9 +266,10 @@ func recordFromTable(args []Value, context *EvaluationContext) (result Value, re
 
 func recordFieldCount(args []Value, _ *EvaluationContext) (Value, error) {
 	record := args[0]
-	if record.Kind() != KindRecord { return Value{}, ErrTypeMismatch }
-	count := len(record.record)
-	if record.lazyFields != nil { count = len(record.lazyFields) }
+	backing, ok := record.recordBackingValue()
+	if !ok { return Value{}, ErrTypeMismatch }
+	count := len(backing.record)
+	if backing.lazyFields != nil { count = len(backing.lazyFields) }
 	return NumberFromInt64(int64(count)), nil
 }
 
