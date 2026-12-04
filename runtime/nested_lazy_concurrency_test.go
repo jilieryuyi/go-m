@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -114,5 +115,58 @@ func TestNestedLazyListConcurrentItemDemandGeneratesPrefixOnce(t *testing.T) {
 	}
 	if got := generated.Load(); got != 8 {
 		t.Fatalf("nested list generated items = %d, want exactly the prefix 0..7", got)
+	}
+}
+
+
+func TestNestedLazyFieldCanceledOwnerAllowsLiveWaiterTakeover(t *testing.T) {
+	var calls atomic.Int32
+	entered := make(chan struct{})
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "value", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			if calls.Add(1) == 1 {
+				close(entered)
+				<-eval.HostContext().Done()
+				return Value{}, eval.HostContext().Err()
+			}
+			return NumberFromInt64(91), nil
+		})},
+	})
+
+	ownerCtx, cancelOwner := context.WithCancel(context.Background())
+	ownerResult := make(chan error, 1)
+	go func() {
+		value, found, err := record.FieldWithContext("value", NewEvaluationContextWithContext(ownerCtx))
+		if err == nil && (!found || value.String() != "91") {
+			err = ErrTypeMismatch
+		}
+		ownerResult <- err
+	}()
+
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		cancelOwner()
+		t.Fatal("nested lazy field evaluator did not start")
+	}
+
+	waiterResult := make(chan error, 1)
+	go func() {
+		value, found, err := record.FieldWithContext("value", NewEvaluationContext())
+		if err == nil && (!found || value.String() != "91") {
+			err = ErrTypeMismatch
+		}
+		waiterResult <- err
+	}()
+
+	cancelOwner()
+	if err := <-ownerResult; !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled owner error = %v, want context.Canceled", err)
+	}
+	if err := <-waiterResult; err != nil {
+		t.Fatalf("live waiter did not take over nested field evaluation: %v", err)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("nested field evaluator calls = %d, want canceled attempt plus one takeover", got)
 	}
 }
