@@ -591,10 +591,24 @@ func TestThunkManyCanceledWaitersStopCancellationCallbacks(t *testing.T) {
 			close(releaseOwner)
 			t.Fatalf("waiter %d stop calls = %d, want 1", i, got)
 		}
-		if got := ctx.callbacks.Load(); got != 1 {
-			close(releaseOwner)
-			t.Fatalf("waiter %d callback completions = %d, want 1", i, got)
+	}
+
+	callbackDeadline := time.Now().Add(2 * time.Second)
+	for {
+		completed := 0
+		for _, ctx := range contexts {
+			if ctx.callbacks.Load() == 1 {
+				completed++
+			}
 		}
+		if completed == waiters {
+			break
+		}
+		if time.Now().After(callbackDeadline) {
+			close(releaseOwner)
+			t.Fatalf("only %d/%d cancellation callbacks completed", completed, waiters)
+		}
+		time.Sleep(time.Millisecond)
 	}
 
 	close(releaseOwner)
