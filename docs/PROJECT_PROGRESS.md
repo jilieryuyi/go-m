@@ -2170,3 +2170,13 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Concurrent failures are inspected in deterministic schedule order, preferring the originating evaluator/dependency error over sibling cancellation errors.
 - Commits: 6a85914 (fixed worker pool), 3355a8c (error classification import).
 - CI workflow runs and commit status checks were queried but returned no runs/statuses. Local Go test, race, vet, formatting, and benchmark execution remain unverified.
+
+## P7-682 — Successful-result cache publication
+
+- Added `ExecuteTableLineageGraphRevisionWithCache` as a cache-aware execution entry point. It validates the cache and execution context, builds the semantic graph index once, and resolves every recompute-node cache key before invoking evaluators.
+- Recomputed values are written to the supplied result cache only after the entire scheduled execution succeeds. Evaluator failures and cancellation therefore do not publish partial values from a failed run.
+- Reusable values continue to enter through the revision plan's confirmed cache hits; this wrapper writes only nodes explicitly listed for recomputation.
+- Added tests for successful result publication, no cache writes after evaluator failure, and pre-execution validation.
+- Cache publication uses the existing `Set` interface, which has no transactional/batch-write contract. The guarantee is no publication on execution failure, not crash-atomic multi-key persistence.
+- Commits: cff4c81 (cache-aware execution entry point), 5d22f7b (single semantic index for key generation), 856b729 (publication tests), 90ff662 (test naming clarification).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
