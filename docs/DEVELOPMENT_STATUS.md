@@ -5329,3 +5329,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regression coverage for all three access origins, repeated references, source spans, and result isolation.
 - Documentation: [P7-477](P7-477.md).
 - Exact-HEAD Go tests remain unverified because hosted Actions jobs are failing before runner assignment.
+
+## P7-478 — Expression provenance in table lineage (2026-12-04)
+
+- Persisted proven `ColumnDependencyReference` records on generated `ColumnLineage` entries created by `Table.AddColumn`.
+- Added reference metadata to column-lineage graph edges in both single-column and whole-table graph APIs. Edges remain grouped by source column while retaining repeated expression references.
+- Reference metadata includes access kind and AST source span; cloning and graph construction preserve detached slices.
+- Added end-to-end coverage for implicit row access, explicit row parameter access, let-bound aliases, repeated source references, and graph detachment.
+- Documentation: [P7-478](P7-478.md).
+- Exact-HEAD Go tests remain unverified pending a hosted runner allocation.
