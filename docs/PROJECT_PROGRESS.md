@@ -1384,3 +1384,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a linear retained-row comparison path for arbitrary comparers and threaded it through fused projection/filter plans.
 - Added source-level tests for comparer semantics and result-type validation.
 - StandardLibraryVersion: 71. Test execution remains unverified; no pass is claimed.
+
+
+## 2026-12-04 — P7-455 Table.Group comparer support
+
+- Implemented the fifth optional `Table.Group` comparer argument.
+- Supports scalar and composite grouping keys, comparer error propagation and numeric comparator results (zero means equal).
+- Uses linear matching for custom comparers; default grouping retains its existing hash path.
+- Added source-level tests for case-insensitive and composite key grouping plus invalid comparer values.
+- StandardLibraryVersion: 72. Runtime tests are not yet verified.
