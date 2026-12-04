@@ -6115,3 +6115,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Fixed nil-slice cloning so nil stays nil and non-nil empty stays non-nil empty across function, let, invocation, projection, list, record, type, program, and section nodes.
 - Added regression coverage for program/section slice shape.
 - Local tests remain unexecuted; CI result is pending.
+
+
+## P7-560 — Reusable expression snapshot plans (2026-12-04)
+
+- Added `Evaluator.CompileExpression` and immutable `ExecutionPlan` wrappers.
+- A plan owns a deep-cloned AST snapshot and can be evaluated repeatedly against different environments and evaluation contexts.
+- Added regression tests for AST mutation isolation, environment reuse, lazy let/list behavior, nil inputs, and nil receivers.
+- Scope is intentionally a prepared AST snapshot, not bytecode or a compiled dispatch graph. Local tests remain unexecuted; CI is pending.
