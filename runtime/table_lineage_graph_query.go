@@ -1331,6 +1331,9 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPaths(query TableColumnImpactQ
 // TraceColumnImpactPathsWithContext enumerates concrete source routes with cancellation and resource budgets.
 func (i *TableLineageGraphIndex) TraceColumnImpactPathsWithContext(ctx context.Context, query TableColumnImpactQuery) ([]TableColumnImpact, error) {
 	if err := validateLineageTraversal(ctx, LineageTraversalOptions{MaxDepth: query.MaxDepth, MaxStates: query.MaxStates}); err != nil { return nil, err }
+	if query.MaxPaths < 0 {
+		return nil, fmt.Errorf("lineage impact path limit cannot be negative")
+	}
 	if i == nil {
 		return nil, fmt.Errorf("cannot trace impact on a nil lineage graph index")
 	}
