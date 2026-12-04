@@ -835,48 +835,53 @@ func NewStandardLibrary() (map[string]Value, error) {
 		},
 		"Record": {
 
-			stdlibFunction("Record.AddField", []string{"record", "field", "value"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
+			stdlibFunction("Record.AddField", []string{"record", "field", "value"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text()
 				if !ok { return Value{}, ErrTypeMismatch }
-				fields, err := a[0].FieldsWithContext(ctx)
+				fields, err := recordFieldThunks(a[0])
 				if err != nil { return Value{}, err }
-				for _, field := range fields { if field.Name == name { return Value{}, fmt.Errorf("Record.AddField: field %q already exists", name) } }
-				fields = append(fields, RecordField{Name: name, Value: a[2]})
-				return RecordValue(fields...)
+				for _, field := range fields {
+					if field.Name == name { return Value{}, fmt.Errorf("Record.AddField: field %q already exists", name) }
+				}
+				value := a[2]
+				fields = append(fields, LazyRecordField{Name:name, Thunk:NewThunk(func(*EvaluationContext) (Value, error) { return value, nil })})
+				return lazyRecordValue(fields), nil
 			}),
 			stdlibFunction("Record.RemoveFields", []string{"record", "fields"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				names, err := textListOrSingle(a[1], ctx)
 				if err != nil { return Value{}, err }
 				remove := make(map[string]struct{}, len(names))
 				for _, name := range names { remove[name] = struct{}{} }
-				fields, err := a[0].FieldsWithContext(ctx)
+				fields, err := recordFieldThunks(a[0])
 				if err != nil { return Value{}, err }
-				out := make([]RecordField, 0, len(fields))
-				for _, field := range fields { if _, found := remove[field.Name]; !found { out = append(out, field) } }
-				return RecordValue(out...)
+				out := make([]LazyRecordField, 0, len(fields))
+				for _, field := range fields {
+					if _, found := remove[field.Name]; !found { out = append(out, field) }
+				}
+				return lazyRecordValue(out), nil
 			}),
 			stdlibFunction("Record.SelectFields", []string{"record", "fields"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				names, err := textListOrSingle(a[1], ctx)
 				if err != nil { return Value{}, err }
-				fields, err := a[0].FieldsWithContext(ctx)
+				fields, err := recordFieldThunks(a[0])
 				if err != nil { return Value{}, err }
-				byName := make(map[string]Value, len(fields))
-				for _, field := range fields { byName[field.Name] = field.Value }
-				out := make([]RecordField, 0, len(names))
+				byName := make(map[string]LazyRecordField, len(fields))
+				for _, field := range fields { byName[field.Name] = field }
+				out := make([]LazyRecordField, 0, len(names))
 				seen := make(map[string]struct{}, len(names))
 				for _, name := range names {
 					if _, duplicate := seen[name]; duplicate { return Value{}, fmt.Errorf("Record.SelectFields: duplicate field %q", name) }
 					seen[name] = struct{}{}
-					value, found := byName[name]
+					field, found := byName[name]
 					if !found { return Value{}, fmt.Errorf("Record.SelectFields: field %q not found", name) }
-					out = append(out, RecordField{Name:name, Value:value})
+					out = append(out, field)
 				}
-				return RecordValue(out...)
+				return lazyRecordValue(out), nil
 			}),
 			stdlibFunction("Record.RenameFields", []string{"record", "renames"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				pairs, err := a[1].ListWithContext(ctx)
 				if err != nil { return Value{}, err }
-				fields, err := a[0].FieldsWithContext(ctx)
+				fields, err := recordFieldThunks(a[0])
 				if err != nil { return Value{}, err }
 				index := make(map[string]int, len(fields))
 				for i, field := range fields { index[field.Name] = i }
@@ -893,15 +898,20 @@ func NewStandardLibrary() (map[string]Value, error) {
 					renamed[oldName] = struct{}{}
 					fields[fieldIndex].Name = newName
 				}
-				return RecordValue(fields...)
+				outputNames := make(map[string]struct{}, len(fields))
+				for _, field := range fields {
+					if _, duplicate := outputNames[field.Name]; duplicate { return Value{}, fmt.Errorf("Record.RenameFields: duplicate output field %q", field.Name) }
+					outputNames[field.Name] = struct{}{}
+				}
+				return lazyRecordValue(fields), nil
 			}),
 			stdlibFunction("Record.Combine", []string{"records"}, listUnary, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				records, err := a[0].ListWithContext(ctx)
 				if err != nil { return Value{}, err }
-				fields := make([]RecordField, 0)
+				fields := make([]LazyRecordField, 0)
 				seen := make(map[string]struct{})
 				for i, record := range records {
-					recordFields, fieldErr := record.FieldsWithContext(ctx)
+					recordFields, fieldErr := recordFieldThunks(record)
 					if fieldErr != nil { return Value{}, fmt.Errorf("Record.Combine item %d: %w", i, fieldErr) }
 					for _, field := range recordFields {
 						if _, duplicate := seen[field.Name]; duplicate { return Value{}, fmt.Errorf("Record.Combine: duplicate field %q", field.Name) }
@@ -909,7 +919,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 						fields = append(fields, field)
 					}
 				}
-				return RecordValue(fields...)
+				return lazyRecordValue(fields), nil
 			}),
 			stdlibFunction("Record.Field", []string{"record", "field"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				name, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; value, found, err := a[0].FieldWithContext(name, ctx); if err != nil { return Value{}, err }; if !found { return Value{}, fmt.Errorf("record field %q not found", name) }; return value, nil
