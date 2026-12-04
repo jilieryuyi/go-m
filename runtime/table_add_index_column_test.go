@@ -68,3 +68,43 @@ func TestAddIndexColumnDetectsOverflow(t *testing.T) {
 		t.Fatal("expected index overflow")
 	}
 }
+
+func TestAddIndexColumnExposesPassThroughLineageOnly(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "label", TypeName: "text"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "label", Value: TextValue("one")},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := source.AddIndexColumn(nil, "row_number", 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := result.Plan()
+	if plan.Operation != "AddIndexColumn" {
+		t.Fatalf("plan operation = %q", plan.Operation)
+	}
+	if len(plan.Children) != 1 {
+		t.Fatalf("plan children = %d, want 1", len(plan.Children))
+	}
+	if len(plan.ColumnLineage) != 2 {
+		t.Fatalf("lineage = %#v, want only two pass-through mappings", plan.ColumnLineage)
+	}
+	for i, name := range []string{"id", "label"} {
+		lineage := plan.ColumnLineage[i]
+		if lineage.OutputName != name || lineage.SourceName != name {
+			t.Errorf("lineage[%d] = %#v, want identity mapping for %q", i, lineage, name)
+		}
+	}
+	for _, lineage := range plan.ColumnLineage {
+		if lineage.OutputName == "row_number" {
+			t.Fatal("generated row index must not claim an input-column source")
+		}
+	}
+}
