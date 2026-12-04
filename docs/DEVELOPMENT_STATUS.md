@@ -6359,3 +6359,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Both failure paths assert that invocation-local byte reservations are fully released.
 - Test-only change; runtime implementation and StandardLibraryVersion remain unchanged.
 - CI has not yet supplied a trustworthy test result; inspect the exact-head Actions run before treating this batch as validated.
+
+
+## P7-588 — NestedJoin comparer retry and M error propagation (2026-12-04)
+
+- Added a transient comparer failure followed by a successful retry using the same EvaluationContext; the failed invocation must release all temporary byte reservations and must not poison the next invocation.
+- Added coverage for a comparer returning an M Error value, verifying that the error is propagated through the NestedJoin boundary rather than treated as a comparison result.
+- Together with P7-587, the failure matrix now covers Go errors, M errors, cancellation, row-coordinate diagnostics, reservation cleanup, and same-context recovery.
+- Test-only change; no runtime implementation or public standard-library surface changed. StandardLibraryVersion remains 76.
+- Validation is pending actual runner execution; the current Actions jobs have repeatedly terminated with runner_id 0 and empty steps.
