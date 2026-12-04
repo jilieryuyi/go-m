@@ -1576,12 +1576,12 @@ func (i *TableLineageGraphIndex) traverseManyWithContext(
 
 	maxStates := options.MaxStates
 	if maxStates == 0 {
-		maxStates = len(i.graph.Nodes)
+		maxStates = len(i.slotIDs)
 	}
 	workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
 	workspace.denseStateCount = 0
-	if shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
-		workspace.denseStateCount = len(i.graph.Nodes)
+	if shouldUseDenseLineageVisited(len(i.slotIDs), maxStates) {
+		workspace.denseStateCount = len(i.slotIDs)
 	}
 	defer releaseLineageIndexWorkspace(workspace)
 
