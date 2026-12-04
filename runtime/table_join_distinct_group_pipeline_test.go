@@ -153,9 +153,8 @@ func TestJoinDistinctGroupFilterProjectPipelineSharesBudgetAndProjectsOutput(t *
 		Implementation: func(args []Value) (Value, error) {
 			amount, found := args[0].Field("amount")
 			if !found { return Value{}, errors.New("filter input is missing amount") }
-			number, ok := amount.Number()
-			if !ok { return Value{}, ErrTypeMismatch }
-			return LogicalValue(number.Cmp(NumberFromInt64(10).NumberValue()) == 0), nil
+			if _, ok := amount.Number(); !ok { return Value{}, ErrTypeMismatch }
+			return LogicalValue(amount.String() == "10"), nil
 		},
 	})
 	filtered, err := grouped.SelectRowsLazy(predicate)
