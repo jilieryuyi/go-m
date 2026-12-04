@@ -309,3 +309,58 @@ func TestRecordTransformFieldsClosureCallbackRejectsInvalidResult(t *testing.T) 
 		t.Fatalf("error = %v, want invalid callback result error", err)
 	}
 }
+
+
+func TestInvokeMFunctionLegacyCallbackReleasesDepthOnEveryFailurePath(t *testing.T) {
+	tests := []struct {
+		name string
+		callable Callable
+		wantPanic any
+		wantError bool
+	}{
+		{
+			name: "panic",
+			callable: panicLegacyCallable{},
+			wantPanic: "legacy extension panic",
+		},
+		{
+			name: "M error",
+			callable: fixedValueLegacyCallable{value: ErrorValue("callback failed", NullValue())},
+			wantError: true,
+		},
+		{
+			name: "invalid value",
+			callable: fixedValueLegacyCallable{value: Value{}},
+			wantError: true,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
+			invoke := func() {
+				_, err := invokeMFunction(FunctionValue(test.callable), nil, ctx)
+				if test.wantError && err == nil {
+					t.Fatal("invokeMFunction returned no error")
+				}
+				if !test.wantError && err != nil {
+					t.Fatalf("invokeMFunction error = %v", err)
+				}
+			}
+			if test.wantPanic != nil {
+				func() {
+					defer func() {
+						if recovered := recover(); recovered != test.wantPanic {
+							t.Fatalf("panic = %v, want %v", recovered, test.wantPanic)
+						}
+					}()
+					invoke()
+				}()
+			} else {
+				invoke()
+			}
+			if depth := ctx.DepthConsumed(); depth != 0 {
+				t.Fatalf("callback failure leaked depth frames: %d", depth)
+			}
+		})
+	}
+}
