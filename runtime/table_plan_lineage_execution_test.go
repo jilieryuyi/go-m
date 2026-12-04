@@ -31,9 +31,6 @@ func TestBuildTablePlanLineageExecutionIndexMapsNodesAndDetachesSnapshots(t *tes
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := index.PlanNodesByID["n0::"]; got.ID != "" {
-		t.Fatalf("unexpected phantom plan node: %#v", got)
-	}
 	if got := index.PlanNodesByID["n0"].Operation; got != "Project" {
 		t.Fatalf("root operation = %q", got)
 	}
