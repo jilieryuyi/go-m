@@ -6875,3 +6875,8 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The calculation examines both before and after snapshots, preserving removed-output impact and newly added output impact. Shared DAG changes fan out to all consuming roots; disconnected outputs are excluded.
 - Added regressions for shared-node fan-out and unaffected independent roots.
 - Complexity is currently per-root traversal; multi-source/cached reachability optimization is deferred until benchmarks justify it. Exact-HEAD Go validation remains pending.
+
+
+### P7-640 implementation refinement
+
+- Replaced per-output forward graph walks with reverse adjacency plus a multi-source traversal from changed nodes and edge endpoints. Impact classification is now O(V+E) per before/after snapshot, followed by stable root-order emission.
