@@ -5338,3 +5338,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added end-to-end coverage for implicit row access, explicit row parameter access, let-bound aliases, repeated source references, and graph detachment.
 - Documentation: [P7-478](P7-478.md).
 - Exact-HEAD Go tests remain unverified pending a hosted runner allocation.
+
+## P7-479 — Lineage propagation through rename and duplication (2026-12-04)
+
+- Added explicit `ColumnLineage` mappings for `Table.RenameColumns`, including old-name to new-name mappings.
+- Added mappings for `Table.DuplicateColumn`, including the duplicate output's dependency on its original source field and pass-through mappings for existing columns.
+- Existing `SelectColumns`, `TransformColumnNames`, and `TransformColumns` mappings continue to carry structural identity across those operators; expression references remain attached to the originating AddColumn edge in the expanded graph.
+- Added end-to-end graph tests for AddColumn followed by RenameColumns and DuplicateColumn.
+- Arbitrary transformation closures remain opaque; no cross-column dependencies are inferred from their bodies.
+- Documentation: [P7-479](P7-479.md).
+- Exact-HEAD CI remains unverified because the hosted runner fails before executing steps.
