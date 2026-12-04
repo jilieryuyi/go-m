@@ -5039,4 +5039,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added regressions proving Filter and Transform return the original source Close error on a subsequent Next, without invoking source Close a second time.
 - Runtime commits: e5084fad658dabdd3615f8466c9a1fe4626cffb0, 069d486bd9a49567a855c215d4467379e246e812.
 - Test commit: bdc23d830ba8f4096aaa8d3b55da535a9acf6850.
-- Hosted CI and local Go test validation pending.
+- Actions run #4283 (47254768302) completed as failure, but the job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. This is infrastructure-inconclusive, not evidence of a code test failure or success.
