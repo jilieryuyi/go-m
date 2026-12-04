@@ -262,6 +262,14 @@ type ErrorExpr struct {
 
 func (*ErrorExpr) expr() {}
 
+// InvalidExpr marks a source expression that could not be parsed. It is not
+// the M language's error expression and must never be evaluated as one.
+type InvalidExpr struct {
+	Base
+}
+
+func (*InvalidExpr) expr() {}
+
 type TryExpr struct {
 	Base
 	Expression Expr
