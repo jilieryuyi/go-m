@@ -475,3 +475,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-477 — Column reference provenance](docs/P7-477.md)
 
 - [P7-478 — Expression provenance in table lineage](docs/P7-478.md)
+
+- [P7-479 — Lineage propagation through rename and duplication](docs/P7-479.md)
