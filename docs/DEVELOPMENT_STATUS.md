@@ -6426,3 +6426,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The test mutates a detached Plan snapshot's nested source path and verifies a fresh snapshot remains unchanged.
 - Existing TraceColumnLineageGraph consumes source Path metadata when creating dependency edges; no graph traversal semantics were changed in this step.
 - Runtime metadata only; M standard-library API and StandardLibraryVersion remain unchanged.
+
+- Added a direct TraceColumnLineageGraph assertion confirming the NestedJoin node emits separate path-qualified edges for the right join key and payload.
