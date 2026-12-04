@@ -30,6 +30,9 @@ const (
 	distinctHashIndexKeyEntryOverheadBytes int64 = 96
 )
 
+// tableHashIndexKeyEntryBytes estimates one logical encoded-key directory
+// entry, including the key bytes and a fixed entry/header allowance. It does
+// not claim to measure Go map buckets, load-factor slack, or allocator classes.
 func tableHashIndexKeyEntryBytes(encoded string) int64 {
 	return int64(len(encoded)) + tableHashIndexKeyEntryOverheadBytes
 }
