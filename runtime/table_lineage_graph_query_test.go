@@ -628,3 +628,51 @@ func TestLineageTraversalWorkspaceGenerationReuse(t *testing.T) {
 		t.Fatal("generation wrap retained stale visited mark")
 	}
 }
+
+
+func TestTableLineageGraphIndexBatchTraversal(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Column: "left"},
+			{ID: "right", PlanNodeID: "p2", Column: "right"},
+			{ID: "shared", PlanNodeID: "p3", Column: "shared"},
+			{ID: "leaf-a", PlanNodeID: "p4", Column: "a", Terminal: true},
+			{ID: "leaf-b", PlanNodeID: "p5", Column: "b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left"}, {From: "root", To: "right"},
+			{From: "left", To: "shared"}, {From: "right", To: "shared"},
+			{From: "shared", To: "leaf-a"}, {From: "shared", To: "leaf-b"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create graph index: %v", err)
+	}
+
+	upstream, err := index.UpstreamManyWithContext(context.Background(), []string{"left", "right", "left", "missing"}, LineageTraversalOptions{})
+	if err != nil {
+		t.Fatalf("batch upstream: %v", err)
+	}
+	if len(upstream) != 4 || upstream[0].ID != "shared" || upstream[1].ID != "leaf-a" || upstream[2].ID != "leaf-b" || upstream[3].ID != "root" {
+		t.Fatalf("unexpected batch upstream order/content: %#v", upstream)
+	}
+
+	downstream, err := index.DownstreamManyWithContext(context.Background(), []string{"leaf-a", "leaf-b", "leaf-a"}, LineageTraversalOptions{})
+	if err != nil {
+		t.Fatalf("batch downstream: %v", err)
+	}
+	if len(downstream) != 3 || downstream[0].ID != "root" || downstream[1].ID != "left" || downstream[2].ID != "right" {
+		t.Fatalf("unexpected batch downstream order/content: %#v", downstream)
+	}
+
+	if _, err := index.UpstreamManyWithContext(context.Background(), []string{"left", "right"}, LineageTraversalOptions{MaxStates: 1}); err == nil {
+		t.Fatal("batch traversal should enforce MaxStates independently for each root")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := index.DownstreamManyWithContext(ctx, []string{"leaf-a"}, LineageTraversalOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled batch traversal error = %v, want context.Canceled", err)
+	}
+}
