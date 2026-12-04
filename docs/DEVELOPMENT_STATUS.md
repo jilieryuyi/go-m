@@ -4704,3 +4704,13 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Byte-budget failure preserves the container pair; retry with a fresh context resumes safely.
 - Added regressions for atomic failed reservation, checkpoint preservation, and successful retry.
 - No public API or M syntax change. Formatting, tests, race, vet, and exact-HEAD CI remain unverified.
+
+
+## P7-369 — Incremental structural equality cursors (2026-12-04)
+
+- Reworked known-length List and Record equality to retain one cursor per active container instead of materializing all child values and pushing the full width onto the work stack.
+- Added indexed RecordFieldAtWithContext and RecordFieldCount APIs; lazy record fields are forced only when their index is reached.
+- Child comparison frames are reserved and appended one at a time. Budget/cancellation failures preserve the current parent index for retry.
+- Added lazy wide-List and lazy wide-Record tests proving later values are not forced before earlier comparisons complete and each thunk is forced once across retry.
+- Dynamic generator Lists still use the existing materialization fallback because safely pairing two independently advancing iterators requires buffered two-sided lookahead. This is explicitly left as follow-up work rather than claiming full streaming support.
+- No M syntax change. Formatting, unit tests, race, vet, and exact-HEAD CI remain unverified.
