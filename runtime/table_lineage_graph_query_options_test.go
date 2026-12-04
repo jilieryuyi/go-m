@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
@@ -284,5 +285,69 @@ func BenchmarkSourcesDependingOnOutputsWithOptionsManyRoots(b *testing.B) {
 		if _, err := index.SourcesDependingOnOutputsWithOptions(outputNames, options); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+
+type cancelAfterErrContext struct {
+	context.Context
+	checks   int
+	cancelAt int
+}
+
+func (c *cancelAfterErrContext) Err() error {
+	c.checks++
+	if c.checks >= c.cancelAt {
+		return context.Canceled
+	}
+	return nil
+}
+
+func TestSourcesDependingOnOutputsWithContextHonorsCancellation(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p2", Operation: "Project", Column: "out"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Project", Column: "middle"},
+			{ID: "source", PlanNodeID: "p0", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "middle"},
+			{From: "middle", To: "source"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create index: %v", err)
+	}
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := index.SourcesDependingOnOutputsWithContext(cancelled, []string{"out"}); err != context.Canceled {
+		t.Fatalf("pre-cancelled query error = %v, want context.Canceled", err)
+	}
+	if _, err := index.SourcesDependingOnOutputsWithContextAndOptions(nil, []string{"out"}, DefaultTableLineageOutputSourcesOptions()); err == nil {
+		t.Fatal("nil context should be rejected")
+	}
+
+	// The query starts successfully, then cancellation is observed from inside
+	// the BFS loop rather than only at method entry.
+	progressive := &cancelAfterErrContext{
+		Context:  context.Background(),
+		cancelAt: 4,
+	}
+	if _, err := index.SourcesDependingOnOutputsWithContext(progressive, []string{"out"}); err != context.Canceled {
+		t.Fatalf("in-traversal cancellation error = %v, want context.Canceled", err)
+	}
+	if progressive.checks < progressive.cancelAt {
+		t.Fatalf("context was checked only %d times", progressive.checks)
+	}
+
+	got, err := index.SourcesDependingOnOutputsWithContext(context.Background(), []string{"out"})
+	if err != nil {
+		t.Fatalf("uncancelled context query: %v", err)
+	}
+	if len(got) != 1 || len(got[0].Sources) != 1 || got[0].Sources[0].NodeID != "source" {
+		t.Fatalf("unexpected context query result: %#v", got)
 	}
 }
