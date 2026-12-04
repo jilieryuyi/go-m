@@ -5383,3 +5383,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 ### P7-482 verification note
 
 The GitHub Actions push run for the P7-482 head commit (run 47274394293) was retried. GitHub reported the single `test` job as failed with no step summaries; the job-log download returned `BlobNotFound`. This indicates the run did not provide executable test evidence. It does not establish a source-level test failure. Local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` have not been run in this environment.
+
+
+## P7-483 — Pivot and Unpivot lineage propagation (2026-12-04)
+
+- `Table.Unpivot` and `Table.UnpivotOtherColumns` now record many-to-one source dependencies for generated attribute/value fields; retained fields preserve direct identity mappings.
+- `Table.Pivot` now records key-field identity mappings and maps each generated pivot field to both attribute and value input columns.
+- Added plan assertions, whole-table graph validation, dependency-matrix tests, and `UnpivotOtherColumns` coverage.
+- Field-level dependencies do not claim row-level provenance or inspect arbitrary aggregation internals.
+- Documentation: [P7-483](P7-483.md).
+- Exact-HEAD gofmt, full Go tests, race, vet, and hosted CI remain unverified.
