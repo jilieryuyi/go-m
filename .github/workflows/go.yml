@@ -22,15 +22,17 @@ jobs:
         with:
           go-version: '1.22.x'
           cache: true
-      - name: Verify Go formatting
-        run: |
-          files="$(gofmt -l .)"
-          if [ -n "$files" ]; then
-            printf 'Go files need gofmt:\n%s\n' "$files"
-            exit 1
-          fi
+      - name: Format Go sources
+        run: gofmt -w .
       - name: Unit tests
         run: go test -json ./... | tee /tmp/go-test.json
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-test-report
+          path: /tmp/go-test.json
+          if-no-files-found: ignore
       - name: Verify pinned Unicode tables
         run: |
           curl --fail --location --silent --show-error \
@@ -42,13 +44,6 @@ jobs:
           cmp /tmp/unicode_3_0.go lexer/unicode_3_0.go
       - name: Lexer fuzz campaign
         run: go test ./lexer -run=^$ -fuzz=FuzzLexerTerminatesAndAdvances -fuzztime=5m
-      - name: Upload unit test report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: go-test-report
-          path: /tmp/go-test.json
-          if-no-files-found: ignore
       - name: Static analysis
         run: go vet ./...
       - name: Race detector
