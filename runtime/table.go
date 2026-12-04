@@ -1127,9 +1127,10 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if comparer.Kind() != KindInvalid && comparer.Kind() != KindNull {
 		if comparer.Kind() != KindFunction { return nil, fmt.Errorf("%w: sort comparer must be a function or null", ErrTypeMismatch) }
 	}
-	// Sorting is blocking. The detached source snapshot and ranking/key
-	// vectors are temporary; output rows and the resulting table have their
-	// own retained allocation charges.
+	// Sorting is blocking. The detached source snapshot, ranking/key
+	// vectors, and the output slice passed to the copying constructor are
+	// temporary working-set allocations. The resulting table owns and charges
+	// its own detached row slice and normalized records.
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
 	reserveWorking := func(bytes int64) error {
@@ -1235,7 +1236,7 @@ func (t *Table) SortBy(context *EvaluationContext, criteria []SortCriterion, com
 	if rowCount > maxInt64/24 {
 		return nil, fmt.Errorf("Table.Sort output row slice size overflow")
 	}
-	if err := context.consumeBytes(rowCount * 24); err != nil {
+	if err := reserveWorking(rowCount * 24); err != nil {
 		return nil, fmt.Errorf("Table.Sort output allocation: %w", err)
 	}
 	rows = make([]Value, len(ranked))
