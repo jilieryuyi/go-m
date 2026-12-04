@@ -129,11 +129,22 @@ func TestListGeneratorWaiterCancellationAfterFuncLifecycle(t *testing.T) {
 			t.Fatalf("canceled waiter %d remained blocked", i)
 		}
 	}
-	for i := 0; i < canceledCount; i++ {
-		if got := waiters[i].host.callbacksFinished.Load(); got != 1 {
-			close(releaseProducer)
-			t.Fatalf("canceled waiter %d callback completions = %d, want 1", i, got)
+	callbackDeadline := time.Now().Add(time.Second)
+	for {
+		finished := 0
+		for i := 0; i < canceledCount; i++ {
+			if waiters[i].host.callbacksFinished.Load() == 1 {
+				finished++
+			}
 		}
+		if finished == canceledCount {
+			break
+		}
+		if time.Now().After(callbackDeadline) {
+			close(releaseProducer)
+			t.Fatalf("only %d/%d cancellation callbacks completed", finished, canceledCount)
+		}
+		time.Sleep(time.Millisecond)
 	}
 
 	close(releaseProducer)
