@@ -6071,3 +6071,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Preserved nil handling and nil `TableType.Row` cloning; added package-internal unknown expression/type regressions.
 - This closes a forward-compatibility hole in P7-553 closure snapshots: every future AST node must be explicitly covered by clone logic.
 - Exact-HEAD CI remains pending. No local Go test, formatting, fuzz, vet, or race result is claimed.
+
+
+## P7-555 — Complete program and section AST snapshots (2026-12-04)
+
+- Added `ast.CloneProgram`, `ast.CloneSection`, and `ast.CloneSectionMember` to deep-copy complete document trees, including ordinary expressions, section/member names, attributes, nested values, and function bodies.
+- Nil program, section/member entries, and optional attributes remain nil; source spans and declaration flags are preserved by value-copying node bases/structs.
+- Added mutation-isolation tests that mutate nested expression, section attribute, member attribute, identifier, and function-body nodes after cloning.
+- This extends P7-553 closure AST ownership into a reusable document snapshot boundary. It does not clone runtime environments or promise thread safety for mutable runtime values.
+- Exact-HEAD Go execution and CI remain pending; no test pass is claimed.
