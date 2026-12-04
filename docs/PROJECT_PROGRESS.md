@@ -2096,3 +2096,14 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Reuse candidates are identity evidence only: cache consumers must still gate reuse on operator purity, external state, source versioning, and side-effect semantics. No cached execution values are stored by this index.
 - Commits: 363f888 (fingerprint/index API), fffefa9 (tests).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+
+## P7-676 — Lineage result cache foundation
+
+- Added the TableLineageResultCache interface and concurrency-safe MemoryTableLineageResultCache implementation with Get/Set/Delete/Clear and hit/miss/write/delete/entry statistics.
+- Added versioned SHA-256 cache keys derived from semantic node fingerprints plus a mandatory execution context. Callers must include source snapshot versions and all non-lineage inputs that affect evaluation to prevent stale or cross-tenant reuse.
+- Added TableLineageGraphNodeResultCacheKey for storing results against a concrete graph node and TableLineageGraphRevisionCacheLookups to resolve cross-revision semantic candidates into actual cache hits/misses and values.
+- Added tests for cache operations, nil values, clear semantics, execution-context isolation, concurrent access, cross-revision lookup and validation errors.
+- Cache values remain opaque and are not cloned; callers must treat cached values as immutable or provide their own safe copy/serialization policy. The memory cache is process-local and not a persistence layer.
+- Commits: 276c6b1 (cache interface and memory store), d2c1348 (cache/concurrency tests), 35abe0f (revision lookup integration), 237d40a (integration tests).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
