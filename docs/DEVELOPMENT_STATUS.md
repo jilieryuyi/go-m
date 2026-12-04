@@ -7068,3 +7068,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - GitHub Actions run #5968 for commit `14046836` failed about three seconds after creation.
 - The `test` job again has no exposed step list or logs URL, and the run has no artifacts. The failure point remains unknown; no code-level cause is established.
+
+
+## P7-658 — Indexed lineage subgraph extraction (2026-12-05)
+
+- The indexed SubgraphForOutputs path now traverses stable-slot forward adjacency directly instead of rebuilding a temporary string-keyed adjacency map.
+- Root selection preserves caller order and existing validation behavior; reachability uses stable slots and output slices are pre-sized.
+- Result nodes and edges retain source-snapshot order and are deep-cloned so returned data does not alias the immutable index snapshot.
+- Added parity, invalid-selection, shared-dependency, detached-result tests, and a map-reference versus indexed-slots benchmark on a 1,024-node chain.
+- Exact-HEAD gofmt, tests, race, vet, and benchmark remain unexecuted. Recent Actions runs expose no steps, logs, or artifacts; no pass or speedup is claimed.
