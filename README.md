@@ -54,6 +54,7 @@ See:
 - [P8-04 — Function type annotation recovery](docs/P8-04.md)
 - [P8-05 — Nested type delimiter recovery](docs/P8-05.md)
 - [P8-06 — Compound type dispatch and nesting](docs/P8-06.md)
+- [P8-07 — Type-value depth and AST span invariants](docs/P8-07.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
