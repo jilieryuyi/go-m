@@ -5241,3 +5241,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added tests for optional omission, null behavior and required-field rejection. Exact-HEAD test execution remains unverified.
 
 - P7-457 follow-up: added an M-source end-to-end regression path covering `NestedJoin → ExpandTableColumn → SelectColumns → TransformColumns`, including a case-insensitive join comparer. Execution remains unverified.
+
+
+## P7-458 — NestedJoin comparer and JoinKind matrix (2026-12-04)
+
+- Added a table-level regression matrix applying a per-key case-insensitive comparer to Inner, LeftOuter, RightOuter, FullOuter, LeftAnti and RightAnti.
+- The matrix checks outer row counts and nested result cardinality, including unmatched right-side synthetic rows.
+- This validates comparer matching across all six currently supported JoinKind branches; M enum wiring and the undocumented comparer contract remain separate compatibility concerns.
+- Exact-HEAD test execution remains unverified.
