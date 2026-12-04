@@ -1644,3 +1644,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - No `StandardLibraryVersion` change: no public intrinsic was added or changed.
 - Broad metadata propagation through transforms, serialization, and host interop remains incomplete.
 - Exact-HEAD Go test execution remains unverified because the Actions job has no executed steps.
+
+
+## P7-572 — metadata propagation baseline
+
+- Added a regression test confirming Value.As preserves both metadata and declared-type annotations when the value conforms.
+- Began an explicit propagation matrix distinguishing confirmed identity/replacement behavior from list, record, table, and host-conversion behavior that still requires specification-backed decisions.
+- No runtime semantics changed and StandardLibraryVersion remains 75.
+- Exact-HEAD Go test success remains unverified because the GitHub Actions runner did not execute steps.
