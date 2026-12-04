@@ -367,7 +367,6 @@ func BenchmarkTableLineageGraphIndexBatchImpactSharedRoots(b *testing.B) {
 	}
 	graph.Edges = append(graph.Edges,
 		ColumnLineageGraphEdge{From: "shared-0", To: "shared-2"},
-		ColumnLineageGraphEdge{From: "shared-1", To: "shared-2"},
 	)
 	index, err := NewTableLineageGraphIndex(graph)
 	if err != nil {
