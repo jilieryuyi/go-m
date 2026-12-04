@@ -120,22 +120,18 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 	if err := f.validateSignature(); err != nil { return Value{}, err }
 	if context == nil { context = NewEvaluationContext() }
 	if err := context.HostContext().Err(); err != nil { return Value{}, err }
-	required := requiredCallParameters(nativeCallParameters(f.Parameters))
-	if len(arguments) < required || len(arguments) > len(f.Parameters) {
-		return Value{}, fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
+	frame, frameErr := prepareCallableArgumentFrame(nativeCallParameters(f.Parameters), arguments, f.Name)
+	if frameErr != nil {
+		return Value{}, frameErr
 	}
-	checked := make([]*Thunk, len(f.Parameters))
+	checked := frame.Thunks
 	for i, parameter := range f.Parameters {
-		var source *Thunk
-		if i < len(arguments) { source = arguments[i] }
-		if source == nil {
-			if !parameter.Optional { return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.Name) }
-			checked[i] = omittedOptionalArgumentThunk()
+		if !frame.Supplied[i] {
 			continue
 		}
-		param, original := parameter, source
+		param := parameter
 		functionName := f.Name
-		checked[i] = validatedArgumentThunk(original, param.Type, param.Validate,
+		checked[i] = validatedArgumentThunk(checked[i], param.Type, param.Validate,
 			func(value Value, cause error) error {
 				if cause != nil {
 					return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, functionName, param.Name, cause)
