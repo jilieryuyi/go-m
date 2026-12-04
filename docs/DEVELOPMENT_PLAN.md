@@ -3964,3 +3964,13 @@ Next: inspect list-generator waiter wake-up and cancellation handoff under mixed
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: audit mixed cancellation, transient failure, and later-index demand for any state transition that can strand `generating` or lose the producer callback; fix implementation defects where found.
+
+
+## P8-74 — Canceled transient owner and later-index takeover
+
+- [x] Combine owner cancellation with a callback that ignores cancellation and returns a transient error.
+- [x] Keep a live waiter requesting a later index while the owner is in flight.
+- [x] Verify cancellation takes precedence and the waiter rebuilds the contiguous prefix from index zero.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: inspect generator lifecycle transitions around terminal EOF/permanent errors while consumers request mixed indexes; focus on any actual state inconsistency or redundant callback invocation.
