@@ -7406,3 +7406,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - When the depth limit is reached, expression and type recovery now preserve commas, semicolons, closing parentheses/brackets/braces, and EOF for the enclosing production instead of consuming them.
 - Added direct regression tests for both parser entry points and for depth-counter restoration after nested parses.
 - Exact-HEAD CI and local Go test execution remain unverified.
+
+## P8-09 — Missing-expression and delimiter recovery (2026-12-05)
+
+- Expression-prefix recovery now preserves enclosing delimiters and clause terminators (in, then, else, otherwise, and catch) instead of consuming them as unexpected expressions.
+- Identifier recovery uses the same boundary policy, preventing a missing field/identifier from swallowing a closing delimiter.
+- Added regression cases for trailing list/invocation/record commas, a missing if branch, and a missing let value; tests assert parser progress to EOF and stable diagnostic counts.
+- Added the malformed forms to parser fuzz seeds.
+- Exact-HEAD CI and local Go test execution remain unverified.
