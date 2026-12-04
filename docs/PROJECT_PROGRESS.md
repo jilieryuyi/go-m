@@ -1996,3 +1996,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Preserved map-key lookup semantics, emitted node-record IDs, missing-target behavior, and edge order with targeted regression coverage.
 - CI now emits a JSON unit-test report and uploads it immediately after the test step; existing formatter behavior is retained.
 - Exact-HEAD test/race/vet/benchmark results remain pending; no speedup is claimed.
+
+## P7-654 — Dense traversal stress coverage
+
+- Added high-fan-out/shared-DAG parity coverage: 32 roots, 48 branches per root, and two shared terminal nodes; verifies all path-distinct references.
+- Added a 512-edge deep-chain parity test and reconstructed-path length assertion.
+- Added fan-out benchmarks at 8/32/128 branches across 16 roots, compared with the formatted-path reference.
+- Test and benchmark execution remains pending; no performance claim is made.
