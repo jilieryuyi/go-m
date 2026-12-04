@@ -2299,3 +2299,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added empty-section and deterministic diagnostic-order regressions; aligned direct section initialization with typed-nil preflight.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence). Current evidence is not sufficient to increase the estimate.
 - Latest exact-HEAD Actions and local test/vet/race status remain pending.
+
+## P8-17 — M section visibility and global introspection (2026-12-05)
+
+- Corrected section semantics against Microsoft's M specification: qualified section access can read non-shared members; `shared` governs unqualified cross-section visibility.
+- Implemented full-member section records, lazy shared-name resolution, duplicate shared-name errors on demand, and `#sections` / `#shared` intrinsic records.
+- Added source regressions for qualified private access, global shared lookup, local shadowing, ambiguity, and introspection. These remain unexecuted because Actions jobs have no steps/logs/artifacts and local Go execution is unavailable.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no increase based on unexecuted code.
