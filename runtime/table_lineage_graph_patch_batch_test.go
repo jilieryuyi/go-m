@@ -1085,3 +1085,115 @@ func TestTableLineageGraphIndexInvalidMixedPatchIsAtomic(t *testing.T) {
 		t.Fatalf("rejected mixed patch mutated base adjacency: %#v", base.forward["root"])
 	}
 }
+
+
+func TestTableLineageGraphIndexRandomizedMultiVersionMixedPatchesMatchFullRebuild(t *testing.T) {
+	rng := rand.New(rand.NewSource(6312026))
+	for iteration := 0; iteration < 60; iteration++ {
+		nodeCount := 12 + rng.Intn(20)
+		graph := TableLineageGraph{
+			Roots: []TableLineageRoot{
+				{OutputName: "out_0", NodeID: "n0"},
+				{OutputName: "out_1", NodeID: "n1"},
+				{OutputName: "out_2", NodeID: "n2"},
+			},
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		}
+		for n := 0; n < nodeCount; n++ {
+			graph.Nodes[n] = ColumnLineageGraphNode{
+				ID: fmt.Sprintf("n%d", n), PlanNodeID: fmt.Sprintf("p%d", n),
+				Operation: "Transform", Column: fmt.Sprintf("c%d", n), Terminal: n%4 == 0,
+			}
+		}
+		for from := 0; from < nodeCount; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(8) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+						From: fmt.Sprintf("n%d", from), To: fmt.Sprintf("n%d", to),
+						SourceInputIndex: rng.Intn(2),
+					})
+				}
+			}
+		}
+		index, err := NewTableLineageGraphIndex(graph)
+		if err != nil { t.Fatalf("iteration %d: construct graph: %v", iteration, err) }
+
+		for revision := 0; revision < 5; revision++ {
+			currentGraph := index.Graph()
+			live := make(map[string]struct{}, len(currentGraph.Nodes))
+			for _, node := range currentGraph.Nodes { live[node.ID] = struct{}{} }
+			if len(currentGraph.Nodes) < 3 { break }
+
+			changes := TableLineageGraphChangeSet{}
+			// Every revision removes a live node, forcing the composed mixed path.
+			removePosition := rng.Intn(len(currentGraph.Nodes))
+			removedID := currentGraph.Nodes[removePosition].ID
+			changes.RemovedNodeIDs = []string{removedID}
+			delete(live, removedID)
+
+			remainingEdges := make([]ColumnLineageGraphEdge, 0, len(currentGraph.Edges))
+			for _, edge := range currentGraph.Edges {
+				if _, fromOK := live[edge.From]; !fromOK { continue }
+				if _, toOK := live[edge.To]; !toOK { continue }
+				remainingEdges = append(remainingEdges, edge)
+			}
+			if len(remainingEdges) > 0 && rng.Intn(2) == 0 {
+				changes.RemovedEdges = append(changes.RemovedEdges, remainingEdges[rng.Intn(len(remainingEdges))])
+			}
+
+			// Add an order-preserving edge that is not already present. Node order
+			// is topological for this generated DAG, so no cycle can be introduced.
+			existing := make(map[string]struct{}, len(remainingEdges)+len(changes.AddedEdges))
+			for _, edge := range remainingEdges { existing[tableLineageEdgeKey(edge)] = struct{}{} }
+			for from := 0; from < len(currentGraph.Nodes); from++ {
+				fromID := currentGraph.Nodes[from].ID
+				if _, ok := live[fromID]; !ok { continue }
+				for to := from + 1; to < len(currentGraph.Nodes); to++ {
+					toID := currentGraph.Nodes[to].ID
+					if _, ok := live[toID]; !ok { continue }
+					candidate := ColumnLineageGraphEdge{From: fromID, To: toID, SourceInputIndex: 7}
+					if _, exists := existing[tableLineageEdgeKey(candidate)]; exists { continue }
+					changes.AddedEdges = append(changes.AddedEdges, candidate)
+					existing[tableLineageEdgeKey(candidate)] = struct{}{}
+					break
+				}
+				if len(changes.AddedEdges) > 0 { break }
+			}
+			if len(changes.RemovedEdges) == 0 && len(changes.AddedEdges) == 0 {
+				// A deletion-only revision still exercises multi-version state;
+				// later revisions will attempt edge edits on the smaller graph.
+				next, err := index.ApplyChanges(changes)
+				if err != nil { t.Fatalf("iteration %d revision %d: deletion: %v", iteration, revision, err) }
+				index = next
+			} else {
+				next, err := index.ApplyChanges(changes)
+				if err != nil {
+					t.Fatalf("iteration %d revision %d: mixed patch: %v; changes=%#v", iteration, revision, err, changes)
+				}
+				index = next
+			}
+
+			full, err := NewTableLineageGraphIndex(index.Graph())
+			if err != nil { t.Fatalf("iteration %d revision %d: full rebuild: %v", iteration, revision, err) }
+			if !reflect.DeepEqual(index.Graph(), full.Graph()) ||
+				!reflect.DeepEqual(index.forward, full.forward) ||
+				!reflect.DeepEqual(index.reverse, full.reverse) ||
+				!reflect.DeepEqual(index.topological, full.topological) ||
+				!reflect.DeepEqual(index.topologicalRanks, full.topologicalRanks) ||
+				!reflect.DeepEqual(index.terminalPositions, full.terminalPositions) ||
+				!reflect.DeepEqual(index.dependencyMatrix, full.dependencyMatrix) {
+				t.Fatalf("iteration %d revision %d: incremental snapshot differs from full rebuild", iteration, revision)
+			}
+			if err := index.ValidateStableSlotMappings(); err != nil {
+				t.Fatalf("iteration %d revision %d: slot mapping: %v", iteration, revision, err)
+			}
+			if err := index.ValidateStableSlotAdjacency(); err != nil {
+				t.Fatalf("iteration %d revision %d: slot adjacency: %v", iteration, revision, err)
+			}
+			if index.StableSlotCount() < len(index.Graph().Nodes) {
+				t.Fatalf("iteration %d revision %d: slot count %d below live node count %d",
+					iteration, revision, index.StableSlotCount(), len(index.Graph().Nodes))
+			}
+		}
+	}
+}
