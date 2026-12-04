@@ -3257,3 +3257,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Add parity coverage for optional field/item selectors, missing fields, non-record/non-list targets, negative and non-integral indices, and cancellation.
 - Next evaluate ProjectionExpr and SectionAccessExpr. Keep record/list construction interpreter-backed until lazy container construction can be shared without semantic drift.
 - Establish benchmark baselines for compiled selectors versus interpreter dispatch; do not infer performance from reduced AST dispatch alone.
+
+
+## P7-567 follow-up
+
+- Recheck GitHub Actions on the exact HEAD and diagnose runner provisioning if no job starts.
+- Add parity cases for implicit projections, duplicate projected selectors, non-record projection targets, missing section members, and cancellation during lazy field forcing.
+- Continue with metadata expressions and list ranges, then assess compilation of lazy record/list constructors without duplicating their interpreter semantics.
+- Add benchmark comparisons for field/item/projection access and report allocations as well as elapsed time.
