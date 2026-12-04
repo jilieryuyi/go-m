@@ -7077,3 +7077,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Result nodes and edges retain source-snapshot order and are deep-cloned so returned data does not alias the immutable index snapshot.
 - Added parity, invalid-selection, shared-dependency, detached-result tests, and a map-reference versus indexed-slots benchmark on a 1,024-node chain.
 - Exact-HEAD gofmt, tests, race, vet, and benchmark remain unexecuted. Recent Actions runs expose no steps, logs, or artifacts; no pass or speedup is claimed.
+
+
+## P7-659 — Patched-index subgraph parity and tombstone lifecycle (2026-12-05)
+
+- Added differential tests for indexed SubgraphForOutputs after a patch removes a node, adds a replacement node, and adds a new dependency edge.
+- Verified removed nodes disappear from the stable-slot lookup while their old slots remain explicit tombstones.
+- Verified indexed extraction matches the map-based reference both before and after CompactStableSlots; checked tombstone remapping to -1 and both stable-slot validators.
+- Added a repeated 12-revision delete/insert test to catch stale-slot traversal and adjacency reuse errors.
+- Exact-HEAD gofmt, tests, race, vet, and benchmark have not been run in this environment. CI diagnostics remain unavailable; no passing result is claimed.
