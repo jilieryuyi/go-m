@@ -8,6 +8,28 @@ func directColumnLineage(outputName, sourceName, sourceOperation string) ColumnL
 	return ColumnLineage{OutputName: outputName, SourceName: sourceName, SourceOperation: sourceOperation}
 }
 
+
+// tableIdentityColumnLineage records direct value provenance for output fields
+// that are copied from an input field. Overrides maps renamed/generated output
+// names to the input field whose value they are derived from.
+func tableIdentityColumnLineage(source *Table, outputColumns []TableColumn, overrides map[string]string) []ColumnLineage {
+	if source == nil { return nil }
+	sourceNames := make(map[string]struct{}, len(source.columns))
+	for _, column := range source.columns { sourceNames[column.Name] = struct{}{} }
+	sourceOperation := source.planNode().Operation
+	lineage := make([]ColumnLineage, 0, len(outputColumns))
+	for _, column := range outputColumns {
+		sourceName, exists := overrides[column.Name]
+		if !exists {
+			sourceName = column.Name
+			_, exists = sourceNames[sourceName]
+		}
+		if !exists { continue }
+		lineage = append(lineage, directColumnLineage(column.Name, sourceName, sourceOperation))
+	}
+	return lineage
+}
+
 func reserveLazyProjectionSchema(context *EvaluationContext, columnCount int, operation string) error {
 	if context == nil { return nil }
 	if int64(columnCount) > int64(^uint64(0)>>1)/48 {
