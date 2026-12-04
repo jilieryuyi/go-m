@@ -111,3 +111,33 @@ func TestTableLineageGraphRevisionSpansPresenceTimelineIsDetached(t *testing.T) 
 		t.Fatalf("presence timeline aliases internal state: %v", fresh[0].PresentRevisions)
 	}
 }
+
+
+func TestTableLineageGraphRevisionSpansSeparatesStructuralTouchesFromOutputChanges(t *testing.T) {
+	impact := TableLineageGraphRevisionImpact{
+		AffectedOutputs: []string{"structural", "semantic"},
+		Before: TableLineageGraph{Roots: []TableLineageRoot{
+			{OutputName: "structural", NodeID: "s"},
+			{OutputName: "semantic", NodeID: "m"},
+		}},
+		After: TableLineageGraph{Roots: []TableLineageRoot{
+			{OutputName: "structural", NodeID: "s"},
+			{OutputName: "semantic", NodeID: "m2"},
+		}},
+		Transitions: []TableLineageGraphDiff{{
+			AffectedOutputs: []string{"structural", "semantic"},
+			OutputChanges: []TableLineageOutputChange{{OutputName: "semantic", ChangeKind: "changed"}},
+		}},
+		FinalStateAffectedOutputs: []string{"semantic"},
+	}
+	got := TableLineageGraphRevisionSpans(impact)
+	if len(got) != 2 {
+		t.Fatalf("got %d spans, want 2", len(got))
+	}
+	if !reflect.DeepEqual(got[0].TouchedTransitions, []int{0}) || len(got[0].OutputChangeTransitions) != 0 {
+		t.Fatalf("structural-only span = %#v", got[0])
+	}
+	if !reflect.DeepEqual(got[1].TouchedTransitions, []int{0}) || !reflect.DeepEqual(got[1].OutputChangeTransitions, []int{0}) {
+		t.Fatalf("semantic-change span = %#v", got[1])
+	}
+}
