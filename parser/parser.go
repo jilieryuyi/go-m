@@ -841,7 +841,7 @@ func (p *Parser) parseFunctionType() ast.TypeExpr {
 	p.expect(token.LeftParen, "expected '(' after function type")
 	var params []*ast.FunctionTypeParameter
 	seenOptional := false
-	if p.current().Kind != token.RightParen {
+	if p.current().Kind != token.RightParen && p.current().Kind != token.EOF {
 		for {
 			paramStart := p.current().Start
 			optional := false
@@ -852,20 +852,49 @@ func (p *Parser) parseFunctionType() ast.TypeExpr {
 			} else if seenOptional {
 				p.report(p.current(), "required function-type parameter cannot follow an optional parameter")
 			}
-			name := p.parseIdentifier("expected function-type parameter name")
+
+			// Keep separators and the 'as' keyword available for recovery when
+			// a parameter name is missing.
+			nameToken := p.current()
+			var name *ast.Identifier
+			if nameToken.Kind == token.Identifier || nameToken.Kind == token.QuotedIdentifier {
+				name = p.parseIdentifier("expected function-type parameter name")
+			} else {
+				p.report(nameToken, "expected function-type parameter name")
+				name = &ast.Identifier{Base: ast.Base{Range: spanOf(nameToken)}, Name: nameToken.Literal}
+			}
+
 			p.expect(token.As, "expected 'as' before function parameter type")
-			paramType := p.parseType()
+			paramType := p.parseFunctionTypeAnnotation("expected function parameter type")
 			params = append(params, &ast.FunctionTypeParameter{
 				Base: ast.Base{Range: ast.Span{Start: paramStart, End: paramType.GetSpan().End}},
 				Name: name, Type: paramType, Optional: optional,
 			})
-			if !p.match(token.Comma) { break }
+			if !p.match(token.Comma) {
+				break
+			}
+			if p.current().Kind == token.RightParen || p.current().Kind == token.EOF {
+				p.report(p.current(), "expected function-type parameter after ','")
+				break
+			}
 		}
 	}
 	p.expect(token.RightParen, "expected ')' after function-type parameters")
 	p.expect(token.As, "expected 'as' before function return type")
-	result := p.parseType()
+	result := p.parseFunctionTypeAnnotation("expected function return type")
 	return &ast.FunctionType{Base: ast.Base{Range: ast.Span{Start: start.Start, End: result.GetSpan().End}}, Parameters: params, Return: result}
+}
+
+// parseFunctionTypeAnnotation leaves parameter-list delimiters untouched when
+// a type annotation is absent, allowing parseFunctionType to resume at the
+// next parameter or closing parenthesis.
+func (p *Parser) parseFunctionTypeAnnotation(message string) ast.TypeExpr {
+	t := p.current()
+	if t.Kind == token.Comma || t.Kind == token.RightParen || t.Kind == token.EOF {
+		p.report(t, message)
+		return &ast.PrimitiveType{Base: ast.Base{Range: spanOf(t)}, Name: "any"}
+	}
+	return p.parseType()
 }
 
 func (p *Parser) isIdentifierWord(t token.Token, word string) bool {
