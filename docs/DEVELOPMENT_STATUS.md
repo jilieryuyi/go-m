@@ -6585,3 +6585,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exact-HEAD formatting, tests, race checks, vet, and benchmark execution remain unverified.
 
 - CI observation for P7-611 HEAD `4db30ab855939794393ab9756fe9f6dcb93fc9da`: Actions run #5609 completed with `failure`; the `test` job again exposes no steps or retrievable logs. The available metadata does not identify a compile/test failure. No local Go test or benchmark result is available, so validation remains unconfirmed.
+
+## P7-612 — Selective dependency-row recomputation (2026-12-04)
+
+- Refactored dependency summary traversal so a selected ordered subset of output roots can be computed against prebuilt node and forward-adjacency indexes.
+- The metadata-only `ApplyChanges` path now compares updated node snapshots, seeds changed node IDs, and walks the cached reverse adjacency to find all upstream ancestors. Only roots whose root node is in that ancestor set are recomputed.
+- Recomputed rows use the new node lookup map and the unchanged cached forward adjacency. Unaffected output rows are copied into the new immutable index, including nested source path slices; nil-versus-empty slice shape is preserved.
+- Added a differential test with two outputs sharing a changed source and a third independent output. It checks affected-row refresh, unaffected-row preservation, deterministic output order, parity with a full rebuild, and base-index isolation.
+- The selected-root traversal avoids rebuilding node and adjacency lookup maps for dependency summary computation. Candidate graph validation, snapshot cloning, and node lookup map copying remain full-graph work; affected-root discovery costs the changed-node reverse-reachable region. No measured speedup is claimed until benchmarks run.
+- Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
