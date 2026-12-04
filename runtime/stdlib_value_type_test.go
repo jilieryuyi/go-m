@@ -1261,7 +1261,7 @@ func TestEmbeddedDocumentWorksAsTypeDescriptorAndErrorRecord(t *testing.T) {
 	constructed := evaluate(`Type.ForRecord(Source)`)
 	typeInfo, ok := constructed.TypeInfo()
 	if !ok || typeInfo.String() != "record{Name: text, optional Age: number, Answer: number, Reason: text, Message: text}" {
-		t.Fatalf("Type.ForRecord(Source) = %v, want record{Name: text, optional Age: number, Answer: number}", constructed)
+		t.Fatalf("Type.ForRecord(Source) = %v, want record{Name: text, optional Age: number, Answer: number, Reason: text, Message: text}", constructed)
 	}
 
 	tried := evaluate(`try error Source`)
