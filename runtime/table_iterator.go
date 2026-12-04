@@ -1248,6 +1248,13 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	defer func() { if it.stats != nil { it.stats.addOperatorElapsedAtNode("Distinct", it.nodeID, time.Since(started)) } }()
 	if context == nil { context = NewEvaluationContext() }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
+	// Retained indexes belong to the context currently driving this iterator.
+	// Transfer the complete existing balance before any retry/EOF path can
+	// bypass a subsequent positive reservation.
+	if err := it.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.finish(err)
+	}
 	if err := it.initialize(context); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 	for {
 		if err := context.HostContext().Err(); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
@@ -1410,6 +1417,12 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 			it.stats.addOperatorElapsed("Distinct", elapsed)
 		}
 	}()
+	// The fused wrapper owns the same retained distinct index. Rebind it
+	// even when this call only resumes a pending decision or reaches EOF.
+	if err := it.distinct.reserveResource(context, tableResourceDistinctHashIndex, 0); err != nil {
+		if isTransientEvaluationError(err) { return Value{}, false, err }
+		return Value{}, false, it.fail(err)
+	}
 	if err := it.distinct.initialize(context); err != nil {
 		if isTransientEvaluationError(err) { return Value{}, false, err }
 		return Value{}, false, it.fail(err)
@@ -1490,6 +1503,7 @@ func (it *projectDistinctTableIterator) Close() error {
 // owner token so Close can refund it. If a retry switches evaluation contexts,
 // acquire the complete new-context balance before releasing the old one.
 func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kind tableResourceKind, bytes int64) error {
+	if bytes < 0 { return fmt.Errorf("negative Distinct retained resource size: %d", bytes) }
 	if context == nil { return ErrEvaluationByteLimit }
 	if it.resourceReservation == nil {
 		it.resourceReservation = newRetainedByteReservation(context)
