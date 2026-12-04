@@ -34,10 +34,23 @@ func validateCallParameters(parameters []callParameter) error {
 // positional arguments precede named arguments, names are unique, and
 // omitted optional parameters materialize as null while the presence bitmap retains omission provenance.
 func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
-	if err := validateCallParameters(parameters); err != nil { return nil, err }
-	var parameterIndexes map[string]int
+	ordered, _, err := bindCallArgumentsWithPresence(parameters, callArguments, values)
+	return ordered, err
+}
+
+// bindCallArgumentsWithPresence performs argument placement once and retains
+// whether each parameter was explicitly supplied. Omitted optional parameters
+// materialize as null, but their presence bit remains false.
+func bindCallArgumentsWithPresence(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, []bool, error) {
+	if err := validateCallParameters(parameters); err != nil {
+		return nil, nil, err
+	}
 	if len(callArguments) != len(values) {
-		return nil, fmt.Errorf("invocation argument/value count mismatch")
+		return nil, nil, fmt.Errorf("invocation argument/value count mismatch")
+	}
+	parameterIndexes := make(map[string]int, len(parameters))
+	for index, parameter := range parameters {
+		parameterIndexes[parameter.name] = index
 	}
 	ordered := make([]Value, len(parameters))
 	supplied := make([]bool, len(parameters))
@@ -45,24 +58,20 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 	namedStarted := false
 	for index, argument := range callArguments {
 		if argument == nil || argument.Value == nil {
-			return nil, fmt.Errorf("invalid invocation argument")
+			return nil, nil, fmt.Errorf("invalid invocation argument")
 		}
 		position := -1
 		if argument.Name != nil {
 			namedStarted = true
-			if parameterIndexes == nil {
-				parameterIndexes = make(map[string]int, len(parameters))
-				for index, parameter := range parameters { parameterIndexes[parameter.name] = index }
-			}
 			if candidate, exists := parameterIndexes[argument.Name.Name]; exists {
 				position = candidate
 			}
 			if position < 0 {
-				return nil, fmt.Errorf("unknown named argument %q", argument.Name.Name)
+				return nil, nil, fmt.Errorf("unknown named argument %q", argument.Name.Name)
 			}
 		} else {
 			if namedStarted {
-				return nil, fmt.Errorf("positional argument cannot follow a named argument")
+				return nil, nil, fmt.Errorf("positional argument cannot follow a named argument")
 			}
 			for next < len(parameters) && supplied[next] {
 				next++
@@ -71,10 +80,10 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 			next++
 		}
 		if position < 0 || position >= len(parameters) {
-			return nil, ErrInvalidArity
+			return nil, nil, ErrInvalidArity
 		}
 		if supplied[position] {
-			return nil, fmt.Errorf("argument for parameter %q supplied more than once", parameters[position].name)
+			return nil, nil, fmt.Errorf("argument for parameter %q supplied more than once", parameters[position].name)
 		}
 		ordered[position] = values[index]
 		supplied[position] = true
@@ -84,29 +93,9 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 			continue
 		}
 		if !parameter.optional {
-			return nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.name)
+			return nil, nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.name)
 		}
 		ordered[index] = NullValue()
-	}
-	return ordered, nil
-}
-
-func bindCallArgumentsWithPresence(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, []bool, error) {
-	ordered, err := bindCallArguments(parameters, callArguments, values)
-	if err != nil { return nil, nil, err }
-	supplied := make([]bool, len(parameters))
-	parameterIndexes := make(map[string]int, len(parameters))
-	for index, parameter := range parameters { parameterIndexes[parameter.name] = index }
-	next := 0
-	for _, argument := range callArguments {
-		position := next
-		if argument.Name != nil {
-			position = parameterIndexes[argument.Name.Name]
-		} else {
-			for position < len(supplied) && supplied[position] { position++ }
-			next = position + 1
-		}
-		if position >= 0 && position < len(supplied) { supplied[position] = true }
 	}
 	return ordered, supplied, nil
 }
