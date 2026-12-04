@@ -6583,3 +6583,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Existing apply-vs-rebuild benchmark now exercises the metadata-only fast path for its single-node Operation update.
 - This reduces repeated connectivity-index construction for metadata-only updates, but full candidate validation, graph snapshot copying, node-map copying, and dependency-matrix computation remain. No measured speedup is claimed until benchmarks run.
 - Exact-HEAD formatting, tests, race checks, vet, and benchmark execution remain unverified.
+
+- CI observation for P7-611 HEAD `4db30ab855939794393ab9756fe9f6dcb93fc9da`: Actions run #5609 completed with `failure`; the `test` job again exposes no steps or retrievable logs. The available metadata does not identify a compile/test failure. No local Go test or benchmark result is available, so validation remains unconfirmed.
