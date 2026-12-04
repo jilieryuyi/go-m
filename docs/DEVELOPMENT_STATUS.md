@@ -7518,3 +7518,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added repeated-link memoization regression, proving that multiple linked wrappers preserve the original export thunk identity.
 - Added cancellation and nested host-scope shadowing regressions for linked exports.
 - These tests remain unexecuted: Actions jobs fail before step summaries are available, and the local container cannot resolve `github.com` for a repository clone.
+
+## P8-22 — Embedded linked-document values (2026-12-05)
+
+- Added the host-side EmbeddedDocument handle and EmbedLinkedDocument validation API.
+- Added EmbeddedDocument.Value to retrieve the shared export record without forcing members, plus Environment.DefineEmbeddedDocument for lexical installation.
+- Added ErrInvalidEmbeddedDocument and tests for lazy access, private-member exclusion, nil handles, error propagation, and cancellation.
+- This is intentionally not the M Embedded.Value standard-library intrinsic: Value still lacks a first-class embedded-document kind. P8-23 must audit Value operations before adding that language-level value.
+- Tests are committed but unexecuted; Actions continues to fail without usable step logs, and local Go execution is unavailable.
