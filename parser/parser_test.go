@@ -793,3 +793,69 @@ func TestFunctionTypeParserRecoversFromTrailingParameterComma(t *testing.T) {
 		t.Fatalf("function type was not recovered: %#v", fn)
 	}
 }
+
+
+func TestFunctionTypeParserPreservesDelimitersInNestedNullableType(t *testing.T) {
+	program, diagnostics := Parse("type function (x as nullable, y as text) as logical")
+	if len(diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want one missing nullable inner type diagnostic", diagnostics)
+	}
+	value, ok := program.Expression.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want type value", program.Expression)
+	}
+	fn, ok := value.Type.(*ast.FunctionType)
+	if !ok {
+		t.Fatalf("type = %#v, want function type", value.Type)
+	}
+	if len(fn.Parameters) != 2 || fn.Parameters[1].Name.Name != "y" {
+		t.Fatalf("later parameter was lost: %#v", fn.Parameters)
+	}
+	if _, ok := fn.Parameters[0].Type.(*ast.NullableType); !ok {
+		t.Fatalf("first parameter type = %#v, want nullable recovery node", fn.Parameters[0].Type)
+	}
+	if fn.Return == nil {
+		t.Fatal("function return type was lost")
+	}
+}
+
+func TestNestedFunctionTypesAreParsedRecursively(t *testing.T) {
+	source := "type function (callback as function (value as number) as text) as logical"
+	program, diagnostics := Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("Parse diagnostics: %v", diagnostics)
+	}
+	value, ok := program.Expression.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want type value", program.Expression)
+	}
+	outer, ok := value.Type.(*ast.FunctionType)
+	if !ok || len(outer.Parameters) != 1 {
+		t.Fatalf("outer type = %#v, want one-parameter function type", value.Type)
+	}
+	inner, ok := outer.Parameters[0].Type.(*ast.FunctionType)
+	if !ok || len(inner.Parameters) != 1 {
+		t.Fatalf("callback type = %#v, want nested function type", outer.Parameters[0].Type)
+	}
+	if inner.Parameters[0].Name.Name != "value" || inner.Return == nil || outer.Return == nil {
+		t.Fatalf("nested function type is incomplete: outer=%#v inner=%#v", outer, inner)
+	}
+}
+
+func TestListTypeParserPreservesClosingBraceAfterMissingItemType(t *testing.T) {
+	program, diagnostics := Parse("type function (items as {,}, next as text) as logical")
+	if len(diagnostics) == 0 {
+		t.Fatal("expected diagnostic for missing list item type")
+	}
+	value, ok := program.Expression.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want type value", program.Expression)
+	}
+	fn, ok := value.Type.(*ast.FunctionType)
+	if !ok {
+		t.Fatalf("type = %#v, want function type", value.Type)
+	}
+	if len(fn.Parameters) < 2 || fn.Parameters[1].Name.Name != "next" {
+		t.Fatalf("later function parameter was lost: %#v", fn.Parameters)
+	}
+}
