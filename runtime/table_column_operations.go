@@ -92,7 +92,15 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	existing := make(map[string]struct{}, len(table.columns))
 	for _, column := range table.columns { existing[column.Name] = struct{}{} }
 	active := make(map[string]string, len(renames))
-	for oldName, newName := range renames {
+	// Preserve the order of the M rename-pair list when validating missing
+	// source columns. Iterating the Go map made diagnostics nondeterministic.
+	for _, pair := range pairs {
+		items, pairErr := pair.ListWithContext(ctx)
+		if pairErr != nil || len(items) != 2 {
+			return Value{}, fmt.Errorf("Table.RenameColumns: invalid rename pair")
+		}
+		oldName, _ := items[0].Text()
+		newName, _ := items[1].Text()
 		if _, found := existing[oldName]; !found {
 			if mode == 0 { return Value{}, fmt.Errorf("Table.RenameColumns: column %q not found", oldName) }
 			continue
