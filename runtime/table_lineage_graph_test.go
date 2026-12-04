@@ -208,7 +208,7 @@ func TestTraceColumnLineageGraphDoesNotCollapseDistinctNestedSelectors(t *testin
 	}
 	want := [][]string{{"key"}, {"payload", "value"}}
 	for i := range want {
-		if !equalStringSlices(graph.Edges[i].SourcePath, want[i]) {
+		if !sameLineagePathSegments(graph.Edges[i].SourcePath, want[i]) {
 			t.Fatalf("edge[%d] path = %#v, want %#v", i, graph.Edges[i].SourcePath, want[i])
 		}
 	}
