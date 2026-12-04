@@ -1197,7 +1197,7 @@ func TestDiffTableLineageGraphsReportsChangedEdgeMetadata(t *testing.T) {
 			{ID:"root",PlanNodeID:"p0",Column:"out"},
 			{ID:"leaf",PlanNodeID:"p1",Column:"value",Terminal:true},
 		},
-		Edges: []ColumnLineageGraphEdge{{From:"root",To:"leaf",SourceInputIndex:0,References:[]ColumnDependencyReference{{Column:"old",Path:[]string{"nested","old"}}}}},
+		Edges: []ColumnLineageGraphEdge{{From:"root",To:"leaf",SourceInputIndex:0,References:[]ColumnDependencyReference{{Column:"old",AccessKind:"field"}}}},
 	}
 	after := before
 	after.Nodes = append([]ColumnLineageGraphNode(nil), before.Nodes...)
