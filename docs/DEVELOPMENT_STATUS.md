@@ -4798,3 +4798,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a regression test proving an index-budget rejection leaves group count and committed accounting at the previous complete group. Initial accumulator memory reported by TableAccumulatorMemory is included in the same reservation.
 - Go map bucket allocation/growth remains outside the deterministic estimate.
 - Exact-HEAD CI and local Go test execution remain unverified; no passing test claim is made.
+
+
+## P7-379 — Composite Group fallback-index capacity accounting (2026-12-04)
+
+- Added exact retained-byte coverage for three distinct composite List keys in global incremental grouping.
+- Verified fallback row-index slice geometric growth (capacity 2 to 4), including its unused slot, is charged to GroupHashIndexBytes.
+- Verified the outer group-state slice's corresponding spare slot is charged to GroupRetainedBytes.
+- Clarified that encoded-key directory-entry estimates include key bytes and a fixed logical entry allowance, but do not measure Go map buckets, load-factor slack, or allocator size classes.
+- This preserves the separation between hashable scalar-key directory entries and the composite-key fallback row-index slice.
+- Exact-HEAD CI and local Go test execution remain unverified; no passing test claim is made.
