@@ -1490,5 +1490,6 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 
 - Introduced generic BFS with caller-defined state keys.
 - Reverse source traversal now uses (node position, path ID) identity rather than a separate queue/visited loop.
+- Generic queue and visited storage are reused across output roots.
 - Added payload identity and state-budget regression tests.
 - Full gofmt/test execution is pending: GitHub checkout failed due unavailable outbound network; no passing test claim is made.
