@@ -61,7 +61,16 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 
 	result := make([]TableLineageOutputSources, 0, len(outputNames))
 	selected := make(map[string]struct{}, len(outputNames))
+
+	// Reuse query-local scratch storage across output roots. Result slices are
+	// still newly allocated so one output cannot alias another output's data.
 	queue := make([]traversalState, 0, len(i.graph.Nodes))
+	visited := make(map[visitKey]struct{})
+	pathNodes := make([]pathNode, 1)
+	pathIDs := make(map[pathSegmentKey]int)
+	pathsByPosition := make(map[int]map[int]struct{})
+	pathOrderByPosition := make(map[int][]int)
+	sourceSeen := make(map[sourceKey]struct{})
 
 	for _, name := range outputNames {
 		if name == "" {
@@ -82,8 +91,8 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 
 		// Path ID zero represents the empty path. Interning by (parent, segment)
 		// gives each distinct segment sequence one stable, collision-free ID.
-		pathNodes := []pathNode{{}}
-		pathIDs := make(map[pathSegmentKey]int)
+		pathNodes = pathNodes[:1]
+		clear(pathIDs)
 		internPath := func(parent int, segments []string) (int, error) {
 			current := parent
 			for _, segment := range segments {
@@ -116,12 +125,14 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		}
 
 		queue = queue[:0]
-		visited := make(map[visitKey]struct{})
+		clear(visited)
 		queue = append(queue, traversalState{position: rootPosition})
 		visited[visitKey{position: rootPosition}] = struct{}{}
 
-		pathsByPosition := make(map[int]map[int]struct{})
-		pathOrderByPosition := make(map[int][]int)
+		for position, paths := range pathsByPosition {
+			clear(paths)
+			pathOrderByPosition[position] = pathOrderByPosition[position][:0]
+		}
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
 			node := i.graph.Nodes[current.position]
@@ -158,7 +169,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		}
 
 		sources := make([]TableColumnDependencySource, 0)
-		sourceSeen := make(map[sourceKey]struct{})
+		clear(sourceSeen)
 		for _, position := range i.terminalPositions {
 			node := i.graph.Nodes[position]
 			for _, pathID := range pathOrderByPosition[position] {
