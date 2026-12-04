@@ -232,11 +232,11 @@ func TestP826RecordHasFieldsRejectsInvalidFieldNameInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = recordHasFields([]Value{record, NumberFromInt64(1)}, NewEvaluationContext())
+	_, err = recordHasFieldsValue([]Value{record, NumberFromInt64(1)}, NewEvaluationContext())
 	if err == nil {
 		t.Fatal("expected non-text fieldNames input to be rejected")
 	}
-	_, err = recordHasFields([]Value{record, ListValue(TextValue("A"), NumberFromInt64(2))}, NewEvaluationContext())
+	_, err = recordHasFieldsValue([]Value{record, ListValue(TextValue("A"), NumberFromInt64(2))}, NewEvaluationContext())
 	if err == nil {
 		t.Fatal("expected non-text list member to be rejected")
 	}
