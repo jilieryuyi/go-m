@@ -1927,3 +1927,72 @@ func TestTableLineageGraphIndexMetadataPatchRecomputesOnlyAffectedRootRows(t *te
 		t.Fatalf("base dependency rows changed: %#v", base.dependencyMatrix[0])
 	}
 }
+
+
+func TestTableLineageGraphIndexRandomizedMetadataPatchSequencesMatchRebuild(t *testing.T) {
+	rng := rand.New(rand.NewSource(613))
+	graph := TableLineageGraph{}
+	for root := 0; root < 12; root++ {
+		id := fmt.Sprintf("root-%02d", root)
+		graph.Roots = append(graph.Roots, TableLineageRoot{OutputName: fmt.Sprintf("out-%02d", root), NodeID: id})
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Project", Column: fmt.Sprintf("out_col_%02d", root)})
+	}
+	for mid := 0; mid < 20; mid++ {
+		id := fmt.Sprintf("mid-%02d", mid)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Transform", Column: fmt.Sprintf("mid_col_%02d", mid)})
+	}
+	for source := 0; source < 8; source++ {
+		id := fmt.Sprintf("source-%02d", source)
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Scan", Column: fmt.Sprintf("source_col_%02d", source), Terminal: true, SourcePath: []string{"table", fmt.Sprintf("field_%02d", source)}})
+	}
+	for root := 0; root < 12; root++ {
+		for link := 0; link < 2; link++ {
+			mid := rng.Intn(20)
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: fmt.Sprintf("root-%02d", root), To: fmt.Sprintf("mid-%02d", mid), SourceInputIndex: link})
+		}
+	}
+	for mid := 0; mid < 20; mid++ {
+		for link := 0; link < 2; link++ {
+			source := rng.Intn(8)
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: fmt.Sprintf("mid-%02d", mid), To: fmt.Sprintf("source-%02d", source), SourceInputIndex: link, SourcePath: []string{fmt.Sprintf("nested_%d", link)}})
+		}
+	}
+
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	for iteration := 0; iteration < 60; iteration++ {
+		current := index.Graph()
+		updateCount := 1 + rng.Intn(4)
+		updates := make([]ColumnLineageGraphNode, 0, updateCount)
+		seen := make(map[int]struct{}, updateCount)
+		for len(updates) < updateCount {
+			position := rng.Intn(len(current.Nodes))
+			if _, exists := seen[position]; exists { continue }
+			seen[position] = struct{}{}
+			node := cloneColumnLineageGraphNode(current.Nodes[position])
+			switch rng.Intn(4) {
+			case 0:
+				node.Operation = fmt.Sprintf("Operation_%d_%d", iteration, position)
+			case 1:
+				node.Column = fmt.Sprintf("column_%d_%d", iteration, position)
+			case 2:
+				node.Unresolved = !node.Unresolved
+			case 3:
+				node.SourcePath = []string{"revision", fmt.Sprintf("%d", iteration), node.ID}
+			}
+			updates = append(updates, node)
+			current.Nodes[position] = cloneColumnLineageGraphNode(node)
+		}
+		next, err := index.ApplyChanges(TableLineageGraphChangeSet{UpdatedNodes: updates})
+		if err != nil { t.Fatalf("iteration %d ApplyChanges: %v", iteration, err) }
+		full, err := NewTableLineageGraphIndex(current)
+		if err != nil { t.Fatalf("iteration %d full rebuild: %v", iteration, err) }
+		if !reflect.DeepEqual(next.Graph(), full.Graph()) {
+			t.Fatalf("iteration %d graph mismatch", iteration)
+		}
+		if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+			t.Fatalf("iteration %d dependency matrix mismatch:\n got %#v\nwant %#v", iteration, next.dependencyMatrix, full.dependencyMatrix)
+		}
+		index = next
+	}
+}
