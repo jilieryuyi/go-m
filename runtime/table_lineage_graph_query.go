@@ -1366,11 +1366,11 @@ func (i *TableLineageGraphIndex) TraceColumnImpactPathsWithContext(ctx context.C
 		stack := []frame{{id: root.NodeID}}
 		for len(stack) > 0 {
 			if err := ctx.Err(); err != nil { return nil, err }
-			states++
-			if query.MaxStates > 0 && states > query.MaxStates { return nil, fmt.Errorf("lineage impact traversal exceeded maximum states (%d)", query.MaxStates) }
-			if query.MaxDepth > 0 && len(stack)-1 > query.MaxDepth { return nil, fmt.Errorf("lineage impact traversal exceeded maximum depth (%d)", query.MaxDepth) }
 			current := &stack[len(stack)-1]
 			if !current.entered {
+				states++
+				if query.MaxStates > 0 && states > query.MaxStates { return nil, fmt.Errorf("lineage impact traversal exceeded maximum states (%d)", query.MaxStates) }
+				if query.MaxDepth > 0 && len(stack)-1 > query.MaxDepth { return nil, fmt.Errorf("lineage impact traversal exceeded maximum depth (%d)", query.MaxDepth) }
 				node, ok := i.nodes[current.id]
 				if !ok {
 					return nil, fmt.Errorf("lineage edge references missing node %q", current.id)
