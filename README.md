@@ -337,3 +337,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-405 — Sort temporary output reservation](docs/P7-405.md)
 
 - [P7-406 — GroupIncremental accumulator shrink refunds](docs/P7-406.md)
+
+
+- [P7-407 — Reconcile accumulator memory after Result](docs/P7-407.md)
