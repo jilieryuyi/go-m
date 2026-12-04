@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -367,5 +368,31 @@ func TestTablePivotReleasesTemporarySourceSnapshotAfterRowValidationFailure(t *t
 	}
 	if got := ctx.BytesConsumed(); got != 0 {
 		t.Fatalf("bytes after failed Pivot = %d; want 0 after releasing snapshot and working set", got)
+	}
+}
+
+
+func TestTablePivotRecordsKeyAndGeneratedColumnLineage(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"region"}, {Name:"month"}, {Name:"amount"}}, nil)
+	if err != nil { t.Fatal(err) }
+	result, err := source.Pivot(NewEvaluationContext(), []Value{TextValue("jan"), TextValue("feb")}, "month", "amount", NullValue())
+	if err != nil { t.Fatal(err) }
+	want := []ColumnLineage{
+		{OutputName:"region", SourceName:"region", SourceOperation:"Materialized"},
+		{OutputName:"jan", SourceOperation:"Pivot", SourceColumns:[]string{"month", "amount"}},
+		{OutputName:"feb", SourceOperation:"Pivot", SourceColumns:[]string{"month", "amount"}},
+	}
+	if got := result.Plan().ColumnLineage; !reflect.DeepEqual(got, want) {
+		t.Fatalf("Pivot lineage = %#v, want %#v", got, want)
+	}
+	graph, err := result.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("Pivot graph invalid: %v", err) }
+	matrix := graph.DependencyMatrix()
+	if len(matrix) != 3 ||
+		!reflect.DeepEqual(matrix[0].SourceColumns, []string{"region"}) ||
+		!reflect.DeepEqual(matrix[1].SourceColumns, []string{"month", "amount"}) ||
+		!reflect.DeepEqual(matrix[2].SourceColumns, []string{"month", "amount"}) {
+		t.Fatalf("Pivot dependency matrix = %#v", matrix)
 	}
 }
