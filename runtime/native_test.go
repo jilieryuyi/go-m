@@ -817,3 +817,33 @@ func TestEagerNativeNamedArgumentsPreserveSourceEvaluationOrder(t *testing.T) {
 		t.Fatalf("argument evaluation order = %v, want source order", evaluationOrder)
 	}
 }
+
+
+func TestNativeInvocationDoesNotPublishResultAfterCancellation(t *testing.T) {
+	for _, mode := range []string{"eager", "lazy"} {
+		t.Run(mode, func(t *testing.T) {
+			hostContext, cancel := context.WithCancel(context.Background())
+			evaluationContext := NewEvaluationContext(hostContext)
+			function := &NativeFunction{Name: "cancelDuringCall"}
+			if mode == "eager" {
+				function.Implementation = func([]Value) (Value, error) {
+					cancel()
+					return NumberFromInt64(42), nil
+				}
+				_, err := function.Invoke(nil, evaluationContext)
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("eager invocation error = %v, want context.Canceled", err)
+				}
+			} else {
+				function.Lazy = func([]*Thunk, *EvaluationContext) (Value, error) {
+					cancel()
+					return NumberFromInt64(42), nil
+				}
+				_, err := function.InvokeWithThunks(nil, evaluationContext)
+				if !errors.Is(err, context.Canceled) {
+					t.Fatalf("lazy invocation error = %v, want context.Canceled", err)
+				}
+			}
+		})
+	}
+}
