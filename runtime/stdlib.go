@@ -1070,6 +1070,7 @@ func applyStandardLibrarySignatures(functions []*NativeFunction) []*NativeFuncti
 		"Record.RenameFields": {[]string{"record", "list"}, "record"},
 		"Record.Combine": {[]string{"list"}, "record"},
 		"Value.Metadata": {[]string{"any"}, "record"},
+		"Value.RemoveMetadata": {[]string{"any"}, "any"},
 		"Value.ReplaceMetadata": {[]string{"any", "record"}, "any"},
 		"Error.Record": {[]string{"text", "text", "any"}, "record"},
 		"Error.Reason": {[]string{"record"}, "text"},
