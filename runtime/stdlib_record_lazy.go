@@ -18,7 +18,7 @@ func recordLazyFunctions() []*NativeFunction {
 				if err != nil {
 					return Value{}, fmt.Errorf("Record.FieldOrDefault record: %w", err)
 				}
-				if record.Kind() != KindRecord {
+				if !record.IsRecordLike() {
 					return Value{}, fmt.Errorf("%w: Record.FieldOrDefault record must be a record", ErrTypeMismatch)
 				}
 
