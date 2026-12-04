@@ -280,13 +280,28 @@ func BenchmarkTableLineageGraphIndexMultiSourcePathBatch(b *testing.B) {
 	for position := 0; position < 64; position++ {
 		targets = append(targets, index.graph.Nodes[3000+position*16].ID)
 	}
-	b.ReportAllocs()
-	b.ResetTimer()
-	for n := 0; n < b.N; n++ {
-		paths, err := result.PathToManyWithContext(context.Background(), targets, 4096)
-		if err != nil {
-			b.Fatal(err)
+	b.Run("batch", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			paths, err := result.PathToManyWithContext(context.Background(), targets, 65536)
+			if err != nil {
+				b.Fatal(err)
+			}
+			lineageBFSBenchmarkSink = len(paths)
 		}
-		lineageBFSBenchmarkSink = len(paths)
-	}
+	})
+	b.Run("repeated_single", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			count := 0
+			for _, target := range targets {
+				if _, found := result.PathTo(target); found {
+					count++
+				}
+			}
+			lineageBFSBenchmarkSink = count
+		}
+	})
 }
