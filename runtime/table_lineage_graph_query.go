@@ -345,67 +345,81 @@ type lineageBFSResult struct {
 	previous []int
 }
 
-// breadthFirst performs deterministic BFS over the indexed graph. The visitor
-// is called when a node is first discovered; returning false stops the walk.
-// A nil visitor walks the complete reachable component.
-func (i *TableLineageGraphIndex) breadthFirst(
-	startPosition int,
-	reverse bool,
-	visitor func(currentPosition, nextPosition int) bool,
-) lineageBFSResult {
-	result := lineageBFSResult{
-		order:    make([]int, 1, len(i.graph.Nodes)),
-		previous: make([]int, len(i.graph.Nodes)),
-	}
-	for position := range result.previous {
-		result.previous[position] = -1
-	}
-	visited := make([]bool, len(i.graph.Nodes))
-	visited[startPosition] = true
-	result.order[0] = startPosition
-
-	stopped := false
-	for head := 0; head < len(result.order) && !stopped; head++ {
-		currentPosition := result.order[head]
-		currentID := i.graph.Nodes[currentPosition].ID
-		edges := i.forward[currentID]
-		if reverse {
-			edges = i.reverse[currentID]
-		}
-		for _, edge := range edges {
-			nextID := edge.To
-			if reverse {
-				nextID = edge.From
-			}
-			nextPosition, exists := i.positions[nextID]
-			if !exists || visited[nextPosition] {
-				continue
-			}
-			visited[nextPosition] = true
-			result.previous[nextPosition] = currentPosition
-			result.order = append(result.order, nextPosition)
-			if visitor != nil && !visitor(currentPosition, nextPosition) {
-				stopped = true
-				break
-			}
-		}
-	}
-	return result
+type lineageTraversalOptions struct {
+	MaxDepth       int
+	MaxStates      int
+	TrackPrevious  bool
 }
 
-func (i *TableLineageGraphIndex) traverse(start string, reverse bool) []ColumnLineageGraphNode {
-	if i == nil {
-		return nil
+// breadthFirst performs deterministic, budgeted BFS over the indexed graph.
+// The visitor is called when a node is first discovered; false stops the walk.
+func (i *TableLineageGraphIndex) breadthFirst(
+	ctx context.Context,
+	startPosition int,
+	reverse bool,
+	options lineageTraversalOptions,
+	visitor func(currentPosition, nextPosition int) bool,
+) (lineageBFSResult, error) {
+	if ctx == nil {
+		return lineageBFSResult{}, fmt.Errorf("lineage traversal context is nil")
 	}
+	if err := ctx.Err(); err != nil {
+		return lineageBFSResult{}, err
+	}
+	if options.MaxDepth < 0 || options.MaxStates < 0 {
+		return lineageBFSResult{}, fmt.Errorf("lineage traversal limits cannot be negative")
+	}
+	capacity := len(i.graph.Nodes)
+	if options.MaxStates > 0 && options.MaxStates < capacity {
+		capacity = options.MaxStates
+	}
+	if capacity < 1 { capacity = 1 }
+	result := lineageBFSResult{order: make([]int, 1, capacity)}
+	if options.TrackPrevious {
+		result.previous = make([]int, len(i.graph.Nodes))
+		for position := range result.previous { result.previous[position] = -1 }
+	}
+	visited := make([]bool, len(i.graph.Nodes))
+	depths := make([]int, len(i.graph.Nodes))
+	visited[startPosition] = true
+	result.order[0] = startPosition
+	for head := 0; head < len(result.order); head++ {
+		if err := ctx.Err(); err != nil { return lineageBFSResult{}, err }
+		currentPosition := result.order[head]
+		if options.MaxDepth > 0 && depths[currentPosition] >= options.MaxDepth { continue }
+		currentID := i.graph.Nodes[currentPosition].ID
+		edges := i.forward[currentID]
+		if reverse { edges = i.reverse[currentID] }
+		for _, edge := range edges {
+			nextID := edge.To
+			if reverse { nextID = edge.From }
+			nextPosition, exists := i.positions[nextID]
+			if !exists || visited[nextPosition] { continue }
+			if options.MaxStates > 0 && len(result.order) >= options.MaxStates {
+				return lineageBFSResult{}, fmt.Errorf("lineage traversal exceeded maximum states (%d)", options.MaxStates)
+			}
+			visited[nextPosition] = true
+			depths[nextPosition] = depths[currentPosition] + 1
+			if options.TrackPrevious { result.previous[nextPosition] = currentPosition }
+			result.order = append(result.order, nextPosition)
+			if visitor != nil && !visitor(currentPosition, nextPosition) { return result, nil }
+		}
+	}
+	return result, nil
+}
+
+func (i *TableLineageGraphIndex) traverseWithContext(ctx context.Context, start string, reverse bool, options lineageTraversalOptions) ([]ColumnLineageGraphNode, error) {
+	if i == nil { return nil, nil }
 	startPosition, ok := i.positions[start]
 	if !ok {
-		return nil
+		if ctx == nil { return nil, fmt.Errorf("lineage traversal context is nil") }
+		if err := ctx.Err(); err != nil { return nil, err }
+		return nil, nil
 	}
-	walk := i.breadthFirst(startPosition, reverse, nil)
+	walk, err := i.breadthFirst(ctx, startPosition, reverse, options, nil)
+	if err != nil { return nil, err }
 	visited := make([]bool, len(i.graph.Nodes))
-	for _, position := range walk.order {
-		visited[position] = true
-	}
+	for _, position := range walk.order { visited[position] = true }
 	result := make([]ColumnLineageGraphNode, 0, len(walk.order)-1)
 	for position, node := range i.graph.Nodes {
 		if visited[position] && position != startPosition {
@@ -414,6 +428,11 @@ func (i *TableLineageGraphIndex) traverse(start string, reverse bool) []ColumnLi
 			result = append(result, copyNode)
 		}
 	}
+	return result, nil
+}
+
+func (i *TableLineageGraphIndex) traverse(start string, reverse bool) []ColumnLineageGraphNode {
+	result, _ := i.traverseWithContext(context.Background(), start, reverse, lineageTraversalOptions{})
 	return result
 }
 
@@ -429,40 +448,33 @@ func (i *TableLineageGraphIndex) Downstream(nodeID string) []ColumnLineageGraphN
 
 // FindPath returns the deterministic shortest output-to-input path.
 func (i *TableLineageGraphIndex) FindPath(fromID, toID string) ([]ColumnLineageGraphNode, bool) {
-	if i == nil {
-		return nil, false
-	}
+	path, found, _ := i.FindPathWithContext(context.Background(), fromID, toID, lineageTraversalOptions{})
+	return path, found
+}
+
+// FindPathWithContext returns the deterministic shortest path subject to context and traversal budgets.
+func (i *TableLineageGraphIndex) FindPathWithContext(ctx context.Context, fromID, toID string, options lineageTraversalOptions) ([]ColumnLineageGraphNode, bool, error) {
+	if i == nil { return nil, false, nil }
+	if ctx == nil { return nil, false, fmt.Errorf("lineage traversal context is nil") }
 	fromPosition, fromOK := i.positions[fromID]
 	toPosition, toOK := i.positions[toID]
-	if !fromOK || !toOK {
-		return nil, false
-	}
+	if err := ctx.Err(); err != nil { return nil, false, err }
+	if !fromOK || !toOK { return nil, false, nil }
 	if fromPosition == toPosition {
 		node := i.graph.Nodes[fromPosition]
 		node.SourcePath = append([]string(nil), node.SourcePath...)
-		return []ColumnLineageGraphNode{node}, true
+		return []ColumnLineageGraphNode{node}, true, nil
 	}
-
-	walk := i.breadthFirst(fromPosition, false, func(_, nextPosition int) bool {
-		return nextPosition != toPosition
-	})
+	options.TrackPrevious = true
+	walk, err := i.breadthFirst(ctx, fromPosition, false, options, func(_, nextPosition int) bool { return nextPosition != toPosition })
+	if err != nil { return nil, false, err }
 	found := false
-	for _, position := range walk.order {
-		if position == toPosition {
-			found = true
-			break
-		}
-	}
-	if !found {
-		return nil, false
-	}
-
+	for _, position := range walk.order { if position == toPosition { found = true; break } }
+	if !found { return nil, false, nil }
 	positions := []int{toPosition}
 	for current := toPosition; current != fromPosition; {
 		current = walk.previous[current]
-		if current < 0 {
-			return nil, false
-		}
+		if current < 0 { return nil, false, nil }
 		positions = append(positions, current)
 	}
 	result := make([]ColumnLineageGraphNode, len(positions))
@@ -471,7 +483,7 @@ func (i *TableLineageGraphIndex) FindPath(fromID, toID string) ([]ColumnLineageG
 		node.SourcePath = append([]string(nil), node.SourcePath...)
 		result[len(positions)-1-n] = node
 	}
-	return result, true
+	return result, true, nil
 }
 
 // TableLineageSourceImpact reports outputs affected by one exact terminal source.
