@@ -48,6 +48,14 @@ func (r *retainedByteReservation) ReserveSchema(columns int64, operation string)
 	return nil
 }
 
+// Context reports the context currently charged by this token.
+func (r *retainedByteReservation) Context() *EvaluationContext {
+	if r == nil { return nil }
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.context
+}
+
 // Bytes reports the exact amount currently owned by this reservation.
 func (r *retainedByteReservation) Bytes() int64 {
 	if r == nil { return 0 }
