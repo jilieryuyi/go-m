@@ -187,8 +187,9 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	if joinOwned <= 0 || distinctOwned <= 0 {
 		t.Fatalf("reservation ownership not established: join=%d distinct=%d", joinOwned, distinctOwned)
 	}
-	if firstTotal != joinOwned+distinctOwned {
-		t.Fatalf("first context bytes=%d, want join %d + distinct %d", firstTotal, joinOwned, distinctOwned)
+	const outputBytes int64 = 24 + 2*24
+	if firstTotal != joinOwned+distinctOwned+outputBytes {
+		t.Fatalf("first context bytes=%d, want join %d + distinct %d + emitted output %d", firstTotal, joinOwned, distinctOwned, outputBytes)
 	}
 
 	second := NewEvaluationContextWithLimits(nil, 100, 1<<20)
@@ -203,15 +204,18 @@ func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *te
 	if got := first.BytesConsumed(); got != joinOwned {
 		t.Fatalf("first context retained %d bytes, want only join-owned %d", got, joinOwned)
 	}
-	if got := second.BytesConsumed(); got != distinctOwned {
-		t.Fatalf("second context retained %d bytes, want transferred Distinct index %d", got, distinctOwned)
+	if got := second.BytesConsumed(); got != distinctOwned+outputBytes {
+		t.Fatalf("second context retained %d bytes, want transferred Distinct index %d + emitted output %d", got, distinctOwned, outputBytes)
 	}
 
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := first.BytesConsumed(); got != 0 {
-		t.Fatalf("first context bytes after composed Close=%d, want 0", got)
+	// The two output records have escaped to the caller, so their logical
+	// output charges remain. Only iterator-owned snapshot/index reservations
+	// are refunded by Close.
+	if got := first.BytesConsumed(); got != outputBytes {
+		t.Fatalf("first context bytes after composed Close=%d, want emitted output charge %d", got, outputBytes)
 	}
-	if got := second.BytesConsumed(); got != 0 {
-		t.Fatalf("second context bytes after composed Close=%d, want 0", got)
+	if got := second.BytesConsumed(); got != outputBytes {
+		t.Fatalf("second context bytes after composed Close=%d, want emitted output charge %d", got, outputBytes)
 	}
 }
