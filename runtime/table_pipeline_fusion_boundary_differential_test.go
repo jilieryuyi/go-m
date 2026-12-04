@@ -19,6 +19,18 @@ func TestFusedDistinctBoundaryCardinalityMatchesComposedExecution(t *testing.T) 
 			retryTestRowWithKeep(9, true),
 			retryTestRowWithKeep(9, true),
 		}, want: []string{"9"}},
+		{name: "rejected-first-then-accepted-duplicate", rows: []Value{
+			retryTestRowWithKeep(10, false),
+			retryTestRowWithKeep(10, true),
+			retryTestRowWithKeep(10, true),
+		}, want: []string{"10"}},
+		{name: "multiple-keys-preserve-first-seen-order", rows: []Value{
+			retryTestRowWithKeep(12, true),
+			retryTestRowWithKeep(11, true),
+			retryTestRowWithKeep(12, true),
+			retryTestRowWithKeep(13, false),
+			retryTestRowWithKeep(13, true),
+		}, want: []string{"12", "11", "13"}},
 	}
 
 	for _, order := range []string{"project-filter-distinct", "filter-project-distinct"} {
