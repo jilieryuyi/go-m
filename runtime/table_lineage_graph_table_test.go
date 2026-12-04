@@ -204,3 +204,34 @@ func TestDiffTableLineageGraphsReportsStructuralChanges(t *testing.T) {
  if len(diff.AddedEdges)!=1 || diff.AddedEdges[0].To!="new" { t.Fatalf("added edges=%#v",diff.AddedEdges) }
  if len(diff.RemovedEdges)!=1 || diff.RemovedEdges[0].To!="old" { t.Fatalf("removed edges=%#v",diff.RemovedEdges) }
 }
+
+
+func TestTableColumnImpactReportPreservesDistinctRoutesToSharedSource(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName:"result", NodeID:"out"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"out", PlanNodeID:"p2", Operation:"Join", Column:"result"},
+			{ID:"left", PlanNodeID:"p1", Operation:"Project", Column:"left_value"},
+			{ID:"right", PlanNodeID:"p1", Operation:"Project", Column:"right_value"},
+			{ID:"source", PlanNodeID:"source-plan", Operation:"Source", Column:"value", Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From:"out", To:"left", SourceInputIndex:0, SourcePath:[]string{"left_record"}},
+			{From:"out", To:"right", SourceInputIndex:1, SourcePath:[]string{"right_record"}},
+			{From:"left", To:"source", SourceInputIndex:0, SourcePath:[]string{"value"}},
+			{From:"right", To:"source", SourceInputIndex:0, SourcePath:[]string{"value"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	// Exercise the same reporting kernel used by the Table convenience APIs.
+	got, err := index.TraceColumnImpactPaths(TableColumnImpactQuery{PlanNodeID:"source-plan", SourceName:"value"})
+	if err != nil { t.Fatal(err) }
+	if len(got) != 2 { t.Fatalf("path-aware query returned %d routes, want 2", len(got)) }
+	want := [][]string{{"left_record", "value"}, {"right_record", "value"}}
+	for i := range want {
+		if !reflect.DeepEqual(got[i].SourcePath, want[i]) {
+			t.Fatalf("route %d source path = %#v, want %#v", i, got[i].SourcePath, want[i])
+		}
+	}
+}
