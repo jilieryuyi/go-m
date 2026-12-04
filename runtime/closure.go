@@ -137,7 +137,7 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 				return Value{}, err
 			}
 			if !matches {
-				return Value{}, fmt.Errorf("%w: parameter %q expects %s, got %s", ErrFunctionTypeMismatch, name, expected.String(), value.Kind())
+				return Value{}, fmt.Errorf("%w: parameter %q expects %s, got %v", ErrFunctionTypeMismatch, name, expected.String(), value.Kind())
 			}
 			return value, nil
 		})
@@ -162,7 +162,7 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 			return Value{}, matchErr
 		}
 		if !matches {
-			return Value{}, fmt.Errorf("%w: function return expects %s, got %s", ErrFunctionTypeMismatch, expected.String(), result.Kind())
+			return Value{}, fmt.Errorf("%w: function return expects %s, got %v", ErrFunctionTypeMismatch, expected.String(), result.Kind())
 		}
 	}
 	return result, nil
