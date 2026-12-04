@@ -353,3 +353,31 @@ func TestNativeFunctionEnforcesDeclarativeReturnType(t *testing.T) {
 		t.Fatalf("invalid native return error = %v", err)
 	}
 }
+
+
+func TestLazyNativeFunctionTypeValidationIsDemandDriven(t *testing.T) {
+	registry := NewNativeRegistry()
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyTyped",
+		Parameters: []NativeParameter{{Name: "value", Type: &numberType}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			return NumberFromInt64(42), nil
+		},
+	}); err != nil { t.Fatal(err) }
+	if got, err := evalWithNative(t, `lazyTyped("not forced")`, registry); err != nil || got.String() != "42" {
+		t.Fatalf("unused typed native argument was forced: %v, %v", got, err)
+	}
+
+	registry = NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "lazyTypedPick",
+		Parameters: []NativeParameter{{Name: "value", Type: &numberType}},
+		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
+			return arguments[0].Force(context)
+		},
+	}); err != nil { t.Fatal(err) }
+	if _, err := evalWithNative(t, `lazyTypedPick("wrong")`, registry); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("demanded typed native argument error = %v", err)
+	}
+}
