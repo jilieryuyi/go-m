@@ -408,3 +408,39 @@ func TestTableColumnDependencyStructuredIdentityIncludesTerminalFallbackPath(t *
 		t.Fatalf("terminal fallback path identity mismatch: got %#v want %#v", got, want)
 	}
 }
+
+
+func TestTableColumnDependencyAppendIntoReusableResultBuffer(t *testing.T) {
+	byID := map[string]ColumnLineageGraphNode{
+		"root-a": {ID: "root-a", PlanNodeID: "pa", Operation: "Project", Column: "out-a"},
+		"root-b": {ID: "root-b", PlanNodeID: "pb", Operation: "Project", Column: "out-b"},
+		"source": {ID: "source", PlanNodeID: "ps", Operation: "Source", Column: "value", Terminal: true},
+	}
+	adj := map[string][]ColumnLineageGraphEdge{
+		"root-a": {{From: "root-a", To: "source", SourcePath: []string{"a", "value"}}},
+		"root-b": {{From: "root-b", To: "source", SourcePath: []string{"b", "value"}}},
+	}
+	graph := indexTableColumnDependencies(byID, adj)
+	workspace := &tableColumnDependencyWorkspace{}
+	prefix := TableColumnDependency{OutputName: "existing"}
+	dst := make([]TableColumnDependency, 1, 4)
+	dst[0] = prefix
+	backing := &dst[0]
+	first := []TableLineageRoot{{OutputName: "A", NodeID: "root-a"}}
+	second := []TableLineageRoot{{OutputName: "B", NodeID: "root-b"}}
+
+	dst = appendTableColumnDependencyRowsWithGraphIndex(dst, first, graph, workspace)
+	dst = appendTableColumnDependencyRowsWithGraphIndex(dst, second, graph, workspace)
+	want := []TableColumnDependency{prefix}
+	want = append(want, referenceTableColumnDependencyRows(first, byID, adj)...)
+	want = append(want, referenceTableColumnDependencyRows(second, byID, adj)...)
+	if !reflect.DeepEqual(dst, want) {
+		t.Fatalf("appended rows mismatch: got %#v want %#v", dst, want)
+	}
+	if backing != &dst[0] {
+		t.Fatal("append helper unexpectedly replaced caller's backing array")
+	}
+	if !reflect.DeepEqual(dst[2].SourceReferences[0].Path, []string{"b", "value"}) {
+		t.Fatalf("workspace state leaked between append batches: %#v", dst[2].SourceReferences[0].Path)
+	}
+}
