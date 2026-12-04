@@ -5648,3 +5648,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Extended context cancellation to batched exact-source impact queries with `OutputsDependingOnSourcesWithContext`.
 - Existing `OutputsDependingOnSources` remains source-compatible.
 - Added pre-cancel, nil-context, in-propagation cancellation, and success tests.
+
+## P7-507 — Shared lineage graph BFS engine (2026-12-04)
+
+- Added one deterministic integer-position BFS implementation for the immutable graph index.
+- Centralized queue order, visited-state tracking, traversal direction, predecessor recording, and early-stop visitor support.
+- Refactored indexed Upstream, Downstream, and FindPath to share the engine.
+- Added regression coverage for diamond graphs, traversal direction/order, shortest-path tie-breaking, same-node paths, and unreachable paths.
+- Documentation: [P7-507](P7-507.md).
+- Hosted CI runner provisioning and local test execution remain unresolved; no passing test or benchmark claim is made.
