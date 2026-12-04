@@ -75,8 +75,19 @@ func analyzeColumnDependencies(generator Value, input *Table) ColumnDependencyAn
 	}
 
 	accessKind := func(target ast.Expr, implicit bool) string {
-		if implicit { return "implicit_row" }
-		if identifier, ok := target.(*ast.Identifier); ok && identifier.Name == parameter { return "direct_row" }
+		if implicit {
+			return "implicit_row"
+		}
+		for {
+			parenthesized, ok := target.(*ast.ParenthesizedExpr)
+			if !ok {
+				break
+			}
+			target = parenthesized.Expression
+		}
+		if identifier, ok := target.(*ast.Identifier); ok && identifier.Name == parameter {
+			return "direct_row"
+		}
 		return "row_alias"
 	}
 	addReference := func(name string, expression ast.Expr, kind string) {
