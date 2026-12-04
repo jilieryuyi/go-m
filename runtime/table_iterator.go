@@ -1178,7 +1178,7 @@ func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
 // separate semantic-equality fallback so they do not disable scalar hashing.
 func (t *Table) DistinctLazy(keyColumns ...string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
-	keys := keys
+	keys := tableColumnNames(t.Columns())
 	if len(keyColumns) > 0 { keys = append([]string(nil), keyColumns...) }
 	available := make(map[string]struct{}, len(t.Columns()))
 	for _, column := range t.Columns() { available[column.Name] = struct{}{} }
