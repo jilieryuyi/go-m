@@ -2085,3 +2085,14 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - This is a lineage-level candidate plan, not a complete execution scheduler: operator purity, actual source data changes, side effects, and external dependencies must be checked by the execution engine.
 - Commits: e552601 (initial API), 80a65bb (deterministic aggregate sets), 3f147e0 (tests), 65efd77 (shared-route invalidation), 74f234e (regression tests).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; current GitHub Actions failures expose no usable step logs, so no passing status is claimed.
+
+
+## P7-675 — Semantic lineage reuse index
+
+- Added BuildTableLineageGraphReuseIndex, which validates a graph and computes SHA-256 semantic fingerprints for every node.
+- Fingerprints exclude concrete graph node IDs and recursively include node plan identity, operation, column, source path, terminal/unresolved flags, edge input selectors, nested paths, dependency references, and downstream fingerprints. A dependency change therefore invalidates every upstream fingerprint.
+- Added TableLineageGraphRevisionReuseCandidates to pair matching before/after nodes deterministically, including duplicate semantic fingerprints, while preserving concrete IDs for cache lookup and diagnostics.
+- Added tests for regenerated IDs, downstream-change propagation, deterministic pairing, and invalid graph rejection.
+- Reuse candidates are identity evidence only: cache consumers must still gate reuse on operator purity, external state, source versioning, and side-effect semantics. No cached execution values are stored by this index.
+- Commits: 363f888 (fingerprint/index API), fffefa9 (tests).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
