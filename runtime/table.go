@@ -747,6 +747,17 @@ func tableValuesKey(values []Value) (string, bool, error) {
 	return builder.String(), true, nil
 }
 
+func tableRowKeyValue(row Value, keys []string, context *EvaluationContext) (Value, error) {
+	values := make([]Value, len(keys))
+	for i, name := range keys {
+		value, found, err := row.FieldWithContext(name, context)
+		if err != nil { return Value{}, err }
+		if !found { return Value{}, fmt.Errorf("distinct key %q missing from row", name) }
+		values[i] = value
+	}
+	return ListValue(values...), nil
+}
+
 func tableRowKey(row Value, keys []string, context *EvaluationContext) (string, bool, error) {
 	values := make([]Value, len(keys))
 	for i, name := range keys {
