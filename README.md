@@ -69,6 +69,7 @@ See:
 - [P8-19 — Isolated section qualifier namespace](docs/P8-19.md)
 - [P8-20 — Linked document runtime](docs/P8-20.md)
 - [P8-21 — Linked document lifecycle and evaluation graph](docs/P8-21.md)
+- [P8-22 — Embedded linked-document values](docs/P8-22.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
