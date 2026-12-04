@@ -258,3 +258,35 @@ func BenchmarkTableLineageGraphIndexMultiSourcePathWitness(b *testing.B) {
 		}
 	})
 }
+
+
+func BenchmarkTableLineageGraphIndexMultiSourcePathBatch(b *testing.B) {
+	const nodeCount = 4096
+	index := benchmarkLineageIndex(b, nodeCount, func(from int) []int {
+		if from+1 < nodeCount {
+			return []int{from + 1}
+		}
+		return nil
+	})
+	starts := make([]string, 0, 32)
+	for position := 0; position < 32; position++ {
+		starts = append(starts, index.graph.Nodes[2048+position*32].ID)
+	}
+	result, err := index.UpstreamMultiSourceWithContext(context.Background(), starts, LineageTraversalOptions{MaxStates: 2048})
+	if err != nil {
+		b.Fatal(err)
+	}
+	targets := make([]string, 0, 64)
+	for position := 0; position < 64; position++ {
+		targets = append(targets, index.graph.Nodes[3000+position*16].ID)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		paths, err := result.PathToManyWithContext(context.Background(), targets, 4096)
+		if err != nil {
+			b.Fatal(err)
+		}
+		lineageBFSBenchmarkSink = len(paths)
+	}
+}
