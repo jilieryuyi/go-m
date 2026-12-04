@@ -1253,7 +1253,7 @@ func (it *distinctTableIterator) finish(err error) error {
 
 func (it *distinctTableIterator) initialize(context *EvaluationContext) error {
 	if it.initialized { return nil }
-	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, 64, 0, it.nodeID); err != nil { return err }
+	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, tableHashIndexBaseBytes, 0, it.nodeID); err != nil { return err }
 	it.initialized = true
 	return nil
 }
@@ -1294,7 +1294,7 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 			if err := context.HostContext().Err(); err != nil { return false, err }
 			return commit(false)
 		}
-		charge := int64(len(it.pendingKey)+96)
+		charge := distinctHashIndexKeyEntryBytes(it.pendingKey)
 		if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctHashIndex, charge, 0, it.nodeID); err != nil { return false, err }
 		it.seen[it.pendingKey] = struct{}{}
 		it.pendingDuplicate = false
