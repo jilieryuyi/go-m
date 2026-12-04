@@ -32,6 +32,24 @@ func (e *Evaluator) EvaluateLinkedDocument(program *ast.Program, environment *En
 	if program.Expression != nil {
 		return nil, fmt.Errorf("%w: only section documents can be linked", ErrInvalidLinkedDocument)
 	}
+	if program.HasSyntaxErrors {
+		return nil, ErrProgramHasSyntaxErrors
+	}
+	if err := validateSectionDocument(program.Sections); err != nil {
+		return nil, err
+	}
+	seenShared := make(map[string]struct{})
+	for _, section := range program.Sections {
+		for _, member := range section.Members {
+			if !member.Shared {
+				continue
+			}
+			if _, exists := seenShared[member.Name.Name]; exists {
+				return nil, fmt.Errorf("%w: linked document shared member %q has multiple definitions", ErrAmbiguousSharedMember, member.Name.Name)
+			}
+			seenShared[member.Name.Name] = struct{}{}
+		}
+	}
 	_, _, exports, err := e.evaluateProgram(program, snapshotEnvironment(environment))
 	if err != nil {
 		return nil, err
