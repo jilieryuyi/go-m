@@ -5471,3 +5471,15 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression coverage for Combine input selection, two branches reaching one shared source node, nested-path selection, and JSON round trips.
 - Documentation: [P7-490](P7-490.md).
 - Exact-HEAD formatting and tests have not been run locally; hosted CI result is pending.
+
+
+## P7-491 — Reusable lineage graph indexes and structural diffs (2026-12-04)
+
+- Added immutable `TableLineageGraphIndex` built from a validated deep snapshot.
+- Added table convenience API `LineageGraphIndex()`.
+- Added indexed node lookup, upstream/downstream traversal, shortest path, and exact-source dependent-output queries.
+- Routed `TableLineageGraph.OutputsDependingOnSource` through the validated index.
+- Added `DiffTableLineageGraphs` for added, removed, and changed nodes plus added/removed edges.
+- Added regression tests for snapshot isolation, traversal, exact-source queries, and structural diffs.
+- Documentation: [P7-491](P7-491.md).
+- Exact-HEAD formatting and test commands have not yet been run locally; hosted CI result pending.
