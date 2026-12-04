@@ -86,6 +86,7 @@ See:
 - [P8-36 — Retry-safe lazy column operator contract](docs/P8-36.md)
 - [P8-37 — TransformRows transient callback recovery](docs/P8-37.md)
 - [P8-38 — TransformColumns transient cell callback recovery](docs/P8-38.md)
+- [P8-39 — Per-cell TransformColumns retry progress](docs/P8-39.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
