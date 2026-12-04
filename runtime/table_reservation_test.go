@@ -65,3 +65,18 @@ func TestMaterializeWithReservationReturnsExactSnapshotOwner(t *testing.T) {
 		t.Fatalf("bytes after releasing snapshot = %d, want unrelated 40", got)
 	}
 }
+
+
+func TestRetainedByteReservationSupportsPartialRefund(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(128); err != nil { t.Fatal(err) }
+	if err := reservation.ReleaseBytes(96); err != nil { t.Fatal(err) }
+	if got := reservation.Bytes(); got != 32 { t.Fatalf("owned bytes=%d, want 32", got) }
+	if got := ctx.BytesConsumed(); got != 32 { t.Fatalf("context bytes=%d, want 32", got) }
+	if err := reservation.ReleaseBytes(33); err == nil { t.Fatal("oversized partial refund unexpectedly succeeded") }
+	if got := reservation.Bytes(); got != 32 { t.Fatalf("failed refund changed owner balance to %d", got) }
+	if err := reservation.Reserve(16); err != nil { t.Fatal(err) }
+	reservation.Release()
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after final release=%d, want 0", got) }
+}
