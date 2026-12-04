@@ -84,6 +84,7 @@ See:
 - [P8-34 — TransformColumns type widening and projection budget regression](docs/P8-34.md)
 - [P8-35 — Lazy projection retry and composed schema conformance](docs/P8-35.md)
 - [P8-36 — Retry-safe lazy column operator contract](docs/P8-36.md)
+- [P8-37 — TransformRows transient callback recovery](docs/P8-37.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
