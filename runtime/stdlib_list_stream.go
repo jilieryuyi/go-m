@@ -14,17 +14,17 @@ func listRemoveNullsValue(list Value, context *EvaluationContext) (Value, error)
 		if context == nil {
 			context = NewEvaluationContext()
 		}
-		out := make([]Value, 0, len(items))
+		out := make([]Value, 0)
 		for index, item := range items {
 			if item.Kind() == KindNull {
 				continue
 			}
-			if err := reserveListOutputBytes(context, 1, "List.RemoveNulls"); err != nil {
+			if err := reserveListOutputBytesScaled(context, 1, 2, "List.RemoveNulls"); err != nil {
 				return Value{}, fmt.Errorf("List.RemoveNulls item %d: %w", index, err)
 			}
 			out = append(out, item)
 		}
-		return ListValue(out...), nil
+		return Value{kind: KindList, list: out}, nil
 	}
 	iterator, err := NewListIterator(list, context)
 	if err != nil {
@@ -75,7 +75,7 @@ func listSelectValue(list, predicate Value, context *EvaluationContext) (Value, 
 			keep, valid := result.Logical()
 			if !valid { return Value{}, fmt.Errorf("%w: List.Select predicate must return logical", ErrTypeMismatch) }
 			if keep {
-				if err := reserveListOutputBytes(context, 1, "List.Select"); err != nil {
+				if err := reserveListOutputBytesScaled(context, 1, 2, "List.Select"); err != nil {
 					return Value{}, fmt.Errorf("List.Select item %d: %w", index, err)
 				}
 				out = append(out, item)
@@ -145,7 +145,7 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			if !duplicate {
 				snapshot, snapshotErr := snapshotDistinctValue(item, context)
 				if snapshotErr != nil { return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, snapshotErr) }
-				if err := reserveListOutputBytes(context, 1, "List.Distinct"); err != nil {
+				if err := reserveListOutputBytesScaled(context, 1, 2, "List.Distinct"); err != nil {
 					return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, err)
 				}
 				out = append(out, snapshot)
