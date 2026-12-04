@@ -3021,3 +3021,8 @@ Preserve field-level lineage through `Table.ReplaceValue`, `Table.FillDown`, `Ta
 Record retained-column identity and many-to-one source dependencies for `Table.Unpivot` and `Table.UnpivotOtherColumns`. For `Table.Pivot`, record key identity plus both attribute and value dependencies for every generated pivot field. Validate plan mappings, graph structure, dependency matrices, empty/mixed-schema cases, and `UnpivotOtherColumns`. Keep row-level provenance and arbitrary aggregation internals explicitly out of scope. Require exact-HEAD gofmt, `go test ./...`, race, vet, and CI.
 
 - Boundary: if no source columns are selected for Unpivot, generated attribute/value outputs remain unresolved rather than receiving an invalid empty-source mapping.
+
+
+## P7-484 — ExpandListColumn lineage propagation
+
+Record identity mappings for the expanded list column and all pass-through columns. Add plan, trace, graph, and dependency-matrix tests. Explicitly distinguish field origin from row-level one-to-many provenance. Require exact-HEAD gofmt, full tests, race, vet, and CI.
