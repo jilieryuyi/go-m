@@ -1244,3 +1244,93 @@ func BenchmarkTraceColumnImpactPathsHighFanOut(b *testing.B) {
 		if len(paths) != branches { b.Fatalf("got %d paths, want %d", len(paths), branches) }
 	}
 }
+
+
+func TestTraceColumnImpactPathsRandomDAGMatchesIndependentDFS(t *testing.T) {
+	for seed := int64(1); seed <= 32; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		const nodeCount = 12
+		graph := TableLineageGraph{
+			Roots: []TableLineageRoot{{OutputName:"out", NodeID:"n0"}},
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		}
+		for position := range graph.Nodes {
+			graph.Nodes[position] = ColumnLineageGraphNode{
+				ID: fmt.Sprintf("n%d", position),
+				PlanNodeID: fmt.Sprintf("p%d", position),
+				Column: "value",
+				Terminal: position == nodeCount-1,
+			}
+		}
+		// A chain guarantees at least one route; extra forward edges create
+		// branching and convergence without introducing cycles.
+		for from := 0; from < nodeCount-1; from++ {
+			for to := from+1; to < nodeCount; to++ {
+				if to == from+1 || rng.Intn(5) == 0 {
+					edge := ColumnLineageGraphEdge{
+						From: graph.Nodes[from].ID,
+						To: graph.Nodes[to].ID,
+						SourceInputIndex: (from + to) % 3,
+					}
+					if rng.Intn(2) == 0 {
+						edge.SourcePath = []string{"source", fmt.Sprintf("column-%d", to)}
+					}
+					graph.Edges = append(graph.Edges, edge)
+				}
+			}
+		}
+		index, err := NewTableLineageGraphIndex(graph)
+		if err != nil {
+			t.Fatalf("seed %d: create graph index: %v", seed, err)
+		}
+
+		type expectedPath struct {
+			nodes []string
+			inputs []int
+			sourcePath []string
+		}
+		var want []expectedPath
+		var walk func(string, []string, []int, []string)
+		walk = func(nodeID string, nodes []string, inputs []int, sourcePath []string) {
+			nodes = append(nodes, nodeID)
+			if nodeID == graph.Nodes[nodeCount-1].ID {
+				want = append(want, expectedPath{
+					nodes: append([]string(nil), nodes...),
+					inputs: append([]int(nil), inputs...),
+					sourcePath: append([]string(nil), sourcePath...),
+				})
+				return
+			}
+			for _, edge := range graph.Edges {
+				if edge.From != nodeID { continue }
+				nextInputs := append(append([]int(nil), inputs...), edge.SourceInputIndex)
+				nextSourcePath := append(append([]string(nil), sourcePath...), edge.SourcePath...)
+				walk(edge.To, nodes, nextInputs, nextSourcePath)
+			}
+		}
+		walk("n0", nil, nil, nil)
+
+		got, err := index.TraceColumnImpactPaths(TableColumnImpactQuery{
+			PlanNodeID: "p11",
+			SourceName: "value",
+			MaxPaths: len(want),
+		})
+		if err != nil {
+			t.Fatalf("seed %d: trace paths: %v", seed, err)
+		}
+		if len(got) != len(want) {
+			t.Fatalf("seed %d: got %d paths, want %d", seed, len(got), len(want))
+		}
+		for pathIndex := range want {
+			actual := got[pathIndex]
+			ids := make([]string, len(actual.Path))
+			for nodeIndex, node := range actual.Path { ids[nodeIndex] = node.ID }
+			if !reflect.DeepEqual(ids, want[pathIndex].nodes) ||
+				!reflect.DeepEqual(actual.InputPath, want[pathIndex].inputs) ||
+				!reflect.DeepEqual(actual.SourcePath, want[pathIndex].sourcePath) {
+				t.Fatalf("seed %d path %d mismatch: nodes=%v inputs=%v sourcePath=%v; want %#v",
+					seed, pathIndex, ids, actual.InputPath, actual.SourcePath, want[pathIndex])
+			}
+		}
+	}
+}
