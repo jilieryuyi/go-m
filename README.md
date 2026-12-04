@@ -575,3 +575,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-555 — Complete program and section AST snapshots](docs/P7-555.md)
 
 - [P7-556 — Runtime-owned AST snapshots for deferred evaluation](docs/P7-556.md)
+
+- [P7-557 — Typed-nil-safe AST cloning and parser-shape fuzzing](docs/P7-557.md)
