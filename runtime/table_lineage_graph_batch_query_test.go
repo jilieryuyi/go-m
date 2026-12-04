@@ -86,7 +86,7 @@ func TestTableLineageGraphIndexBatchSourceImpactHonorsContext(t *testing.T) {
 	progressive := &cancelAfterErrContext{
 		Context:  progressiveContext,
 		cancel:   cancelProgressive,
-		cancelAt: 2,
+		cancelAt: 5,
 	}
 	if _, err := index.OutputsDependingOnSourcesWithContext(progressive, selectors); err != context.Canceled {
 		t.Fatalf("in-propagation cancellation error = %v, want context.Canceled", err)
