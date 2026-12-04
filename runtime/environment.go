@@ -57,6 +57,15 @@ func (e *Environment) Child() *Environment {
 	return NewEnvironment(e)
 }
 
+// DefineEmbeddedDocument installs a linked document's shared exports as a
+// lexical binding. The export record is reused without forcing its lazy fields.
+func (e *Environment) DefineEmbeddedDocument(name string, embedded *EmbeddedDocument) error {
+	if embedded == nil || embedded.document == nil || embedded.document.exports.Kind() != KindRecord {
+		return ErrInvalidEmbeddedDocument
+	}
+	return e.Define(name, embedded.document.exports)
+}
+
 // Define adds an initialized local binding. It never overwrites an existing
 // local name; shadowing a parent name is allowed.
 func (e *Environment) Define(name string, value Value) error {
