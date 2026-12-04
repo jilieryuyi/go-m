@@ -965,3 +965,31 @@ func TestValueRemoveMetadataClearsOnlyMetadata(t *testing.T) {
 		t.Fatalf("Value.Metadata after removal = %s, want []", got.String())
 	}
 }
+
+func TestConstructingTableOperationsDropSourceMetadata(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "Table.Buffer",
+			source: `Value.Metadata(Table.Buffer(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "source"])))`,
+		},
+		{
+			name:   "Table.ToRecords",
+			source: `Value.Metadata(Table.ToRecords(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "source"])))`,
+		},
+		{
+			name:   "Table.ToRows",
+			source: `Value.Metadata(Table.ToRows(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "source"])))`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			metadata := evalTypeLibrary(t, test.source)
+			if metadata.Kind() != KindRecord || metadata.String() != "[]" {
+				t.Fatalf("metadata after constructing a table value = %s, want empty record []", metadata.String())
+			}
+		})
+	}
+}
