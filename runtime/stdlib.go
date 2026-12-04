@@ -807,14 +807,19 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.Distinct", []string{"table", "equationCriteria"}, []int{1}, func(a []Value, ctx *EvaluationContext) (Value, error) {
 				table, ok := a[0].Table()
 				if !ok { return Value{}, ErrTypeMismatch }
-				var keys []string
-				if len(a) > 1 && a[1].Kind() != KindNull {
-					var err error
-					keys, err = textList(a[1], ctx)
-					if err != nil { return Value{}, fmt.Errorf("Table.Distinct equationCriteria: %w", err) }
-					if len(keys) == 0 { return Value{}, fmt.Errorf("Table.Distinct equationCriteria must not be empty") }
+				var result *Table
+				var err error
+				if len(a) > 1 && a[1].Kind() == KindFunction {
+					result, err = table.DistinctLazyWithComparer(a[1])
+				} else {
+					var keys []string
+					if len(a) > 1 && a[1].Kind() != KindNull {
+						keys, err = textList(a[1], ctx)
+						if err != nil { return Value{}, fmt.Errorf("Table.Distinct equationCriteria: %w", err) }
+						if len(keys) == 0 { return Value{}, fmt.Errorf("Table.Distinct equationCriteria must not be empty") }
+					}
+					result, err = table.DistinctLazy(keys...)
 				}
-				result, err := table.DistinctLazy(keys...)
 				if err != nil { return Value{}, err }
 				return TableValue(result), nil
 			}),
