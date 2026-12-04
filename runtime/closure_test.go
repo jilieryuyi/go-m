@@ -271,3 +271,28 @@ func TestClosureDoesNotPublishResultAfterCancellation(t *testing.T) {
 		t.Fatalf("closure invocation error = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestClosureSnapshotsFunctionASTAndSignature(t *testing.T) {
+	fn := &ast.FunctionExpr{
+		Parameters: []*ast.Parameter{{Name: identifier("value"), Type: &ast.PrimitiveType{Name: "number"}}},
+		ReturnType: &ast.PrimitiveType{Name: "number"},
+		Body: &ast.Identifier{Name: "value"},
+	}
+	closure, err := NewClosure(fn, NewEnvironment(nil), NewEvaluator())
+	if err != nil { t.Fatal(err) }
+	fn.Parameters[0].Name.Name = "renamed"
+	fn.Parameters[0].Type.(*ast.PrimitiveType).Name = "text"
+	fn.ReturnType.(*ast.PrimitiveType).Name = "text"
+	fn.Body.(*ast.Identifier).Name = "missing"
+	signature := closure.FunctionType()
+	if signature.Parameters[0].Name != "value" || signature.Parameters[0].Type.String() != "number" || signature.Return.String() != "number" {
+		t.Fatalf("closure signature changed after source AST mutation: %s", signature.String())
+	}
+	got, err := closure.Invoke([]Value{NumberFromInt64(42)})
+	if err != nil || got.String() != "42" { t.Fatalf("closure execution changed after source AST mutation: %v, %v", got, err) }
+	exposed := closure.Function()
+	exposed.Body.(*ast.Identifier).Name = "alsoMissing"
+	got, err = closure.Invoke([]Value{NumberFromInt64(7)})
+	if err != nil || got.String() != "7" { t.Fatalf("mutating exposed function copy changed closure: %v, %v", got, err) }
+}
