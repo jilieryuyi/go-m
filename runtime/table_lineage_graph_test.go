@@ -110,3 +110,26 @@ func TestTraceTableLineageMarksSynthesizedColumnsUnresolved(t *testing.T) {
 		t.Fatalf("synthesized column must not be presented as a physical source: %#v",graphs[0].Nodes[0])
 	}
 }
+
+func TestColumnLineageGraphPreservesMultiInputNestedSourcePaths(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"payload"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output, err := NewTable([]TableColumn{{Name:"out"}}, nil)
+	if err != nil { t.Fatal(err) }
+	output.planOperation = "MultiInputProjection"
+	output.planSources = []*Table{source}
+	output.columnLineage = []ColumnLineage{{OutputName:"out", Sources:[]ColumnLineageSource{{
+		InputIndex:0, ColumnName:"payload", Path:[]string{"nested", "value"},
+	}}}}
+	graph, err := output.TraceColumnLineageGraph("out")
+	if err != nil { t.Fatalf("trace graph: %v", err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("graph invalid: %v", err) }
+	if len(graph.Edges) != 1 || strings.Join(graph.Edges[0].SourcePath, ".") != "nested.value" {
+		t.Fatalf("graph edges = %#v, want nested source path", graph.Edges)
+	}
+	plan := output.Plan()
+	plan.ColumnLineage[0].Sources[0].Path[0] = "mutated"
+	if got := output.Plan().ColumnLineage[0].Sources[0].Path[0]; got != "nested" {
+		t.Fatalf("Plan did not deep-copy nested source path: got %q", got)
+	}
+}
