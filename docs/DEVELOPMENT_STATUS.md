@@ -5191,3 +5191,13 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Separately allocated structurally equal keys must collapse; keys differing in a nested list element or nested record field must remain distinct.
 - The test verifies first-seen value retention and output order through eager `Table.Distinct`.
 - Exact-HEAD gofmt, compilation, unit tests, race, vet, and CI remain unverified.
+
+
+## P7-453 — Table.Distinct equation criteria (2026-12-04)
+
+- Implemented the optional `equationCriteria` column-name list in the M standard-library `Table.Distinct` function and threaded selected key columns through lazy Distinct iterator plans, including fused Project/Filter/Distinct paths.
+- Validates missing and duplicate key columns and rejects empty or non-list criteria.
+- Fixed structural fallback to compare only the selected composite key values, rather than entire rows. This matters when non-key columns differ while nested Record/List key values are equal.
+- Added M-source regressions for scalar selected keys, nested composite keys, first-row retention, invalid criteria, and default all-column behavior.
+- `StandardLibraryVersion` advanced from 69 to 70.
+- GitHub Actions previously failed before runner assignment (`runner_id=0`, no steps); exact-HEAD formatting, compilation, unit/race tests and vet remain unverified.
