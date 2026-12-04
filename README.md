@@ -482,3 +482,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-492 — Lineage graph property and fuzz invariants](docs/P7-492.md)
 
 - [P7-493 — Output-level lineage impact summaries](docs/P7-493.md)
+
+- [P7-494 — Path-aware dependency matrix](docs/P7-494.md)
