@@ -1411,3 +1411,40 @@ func TestDiffTableLineageGraphsReportsChangedOutputSourceMetadata(t *testing.T) 
 		t.Fatalf("JSON round trip changed output source metadata diff: %#v", decoded.OutputChanges)
 	}
 }
+
+
+func TestDiffTableLineageGraphsDetachesNestedMetadata(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p-root", Column: "out"},
+			{ID: "source", PlanNodeID: "p-source", Column: "value", Operation: "scan", SourcePath: []string{"table", "column"}, Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source", SourcePath: []string{"table", "column"}}},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Nodes[1].Operation = "remote-scan"
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.ChangedNodes) != 1 || len(diff.OutputChanges) != 1 || len(diff.OutputChanges[0].ChangedSources) != 1 {
+		t.Fatalf("unexpected diff shape: %#v", diff)
+	}
+	// Mutating either input after diff construction must not rewrite the
+	// returned before/after node or dependency-source snapshots.
+	before.Nodes[1].SourcePath[0] = "mutated-before"
+	after.Nodes[1].SourcePath[0] = "mutated-after"
+	got := diff.OutputChanges[0].ChangedSources[0]
+	if !reflect.DeepEqual(got.Before.Path, []string{"table", "column"}) ||
+		!reflect.DeepEqual(got.After.Path, []string{"table", "column"}) {
+		t.Fatalf("dependency source snapshots alias input graphs: before=%v after=%v", got.Before.Path, got.After.Path)
+	}
+	if !reflect.DeepEqual(diff.ChangedNodes[0].Before.SourcePath, []string{"table", "column"}) ||
+		!reflect.DeepEqual(diff.ChangedNodes[0].After.SourcePath, []string{"table", "column"}) {
+		t.Fatalf("changed node snapshots alias input graphs: %#v", diff.ChangedNodes[0])
+	}
+	if len(diff.AddedEdges) != 0 || len(diff.RemovedEdges) != 0 {
+		t.Fatalf("unexpected edge changes: added=%#v removed=%#v", diff.AddedEdges, diff.RemovedEdges)
+	}
+}
