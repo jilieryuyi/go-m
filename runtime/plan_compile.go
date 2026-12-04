@@ -135,6 +135,48 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			}
 			return e.evaluateInvocationWithFunction(invocation, environment, context, functionValue, thunks)
 		})
+	case *ast.ListExpr:
+		if len(node.Items) == 1 {
+			if rangeNode, ok := node.Items[0].(*ast.ListRangeExpr); ok {
+				return e.compileExpressionNode(rangeNode)
+			}
+		}
+		items := make([]compiledExpression, len(node.Items))
+		for index, item := range node.Items {
+			if item == nil {
+				return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("invalid list item")
+				})
+			}
+			items[index] = e.compileExpressionNode(item)
+		}
+		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			thunks := make([]*Thunk, len(items))
+			for index, item := range items {
+				compiled := item
+				thunks[index] = NewThunk(func(context *EvaluationContext) (Value, error) {
+					return compiled(environment, context)
+				})
+			}
+			return lazyListValue(thunks), nil
+		})
+	case *ast.ListRangeExpr:
+		if node.Start == nil || node.End == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid list range")
+			})
+		}
+		start := e.compileExpressionNode(node.Start)
+		end := e.compileExpressionNode(node.End)
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil { return Value{}, ErrNilEnvironment }
+			startValue, err := start(environment, context)
+			if err != nil { return Value{}, err }
+			endValue, err := end(environment, context)
+			if err != nil { return Value{}, err }
+			return evaluateListRangeBounds(startValue, endValue)
+		})
 	case *ast.FieldAccessExpr:
 		if node.Field == nil || node.Field.Name == "" {
 			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
