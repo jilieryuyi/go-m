@@ -68,6 +68,15 @@ func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *err
 	return *closeErr
 }
 
+// tableIteratorClosedError preserves an operation's terminal error while also
+// surfacing an explicit Close failure when the caller closes before exhaustion.
+func tableIteratorClosedError(terminalErr, closeErr error) error {
+	if terminalErr != nil {
+		return terminalErr
+	}
+	return closeErr
+}
+
 type validatingTableIterator struct {
 	inner TableRowIterator
 	columns []TableColumn
@@ -173,7 +182,7 @@ func (it *validatingTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.chargedContext = nil
-	it.closeErr = it.inner.Close()
+	if it.inner != nil { it.closeErr = it.inner.Close() }
 	it.inner = nil
 	it.columns = nil
 	return it.closeErr
@@ -195,7 +204,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
@@ -279,7 +288,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil { context = NewEvaluationContext() }
 	if it.stats != nil { started := time.Now(); defer func() { it.addElapsed("Filter", time.Since(started)) }() }
 	for {
@@ -384,7 +393,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	if context == nil { context = NewEvaluationContext() }
 	// Check cancellation even when this wrapper has a pending row or is terminal.
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
-	if it.closed { return Value{}, false, it.terminalErr }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil { context = NewEvaluationContext() }
 	if it.stats != nil {
 		started := time.Now()
