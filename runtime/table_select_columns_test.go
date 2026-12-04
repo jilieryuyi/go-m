@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestStandardLibraryTableSelectColumnsMissingFieldModes(t *testing.T) {
@@ -64,5 +65,73 @@ func TestStandardLibraryTableSelectColumnsRejectsInvalidRequests(t *testing.T) {
 		if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
 			t.Errorf("%s: expected error", source)
 		}
+	}
+}
+
+func TestTableSelectAndRenamePreserveNestedNullableOptionalSchema(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	nestedRecord := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "label", Type: textType},
+		{Name: "rank", Type: number, Optional: true},
+	}}
+	nullableRecord := semantic.NullableType(nestedRecord)
+	columns := []TableColumn{
+		{Name: "id", TypeName: "number", Type: &number},
+		{Name: "profile", TypeName: nullableRecord.String(), Type: &nullableRecord, Optional: true},
+	}
+	row, err := RecordValue(
+		RecordField{Name: "id", Value: NumberFromInt64(1)},
+		RecordField{Name: "profile", Value: NullValue()},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable(columns, []Value{row})
+	if err != nil {
+		t.Fatalf("construct source table: %v", err)
+	}
+
+	selectedValue, err := tableSelectColumns([]Value{
+		TableValue(source), ListValue(TextValue("profile"), TextValue("id")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("select columns: %v", err)
+	}
+	selected, ok := selectedValue.Table()
+	if !ok {
+		t.Fatalf("selected value kind = %v", selectedValue.Kind())
+	}
+	assertTableSchemaEqual(t, selected.Columns(), []TableColumn{
+		{Name: "profile", TypeName: nullableRecord.String(), Type: &nullableRecord, Optional: true},
+		{Name: "id", TypeName: "number", Type: &number},
+	})
+
+	renamedValue, err := tableRenameColumns([]Value{
+		selectedValue,
+		ListValue(ListValue(TextValue("profile"), TextValue("details"))),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("rename selected column: %v", err)
+	}
+	renamed, ok := renamedValue.Table()
+	if !ok {
+		t.Fatalf("renamed value kind = %v", renamedValue.Kind())
+	}
+	assertTableSchemaEqual(t, renamed.Columns(), []TableColumn{
+		{Name: "details", TypeName: nullableRecord.String(), Type: &nullableRecord, Optional: true},
+		{Name: "id", TypeName: "number", Type: &number},
+	})
+
+	materialized, err := renamed.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("materialize renamed projection: %v", err)
+	}
+	if materialized.RowCount() != 1 {
+		t.Fatalf("materialized row count = %d, want 1", materialized.RowCount())
+	}
+	value, found, err := materialized.rows[0].FieldWithContext("details", NewEvaluationContext())
+	if err != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("renamed nullable value = %v found=%t err=%v", value, found, err)
 	}
 }
