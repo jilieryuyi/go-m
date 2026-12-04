@@ -1707,4 +1707,7 @@ func TestDiffTableLineageGraphIndexesRejectsNil(t *testing.T) {
 	if _, err := DiffTableLineageGraphIndexes(nil, nil); err == nil {
 		t.Fatal("expected nil index error")
 	}
+	if _, err := DiffTableLineageGraphIndexes(&TableLineageGraphIndex{}, &TableLineageGraphIndex{}); err == nil {
+		t.Fatal("expected uninitialized index error")
+	}
 }
