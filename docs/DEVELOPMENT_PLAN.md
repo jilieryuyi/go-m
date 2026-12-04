@@ -2970,3 +2970,8 @@ Implement M-level `Table.Distinct(table, optional equationCriteria)` for a list 
 ## P7-454 — Table.Distinct comparer functions
 
 Support the M comparer-function form of `Table.Distinct`. Invoke the comparer with candidate and retained row records in the active evaluation context, require a logical result, propagate errors/cancellation, preserve first-row retention, and release captured comparer state on iterator close. Keep arbitrary comparer execution on a linear equality path unless a future comparer contract provides a compatible hash. Verify behavior through ordinary and fused projection/filter plans, then run exact-HEAD gofmt, compilation, unit/race tests, vet and CI.
+
+
+## P7-455 — Table.Group comparer support
+
+Verify M comparer behavior for scalar and composite keys, preserve `groupKind` optional argument positioning, propagate comparator errors and cancellation, and ensure custom comparers bypass hash indexing. Follow with differential tests against default equality, budget/cancellation/retry coverage, and exact-HEAD Go formatting, compilation, unit/race tests, vet and CI.
