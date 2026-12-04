@@ -148,8 +148,8 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 				if err := reserveListOutputBytesScaled(context, 1, 2, "List.Distinct"); err != nil {
 					return Value{}, fmt.Errorf("List.Distinct item %d: %w", index, err)
 				}
+				if err := seen.addWithContext(snapshot, context, fmt.Sprintf("List.Distinct item %d", index)); err != nil { return Value{}, err }
 				out = append(out, snapshot)
-				seen.add(snapshot)
 			}
 		}
 		return Value{kind: KindList, list: out}, nil
@@ -194,7 +194,9 @@ func listDistinctValue(list Value, context *EvaluationContext) (Value, error) {
 			if snapshotErr != nil {
 				return Value{}, false, fmt.Errorf("List.Distinct item %d: %w", sourceIndex-1, snapshotErr)
 			}
-			seen.add(snapshot)
+			if err := seen.addWithContext(snapshot, callContext, fmt.Sprintf("List.Distinct item %d", sourceIndex-1)); err != nil {
+				return Value{}, false, err
+			}
 			pending = Value{}
 			hasPending = false
 			return snapshot, true, nil
@@ -275,7 +277,9 @@ func listUnionValue(lists Value, context *EvaluationContext) (Value, error) {
 			if snapshotErr != nil {
 				return Value{}, false, fmt.Errorf("List.Union input %d item %d: %w", outerIndex-1, innerIndex-1, snapshotErr)
 			}
-			seen.add(snapshot)
+			if err := seen.addWithContext(snapshot, callContext, fmt.Sprintf("List.Union input %d item %d", outerIndex-1, innerIndex-1)); err != nil {
+				return Value{}, false, err
+			}
 			pending = Value{}
 			hasPending = false
 			return snapshot, true, nil
