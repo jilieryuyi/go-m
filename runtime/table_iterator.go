@@ -1176,8 +1176,18 @@ func (t *Table) ToRecordsWithContext(_ *EvaluationContext) (Value, error) {
 // DistinctLazy returns a repeatable, incremental first-occurrence-preserving
 // distinct pipeline. Scalar rows use a hash index; composite rows use a
 // separate semantic-equality fallback so they do not disable scalar hashing.
-func (t *Table) DistinctLazy() (*Table, error) {
+func (t *Table) DistinctLazy(keyColumns ...string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
+	keys := keys
+	if len(keyColumns) > 0 { keys = append([]string(nil), keyColumns...) }
+	available := make(map[string]struct{}, len(t.Columns()))
+	for _, column := range t.Columns() { available[column.Name] = struct{}{} }
+	seenKeys := make(map[string]struct{}, len(keys))
+	for _, key := range keys {
+		if _, exists := available[key]; !exists { return nil, fmt.Errorf("Table.Distinct: key column %q does not exist", key) }
+		if _, duplicate := seenKeys[key]; duplicate { return nil, fmt.Errorf("Table.Distinct: duplicate key column %q", key) }
+		seenKeys[key] = struct{}{}
+	}
 	result, err := NewLazyTable(t.Columns(), func() (TableRowIterator, error) {
 		// Filter -> Project -> Distinct predicates observe source rows, while
 		// distinct keys are computed from the projected output schema.
@@ -1191,7 +1201,7 @@ func (t *Table) DistinctLazy() (*Table, error) {
 				predicates: append([]Value(nil), filtered.filterPredicates...),
 				indexes: make([]int, len(filtered.filterPredicates)),
 				names: append([]string(nil), projected.projectionNames...),
-				distinct: distinctTableIterator{keyNames: tableColumnNames(t.Columns()), seen: make(map[string]struct{})},
+				distinct: distinctTableIterator{keyNames: keys, seen: make(map[string]struct{})},
 			}, nil
 		}
 		// Project -> Filter -> Distinct predicates observe projected rows.
@@ -1207,7 +1217,7 @@ func (t *Table) DistinctLazy() (*Table, error) {
 				names: append([]string(nil), filtered.projectionNames...),
 				predicates: append([]Value(nil), t.filterPredicates...),
 				indexes: make([]int, len(t.filterPredicates)),
-				distinct: distinctTableIterator{keyNames: tableColumnNames(t.Columns()), seen: make(map[string]struct{})},
+				distinct: distinctTableIterator{keyNames: keys, seen: make(map[string]struct{})},
 			}, nil
 		}
 		if t.projectionSource != nil {
@@ -1216,12 +1226,12 @@ func (t *Table) DistinctLazy() (*Table, error) {
 			return &projectDistinctTableIterator{
 				inner: source,
 				names: append([]string(nil), t.projectionNames...),
-				distinct: distinctTableIterator{keyNames: tableColumnNames(t.Columns()), seen: make(map[string]struct{})},
+				distinct: distinctTableIterator{keyNames: keys, seen: make(map[string]struct{})},
 			}, nil
 		}
 		source, openErr := t.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &distinctTableIterator{inner:source, keyNames:tableColumnNames(t.Columns()), seen:make(map[string]struct{})}, nil
+		return &distinctTableIterator{inner:source, keyNames:keys, seen:make(map[string]struct{})}, nil
 	})
 	if err != nil { return nil, err }
 	result.distinctSource = t
