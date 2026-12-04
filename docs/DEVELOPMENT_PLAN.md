@@ -3776,3 +3776,7 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Classify endpoint lifecycle as added, removed, changed, or transient.
 - [x] Cover endpoint classifications, repeated touches, empty input, and detached result slices.
 - [ ] Run gofmt, full tests, race, vet, and targeted benchmarks on the exact HEAD; obtain actionable CI diagnostics.
+
+## Current continuation: P8-14 — Section-document execution conformance
+
+P8-13 consolidates the program entry point and closes the syntax-diagnostic gate for both document forms. Next, validate the section-document contract end to end: malformed and duplicate declarations, shared/private member visibility, forward references, cross-section lookup, lazy failure timing, detached AST snapshots, and deterministic diagnostics. Preserve the unified `EvaluateProgram` API and add source-level tests before expanding section semantics.
