@@ -1342,3 +1342,39 @@ func TestTraceColumnImpactPathsRandomDAGMatchesIndependentDFS(t *testing.T) {
 		}
 	}
 }
+
+
+func TestTraceColumnImpactPathsValidatesPathLimitAndSharesStateBudget(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "left", NodeID: "root-left"},
+			{OutputName: "right", NodeID: "root-right"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root-left", PlanNodeID: "p-left", Column: "left"},
+			{ID: "root-right", PlanNodeID: "p-right", Column: "right"},
+			{ID: "source", PlanNodeID: "p-source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root-left", To: "source"},
+			{From: "root-right", To: "source"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	query := TableColumnImpactQuery{PlanNodeID: "p-source", SourceName: "value", MaxPaths: -1}
+	if _, err := index.TraceColumnImpactPaths(query); err == nil || !strings.Contains(err.Error(), "path limit cannot be negative") {
+		t.Fatalf("negative path limit error = %v", err)
+	}
+	query.MaxPaths = 2
+	query.MaxStates = 3
+	if _, err := index.TraceColumnImpactPaths(query); err == nil || !strings.Contains(err.Error(), "maximum states") {
+		t.Fatalf("shared state budget error = %v, want maximum states", err)
+	}
+	query.MaxStates = 4
+	got, err := index.TraceColumnImpactPaths(query)
+	if err != nil { t.Fatalf("exact shared state budget: %v", err) }
+	if len(got) != 2 || got[0].OutputName != "left" || got[1].OutputName != "right" {
+		t.Fatalf("multi-root impacts = %#v", got)
+	}
+}
