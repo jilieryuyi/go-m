@@ -4992,3 +4992,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime behavior already joined callback and accounting errors in P7-407; this change locks that contract with regression coverage.
 - Test commit: `0fe723414aecd38a4eadc5399a9b5dded1abe71b`.
 - Hosted CI and local Go test validation are pending.
+
+
+## P7-410 — Preserve accumulator Result and Close errors (2026-12-04)
+
+- Added a lifecycle regression where an accumulator `Result` callback fails and its mandatory `Close` cleanup also fails.
+- The test verifies both sentinel errors remain discoverable through `errors.Is`, the partial result is discarded, and `Close` is invoked exactly once.
+- Runtime cleanup already joins deferred accumulator-close errors with the operation error; this test makes the error-composition contract explicit.
+- Test commit: `eaa93b8ec6b95446258b8e4459aafca075dbaf4d`.
+- Hosted CI and local Go test validation are pending.
