@@ -389,3 +389,66 @@ func TestFilterIteratorPendingRowDoesNotRunPredicateAfterCancellation(t *testing
 		t.Fatalf("predicate calls after retry = %d, want 1", calls)
 	}
 }
+
+
+func TestTransformIteratorCachesSuccessfulResultWhenContextCancelsBeforePublish(t *testing.T) {
+	row := retryTestRow(359)
+	host, cancel := context.WithCancel(context.Background())
+	calls := 0
+	iterator := &transformTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		label: "Table.TransformColumns",
+		transform: func(value Value, _ *EvaluationContext) (Value, error) {
+			calls++
+			cancel()
+			return value, nil
+		},
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation before publish", ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("transform calls after canceled publish = %d, want 1", calls)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want cached result", ok, err)
+	}
+	if result.String() != row.String() {
+		t.Fatalf("retry result = %v, want original row %v", result, row)
+	}
+	if calls != 1 {
+		t.Fatalf("transform calls after retry = %d, want 1 (no duplicate callback)", calls)
+	}
+}
+
+func TestFilterIteratorCachesSuccessfulPredicateWhenContextCancelsBeforeCommit(t *testing.T) {
+	row := retryTestRow(360)
+	host, cancel := context.WithCancel(context.Background())
+	calls := 0
+	predicate := retryTestFunction("cancel-after-success", func([]Value) (Value, error) {
+		calls++
+		cancel()
+		return LogicalValue(true), nil
+	})
+	iterator := &filterTableIterator{
+		inner: &sliceTableIterator{rows: []Value{row}},
+		predicate: predicate,
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want cancellation before commit", ok, err)
+	}
+	if calls != 1 {
+		t.Fatalf("predicate calls after canceled commit = %d, want 1", calls)
+	}
+	result, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("healthy retry = (ok=%t, err=%v), want retained row", ok, err)
+	}
+	if result.String() != row.String() {
+		t.Fatalf("retry result = %v, want original row %v", result, row)
+	}
+	if calls != 1 {
+		t.Fatalf("predicate calls after retry = %d, want 1 (no duplicate callback)", calls)
+	}
+}
