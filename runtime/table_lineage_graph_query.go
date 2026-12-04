@@ -413,7 +413,40 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		roots = filtered
 	}
 	candidate := TableLineageGraph{Roots: roots, Nodes: nodes, Edges: edges}
+	// Metadata-only node patches do not change graph connectivity. Validate the
+	// complete candidate, then reuse immutable adjacency/topology/root indexes.
+	if len(changes.AddedNodes) == 0 && len(changes.RemovedNodeIDs) == 0 &&
+		len(changes.AddedEdges) == 0 && len(changes.RemovedEdges) == 0 &&
+		changes.Roots == nil {
+		if err := candidate.Validate(); err != nil { return nil, err }
+		return i.reindexNodeMetadata(candidate), nil
+	}
 	return NewTableLineageGraphIndex(candidate)
+}
+
+// reindexNodeMetadata reuses connectivity-derived structures from the previous
+// immutable version. Node lookup and output dependency summaries are refreshed.
+func (i *TableLineageGraphIndex) reindexNodeMetadata(graph TableLineageGraph) *TableLineageGraphIndex {
+	snapshot := cloneTableLineageGraph(graph)
+	nodes := make(map[string]ColumnLineageGraphNode, len(i.nodes))
+	for id, node := range i.nodes { nodes[id] = node }
+	for _, node := range snapshot.Nodes { nodes[node.ID] = node }
+	terminalPositions := make([]int, 0, len(i.terminalPositions))
+	for position, node := range snapshot.Nodes {
+		if node.Terminal { terminalPositions = append(terminalPositions, position) }
+	}
+	return &TableLineageGraphIndex{
+		graph: snapshot,
+		nodes: nodes,
+		forward: i.forward,
+		reverse: i.reverse,
+		roots: i.roots,
+		positions: i.positions,
+		topological: i.topological,
+		terminalPositions: terminalPositions,
+		dependencyMatrix: snapshot.DependencyMatrix(),
+		initialized: true,
+	}
 }
 
 func cloneTableLineageGraph(graph TableLineageGraph) TableLineageGraph {
