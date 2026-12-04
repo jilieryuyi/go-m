@@ -1,6 +1,6 @@
 # Development Status
 
-Last updated: 2026-12-04
+Last updated: 2026-12-05
 
 ## Overall
 
@@ -18,7 +18,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Initial pure-Go modules: Number, Logical, Text, List, Record and Table; conformance in progress | runtime/stdlib.go |
 | Section execution | Initial lazy section/member evaluation with shared exports and cross-section access | runtime/section.go |
-| Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, and eager relational operators; full streaming and type conformance not implemented | runtime/table.go |
+| Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage; full streaming and type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
 ## Completed foundation
@@ -7270,3 +7270,14 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Explicit Running-to-Ready recovery remains supported with its previous attempt and start timestamp preserved.
 - Added regression coverage for contradictory run state, duplicate tasks, missing timestamps, and recovered task history.
 - Exact-HEAD gofmt, unit tests, race, and vet remain unverified; no passing result is claimed.
+
+
+## P7-701 — Atomic file-backed execution checkpoints (2026-12-05)
+
+- Added a standard-library-only file implementation of `TableIncrementalExecutionRunStore`.
+- Each run ID maps to a SHA-256-derived filename, avoiding path traversal and leaking no raw run IDs into paths.
+- Checkpoints are JSON envelopes with an explicit format version and SHA-256 payload checksum.
+- Saves validate snapshots, write a mode-0600 temporary file in the target directory, sync it, atomically rename it, and sync the directory.
+- Loads enforce a 64 MiB size ceiling, verify envelope version/checksum/run ID, validate snapshot invariants, and return detached task data.
+- Added round-trip, detached-load, corrupt-checksum, unsupported-version, missing-file, and invalid-snapshot tests.
+- Cross-process coordination and Windows replacement semantics are not claimed. Exact-HEAD CI remains pending; no passing test result is claimed.
