@@ -5613,3 +5613,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added invalid-limit, nil-index, state-limit, path-limit, and ordering tests.
 - Documentation: [P7-503](P7-503.md).
 - Exact-HEAD formatting, unit tests, race, vet, and benchmarks remain unverified; inspect the workflow for the final commit before acceptance.
+
+## P7-504 — Interned path-prefix storage (2026-12-04)
+
+- Replaced reverse-query path-slice copying on every edge with query-local immutable path nodes and exact (parent path ID, segment) interning.
+- Traversal states now carry integer path IDs; path slices are materialized only for terminal results.
+- Preserved P7-503 resource limits, deterministic ordering, edge path semantics, fallback behavior, and detached results.
+- Added regression coverage for empty path segments; existing route-distinction and DependencyMatrix parity tests remain applicable.
+- Documentation: [P7-504](P7-504.md).
+- Exact-HEAD gofmt, full tests, race, vet, benchmarks, and CI remain unverified.
