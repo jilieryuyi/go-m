@@ -2292,3 +2292,10 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 
 - P8-14 and P8-15 GitHub Actions runs both reported failure, but the job log artifacts and step summaries were unavailable through the connected GitHub interface. Root cause is unknown; no passing test evidence is available.
 - A retry was requested for P8-15 before the final typed-nil regression was added. Latest HEAD still needs a fresh validation run.
+
+## P8-16 — Section document conformance and CI repair (2026-12-05)
+
+- Removed a statically confirmed unused import that made `runtime/section.go` fail Go compilation; historical CI logs were unavailable, so this is a likely contributor rather than a verified complete root cause.
+- Added empty-section and deterministic diagnostic-order regressions; aligned direct section initialization with typed-nil preflight.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence). Current evidence is not sufficient to increase the estimate.
+- Latest exact-HEAD Actions and local test/vet/race status remain pending.
