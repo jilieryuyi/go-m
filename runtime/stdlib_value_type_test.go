@@ -645,6 +645,41 @@ func standardLibraryNativeForTest(t *testing.T, moduleName, functionName string)
 	return native
 }
 
+func TestStandardLibraryTypedSignaturesMatchNativeDescriptors(t *testing.T) {
+	modules, err := NewStandardLibrary()
+	if err != nil { t.Fatal(err) }
+	typedCount := 0
+	for moduleName, module := range modules {
+		fields, ok := module.Fields()
+		if !ok { continue }
+		for _, field := range fields {
+			value := field.Value
+			callable, ok := value.Function()
+			if !ok { continue }
+			function, ok := callable.(*NativeFunction)
+			if !ok || function == nil { continue }
+			typed := function.ReturnType != nil
+			for _, parameter := range function.Parameters {
+				if parameter.Type != nil { typed = true }
+			}
+			if !typed { continue }
+			typedCount++
+			if function.ReturnType == nil { t.Errorf("%s.%s has parameter types but no return type", moduleName, field.Name); continue }
+			signature := function.FunctionType()
+			if len(signature.Parameters) != len(function.Parameters) { t.Errorf("%s.%s reflected %d parameters, native descriptor has %d", moduleName, field.Name, len(signature.Parameters), len(function.Parameters)); continue }
+			for index, parameter := range function.Parameters {
+				reflected := signature.Parameters[index]
+				if parameter.Type == nil { t.Errorf("%s.%s parameter %q has no declared type", moduleName, field.Name, parameter.Name) }
+				if reflected.Name != parameter.Name { t.Errorf("%s.%s parameter %d name = %q, want %q", moduleName, field.Name, index, reflected.Name, parameter.Name) }
+				if reflected.Optional != parameter.Optional { t.Errorf("%s.%s parameter %q optional flag drifted", moduleName, field.Name, parameter.Name) }
+				if reflected.Type.Kind == semantic.TypeUnknown { t.Errorf("%s.%s parameter %q has unknown reflected type", moduleName, field.Name, parameter.Name) }
+			}
+			if signature.Return == nil || signature.Return.Kind == semantic.TypeUnknown { t.Errorf("%s.%s has no concrete reflected return type", moduleName, field.Name) }
+		}
+	}
+	if typedCount < 70 { t.Fatalf("typed standard-library functions = %d, want at least 70", typedCount) }
+}
+
 func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 	cases := []struct { module, name string; parameters []string; result string }{
 		{"Number", "Abs", []string{"number"}, "number"},
