@@ -170,6 +170,8 @@ type filterTableIterator struct {
 	index int
 	pendingRow Value
 	hasPendingRow bool
+	pendingKeep bool
+	hasPendingKeep bool
 	closeErr error
 	terminalErr error
 	closed bool
@@ -193,17 +195,23 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 			it.pendingRow = row
 			it.hasPendingRow = true
 		}
-		result, err := invokeHostFunction(it.predicate, []Value{it.pendingRow}, context)
-		if err != nil {
-			// The source has advanced, but a transient evaluation failure is
-			// retryable. Retain this row until its predicate commits.
-			wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
+		if !it.hasPendingKeep {
+			result, err := invokeHostFunction(it.predicate, []Value{it.pendingRow}, context)
+			if err != nil {
+				wrapped := fmt.Errorf("Table.SelectRows row %d: %w", it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
+			}
+			keep, valid := result.Logical()
+			if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
+			it.pendingKeep = keep
+			it.hasPendingKeep = true
 		}
-		keep, valid := result.Logical()
-		if !valid { return Value{}, false, it.finish(fmt.Errorf("Table.SelectRows row %d: %w: predicate must return logical", it.index, ErrTypeMismatch)) }
+		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+		keep := it.pendingKeep
 		row := it.pendingRow
 		it.pendingRow = Value{}
 		it.hasPendingRow = false
+		it.pendingKeep = false
+		it.hasPendingKeep = false
 		it.index++
 		if keep { return row, true, nil }
 	}
@@ -217,6 +225,8 @@ func (it *filterTableIterator) finish(err error) error {
 func (it *filterTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingKeep = false
+	it.hasPendingKeep = false
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
 }
 
@@ -641,6 +651,8 @@ type transformTableIterator struct {
 	// input. The source row is charged only by the upstream iterator.
 	pendingRow Value
 	hasPendingRow bool
+	pendingResult Value
+	hasPendingResult bool
 	closeErr error
 	terminalErr error
 	closed bool
@@ -682,10 +694,18 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		return Value{}, false, fmt.Errorf("%s row %d working set: %w", it.label, it.index, err)
 	}
 	defer workingSet.Release()
-	result, err := it.transform(row, context)
-	if err != nil {
-		wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
+	if !it.hasPendingResult {
+		result, err := it.transform(row, context)
+		if err != nil {
+			wrapped := fmt.Errorf("%s row %d: %w", it.label, it.index, err); if isTransientEvaluationError(err) { return Value{}, false, wrapped }; return Value{}, false, it.finish(wrapped)
+		}
+		it.pendingResult = result
+		it.hasPendingResult = true
 	}
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	result := it.pendingResult
+	it.pendingResult = Value{}
+	it.hasPendingResult = false
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.index++
@@ -703,6 +723,8 @@ func (it *transformTableIterator) finish(err error) error {
 func (it *transformTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
+	it.pendingResult = Value{}
+	it.hasPendingResult = false
 	// Transform closures can capture the full evaluation environment.
 	it.transform = nil
 	return closeTableIteratorOnce(it.inner, &it.closed, &it.closeErr)
