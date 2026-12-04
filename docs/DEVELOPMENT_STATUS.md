@@ -5267,3 +5267,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Binding-identity cycle detection and unused-binding exclusion remain intact.
 - Documentation: [P7-470](P7-470.md).
 - Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified. No test-pass claim is made.
+
+## P7-471 — Parenthesized row aliases in AddColumn lineage (2026-12-04)
+
+- Static AddColumn dependency analysis now unwraps parenthesized expressions when checking whether an expression denotes the row value.
+- Supports parentheses around let-bound row aliases and around the field-access target, including a mixed field-access/literal-item-access expression.
+- Added an M-source regression expecting exactly the `id` and `quantity` dependencies in input schema order.
+- Documentation: [P7-471](P7-471.md).
+- Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified; no passing validation is claimed.
