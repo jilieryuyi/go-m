@@ -18,6 +18,7 @@ func validateIncrementalRunSnapshot(snapshot TableIncrementalExecutionRunSnapsho
 	hasRunning := false
 	hasReady := false
 	hasCancelled := false
+	hasSkipped := false
 
 	for _, task := range snapshot.Tasks {
 		if task.PlanNodeID == "" {
@@ -60,6 +61,7 @@ func validateIncrementalRunSnapshot(snapshot TableIncrementalExecutionRunSnapsho
 				hasFailure = true
 			}
 		case TableIncrementalTaskSkipped:
+			hasSkipped = true
 			if task.FinishedAt == nil {
 				return fmt.Errorf("skipped task %q has no finish time", task.PlanNodeID)
 			}
@@ -76,16 +78,19 @@ func validateIncrementalRunSnapshot(snapshot TableIncrementalExecutionRunSnapsho
 		if hasRunning {
 			return fmt.Errorf("pending run contains a running task")
 		}
+		if allTerminal {
+			return fmt.Errorf("pending run contains no nonterminal tasks")
+		}
 	case TableIncrementalRunRunning:
 		if !hasRunning && !hasReady {
 			return fmt.Errorf("running run has no running or ready tasks")
 		}
 	case TableIncrementalRunSucceeded:
-		if !allTerminal || hasFailure || hasCancelled {
+		if !allTerminal || hasFailure || hasCancelled || hasSkipped {
 			return fmt.Errorf("succeeded run contains nonterminal or unsuccessful tasks")
 		}
 	case TableIncrementalRunFailed:
-		if !allTerminal || !hasFailure {
+		if !allTerminal || !hasFailure || hasCancelled {
 			return fmt.Errorf("failed run is not backed by terminal failed tasks")
 		}
 	case TableIncrementalRunCancelled:
