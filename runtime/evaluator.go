@@ -82,7 +82,7 @@ func (e *Evaluator) EvaluateWithContext(expression ast.Expr, environment *Enviro
 	case *ast.InvokeExpr:
 		return e.evaluateInvocation(node, environment, context)
 	case *ast.ListExpr:
-		return e.evaluateList(node, environment)
+		return e.evaluateList(node, environment, context)
 	case *ast.ListRangeExpr:
 		return e.evaluateListRange(node, environment, context)
 	case *ast.ItemAccessExpr:
@@ -601,12 +601,12 @@ func valuesEqualWithContext(left, right Value, context *EvaluationContext) (bool
 	return newValueEqualityState(left, right).Next(context)
 }
 
-func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environment) (Value, error) {
+func (e *Evaluator) evaluateList(expression *ast.ListExpr, environment *Environment, context *EvaluationContext) (Value, error) {
 	// A brace-delimited range is the list itself, not a one-element list
 	// containing another list. Keep its compact arithmetic representation.
 	if len(expression.Items) == 1 {
 		if rangeExpr, ok := expression.Items[0].(*ast.ListRangeExpr); ok {
-			return e.evaluateListRange(rangeExpr, environment, NewEvaluationContext())
+			return e.evaluateListRange(rangeExpr, environment, context)
 		}
 	}
 	items := make([]*Thunk, len(expression.Items))
