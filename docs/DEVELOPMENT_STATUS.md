@@ -4827,7 +4827,7 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Streaming Join initialization and EstimateJoinBuildMemory now share the exact same helper, preventing preflight/runtime drift.
 - Added boundary tests for zero, one, multiple, negative, and overflowing row counts.
 - Preserved the existing logical estimate; it is not a physical Go heap measurement.
-- Local Go tests and exact-HEAD CI remain unverified.
+- Local Go tests were not run. The exact-HEAD GitHub Actions job reported failure; available job-step/log endpoints did not expose the diagnostic output, so the failure cause remains unresolved.
 
 
 ## P7-382 — Join index reservation ownership and Close lifecycle (2026-12-04)
