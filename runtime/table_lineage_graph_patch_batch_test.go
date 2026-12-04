@@ -1518,17 +1518,30 @@ func TestRepairTableLineageTopologicalOrderRandomizedBatchesMatchKahn(t *testing
 		added := make([]ColumnLineageGraphEdge, 0, 5)
 		probeOrder := append([]int(nil), order...)
 		probeRanks := append([]int(nil), ranks...)
-		probeForward := cloneLineageEdgeAdjacency(forward)
-		probeReverse := cloneLineageEdgeAdjacency(reverse)
+		probeForward := make(map[string][]ColumnLineageGraphEdge, len(forward))
+		probeReverse := make(map[string][]ColumnLineageGraphEdge, len(reverse))
+		for id, edges := range forward { probeForward[id] = append([]ColumnLineageGraphEdge(nil), edges...) }
+		for id, edges := range reverse { probeReverse[id] = append([]ColumnLineageGraphEdge(nil), edges...) }
 		for attempt := 0; attempt < 80 && len(added) < 5; attempt++ {
 			from, to := rng.Intn(nodeCount), rng.Intn(nodeCount)
 			if from == to || probeRanks[from] < probeRanks[to] {
 				continue
 			}
 			edge := ColumnLineageGraphEdge{From: nodes[from].ID, To: nodes[to].ID}
-			if _, exists := findPathInLineageAdjacency(edge.To, edge.From, probeForward); exists {
-				continue
+			// A candidate is safe only when its target cannot already reach
+			// its source in the evolving probe graph.
+			seen := map[string]struct{}{edge.To: {}}
+			queue := []string{edge.To}
+			reachesFrom := false
+			for head := 0; head < len(queue) && !reachesFrom; head++ {
+				for _, next := range probeForward[queue[head]] {
+					if next.To == edge.From { reachesFrom = true; break }
+					if _, visited := seen[next.To]; visited { continue }
+					seen[next.To] = struct{}{}
+					queue = append(queue, next.To)
+				}
 			}
+			if reachesFrom { continue }
 			probeForward[edge.From] = append(probeForward[edge.From], edge)
 			probeReverse[edge.To] = append(probeReverse[edge.To], edge)
 			nextOrder, nextRanks, ok := repairTableLineageTopologicalOrder(
@@ -1545,8 +1558,10 @@ func TestRepairTableLineageTopologicalOrderRandomizedBatchesMatchKahn(t *testing
 			t.Fatalf("iteration %d: could not construct a multi-edge batch", iteration)
 		}
 
-		batchForward := cloneLineageEdgeAdjacency(forward)
-		batchReverse := cloneLineageEdgeAdjacency(reverse)
+		batchForward := make(map[string][]ColumnLineageGraphEdge, len(forward))
+		batchReverse := make(map[string][]ColumnLineageGraphEdge, len(reverse))
+		for id, edges := range forward { batchForward[id] = append([]ColumnLineageGraphEdge(nil), edges...) }
+		for id, edges := range reverse { batchReverse[id] = append([]ColumnLineageGraphEdge(nil), edges...) }
 		for _, edge := range added {
 			batchForward[edge.From] = append(batchForward[edge.From], edge)
 			batchReverse[edge.To] = append(batchReverse[edge.To], edge)
