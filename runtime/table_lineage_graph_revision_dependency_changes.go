@@ -25,6 +25,10 @@ type TableLineageOutputDependencyChange struct {
 	DirectEdgesAfter []ColumnLineageGraphEdge `json:"directEdgesAfter,omitempty"`
 	IndirectNodeIDsBefore []string `json:"indirectNodeIdsBefore,omitempty"`
 	IndirectNodeIDsAfter []string `json:"indirectNodeIdsAfter,omitempty"`
+	IndirectNodesBefore []ColumnLineageGraphNode `json:"indirectNodesBefore,omitempty"`
+	IndirectNodesAfter []ColumnLineageGraphNode `json:"indirectNodesAfter,omitempty"`
+	IndirectEdgesBefore []ColumnLineageGraphEdge `json:"indirectEdgesBefore,omitempty"`
+	IndirectEdgesAfter []ColumnLineageGraphEdge `json:"indirectEdgesAfter,omitempty"`
 }
 
 // TableLineageGraphRevisionDependencyChanges classifies first-to-last output
@@ -57,12 +61,14 @@ func TableLineageGraphRevisionDependencyChanges(impact TableLineageGraphRevision
 		default:
 			change.DirectEdgesBefore = lineageDirectEdges(impact.Before, beforeRoot.NodeID)
 			change.DirectEdgesAfter = lineageDirectEdges(impact.After, afterRoot.NodeID)
-			change.IndirectNodeIDsBefore = lineageIndirectNodeIDs(impact.Before, beforeRoot.NodeID)
-			change.IndirectNodeIDsAfter = lineageIndirectNodeIDs(impact.After, afterRoot.NodeID)
+			change.IndirectNodeIDsBefore, change.IndirectNodesBefore, change.IndirectEdgesBefore = lineageIndirectSnapshot(impact.Before, beforeRoot.NodeID)
+			change.IndirectNodeIDsAfter, change.IndirectNodesAfter, change.IndirectEdgesAfter = lineageIndirectSnapshot(impact.After, afterRoot.NodeID)
 			switch {
 			case beforeRoot.NodeID != afterRoot.NodeID || !reflect.DeepEqual(change.DirectEdgesBefore, change.DirectEdgesAfter):
 				change.Kind = TableLineageDependencyDirect
-			case !reflect.DeepEqual(change.IndirectNodeIDsBefore, change.IndirectNodeIDsAfter):
+			case !reflect.DeepEqual(change.IndirectNodeIDsBefore, change.IndirectNodeIDsAfter) ||
+				!reflect.DeepEqual(change.IndirectNodesBefore, change.IndirectNodesAfter) ||
+				!reflect.DeepEqual(change.IndirectEdgesBefore, change.IndirectEdgesAfter):
 				change.Kind = TableLineageDependencyIndirect
 			default:
 				change.Kind = TableLineageDependencyUnchanged
@@ -88,14 +94,16 @@ func lineageDirectEdges(graph TableLineageGraph, rootID string) []ColumnLineageG
 	return result
 }
 
-func lineageIndirectNodeIDs(graph TableLineageGraph, rootID string) []string {
-	byID := make(map[string]ColumnLineageGraphNode, len(graph.Nodes))
+func lineageIndirectSnapshot(graph TableLineageGraph, rootID string) ([]string, []ColumnLineageGraphNode, []ColumnLineageGraphEdge) {
 	forward := make(map[string][]string, len(graph.Nodes))
-	for _, node := range graph.Nodes { byID[node.ID] = node }
 	for _, edge := range graph.Edges { forward[edge.From] = append(forward[edge.From], edge.To) }
 	seen := map[string]struct{}{rootID:{}}
-	queue := append([]string(nil), forward[rootID]...)
-	for _, id := range queue { seen[id] = struct{}{} }
+	queue := make([]string, 0, len(graph.Nodes))
+	for _, id := range forward[rootID] {
+		if _, ok := seen[id]; ok { continue }
+		seen[id] = struct{}{}
+		queue = append(queue, id)
+	}
 	for head:=0; head<len(queue); head++ {
 		for _, next := range forward[queue[head]] {
 			if _, ok := seen[next]; ok { continue }
@@ -103,9 +111,20 @@ func lineageIndirectNodeIDs(graph TableLineageGraph, rootID string) []string {
 			queue = append(queue, next)
 		}
 	}
-	result := make([]string, 0, len(queue))
-	for _, id := range queue { result = append(result, id) }
-	return result
+	nodeByID := make(map[string]ColumnLineageGraphNode, len(graph.Nodes))
+	for _, node := range graph.Nodes { nodeByID[node.ID] = node }
+	nodes := make([]ColumnLineageGraphNode, 0, len(queue))
+	for _, id := range queue {
+		if node, ok := nodeByID[id]; ok { nodes = append(nodes, cloneColumnLineageGraphNode(node)) }
+	}
+	edges := make([]ColumnLineageGraphEdge, 0)
+	for _, edge := range graph.Edges {
+		if edge.From == rootID { continue }
+		if _, fromOK := seen[edge.From]; fromOK {
+			if _, toOK := seen[edge.To]; toOK { edges = append(edges, cloneColumnLineageGraphEdge(edge)) }
+		}
+	}
+	return append([]string(nil), queue...), nodes, edges
 }
 
 func appendUniqueLineageName(values []string, name string) []string {
