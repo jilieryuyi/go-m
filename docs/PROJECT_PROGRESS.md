@@ -1568,3 +1568,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 
 
 - P7-563: Function expressions now create closures with precompiled function bodies. Existing closure invocation remains authoritative for delayed argument thunks, argument validation, optional parameters, type annotations, and recursive lexical capture. Invocation syntax itself still uses interpreter dispatch. This is runtime architecture progress; language compatibility estimate remains approximately 41% weighted / 38% conservative (low confidence).
+
+
+## 2026-12-04 — P7-564 compiled Each/Error/Try expressions
+
+- ExecutionPlan now compiles `each` closures, structured `error` expressions, and `try` expressions with success, otherwise, and catch paths.
+- Catch handlers reuse compiled closure execution and receive the same error record as the interpreter; invocation binding remains shared with the interpreter.
+- Added interpreter/plan differential tests, lexical capture coverage, catch-record coverage, and lazy otherwise-branch coverage.
+- This is execution architecture progress, not additional language-feature compatibility. Estimate remains approximately **41% weighted / 38% conservative** (low confidence).
+- Exact-HEAD tests and CI remain unverified; the commit-status endpoint returned no checks.
