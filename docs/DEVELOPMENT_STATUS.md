@@ -7289,3 +7289,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Tightened aggregate run-state validation: a succeeded run cannot contain skipped tasks, a pending run cannot contain only terminal tasks, and a failed run cannot also contain cancelled tasks.
 - Added regression cases for contradictory terminal aggregate states.
 - GitHub Actions runs are failing immediately and the available job-log endpoint is not returning decoded logs; exact-HEAD compilation and test results remain unknown.
+
+
+## P7-703 — Revisioned checkpoint compare-and-swap (2026-12-05)
+
+- Added version-2 checkpoint envelopes with a monotonically increasing revision while retaining version-1 read compatibility.
+- Added `LoadVersioned` and `SaveIfRevision` optimistic concurrency APIs.
+- Existing `Save` advances the revision when replacing a checkpoint.
+- Added stale-write rejection and concurrent same-instance writer regression tests.
+- Concurrency guarantee is scoped to a single store instance; cross-process locking is not implemented.
+- Exact-HEAD CI status is pending and no passing result is claimed.
