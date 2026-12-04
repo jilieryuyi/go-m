@@ -5668,3 +5668,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Tests added for cancellation, nil context, both budgets, and successful bounded traversal.
 - Documentation: [P7-508](P7-508.md).
 - Local Go execution and hosted CI runner remain unavailable; tests are not claimed as passing.
+
+## P7-509 — Batch lineage fallback migration (2026-12-04)
+
+- Migrated the large-root-membership fallback in batch source-impact queries to the shared BFS engine.
+- Preserved per-root terminal matching and ordering.
+- Standardized traversal option validation, including missing-node and same-node boundaries.
+- Added regression coverage for invalid negative limits.
+- Reverse source traversal intentionally remains specialized because path-prefix identity is part of its visited-state key.
+- Documentation: [P7-509](P7-509.md).
+- Test execution remains pending a functioning Go runner.
