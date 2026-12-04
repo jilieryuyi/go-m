@@ -484,3 +484,68 @@ func TestTableLineageGraphIndexAppendsNodesAndEdgesIncrementally(t *testing.T) {
 	}
 	if !reflect.DeepEqual(base.Graph(), graph) { t.Fatal("composed append mutated base graph") }
 }
+
+func TestTableLineageGraphIndexRemovesIsolatedTailNodesWithoutRenumbering(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}, {OutputName: "tail_out", NodeID: "tail_root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p1", Operation: "Source", Column: "src", Terminal: true},
+			{ID: "tail_root", PlanNodeID: "p2", Operation: "Project", Column: "tail_out"},
+			{ID: "tail_leaf", PlanNodeID: "p3", Operation: "Source", Column: "tail_leaf", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	withTail, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedNodes: []ColumnLineageGraphNode{
+			{ID: "orphan_a", PlanNodeID: "p4", Operation: "Source", Column: "orphan_a", Terminal: true},
+			{ID: "orphan_b", PlanNodeID: "p5", Operation: "Source", Column: "orphan_b", Terminal: true},
+		},
+	})
+	if err != nil { t.Fatal(err) }
+	before := withTail.Graph()
+	next, err := withTail.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"orphan_a", "orphan_b"}})
+	if err != nil { t.Fatal(err) }
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) { t.Fatal("tail deletion graph differs from full rebuild") }
+	if !reflect.DeepEqual(next.topological, full.topological) { t.Fatalf("topological order differs: %v vs %v", next.topological, full.topological) }
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) { t.Fatal("dependency matrix differs from full rebuild") }
+	if _, exists := next.positions["root"]; !exists || next.positions["root"] != withTail.positions["root"] {
+		t.Fatal("surviving node position changed after tail deletion")
+	}
+	if _, exists := next.positions["orphan_a"]; exists { t.Fatal("deleted node remains indexed") }
+	if _, exists := next.roots["tail_out"]; !exists { t.Fatal("unrelated root was lost") }
+	if len(withTail.Graph().Nodes) != len(before.Nodes) || len(base.Graph().Nodes) != len(graph.Nodes) {
+		t.Fatal("tail deletion mutated a prior snapshot")
+	}
+	if len(next.terminalPositions) != len(full.terminalPositions) {
+		t.Fatalf("terminal positions differ: %v vs %v", next.terminalPositions, full.terminalPositions)
+	}
+}
+
+func TestTableLineageGraphIndexDeletionWithIncidentEdgesUsesSafeRebuild(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "source", PlanNodeID: "p1", Operation: "Source", Column: "src", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From: "root", To: "source"}},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"source"}})
+	if err != nil { t.Fatal(err) }
+	if len(next.Graph().Edges) != 0 || len(next.Graph().Nodes) != 1 {
+		t.Fatalf("incident edges were not removed with node: %#v", next.Graph())
+	}
+	if len(next.Graph().Roots) != 1 || next.Graph().Roots[0].NodeID != "root" {
+		t.Fatalf("unrelated root was not preserved: %#v", next.Graph().Roots)
+	}
+	if len(base.Graph().Edges) != 1 || len(base.Graph().Nodes) != 2 {
+		t.Fatal("node deletion mutated base snapshot")
+	}
+}

@@ -1712,3 +1712,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Extended the append-only node path to compose with edge-only copy-on-write adjacency updates and the bounded topological repairer. A batch may now add disconnected or connected nodes, provided it does not also update/remove nodes or remove edges.
 - The composed path validates the final graph first, constructs a node-only intermediate snapshot, then applies added edges against the extended stable-position space. Unsupported mixed patches retain the full rebuild fallback.
 - Added a connected two-node insertion parity test covering adjacency, topology validity, dependency rows, stable positions, and base-snapshot isolation.
+
+
+## P7-620 — Safe tail-node deletion
+
+- Added an incremental deletion path for a contiguous suffix of isolated nodes created in append-only position order. It trims only the suffix, preserving every surviving node position.
+- Root lookup, node lookup, topology ranks, terminal positions, and dependency summaries are rebuilt or trimmed consistently for the new immutable snapshot.
+- Deletion of nodes with incident edges, or non-suffix deletion, still uses the full validated rebuild. This is deliberate: current topology and traversal arrays use dense graph positions, so compacting an interior slot would renumber surviving nodes.
+- Added parity and snapshot-isolation tests for isolated-tail deletion, plus a regression test confirming incident edges and affected roots are handled by the safe rebuild path.
+- Tombstone slots for arbitrary interior deletion remain a separate architectural change; no stable-slot behavior is claimed yet.

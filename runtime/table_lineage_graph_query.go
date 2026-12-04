@@ -417,6 +417,14 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 	candidate := TableLineageGraph{Roots: roots, Nodes: nodes, Edges: edges}
 	// Metadata-only node patches do not change graph connectivity. Validate the
 	// complete candidate, then reuse immutable adjacency/topology/root indexes.
+	if len(changes.RemovedNodeIDs) > 0 && len(changes.AddedNodes) == 0 &&
+		len(changes.UpdatedNodes) == 0 && len(changes.AddedEdges) == 0 &&
+		len(changes.RemovedEdges) == 0 {
+		if err := candidate.Validate(); err != nil { return nil, err }
+		if next, ok := i.reindexRemovedIsolatedTailNodes(candidate, changes.RemovedNodeIDs); ok {
+			return next, nil
+		}
+	}
 	if len(changes.AddedNodes) > 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.UpdatedNodes) == 0 && len(changes.RemovedEdges) == 0 {
 		if err := candidate.Validate(); err != nil { return nil, err }
@@ -447,6 +455,65 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		return i.reindexEdges(candidate, changes), nil
 	}
 	return NewTableLineageGraphIndex(candidate)
+}
+
+// reindexRemovedIsolatedTailNodes removes a contiguous suffix of isolated
+// append-only slots without renumbering any surviving node. Other deletions
+// retain the validated full-rebuild fallback because dense graph positions are
+// currently shared by topology, adjacency, and dependency traversal indexes.
+func (i *TableLineageGraphIndex) reindexRemovedIsolatedTailNodes(graph TableLineageGraph, removedIDs []string) (*TableLineageGraphIndex, bool) {
+	first := len(i.graph.Nodes)
+	removed := make(map[string]struct{}, len(removedIDs))
+	for _, id := range removedIDs {
+		position, exists := i.positions[id]
+		if !exists { return nil, false }
+		if position < first { first = position }
+		removed[id] = struct{}{}
+	}
+	if first == len(i.graph.Nodes) { return nil, false }
+	if len(i.graph.Nodes)-first != len(removed) { return nil, false }
+	for position := first; position < len(i.graph.Nodes); position++ {
+		if _, exists := removed[i.graph.Nodes[position].ID]; !exists { return nil, false }
+	}
+	for _, edge := range i.graph.Edges {
+		if _, from := removed[edge.From]; from { return nil, false }
+		if _, to := removed[edge.To]; to { return nil, false }
+	}
+	// The append-only tail is also the tail of the cached topological order.
+	if len(i.topological) != len(i.graph.Nodes) { return nil, false }
+	for _, position := range i.topological[len(i.topological)-(len(i.graph.Nodes)-first):] {
+		if position < first { return nil, false }
+	}
+	snapshot := cloneTableLineageGraph(graph)
+	nodes := make(map[string]ColumnLineageGraphNode, len(i.nodes)-len(removed))
+	for id, node := range i.nodes {
+		if _, drop := removed[id]; !drop { nodes[id] = node }
+	}
+	positions := make(map[string]int, len(i.positions)-len(removed))
+	for id, position := range i.positions {
+		if _, drop := removed[id]; !drop { positions[id] = position }
+	}
+	forward := make(map[string][]ColumnLineageGraphEdge, len(i.forward))
+	for id, edges := range i.forward { forward[id] = edges }
+	reverse := make(map[string][]ColumnLineageGraphEdge, len(i.reverse))
+	for id, edges := range i.reverse { reverse[id] = edges }
+	topological := append([]int(nil), i.topological[:0]...)
+	for _, position := range i.topological {
+		if position < first { topological = append(topological, position) }
+	}
+	ranks := buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
+	terminalPositions := make([]int, 0, len(i.terminalPositions))
+	for _, position := range i.terminalPositions {
+		if position < first { terminalPositions = append(terminalPositions, position) }
+	}
+	roots := make(map[string]string, len(snapshot.Roots))
+	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
+	return &TableLineageGraphIndex{
+		graph: snapshot, nodes: nodes, forward: forward, reverse: reverse,
+		roots: roots, positions: positions, topological: topological,
+		topologicalRanks: ranks, terminalPositions: terminalPositions,
+		dependencyMatrix: snapshot.DependencyMatrix(), initialized: true,
+	}, true
 }
 
 // reindexAppendedNodes extends the stable position space for disconnected
