@@ -76,11 +76,9 @@ func TestTableSortReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
 	if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil {
 		t.Fatalf("rebuild SortBy output budget: %v", err)
 	}
-	// SortBy retains a separate output row slice in addition to the table's
-	// schema and row-slot accounting.
-	if err := expected.consumeBytes(int64(result.RowCount()) * 24); err != nil {
-		t.Fatalf("account expected SortBy output slice: %v", err)
-	}
+	// The output slice passed to newTableWithContext is copied by the
+	// constructor, so it is temporary and must be refunded with the working
+	// set. Only the resulting table and detached source snapshot remain charged.
 	want := expected.BytesConsumed() + blockingOperatorValidationBytes(t, source)
 	if got := ctx.BytesConsumed(); got != want {
 		t.Fatalf("SortBy retained bytes = %d; want output-only budget %d", got, want)
