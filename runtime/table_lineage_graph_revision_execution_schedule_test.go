@@ -77,3 +77,18 @@ func TestBuildTableLineageGraphRevisionExecutionScheduleRejectsIncompleteAndCycl
 	plan:=TableLineageGraphRevisionExecutionPlan{Recompute:[]TableLineageNodeExecutionDecision{{NodeID:"a"},{NodeID:"b"}}}
 	if _,err:=BuildTableLineageGraphRevisionExecutionSchedule(graph,plan);err==nil { t.Fatal("expected cycle error") }
 }
+
+func TestBuildTableLineageGraphRevisionExecutionScheduleRejectsReusableCacheMiss(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p", Operation: "Project", Column: "out"},
+		},
+	}
+	plan := TableLineageGraphRevisionExecutionPlan{
+		Reusable: []TableLineageCachedNodeLookup{{AfterNodeID: "root", Hit: false}},
+	}
+	if _, err := BuildTableLineageGraphRevisionExecutionSchedule(graph, plan); err == nil {
+		t.Fatal("expected reusable cache miss to be rejected")
+	}
+}
