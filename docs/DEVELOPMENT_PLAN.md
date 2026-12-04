@@ -3051,3 +3051,8 @@ Add a qualified source-reference view to the table dependency matrix so same-nam
 ## P7-489 — Exact-source lineage impact queries
 
 Provide source-qualified reverse impact queries using terminal plan-node identity plus column name. Preserve the existing name-only API. Test duplicate field names contributed by different Combine inputs and ensure each source independently resolves the affected outputs. Validate stable identity through multi-input lineage paths.
+
+
+## P7-490 — Multi-route lineage impact and graph integrity
+
+Enumerate distinct routes to an exact source identity; support input-branch and nested-path filters with bounded path counts. Ensure table-level graph construction uses canonical multi-source lineage metadata and retains parallel input edges. Validate graph JSON serialization and round trips. Add regression coverage for shared vertices and nested source paths.
