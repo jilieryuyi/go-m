@@ -69,8 +69,7 @@ func TestBindClosureArgumentThunksKeepsOptionalParameterLazy(t *testing.T) {
 	ordered, err := bindClosureArgumentThunks(parameters, arguments, []*Thunk{first, last})
 	if err != nil { t.Fatal(err) }
 	if len(ordered) != 3 { t.Fatalf("thunk count = %d", len(ordered)) }
-	middle, err := ordered[1].Force(NewEvaluationContext())
-	if err != nil || middle.Kind() != KindNull { t.Fatalf("omitted optional = %v, %v", middle, err) }
+	if ordered[1] != nil { t.Fatalf("omitted optional thunk = %v, want nil presence marker", ordered[1]) }
 }
 
 
@@ -134,4 +133,16 @@ func TestCallBindersMaterializeExplicitNullAndOmittedOptionalAsNull(t *testing.T
 	omitted, err := bindCallArguments(parameters, arguments[:1], []Value{NumberFromInt64(1)})
 	if err != nil { t.Fatal(err) }
 	if omitted[1].Kind() != KindNull { t.Fatalf("omitted optional = %v", omitted[1]) }
+}
+
+
+func TestCallArgumentThunksPreserveExplicitNullThunk(t *testing.T) {
+	parameters := []callParameter{{name: "value", optional: true}}
+	argument := &ast.Argument{Name: &ast.Identifier{Name: "value"}, Value: &ast.Literal{}}
+	explicitNull := NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+	ordered, err := bindCallArgumentThunks(parameters, []*ast.Argument{argument}, []*Thunk{explicitNull})
+	if err != nil { t.Fatal(err) }
+	if len(ordered) != 1 || ordered[0] == nil { t.Fatalf("explicit null thunk was lost: %#v", ordered) }
+	got, err := ordered[0].Force(NewEvaluationContext())
+	if err != nil || got.Kind() != KindNull { t.Fatalf("explicit null thunk = %v, %v", got, err) }
 }
