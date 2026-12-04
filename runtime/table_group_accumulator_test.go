@@ -727,3 +727,80 @@ func TestGroupIncrementalCancellationReleasesJoinDistinctPipeline(t *testing.T) 
 		t.Fatalf("bytes after cancelled Join->Distinct->GroupIncremental=%d, want only emitted intermediate record charge %d", got, emittedJoinRecordBytes)
 	}
 }
+
+
+type cancelOnGroupEOFIterator struct {
+	cancel context.CancelFunc
+	closeCalls int
+}
+func (it *cancelOnGroupEOFIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.cancel()
+	return Value{}, false, nil
+}
+func (it *cancelOnGroupEOFIterator) Close() error { it.closeCalls++; return nil }
+
+func TestGroupIncrementalRejectsSourceEOFThatCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	iterator := &cancelOnGroupEOFIterator{cancel: cancel}
+	source, err := NewLazyTable([]TableColumn{{Name:"key", TypeName:"text"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.GroupIncremental(NewEvaluationContextWithContext(host), []string{"key"}, nil, GroupKindGlobal)
+	if result != nil { t.Fatalf("result=%#v, want nil after EOF cancellation", result) }
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+	if iterator.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", iterator.closeCalls) }
+}
+
+type cancelingGroupAccumulator struct {
+	cancel context.CancelFunc
+	addCalls int
+	resultCalls int
+	closeCalls int
+	cancelInResult bool
+}
+func (a *cancelingGroupAccumulator) Add(Value, *EvaluationContext) error {
+	a.addCalls++
+	if !a.cancelInResult { a.cancel() }
+	return nil
+}
+func (a *cancelingGroupAccumulator) Result(*EvaluationContext) (Value, error) {
+	a.resultCalls++
+	if a.cancelInResult { a.cancel() }
+	return NumberFromInt64(1), nil
+}
+func (a *cancelingGroupAccumulator) Close() error { a.closeCalls++; return nil }
+
+func TestGroupIncrementalClosesAccumulatorWhenAddCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	accumulator := &cancelingGroupAccumulator{cancel:cancel}
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.GroupIncremental(NewEvaluationContextWithContext(host), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator { return accumulator },
+	}}, GroupKindLocal)
+	if result != nil { t.Fatalf("result=%#v, want nil after Add cancellation", result) }
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+	if accumulator.addCalls != 1 || accumulator.resultCalls != 0 || accumulator.closeCalls != 1 {
+		t.Fatalf("accumulator lifecycle: Add=%d Result=%d Close=%d, want 1, 0, 1", accumulator.addCalls, accumulator.resultCalls, accumulator.closeCalls)
+	}
+}
+
+func TestGroupIncrementalRejectsResultThatCancelsContext(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	accumulator := &cancelingGroupAccumulator{cancel:cancel, cancelInResult:true}
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("x")}),
+	})
+	if err != nil { t.Fatal(err) }
+	result, err := source.GroupIncremental(NewEvaluationContextWithContext(host), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator { return accumulator },
+	}}, GroupKindLocal)
+	if result != nil { t.Fatalf("result=%#v, want nil after Result cancellation", result) }
+	if !errors.Is(err, context.Canceled) { t.Fatalf("error=%v, want context.Canceled", err) }
+	if accumulator.addCalls != 1 || accumulator.resultCalls != 1 || accumulator.closeCalls != 1 {
+		t.Fatalf("accumulator lifecycle: Add=%d Result=%d Close=%d, want 1, 1, 1", accumulator.addCalls, accumulator.resultCalls, accumulator.closeCalls)
+	}
+}
