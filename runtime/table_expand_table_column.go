@@ -13,6 +13,7 @@ import (
 type expandTableColumnIterator struct {
 	outer TableRowIterator
 	column string
+	columnOptional bool
 	fields []string
 	outputNames []string
 	optionalFields map[string]bool
@@ -107,7 +108,14 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			// nested-table field can be evaluated successfully on a later context.
 			return Value{}, false, err
 		}
-		if !found { return Value{}, false, fmt.Errorf("source row is missing column %q", it.column) }
+		if !found {
+			if it.columnOptional {
+				it.pendingSourceRow = Value{}
+				it.hasPendingSourceRow = false
+				continue
+			}
+			return Value{}, false, fmt.Errorf("source row is missing required column %q", it.column)
+		}
 		if nestedValue.Kind() == KindNull {
 			it.pendingSourceRow = Value{}
 			it.hasPendingSourceRow = false
@@ -238,7 +246,7 @@ func tableExpandTableColumn(args []Value, ctx *EvaluationContext) (Value, error)
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
 		outer, openErr := table.Iterate()
 		if openErr != nil { return nil, openErr }
-		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...), optionalFields:optionalFields, outerColumnCount:len(table.columns)}, nil
+		return &expandTableColumnIterator{outer:outer, column:columnName, fields:append([]string(nil), fields...), outputNames:append([]string(nil), newNames...), optionalFields:optionalFields, columnOptional:table.columns[sourceIndex].Optional, outerColumnCount:len(table.columns)}, nil
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "ExpandTableColumn"
