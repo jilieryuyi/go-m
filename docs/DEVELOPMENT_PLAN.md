@@ -3040,4 +3040,4 @@ Validate aggregate dependencies end-to-end through plan metadata, whole-table li
 
 ## P7-487 — Multi-input column lineage model
 
-Introduce an additive, backwards-compatible source descriptor for output fields that depend on multiple child inputs. Upgrade `Table.Combine` and `Join` to emit canonical source descriptors; update tracing, graph edges, and deep cloning; test partial schema overlap and exact input indexes. Keep aggregation `SourceColumns` semantics distinct from multi-table source descriptors. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+Introduce an additive, backwards-compatible source descriptor for output fields that depend on multiple child inputs. Upgrade `Table.Combine` and `Join` to emit canonical source descriptors; update tracing, graph edges, and deep cloning; test partial schema overlap, exact input indexes, nested source paths, and detached plan snapshots. Keep aggregation `SourceColumns` semantics distinct from multi-table source descriptors. Require exact-HEAD gofmt, full tests, race, vet, and CI.
