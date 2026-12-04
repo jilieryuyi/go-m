@@ -3414,3 +3414,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Extend detached-result ownership tests to added/removed node and edge payloads, including edge reference slices, not only changed nodes and output-source records.
 - Audit other lineage query result APIs for nested slice aliasing at public boundaries; reuse the same snapshot helpers where ownership contracts require detachment.
 - Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact main HEAD once an Actions runner is available.
+
+
+## P7-606 follow-up
+
+- Extend ownership tests to mutate nested edge `References` entries for added, removed, and changed edges, verifying that the element payload is detached in addition to the slice header.
+- Add table-driven Diff cases for root replacement, unresolved-state transitions, empty graphs, and identical graphs; assert deterministic ordering across repeated runs.
+- Measure allocations for large graph diffs before claiming the clone-helper refactor improves performance.
+- Run gofmt, go test ./..., go test -race ./..., and go vet ./... on exact main HEAD once a hosted runner executes steps.
