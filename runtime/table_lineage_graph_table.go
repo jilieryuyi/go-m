@@ -206,7 +206,7 @@ func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 	result := make([]TableColumnDependency, 0, len(g.Roots))
 	for _, root := range g.Roots {
 		row := TableColumnDependency{OutputName:root.OutputName}
-		seenSources, visited := map[string]bool{}, map[string]bool{}
+		seenSources, seenReferences, visited := map[string]bool{}, map[string]bool{}, map[string]bool{}
 		queue := []string{root.NodeID}
 		for len(queue) > 0 {
 			id := queue[0]
@@ -230,8 +230,6 @@ func (g TableLineageGraph) DependencyMatrix() []TableColumnDependency {
 					row.SourceColumns = append(row.SourceColumns, node.Column)
 				}
 				identity := node.PlanNodeID + "::" + node.Column
-				seenReferences := make(map[string]bool, len(row.SourceReferences))
-				for _, source := range row.SourceReferences { seenReferences[source.NodeID] = true }
 				if !seenReferences[identity] {
 					row.SourceReferences = append(row.SourceReferences, TableColumnDependencySource{
 						NodeID: node.ID, PlanNodeID: node.PlanNodeID,
