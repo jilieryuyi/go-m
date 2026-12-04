@@ -392,3 +392,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-432 — Join/Group pipeline preserves source and cleanup failures](docs/P7-432.md)
 
 - [P7-433 — Concurrent reservation ownership isolation](docs/P7-433.md)
+
+- [P7-434 — Zero-byte reservation lifecycle consistency](docs/P7-434.md)

@@ -24,10 +24,10 @@ func newRetainedByteReservation(context *EvaluationContext) *retainedByteReserva
 func (r *retainedByteReservation) Reserve(bytes int64) error {
 	if r == nil { return ErrEvaluationByteLimit }
 	if bytes < 0 { return fmt.Errorf("negative retained reservation: %d", bytes) }
-	if bytes == 0 { return nil }
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.released { return fmt.Errorf("retained byte reservation already released") }
+	if bytes == 0 { return nil }
 	if r.context == nil { return ErrEvaluationByteLimit }
 	const maxInt64 = int64(^uint64(0) >> 1)
 	if r.bytes > maxInt64-bytes { return fmt.Errorf("retained byte reservation overflow") }
@@ -42,10 +42,10 @@ func (r *retainedByteReservation) Reserve(bytes int64) error {
 func (r *retainedByteReservation) ReleaseBytes(bytes int64) error {
 	if r == nil { return fmt.Errorf("nil retained byte reservation") }
 	if bytes < 0 { return fmt.Errorf("negative retained reservation release: %d", bytes) }
-	if bytes == 0 { return nil }
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.released { return fmt.Errorf("retained byte reservation already released") }
+	if bytes == 0 { return nil }
 	if bytes > r.bytes {
 		return fmt.Errorf("retained reservation release %d exceeds owned bytes %d", bytes, r.bytes)
 	}

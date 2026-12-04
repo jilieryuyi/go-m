@@ -147,3 +147,32 @@ func TestRetainedByteReservationsConcurrentOwnersRemainIsolated(t *testing.T) {
 		t.Fatalf("repeated release changed unrelated budget: got %d, want %d", got, unrelated)
 	}
 }
+
+
+func TestRetainedByteReservationZeroByteOperationsRespectLifecycle(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.Reserve(0); err != nil {
+		t.Fatalf("zero-byte Reserve on active token: %v", err)
+	}
+	if err := reservation.ReleaseBytes(0); err != nil {
+		t.Fatalf("zero-byte refund on active token: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("zero-byte operations charged %d bytes, want 0", got)
+	}
+	if err := reservation.Reserve(32); err != nil { t.Fatal(err) }
+	reservation.Release()
+	if err := reservation.Reserve(0); err == nil {
+		t.Fatal("zero-byte Reserve unexpectedly succeeded after release")
+	}
+	if err := reservation.ReleaseBytes(0); err == nil {
+		t.Fatal("zero-byte refund unexpectedly succeeded after release")
+	}
+	if got := reservation.Bytes(); got != 0 {
+		t.Fatalf("released token owns %d bytes, want 0", got)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("released token left %d context bytes, want 0", got)
+	}
+}
