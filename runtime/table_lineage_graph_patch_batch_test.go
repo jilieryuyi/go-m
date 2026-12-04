@@ -866,3 +866,65 @@ func TestTableLineageGraphIndexMultipleInteriorDeletionsMatchFullRebuild(t *test
 	if err := next.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
 	if err := next.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
 }
+
+func TestTableLineageGraphIndexRandomizedNodeDeletionsMatchFullRebuild(t *testing.T) {
+	rng := rand.New(rand.NewSource(6262026))
+	for iteration := 0; iteration < 80; iteration++ {
+		nodeCount := 8 + rng.Intn(28)
+		graph := TableLineageGraph{
+			Roots: []TableLineageRoot{
+				{OutputName: "out_0", NodeID: "n0"},
+				{OutputName: "out_1", NodeID: "n1"},
+			},
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		}
+		for n := 0; n < nodeCount; n++ {
+			graph.Nodes[n] = ColumnLineageGraphNode{
+				ID: fmt.Sprintf("n%d", n), PlanNodeID: fmt.Sprintf("p%d", n),
+				Operation: "Transform", Column: fmt.Sprintf("c%d", n), Terminal: n%5 == 0,
+			}
+		}
+		for from := 0; from < nodeCount; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(7) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+						From: fmt.Sprintf("n%d", from), To: fmt.Sprintf("n%d", to),
+						SourceInputIndex: rng.Intn(3),
+					})
+				}
+			}
+		}
+		base, err := NewTableLineageGraphIndex(graph)
+		if err != nil { t.Fatalf("iteration %d: construct graph: %v", iteration, err) }
+		removed := make([]string, 0)
+		for n := 0; n < nodeCount; n++ {
+			if rng.Intn(5) == 0 { removed = append(removed, fmt.Sprintf("n%d", n)) }
+		}
+		if len(removed) == 0 { removed = append(removed, fmt.Sprintf("n%d", rng.Intn(nodeCount))) }
+		next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: removed})
+		if err != nil { t.Fatalf("iteration %d: remove %v: %v", iteration, removed, err) }
+		full, err := NewTableLineageGraphIndex(next.Graph())
+		if err != nil { t.Fatalf("iteration %d: full rebuild: %v", iteration, err) }
+		if !reflect.DeepEqual(next.Graph(), full.Graph()) ||
+			!reflect.DeepEqual(next.topological, full.topological) ||
+			!reflect.DeepEqual(next.topologicalRanks, full.topologicalRanks) ||
+			!reflect.DeepEqual(next.terminalPositions, full.terminalPositions) ||
+			!reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+			t.Fatalf("iteration %d: incremental deletion differs from full rebuild; removed=%v", iteration, removed)
+		}
+		if err := next.ValidateStableSlotMappings(); err != nil {
+			t.Fatalf("iteration %d: slot mapping invariant: %v", iteration, err)
+		}
+		if err := next.ValidateStableSlotAdjacency(); err != nil {
+			t.Fatalf("iteration %d: slot adjacency invariant: %v", iteration, err)
+		}
+		if !reflect.DeepEqual(base.Graph(), graph) {
+			t.Fatalf("iteration %d: prior graph snapshot mutated", iteration)
+		}
+		for _, id := range removed {
+			if _, live := next.StableSlot(id); live {
+				t.Fatalf("iteration %d: deleted node %q still has a live slot", iteration, id)
+			}
+		}
+	}
+}
