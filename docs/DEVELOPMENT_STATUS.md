@@ -6968,3 +6968,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - GitHub Actions run #5908 for commit `ac55a137` completed with conclusion `failure`.
 - The run exposed one failed `test` job, but the GitHub API returned no job steps and the log artifact URL returned 404. The failure cause is therefore unknown; it must not be attributed to the P7-650 code without logs.
 - A local clone/test attempt was blocked because this execution environment could not resolve `github.com`. Exact-HEAD `gofmt`, `go test ./...`, `go test -race ./...`, `go vet ./...`, and benchmarks remain unverified.
+
+
+## P7-651 — Structured dependency path interning (2026-12-05)
+
+- Visited keys now use node ID plus uint32 path ID rather than a formatted string representation of []string.
+- Added parent-linked path interning; paths are materialized only when output source references are created.
+- The path pool is reused across roots in a batch and logically reset between batch calls to avoid unbounded retention.
+- Added path interning, reconstruction, parity tests, and nested-path benchmarks.
+- Formatting, unit tests, race, vet, and benchmark remain unexecuted in this environment; no speedup is asserted.
