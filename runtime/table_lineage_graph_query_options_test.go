@@ -247,3 +247,41 @@ func TestSourcesDependingOnOutputsWithOptionsReusesWorkspaceWithoutCrossOutputSt
 		t.Fatalf("output result slices alias each other: %#v", got)
 	}
 }
+
+
+func BenchmarkSourcesDependingOnOutputsWithOptionsManyRoots(b *testing.B) {
+	const rootCount = 256
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, rootCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, rootCount+1),
+		Edges: make([]ColumnLineageGraphEdge, 0, rootCount),
+	}
+	outputNames := make([]string, rootCount)
+	for n := 0; n < rootCount; n++ {
+		rootID := fmt.Sprintf("root-%03d", n)
+		outputName := fmt.Sprintf("output-%03d", n)
+		graph.Roots[n] = TableLineageRoot{OutputName: outputName, NodeID: rootID}
+		outputNames[n] = outputName
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+			ID: rootID, PlanNodeID: "projection", Operation: "Project", Column: outputName,
+		})
+		graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+			From: rootID, To: "shared-source", SourcePath: []string{"record", "value"},
+		})
+	}
+	graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+		ID: "shared-source", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true,
+	})
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		b.Fatalf("create multi-root graph index: %v", err)
+	}
+	options := DefaultTableLineageOutputSourcesOptions()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := index.SourcesDependingOnOutputsWithOptions(outputNames, options); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
