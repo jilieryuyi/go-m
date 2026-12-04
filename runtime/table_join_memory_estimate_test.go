@@ -241,5 +241,10 @@ func TestJoinMatchTrackingBudgetFormula(t *testing.T) {
 	}
 	if _, err := tableJoinMatchTrackingBytes(-1); err == nil { t.Fatal("negative row count must fail") }
 	maxInt := int(^uint(0) >> 1)
-	if _, err := tableJoinMatchTrackingBytes(maxInt); err == nil { t.Fatal("overflowing row count must fail") }
+	maxBytes := uint64(int64(^uint64(0) >> 1) - tableJoinMatchTrackingBaseBytes)
+	if uint64(maxInt) > maxBytes {
+		if _, err := tableJoinMatchTrackingBytes(maxInt); err == nil { t.Fatal("overflowing row count must fail") }
+	} else {
+		if _, err := tableJoinMatchTrackingBytes(maxInt); err != nil { t.Fatalf("maximum platform int should fit on this architecture: %v", err) }
+	}
 }
