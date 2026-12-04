@@ -342,3 +342,19 @@ func TestEvaluateProgramSnapshotsExpressionASTBeforeLazyListAccess(t *testing.T)
 		t.Fatalf("snapshot list item = %v, %v; want 1", got, err)
 	}
 }
+
+func TestEvaluateProgramRejectsSyntaxDiagnosticsBeforeExecution(t *testing.T) {
+	program, diagnostics := parser.Parse("if true then 42 else")
+	if len(diagnostics) == 0 { t.Fatal("expected parser diagnostics") }
+	if program == nil || !program.HasSyntaxErrors { t.Fatal("parser did not retain the syntax-error state on Program") }
+	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if !errors.Is(err, ErrProgramHasSyntaxErrors) { t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasSyntaxErrors", err) }
+}
+
+func TestEvaluateProgramRejectsSyntaxDamagedSectionDocument(t *testing.T) {
+	program, diagnostics := parser.Parse("section Broken; shared Value = ;")
+	if len(diagnostics) == 0 { t.Fatal("expected parser diagnostics for malformed section") }
+	if program == nil || !program.HasSyntaxErrors { t.Fatal("parser did not retain section syntax-error state") }
+	_, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if !errors.Is(err, ErrProgramHasSyntaxErrors) { t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasSyntaxErrors", err) }
+}
