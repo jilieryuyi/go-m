@@ -1562,3 +1562,6 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 
 
 - P7-561: ExecutionPlan now compiles common scalar/control-flow expression nodes into immutable closures, with interpreter fallback for let, functions, collections, and sections. Differential and fallback tests were added. This is execution architecture groundwork, not additional language conformance; overall estimate remains approximately 41% weighted / 38% conservative (low confidence), pending exact-HEAD validation.
+
+
+- P7-562: Let expressions now have compiled plan nodes. Binding expressions are precompiled but remain thunked in a fresh per-evaluation scope, preserving forward references, laziness, and cycle detection. Function invocation remains interpreter-backed. This is runtime architecture progress, not an increase in M language conformance; estimate remains approximately 41% weighted / 38% conservative (low confidence).
