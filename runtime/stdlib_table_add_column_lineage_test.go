@@ -360,3 +360,50 @@ func TestStandardLibraryAddColumnTracksNestedRecordAndListDependencies(t *testin
 		t.Fatalf("generated lineage = %#v, want nested id and quantity dependencies", generated)
 	}
 }
+
+
+func TestStandardLibraryAddColumnTracksCapturedDependenciesInNestedFunction(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "factory", each let row = _ in (x) => row[id] + x[quantity])`, source)
+	lineage := result.Plan().ColumnLineage
+	generated := lineage[len(lineage)-1]
+	if generated.OutputName != "factory" || len(generated.SourceColumns) != 1 ||
+		generated.SourceColumns[0] != "id" {
+		t.Fatalf("generated lineage = %#v, want only captured id dependency", generated)
+	}
+}
+
+func TestStandardLibraryAddColumnNestedFunctionParameterShadowsOuterRow(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "factory", each let row = _ in (_) => row[id] + _[quantity])`, source)
+	lineage := result.Plan().ColumnLineage
+	generated := lineage[len(lineage)-1]
+	if generated.OutputName != "factory" || len(generated.SourceColumns) != 1 ||
+		generated.SourceColumns[0] != "id" {
+		t.Fatalf("generated lineage = %#v, want captured id only; nested _ must shadow outer row", generated)
+	}
+}
