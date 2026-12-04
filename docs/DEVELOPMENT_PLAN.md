@@ -3156,3 +3156,7 @@ Add a reusable BFS kernel with caller-defined state identity and migrate reverse
 ## P7-511 — Path-heavy reverse lineage benchmarks
 
 Add path-heavy and many-root benchmarks plus workspace-isolation regression coverage. Once a functioning Go runner is available, collect allocation/time baselines before changing hot-path callback, key, or queue representations. Avoid performance claims until measured.
+
+## P7-512 — BFS enqueue hot-path optimization
+
+Remove per-state callback closure creation and queue/map copy-back overhead while preserving cancellation, state identity, FIFO order, and budgets. Next, obtain executable benchmark baselines and compare allocations before pursuing further hot-path changes.
