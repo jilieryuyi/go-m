@@ -5434,5 +5434,6 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - `Join` now emits the same canonical source descriptor alongside its legacy mapping.
 - Single-column tracing validates all declared source inputs; graph tracing emits one dependency edge per source and carries source paths on edges.
 - Added Combine tests for exact input indexes, trace metadata, graph edges, graph validation, and dependency matrix.
+- Added graph coverage for nested paths on multi-input source descriptors and deep-copy isolation of those paths.
 - Documentation: [P7-487](P7-487.md).
 - Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
