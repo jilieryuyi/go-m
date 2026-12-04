@@ -150,3 +150,68 @@ func TestStreamJoinIndexReservationUsesOwnedToken(t *testing.T) {
 		t.Fatalf("bytes after Close = %d, want 0", got)
 	}
 }
+
+
+func TestJoinInsideDistinctKeepsIndependentReservationOwnersAcrossContexts(t *testing.T) {
+	leftRows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	join := &streamJoinIterator{
+		left: &sliceTableIterator{rows: leftRows},
+		right: right,
+		leftKeys: []string{"id"},
+		rightKeys: []string{"key"},
+		kind: JoinKindInner,
+		leftColumns: []TableColumn{{Name: "id"}},
+	}
+	iterator := &distinctTableIterator{
+		inner: join,
+		keyNames: []string{"id"},
+	}
+	first := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, err := iterator.Next(first); err != nil || !ok {
+		t.Fatalf("first composed Next=(ok=%v, err=%v), want first joined row", ok, err)
+	}
+	firstTotal := first.BytesConsumed()
+	if firstTotal == 0 { t.Fatal("first context has no retained join/distinct charges") }
+	joinOwned := int64(0)
+	if join.materializedRightReservation != nil { joinOwned += join.materializedRightReservation.Bytes() }
+	if join.indexReservation != nil { joinOwned += join.indexReservation.Bytes() }
+	distinctOwned := iterator.resourceReservation.Bytes()
+	if joinOwned <= 0 || distinctOwned <= 0 {
+		t.Fatalf("reservation ownership not established: join=%d distinct=%d", joinOwned, distinctOwned)
+	}
+	if firstTotal != joinOwned+distinctOwned {
+		t.Fatalf("first context bytes=%d, want join %d + distinct %d", firstTotal, joinOwned, distinctOwned)
+	}
+
+	second := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	row, ok, err := iterator.Next(second)
+	if err != nil || !ok {
+		t.Fatalf("second composed Next=(ok=%v, err=%v), want second distinct row", ok, err)
+	}
+	value, found, err := row.FieldWithContext("id", second)
+	if err != nil || !found || value.String() != "2" {
+		t.Fatalf("second joined id=(%v, found=%v, err=%v), want 2", value, found, err)
+	}
+	if got := first.BytesConsumed(); got != joinOwned {
+		t.Fatalf("first context retained %d bytes, want only join-owned %d", got, joinOwned)
+	}
+	if got := second.BytesConsumed(); got != distinctOwned {
+		t.Fatalf("second context retained %d bytes, want transferred Distinct index %d", got, distinctOwned)
+	}
+
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if got := first.BytesConsumed(); got != 0 {
+		t.Fatalf("first context bytes after composed Close=%d, want 0", got)
+	}
+	if got := second.BytesConsumed(); got != 0 {
+		t.Fatalf("second context bytes after composed Close=%d, want 0", got)
+	}
+}
