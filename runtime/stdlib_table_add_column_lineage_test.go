@@ -310,3 +310,27 @@ func TestStandardLibraryAddColumnKeepsDynamicItemAccessThroughRowAliasUnresolved
 		t.Fatalf("lineage = %#v, want unresolved generated dependency", lineage)
 	}
 }
+
+
+func TestStandardLibraryAddColumnResolvesParenthesizedRowAliases(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "total", each let row = (_), alias = (row) in (alias)[id] + (row)["quantity"])`, source)
+	lineage := result.Plan().ColumnLineage
+	generated := lineage[len(lineage)-1]
+	if generated.OutputName != "total" || len(generated.SourceColumns) != 2 ||
+		generated.SourceColumns[0] != "id" || generated.SourceColumns[1] != "quantity" {
+		t.Fatalf("generated lineage = %#v, want id and quantity through parenthesized aliases", generated)
+	}
+}
