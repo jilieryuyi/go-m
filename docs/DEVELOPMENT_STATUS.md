@@ -5632,3 +5632,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added shared-prefix reuse and multi-output workspace-isolation tests.
 - Documentation: [P7-505](P7-505.md).
 - Prior Actions job failed and its log endpoint returned 404; exact-HEAD gofmt, tests, race, vet, and benchmarks remain unverified.
+
+## P7-506 — Cancellable reverse-lineage queries (2026-12-04)
+
+- Added context-aware reverse query APIs, including a variant with caller-selected resource budgets.
+- Existing APIs remain source-compatible and use context.Background internally.
+- Cancellation is checked before query work, between output roots, during BFS state processing, and while materializing terminal sources.
+- Nil contexts are rejected; cancellation returns ctx.Err() without partial results.
+- Added tests for pre-cancellation, nil context, cancellation during traversal, and normal completion.
+- Documentation: [P7-506](P7-506.md).
+- Hosted Actions continues to fail before runner allocation (runner ID 0, no steps); local gofmt/tests/race/vet/benchmarks remain unverified.
