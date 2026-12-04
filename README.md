@@ -583,3 +583,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-559 — AST clone coverage matrix and slice-shape preservation](docs/P7-559.md)
 
 - [P7-560 — Reusable expression snapshot plans](docs/P7-560.md)
+
+- [P7-561 — First compiled expression nodes](docs/P7-561.md)
