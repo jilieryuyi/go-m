@@ -3617,3 +3617,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Preserve path-aware shared-DAG source references.
 - [x] Add rollover regression test and old-clear benchmark baseline.
 - [ ] Run gofmt, full tests, race tests, vet, and benchmark on exact HEAD; inspect CI and record measured results.
+
+
+## P7-651 — Structured dependency path interning
+
+- [x] Replace formatted path strings in visited keys with compact path IDs.
+- [x] Intern parent-linked path segments and materialize only at terminal output.
+- [x] Bound path-pool logical lifetime to one batch invocation.
+- [x] Add path identity, reconstruction, differential parity tests, and nested-path benchmarks.
+- [ ] Run gofmt, full tests, race tests, vet, and benchmark on exact HEAD; inspect CI and record measured results.
