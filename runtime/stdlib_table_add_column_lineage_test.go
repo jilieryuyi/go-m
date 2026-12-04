@@ -511,3 +511,11 @@ func TestAnalyzeColumnDependenciesExplainsIncompleteAnalysis(t *testing.T) {
 		t.Fatalf("analysis = %#v, want explicit unresolved result", analysis)
 	}
 }
+
+func TestAnalyzeColumnDependenciesRejectsNilInputTable(t *testing.T) {
+	generator := evalWithStandardLibrary(t, `each [id]`)
+	analysis := AnalyzeColumnDependencies(generator, nil)
+	if analysis.Complete || analysis.Reason != "input_table_nil" || len(analysis.Columns) != 0 {
+		t.Fatalf("analysis = %#v, want explicit nil-input diagnostic", analysis)
+	}
+}
