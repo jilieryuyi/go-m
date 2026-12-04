@@ -366,3 +366,29 @@ func BenchmarkDiffTableLineageGraphs(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkDiffTableLineageGraphIndexes(b *testing.B) {
+	for _, nodeCount := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("nodes_%d", nodeCount), func(b *testing.B) {
+			before, after := benchmarkTableLineageDiffGraphs(b, nodeCount)
+			beforeIndex, err := NewTableLineageGraphIndex(before)
+			if err != nil {
+				b.Fatal(err)
+			}
+			afterIndex, err := NewTableLineageGraphIndex(after)
+			if err != nil {
+				b.Fatal(err)
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for n := 0; n < b.N; n++ {
+				diff, err := DiffTableLineageGraphIndexes(beforeIndex, afterIndex)
+				if err != nil {
+					b.Fatal(err)
+				}
+				lineageDiffBenchmarkSink = diff
+			}
+		})
+	}
+}
