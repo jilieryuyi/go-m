@@ -381,3 +381,69 @@ func BenchmarkTableLineageGraphIndexBatchImpactSharedRoots(b *testing.B) {
 		}
 	}
 }
+
+func TestTableLineageGraphIndexSourcesDependingOnOutputs(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{
+			{OutputName: "first", NodeID: "out-a"},
+			{OutputName: "second", NodeID: "out-b"},
+			{OutputName: "empty", NodeID: "out-empty"},
+		},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "out-a", PlanNodeID: "p3", Operation: "Project", Column: "a"},
+			{ID: "out-b", PlanNodeID: "p3", Operation: "Project", Column: "b"},
+			{ID: "out-empty", PlanNodeID: "p3", Operation: "Project", Column: "empty"},
+			{ID: "shared", PlanNodeID: "p2", Operation: "Join", Column: "joined"},
+			{ID: "source-x", PlanNodeID: "p1", Operation: "Source", Column: "value", SourcePath: []string{"record", "x"}, Terminal: true},
+			{ID: "source-y", PlanNodeID: "p0", Operation: "Source", Column: "value", SourcePath: []string{"record", "y"}, Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "out-a", To: "shared", SourceInputIndex: 0},
+			{From: "out-b", To: "shared", SourceInputIndex: 0},
+			{From: "shared", To: "source-x", SourceInputIndex: 0},
+			{From: "shared", To: "source-y", SourceInputIndex: 1},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatalf("create index: %v", err) }
+	got, err := index.SourcesDependingOnOutputs([]string{"second", "first", "second", "empty"})
+	if err != nil { t.Fatalf("query output sources: %v", err) }
+	if len(got) != 3 { t.Fatalf("got %d output results, want 3", len(got)) }
+	wantSources := []TableColumnDependencySource{
+		{NodeID: "source-x", PlanNodeID: "p1", Operation: "Source", ColumnName: "value", Path: []string{"record", "x"}},
+		{NodeID: "source-y", PlanNodeID: "p0", Operation: "Source", ColumnName: "value", Path: []string{"record", "y"}},
+	}
+	if got[0].OutputName != "second" || !reflect.DeepEqual(got[0].Sources, wantSources) {
+		t.Fatalf("second sources = %#v", got[0])
+	}
+	if got[1].OutputName != "first" || !reflect.DeepEqual(got[1].Sources, wantSources) {
+		t.Fatalf("first sources = %#v", got[1])
+	}
+	if got[2].OutputName != "empty" || len(got[2].Sources) != 0 {
+		t.Fatalf("empty output sources = %#v", got[2])
+	}
+	got[0].Sources[0].Path[0] = "mutated"
+	again, err := index.SourcesDependingOnOutputs([]string{"second"})
+	if err != nil { t.Fatalf("repeat query: %v", err) }
+	if again[0].Sources[0].Path[0] != "record" {
+		t.Fatalf("query result path aliases index storage: %#v", again[0].Sources[0].Path)
+	}
+}
+
+func TestTableLineageGraphIndexSourcesDependingOnOutputsValidation(t *testing.T) {
+	var nilIndex *TableLineageGraphIndex
+	if _, err := nilIndex.SourcesDependingOnOutputs(nil); err == nil {
+		t.Fatal("expected nil-index error")
+	}
+	index, err := NewTableLineageGraphIndex(TableLineageGraph{})
+	if err != nil { t.Fatalf("create empty index: %v", err) }
+	if got, err := index.SourcesDependingOnOutputs(nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty selector query = %#v, %v", got, err)
+	}
+	if _, err := index.SourcesDependingOnOutputs([]string{""}); err == nil {
+		t.Fatal("expected empty output-name error")
+	}
+	if _, err := index.SourcesDependingOnOutputs([]string{"missing"}); err == nil {
+		t.Fatal("expected unknown output error")
+	}
+}
