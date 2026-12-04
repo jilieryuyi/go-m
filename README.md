@@ -436,3 +436,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-456 — NestedJoin key equality comparers](docs/P7-456.md)
 - [P7-457 — ExpandTableColumn optional source fields](docs/P7-457.md)
 - [P7-458 — NestedJoin comparer × JoinKind matrix](docs/P7-458.md)
+- [P7-459 — Standard-library enum module conformance](docs/P7-459.md)
