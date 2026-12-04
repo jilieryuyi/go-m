@@ -136,3 +136,58 @@ func TestJoinDistinctGroupFilterPipelineRetriesCanceledPredicateDecision(t *test
 		t.Fatalf("final source close counts: left=%d right=%d, want one each", leftCloses, rightCloses)
 	}
 }
+
+
+func TestJoinDistinctGroupFilterProjectPipelineSharesBudgetAndProjectsOutput(t *testing.T) {
+	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
+	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepNorthAndSouth",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			region, found := args[0].Field("region")
+			if !found { return Value{}, errors.New("group row is missing region") }
+			name, ok := region.Text()
+			if !ok { return Value{}, ErrTypeMismatch }
+			return LogicalValue(name == "North" || name == "South"), nil
+		},
+	})
+	filtered := buildJoinDistinctGroupFilterPipeline(t, left, right, predicate)
+	projected, err := filtered.SelectColumnsLazy([]string{"region"})
+	if err != nil { t.Fatalf("SelectColumnsLazy: %v", err) }
+
+	plan := projected.Plan()
+	if plan.Operation != "Project" || len(plan.Children) != 1 || plan.Children[0].Operation != "Filter" {
+		t.Fatalf("unexpected Project -> Filter plan: %#v", plan)
+	}
+	if len(plan.Children[0].Children) != 1 || plan.Children[0].Children[0].Operation != "Group" {
+		t.Fatalf("expected Filter -> Group: %#v", plan)
+	}
+	if leftOpens != 0 || rightOpens != 0 {
+		t.Fatalf("planning opened source: left=%d right=%d", leftOpens, rightOpens)
+	}
+
+	// The small context is intentionally insufficient for the complete
+	// Join -> Distinct -> Group -> Filter -> Project materialization.
+	small := NewEvaluationContextWithRowLimit(nil, 2)
+	if _, err := projected.Materialize(small, 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("small-budget materialization error=%v, want row limit", err)
+	}
+
+	// A fresh context retries the same immutable lazy plan with a sufficient
+	// shared row budget; the output schema contains only the projected field.
+	result, err := projected.Materialize(NewEvaluationContextWithRowLimit(nil, 256), 0)
+	if err != nil { t.Fatalf("retry materialization: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("projected rows=%d, want 2", result.RowCount()) }
+	if len(result.Columns()) != 1 || result.Columns()[0].Name != "region" {
+		t.Fatalf("projected columns=%v, want only region", result.Columns())
+	}
+	for i, want := range []string{"North", "South"} {
+		value, found := result.rows[i].Field("region")
+		if !found { t.Fatalf("row %d missing region", i) }
+		if got, _ := value.Text(); got != want { t.Fatalf("row %d region=%q, want %q", i, got, want) }
+	}
+	if leftOpens != 2 || rightOpens != 2 || leftCloses != 2 || rightCloses != 2 {
+		t.Fatalf("source lifecycle after failed attempt and retry: opens=(%d,%d) closes=(%d,%d), want two each", leftOpens, rightOpens, leftCloses, rightCloses)
+	}
+}
