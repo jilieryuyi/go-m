@@ -135,8 +135,8 @@ func TestValueEqualityStateStopsCyclicLazyList(t *testing.T) {
 
 
 func TestValueEqualityStateResumesAfterTraversalBudgetExhaustion(t *testing.T) {
-	left := ListValue(ListValue(NumberFromInt64(1)))
-	right := ListValue(ListValue(NumberFromInt64(1)))
+	left := mustRecord(t, RecordField{Name: "nested", Value: mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
+	right := mustRecord(t, RecordField{Name: "nested", Value: mustRecord(t, RecordField{Name: "value", Value: NumberFromInt64(1)})})
 	state := newValueEqualityState(left, right)
 
 	limited := NewEvaluationContextWithRowLimit(context.Background(), 1)
@@ -144,8 +144,8 @@ func TestValueEqualityStateResumesAfterTraversalBudgetExhaustion(t *testing.T) {
 		t.Fatalf("limited Next = (%t, %v), want traversal budget error", equal, err)
 	}
 
-	// The root pair was committed before the child reservation failed. A new
-	// evaluation context resumes at that child rather than restarting the root.
+	// The root record pair was committed before the nested pair reservation
+	// failed. A fresh context resumes at that nested pair.
 	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
 		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
 	}
@@ -154,11 +154,16 @@ func TestValueEqualityStateResumesAfterTraversalBudgetExhaustion(t *testing.T) {
 	}
 }
 
-func TestValueEqualityStateChargesScalarAndContainerPairs(t *testing.T) {
-	state := newValueEqualityState(
-		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
-		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+func TestValueEqualityStateChargesRecordAndScalarPairs(t *testing.T) {
+	left := mustRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
 	)
+	right := mustRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	state := newValueEqualityState(left, right)
 	ctx := NewEvaluationContextWithRowLimit(context.Background(), 2)
 	if equal, err := state.Next(ctx); !errors.Is(err, ErrEvaluationRowLimit) || equal {
 		t.Fatalf("Next = (%t, %v), want budget error before third pair", equal, err)
