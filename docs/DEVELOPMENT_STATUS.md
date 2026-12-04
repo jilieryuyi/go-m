@@ -6747,3 +6747,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Terminal positions and root lookup are refreshed; the dependency matrix is recomputed from the validated candidate because deletion can change every ancestor output's source set.
 - Added parity tests for single and multiple interior deletions, including topology, ranks, terminal positions, dependency rows, slot invariants, and immutable adjacency bucket sharing.
 - Explicit edge changes combined with node deletion and node metadata updates combined with deletion continue to use the general full-rebuild fallback.
+
+- Topological order is recomputed from the surviving copy-on-write adjacency after deletion to preserve the constructor's deterministic Kahn ordering exactly; stable slots and adjacency are incremental, while this derived ordering remains O(V+E).

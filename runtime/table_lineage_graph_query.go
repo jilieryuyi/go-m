@@ -970,18 +970,7 @@ func (i *TableLineageGraphIndex) reindexRemovedNodes(graph TableLineageGraph, re
 		if len(filtered) > 0 { reverse[id] = filtered }
 	}
 
-	topological := make([]int, 0, len(snapshot.Nodes))
-	for _, oldPosition := range i.topological {
-		if oldPosition < 0 || oldPosition >= len(i.graph.Nodes) { continue }
-		id := i.graph.Nodes[oldPosition].ID
-		if _, drop := removed[id]; drop { continue }
-		if position, exists := positions[id]; exists { topological = append(topological, position) }
-	}
-	// ApplyChanges validates the candidate DAG before entering this path. A
-	// filtered topological order must therefore contain every surviving node.
-	if len(topological) != len(snapshot.Nodes) {
-		topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, positions)
-	}
+	topological := buildTableLineageTopologicalOrder(snapshot.Nodes, forward, positions)
 	ranks := buildTableLineageTopologicalRanks(topological, len(snapshot.Nodes))
 	terminalPositions := make([]int, 0)
 	for position, node := range snapshot.Nodes {

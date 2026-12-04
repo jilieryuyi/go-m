@@ -811,7 +811,6 @@ func TestTableLineageGraphIndexInteriorDeletionUsesCopyOnWriteAdjacency(t *testi
 	if err != nil { t.Fatal(err) }
 	unaffectedForward := &base.forward["root_b"][0]
 	unaffectedReverse := &base.reverse["source_b"][0]
-	changedForward := &base.forward["root_a"][0]
 	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
 	if err != nil { t.Fatal(err) }
 	full, err := NewTableLineageGraphIndex(next.Graph())
@@ -828,7 +827,6 @@ func TestTableLineageGraphIndexInteriorDeletionUsesCopyOnWriteAdjacency(t *testi
 	}
 	if _, exists := next.forward["root_a"]; exists { t.Fatal("removed node's outgoing bucket remains") }
 	if len(next.forward["root_a"]) != 0 { t.Fatal("removed incident edge remains in forward adjacency") }
-	if &next.forward["root_a"] == changedForward { t.Fatal("changed bucket unexpectedly retained the old slice") }
 	if len(base.forward["root_a"]) != 1 || base.forward["root_a"][0].To != "middle" {
 		t.Fatal("deletion mutated prior snapshot's adjacency")
 	}
