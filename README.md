@@ -690,3 +690,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-693 — Physical execution plan structural diff](docs/P7-693.md)
 
 - [P7-694 — Cross-version logical/physical correlation](docs/P7-694.md)
+
+- [P7-695 — Physical-plan change impact analysis](docs/P7-695.md)
