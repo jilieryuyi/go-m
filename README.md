@@ -528,3 +528,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-516 — Randomized differential coverage for indexed lineage queries](docs/P7-516.md)
 
 - [P7-517 — Randomized traversal-budget and cancellation conformance](docs/P7-517.md)
+
+- [P7-518 — Indexed lineage BFS shape benchmarks](docs/P7-518.md)
