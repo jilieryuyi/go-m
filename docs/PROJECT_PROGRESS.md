@@ -1552,3 +1552,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added exhaustive Expr and TypeExpr clone node inventories.
 - Preserved nil-versus-empty slice shape throughout AST cloning.
 - This is correctness and maintainability work, not new M language support. Progress estimate remains approximately **41% weighted / 38% conservative**, low confidence.
+
+
+## 2026-12-04 — P7-560 reusable expression plans
+
+- Added a reusable immutable expression snapshot plan with environment-independent execution.
+- Preserved lazy let and list behavior through the existing interpreter.
+- This is runtime API/architecture groundwork, not additional M language conformance. Progress estimate remains approximately **41% weighted / 38% conservative**, low confidence.
