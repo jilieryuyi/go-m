@@ -171,3 +171,138 @@ func TestNestedLazyFieldCanceledOwnerAllowsLiveWaiterTakeover(t *testing.T) {
 		t.Fatalf("nested field evaluator calls = %d, want canceled attempt plus one takeover", got)
 	}
 }
+
+
+func TestNestedLazyCanceledOwnerAllowsManyWaitersToShareTakeover(t *testing.T) {
+	const waiters = 24
+	var calls atomic.Int32
+	firstEntered := make(chan struct{})
+	secondEntered := make(chan struct{})
+	releaseSecond := make(chan struct{})
+
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "value", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			switch calls.Add(1) {
+			case 1:
+				close(firstEntered)
+				<-eval.HostContext().Done()
+				return Value{}, eval.HostContext().Err()
+			case 2:
+				close(secondEntered)
+				<-releaseSecond
+				return NumberFromInt64(144), nil
+			default:
+				return Value{}, errors.New("unexpected duplicate takeover evaluation")
+			}
+		})},
+	})
+
+	ownerCtx, cancelOwner := context.WithCancel(context.Background())
+	ownerResult := make(chan error, 1)
+	go func() {
+		_, _, err := record.FieldWithContext("value", NewEvaluationContextWithContext(ownerCtx))
+		ownerResult <- err
+	}()
+	select {
+	case <-firstEntered:
+	case <-time.After(time.Second):
+		cancelOwner()
+		t.Fatal("initial evaluator did not start")
+	}
+
+	started := make(chan struct{}, waiters)
+	results := make(chan error, waiters)
+	var wg sync.WaitGroup
+	for i := 0; i < waiters; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			started <- struct{}{}
+			value, found, err := record.FieldWithContext("value", NewEvaluationContext())
+			if err == nil && (!found || value.String() != "144") {
+				err = ErrTypeMismatch
+			}
+			results <- err
+		}()
+	}
+	for i := 0; i < waiters; i++ {
+		select {
+		case <-started:
+		case <-time.After(time.Second):
+			cancelOwner()
+			close(releaseSecond)
+			t.Fatal("waiter did not start")
+		}
+	}
+
+	cancelOwner()
+	if err := <-ownerResult; !errors.Is(err, context.Canceled) {
+		close(releaseSecond)
+		t.Fatalf("owner error = %v, want context.Canceled", err)
+	}
+	select {
+	case <-secondEntered:
+	case <-time.After(time.Second):
+		close(releaseSecond)
+		t.Fatal("no waiter took over the canceled evaluation")
+	}
+
+	// Keep the replacement evaluator blocked while all other waiters contend
+	// for the same in-flight thunk.
+	close(releaseSecond)
+	wg.Wait()
+	close(results)
+	for err := range results {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("evaluator calls = %d, want exactly 2 (canceled owner + shared takeover)", got)
+	}
+}
+
+func TestNestedLazyRepeatedCanceledOwnersRemainRetryable(t *testing.T) {
+	const canceledOwners = 3
+	var calls atomic.Int32
+	entered := make(chan struct{}, canceledOwners)
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "value", Thunk: NewThunk(func(eval *EvaluationContext) (Value, error) {
+			n := calls.Add(1)
+			if n <= canceledOwners {
+				entered <- struct{}{}
+				<-eval.HostContext().Done()
+				return Value{}, eval.HostContext().Err()
+			}
+			return NumberFromInt64(233), nil
+		})},
+	})
+
+	for attempt := 1; attempt <= canceledOwners; attempt++ {
+		ctx, cancel := context.WithCancel(context.Background())
+		result := make(chan error, 1)
+		go func() {
+			_, _, err := record.FieldWithContext("value", NewEvaluationContextWithContext(ctx))
+			result <- err
+		}()
+		select {
+		case <-entered:
+		case <-time.After(time.Second):
+			cancel()
+			t.Fatalf("attempt %d did not enter evaluator", attempt)
+		}
+		cancel()
+		if err := <-result; !errors.Is(err, context.Canceled) {
+			t.Fatalf("attempt %d error = %v, want context.Canceled", attempt, err)
+		}
+		cancel()
+	}
+
+	value, found, err := record.FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found || value.String() != "233" {
+		t.Fatalf("final retry: value=%v found=%v err=%v", value, found, err)
+	}
+	if got := calls.Load(); got != canceledOwners+1 {
+		t.Fatalf("evaluator calls = %d, want %d", got, canceledOwners+1)
+	}
+}
