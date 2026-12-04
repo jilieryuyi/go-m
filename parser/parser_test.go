@@ -720,3 +720,76 @@ func TestRecordTypeParserPreservesClosingBracketAfterMissingFieldType(t *testing
 		t.Fatalf("diagnostic = %q, want missing field type", diagnostics[0].Message)
 	}
 }
+
+
+func TestFunctionTypeParserRecoversFromMissingParameterType(t *testing.T) {
+	program, diagnostics := Parse("type function (x as, y as text) as logical")
+	if len(diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want one missing parameter type diagnostic", diagnostics)
+	}
+	value, ok := program.Expression.(*ast.TypeValueExpr)
+	if !ok {
+		t.Fatalf("expression = %#v, want type value", program.Expression)
+	}
+	fn, ok := value.Type.(*ast.FunctionType)
+	if !ok {
+		t.Fatalf("type = %#v, want function type", value.Type)
+	}
+	if len(fn.Parameters) != 2 {
+		t.Fatalf("parameters = %d, want both parameters preserved", len(fn.Parameters))
+	}
+	if fn.Parameters[1].Name.Name != "y" || fn.Parameters[1].Type == nil {
+		t.Fatalf("second parameter was not recovered: %#v", fn.Parameters[1])
+	}
+	if fn.Return == nil {
+		t.Fatal("function return type was lost")
+	}
+}
+
+func TestFunctionTypeParserRecoversFromMissingAsKeyword(t *testing.T) {
+	program, diagnostics := Parse("type function (x number, y as text) as logical")
+	if len(diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want one missing-as diagnostic", diagnostics)
+	}
+	value := program.Expression.(*ast.TypeValueExpr)
+	fn, ok := value.Type.(*ast.FunctionType)
+	if !ok {
+		t.Fatalf("type = %#v, want function type", value.Type)
+	}
+	if len(fn.Parameters) != 2 || fn.Parameters[1].Name.Name != "y" {
+		t.Fatalf("later parameter was lost: %#v", fn.Parameters)
+	}
+}
+
+func TestFunctionTypeParserRecoversFromMissingReturnType(t *testing.T) {
+	program, diagnostics := Parse("type function (x as number) as")
+	if len(diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want one missing return type diagnostic", diagnostics)
+	}
+	value := program.Expression.(*ast.TypeValueExpr)
+	fn, ok := value.Type.(*ast.FunctionType)
+	if !ok {
+		t.Fatalf("type = %#v, want function type", value.Type)
+	}
+	if len(fn.Parameters) != 1 || fn.Parameters[0].Type == nil {
+		t.Fatalf("parameter was damaged by missing return type: %#v", fn.Parameters)
+	}
+	if fn.Return == nil {
+		t.Fatal("missing return type should retain a recovery node")
+	}
+}
+
+func TestFunctionTypeParserRecoversFromTrailingParameterComma(t *testing.T) {
+	program, diagnostics := Parse("type function (x as number,) as logical")
+	if len(diagnostics) != 1 {
+		t.Fatalf("diagnostics = %v, want one trailing-comma diagnostic", diagnostics)
+	}
+	value := program.Expression.(*ast.TypeValueExpr)
+	fn, ok := value.Type.(*ast.FunctionType)
+	if !ok {
+		t.Fatalf("type = %#v, want function type", value.Type)
+	}
+	if len(fn.Parameters) != 1 || fn.Return == nil {
+		t.Fatalf("function type was not recovered: %#v", fn)
+	}
+}
