@@ -11,10 +11,9 @@ import (
 // It owns a deep-cloned AST so callers may safely reuse the plan after
 // mutating or discarding the parser-owned source tree.
 //
-// The first implementation deliberately reuses the established evaluator:
-// this provides stable ownership and amortizes AST cloning without changing
-// lazy evaluation, closure capture, or error semantics. It is not yet a
-// bytecode compiler or a precompiled per-node dispatch graph.
+// Common scalar and control-flow nodes are lowered to immutable evaluator
+// closures. Other AST forms use the established interpreter, preserving
+// lazy evaluation, closure capture, and section semantics.
 type ExecutionPlan struct {
 	evaluator *Evaluator
 	root      ast.Expr
