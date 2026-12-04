@@ -28,12 +28,20 @@ func ExecuteTableLineageGraphRevisionWithCache(
 
 	// Resolve every key before execution so invalid graph/node identities fail
 	// before evaluators run and no cache writes can be partially applied.
+	index, err := BuildTableLineageGraphReuseIndex(graph)
+	if err != nil {
+		return TableLineageGraphExecutionResult{}, fmt.Errorf("index lineage graph for cache publication: %w", err)
+	}
 	keys := make(map[string]string, len(plan.Recompute))
 	for _, decision := range plan.Recompute {
 		if _, exists := keys[decision.NodeID]; exists {
 			return TableLineageGraphExecutionResult{}, fmt.Errorf("duplicate recompute node %q", decision.NodeID)
 		}
-		key, err := TableLineageGraphNodeResultCacheKey(graph, decision.NodeID, executionContext)
+		fingerprint, ok := index.NodeFingerprints[decision.NodeID]
+		if !ok {
+			return TableLineageGraphExecutionResult{}, fmt.Errorf("unknown recompute node %q", decision.NodeID)
+		}
+		key, err := TableLineageResultCacheKey(fingerprint, executionContext)
 		if err != nil {
 			return TableLineageGraphExecutionResult{}, fmt.Errorf("build cache key for recompute node %q: %w", decision.NodeID, err)
 		}
