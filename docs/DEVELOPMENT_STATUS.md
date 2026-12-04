@@ -7026,3 +7026,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - GitHub Actions run #5944 for commit 4c70b411 completed with failure in the test job.
 - The jobs endpoint again returned no step summaries and no log URL. The workflow's test-report artifact has not yet been confirmed available; the cause of the failure remains unknown.
 - The newly added stress tests are committed but cannot be represented as passing until a test report or successful run is available.
+
+## P7-655 — Reusable immutable graph index (2026-12-05)
+
+- Added `buildTableColumnDependencyRowsWithGraphIndex` to reuse a dense graph index across root batches without rebuilding string-key and adjacency indexes.
+- The existing map-based helper now builds an index and delegates to the indexed traversal path.
+- Added a two-batch differential test using one index and one workspace; verifies output parity and path-pool isolation.
+- Added benchmarks for index construction only, pre-indexed traversal, and combined index-plus-traversal.
+- The graph index is an immutable snapshot; callers must rebuild after graph mutation. Workspaces are mutable and not safe for concurrent sharing.
+- No local Go execution is available. Tests, gofmt, race, vet, and benchmarks remain unverified; prior CI failures still lack accessible step logs.
