@@ -6537,3 +6537,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added repeated-run JSON determinism coverage for graph diffs containing added nodes and edges.
 - No runtime implementation or public API changes in this increment; it strengthens regression coverage for existing semantics.
 - Exact-HEAD formatting, Go tests, race checks, vet, and benchmarks remain unverified because no executable Actions job result is available.
+
+- CI observation for P7-607 HEAD: GitHub Actions run #5573 was created and ended with `failure`; its job record contains no step list and the job-log endpoint returns `BlobNotFound`. This is an infrastructure/diagnostic gap, not evidence that the Go test suite passed or that a particular test failed.
