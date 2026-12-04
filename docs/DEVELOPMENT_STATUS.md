@@ -7118,3 +7118,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Refactored indexed impact extraction to accept a precomputed `TableLineageGraphDiff`; the new transition path reuses the diff produced during snapshot reconciliation instead of diffing the same snapshots a second time.
 - Added tests for parity with the standalone impact builder, exact target snapshot application, base snapshot immutability, no-op transitions, and nil receivers.
 - Formatting and Go tests remain unverified in this environment; CI diagnostics have not yet exposed actionable step logs.
+
+
+## P7-664 — Multi-revision impact aggregation (2026-12-05)
+
+- Added `BuildTableLineageGraphRevisionImpact` to summarize two or more adjacent immutable graph indexes as one impact window.
+- The aggregate output set is a deterministic first-seen union across transitions. The result retains every per-transition `TableLineageGraphDiff`, preserving intermediate output additions/removals and preventing an add-then-remove sequence from being silently collapsed into a no-op.
+- The aggregate also extracts affected output closures from the first and final snapshots, filtering each side to outputs that exist in that snapshot.
+- Added tests for a three-revision sequence with output addition/removal, deterministic affected-output ordering, preservation of transition diffs, and invalid input handling.
+- Formatting and Go test execution remain unverified in this environment; recent GitHub Actions runs fail without exposed step logs.
