@@ -544,7 +544,10 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 		dependencies = append(dependencies, cloneTableColumnDependency(row))
 	}
 
-	topological := buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
+	topological := i.topological
+	if !canReuseTableLineageTopologicalOrder(i.topological, snapshot.Nodes, changes.AddedEdges, i.positions) {
+		topological = buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
+	}
 	return &TableLineageGraphIndex{
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
 		roots: i.roots, positions: i.positions, topological: topological,
@@ -570,6 +573,33 @@ func applyLineageEdgeBucketChanges(existing []ColumnLineageGraphEdge, removed ma
 		return nil
 	}
 	return result
+}
+
+// canReuseTableLineageTopologicalOrder keeps the immutable prior order when
+// every added edge already points forward in that order. Edge removals cannot
+// invalidate a topological order; an insertion that points backward falls back
+// to a full Kahn rebuild. This avoids O(V+E) sorting for order-preserving edits.
+func canReuseTableLineageTopologicalOrder(order []int, nodes []ColumnLineageGraphNode, added []ColumnLineageGraphEdge, positions map[string]int) bool {
+	if len(order) != len(nodes) {
+		return false
+	}
+	rank := make([]int, len(nodes))
+	seen := make([]bool, len(nodes))
+	for position, nodeIndex := range order {
+		if nodeIndex < 0 || nodeIndex >= len(nodes) || seen[nodeIndex] {
+			return false
+		}
+		seen[nodeIndex] = true
+		rank[nodeIndex] = position
+	}
+	for _, edge := range added {
+		from, fromOK := positions[edge.From]
+		to, toOK := positions[edge.To]
+		if !fromOK || !toOK || rank[from] >= rank[to] {
+			return false
+		}
+	}
+	return true
 }
 
 func buildTableLineageTopologicalOrder(nodes []ColumnLineageGraphNode, forward map[string][]ColumnLineageGraphEdge, positions map[string]int) []int {

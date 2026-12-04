@@ -6635,3 +6635,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The differential checks graph snapshots, forward/reverse adjacency, topological order, and dependency matrix after every revision. The fixed seed makes failures reproducible.
 - This is test coverage only; it does not establish a performance improvement or replace exact-HEAD CI validation.
 - CI runner diagnostics for the previous P7-615 commits remain unavailable through the current GitHub Actions job wrapper; exact-HEAD test/race/vet status remains unverified.
+
+
+## 2026-12-04 — P7-617 order-preserving topological index reuse
+
+- Edge-only patches now retain the immutable prior topological order when every added edge points forward in that order. Edge removals cannot invalidate an existing order.
+- A backward-pointing insertion falls back to the existing full Kahn rebuild, preserving correctness for reorder-requiring edits.
+- Differential tests now assert topological validity (permutation plus every edge pointing forward), rather than requiring an identical but non-semantic tie ordering from a fresh Kahn run.
+- Added explicit tests for shared-order reuse and the backward-edge fallback. Exact-HEAD CI remains pending.

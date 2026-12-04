@@ -1675,3 +1675,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added deterministic multi-revision randomized DAG edge patches (80 successive revisions) and compared each incremental snapshot with a full index rebuild.
 - Checks include graph content, both adjacency indexes, topological order, and dependency matrix. The test is reproducible from a fixed random seed.
 - Overall project estimate is unchanged; a test addition does not increase implementation coverage by itself.
+
+
+## P7-617 — Topological order reuse for safe edge patches
+
+- Avoided full O(V+E) Kahn sorting for edge-only patches whose additions respect the previous topological order; removals are always safe for the existing order.
+- Insertions that violate the current order still trigger a full rebuild. This is a safe fast path, not yet a local interval reorder algorithm.
+- Added topological validity checks and explicit reuse/fallback tests. Overall language/runtime completion estimate unchanged.

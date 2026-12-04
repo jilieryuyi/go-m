@@ -3508,3 +3508,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Run exact-HEAD formatting, unit tests, race detection, and vet; obtain usable GitHub Actions logs or run locally to diagnose the recent opaque job failures.
 - Extend randomized differential testing to node/root patches and invalid patch atomicity.
 - Only after parity coverage is green, prototype incremental topological-order repair and compare it with the current full Kahn rebuild.
+
+
+## P7-617 follow-up
+
+- Validate exact-HEAD CI for the order-reuse fast path and randomized multi-revision edge patches.
+- Measure reuse rate and benchmark forward-only insertions/removals against full Kahn rebuild.
+- Prototype bounded affected-interval reordering for backward insertions; retain full rebuild fallback for wide intervals or uncertain cases.
+- Add randomized backward-edge insertions and cycle-producing patches to verify atomic rejection and old-snapshot immutability.

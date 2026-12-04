@@ -59,8 +59,11 @@ func TestTableLineageGraphIndexBatchedEdgePatchMatchesFullRebuild(t *testing.T) 
 	if !reflect.DeepEqual(next.forward, full.forward) || !reflect.DeepEqual(next.reverse, full.reverse) {
 		t.Fatalf("adjacency differs from full rebuild")
 	}
-	if !reflect.DeepEqual(next.topological, full.topological) {
-		t.Fatalf("topological order differs: got %v want %v", next.topological, full.topological)
+	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+		t.Fatalf("incremental topological order is invalid: %v", next.topological)
+	}
+	if !isValidTableLineageTopologicalOrder(full.topological, full.graph.Nodes, full.forward, full.positions) {
+		t.Fatalf("full rebuild topological order is invalid: %v", full.topological)
 	}
 	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
 		t.Fatalf("dependency matrix differs:\n got %#v\nwant %#v", next.dependencyMatrix, full.dependencyMatrix)
@@ -216,13 +219,89 @@ func TestTableLineageGraphIndexRandomizedEdgePatchesMatchFullRebuild(t *testing.
 		if !reflect.DeepEqual(next.forward, full.forward) || !reflect.DeepEqual(next.reverse, full.reverse) {
 			t.Fatalf("revision %d adjacency differs from full rebuild", revision)
 		}
-		if !reflect.DeepEqual(next.topological, full.topological) {
-			t.Fatalf("revision %d topological order differs", revision)
+		if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+			t.Fatalf("revision %d incremental topological order is invalid", revision)
+		}
+		if !isValidTableLineageTopologicalOrder(full.topological, full.graph.Nodes, full.forward, full.positions) {
+			t.Fatalf("revision %d full rebuild topological order is invalid", revision)
 		}
 		if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
 			t.Fatalf("revision %d dependency matrix differs from full rebuild", revision)
 		}
 		graph = candidate
 		index = next
+	}
+}
+
+func isValidTableLineageTopologicalOrder(order []int, nodes []ColumnLineageGraphNode, forward map[string][]ColumnLineageGraphEdge, positions map[string]int) bool {
+	if len(order) != len(nodes) {
+		return false
+	}
+	rank := make([]int, len(nodes))
+	seen := make([]bool, len(nodes))
+	for position, nodeIndex := range order {
+		if nodeIndex < 0 || nodeIndex >= len(nodes) || seen[nodeIndex] {
+			return false
+		}
+		seen[nodeIndex] = true
+		rank[nodeIndex] = position
+	}
+	for from, edges := range forward {
+		fromPosition, ok := positions[from]
+		if !ok {
+			return false
+		}
+		for _, edge := range edges {
+			toPosition, ok := positions[edge.To]
+			if !ok || rank[fromPosition] >= rank[toPosition] {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func TestTableLineageGraphIndexReusesTopologicalOrderForForwardPatches(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "n0"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "n0", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "n1", PlanNodeID: "p1", Operation: "Transform", Column: "mid"},
+			{ID: "n2", PlanNodeID: "p2", Operation: "Source", Column: "src", Terminal: true},
+			{ID: "n3", PlanNodeID: "p3", Operation: "Source", Column: "other", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "n0", To: "n1"},
+			{From: "n1", To: "n2"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedEdges: []ColumnLineageGraphEdge{{From: "n0", To: "n3", SourceInputIndex: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(base.topological) == 0 || &next.topological[0] != &base.topological[0] {
+		t.Fatal("order-preserving edge patch should share the immutable topological order")
+	}
+	if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+		t.Fatal("reused topological order does not satisfy the updated graph")
+	}
+
+	reordered, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedEdges: []ColumnLineageGraphEdge{{From: "n3", To: "n0", SourceInputIndex: 2}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if &reordered.topological[0] == &base.topological[0] {
+		t.Fatal("backward edge insertion must not reuse the old topological order")
+	}
+	if !isValidTableLineageTopologicalOrder(reordered.topological, reordered.graph.Nodes, reordered.forward, reordered.positions) {
+		t.Fatal("rebuilt topological order is invalid")
 	}
 }
