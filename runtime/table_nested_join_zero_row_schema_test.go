@@ -291,3 +291,31 @@ func TestStandardLibraryNestedJoinKeyEqualityComparersCompositeKeys(t *testing.T
 		t.Fatalf("composite NestedJoin comparer result = %s, want %s", got, want)
 	}
 }
+
+
+func TestStandardLibraryNestedJoinExpandSelectTransformPipeline(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ToRows(
+		Table.TransformColumns(
+			Table.SelectColumns(
+				Table.ExpandTableColumn(
+					Table.NestedJoin(
+						Table.FromRecords({[key = "ALPHA"], [key = "Beta"]}),
+						{"key"},
+						Table.FromRecords({[other = "alpha", value = "first"], [other = "BETA", value = "second"]}),
+						{"other"},
+						"matches",
+						null,
+						{Comparer.OrdinalIgnoreCase}
+					),
+					"matches",
+					{"value"}
+				),
+				{"key", "value"}
+			),
+			{{"value", each Text.Upper(_), type text}}
+		)
+	)`)
+	if got, want := value.String(), `{{"ALPHA", "FIRST"}, {"Beta", "SECOND"}}`; got != want {
+		t.Fatalf("NestedJoin/Expand/Select/Transform pipeline = %s, want %s", got, want)
+	}
+}
