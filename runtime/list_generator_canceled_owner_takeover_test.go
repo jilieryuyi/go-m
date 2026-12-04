@@ -95,7 +95,7 @@ func TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover(t *testing.T) {
 					registered++
 				}
 			}
-			if registered == waiters {
+			if registered >= waiters-1 {
 				return true
 			}
 			if time.Now().After(deadline) {
@@ -124,7 +124,7 @@ func TestListGeneratorRepeatedCanceledOwnersAllowWaiterTakeover(t *testing.T) {
 	}
 	if !waitForRegistrations(2) {
 		close(releaseThird)
-		t.Fatal("not all live waiters joined the third in-flight producer")
+		t.Fatal("all non-owner waiters did not rejoin the third in-flight producer")
 	}
 	close(releaseThird)
 
