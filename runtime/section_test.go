@@ -756,3 +756,36 @@ func TestLinkedDocumentsCanBeComposedThroughCapturedHostEnvironment(t *testing.T
 		t.Fatalf("Embedded.BaseValue = %v, %v, %v; want 21", baseValue, found, err)
 	}
 }
+
+func TestLinkDocumentsDoesNotForceExportedMemberThunks(t *testing.T) {
+	var calls int32
+	environment := NewEnvironment(nil)
+	if err := environment.DefineThunk("LazyHost", NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return NumberFromInt64(12), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section Lazy; shared Exported = LazyHost;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	document, err := NewEvaluator().EvaluateLinkedDocument(program, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	linked, err := LinkDocuments(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("LinkDocuments forced exported host thunk %d times", got)
+	}
+	value, found, err := linked.Value().FieldWithContext("Exported", NewEvaluationContext())
+	if err != nil || !found || value.String() != "12" {
+		t.Fatalf("Exported = %v, %v, %v; want 12", value, found, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("export thunk calls = %d, want exactly one", got)
+	}
+}
