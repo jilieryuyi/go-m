@@ -53,6 +53,9 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		outputNames = append(outputNames, name)
 	}
 
+	if err := reserveLazyProjectionSchema(ctx, len(outputColumns), "Table.SelectColumns"); err != nil {
+		return Value{}, err
+	}
 	result, err := NewLazyTable(outputColumns, func() (TableRowIterator, error) {
 		inner, openErr := table.Iterate()
 		if openErr != nil {
@@ -62,6 +65,9 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			inner: inner,
 			label: "Table.SelectColumns",
 			transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+				if fieldErr := reserveLazyProjectionRow(rowContext, len(outputNames), "Table.SelectColumns"); fieldErr != nil {
+					return Value{}, fieldErr
+				}
 				fields := make([]RecordField, 0, len(outputNames))
 				for _, name := range outputNames {
 					if _, synthesizeNull := missing[name]; synthesizeNull {
