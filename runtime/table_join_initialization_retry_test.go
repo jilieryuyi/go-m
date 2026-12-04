@@ -138,3 +138,62 @@ func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *te
 		t.Fatalf("bytes after repeated Close = %d; want unchanged build snapshot charge %d", got, snapshotBytes)
 	}
 }
+
+
+type joinCloseErrorIterator struct {
+	closeErr error
+	closeCalls int
+}
+func (it *joinCloseErrorIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, nil
+}
+func (it *joinCloseErrorIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestStreamJoinCloseReleasesOwnedResourcesWhenProbeCloseFails(t *testing.T) {
+	closeErr := errors.New("probe iterator close failed")
+	owner := NewEvaluationContext()
+	if err := owner.consumeBytes(96); err != nil { t.Fatal(err) }
+	left := &joinCloseErrorIterator{closeErr: closeErr}
+	rightSnapshot := &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(7)}),
+	}}
+	iterator := &streamJoinIterator{
+		left: left,
+		rightRows: rightSnapshot,
+		materializedRight: rightSnapshot,
+		buckets: map[string][]int{"7": {0}},
+		fallbackRows: []int{0},
+		rightMatched: []bool{false},
+		candidates: []int{0},
+		currentLeft: mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(7)}),
+		indexReservationContext: owner,
+		indexReservationBytes: 64,
+	}
+
+	firstErr := iterator.Close()
+	if !errors.Is(firstErr, closeErr) {
+		t.Fatalf("first Close() error = %v; want probe close error", firstErr)
+	}
+	if got := owner.BytesConsumed(); got != 32 {
+		t.Fatalf("bytes after failed probe Close = %d; want unrelated 32-byte charge retained", got)
+	}
+	if iterator.rightRows != nil || iterator.materializedRight != nil ||
+		iterator.buckets != nil || iterator.fallbackRows != nil ||
+		iterator.rightMatched != nil || iterator.candidates != nil ||
+		iterator.currentLeft.IsValid() {
+		t.Fatal("Close retained Join build/probe references after probe close error")
+	}
+	secondErr := iterator.Close()
+	if !errors.Is(secondErr, closeErr) {
+		t.Fatalf("second Close() error = %v; want original probe close error", secondErr)
+	}
+	if left.closeCalls != 1 {
+		t.Fatalf("probe Close calls = %d; want exactly one", left.closeCalls)
+	}
+	if got := owner.BytesConsumed(); got != 32 {
+		t.Fatalf("bytes after repeated Close = %d; want unchanged 32-byte unrelated charge", got)
+	}
+}
