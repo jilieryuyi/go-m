@@ -1272,3 +1272,68 @@ func TestStandardLibraryGroupKindRejectsUnknownEnumValue(t *testing.T) {
 		t.Fatalf("unknown GroupKind error = %v, want unsupported value diagnostic", err)
 	}
 }
+
+func TestMetadataScopeAcrossTableRowAndColumnExtraction(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		want   string
+	}{
+		{
+			name:   "ToRecords preserves metadata attached to a cell",
+			source: `Value.Metadata(Table.ToRecords(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}}, {"A"})){0}.A)`,
+			want:   `[Origin = "cell"]`,
+		},
+		{
+			name:   "ToRows preserves metadata attached to a cell",
+			source: `Value.Metadata(Table.ToRows(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}}, {"A"})){0}{0})`,
+			want:   `[Origin = "cell"]`,
+		},
+		{
+			name:   "Column preserves metadata attached to a cell",
+			source: `Value.Metadata(Table.Column(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}}, {"A"}), "A"){0})`,
+			want:   `[Origin = "cell"]`,
+		},
+		{
+			name:   "SelectColumns preserves metadata attached to retained cells",
+			source: `Value.Metadata(Table.ToRecords(Table.SelectColumns(Table.FromRows({{Value.ReplaceMetadata(1, [Origin = "cell"])}}, {"A"}), {"A"})){0}.A)`,
+			want:   `[Origin = "cell"]`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != test.want {
+				t.Fatalf("metadata = %s, want %s", got.String(), test.want)
+			}
+		})
+	}
+}
+
+func TestTableMetadataDoesNotFlowIntoExtractedCells(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{
+			name: "ToRecords",
+			source: `Value.Metadata(Table.ToRecords(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]))){0}.A)`,
+		},
+		{
+			name: "ToRows",
+			source: `Value.Metadata(Table.ToRows(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]))){0}{0})`,
+		},
+		{
+			name: "Column",
+			source: `Value.Metadata(Table.Column(Value.ReplaceMetadata(Table.FromRows({{1}}, {"A"}), [Origin = "table"]), "A"){0})`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := evalWithStandardLibrary(t, test.source)
+			if got.String() != "[]" {
+				t.Fatalf("metadata = %s, want []", got.String())
+			}
+		})
+	}
+}
