@@ -6867,3 +6867,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - `Operation` remains optional descriptive metadata; no new requirement is imposed on legacy/manual graph snapshots.
 - Added regression tests for the invalid states and edge structures. The checks apply to direct validation, JSON marshal/unmarshal, and index construction.
 - The previous exact-HEAD Actions run failed; its job-log endpoint returned 404, so the failure cause is unknown. No local Go test result is claimed. Exact-HEAD CI remains required.
+
+
+## P7-640 — Structural diff impact classification
+
+- Added `TableLineageGraphDiff.AffectedOutputs`, identifying output roots whose reachable subgraphs intersect structural node/edge changes.
+- The calculation examines both before and after snapshots, preserving removed-output impact and newly added output impact. Shared DAG changes fan out to all consuming roots; disconnected outputs are excluded.
+- Added regressions for shared-node fan-out and unaffected independent roots.
+- Complexity is currently per-root traversal; multi-source/cached reachability optimization is deferred until benchmarks justify it. Exact-HEAD Go validation remains pending.
