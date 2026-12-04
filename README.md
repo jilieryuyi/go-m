@@ -356,3 +356,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-414 — Preserve early Close errors on subsequent Next](docs/P7-414.md)
 
 - [P7-415 — Nested iterator lifecycle regression matrix](docs/P7-415.md)
+
+- [P7-416 — Distinct retained-budget context rebinding](docs/P7-416.md)
