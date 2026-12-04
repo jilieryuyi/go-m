@@ -396,6 +396,79 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID,sourceName 
  return result
 }
 
+// TableLineageOutputChange summarizes dependency changes for one output column.
+type TableLineageOutputChange struct {
+	OutputName string `json:"outputName"`
+	ChangeKind string `json:"changeKind"`
+	BeforeRootID string `json:"beforeRootId,omitempty"`
+	AfterRootID string `json:"afterRootId,omitempty"`
+	AddedSources []TableColumnDependencySource `json:"addedSources,omitempty"`
+	RemovedSources []TableColumnDependencySource `json:"removedSources,omitempty"`
+	BeforeUnresolved bool `json:"beforeUnresolved,omitempty"`
+	AfterUnresolved bool `json:"afterUnresolved,omitempty"`
+}
+
+// lineageDependencyIdentity distinguishes same-named fields from different
+// inputs and includes nested source paths in the identity.
+func lineageDependencyIdentity(source TableColumnDependencySource) string {
+	return fmt.Sprintf("%s\\x00%s\\x00%q", source.PlanNodeID, source.ColumnName, source.Path)
+}
+
+func lineageDependencySet(row TableColumnDependency) map[string]TableColumnDependencySource {
+	result := make(map[string]TableColumnDependencySource, len(row.SourceReferences))
+	for _, source := range row.SourceReferences {
+		result[lineageDependencyIdentity(source)] = source
+	}
+	return result
+}
+
+func diffOutputLineage(before, after TableLineageGraph) []TableLineageOutputChange {
+	beforeRows := make(map[string]TableColumnDependency)
+	afterRows := make(map[string]TableColumnDependency)
+	beforeRoots := make(map[string]string)
+	afterRoots := make(map[string]string)
+	for _, root := range before.Roots { beforeRoots[root.OutputName] = root.NodeID }
+	for _, root := range after.Roots { afterRoots[root.OutputName] = root.NodeID }
+	for _, row := range before.DependencyMatrix() { beforeRows[row.OutputName] = row }
+	for _, row := range after.DependencyMatrix() { afterRows[row.OutputName] = row }
+
+	ordered := make([]string, 0, len(before.Roots)+len(after.Roots))
+	seen := make(map[string]bool)
+	for _, root := range after.Roots {
+		if !seen[root.OutputName] { ordered = append(ordered, root.OutputName); seen[root.OutputName] = true }
+	}
+	for _, root := range before.Roots {
+		if !seen[root.OutputName] { ordered = append(ordered, root.OutputName); seen[root.OutputName] = true }
+	}
+
+	var changes []TableLineageOutputChange
+	for _, name := range ordered {
+		oldRow, hadBefore := beforeRows[name]
+		newRow, hasAfter := afterRows[name]
+		change := TableLineageOutputChange{OutputName:name, BeforeRootID:beforeRoots[name], AfterRootID:afterRoots[name]}
+		if !hadBefore {
+			change.ChangeKind = "added"
+		} else if !hasAfter {
+			change.ChangeKind = "removed"
+		} else {
+			oldSet, newSet := lineageDependencySet(oldRow), lineageDependencySet(newRow)
+			for key, source := range newSet { if _, ok := oldSet[key]; !ok { change.AddedSources = append(change.AddedSources, source) } }
+			for key, source := range oldSet { if _, ok := newSet[key]; !ok { change.RemovedSources = append(change.RemovedSources, source) } }
+			change.BeforeUnresolved, change.AfterUnresolved = oldRow.Unresolved, newRow.Unresolved
+			rootChanged := change.BeforeRootID != change.AfterRootID
+			if len(change.AddedSources) > 0 || len(change.RemovedSources) > 0 || rootChanged || oldRow.Unresolved != newRow.Unresolved {
+				change.ChangeKind = "changed"
+			} else {
+				continue
+			}
+		}
+		if hadBefore { change.BeforeUnresolved = oldRow.Unresolved }
+		if hasAfter { change.AfterUnresolved = newRow.Unresolved }
+		changes = append(changes, change)
+	}
+	return changes
+}
+
 // TableLineageGraphDiff records structural changes between two graph snapshots.
 type TableLineageGraphDiff struct {
  AddedNodes []ColumnLineageGraphNode `json:"addedNodes,omitempty"`
@@ -415,7 +488,7 @@ type ColumnLineageGraphNodeChange struct {
 func DiffTableLineageGraphs(before,after TableLineageGraph) (TableLineageGraphDiff,error) {
  if err:=before.Validate(); err!=nil { return TableLineageGraphDiff{},fmt.Errorf("invalid before graph: %w",err) }
  if err:=after.Validate(); err!=nil { return TableLineageGraphDiff{},fmt.Errorf("invalid after graph: %w",err) }
- diff:=TableLineageGraphDiff{}
+ diff:=TableLineageGraphDiff{OutputChanges:diffOutputLineage(before,after)}
  beforeNodes:=make(map[string]ColumnLineageGraphNode,len(before.Nodes))
  afterNodes:=make(map[string]ColumnLineageGraphNode,len(after.Nodes))
  for _,node:=range before.Nodes { beforeNodes[node.ID]=node }
