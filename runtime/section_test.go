@@ -789,3 +789,97 @@ func TestLinkDocumentsDoesNotForceExportedMemberThunks(t *testing.T) {
 		t.Fatalf("export thunk calls = %d, want exactly one", got)
 	}
 }
+
+func TestLinkedDocumentsDetectCrossDocumentLazyCycles(t *testing.T) {
+	var first, second *LinkedDocument
+	firstEnvironment := NewEnvironment(nil)
+	secondEnvironment := NewEnvironment(nil)
+	if err := firstEnvironment.DefineThunk("ReadSecond", NewThunk(func(context *EvaluationContext) (Value, error) {
+		if second == nil {
+			return Value{}, errors.New("second linked document is not initialized")
+		}
+		value, found, err := second.Value().FieldWithContext("Second", context)
+		if err != nil {
+			return Value{}, err
+		}
+		if !found {
+			return Value{}, ErrUnknownBinding
+		}
+		return value, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if err := secondEnvironment.DefineThunk("ReadFirst", NewThunk(func(context *EvaluationContext) (Value, error) {
+		if first == nil {
+			return Value{}, errors.New("first linked document is not initialized")
+		}
+		value, found, err := first.Value().FieldWithContext("First", context)
+		if err != nil {
+			return Value{}, err
+		}
+		if !found {
+			return Value{}, ErrUnknownBinding
+		}
+		return value, nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+
+	firstProgram, diagnostics := parser.Parse(`section FirstDocument; shared First = ReadSecond;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	secondProgram, diagnostics := parser.Parse(`section SecondDocument; shared Second = ReadFirst;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	evaluator := NewEvaluator()
+	var err error
+	first, err = evaluator.EvaluateLinkedDocument(firstProgram, firstEnvironment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err = evaluator.EvaluateLinkedDocument(secondProgram, secondEnvironment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := first.Value().FieldWithContext("First", NewEvaluationContext()); !found || !errors.Is(err, ErrCyclicThunk) {
+		t.Fatalf("cross-document cycle = found %v, err %v; want ErrCyclicThunk", found, err)
+	}
+}
+
+func TestRepeatedLinkedDocumentCompositionPreservesThunkMemoization(t *testing.T) {
+	var calls int32
+	environment := NewEnvironment(nil)
+	if err := environment.DefineThunk("Source", NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return NumberFromInt64(31), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	program, diagnostics := parser.Parse(`section Reusable; shared Result = Source;`)
+	if len(diagnostics) != 0 {
+		t.Fatal(diagnostics)
+	}
+	document, err := NewEvaluator().EvaluateLinkedDocument(program, environment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstLink, err := LinkDocuments(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondLink, err := LinkDocuments(document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, linked := range []*LinkedDocument{firstLink, secondLink} {
+		value, found, fieldErr := linked.Value().FieldWithContext("Result", NewEvaluationContext())
+		if fieldErr != nil || !found || value.String() != "31" {
+			t.Fatalf("Result = %v, %v, %v; want 31", value, found, fieldErr)
+		}
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("repeated link forced source %d times; want memoized once", got)
+	}
+}
