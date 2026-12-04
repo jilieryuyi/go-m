@@ -358,3 +358,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-415 — Nested iterator lifecycle regression matrix](docs/P7-415.md)
 
 - [P7-416 — Distinct retained-budget context rebinding](docs/P7-416.md)
+
+- [P7-417 — Join and Distinct composed reservation ownership](docs/P7-417.md)
