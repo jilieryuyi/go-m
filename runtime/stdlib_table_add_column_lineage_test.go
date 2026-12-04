@@ -561,3 +561,38 @@ func TestAnalyzeColumnDependenciesDistinguishesNonFunctionGenerator(t *testing.T
 		t.Fatalf("analysis = %#v, want generator_not_function", analysis)
 	}
 }
+
+func TestAnalyzeColumnDependenciesRetainsReferenceOriginsAndSpans(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(2)},
+		),
+	})
+	if err != nil { t.Fatal(err) }
+
+	generator := evalWithStandardLibrary(t, `each [id] + _[quantity] + (let row = _ in row[id])`)
+	analysis := AnalyzeColumnDependencies(generator, source)
+	if !analysis.Complete || len(analysis.References) != 3 {
+		t.Fatalf("analysis = %#v, want three proven references", analysis)
+	}
+	want := []struct{ column, kind string }{
+		{"id", "implicit_row"},
+		{"quantity", "direct_row"},
+		{"id", "row_alias"},
+	}
+	for i, expected := range want {
+		got := analysis.References[i]
+		if got.Column != expected.column || got.AccessKind != expected.kind || got.Span.Start.Line == 0 {
+			t.Errorf("reference[%d] = %#v, want column=%q kind=%q and source span", i, got, expected.column, expected.kind)
+		}
+	}
+	analysis.References[0].Column = "changed"
+	again := AnalyzeColumnDependencies(generator, source)
+	if again.References[0].Column != "id" {
+		t.Fatalf("reference slice was not detached: %#v", again.References)
+	}
+}
