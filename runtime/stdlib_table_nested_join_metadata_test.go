@@ -523,3 +523,116 @@ func TestNestedJoinRightOuterExpandAllUnmatchedRowsAndNullableSchema(t *testing.
 		t.Fatalf("synthetic left column lineage = %#v, err=%v", passThrough, err)
 	}
 }
+
+
+func TestNestedJoinRightOuterMixedMatchesAndLineage(t *testing.T) {
+	left := joinTestTable(t, []TableColumn{{Name: "id"}, {Name: "key"}},
+		joinTestNumberRow(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "key", Value: TextValue("match")}),
+		joinTestNumberRow(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "key", Value: TextValue("left-only")}),
+	)
+	right := joinTestTable(t, []TableColumn{{Name: "other"}, {Name: "payload"}},
+		joinTestNumberRow(t,
+			RecordField{Name: "other", Value: TextValue("match")},
+			RecordField{Name: "payload", Value: TextValue("matched-payload")}),
+		joinTestNumberRow(t,
+			RecordField{Name: "other", Value: TextValue("right-only")},
+			RecordField{Name: "payload", Value: TextValue("unmatched-payload")}),
+	)
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindRightOuter)
+	if err != nil { t.Fatalf("RightOuter NestedJoin: %v", err) }
+	if joined.RowCount() != 2 { t.Fatalf("RightOuter rows = %d; want matched + right-only", joined.RowCount()) }
+	rows := joined.Rows()
+	firstID, _ := rows[0].Field("id")
+	if firstID.String() != "1" { t.Fatalf("matched left id = %s; want 1", firstID) }
+	secondID, _ := rows[1].Field("id")
+	if secondID.Kind() != KindNull { t.Fatalf("right-only left id = %v; want Null", secondID) }
+
+	plan := joined.Plan()
+	if plan.Operation != "NestedJoin" || len(plan.Children) != 2 {
+		t.Fatalf("NestedJoin plan = %#v; want two input children", plan)
+	}
+	trace, err := joined.TraceColumnLineage("matches")
+	if err != nil { t.Fatalf("trace nested payload column: %v", err) }
+	if len(trace) != 1 || trace[0].SourceOperation != "NestedJoin" ||
+		len(trace[0].Sources) != 2 || trace[0].Sources[0].InputIndex != 1 ||
+		trace[0].Sources[0].ColumnName != "other" ||
+		trace[0].Sources[1].InputIndex != 1 ||
+		trace[0].Sources[1].ColumnName != "payload" {
+		t.Fatalf("nested payload lineage = %#v; want dependencies on right input columns", trace)
+	}
+
+	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(),
+		"matches", []string{"payload"}, []string{"rightPayload"})
+	if err != nil { t.Fatalf("ExpandTableColumn: %v", err) }
+	expandedTrace, err := expanded.TraceColumnLineage("rightPayload")
+	if err != nil { t.Fatalf("trace expanded payload: %v", err) }
+	if len(expandedTrace) != 2 ||
+		expandedTrace[0].SourceName != "matches" ||
+		len(expandedTrace[0].SourcePath) != 1 || expandedTrace[0].SourcePath[0] != "payload" ||
+		expandedTrace[1].SourceOperation != "NestedJoin" ||
+		len(expandedTrace[1].Sources) != 2 ||
+		expandedTrace[1].Sources[1].ColumnName != "payload" {
+		t.Fatalf("expanded payload lineage = %#v; want expansion path and right input ancestry", expandedTrace)
+	}
+}
+
+func TestNestedJoinRightOuterEmptyInputBoundaries(t *testing.T) {
+	leftSchema := []TableColumn{{Name: "id", TypeName: "number"}, {Name: "key", TypeName: "text"}}
+	rightSchema := []TableColumn{{Name: "other", TypeName: "text"}, {Name: "payload", TypeName: "text"}}
+	emptyLeft, err := NewTable(leftSchema, nil)
+	if err != nil { t.Fatal(err) }
+	emptyRight, err := NewTable(rightSchema, nil)
+	if err != nil { t.Fatal(err) }
+	leftWithRow := joinTestTable(t, leftSchema,
+		joinTestNumberRow(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "key", Value: TextValue("left")}),
+	)
+	rightWithRow := joinTestTable(t, rightSchema,
+		joinTestNumberRow(t,
+			RecordField{Name: "other", Value: TextValue("right")},
+			RecordField{Name: "payload", Value: TextValue("payload")}),
+	)
+
+	cases := []struct {
+		name string
+		left *Table
+		right *Table
+		wantRows int
+		wantNullableID bool
+	}{
+		{name: "empty left", left: emptyLeft, right: rightWithRow, wantRows: 1, wantNullableID: true},
+		{name: "empty right", left: leftWithRow, right: emptyRight, wantRows: 0, wantNullableID: true},
+		{name: "both empty", left: emptyLeft, right: emptyRight, wantRows: 0, wantNullableID: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			joined, joinErr := tc.left.NestedJoin(NewEvaluationContext(), tc.right,
+				[]string{"key"}, []string{"other"}, "matches", JoinKindRightOuter)
+			if joinErr != nil { t.Fatal(joinErr) }
+			if joined.RowCount() != tc.wantRows {
+				t.Fatalf("RightOuter rows = %d; want %d", joined.RowCount(), tc.wantRows)
+			}
+			columns := joined.Columns()
+			if len(columns) != 3 || columns[0].Name != "id" || columns[0].Type == nil ||
+				columns[0].Type.String() != "number?" {
+				t.Fatalf("RightOuter empty-boundary schema = %#v; want nullable number id", columns)
+			}
+			if len(joined.Plan().Children) != 2 {
+				t.Fatalf("RightOuter plan children = %d; want 2", len(joined.Plan().Children))
+			}
+			if tc.wantRows == 1 {
+				id, found := joined.Rows()[0].Field("id")
+				if !found || id.Kind() != KindNull {
+					t.Fatalf("empty-left synthetic id = %v found=%t; want Null", id, found)
+				}
+			}
+		})
+	}
+}
