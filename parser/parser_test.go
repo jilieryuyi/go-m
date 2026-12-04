@@ -2,6 +2,7 @@ package parser
 
 import (
 	"testing"
+	"strings"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/token"
@@ -857,5 +858,61 @@ func TestListTypeParserPreservesClosingBraceAfterMissingItemType(t *testing.T) {
 	}
 	if len(fn.Parameters) < 2 || fn.Parameters[1].Name.Name != "next" {
 		t.Fatalf("later function parameter was lost: %#v", fn.Parameters)
+	}
+}
+
+
+func TestCompoundTypesNestInsideRecordAndTableTypes(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "function field in record",
+			source: "type [Callback = function (x as number) as text]",
+		},
+		{
+			name:   "nullable field in table row",
+			source: "type table [Value = nullable number]",
+		},
+		{
+			name:   "function field in table row",
+			source: "type table [Callback = function (x as number) as text]",
+		},
+		{
+			name:   "list of nullable values in record",
+			source: "type [Values = {nullable number}]",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			program, diagnostics := Parse(tt.source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("Parse diagnostics: %v", diagnostics)
+			}
+			value, ok := program.Expression.(*ast.TypeValueExpr)
+			if !ok || value.Type == nil {
+				t.Fatalf("expression = %#v, want type value", program.Expression)
+			}
+			span := value.Type.GetSpan()
+			if span.End <= span.Start {
+				t.Fatalf("type span = %#v, want non-empty source range", span)
+			}
+		})
+	}
+}
+
+func TestNestedTypeParserStopsAtMaximumDepth(t *testing.T) {
+	source := "type " + strings.Repeat("nullable ", MaxParseDepth+16) + "number"
+	_, diagnostics := Parse(source)
+	found := false
+	for _, diagnostic := range diagnostics {
+		if strings.Contains(diagnostic.Message, "maximum parser nesting depth") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected maximum-depth diagnostic, got %v", diagnostics)
 	}
 }
