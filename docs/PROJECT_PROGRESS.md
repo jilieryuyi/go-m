@@ -1449,3 +1449,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Kept scratch state isolated per method invocation and result snapshots independently allocated.
 - Added shared-prefix interning and multi-output isolation regression tests.
 - Runtime tests and allocation benchmarks remain unexecuted; no performance gain is claimed without measurement.
+
+## 2026-12-04 — P7-506 cancellable reverse-lineage queries
+
+- Added cancellable reverse output-to-source query APIs, with both default and explicit resource budgets.
+- Preserved existing method signatures and default behavior.
+- Added cancellation checks throughout the traversal and terminal materialization loops.
+- Added pre-cancel, mid-BFS cancel, nil-context, and success tests.
+- No test or performance result is claimed; hosted CI currently fails before runner steps start.
