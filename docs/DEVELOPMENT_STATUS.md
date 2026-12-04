@@ -6886,3 +6886,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - Structural edge changes now seed only the output-side `From` vertex during reverse impact propagation. This prevents false positives for independent roots that share the downstream `To` node but do not traverse the changed edge.
 - Added a regression for shared-target isolation.
+
+
+## P7-641 — Minimal lineage subgraph extraction
+
+- Added graph and immutable-index APIs to extract the dependency closure for selected output roots. Shared dependencies are included once; unrelated roots and branches are excluded.
+- Selection validation, deterministic source-order output, detached nested slices, and extracted-graph validation are covered by regression tests. Go execution remains pending exact-HEAD CI.
