@@ -1009,3 +1009,52 @@ func TestTypeValueUsesGuardedTypeParser(t *testing.T) {
 		t.Fatalf("expected type-value parsing to enforce maximum depth, got %v", diagnostics)
 	}
 }
+
+
+func TestDepthLimitPreservesEnclosingRecoveryBoundaries(t *testing.T) {
+	tests := []struct {
+		name  string
+		parse func(*Parser)
+	}{
+		{
+			name: "expression",
+			parse: func(p *Parser) {
+				p.parseExpression(0)
+			},
+		},
+		{
+			name: "type",
+			parse: func(p *Parser) {
+				p.parseType()
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := New(", 1")
+			p.depth = MaxParseDepth
+			before := p.index
+			tt.parse(p)
+			if p.index != before {
+				t.Fatalf("depth recovery consumed enclosing comma: index %d -> %d", before, p.index)
+			}
+			if len(p.errors) != 1 || !strings.Contains(p.errors[0].Message, "maximum parser nesting depth") {
+				t.Fatalf("diagnostics = %v, want one maximum-depth diagnostic", p.errors)
+			}
+		})
+	}
+}
+
+func TestParserDepthCounterIsRestoredAfterNestedTypeAndExpression(t *testing.T) {
+	p := New("nullable number")
+	p.parseType()
+	if p.depth != 0 {
+		t.Fatalf("type parser leaked depth counter: got %d, want 0", p.depth)
+	}
+
+	p = New("(1 + 2)")
+	p.parseExpression(0)
+	if p.depth != 0 {
+		t.Fatalf("expression parser leaked depth counter: got %d, want 0", p.depth)
+	}
+}
