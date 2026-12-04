@@ -7150,3 +7150,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The compact result retains transition count, touched outputs, net affected outputs, and transient-only outputs (touched during the window but absent from the endpoint net-change set).
 - Returned output slices are detached from the source impact. Added tests for mixed transient/net outputs, no transient outputs, empty input, and slice ownership.
 - Full Go validation remains unavailable; the current Actions workflow has not yielded actionable step logs.
+
+
+## P7-668 — Per-output revision spans and lifecycle classification (2026-12-05)
+
+- Added `TableLineageGraphRevisionSpans` to project multi-revision impact into ordered per-output spans.
+- Each span reports zero-based first/last revision indexes, endpoint presence, touched transition indexes, and lifecycle classification (`added`, `removed`, `changed`, or `transient`).
+- The projection preserves the impact's first-seen output order and returns detached transition-index slices.
+- Added tests for endpoint classifications, repeated touches, empty impact, and slice ownership.
+- Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result or performance claim is made.
