@@ -4057,3 +4057,14 @@ Next: inspect panic recovery for nested generator callbacks and ensure panic con
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: audit nested generator permanent/transient error ownership and ensure terminal errors are memoized only at the correct lazy boundary.
+
+
+## P8-83 — Nested generator error ownership
+
+- [x] Verify permanent inner errors remain discoverable and memoized at both generator boundaries.
+- [x] Verify permanent failure releases both producer closures and prevents repeated callbacks.
+- [x] Verify transient resource-budget errors leave both generators retryable.
+- [x] Verify a fresh EvaluationContext can retry the same nested index successfully.
+- [ ] Run focused tests, full suite, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: exercise mixed Thunk → Generator → Thunk nesting, including cancellation, permanent failure identity, and transient retry behavior.
