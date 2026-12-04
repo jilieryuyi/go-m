@@ -141,7 +141,9 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 		if match < 0 {
 			descriptorBytes := int64(64 + len(values)*24 + len(aggregations)*64)
-			if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupRetained, descriptorBytes, 0); err != nil { return nil, err }
+			nextGroupCapacity, groupSlackBytes := tableSliceGrowthSlack(cap(groups), len(groups)+1, tableGroupStateSlotBytes)
+			groupChargeBytes := descriptorBytes + tableGroupStateSlotBytes + groupSlackBytes
+			if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupRetained, groupChargeBytes, 0); err != nil { return nil, err }
 			stats.addOperator("GroupIncremental", TableOperatorStats{Groups:1})
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
 			for i, aggregation := range aggregations {
@@ -159,6 +161,11 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				}
 			}
 			match = len(groups)
+			if len(groups) == cap(groups) {
+				grown := make([]groupState, len(groups), nextGroupCapacity)
+				copy(grown, groups)
+				groups = grown
+			}
 			groups = append(groups, state)
 			if kind == GroupKindGlobal {
 				if canHash {
