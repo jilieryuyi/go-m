@@ -10,7 +10,7 @@ func buildTableLineageOutputReferences(
 	refs := make(map[string][]string)
 	workspace := tableLineageOutputReferenceWorkspace{
 		queue: make([]string, 0),
-		visited: make(map[string]struct{}),
+		visited: make(map[string]uint64),
 	}
 	for _, root := range roots {
 		workspace.queue = workspace.queue[:0]
