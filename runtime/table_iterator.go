@@ -1459,6 +1459,7 @@ func (it *distinctTableIterator) releaseState() {
 	it.pendingDuplicate = false
 	it.hasPendingDecision = false
 	it.pendingEquality = nil
+	it.keyNames = nil
 }
 
 func (it *distinctTableIterator) Close() error {
