@@ -1197,3 +1197,82 @@ func TestTableLineageGraphIndexRandomizedMultiVersionMixedPatchesMatchFullRebuil
 		}
 	}
 }
+
+
+func TestTableLineageGraphIndexRandomizedBackwardEdgeRepairMatchesFullRebuild(t *testing.T) {
+	rng := rand.New(rand.NewSource(6322026))
+	for iteration := 0; iteration < 100; iteration++ {
+		nodeCount := 8 + rng.Intn(25)
+		graph := TableLineageGraph{
+			Roots: []TableLineageRoot{{OutputName: "out", NodeID: "n0"}},
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+		}
+		for n := 0; n < nodeCount; n++ {
+			graph.Nodes[n] = ColumnLineageGraphNode{
+				ID: fmt.Sprintf("n%d", n), PlanNodeID: fmt.Sprintf("p%d", n),
+				Operation: "Transform", Column: fmt.Sprintf("c%d", n), Terminal: n%6 == 0,
+			}
+		}
+		for from := 0; from < nodeCount; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(9) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+						From: fmt.Sprintf("n%d", from), To: fmt.Sprintf("n%d", to),
+						SourceInputIndex: rng.Intn(2),
+					})
+				}
+			}
+		}
+		index, err := NewTableLineageGraphIndex(graph)
+		if err != nil { t.Fatalf("iteration %d: construct: %v", iteration, err) }
+
+		inserted := 0
+		for revision := 0; revision < 4; revision++ {
+			type candidateEdge struct { edge ColumnLineageGraphEdge }
+			candidates := make([]candidateEdge, 0)
+			existing := make(map[string]struct{}, len(index.graph.Edges))
+			for _, edge := range index.graph.Edges { existing[tableLineageEdgeKey(edge)] = struct{}{} }
+			for from := range index.graph.Nodes {
+				for to := range index.graph.Nodes {
+					if from == to || index.topologicalRanks[from] < index.topologicalRanks[to] { continue }
+					edge := ColumnLineageGraphEdge{
+						From: index.graph.Nodes[from].ID, To: index.graph.Nodes[to].ID,
+						SourceInputIndex: 9 + revision,
+					}
+					if _, exists := existing[tableLineageEdgeKey(edge)]; exists { continue }
+					// Adding from -> to is safe iff to cannot already reach from.
+					if _, pathExists := index.FindPath(edge.To, edge.From); pathExists { continue }
+					candidates = append(candidates, candidateEdge{edge: edge})
+				}
+			}
+			if len(candidates) == 0 { break }
+			selected := candidates[rng.Intn(len(candidates))].edge
+			oldGraph := index.Graph()
+			oldOrder := append([]int(nil), index.topological...)
+			next, err := index.ApplyChanges(TableLineageGraphChangeSet{AddedEdges: []ColumnLineageGraphEdge{selected}})
+			if err != nil {
+				t.Fatalf("iteration %d revision %d: insert %s -> %s: %v",
+					iteration, revision, selected.From, selected.To, err)
+			}
+			if !isValidTableLineageTopologicalOrder(next.topological, next.graph.Nodes, next.forward, next.positions) {
+				t.Fatalf("iteration %d revision %d: repaired order is invalid: %v", iteration, revision, next.topological)
+			}
+			full, err := NewTableLineageGraphIndex(next.Graph())
+			if err != nil { t.Fatalf("iteration %d revision %d: full rebuild: %v", iteration, revision, err) }
+			if !reflect.DeepEqual(next.forward, full.forward) ||
+				!reflect.DeepEqual(next.reverse, full.reverse) ||
+				!reflect.DeepEqual(next.topologicalRanks, buildTableLineageTopologicalRanks(next.topological, len(next.graph.Nodes))) ||
+				!reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+				t.Fatalf("iteration %d revision %d: incremental edge repair differs from rebuilt indexes", iteration, revision)
+			}
+			if !reflect.DeepEqual(index.Graph(), oldGraph) || !reflect.DeepEqual(index.topological, oldOrder) {
+				t.Fatalf("iteration %d revision %d: prior immutable version was mutated", iteration, revision)
+			}
+			index = next
+			inserted++
+		}
+		if inserted == 0 {
+			t.Fatalf("iteration %d: generator did not find a valid backward edge", iteration)
+		}
+	}
+}
