@@ -3686,3 +3686,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Exercise repeated delete/insert revisions to detect stale-slot traversal regressions.
 - [ ] Run gofmt, full tests, race, vet, and benchmark on exact HEAD; obtain actionable CI diagnostics.
 - [ ] Add randomized mixed node/edge/root patch differential tests once the current deterministic tombstone suite is green.
+
+
+## P7-660 — Indexed before/after impact subgraphs
+
+- [x] Add an indexed impact-subgraph API using the immutable before/after lineage indexes.
+- [x] Reuse stable-slot indexed extraction for both sides of the diff.
+- [x] Preserve added/removed output handling and deterministic affected-output ordering.
+- [x] Add parity tests against the graph-based API, nil-index checks, and detached snapshot checks.
+- [ ] Validate exact HEAD with gofmt, full tests, race, vet, and benchmark; restore actionable CI diagnostics.
+- [ ] Extend indexed impact extraction with selective diffing for large snapshots after profiling identifies the dominant cost.
