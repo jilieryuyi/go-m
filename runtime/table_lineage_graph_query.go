@@ -2681,23 +2681,43 @@ func affectedTableLineageOutputs(before, after TableLineageGraph, diff TableLine
 	for _, edge := range diff.RemovedEdges { markEdge(edge) }
 	for _, change := range diff.ChangedEdges { markEdge(change.Before); markEdge(change.After) }
 	if len(changedNodes) == 0 && len(changedEdges) == 0 { return nil }
-	isAffected := func(graph TableLineageGraph, root TableLineageRoot) bool {
-		adjacency := make(map[string][]string, len(graph.Nodes))
-		for _, edge := range graph.Edges { adjacency[edge.From] = append(adjacency[edge.From], edge.To) }
-		seen := map[string]bool{root.NodeID:true}
-		queue := []string{root.NodeID}
-		for len(queue) > 0 {
-			id := queue[0]; queue = queue[1:]
-			if _, ok := changedNodes[id]; ok { return true }
-			if _, ok := changedEdges[id]; ok { return true }
-			for _, next := range adjacency[id] { if !seen[next] { seen[next] = true; queue = append(queue,next) } }
+
+	// Walk reverse dependencies from changed vertices once per snapshot. Every
+	// reached vertex is an output-side ancestor of a changed region, so this is
+	// O(V+E) per graph rather than a separate forward traversal for every root.
+	affectedRoots := func(graph TableLineageGraph) map[string]bool {
+		reverse := make(map[string][]string, len(graph.Nodes))
+		for _, edge := range graph.Edges { reverse[edge.To] = append(reverse[edge.To], edge.From) }
+		affected := make(map[string]bool, len(graph.Nodes))
+		queue := make([]string, 0, len(changedNodes)+len(changedEdges))
+		for id := range changedNodes { queue = append(queue, id) }
+		for id := range changedEdges { queue = append(queue, id) }
+		for head := 0; head < len(queue); head++ {
+			id := queue[head]
+			if affected[id] { continue }
+			affected[id] = true
+			for _, parent := range reverse[id] {
+				if !affected[parent] { queue = append(queue, parent) }
+			}
 		}
-		return false
+		return affected
 	}
-	result := make([]string,0)
+	beforeAffected := affectedRoots(before)
+	afterAffected := affectedRoots(after)
+	result := make([]string, 0)
 	seenRoots := make(map[string]bool)
-	for _, root := range after.Roots { if isAffected(after,root) { result=append(result,root.OutputName); seenRoots[root.OutputName]=true } }
-	for _, root := range before.Roots { if !seenRoots[root.OutputName] && isAffected(before,root) { result=append(result,root.OutputName); seenRoots[root.OutputName]=true } }
+	for _, root := range after.Roots {
+		if afterAffected[root.NodeID] {
+			result = append(result, root.OutputName)
+			seenRoots[root.OutputName] = true
+		}
+	}
+	for _, root := range before.Roots {
+		if !seenRoots[root.OutputName] && beforeAffected[root.NodeID] {
+			result = append(result, root.OutputName)
+			seenRoots[root.OutputName] = true
+		}
+	}
 	return result
 }
 
