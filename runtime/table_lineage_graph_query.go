@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -431,6 +432,21 @@ type TableLineageSourceImpact struct {
 // one graph pass per output root. Results preserve selector order and graph
 // root order; selectors with no matching output return an empty OutputNames.
 func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumnDependencySource) ([]TableLineageSourceImpact, error) {
+	return i.OutputsDependingOnSourcesWithContext(context.Background(), sources)
+}
+
+// OutputsDependingOnSourcesWithContext resolves multiple exact source selectors
+// while honoring caller cancellation during DAG propagation and result assembly.
+func (i *TableLineageGraphIndex) OutputsDependingOnSourcesWithContext(
+	ctx context.Context,
+	sources []TableColumnDependencySource,
+) ([]TableLineageSourceImpact, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("lineage source query context must not be nil")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
  if i == nil {
   return nil, fmt.Errorf("cannot query sources on a nil lineage graph index")
  }
@@ -466,6 +482,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
   queue := make([]int, 0, nodeCount)
   var generation uint32
   for _, root := range i.graph.Roots {
+   if err := ctx.Err(); err != nil { return nil, err }
    rootPosition, exists := i.positions[root.NodeID]
    if !exists { continue }
    generation++
@@ -474,6 +491,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
    queue = append(queue, rootPosition)
    visited[rootPosition] = generation
    for head := 0; head < len(queue); head++ {
+    if err := ctx.Err(); err != nil { return nil, err }
     position := queue[head]
     node := i.graph.Nodes[position]
     if node.Terminal {
@@ -498,6 +516,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
   memberships[position*wordsPerNode+rootIndex/64] |= uint64(1) << uint(rootIndex%64)
  }
  for _, position := range i.topological {
+  if err := ctx.Err(); err != nil { return nil, err }
   sourceOffset := position * wordsPerNode
   node := i.graph.Nodes[position]
   for _, edge := range i.forward[node.ID] {
@@ -520,6 +539,7 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
  // distinct terminal graph nodes with the same source identity remain visible
  // as separate lineage matches, as in the previous per-root traversal.
  for rootIndex, root := range i.graph.Roots {
+  if err := ctx.Err(); err != nil { return nil, err }
   wordIndex := rootIndex / 64
   mask := uint64(1) << uint(rootIndex%64)
   for _, position := range terminalPositions {
