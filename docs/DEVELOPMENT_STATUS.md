@@ -6528,3 +6528,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Together with P7-605, ownership coverage now includes added, removed, and changed node/edge records plus added, removed, and changed output dependency sources.
 - No M standard-library API or `StandardLibraryVersion` change.
 - Exact-HEAD gofmt, Go tests, race checks, vet, and benchmarks remain unverified; hosted Actions has not exposed an executable job log.
+
+## P7-607 — Diff transition and reference snapshot coverage (2026-12-04)
+
+- Extended added/removed edge snapshot regression coverage to dependency-reference payloads (`Column` and `AccessKind`), verifying later input mutation cannot rewrite returned diff records.
+- Added root replacement coverage that verifies output summaries retain before/after root identities.
+- Added unresolved-state transition coverage at both node and output-summary levels.
+- Added repeated-run JSON determinism coverage for graph diffs containing added nodes and edges.
+- No runtime implementation or public API changes in this increment; it strengthens regression coverage for existing semantics.
+- Exact-HEAD formatting, Go tests, race checks, vet, and benchmarks remain unverified because no executable Actions job result is available.
