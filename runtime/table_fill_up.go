@@ -141,5 +141,6 @@ func tableFillUp(args []Value, ctx *EvaluationContext) (Value, error) {
 	result.planOperation = "FillUp"
 	result.planDetails = fmt.Sprintf("columns=%v; requires per-traversal buffering", names)
 	result.planSources = []*Table{table}
+	result.columnLineage = tableIdentityColumnLineage(table, result.columns, nil)
 	return TableValue(result), nil
 }
