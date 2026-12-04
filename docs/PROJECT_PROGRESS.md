@@ -1660,3 +1660,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added tests for metadata removal, preservation of the underlying value and declared type, and metadata loss when List.Buffer / Record.ToList construct new values.
 - Aligned the propagation policy with Microsoft's M documentation: constructed values generally receive empty metadata; identity-preserving operations retain annotations.
 - Exact-HEAD Go test status remains pending CI runner execution.
+
+
+## P7-615 — Batched structural lineage updates
+
+- Extended the P7-614 edge-only copy-on-write path to batch changes by adjacency endpoint, avoiding repeated bucket scans/allocations for high-degree nodes.
+- Added selective dependency-row recomputation for output roots affected by changed edge sources; unaffected rows retain detached snapshots.
+- This improves lineage-index maintenance cost, not M language grammar or runtime compatibility. Whole-project estimate remains approximately 41% weighted / 38% conservative (low confidence); no evidence supports revising the overall estimate from this optimization alone.
+- Exact-HEAD tests, race, vet, and benchmark remain pending CI execution.

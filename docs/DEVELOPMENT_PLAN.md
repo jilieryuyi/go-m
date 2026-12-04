@@ -3493,3 +3493,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Investigate incremental topological-order maintenance for edge changes that do not introduce cycles; retain full recomputation when order validity cannot be established cheaply.
 - Extend copy-on-write indexing to node additions/removals only after defining stable position semantics and safe handling of incident edges and roots.
 - Keep full candidate validation and atomic publication until a separately verified incremental validation strategy exists.
+
+
+## P7-615 follow-up
+
+- Run exact-HEAD formatting, full tests, race detection, and vet; investigate the Actions runner/log availability before treating the patch as validated.
+- Execute the high-fan-out benchmark and compare allocations/time against the P7-614 single-edge benchmark and a full rebuild baseline.
+- Add deterministic randomized edge-patch sequences covering repeated endpoints, parallel edges, edge replacement, and shared-root dependency rows; compare every revision with a fresh index.
+- Profile candidate validation, graph snapshot copying, and topological sorting separately before attempting further incrementalization.

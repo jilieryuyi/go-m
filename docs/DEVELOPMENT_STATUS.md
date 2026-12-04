@@ -6618,3 +6618,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - No benchmark numbers or test-pass claim are recorded. Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
 
 - CI observation for P7-614 HEAD `7122274c1cd7b1e9873b780cc4113c7324d01ab8`: Actions run #5636 completed with `failure`; its `test` job exposes no step details or retrievable logs. The failure cause cannot be determined from available metadata. No local Go execution was available; formatting, tests, race, vet, and benchmarks remain unverified.
+
+
+## 2026-12-04 — P7-615 batched edge patch maintenance
+
+- Edge-only graph patches now group removals/additions by forward source and reverse destination, scanning and allocating each changed adjacency bucket once rather than once per removed edge.
+- Dependency summaries are refreshed only for roots that can reach changed edge sources, discovered through the previous reverse index; unaffected rows are detached and reused.
+- Full candidate validation and topological-order recomputation remain in place. Node/root/metadata combinations still use the full rebuild fallback.
+- Added multi-root/shared-branch differential coverage for multi-edge replacement, parallel paths, dependency-matrix parity, adjacency parity, and immutable snapshot/caller-input isolation.
+- Added a 2,048-edge high-fan-out / 1,024-edge replacement benchmark. No benchmark result or test-pass claim is made before exact-HEAD CI executes.

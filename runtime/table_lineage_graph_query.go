@@ -439,37 +439,113 @@ func (i *TableLineageGraphIndex) reindexEdges(graph TableLineageGraph, changes T
 	reverse := make(map[string][]ColumnLineageGraphEdge, len(i.reverse))
 	for id, edges := range i.forward { forward[id] = edges }
 	for id, edges := range i.reverse { reverse[id] = edges }
-	forwardCopied := make(map[string]bool)
-	reverseCopied := make(map[string]bool)
+
+	type bucketChanges struct {
+		removed map[string]struct{}
+		added   []ColumnLineageGraphEdge
+	}
+	forwardChanges := make(map[string]*bucketChanges)
+	reverseChanges := make(map[string]*bucketChanges)
+	getChanges := func(changes map[string]*bucketChanges, id string) *bucketChanges {
+		bucket := changes[id]
+		if bucket == nil {
+			bucket = &bucketChanges{}
+			changes[id] = bucket
+		}
+		return bucket
+	}
 	for _, edge := range changes.RemovedEdges {
-		forwardBucket := removeLineageEdgeBucket(forward[edge.From], edge)
-		if len(forwardBucket) == 0 { delete(forward, edge.From) } else { forward[edge.From] = forwardBucket }
-		reverseBucket := removeLineageEdgeBucket(reverse[edge.To], edge)
-		if len(reverseBucket) == 0 { delete(reverse, edge.To) } else { reverse[edge.To] = reverseBucket }
-		forwardCopied[edge.From] = true
-		reverseCopied[edge.To] = true
+		key := tableLineageEdgeKey(edge)
+		from := getChanges(forwardChanges, edge.From)
+		if from.removed == nil { from.removed = make(map[string]struct{}) }
+		from.removed[key] = struct{}{}
+		to := getChanges(reverseChanges, edge.To)
+		if to.removed == nil { to.removed = make(map[string]struct{}) }
+		to.removed[key] = struct{}{}
 	}
 	for _, edge := range changes.AddedEdges {
-		if !forwardCopied[edge.From] { forward[edge.From] = append([]ColumnLineageGraphEdge(nil), forward[edge.From]...); forwardCopied[edge.From] = true }
-		if !reverseCopied[edge.To] { reverse[edge.To] = append([]ColumnLineageGraphEdge(nil), reverse[edge.To]...); reverseCopied[edge.To] = true }
-		forward[edge.From] = append(forward[edge.From], cloneColumnLineageGraphEdge(edge))
-		reverse[edge.To] = append(reverse[edge.To], cloneColumnLineageGraphEdge(edge))
+		getChanges(forwardChanges, edge.From).added = append(getChanges(forwardChanges, edge.From).added, edge)
+		getChanges(reverseChanges, edge.To).added = append(getChanges(reverseChanges, edge.To).added, edge)
 	}
+	for id, bucket := range forwardChanges {
+		updated := applyLineageEdgeBucketChanges(i.forward[id], bucket.removed, bucket.added)
+		if len(updated) == 0 { delete(forward, id) } else { forward[id] = updated }
+	}
+	for id, bucket := range reverseChanges {
+		updated := applyLineageEdgeBucketChanges(i.reverse[id], bucket.removed, bucket.added)
+		if len(updated) == 0 { delete(reverse, id) } else { reverse[id] = updated }
+	}
+
+	// Only roots that can reach a changed edge's source can observe the patch.
+	// Discover those roots through the previous reverse index, then rebuild only
+	// their dependency rows against the candidate forward adjacency.
+	ancestors := make(map[string]struct{})
+	queue := make([]string, 0, len(changes.AddedEdges)+len(changes.RemovedEdges))
+	seed := func(id string) {
+		if _, exists := ancestors[id]; exists { return }
+		ancestors[id] = struct{}{}
+		queue = append(queue, id)
+	}
+	for _, edge := range changes.RemovedEdges { seed(edge.From) }
+	for _, edge := range changes.AddedEdges { seed(edge.From) }
+	for head := 0; head < len(queue); head++ {
+		for _, edge := range i.reverse[queue[head]] {
+			seed(edge.From)
+		}
+	}
+	affectedRoots := make([]TableLineageRoot, 0)
+	affectedOutputs := make(map[string]struct{})
+	for _, root := range snapshot.Roots {
+		if _, affected := ancestors[root.NodeID]; affected {
+			affectedRoots = append(affectedRoots, root)
+			affectedOutputs[root.OutputName] = struct{}{}
+		}
+	}
+	recomputed := buildTableColumnDependencyRows(affectedRoots, i.nodes, forward)
+	recomputedByOutput := make(map[string]TableColumnDependency, len(recomputed))
+	for _, row := range recomputed { recomputedByOutput[row.OutputName] = row }
+	dependencies := make([]TableColumnDependency, 0, len(i.dependencyMatrix))
+	for _, oldRow := range i.dependencyMatrix {
+		if _, affected := affectedOutputs[oldRow.OutputName]; !affected {
+			dependencies = append(dependencies, cloneTableColumnDependency(oldRow))
+			continue
+		}
+		row, ok := recomputedByOutput[oldRow.OutputName]
+		if !ok {
+			// Defensive fallback: preserve correctness if a future root/index
+			// representation change invalidates the selective-row assumption.
+			dependencies = snapshot.DependencyMatrix()
+			break
+		}
+		dependencies = append(dependencies, cloneTableColumnDependency(row))
+	}
+
 	topological := buildTableLineageTopologicalOrder(snapshot.Nodes, forward, i.positions)
 	return &TableLineageGraphIndex{
 		graph: snapshot, nodes: i.nodes, forward: forward, reverse: reverse,
 		roots: i.roots, positions: i.positions, topological: topological,
-		terminalPositions: i.terminalPositions, dependencyMatrix: snapshot.DependencyMatrix(),
+		terminalPositions: i.terminalPositions, dependencyMatrix: dependencies,
 		initialized: true,
 	}
 }
 
-func removeLineageEdgeBucket(edges []ColumnLineageGraphEdge, target ColumnLineageGraphEdge) []ColumnLineageGraphEdge {
-	result := make([]ColumnLineageGraphEdge, 0, len(edges))
-	key := tableLineageEdgeKey(target)
-	for _, edge := range edges {
-		if tableLineageEdgeKey(edge) != key { result = append(result, edge) }
+// applyLineageEdgeBucketChanges scans and allocates one adjacency bucket once,
+// regardless of how many edges in that bucket are removed or added.
+func applyLineageEdgeBucketChanges(
+	existing []ColumnLineageGraphEdge,
+	removed map[string]struct{},
+	added []ColumnLineageGraphEdge,
+) []ColumnLineageGraphEdge {
+	result := make([]ColumnLineageGraphEdge, 0, len(existing)+len(added))
+	for _, edge := range existing {
+		if _, drop := removed[tableLineageEdgeKey(edge)]; drop { continue }
+		// Existing edge payloads are immutable and may be shared by snapshots.
+		result = append(result, edge)
 	}
+	for _, edge := range added {
+		result = append(result, cloneColumnLineageGraphEdge(edge))
+	}
+	if len(result) == 0 { return nil }
 	return result
 }
 
