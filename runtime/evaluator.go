@@ -361,11 +361,13 @@ type valueEqualityPair struct {
 	left  Value
 	right Value
 	depth int
+	// Container cursors are advanced one child at a time. This keeps wide
+	// structures from being materialized into a second full slice.
+	initialized bool
+	index       int64
+	length      int64
 }
 
-// valueEqualityPairRetainedBytes is a conservative accounting estimate for
-// one pending structural-comparison work item. It intentionally includes the
-// two Value headers and slice/work-stack overhead.
 const valueEqualityPairRetainedBytes int64 = 96
 
 func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
@@ -380,18 +382,17 @@ func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
 
 type valueEqualityState struct {
 	pending []valueEqualityPair
-	done    bool
-	equal   bool
+	done bool
+	equal bool
 	terminalErr error
 }
 
 func newValueEqualityState(left, right Value) *valueEqualityState {
-	return &valueEqualityState{pending: []valueEqualityPair{{left: left, right: right, depth: 0}}}
+	return &valueEqualityState{pending: []valueEqualityPair{{left: left, right: right}}}
 }
 
-// Next advances structural equality until it completes or the caller's
-// evaluation context is interrupted. A transient error leaves the work stack
-// intact and can be retried with another context.
+// Next advances structural equality without materializing whole Lists or
+// Records. Each container frame retains only its current child index.
 func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) {
 	if context == nil {
 		context = NewEvaluationContext()
@@ -409,125 +410,129 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		if err := context.HostContext().Err(); err != nil {
 			return false, err
 		}
-		pair := state.pending[len(state.pending)-1]
+		last := len(state.pending) - 1
+		pair := &state.pending[last]
 		if pair.depth > maxValueEqualityDepth {
 			state.terminalErr = fmt.Errorf("%w: maximum depth %d", ErrValueEqualityDepthLimit, maxValueEqualityDepth)
 			return false, state.terminalErr
 		}
-		// Structural comparison is traversal work too. Charge one unit before
-		// consuming the pending pair so a budget failure leaves the checkpoint
-		// intact and a caller with a fresh context can resume it.
-		if err := context.consumeRows(1); err != nil {
-			return false, err
-		}
-		if pair.left.Kind() != pair.right.Kind() {
-			state.pending = state.pending[:len(state.pending)-1]
-			state.done = true
-			state.equal = false
-			state.pending = nil
-			return false, nil
-		}
-		switch pair.left.Kind() {
-		case KindInvalid, KindNull:
-			state.pending = state.pending[:len(state.pending)-1]
-		case KindLogical:
-			left, _ := pair.left.Logical()
-			right, _ := pair.right.Logical()
-			state.pending = state.pending[:len(state.pending)-1]
-			if left != right {
-				state.done = true
-				state.equal = false
-				state.pending = nil
+		if !pair.initialized {
+			if err := context.consumeRows(1); err != nil {
+				return false, err
+			}
+			if pair.left.Kind() != pair.right.Kind() {
+				state.done, state.equal, state.pending = true, false, nil
 				return false, nil
 			}
-		case KindNumber:
-			left, _ := pair.left.Number()
-			right, _ := pair.right.Number()
-			state.pending = state.pending[:len(state.pending)-1]
-			if left.Cmp(right) != 0 {
-				state.done = true
-				state.equal = false
-				state.pending = nil
-				return false, nil
-			}
-		case KindText:
-			left, _ := pair.left.Text()
-			right, _ := pair.right.Text()
-			state.pending = state.pending[:len(state.pending)-1]
-			if left != right {
-				state.done = true
-				state.equal = false
-				state.pending = nil
-				return false, nil
-			}
-		case KindList:
-			left, err := pair.left.ListWithContext(context)
-			if err != nil {
-				return false, err
-			}
-			right, err := pair.right.ListWithContext(context)
-			if err != nil {
-				return false, err
-			}
-			if err := context.HostContext().Err(); err != nil {
-				return false, err
-			}
-			if len(left) != len(right) {
-				state.pending = state.pending[:len(state.pending)-1]
-				state.done = true
-				state.equal = false
-				state.pending = nil
-				return false, nil
-			}
-			if err := reserveValueEqualityPairs(context, len(left)); err != nil {
-				return false, err
-			}
-			state.pending = state.pending[:len(state.pending)-1]
-			for i := len(left) - 1; i >= 0; i-- {
-				state.pending = append(state.pending, valueEqualityPair{left: left[i], right: right[i], depth: pair.depth + 1})
-			}
-		case KindRecord:
-			left, err := pair.left.FieldsWithContext(context)
-			if err != nil {
-				return false, err
-			}
-			right, err := pair.right.FieldsWithContext(context)
-			if err != nil {
-				return false, err
-			}
-			if err := context.HostContext().Err(); err != nil {
-				return false, err
-			}
-			if len(left) != len(right) {
-				state.pending = state.pending[:len(state.pending)-1]
-				state.done = true
-				state.equal = false
-				state.pending = nil
-				return false, nil
-			}
-			if err := reserveValueEqualityPairs(context, len(left)); err != nil {
-				return false, err
-			}
-			state.pending = state.pending[:len(state.pending)-1]
-			for i := len(left) - 1; i >= 0; i-- {
-				if left[i].Name != right[i].Name {
-					state.done = true
-					state.equal = false
-					state.pending = nil
+			switch pair.left.Kind() {
+			case KindInvalid, KindNull:
+				state.pending = state.pending[:last]
+				continue
+			case KindLogical:
+				left, _ := pair.left.Logical()
+				right, _ := pair.right.Logical()
+				state.pending = state.pending[:last]
+				if left != right {
+					state.done, state.equal, state.pending = true, false, nil
 					return false, nil
 				}
-				state.pending = append(state.pending, valueEqualityPair{left: left[i].Value, right: right[i].Value, depth: pair.depth + 1})
+				continue
+			case KindNumber:
+				left, _ := pair.left.Number()
+				right, _ := pair.right.Number()
+				state.pending = state.pending[:last]
+				if left.Cmp(right) != 0 {
+					state.done, state.equal, state.pending = true, false, nil
+					return false, nil
+				}
+				continue
+			case KindText:
+				left, _ := pair.left.Text()
+				right, _ := pair.right.Text()
+				state.pending = state.pending[:last]
+				if left != right {
+					state.done, state.equal, state.pending = true, false, nil
+					return false, nil
+				}
+				continue
+			case KindList:
+				leftLength, leftOK := pair.left.ListLength()
+				rightLength, rightOK := pair.right.ListLength()
+				if !leftOK || !rightOK {
+					// Dynamic generators have no stable length without consuming
+					// them. Keep the bounded materialization fallback for now.
+					left, err := pair.left.ListWithContext(context)
+					if err != nil { return false, err }
+					right, err := pair.right.ListWithContext(context)
+					if err != nil { return false, err }
+					if len(left) != len(right) {
+						state.done, state.equal, state.pending = true, false, nil
+						return false, nil
+					}
+					if err := reserveValueEqualityPairs(context, len(left)); err != nil { return false, err }
+					state.pending = state.pending[:last]
+					for i := len(left)-1; i >= 0; i-- {
+						state.pending = append(state.pending, valueEqualityPair{left:left[i], right:right[i], depth:pair.depth+1})
+					}
+					continue
+				}
+				if leftLength != rightLength {
+					state.done, state.equal, state.pending = true, false, nil
+					return false, nil
+				}
+				pair.length = leftLength
+				pair.initialized = true
+				continue
+			case KindRecord:
+				leftLength, leftOK := pair.left.RecordFieldCount()
+				rightLength, rightOK := pair.right.RecordFieldCount()
+				if !leftOK || !rightOK || leftLength != rightLength {
+					state.done, state.equal, state.pending = true, false, nil
+					return false, nil
+				}
+				pair.length = leftLength
+				pair.initialized = true
+				continue
+			default:
+				state.pending = state.pending[:last]
+				state.done, state.equal, state.pending = true, false, nil
+				return false, nil
 			}
-		default:
-			state.pending = state.pending[:len(state.pending)-1]
-			state.done = true
-			state.equal = false
-			state.pending = nil
-			return false, nil
 		}
+
+		if pair.index >= pair.length {
+			state.pending = state.pending[:last]
+			continue
+		}
+		// Reserve one child frame before advancing the parent cursor. If the
+		// reservation fails, the same child is retried on the next call.
+		if err := reserveValueEqualityPairs(context, 1); err != nil {
+			return false, err
+		}
+		var childLeft, childRight Value
+		if pair.left.Kind() == KindList {
+			var err error
+			childLeft, err = pair.left.ListItem(context, pair.index)
+			if err != nil { return false, err }
+			childRight, err = pair.right.ListItem(context, pair.index)
+			if err != nil { return false, err }
+		} else {
+			leftField, err := pair.left.RecordFieldAtWithContext(pair.index, context)
+			if err != nil { return false, err }
+			rightField, err := pair.right.RecordFieldAtWithContext(pair.index, context)
+			if err != nil { return false, err }
+			if leftField.Name != rightField.Name {
+				state.done, state.equal, state.pending = true, false, nil
+				return false, nil
+			}
+			childLeft, childRight = leftField.Value, rightField.Value
+		}
+		pair.index++
+		state.pending = append(state.pending, valueEqualityPair{
+			left: childLeft, right: childRight, depth: pair.depth + 1,
+		})
 	}
-	state.done = true
-	state.equal = true
+	state.done, state.equal = true, true
 	return true, nil
 }
 
