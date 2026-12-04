@@ -202,7 +202,7 @@ func BenchmarkTableLineageGraphIndexMultiSourceBFS(b *testing.B) {
 	})
 	starts := make([]string, 0, 32)
 	for position := 0; position < 32; position++ {
-		starts = append(starts, index.graph.Nodes[position*64].ID)
+		starts = append(starts, index.graph.Nodes[2048+position*64].ID)
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
