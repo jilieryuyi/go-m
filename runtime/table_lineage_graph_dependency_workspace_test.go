@@ -369,3 +369,42 @@ func TestTableColumnDependencyGraphIndexReuseAcrossRootBatches(t *testing.T) {
 		t.Fatalf("path interning leaked state across batches: %#v", second[0].SourceReferences[0].Path)
 	}
 }
+
+
+func TestTableColumnDependencyStructuredIdentityMatchesLegacyIdentity(t *testing.T) {
+	byID := map[string]ColumnLineageGraphNode{
+		"root": {ID: "root", PlanNodeID: "root-plan", Operation: "Project", Column: "out"},
+		"source-a": {ID: "source-a", PlanNodeID: "same-plan", Operation: "Source", Column: "value", Terminal: true},
+		"source-b": {ID: "source-b", PlanNodeID: "same-plan", Operation: "DifferentOperation", Column: "value", Terminal: true},
+		"source-c": {ID: "source-c", PlanNodeID: "other-plan", Operation: "Source", Column: "value", Terminal: true},
+	}
+	adj := map[string][]ColumnLineageGraphEdge{
+		"root": {
+			{From: "root", To: "source-a", SourcePath: []string{"shared", "field"}},
+			{From: "root", To: "source-b", SourcePath: []string{"shared", "field"}},
+			{From: "root", To: "source-c", SourcePath: []string{"shared", "field"}},
+		},
+	}
+	roots := []TableLineageRoot{{OutputName: "output", NodeID: "root"}}
+	want := referenceTableColumnDependencyRows(roots, byID, adj)
+	got := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, &tableColumnDependencyWorkspace{})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("structured identity changed legacy deduplication: got %#v want %#v", got, want)
+	}
+	if len(got) != 1 || len(got[0].SourceReferences) != 2 {
+		t.Fatalf("want two identities (same plan/path deduplicated, other plan retained), got %#v", got)
+	}
+}
+
+func TestTableColumnDependencyStructuredIdentityIncludesTerminalFallbackPath(t *testing.T) {
+	byID := map[string]ColumnLineageGraphNode{
+		"root": {ID: "root", PlanNodeID: "root-plan", Operation: "Project", Column: "out"},
+		"source": {ID: "source", PlanNodeID: "source-plan", Operation: "Source", Column: "value", Terminal: true, SourcePath: []string{"terminal", "fallback"}},
+	}
+	roots := []TableLineageRoot{{OutputName: "output", NodeID: "root"}}
+	want := referenceTableColumnDependencyRows(roots, byID, map[string][]ColumnLineageGraphEdge{})
+	got := buildTableColumnDependencyRowsWithWorkspace(roots, byID, map[string][]ColumnLineageGraphEdge{}, &tableColumnDependencyWorkspace{})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("terminal fallback path identity mismatch: got %#v want %#v", got, want)
+	}
+}
