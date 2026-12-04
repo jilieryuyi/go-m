@@ -3004,3 +3004,8 @@ Verify optional nested-table source-field behavior against Power Query reference
 ## P7-480 — Lineage propagation through column removal
 
 Add explicit output-to-input identity mappings for all fields retained by `Table.RemoveColumns`. Preserve lazy execution and MissingField behavior. Ensure removed columns disappear from output roots while dependencies captured by upstream generated expressions remain traceable. Acceptance: M-source `AddColumn -> RemoveColumns` graph path, expression-reference preservation, whole-table graph validation, output-schema assertion, exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-481 — Lineage propagation through column reordering
+
+Record explicit identity mappings for retained fields in `Table.ReorderColumns`, preserving generated-column lineage across schema reordering. Do not assign a source mapping to fields synthesized by `MissingField.UseNull`. Acceptance: M-source `AddColumn -> ReorderColumns` trace, deterministic output-order mappings, synthetic-field exclusion, exact-HEAD gofmt, full tests, race, vet, and CI.
