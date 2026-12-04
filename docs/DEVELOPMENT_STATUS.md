@@ -6416,3 +6416,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added an end-to-end lineage assertion: ExpandTableColumn's selected payload path now traces through the NestedJoin node to the right input column.
 - Runtime plan metadata change; M standard-library surface and StandardLibraryVersion remain unchanged.
 - CI execution must be confirmed on the exact latest commit; queued jobs without a runner are not test results.
+
+
+## P7-594 — NestedJoin field-level lineage selectors (2026-12-04)
+
+- NestedJoin now annotates each right-input dependency with a nested field selector in ColumnLineageSource.Path.
+- This distinguishes the nested table's individual fields while retaining the complete dependency set for the nested table column itself.
+- The RightOuter lineage regression test verifies selectors for both the right join key and payload field.
+- The test mutates a detached Plan snapshot's nested source path and verifies a fresh snapshot remains unchanged.
+- Existing TraceColumnLineageGraph consumes source Path metadata when creating dependency edges; no graph traversal semantics were changed in this step.
+- Runtime metadata only; M standard-library API and StandardLibraryVersion remain unchanged.
