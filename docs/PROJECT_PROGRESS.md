@@ -1860,3 +1860,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 ### P7-635 benchmark added
 
 Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nodes with batches of 2, 4, and 8 backward edges. Benchmark execution and before/after comparison remain pending; no measured performance claim is made.
+
+
+## P7-636 — Topology repair regression expansion
+
+- Added direct tests for traversal-time cycle rejection and epoch reuse across independent backward edges.
+- Added 120 deterministic randomized helper-level batches with rank/order validation and full Kahn reference validation.
+- CI still fails almost immediately without readable logs; benchmark execution and performance measurements remain pending.
