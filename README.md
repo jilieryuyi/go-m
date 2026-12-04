@@ -301,3 +301,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-378 — Atomic incremental Group and hash-index reservations](docs/P7-378.md)
 - [P7-379 — Composite Group fallback-index capacity accounting](docs/P7-379.md)
 - [P7-380 — Atomic Join index-entry reservations](docs/P7-380.md)
+- [P7-381 — Explicit Join match-tracking bitmap budget](docs/P7-381.md)
