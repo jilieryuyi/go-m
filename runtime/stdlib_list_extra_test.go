@@ -384,3 +384,29 @@ func TestListBufferResumesAfterOutputBudgetFailure(t *testing.T) {
 		t.Fatal("buffer result must not retain a generator")
 	}
 }
+
+
+func TestListRepeatTransfersItsOwnedBufferWithinExactBudget(t *testing.T) {
+	program, diagnostics := parser.Parse(`List.Repeat(7, 3)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	context := NewEvaluationContextWithLimits(nil, 3, 3*24)
+	result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, context)
+	if err != nil {
+		t.Fatalf("evaluate with exact output budget: %v", err)
+	}
+	if got, want := result.String(), "{7, 7, 7}"; got != want {
+		t.Fatalf("result = %s, want %s", got, want)
+	}
+	if got, want := context.BytesConsumed(), int64(3*24); got != want {
+		t.Fatalf("charged bytes = %d, want %d", got, want)
+	}
+	if result.listGenerator != nil || len(result.list) != 3 {
+		t.Fatalf("List.Repeat should return an eager three-item list")
+	}
+}
