@@ -25,6 +25,9 @@ func ExecuteTableLineageGraphRevisionWithCache(
 	if executionContext == "" {
 		return TableLineageGraphExecutionResult{}, fmt.Errorf("execution context must not be empty")
 	}
+	if plan.ExecutionContext != "" && plan.ExecutionContext != executionContext {
+		return TableLineageGraphExecutionResult{}, fmt.Errorf("execution context %q does not match revision plan context %q", executionContext, plan.ExecutionContext)
+	}
 
 	// Resolve every key before execution so invalid graph/node identities fail
 	// before evaluators run and no cache writes can be partially applied.
