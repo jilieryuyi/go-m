@@ -7911,3 +7911,5 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Updated eager Distinct budget expectations and added unit tests for scalar/composite index reservation and no-mutation-on-budget-failure.
 - Source-level review only; Go tests, race detector, and vet have not been run in this environment.
 - See `docs/P8-93.md`.
+
+- Follow-up hardening: lazy Distinct, Union, Intersect, and Difference retain a successfully created candidate snapshot when index reservation fails, preventing a retry under a new budget context from repeating snapshot work or charging its nested snapshot twice.
