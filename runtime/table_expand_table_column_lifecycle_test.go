@@ -63,8 +63,9 @@ func TestExpandTableColumnClosePreservesBothCloseErrorsAndIsIdempotent(t *testin
 	if nested.closed != 1 || outer.closed != 1 {
 		t.Fatalf("close counts nested=%d outer=%d, want 1 each", nested.closed, outer.closed)
 	}
-	if err := it.Close(); err != nil {
-		t.Fatalf("second Close() returned %v, want nil", err)
+	secondCloseErr := it.Close()
+	if !errors.Is(secondCloseErr, nestedCloseErr) || !errors.Is(secondCloseErr, outerCloseErr) {
+		t.Fatalf("second Close() error %v does not replay both original causes", secondCloseErr)
 	}
 	if nested.closed != 1 || outer.closed != 1 {
 		t.Fatalf("second Close() changed close counts nested=%d outer=%d", nested.closed, outer.closed)
@@ -256,4 +257,20 @@ func TestExpandTableColumnRollsBackPerRowWorkingSetAfterTransientFieldFailure(t 
 	}
 	if fieldCalls != 2 { t.Fatalf("nested field evaluations = %d; want 2", fieldCalls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+
+func TestExpandTableColumnReplaysSingleNestedCloseError(t *testing.T) {
+	nestedCloseErr := errors.New("nested cleanup failed")
+	nested := &expandTableErrorIterator{closeErr: nestedCloseErr}
+	outer := &expandTableErrorIterator{}
+	it := &expandTableColumnIterator{outer: outer, nested: nested}
+	first := it.Close()
+	second := it.Close()
+	if !errors.Is(first, nestedCloseErr) || !errors.Is(second, nestedCloseErr) {
+		t.Fatalf("first/second close errors = %v / %v; want original nested error on both", first, second)
+	}
+	if nested.closed != 1 || outer.closed != 1 {
+		t.Fatalf("close counts nested=%d outer=%d; want 1 each", nested.closed, outer.closed)
+	}
 }
