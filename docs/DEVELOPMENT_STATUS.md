@@ -5113,3 +5113,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - A canceled build-key evaluation now rolls back its unpublished index reservation and local index state while retaining the completed build snapshot for retry.
 - Added runtime/table_join_build_cancel_retry_test.go covering cancellation after a lazy key returns a value, non-publication of index state, snapshot retention, successful retry, exactly-once key evaluation, and reservation release across both contexts.
 - Recent Actions runs still report failure without accessible step details; exact-HEAD Go validation remains unconfirmed.
+
+
+## P7-423 — Retry-safe local streaming Group checkpoints (2026-12-04)
+
+- Local Group now checks host cancellation after retaining a source row, after lazy candidate-key extraction, after key comparison, and after aggregation callbacks, before advancing the corresponding checkpoint.
+- Added runtime/table_group_source_cancel_retry_test.go covering source-row cancellation and lazy-key cancellation, retained candidate state, successful retry, memoized key evaluation, and exactly-once source cleanup.
+- Exact-HEAD formatting and Go test/race/vet validation remain unconfirmed; recent GitHub Actions jobs expose no usable step summaries or logs.
