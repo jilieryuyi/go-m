@@ -338,7 +338,7 @@ func snapshotDistinctValueAtDepth(value Value, context *EvaluationContext, depth
 			lazyFields = backing.lazyFields
 		}
 		if lazyFields != nil {
-			snapshot := make([]RecordField, 0, len(lazyFields))
+			snapshot := make([]RecordField, 0)
 			for _, field := range lazyFields {
 				if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
 					return Value{}, fmt.Errorf("record field %q: %w", field.Name, err)
@@ -360,7 +360,7 @@ func snapshotDistinctValueAtDepth(value Value, context *EvaluationContext, depth
 			}
 			return RecordValue(snapshot...)
 		}
-		snapshot := make([]RecordField, 0, len(fields))
+		snapshot := make([]RecordField, 0)
 		for _, field := range fields {
 			if err := reserveListOutputBytesScaled(context, 1, 2, "Record snapshot"); err != nil {
 				return Value{}, fmt.Errorf("record field %q: %w", field.Name, err)
