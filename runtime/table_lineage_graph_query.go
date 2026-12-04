@@ -249,6 +249,18 @@ func (t *Table) TraceAffectedColumnsBySources(sourceNames []string) ([]string, e
 // TableLineageGraphIndex is an immutable, reusable index over a detached table
 // lineage graph. Construction validates and deep-copies the graph; callers
 // cannot mutate the index through the input graph or returned values.
+// TableLineageGraphChangeSet describes an atomic patch against one indexed
+// graph snapshot. Node and edge identities are stable IDs and edge keys.
+// A non-nil Roots replaces the complete output-root set; nil leaves it intact.
+type TableLineageGraphChangeSet struct {
+	AddedNodes []ColumnLineageGraphNode
+	UpdatedNodes []ColumnLineageGraphNode
+	RemovedNodeIDs []string
+	AddedEdges []ColumnLineageGraphEdge
+	RemovedEdges []ColumnLineageGraphEdge
+	Roots *[]TableLineageRoot
+}
+
 type TableLineageGraphIndex struct {
  graph TableLineageGraph
  nodes map[string]ColumnLineageGraphNode
@@ -312,6 +324,95 @@ func NewTableLineageGraphIndex(graph TableLineageGraph) (*TableLineageGraphIndex
  index.dependencyMatrix = snapshot.DependencyMatrix()
  index.initialized = true
  return index,nil
+}
+
+// ApplyChanges creates a new immutable graph index by applying a validated
+// change set to this snapshot. The receiver and its backing data are untouched.
+// Removing a node also removes its incident edges and any roots that reference it.
+// Derived indexes are rebuilt and validated before the new snapshot is returned.
+func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet) (*TableLineageGraphIndex, error) {
+	if i == nil || !i.initialized {
+		return nil, fmt.Errorf("table lineage graph index must be created with NewTableLineageGraphIndex")
+	}
+	graph := cloneTableLineageGraph(i.graph)
+
+	removedNodes := make(map[string]struct{}, len(changes.RemovedNodeIDs))
+	for _, id := range changes.RemovedNodeIDs {
+		if id == "" { return nil, fmt.Errorf("removed node ID must not be empty") }
+		if _, exists := removedNodes[id]; exists { return nil, fmt.Errorf("duplicate removed node ID %q", id) }
+		removedNodes[id] = struct{}{}
+	}
+	nodePositions := make(map[string]int, len(graph.Nodes))
+	for pos, node := range graph.Nodes { nodePositions[node.ID] = pos }
+	for id := range removedNodes {
+		if _, exists := nodePositions[id]; !exists { return nil, fmt.Errorf("cannot remove unknown node %q", id) }
+	}
+
+	updated := make(map[string]ColumnLineageGraphNode, len(changes.UpdatedNodes))
+	for _, node := range changes.UpdatedNodes {
+		if node.ID == "" { return nil, fmt.Errorf("updated node ID must not be empty") }
+		if _, exists := updated[node.ID]; exists { return nil, fmt.Errorf("duplicate updated node ID %q", node.ID) }
+		if _, exists := nodePositions[node.ID]; !exists { return nil, fmt.Errorf("cannot update unknown node %q", node.ID) }
+		if _, removing := removedNodes[node.ID]; removing { return nil, fmt.Errorf("cannot update removed node %q", node.ID) }
+		updated[node.ID] = cloneColumnLineageGraphNode(node)
+	}
+	added := make(map[string]struct{}, len(changes.AddedNodes))
+	for _, node := range changes.AddedNodes {
+		if node.ID == "" { return nil, fmt.Errorf("added node ID must not be empty") }
+		if _, exists := nodePositions[node.ID]; exists { return nil, fmt.Errorf("cannot add existing node %q", node.ID) }
+		if _, exists := added[node.ID]; exists { return nil, fmt.Errorf("duplicate added node ID %q", node.ID) }
+		added[node.ID] = struct{}{}
+	}
+	nodes := make([]ColumnLineageGraphNode, 0, len(graph.Nodes)+len(changes.AddedNodes))
+	for _, node := range graph.Nodes {
+		if _, removing := removedNodes[node.ID]; removing { continue }
+		if replacement, exists := updated[node.ID]; exists { node = replacement }
+		nodes = append(nodes, cloneColumnLineageGraphNode(node))
+	}
+	for _, node := range changes.AddedNodes { nodes = append(nodes, cloneColumnLineageGraphNode(node)) }
+
+	removedEdges := make(map[string]struct{}, len(changes.RemovedEdges))
+	for _, edge := range changes.RemovedEdges {
+		key := tableLineageEdgeKey(edge)
+		if _, exists := removedEdges[key]; exists { return nil, fmt.Errorf("duplicate removed edge %q -> %q", edge.From, edge.To) }
+		removedEdges[key] = struct{}{}
+	}
+	edgeKeys := make(map[string]struct{}, len(graph.Edges)+len(changes.AddedEdges))
+	edges := make([]ColumnLineageGraphEdge, 0, len(graph.Edges)+len(changes.AddedEdges))
+	for _, edge := range graph.Edges {
+		key := tableLineageEdgeKey(edge)
+		edgeKeys[key] = struct{}{}
+		if _, removing := removedEdges[key]; removing { continue }
+		if _, fromRemoved := removedNodes[edge.From]; fromRemoved { continue }
+		if _, toRemoved := removedNodes[edge.To]; toRemoved { continue }
+		edges = append(edges, cloneColumnLineageGraphEdge(edge))
+	}
+	for key := range removedEdges {
+		if _, exists := edgeKeys[key]; !exists { return nil, fmt.Errorf("cannot remove unknown edge key %q", key) }
+	}
+	for _, edge := range changes.AddedEdges {
+		key := tableLineageEdgeKey(edge)
+		if _, exists := edgeKeys[key]; exists {
+			if _, explicitlyRemoved := removedEdges[key]; !explicitlyRemoved {
+				return nil, fmt.Errorf("cannot add existing edge %q -> %q", edge.From, edge.To)
+			}
+		}
+		if _, exists := removedEdges[key]; exists { return nil, fmt.Errorf("cannot remove and add the same edge in one change set") }
+		edgeKeys[key] = struct{}{}
+		edges = append(edges, cloneColumnLineageGraphEdge(edge))
+	}
+
+	roots := append([]TableLineageRoot(nil), graph.Roots...)
+	if changes.Roots != nil { roots = append([]TableLineageRoot(nil), (*changes.Roots)...)}
+	if len(removedNodes) > 0 {
+		filtered := roots[:0]
+		for _, root := range roots {
+			if _, removed := removedNodes[root.NodeID]; !removed { filtered = append(filtered, root) }
+		}
+		roots = filtered
+	}
+	candidate := TableLineageGraph{Roots: roots, Nodes: nodes, Edges: edges}
+	return NewTableLineageGraphIndex(candidate)
 }
 
 func cloneTableLineageGraph(graph TableLineageGraph) TableLineageGraph {
