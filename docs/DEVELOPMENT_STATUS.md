@@ -6915,3 +6915,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added explicit `CompactStableSlots`, returning a new immutable index and old-slot-to-new-slot remap. Tombstones map to `-1`; live identities are compacted in graph node order.
 - Graph roots/nodes/edges remain unchanged, and stable-slot dense mappings plus forward/reverse adjacency are rebuilt and validated. The old index remains usable and unmodified.
 - Added regression tests for root removal, tombstone remapping, graph preservation, adjacency validity, and invalid receiver handling.
+
+
+## P7-645 — Incremental dependency-matrix refresh for root changes
+
+- Added a root-only patch path that validates the candidate graph, preserves immutable adjacency/topology/stable-slot structures, reuses unchanged output rows, computes only added or redirected root rows, and drops removed rows.
+- Added regression tests for root addition, removal, redirection, full-matrix equivalence, snapshot immutability, and stable-slot adjacency.
