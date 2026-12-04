@@ -1907,3 +1907,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 
 - Implemented output-root-scoped dependency subgraph extraction on graph snapshots and reusable indexes. The result preserves stable source ordering, deduplicates shared vertices, excludes unrelated branches, and is detached from the source graph.
 - Added coverage for selection errors, shared dependencies, deterministic output, and nested-slice ownership. No language-compatibility percentage change is claimed.
+
+
+## P7-642 — Before/after impact subgraph assembly
+
+- Combined graph diff and affected-output analysis with minimal dependency closures from both snapshots. Added/removed output roots are handled asymmetrically; unrelated outputs are omitted.
+- The result retains the detailed diff alongside detached before/after graph fragments, suitable for downstream incremental planning and impact visualization.
