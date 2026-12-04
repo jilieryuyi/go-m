@@ -677,7 +677,7 @@ func TestStandardLibraryTypedSignaturesMatchNativeDescriptors(t *testing.T) {
 			if signature.Return == nil || signature.Return.Kind == semantic.TypeUnknown { t.Errorf("%s.%s has no concrete reflected return type", moduleName, field.Name) }
 		}
 	}
-	if typedCount < 70 { t.Fatalf("typed standard-library functions = %d, want at least 70", typedCount) }
+	if typedCount < 95 { t.Fatalf("typed standard-library functions = %d, want at least 95", typedCount) }
 }
 
 func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
@@ -708,6 +708,36 @@ func TestCoreStandardLibraryFunctionsExposeDeclarativeSignatures(t *testing.T) {
 		{"Record", "FromList", []string{"list", "any"}, "record"},
 		{"Record", "ToTable", []string{"record"}, "table"},
 		{"Record", "FromTable", []string{"table"}, "record"},
+		{"Number", "FromText", []string{"text", "any"}, "number"},
+		{"Number", "From", []string{"any", "any"}, "number"},
+		{"Number", "ToText", []string{"number", "any", "any"}, "text"},
+		{"Text", "Contains", []string{"text", "text"}, "logical"},
+		{"Text", "StartsWith", []string{"text", "text"}, "logical"},
+		{"Text", "EndsWith", []string{"text", "text"}, "logical"},
+		{"Text", "Combine", []string{"list", "text"}, "text"},
+		{"Text", "Start", []string{"text", "number"}, "text"},
+		{"Text", "End", []string{"text", "number"}, "text"},
+		{"Text", "Range", []string{"text", "number", "number"}, "text"},
+		{"Text", "Insert", []string{"text", "number", "text"}, "text"},
+		{"Text", "Remove", []string{"text", "any"}, "text"},
+		{"Text", "Replace", []string{"text", "text", "text"}, "text"},
+		{"Text", "PadStart", []string{"text", "number", "text"}, "text"},
+		{"Text", "PadEnd", []string{"text", "number", "text"}, "text"},
+		{"Text", "Split", []string{"text", "text"}, "list"},
+		{"Text", "BeforeDelimiter", []string{"text", "text", "any"}, "text"},
+		{"Text", "AfterDelimiter", []string{"text", "text", "any"}, "text"},
+		{"Text", "BetweenDelimiters", []string{"text", "text", "text", "any", "any"}, "text"},
+		{"Text", "ToList", []string{"text"}, "list"},
+		{"Text", "Reverse", []string{"text"}, "text"},
+		{"Text", "From", []string{"any", "any"}, "text"},
+		{"Record", "Field", []string{"record", "text"}, "any"},
+		{"Record", "HasFields", []string{"record", "any"}, "logical"},
+		{"Record", "FieldNames", []string{"record"}, "list"},
+		{"Record", "AddField", []string{"record", "text", "any"}, "record"},
+		{"Record", "RemoveFields", []string{"record", "any"}, "record"},
+		{"Record", "SelectFields", []string{"record", "any"}, "record"},
+		{"Record", "RenameFields", []string{"record", "list"}, "record"},
+		{"Record", "Combine", []string{"list"}, "record"},
 		{"Number", "IntegerDivide", []string{"number", "number"}, "number"},
 		{"Number", "IsEven", []string{"number"}, "logical"},
 		{"Number", "IsOdd", []string{"number"}, "logical"},
