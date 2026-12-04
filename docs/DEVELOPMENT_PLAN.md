@@ -4101,3 +4101,14 @@ Next: audit depth accounting at lazy record fields, list transforms, table row c
 - [ ] Validate focused tests, full suite, race detector, vet, and CI on a functioning Go runner.
 
 Next: audit host extension/dispatcher execution and callbacks reached from table/list APIs, ensuring call boundaries are charged once without double-counting ordinary AST recursion.
+
+
+## P8-87 — Legacy extension callable boundary
+
+- [x] Identify the generic Callable fallback that bypassed callable activation accounting.
+- [x] Reserve shared EvaluationContext depth around legacy Callable.Call without changing the public interface.
+- [x] Add a regression test for an extension re-entering the evaluator through a captured context.
+- [ ] Verify all List/Table higher-order callbacks and extension dispatch paths converge on the accounted dispatcher.
+- [ ] Run focused tests, full suite, race detector, vet, and CI on a functioning Go runner.
+
+Next: trace and test the callback dispatcher used by List.Transform/Select/TransformMany and Table.TransformRows/Columns/Group. Avoid adding redundant depth charges at both the library wrapper and callable dispatch boundary.
