@@ -105,6 +105,7 @@ type streamJoinIterator struct {
 	// materializedRight survives transient index-build failures: the source
 	// iterator has already been consumed and closed by Materialize.
 	materializedRight *Table
+	materializedRightReservation *retainedByteReservation
 	buckets map[string][]int
 	hashable bool
 	fallbackRows []int
@@ -146,7 +147,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	right := it.materializedRight
 	if right == nil {
 		var err error
-		right, err = it.right.Materialize(ctx, 0)
+		right, it.materializedRightReservation, err = it.right.materializeWithReservation(ctx, 0)
 		if err != nil {
 			if !isTransientEvaluationError(err) {
 				it.initialized = true
@@ -494,6 +495,10 @@ func (it *streamJoinIterator) Close() error {
 	// materialized right table, hash buckets, match bitmap and current row.
 	it.rightRows = nil
 	it.materializedRight = nil
+	if it.materializedRightReservation != nil {
+		it.materializedRightReservation.Release()
+		it.materializedRightReservation = nil
+	}
 	it.buckets = nil
 	it.fallbackRows = nil
 	it.rightMatched = nil
