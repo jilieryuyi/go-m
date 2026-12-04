@@ -5589,12 +5589,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 
 ## P7-502 — Path-consistent reverse lineage traversal (2026-12-04)
 
-- Corrected reverse output-to-source queries to accumulate nested source-path segments from graph edges, matching DependencyMatrix semantics.
-- Distinct paths reaching the same shared terminal remain distinct source references; equivalent node/path states are de-duplicated.
-- Added an unambiguous length-prefixed path identity key, differential regression against DependencyMatrix, path-key tests, and a path-aware shared-root benchmark.
+- Reverse output-to-source queries now accumulate edge-level nested source paths, matching DependencyMatrix fallback semantics.
+- Distinct routes to shared terminals are retained; equivalent node/path states are de-duplicated with collision-free length-prefixed path identities.
+- Results preserve graph node order and traversal order for multiple paths to one terminal; traversal continues through terminal nodes.
+- Added cross-API regression tests, graph-order and path-key tests, and a path-aware shared-root benchmark.
 - Documentation: [P7-502](P7-502.md).
-- Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified locally. Hosted Actions has missing job step/log data and remains unresolved.
-
+- Exact-HEAD formatting, tests, race, vet, and benchmarks remain unverified locally; hosted CI diagnostics remain unavailable.
 
 ## P7-502 — Path-consistent reverse lineage traversal (2026-12-04)
 
