@@ -363,6 +363,7 @@ func (t *Table) TraceColumnImpactPaths(query TableColumnImpactQuery) ([]TableCol
 		nodePath := []ColumnLineageGraphNode{}
 		edgePath := []ColumnLineageGraphEdge{}
 		inputPath := []int{}
+		sourcePath := []string{}
 		inPath := make(map[string]bool)
 		var walk func(string) error
 		walk = func(id string) error {
@@ -373,8 +374,6 @@ func (t *Table) TraceColumnImpactPaths(query TableColumnImpactQuery) ([]TableCol
 			nodePath = append(nodePath, node)
 			if node.Terminal && node.PlanNodeID == query.PlanNodeID && node.Column == query.SourceName {
 				pathMatches := len(query.InputPath) == 0 || equalIntPath(inputPath, query.InputPath)
-				sourcePath := []string(nil)
-				if len(edgePath) > 0 { sourcePath = append(sourcePath, edgePath[len(edgePath)-1].SourcePath...) }
 				if len(query.SourcePath) == 0 || equalStringPath(sourcePath, query.SourcePath) {
 					if pathMatches {
 						if len(result) >= limit { return fmt.Errorf("lineage impact path limit %d exceeded", limit) }
@@ -392,7 +391,10 @@ func (t *Table) TraceColumnImpactPaths(query TableColumnImpactQuery) ([]TableCol
 				if inPath[edge.To] { continue }
 				edgePath = append(edgePath, edge)
 				inputPath = append(inputPath, edge.SourceInputIndex)
+				previousSourcePath := len(sourcePath)
+				sourcePath = append(sourcePath, edge.SourcePath...)
 				if err := walk(edge.To); err != nil { return err }
+				sourcePath = sourcePath[:previousSourcePath]
 				edgePath = edgePath[:len(edgePath)-1]
 				inputPath = inputPath[:len(inputPath)-1]
 			}
