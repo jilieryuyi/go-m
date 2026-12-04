@@ -1343,3 +1343,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 
 
 P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity slack atomically; a failed third-entry growth leaves both retained fallback length and byte consumption unchanged. Group reserves each slot plus its growth slack together, and Join rolls back its temporary build-index reservations on initialization failure. Added a regression test for the Distinct failed-growth path.
+
+
+## 2026-12-04 — P7-450 fused Distinct ordering and rejected duplicates
+
+- Extended the fused-versus-composed differential matrix for Project → Filter → Distinct and Filter → Project → Distinct.
+- Covered rejected-first/accepted-later duplicate keys and stable output order across multiple accepted keys.
+- Added a dedicated development note and indexed it in README.
+- Validation is pending: no workflow run is associated with the latest push; earlier CI runner-allocation failures did not execute tests. No Go test-pass claim is made.
