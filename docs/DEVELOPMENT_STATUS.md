@@ -7629,3 +7629,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestListGeneratorPublicationRacingWaiterCancellation`: 64 isolated rounds race waiter cancellation against publication by an independent producer.
 - The test accepts either cancellation or a successfully observed published cache value at the waiter boundary, while requiring exactly one producer call, successful owner completion, and stable subsequent cached reads.
 - See `docs/P8-62.md`. Test and note are committed; unit, race, and vet execution remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-63)
+
+- Added `TestListGeneratorWaiterDeadlinesAreIndependent`: a short-deadline waiter times out while a longer-deadline waiter and the independent producer remain active.
+- After the producer publishes, the owner and long-deadline waiter receive the same value; a later cache read confirms exactly-once production.
+- The P8-62 Actions run was retried once. Both attempts failed before runner allocation (no runner ID/name, no steps, no logs); no Go test failure was observed, and local test/race/vet execution remains unverified.
+- See `docs/P8-63.md`.
