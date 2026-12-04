@@ -267,8 +267,8 @@ func (p *Parser) parsePrefix() ast.Expr {
 		end := p.expect(token.RightParen, "expected ')' after expression")
 		return &ast.ParenthesizedExpr{Base: ast.Base{Range: ast.Span{Start: t.Start, End: end.End}}, Expression: expr}
 	case token.Type:
-		start := p.advance()
-		typ := p.parsePrimaryType()
+		start := t
+		typ := p.parseType()
 		return &ast.TypeValueExpr{Base: ast.Base{Range: ast.Span{Start: start.Start, End: typ.GetSpan().End}}, Type: typ}
 	case token.Let:
 		return p.parseLet()
