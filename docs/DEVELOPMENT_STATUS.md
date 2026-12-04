@@ -4955,3 +4955,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Moved the staging-slice charge from permanent context consumption to the Sort working-set reservation, which is refunded on success and failure.
 - Updated the byte-accounting regression to require only the detached source snapshot and resulting table to remain charged after return.
 - Hosted CI remains inconclusive because the runner is not allocated and no test steps execute.
+
+
+## P7-406 — GroupIncremental accumulator shrink refunds (2026-12-04)
+
+- Added checked partial refunds to retained byte reservations and temporary table working sets.
+- GroupIncremental now refunds accumulator retained-byte decreases after Add, instead of holding historical peak reservations until operator completion.
+- Added reservation, working-set, and end-to-end accumulator shrink regressions.
+- Accumulator byte statistics remain cumulative admitted growth; the evaluation budget now reflects the current accounted working set.
+- Hosted CI remains inconclusive because Actions has not allocated a runner and no test steps have executed.
