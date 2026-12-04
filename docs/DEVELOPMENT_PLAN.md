@@ -3225,3 +3225,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Keep closure lexical capture and mutually recursive let binding behavior unchanged.
 - Add differential tests for recursive functions, optional parameters, named arguments, and typed parameters before enabling compiled function bodies.
 - Continue to use the interpreter as fallback for constructs without parity coverage.
+
+
+## P7-563 follow-up
+
+- Add compiled invocation only after reusing the established argument-thunk and named-argument binder without changing source-order semantics.
+- Extend differential tests to optional/named arguments, parameter and return annotations, cancellation, and recursive closures.
+- Add a local reproducible test run and benchmark comparison before claiming a performance improvement.
