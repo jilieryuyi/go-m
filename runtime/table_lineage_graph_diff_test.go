@@ -66,7 +66,7 @@ func TestDiffTableLineageGraphsOutputChangesPreserveQualifiedIdentityAndPaths(t 
 	if err != nil { t.Fatal(err) }
 	if len(diff.OutputChanges) != 1 { t.Fatalf("output changes = %#v", diff.OutputChanges) }
 	change := diff.OutputChanges[0]
-	if change.ChangeKind != "changed" || !change.BeforeUnresolved || change.AfterUnresolved {
+	if change.ChangeKind != "changed" || change.BeforeUnresolved || !change.AfterUnresolved {
 		t.Fatalf("unexpected unresolved transition: %#v", change)
 	}
 	if len(change.AddedSources) != 1 || len(change.RemovedSources) != 1 {
