@@ -245,3 +245,31 @@ func TestTableColumnDependencyWorkspaceReuseAcrossDifferentBatches(t *testing.T)
 		t.Fatalf("different batches unexpectedly produced identical rows: %#v", got)
 	}
 }
+
+
+func TestTableColumnDependencyDenseIndexPreservesLookupKeysAndEdgeOrder(t *testing.T) {
+	roots := []TableLineageRoot{{OutputName: "out", NodeID: "root-key"}}
+	byID := map[string]ColumnLineageGraphNode{
+		"root-key": {ID: "root-record-id", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+		"first-key": {ID: "first-record-id", PlanNodeID: "p1", Operation: "Source", Column: "first", Terminal: true},
+		"second-key": {ID: "second-record-id", PlanNodeID: "p2", Operation: "Source", Column: "second", Terminal: true},
+	}
+	adj := map[string][]ColumnLineageGraphEdge{
+		"root-key": {
+			{From: "root-key", To: "second-key", SourcePath: []string{"second"}},
+			{From: "root-key", To: "missing-key", SourcePath: []string{"missing"}},
+			{From: "root-key", To: "first-key", SourcePath: []string{"first"}},
+		},
+	}
+	want := referenceTableColumnDependencyRows(roots, byID, adj)
+	got := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, &tableColumnDependencyWorkspace{})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("dense index changed map-key lookup or edge ordering\ngot: %#v\nwant: %#v", got, want)
+	}
+	if !reflect.DeepEqual(got[0].SourceColumns, []string{"second", "first"}) {
+		t.Fatalf("source discovery order changed: %#v", got[0].SourceColumns)
+	}
+	if got[0].SourceReferences[0].NodeID != "second-record-id" {
+		t.Fatalf("emitted node identity should come from node record, got %#v", got[0].SourceReferences[0])
+	}
+}
