@@ -265,3 +265,36 @@ func TestMErrorExpressionRemainsDistinctFromInvalidSyntaxNode(t *testing.T) {
 		t.Fatalf("valid M error expression was classified as parser recovery: %v", err)
 	}
 }
+
+
+func TestEvaluateProgramRejectsSyntaxDiagnosticsBeforeLazyBranchExecution(t *testing.T) {
+	program, diagnostics := parser.Parse("if true then 42 else")
+	if len(diagnostics) == 0 {
+		t.Fatal("expected parser diagnostics")
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if !errors.Is(err, ErrProgramHasSyntaxErrors) {
+		t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasSyntaxErrors", err)
+	}
+	if value.Kind != KindNull {
+		t.Fatalf("rejected program returned non-zero value: %#v", value)
+	}
+}
+
+func TestEvaluateProgramAcceptsCleanProgram(t *testing.T) {
+	program, diagnostics := parser.Parse("40 + 2")
+	if len(diagnostics) != 0 {
+		t.Fatalf("unexpected parse diagnostics: %v", diagnostics)
+	}
+	value, err := NewEvaluator().EvaluateProgram(program, NewEnvironment(nil))
+	if err != nil || value.String() != "42" {
+		t.Fatalf("EvaluateProgram = %v, %v; want 42", value, err)
+	}
+}
+
+func TestEvaluateProgramRejectsProgramWithoutExpression(t *testing.T) {
+	_, err := NewEvaluator().EvaluateProgram(&ast.Program{}, NewEnvironment(nil))
+	if !errors.Is(err, ErrProgramHasNoExpression) {
+		t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasNoExpression", err)
+	}
+}
