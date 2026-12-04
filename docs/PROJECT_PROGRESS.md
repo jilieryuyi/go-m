@@ -1280,3 +1280,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added retry tests demonstrating that a row-budget interruption does not force later List items or Record fields and does not repeat completed thunk evaluations.
 - Dynamic generator Lists retain a materialization fallback pending a two-sided buffered iterator design.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-370 streaming dynamic List equality
+
+- Removed the last whole-list materialization fallback from structural equality.
+- Dynamic generators are compared by independent index cursors and one-item side buffers; a transient error on one side preserves the value already fetched from the other.
+- Added coverage for dynamic equal lists, length mismatch, one-sided transient failure, and row-budget interruption between side reads.
+- Dynamic and known-length List values can now be compared through the same resumable cursor path when either side has unknown length.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
