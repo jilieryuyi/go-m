@@ -3780,3 +3780,14 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 ## Current continuation: P8-14 — Section-document execution conformance
 
 P8-13 consolidates the program entry point and closes the syntax-diagnostic gate for both document forms. Next, validate the section-document contract end to end: malformed and duplicate declarations, shared/private member visibility, forward references, cross-section lookup, lazy failure timing, detached AST snapshots, and deterministic diagnostics. Preserve the unified `EvaluateProgram` API and add source-level tests before expanding section semantics.
+
+## P8-14 — Section visibility and host-scope conformance
+
+- [x] Verify non-shared members are not visible through cross-section exports.
+- [x] Verify section expressions can resolve host-provided lexical bindings.
+- [x] Verify local section members shadow parent bindings without modifying the parent.
+- [ ] Run gofmt, full tests, race, vet, and exact-HEAD CI.
+
+## Current continuation: P8-15 — Section graph preflight and failure isolation
+
+Preflight the entire section document before creating runtime scopes: validate every section declaration, section name, member declaration, duplicate name, and AST value. Preserve lazy evaluation and cross-section forward references. Add tests proving malformed later sections do not cause writes to the caller's environment and that document errors are stable and deterministic.
