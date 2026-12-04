@@ -7168,3 +7168,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Exact mapping remains restricted to a single logical operation mapped to one plan node; a one-candidate operation inside a fused iterator remains a candidate.
 - Added tests for mixed mapping statuses, deterministic ordering, unmapped operations, empty snapshots, and detached result ownership.
 - Exact-HEAD formatting, Go tests, race, vet, and benchmarks remain unverified in this environment.
+
+
+## P7-691 — Bidirectional physical/logical mapping index (2026-12-05)
+
+- Added `BuildTablePhysicalLogicalMappingIndex`, exposing both physical-to-logical and logical-to-physical lookup directions from one execution snapshot.
+- Each relationship preserves the logical operation and mapping confidence. Multiple candidates are marked ambiguous; fused iterators are not upgraded to exact attribution.
+- Physical-side results retain unmapped operations. Lookup methods return detached slices, and results are sorted deterministically.
+- Invalid empty/duplicate physical IDs and empty operation/logical IDs fail explicitly.
+- Exact-HEAD gofmt, Go tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
