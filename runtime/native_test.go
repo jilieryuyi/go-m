@@ -421,7 +421,7 @@ func TestLazyNativeOptionalArgumentDistinguishesOmissionFromNull(t *testing.T) {
 		Lazy: func(arguments []*Thunk, context *EvaluationContext) (Value, error) {
 			omitted, err := arguments[0].Force(context)
 			if err != nil { return Value{}, err }
-			if omitted.Kind() != KindNull { return Value{}, fmt.Errorf("omitted optional = %v, want null", omitted) }
+			if omitted.Kind() != KindNull { return Value{}, errors.New("omitted optional argument was not null") }
 			return arguments[1].Force(context)
 		},
 	}); err != nil { t.Fatal(err) }
