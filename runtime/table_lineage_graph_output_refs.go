@@ -16,7 +16,7 @@ func buildTableLineageOutputReferences(
 			id := queue[head]
 			refs[id] = append(refs[id], root.OutputName)
 			for _, edge := range forward[id] {
-				if _, exists := seen[edge.From]; exists { continue }
+				if _, exists := seen[edge.To]; exists { continue }
 				seen[edge.From] = struct{}{}
 				queue = append(queue, edge.To)
 			}
