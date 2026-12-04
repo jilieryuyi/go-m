@@ -92,7 +92,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	// hash lookup for every scalar key in the input.
 	unhashableGroups := make([]int, 0)
 	if kind == GroupKindGlobal {
-		if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, 64, 0); err != nil { return nil, err }
+		if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexBaseBytes, 0); err != nil { return nil, err }
 	}
 
 	iterator, err := t.Iterate()
@@ -163,9 +163,9 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			if kind == GroupKindGlobal {
 				if canHash {
 					if _, exists := buckets[encoded]; !exists {
-						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, int64(len(encoded))+88, 0); err != nil { return nil, err }
+						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexKeyEntryBytes(encoded), 0); err != nil { return nil, err }
 					}
-					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, 8, 0); err != nil { return nil, err }
+					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes, 0); err != nil { return nil, err }
 					buckets[encoded] = append(buckets[encoded], match)
 				} else {
 					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, 8, 0); err != nil { return nil, err }
