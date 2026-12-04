@@ -1,9 +1,9 @@
 package runtime
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
-	"fmt"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
