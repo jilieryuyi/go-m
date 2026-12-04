@@ -43,18 +43,28 @@ func cloneTableColumns(columns []TableColumn) []TableColumn {
 // TablePlanNode is a read-only description of the operators represented by a
 // Table. It describes the implemented execution pipeline; it is not a promise
 // that arbitrary M expressions have been statically optimized.
+// ColumnLineageSource identifies one contributing input for an output field.
+// Multiple entries express a true multi-input dependency (for example Combine).
+type ColumnLineageSource struct {
+	InputIndex int `json:"inputIndex"`
+	ColumnName string `json:"columnName"`
+	Operation string `json:"operation,omitempty"`
+	Path []string `json:"path,omitempty"`
+}
+
 type ColumnLineage struct {
 	OutputName string `json:"outputName"`
 	SourceName string `json:"sourceName"`
 	SourceOperation string `json:"sourceOperation,omitempty"`
-	// SourceInputIndex identifies the child input for multi-input operators
-	// such as Join. Unary operators use the zero value.
+	// SourceInputIndex identifies the child input for legacy single-source mappings.
 	SourceInputIndex int `json:"sourceInputIndex,omitempty"`
 	// SourcePath identifies nested record/table fields below SourceName.
 	SourcePath []string `json:"sourcePath,omitempty"`
 	// SourceColumns lists all declared input columns used by an aggregate output.
-	// It is a dependency set, not a single-column rename mapping.
 	SourceColumns []string `json:"sourceColumns,omitempty"`
+	// Sources is the canonical multi-input dependency representation.
+	// Legacy single-source fields remain populated for backwards compatibility.
+	Sources []ColumnLineageSource `json:"sources,omitempty"`
 	// References retains expression-level provenance for generated columns.
 	References []ColumnDependencyReference `json:"references,omitempty"`
 }
