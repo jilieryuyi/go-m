@@ -173,9 +173,13 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 
 
 		if match < 0 {
-			descriptorBytes := int64(64 + len(values)*24 + len(aggregations)*64)
+			descriptorBytes, descriptorErr := incrementalGroupDescriptorBytes(len(values), len(aggregations))
+			if descriptorErr != nil { return nil, descriptorErr }
 			nextGroupCapacity, groupSlackBytes := tableSliceGrowthSlack(cap(groups), len(groups)+1, tableGroupStateSlotBytes)
-			groupChargeBytes := descriptorBytes + tableGroupStateSlotBytes + groupSlackBytes
+			groupChargeBytes, chargeErr := addIncrementalGroupReservationBytes(descriptorBytes, tableGroupStateSlotBytes)
+			if chargeErr != nil { return nil, chargeErr }
+			groupChargeBytes, chargeErr = addIncrementalGroupReservationBytes(groupChargeBytes, groupSlackBytes)
+			if chargeErr != nil { return nil, chargeErr }
 
 			// Pre-compute every slice reservation needed by this group. The
 			// group descriptor and its hash-index entry are admitted as one
@@ -186,12 +190,16 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 			if kind == GroupKindGlobal {
 				if canHash {
 					bucket = buckets[encoded]
-					if _, exists := buckets[encoded]; !exists { hashChargeBytes += tableHashIndexKeyEntryBytes(encoded) }
+					if _, exists := buckets[encoded]; !exists { hashChargeBytes, chargeErr = addIncrementalGroupReservationBytes(hashChargeBytes, tableHashIndexKeyEntryBytes(encoded)); if chargeErr != nil { return nil, chargeErr } }
 					nextBucketCapacity, slack := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
-					hashChargeBytes += tableHashIndexRowSlotBytes + slack
+					slotCharge, slotErr := addIncrementalGroupReservationBytes(tableHashIndexRowSlotBytes, slack)
+					if slotErr != nil { return nil, slotErr }
+					hashChargeBytes, chargeErr = addIncrementalGroupReservationBytes(hashChargeBytes, slotCharge)
+					if chargeErr != nil { return nil, chargeErr }
 				} else {
 					nextBucketCapacity, slack := tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
-					hashChargeBytes += tableHashIndexRowSlotBytes + slack
+					hashChargeBytes, chargeErr = addIncrementalGroupReservationBytes(tableHashIndexRowSlotBytes, slack)
+					if chargeErr != nil { return nil, chargeErr }
 				}
 			}
 			state := groupState{keys: values, accumulators: make([]TableAccumulator, len(aggregations)), accountedAccumulatorBytes: make([]int64, len(aggregations))}
@@ -317,6 +325,31 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	return result, nil
 }
 
+
+func incrementalGroupDescriptorBytes(keyCount, aggregationCount int) (int64, error) {
+	if keyCount < 0 || aggregationCount < 0 {
+		return 0, fmt.Errorf("negative incremental group descriptor dimensions")
+	}
+	const maxInt64 = int64(^uint64(0) >> 1)
+	keys := int64(keyCount)
+	aggregations := int64(aggregationCount)
+	if keys > (maxInt64-64)/24 {
+		return 0, fmt.Errorf("incremental group descriptor size overflow")
+	}
+	bytes := int64(64) + keys*24
+	if aggregations > (maxInt64-bytes)/64 {
+		return 0, fmt.Errorf("incremental group descriptor size overflow")
+	}
+	return bytes + aggregations*64, nil
+}
+
+func addIncrementalGroupReservationBytes(left, right int64) (int64, error) {
+	const maxInt64 = int64(^uint64(0) >> 1)
+	if left < 0 || right < 0 || left > maxInt64-right {
+		return 0, fmt.Errorf("incremental group reservation size overflow")
+	}
+	return left + right, nil
+}
 
 func reserveIncrementalGroupWorkingSet(workingSet *tableWorkingSet, stats *TableExecutionStats, groupBytes, indexBytes, accumulatorBytes int64) error {
 	if groupBytes < 0 || indexBytes < 0 || accumulatorBytes < 0 {
