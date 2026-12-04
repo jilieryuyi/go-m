@@ -3651,3 +3651,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Add deep-chain path reconstruction parity test.
 - [x] Add high-fan-out benchmark matrix at multiple branching factors.
 - [ ] Run gofmt, full tests, race, vet, and benchmarks on exact HEAD; inspect uploaded CI report.
+
+## P7-655 — Reusable immutable graph index
+
+- [x] Split graph-index construction from traversal.
+- [x] Preserve the existing map-based helper as a wrapper.
+- [x] Add multi-batch index/workspace reuse parity coverage.
+- [x] Benchmark index-build and traversal costs separately.
+- [ ] Run exact-HEAD formatting, full tests, race, vet, and benchmark matrix; obtain actionable CI logs.
