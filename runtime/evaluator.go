@@ -20,6 +20,7 @@ var (
 	ErrInvalidProgramShape = errors.New("invalid M program shape")
 	ErrInvalidSectionDeclaration = errors.New("invalid section declaration")
 	ErrAmbiguousSharedMember = errors.New("ambiguous shared member")
+	ErrAmbiguousGlobalBinding = errors.New("ambiguous global binding")
 	ErrInvalidLiteral        = errors.New("invalid M literal")
 	ErrTypeMismatch          = errors.New("M value type mismatch")
 	ErrDivisionByZero        = errors.New("division by zero")
