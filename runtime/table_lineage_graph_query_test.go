@@ -676,3 +676,69 @@ func TestTableLineageGraphIndexBatchTraversal(t *testing.T) {
 		t.Fatalf("cancelled batch traversal error = %v, want context.Canceled", err)
 	}
 }
+
+
+func TestTableLineageGraphIndexMultiSourceTraversal(t *testing.T) {
+	graph := TableLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Column: "left"},
+			{ID: "right", PlanNodeID: "p2", Column: "right"},
+			{ID: "shared", PlanNodeID: "p3", Column: "shared"},
+			{ID: "leaf-a", PlanNodeID: "p4", Column: "a", Terminal: true},
+			{ID: "leaf-b", PlanNodeID: "p5", Column: "b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left"}, {From: "root", To: "right"},
+			{From: "left", To: "shared"}, {From: "right", To: "shared"},
+			{From: "shared", To: "leaf-a"}, {From: "shared", To: "leaf-b"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create graph index: %v", err)
+	}
+
+	got, err := index.UpstreamMultiSourceWithContext(context.Background(), []string{"left", "right", "left", "missing"}, LineageTraversalOptions{})
+	if err != nil {
+		t.Fatalf("multi-source upstream: %v", err)
+	}
+	wantIDs := []string{"shared", "leaf-a", "leaf-b"}
+	if len(got.Nodes) != len(wantIDs) {
+		t.Fatalf("multi-source nodes = %#v, want %v", got.Nodes, wantIDs)
+	}
+	for position, want := range wantIDs {
+		if got.Nodes[position].ID != want {
+			t.Fatalf("multi-source node[%d] = %q, want %q", position, got.Nodes[position].ID, want)
+		}
+	}
+	if got.SourceByNode["shared"] != "left" || got.DepthByNode["shared"] != 1 {
+		t.Fatalf("shared attribution = source %q depth %d, want left/1", got.SourceByNode["shared"], got.DepthByNode["shared"])
+	}
+	if got.SourceByNode["leaf-a"] != "left" || got.DepthByNode["leaf-a"] != 2 {
+		t.Fatalf("leaf attribution = source %q depth %d, want left/2", got.SourceByNode["leaf-a"], got.DepthByNode["leaf-a"])
+	}
+
+	downstream, err := index.DownstreamMultiSourceWithContext(context.Background(), []string{"leaf-a", "leaf-b"}, LineageTraversalOptions{})
+	if err != nil {
+		t.Fatalf("multi-source downstream: %v", err)
+	}
+	if len(downstream.Nodes) != 3 || downstream.Nodes[0].ID != "root" || downstream.Nodes[1].ID != "left" || downstream.Nodes[2].ID != "right" {
+		t.Fatalf("unexpected multi-source downstream nodes: %#v", downstream.Nodes)
+	}
+	if downstream.SourceByNode["shared"] != "leaf-a" || downstream.DepthByNode["shared"] != 1 {
+		t.Fatalf("downstream tie attribution = source %q depth %d, want leaf-a/1", downstream.SourceByNode["shared"], downstream.DepthByNode["shared"])
+	}
+
+	if _, err := index.UpstreamMultiSourceWithContext(context.Background(), []string{"left", "right"}, LineageTraversalOptions{MaxStates: 2}); err == nil || !strings.Contains(err.Error(), "maximum states") {
+		t.Fatalf("multi-source state budget error = %v, want maximum states error", err)
+	}
+	if _, err := index.UpstreamMultiSourceWithContext(context.Background(), []string{"left", "right"}, LineageTraversalOptions{MaxDepth: 1}); err == nil || !strings.Contains(err.Error(), "maximum depth") {
+		t.Fatalf("multi-source depth budget error = %v, want maximum depth error", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := index.DownstreamMultiSourceWithContext(ctx, []string{"leaf-a"}, LineageTraversalOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled multi-source error = %v, want context.Canceled", err)
+	}
+}
