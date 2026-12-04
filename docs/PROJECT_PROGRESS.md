@@ -1913,3 +1913,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 
 - Combined graph diff and affected-output analysis with minimal dependency closures from both snapshots. Added/removed output roots are handled asymmetrically; unrelated outputs are omitted.
 - The result retains the detailed diff alongside detached before/after graph fragments, suitable for downstream incremental planning and impact visualization.
+
+
+## P7-643 — Indexed snapshot reconciliation
+
+- Added a target-snapshot reconciliation API for immutable lineage indexes. It derives a structured diff and change set rather than requiring callers to manually construct patches.
+- Structural changes flow through existing patch machinery; same-identity edge metadata replacements use a conservative validated rebuild while preserving stable identity slots. Output graph equality is checked before publishing the new index.
