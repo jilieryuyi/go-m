@@ -6018,3 +6018,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Unified required-parameter counting and native duplicate/empty-name validation with the common callable signature contract.
 - Added tests for Closure/NativeFunction metadata parity, required-arity parity, equivalent named eager binding, and malformed/duplicate closure declarations.
 - Exact-HEAD CI is pending; no local Go test execution was available through the repository integration, so no test pass is claimed.
+
+
+## P7-549 — Shared lazy argument validation (2026-12-04)
+
+- Added `validatedArgumentThunk` to centralize lazy source forcing, host validation, semantic type validation, and memoized error propagation for Closure and Lazy NativeFunction parameters.
+- Added `omittedOptionalArgumentThunk` so omitted optional parameters share the same null-thunk semantics.
+- Preserved callable-specific errors: `ErrFunctionTypeMismatch` for Closure annotations and `ErrNativeArgumentType` for native validators/type declarations.
+- Added tests for demand-driven validation, memoization, source-error preservation, and omitted optional null values.
+- Exact-HEAD CI is pending; local Go test execution is unavailable through the repository integration. The previous workflow failed before runner allocation and did not execute tests.
