@@ -613,6 +613,7 @@ func TestTableLineageGraphIndexStableSlotDenseMappingsAcrossInteriorDeletion(t *
 	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
 	if err != nil { t.Fatal(err) }
 	if err := next.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
+	if err := next.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
 	if _, ok := next.DensePositionForSlot(middleSlot); ok { t.Fatal("deleted slot resolved to a dense position") }
 	if got, ok := next.DensePositionForSlot(sourceSlot); !ok || got != 1 { t.Fatalf("source slot mapping = %d, %v; want dense position 1", got, ok) }
 	if got, ok := next.StableSlotForDensePosition(1); !ok || got != sourceSlot { t.Fatalf("dense position 1 maps to slot %d, %v; want %d", got, ok, sourceSlot) }
@@ -622,6 +623,7 @@ func TestTableLineageGraphIndexStableSlotDenseMappingsAcrossInteriorDeletion(t *
 	}})
 	if err != nil { t.Fatal(err) }
 	if err := added.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
+	if err := added.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
 	newSlot, ok := added.StableSlot("new")
 	if !ok { t.Fatal("new slot missing") }
 	if dense, ok := added.DensePositionForSlot(newSlot); !ok || dense != 2 { t.Fatalf("new slot maps to dense %d, %v; want 2", dense, ok) }
@@ -667,6 +669,7 @@ func TestTableLineageGraphIndexStableSlotDenseMappingsSurviveEdgeAndMetadataPatc
 	})
 	if err != nil { t.Fatal(err) }
 	if err := metadataPatched.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
+	if err := metadataPatched.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
 	for id, want := range map[string]int{"root": rootSlot, "branch": branchSlot, "source": sourceSlot} {
 		if got, ok := metadataPatched.StableSlot(id); !ok || got != want { t.Fatalf("%s stable slot = %d, %v; want %d", id, got, ok, want) }
 		dense, ok := metadataPatched.DensePositionForSlot(want)
