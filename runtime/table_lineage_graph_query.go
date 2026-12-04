@@ -527,6 +527,58 @@ func (i *TableLineageGraphIndex) OutputsDependingOnSources(sources []TableColumn
  }
  return result, nil
 }
+
+ // TableLineageOutputSources reports exact terminal source identities for one output.
+ type TableLineageOutputSources struct {
+  OutputName string `json:"outputName"`
+  Sources []TableColumnDependencySource `json:"sources"`
+ }
+
+ // SourcesDependingOnOutputs resolves the terminal sources of selected output
+ // roots. Output selector order is preserved; sources follow graph node order.
+ // Exact source paths are retained, and duplicate selectors are ignored.
+ func (i *TableLineageGraphIndex) SourcesDependingOnOutputs(outputNames []string) ([]TableLineageOutputSources, error) {
+  if i == nil { return nil, fmt.Errorf("cannot query outputs on a nil lineage graph index") }
+  result := make([]TableLineageOutputSources, 0, len(outputNames))
+  selected := make(map[string]struct{}, len(outputNames))
+  for _, name := range outputNames {
+   if name == "" { return nil, fmt.Errorf("output name must not be empty") }
+   if _, exists := selected[name]; exists { continue }
+   selected[name] = struct{}{}
+   rootID, exists := i.roots[name]
+   if !exists { return nil, fmt.Errorf("unknown lineage output %q", name) }
+   rootPosition, exists := i.positions[rootID]
+   if !exists { return nil, fmt.Errorf("lineage output %q references unknown root node %q", name, rootID) }
+   visited := make([]bool, len(i.graph.Nodes))
+   queue := make([]int, 1, len(i.graph.Nodes))
+   queue[0] = rootPosition
+   visited[rootPosition] = true
+   for head := 0; head < len(queue); head++ {
+    node := i.graph.Nodes[queue[head]]
+    for _, edge := range i.forward[node.ID] {
+     next, found := i.positions[edge.To]
+     if !found || visited[next] { continue }
+     visited[next] = true
+     queue = append(queue, next)
+    }
+   }
+   sources := make([]TableColumnDependencySource, 0)
+   sourceSeen := make(map[string]struct{})
+   for position, node := range i.graph.Nodes {
+    if !visited[position] || !node.Terminal { continue }
+    key := node.PlanNodeID + "\\x00" + node.Column + "\\x00" + fmt.Sprintf("%q", node.SourcePath)
+    if _, exists := sourceSeen[key]; exists { continue }
+    sourceSeen[key] = struct{}{}
+    sources = append(sources, TableColumnDependencySource{
+     NodeID: node.ID, PlanNodeID: node.PlanNodeID, Operation: node.Operation,
+     ColumnName: node.Column, Path: append([]string(nil), node.SourcePath...),
+    })
+   }
+   result = append(result, TableLineageOutputSources{OutputName:name, Sources:sources})
+  }
+  return result, nil
+ }
+
 // OutputsDependingOnSource returns output names that reach an exact terminal
 // source identity. Output order follows the graph's root order.
 func (i *TableLineageGraphIndex) OutputsDependingOnSource(planNodeID, sourceName string) []string {
