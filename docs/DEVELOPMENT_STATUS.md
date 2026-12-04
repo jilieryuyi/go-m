@@ -18,7 +18,7 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 | Lazy evaluation | Thunks, lazy let/list/record values and context-aware cycle detection implemented; conformance in progress | runtime/ |
 | Standard library | Initial pure-Go modules: Number, Logical, Text, List, Record and Table; conformance in progress | runtime/stdlib.go |
 | Section execution | Initial lazy section/member evaluation with shared exports and cross-section access | runtime/section.go |
-| Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage; full streaming and type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
+| Table execution | Initial schema/row model, lazy iterator pipelines, hash-assisted scalar joins/grouping, eager relational operators, incremental execution DAG/lifecycle, validated checkpoints, and atomic file-backed checkpoint storage with revision history and rollback; retention and full streaming/type conformance not implemented | runtime/table.go; runtime/table_incremental_execution_*.go |
 | Connectors | Not started | — |
 
 ## Completed foundation
@@ -7308,3 +7308,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Lock waits are bounded; stale locks are not automatically reclaimed and require operator inspection.
 - Added concurrent independent-instance regression coverage.
 - Network filesystem behavior and exact-HEAD CI remain unverified.
+
+
+## P7-705 — Checkpoint history and revision restore (2026-12-05)
+
+- File-store saves now archive immutable, checksummed revision envelopes by RunID and revision.
+- Added LoadRevision, ListRevisions, and RestoreRevision; rollback publishes a new revision and never rewinds the counter.
+- Archive writes are idempotent for identical retry payloads, covering a history-written/latest-publish-failed recovery window.
+- Added tests for history enumeration, historical snapshot reads, rollback, monotonic revision numbering, and RunID isolation.
+- History is append-only in this phase; automatic retention/pruning is deferred.
+- Exact-HEAD CI remains to be confirmed; no test pass is claimed.
