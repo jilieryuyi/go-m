@@ -32,6 +32,15 @@ func TestGroupAggregationDeclaredDependenciesAppearInPlanAndTrace(t *testing.T) 
 		trace[0].SourceColumns[0] != "amount" || trace[0].SourceColumns[1] != "tax" {
 		t.Fatalf("aggregate dependency trace = %#v", trace)
 	}
+	graph, graphErr := grouped.TraceColumnLineageGraph("total")
+	if graphErr != nil { t.Fatalf("aggregate graph: %v", graphErr) }
+	if err := graph.Validate(); err != nil { t.Fatalf("aggregate graph invalid: %v", err) }
+	if len(graph.Edges) != 2 { t.Fatalf("aggregate graph edges = %#v, want amount and tax", graph.Edges) }
+	dependencies := graph.DependencyMatrix()
+	if len(dependencies) != 1 || len(dependencies[0].SourceColumns) != 2 ||
+		dependencies[0].SourceColumns[0] != "amount" || dependencies[0].SourceColumns[1] != "tax" {
+		t.Fatalf("aggregate dependency matrix = %#v", dependencies)
+	}
 	if !strings.Contains(grouped.Explain(), "total<-[amount,tax]") {
 		t.Fatalf("Explain omitted aggregate dependencies: %s", grouped.Explain())
 	}
