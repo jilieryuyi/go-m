@@ -2945,3 +2945,8 @@ Scope: expose one table-wide de-duplicated graph, schema-ordered output roots, t
 ## P7-312 — Single-pass table lineage and impact paths
 
 Scope: build one shared table graph using a common traversal state; apply limits to the shared graph; expose concrete output-to-source paths for impact analysis. Acceptance: shared plan-node/column vertices expand once, roots remain schema ordered, paths are deterministic, and Join/Group/Project composition is covered. Status: implemented; exact-HEAD validation pending.
+
+
+## P7-450 — Fused Distinct ordering and rejected-duplicate semantics
+
+Cover the interaction between filtering and Distinct retention for both fused operator orders. Verify that a rejected first occurrence does not reserve a key, later accepted occurrences emit exactly once, and output order follows the first accepted occurrence. Compare full fused/composed Values, predicate invocation counts, and source cleanup. Next: broaden differential coverage to null and composite keys, including hashable versus structural-fallback equality paths; preserve the rule that exact-HEAD formatting, tests, race, vet, and CI must be reported separately.
