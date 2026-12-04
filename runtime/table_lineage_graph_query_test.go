@@ -572,12 +572,14 @@ func TestTableLineageGraphIndexConcurrentBFS(t *testing.T) {
 		go func(worker int) {
 			defer wait.Done()
 			budget := 32
+			start := nodeCount - budget
 			wantCount := budget
 			if worker%2 == 0 {
 				budget = nodeCount
+				start = 0
 				wantCount = nodeCount
 			}
-			result, err := index.breadthFirst(context.Background(), 0, false, LineageTraversalOptions{MaxStates: budget}, nil)
+			result, err := index.breadthFirst(context.Background(), start, false, LineageTraversalOptions{MaxStates: budget}, nil)
 			if err != nil {
 				errorsFound <- fmt.Errorf("worker %d: %w", worker, err)
 				return
