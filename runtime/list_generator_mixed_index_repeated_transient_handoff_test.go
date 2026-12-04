@@ -18,7 +18,7 @@ type listHandoffWaiterContext struct {
 }
 
 func (c *listHandoffWaiterContext) Value(key any) any {
-	if key == listHandoffWaiterIDKey{} {
+	if key == (listHandoffWaiterIDKey{}) {
 		return c.id
 	}
 	return c.Context.Value(key)
