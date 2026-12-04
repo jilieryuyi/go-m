@@ -114,3 +114,76 @@ func TestReorderColumnsDoesNotInventLineageForMissingFieldUseNull(t *testing.T) 
 		t.Fatalf("synthetic UseNull column received inferred lineage: %#v", plan.ColumnLineage)
 	}
 }
+
+
+func TestStatefulAndValueReplacementOperatorsPreserveColumnLineage(t *testing.T) {
+	cases := []struct {
+		name string
+		source string
+		operation string
+	}{
+		{"ReplaceValue", `Table.ReplaceValue(Table.FromRows({{1, "a"}}, {"id", "name"}), "a", "b", Replacer.ReplaceValue, {"name"})`, "ReplaceValue"},
+		{"FillDown", `Table.FillDown(Table.FromRows({{1, "a"}, {null, null}}, {"id", "name"}), {"id", "name"})`, "FillDown"},
+		{"FillUp", `Table.FillUp(Table.FromRows({{null, "a"}, {1, null}}, {"id", "name"}), {"id", "name"})`, "FillUp"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			value := evalWithStandardLibrary(t, tc.source)
+			table, ok := value.Table()
+			if !ok { t.Fatalf("%s returned %v", tc.name, value.Kind()) }
+			plan := table.Plan()
+			if plan.Operation != tc.operation || len(plan.ColumnLineage) != 2 {
+				t.Fatalf("%s plan lineage = %#v", tc.name, plan)
+			}
+			for i, name := range []string{"id", "name"} {
+				want := ColumnLineage{OutputName:name, SourceName:name, SourceOperation:"Materialized"}
+				if !reflect.DeepEqual(plan.ColumnLineage[i], want) {
+					t.Fatalf("%s lineage[%d] = %#v, want %#v", tc.name, i, plan.ColumnLineage[i], want)
+				}
+			}
+			graph, err := table.TraceTableLineageGraph()
+			if err != nil { t.Fatal(err) }
+			if err := graph.Validate(); err != nil { t.Fatalf("%s graph invalid: %v", tc.name, err) }
+			matrix := graph.DependencyMatrix()
+			if len(matrix) != 2 || !reflect.DeepEqual(matrix[0].SourceColumns, []string{"id"}) ||
+				!reflect.DeepEqual(matrix[1].SourceColumns, []string{"name"}) {
+				t.Fatalf("%s dependency matrix = %#v", tc.name, matrix)
+			}
+		})
+	}
+}
+
+func TestSplitColumnMapsGeneratedOutputsToOriginalSource(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name:"id"}, {Name:"full_name"}}, nil)
+	if err != nil { t.Fatal(err) }
+	splitter := FunctionValue(&NativeFunction{
+		Name:"SplitForLineage",
+		Parameters:[]NativeParameter{{Name:"value"}},
+		Implementation:func(args []Value) (Value, error) {
+			return ListValue(TextValue("Ada"), TextValue("Lovelace")), nil
+		},
+	})
+	value, err := tableSplitColumn([]Value{
+		TableValue(source), TextValue("full_name"), splitter,
+		ListValue(TextValue("first_name"), TextValue("last_name")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, ok := value.Table()
+	if !ok { t.Fatal("SplitColumn did not return a table") }
+	want := []ColumnLineage{
+		{OutputName:"id", SourceName:"id", SourceOperation:"Materialized"},
+		{OutputName:"first_name", SourceName:"full_name", SourceOperation:"Materialized"},
+		{OutputName:"last_name", SourceName:"full_name", SourceOperation:"Materialized"},
+	}
+	if !reflect.DeepEqual(table.Plan().ColumnLineage, want) {
+		t.Fatalf("SplitColumn lineage = %#v, want %#v", table.Plan().ColumnLineage, want)
+	}
+	graph, err := table.TraceTableLineageGraph()
+	if err != nil { t.Fatal(err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("SplitColumn graph invalid: %v", err) }
+	matrix := graph.DependencyMatrix()
+	if len(matrix) != 3 || !reflect.DeepEqual(matrix[1].SourceColumns, []string{"full_name"}) ||
+		!reflect.DeepEqual(matrix[2].SourceColumns, []string{"full_name"}) {
+		t.Fatalf("SplitColumn dependency matrix = %#v", matrix)
+	}
+}
