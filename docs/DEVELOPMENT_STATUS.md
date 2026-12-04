@@ -7778,3 +7778,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Captures the actual retry-owner identity through the evaluation host context, then verifies all followers rejoin the wait path after both handoffs.
 - Asserts cancellation wins over the ignored callback error, all surviving waiters receive their requested values, and exactly seven producer calls occur (two transient attempts plus five successful indices).
 - No production change was justified; Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-80)
+
+- Added `TestListGeneratorCachedIndexReadsBypassBlockedLaterProducer`.
+- Holds the producer inside index 1 after index 0 has been published, then runs 32 live cached-index readers and 8 canceled cached-index readers.
+- Confirms cached readers bypass the active producer, cancellation remains effective on cache hits, and no duplicate producer callback or state transition occurs.
+- The existing cache-before-wait ordering already satisfies the contract; no production change was justified. See `docs/P8-80.md`.
+- Go tests, race detector, vet, and exact-HEAD CI remain unverified.
