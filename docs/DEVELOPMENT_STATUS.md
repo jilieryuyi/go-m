@@ -7127,3 +7127,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - The aggregate also extracts affected output closures from the first and final snapshots, filtering each side to outputs that exist in that snapshot.
 - Added tests for a three-revision sequence with output addition/removal, deterministic affected-output ordering, preservation of transition diffs, and invalid input handling.
 - Formatting and Go test execution remain unverified in this environment; recent GitHub Actions runs fail without exposed step logs.
+
+
+## P7-665 — Multi-revision differential coverage and benchmark (2026-12-05)
+
+- Added deterministic randomized differential coverage over 40 scenarios, each containing 2–8 indexed revisions and 1–18 outputs. The test independently recomputes every adjacent index diff, reconstructs the stable first-seen affected-output union, and checks first/final indexed subgraphs against reference extraction.
+- Added `BenchmarkBuildTableLineageGraphRevisionImpact` using 12 revisions × 500 outputs and allocation reporting. Benchmark numbers are not yet available because Go execution is unavailable in this environment.
+- Formatting and Go test execution remain unverified; recent GitHub Actions failures expose no step logs.
