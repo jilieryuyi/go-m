@@ -7705,3 +7705,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Verifies that cancellation observed at the post-callback publication boundary prevents either terminal outcome from becoming shared state; a later live consumer can retry and produce the first item.
 - This extends P8-69's successful-value case to the complete generator callback outcome matrix. The existing P8-69 guard is reused; no duplicate runtime check was introduced.
 - See `docs/P8-70.md`. Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-71)
+
+- Added `TestListGeneratorCanceledOwnerOverridesIgnoredTransientErrorAndWaiterTakesOver`.
+- The producer callback deliberately ignores its canceled owner context and returns `ErrEvaluationRowLimit`; the owner must still receive `context.Canceled`, while a live waiter takes over and publishes one successful retry result.
+- Verifies the canceled attempt does not memoize the transient error or terminalize the shared generator. Reuses the P8-69 publication guard without duplicating runtime logic.
+- See `docs/P8-71.md`. Go tests, race detector, and vet remain unexecuted in this environment.
