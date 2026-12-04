@@ -5009,7 +5009,7 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The regression requires both causes to remain discoverable with `errors.Is`, rejects the partial result, and verifies source iterator cleanup runs exactly once.
 - This extends the lifecycle matrix from accumulator callbacks/cleanup to the upstream iterator boundary.
 - Test commit: `7bb619786d07f6adbf6bbc3d9d4e00bcb713e5b7`.
-- Hosted CI and local Go test validation are pending.
+- Actions run #4261 (`47254033868`) failed without exposing steps or logs; test execution is unconfirmed, so this is infrastructure-inconclusive. Local Go test validation remains pending.
 
 
 ## P7-412 — Reject grouped results after source cleanup failure (2026-12-04)
@@ -5018,4 +5018,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The test requires the cleanup error to be returned, the otherwise-complete result to be discarded, and `Close` to run exactly once.
 - Together with P7-411, this covers both cancellation-plus-cleanup failure and cleanup failure after normal exhaustion.
 - Test commit: `7e774d7eca0f4ed7af2554cf94fd49abf3577675`.
-- Hosted CI and local Go test validation are pending.
+- Actions run #4265 (`47254108883`) failed without exposing steps or logs; test execution is unconfirmed, so this is infrastructure-inconclusive. Local Go test validation remains pending.
