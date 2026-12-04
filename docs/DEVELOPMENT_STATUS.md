@@ -5854,3 +5854,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - CI remains blocked without step metadata or logs; no test pass is claimed.
 
 - Additional lazy-native regression coverage confirms declarative type validation is demand-driven: unused invalid arguments remain unforced, while demanded invalid arguments fail with `ErrNativeArgumentType`.
+
+
+## P7-530 — Named function parameter compatibility and higher-order calls (2026-12-04)
+
+- Function type assignability now requires exact parameter identifier compatibility. Named and unnamed parameters are not interchangeable because M calls can bind by name.
+- Added semantic and runtime tests for matching/mismatching names and missing names.
+- Added parser-to-runtime higher-order function argument tests and `Type.FunctionReturn` reflection coverage.
+- CI has not supplied actionable diagnostics; no local test pass is claimed.
