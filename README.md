@@ -74,6 +74,7 @@ See:
 - [P8-24 — Embedded record interoperability audit](docs/P8-24.md)
 - [P8-25 — Embedded-document composition and lifecycle](docs/P8-25.md)
 - [P8-26 — Embedded record field introspection](docs/P8-26.md)
+- [P8-27 — Record introspection registration and laziness repair](docs/P8-27.md)
   - Metadata and declared-type preservation, malformed-handle safety, and codec boundary regressions
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
