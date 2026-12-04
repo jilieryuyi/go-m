@@ -376,7 +376,7 @@ type valueEqualityPair struct {
 	rightValue  Value
 }
 
-const valueEqualityPairRetainedBytes int64 = 96
+const valueEqualityPairRetainedBytes int64 = 384
 
 func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
 	if count <= 0 {
