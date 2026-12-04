@@ -7020,3 +7020,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added a 512-edge deep-chain differential test and complete path-length assertion.
 - Added high-fan-out benchmarks at 8, 32, and 128 branches across 16 roots.
 - No local Go execution is available; exact-HEAD gofmt, tests, race, vet, and benchmark results remain unverified. CI diagnostics from the previous batch remain unavailable.
+
+### P7-654 CI follow-up
+
+- GitHub Actions run #5944 for commit 4c70b411 completed with failure in the test job.
+- The jobs endpoint again returned no step summaries and no log URL. The workflow's test-report artifact has not yet been confirmed available; the cause of the failure remains unknown.
+- The newly added stress tests are committed but cannot be represented as passing until a test report or successful run is available.
