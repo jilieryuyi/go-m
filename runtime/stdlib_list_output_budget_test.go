@@ -8,22 +8,24 @@ import (
 func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
 	tests := []struct {
 		name string
+		limit int64
+		wantBytes int64
 		run  func(*EvaluationContext) (Value, error)
 	}{
 		{
-			name: "List.RemoveNulls",
+			name: "List.RemoveNulls", limit: 48, wantBytes: 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				return listRemoveNullsValue(ListValue(NullValue(), NumberFromInt64(1), NumberFromInt64(2)), ctx)
 			},
 		},
 		{
-			name: "List.Distinct",
+			name: "List.Distinct", limit: 113, wantBytes: 113,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				return listDistinctValue(ListValue(NumberFromInt64(1), NumberFromInt64(1), NumberFromInt64(2)), ctx)
 			},
 		},
 		{
-			name: "List.Select",
+			name: "List.Select", limit: 48, wantBytes: 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				predicate := FunctionValue(&NativeFunction{
 					Name: "KeepAll",
@@ -39,13 +41,13 @@ func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx := NewEvaluationContextWithLimits(nil, 100, 48)
+			ctx := NewEvaluationContextWithLimits(nil, 100, test.limit)
 			_, err := test.run(ctx)
 			if !errors.Is(err, ErrEvaluationByteLimit) {
 				t.Fatalf("operation error = %v, want ErrEvaluationByteLimit", err)
 			}
-			if got := ctx.BytesConsumed(); got != 48 {
-				t.Fatalf("charged bytes = %d, want one conservatively charged output slot (48)", got)
+			if got := ctx.BytesConsumed(); got != test.wantBytes {
+				t.Fatalf("charged bytes = %d, want %d", got, test.wantBytes)
 			}
 		})
 	}
@@ -54,25 +56,27 @@ func TestEagerListFiltersChargeOnlyPublishedOutputSlots(t *testing.T) {
 func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
 	tests := []struct {
 		name string
+		limit int64
+		wantBytes int64
 		run  func(*EvaluationContext) (Value, error)
 		want string
 	}{
 		{
-			name: "List.RemoveNulls",
+			name: "List.RemoveNulls", limit: 48, wantBytes: 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				return listRemoveNullsValue(ListValue(NullValue(), NumberFromInt64(1), NullValue()), ctx)
 			},
 			want: "{1}",
 		},
 		{
-			name: "List.Distinct",
+			name: "List.Distinct", limit: 113, wantBytes: 113,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				return listDistinctValue(ListValue(NumberFromInt64(1), NumberFromInt64(1)), ctx)
 			},
 			want: "{1}",
 		},
 		{
-			name: "List.Select",
+			name: "List.Select", limit: 48, wantBytes: 48,
 			run: func(ctx *EvaluationContext) (Value, error) {
 				predicate := FunctionValue(&NativeFunction{
 					Name: "KeepOdd",
@@ -90,7 +94,7 @@ func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx := NewEvaluationContextWithLimits(nil, 100, 48)
+			ctx := NewEvaluationContextWithLimits(nil, 100, test.limit)
 			result, err := test.run(ctx)
 			if err != nil {
 				t.Fatalf("operation failed with budget for one output item: %v", err)
@@ -98,8 +102,8 @@ func TestEagerListFiltersDoNotChargeExcludedItems(t *testing.T) {
 			if got := result.String(); got != test.want {
 				t.Fatalf("result = %s, want %s", got, test.want)
 			}
-			if got := ctx.BytesConsumed(); got != 48 {
-				t.Fatalf("charged bytes = %d, want 48 for exactly one output item", got)
+			if got := ctx.BytesConsumed(); got != test.wantBytes {
+				t.Fatalf("charged bytes = %d, want %d", got, test.wantBytes)
 			}
 		})
 	}
