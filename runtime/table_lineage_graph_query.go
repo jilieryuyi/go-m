@@ -524,6 +524,38 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	options LineageTraversalOptions,
 	visitor func(currentPosition, nextPosition int) bool,
 ) (lineageBFSResult, error) {
+	maxStates := options.MaxStates
+	if maxStates == 0 && i != nil {
+		maxStates = len(i.graph.Nodes)
+	}
+	workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
+	workspace.denseStateCount = 0
+	if i != nil && shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
+		workspace.denseStateCount = len(i.graph.Nodes)
+	}
+	defer releaseLineageIndexWorkspace(workspace)
+	return i.breadthFirstWithWorkspace(ctx, startPosition, reverse, options, visitor, workspace)
+}
+
+func releaseLineageIndexWorkspace(workspace *lineageTraversalWorkspace[int, int]) {
+	if workspace == nil {
+		return
+	}
+	if cap(workspace.queue) <= lineageWorkspaceMaxQueueCapacity &&
+		cap(workspace.denseVisited) <= lineageWorkspaceMaxDenseCapacity &&
+		workspace.maxVisitedCount <= lineageWorkspaceMaxQueueCapacity {
+		lineageIndexWorkspacePool.Put(workspace)
+	}
+}
+
+func (i *TableLineageGraphIndex) breadthFirstWithWorkspace(
+	ctx context.Context,
+	startPosition int,
+	reverse bool,
+	options LineageTraversalOptions,
+	visitor func(currentPosition, nextPosition int) bool,
+	workspace *lineageTraversalWorkspace[int, int],
+) (lineageBFSResult, error) {
 	if err := validateLineageTraversal(ctx, options); err != nil {
 		return lineageBFSResult{}, err
 	}
@@ -556,18 +588,9 @@ func (i *TableLineageGraphIndex) breadthFirst(
 		// node count is the exact upper bound for an unlimited node traversal.
 		maxStates = len(i.graph.Nodes)
 	}
-		workspace := lineageIndexWorkspacePool.Get().(*lineageTraversalWorkspace[int, int])
-	workspace.denseStateCount = 0
-	if shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
-		workspace.denseStateCount = len(i.graph.Nodes)
+		if workspace == nil {
+		return lineageBFSResult{}, fmt.Errorf("lineage traversal workspace must not be nil")
 	}
-	defer func() {
-		if cap(workspace.queue) <= lineageWorkspaceMaxQueueCapacity &&
-			cap(workspace.denseVisited) <= lineageWorkspaceMaxDenseCapacity &&
-			workspace.maxVisitedCount <= lineageWorkspaceMaxQueueCapacity {
-			lineageIndexWorkspacePool.Put(workspace)
-		}
-	}()
 	stopErr := fmt.Errorf("lineage traversal stopped by visitor")
 	err := walkLineageStates(
 		ctx,
