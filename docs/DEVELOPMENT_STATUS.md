@@ -4983,3 +4983,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Runtime implementation is unchanged; this closes the failure-path coverage for P7-407's Result-phase accounting.
 - Test commit: `3f5cc3ef4b3e842536fd3f5c3919b2203fbaea05`.
 - Exact test-commit Actions run #4244 (`47253390244`) failed with zero job steps exposed; no runner/test execution is confirmed, so this is infrastructure-inconclusive rather than a Go test failure. Local Go test validation is also pending.
+
+
+## P7-409 — Preserve accumulator Result and budget errors (2026-12-04)
+
+- Added a failure-path regression where an accumulator's `Result` both returns its own sentinel error and reports retained-memory growth beyond the EvaluationContext byte limit.
+- The test requires both errors to remain discoverable with `errors.Is`, rejects the partial result, verifies accumulator `Close` executes, and confirms temporary working-set bytes are fully refunded.
+- Runtime behavior already joined callback and accounting errors in P7-407; this change locks that contract with regression coverage.
+- Test commit: `0fe723414aecd38a4eadc5399a9b5dded1abe71b`.
+- Hosted CI and local Go test validation are pending.
