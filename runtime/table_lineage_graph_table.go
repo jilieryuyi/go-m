@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -151,6 +152,25 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 		result.Roots = append(result.Roots, TableLineageRoot{OutputName:column.Name, NodeID:rootID})
 	}
 	return result, nil
+}
+
+// MarshalJSON validates the table graph before serialization.
+func (g TableLineageGraph) MarshalJSON() ([]byte, error) {
+	type plain TableLineageGraph
+	if err := g.Validate(); err != nil { return nil, err }
+	return json.Marshal(plain(g))
+}
+
+// UnmarshalJSON validates graph identities and reachability before exposing data.
+func (g *TableLineageGraph) UnmarshalJSON(data []byte) error {
+	if g == nil { return fmt.Errorf("cannot unmarshal table lineage graph into nil receiver") }
+	type plain TableLineageGraph
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil { return err }
+	result := TableLineageGraph(decoded)
+	if err := result.Validate(); err != nil { return err }
+	*g = result
+	return nil
 }
 
 func (g TableLineageGraph) Validate() error {
