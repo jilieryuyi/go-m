@@ -2975,3 +2975,8 @@ Support the M comparer-function form of `Table.Distinct`. Invoke the comparer wi
 ## P7-455 — Table.Group comparer support
 
 Verify M comparer behavior for scalar and composite keys, preserve `groupKind` optional argument positioning, propagate comparator errors and cancellation, and ensure custom comparers bypass hash indexing. Follow with differential tests against default equality, budget/cancellation/retry coverage, and exact-HEAD Go formatting, compilation, unit/race tests, vet and CI.
+
+
+## P7-456 — NestedJoin comparer compatibility
+
+Continue checking the internal-use-only `keyEqualityComparers` contract against representative Power Query behavior. Validate multi-key comparer ordering, all JoinKind variants, cancellation, memory-budget accounting for the linear candidate scan, and failure/retry behavior. Then verify the NestedJoin → ExpandTableColumn pipeline and run exact-HEAD gofmt, compilation, unit/race tests, vet and CI.
