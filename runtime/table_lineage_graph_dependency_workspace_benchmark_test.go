@@ -209,3 +209,53 @@ func BenchmarkTableColumnDependencyStructuredPathDepth(b *testing.B) {
 		})
 	}
 }
+
+
+func benchmarkDependencyHighFanoutFixture(b *testing.B, rootCount, fanout int) ([]TableLineageRoot, map[string]ColumnLineageGraphNode, map[string][]ColumnLineageGraphEdge) {
+	b.Helper()
+	roots := make([]TableLineageRoot, rootCount)
+	byID := make(map[string]ColumnLineageGraphNode, rootCount+fanout+1)
+	adj := make(map[string][]ColumnLineageGraphEdge, rootCount+fanout)
+	for i := 0; i < fanout; i++ {
+		id := fmt.Sprintf("branch-%d", i)
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Transform", Column: id}
+		adj[id] = []ColumnLineageGraphEdge{{From: id, To: "shared-source", SourcePath: []string{"branch", fmt.Sprintf("field-%d", i)}}}
+	}
+	byID["shared-source"] = ColumnLineageGraphNode{ID: "shared-source", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true}
+	for i := 0; i < rootCount; i++ {
+		id := fmt.Sprintf("root-%d", i)
+		roots[i] = TableLineageRoot{OutputName: id, NodeID: id}
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Project", Column: id}
+		edges := make([]ColumnLineageGraphEdge, fanout)
+		for branch := 0; branch < fanout; branch++ {
+			edges[branch] = ColumnLineageGraphEdge{From: id, To: fmt.Sprintf("branch-%d", branch), SourcePath: []string{fmt.Sprintf("input-%d", i)}}
+		}
+		adj[id] = edges
+	}
+	return roots, byID, adj
+}
+
+func BenchmarkTableColumnDependencyDenseIndexHighFanout(b *testing.B) {
+	for _, fanout := range []int{8, 32, 128} {
+		b.Run(fmt.Sprintf("fanout_%d", fanout), func(b *testing.B) {
+			roots, byID, adj := benchmarkDependencyHighFanoutFixture(b, 16, fanout)
+			b.Run("dense_index_path_ids", func(b *testing.B) {
+				workspace := &tableColumnDependencyWorkspace{}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for n := 0; n < b.N; n++ {
+					rows := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, workspace)
+					dependencyWorkspaceBenchmarkSink = len(rows)
+				}
+			})
+			b.Run("formatted_reference", func(b *testing.B) {
+				b.ReportAllocs()
+				b.ResetTimer()
+				for n := 0; n < b.N; n++ {
+					rows := referenceTableColumnDependencyRows(roots, byID, adj)
+					dependencyWorkspaceBenchmarkSink = len(rows)
+				}
+			})
+		})
+	}
+}
