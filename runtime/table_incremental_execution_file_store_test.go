@@ -342,3 +342,29 @@ func TestIncrementalExecutionFileStoreCleanupDoesNotDeleteRecentTemporaryFiles(t
 	if len(removed) != 0 { t.Fatalf("removed = %v; want none", removed) }
 	if _, err := os.Stat(temp); err != nil { t.Fatalf("recent temp was removed: %v", err) }
 }
+
+func TestIncrementalExecutionFileStoreCleanupIsolatedByRunID(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	first, err := NewTableIncrementalExecutionRun("cleanup-first", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	second, err := NewTableIncrementalExecutionRun("cleanup-second", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	if err := store.Save(first.Snapshot()); err != nil { t.Fatal(err) }
+	if err := store.Save(second.Snapshot()); err != nil { t.Fatal(err) }
+	firstTemp := filepath.Join(store.historyDirectory(first.Snapshot().RunID), ".history-first.tmp")
+	secondTemp := filepath.Join(store.historyDirectory(second.Snapshot().RunID), ".history-second.tmp")
+	for _, path := range []string{firstTemp, secondTemp} {
+		if err := os.WriteFile(path, []byte("partial"), 0o600); err != nil { t.Fatal(err) }
+		old := time.Now().Add(-2 * time.Hour)
+		if err := os.Chtimes(path, old, old); err != nil { t.Fatal(err) }
+	}
+	removed, err := store.CleanupTemporaryFiles(first.Snapshot().RunID, time.Hour)
+	if err != nil { t.Fatal(err) }
+	if len(removed) != 1 || removed[0] != firstTemp {
+		t.Fatalf("removed = %v; want only %q", removed, firstTemp)
+	}
+	if _, err := os.Stat(secondTemp); err != nil {
+		t.Fatalf("cleanup for first run removed second run's temp file: %v", err)
+	}
+}
