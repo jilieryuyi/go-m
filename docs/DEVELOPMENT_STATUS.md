@@ -5448,3 +5448,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression assertions for same-named fields from separate Combine inputs and for qualified identities in joined Group aggregation impact reports.
 - Documentation: [P7-488](P7-488.md).
 - Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
+
+
+## P7-489 — Exact-source lineage impact queries (2026-12-04)
+
+- Added `TraceColumnImpactReportBySource(planNodeID, sourceName)` to trace output paths from one exact terminal source.
+- Added `TableLineageGraph.OutputsDependingOnSource(planNodeID, sourceName)` to list outputs affected by one source field identity.
+- Preserved the name-only impact API and documented its ambiguity for duplicate field names across inputs.
+- Added Combine regression coverage proving the two same-named `id` source nodes can be queried independently.
+- Documentation: [P7-489](P7-489.md).
+- Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
