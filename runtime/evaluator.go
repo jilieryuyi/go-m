@@ -555,7 +555,6 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				pair.leftReady, pair.rightReady = false, false
 				pair.leftValue, pair.rightValue = Value{}, Value{}
 			} else {
-				if err := context.consumeRows(1); err != nil { return false, err }
 				var err error
 				childLeft, err = pair.left.ListItem(context, pair.index)
 				if err != nil { return false, err }
@@ -563,7 +562,6 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				if err != nil { return false, err }
 			}
 		} else {
-			if err := context.consumeRows(1); err != nil { return false, err }
 			leftField, err := pair.left.RecordFieldAtWithContext(pair.index, context)
 			if err != nil { return false, err }
 			rightField, err := pair.right.RecordFieldAtWithContext(pair.index, context)
