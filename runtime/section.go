@@ -17,6 +17,11 @@ type SectionEnvironment struct {
 	Exports Value
 }
 
+type sharedDefinition struct {
+	section *SectionEnvironment
+	host    bool
+}
+
 // EvaluateProgram evaluates an expression document or initializes a section
 // document. A single section returns its shared-member record; multiple
 // sections return a record keyed by section name containing all members.
@@ -50,9 +55,28 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 	programScope := environment.Child()
 	sectionEnvironments := make([]*SectionEnvironment, 0, len(program.Sections))
 	sectionFields := make([]RecordField, 0, len(program.Sections))
-	sharedDefinitions := make(map[string][]*SectionEnvironment)
+	sharedDefinitions := make(map[string][]sharedDefinition)
 	sharedOrder := make([]string, 0)
 	sharedSeen := make(map[string]struct{})
+	sectionNames := make(map[string]struct{}, len(program.Sections))
+	for _, declaration := range program.Sections {
+		sectionNames[declaration.Name.Name] = struct{}{}
+	}
+	// Caller-provided environment bindings are part of the host global scope.
+	// Walk nearest-to-farthest so ordinary lexical shadowing is retained.
+	for scope := environment; scope != nil; scope = scope.Parent() {
+		for _, name := range scope.LocalNames() {
+			if _, isSectionName := sectionNames[name]; isSectionName {
+				continue
+			}
+			if _, exists := sharedSeen[name]; exists {
+				continue
+			}
+			sharedSeen[name] = struct{}{}
+			sharedOrder = append(sharedOrder, name)
+			sharedDefinitions[name] = append(sharedDefinitions[name], sharedDefinition{host: true})
+			}
+		}
 
 	for _, declaration := range program.Sections {
 		section, err := e.evaluateSectionSnapshot(declaration, programScope)
@@ -73,19 +97,33 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 				sharedSeen[name] = struct{}{}
 				sharedOrder = append(sharedOrder, name)
 			}
-			sharedDefinitions[name] = append(sharedDefinitions[name], section)
+			sharedDefinitions[name] = append(sharedDefinitions[name], sharedDefinition{section: section})
 		}
 	}
 
 	sharedFields := make([]LazyRecordField, 0, len(sharedOrder))
 	for _, name := range sharedOrder {
 		memberName := name
-		definitions := append([]*SectionEnvironment(nil), sharedDefinitions[name]...)
+		definitions := append([]sharedDefinition(nil), sharedDefinitions[name]...)
 		thunk := NewThunk(func(context *EvaluationContext) (Value, error) {
 			if len(definitions) != 1 {
-				return Value{}, fmt.Errorf("%w: shared member %q has %d definitions", ErrAmbiguousSharedMember, memberName, len(definitions))
+				sectionOnly := true
+				for _, definition := range definitions {
+					if definition.host {
+						sectionOnly = false
+						break
+					}
+				}
+				if sectionOnly {
+					return Value{}, fmt.Errorf("%w: shared member %q has %d definitions", ErrAmbiguousSharedMember, memberName, len(definitions))
+				}
+				return Value{}, fmt.Errorf("%w: global name %q has %d definitions", ErrAmbiguousGlobalBinding, memberName, len(definitions))
 			}
-			return definitions[0].Scope.GetWithContext(memberName, context)
+			definition := definitions[0]
+			if definition.host {
+				return environment.GetWithContext(memberName, context)
+			}
+			return definition.section.Scope.GetWithContext(memberName, context)
 		})
 		if err := programScope.DefineThunk(memberName, thunk); err != nil {
 			return Value{}, err
