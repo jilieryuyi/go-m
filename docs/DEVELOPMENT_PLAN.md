@@ -4014,3 +4014,13 @@ Next: inspect shared cancellation/wakeup paths and test custom contexts that can
 - [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
 
 Next: audit cancellation and condition broadcasts under repeated producer handoff and transient-error retries, including waiters arriving as `generating` changes; focus on missed wakeups and producer ownership handoff.
+
+
+## P8-79 — Mixed-index repeated transient producer handoff
+
+- [x] Add 24 mixed-index waiters and an initial transient failure.
+- [x] Identify and cancel the actual retry owner while its callback ignores cancellation and returns a transient error.
+- [x] Verify a remaining waiter takes ownership and serves the full prefix without duplicate production.
+- [ ] Execute focused tests, full tests, race detector, vet, and exact-HEAD CI on a functioning runner.
+
+Next: inspect producer handoff fairness and cancellation storms under repeated transient failures, including a waiter whose requested index is already cached while a later-index producer remains active.
