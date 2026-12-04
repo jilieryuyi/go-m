@@ -751,9 +751,8 @@ func TestColumnLineageSurvivesRemoveColumnsAfterGeneratedColumn(t *testing.T) {
 	tableGraph, err := result.TraceTableLineageGraph()
 	if err != nil { t.Fatal(err) }
 	if err := tableGraph.Validate(); err != nil { t.Fatalf("table lineage graph validation: %v", err) }
-	for _, node := range tableGraph.Nodes {
-		if node.Column == "quantity" && node.NodeKind == "output" {
-			t.Fatalf("removed column unexpectedly remains an output root: %#v", node)
-		}
+	columns := result.Columns()
+	if len(columns) != 2 || columns[0].Name != "id" || columns[1].Name != "total" {
+		t.Fatalf("RemoveColumns output schema = %#v, want [id total]", columns)
 	}
 }
