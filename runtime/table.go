@@ -881,8 +881,9 @@ func (t *Table) groupWithStats(context *EvaluationContext, keys []string, aggreg
 	}
 	// Group descriptors, retained row references, and the optional hash
 	// index are temporary working state. Roll their byte reservations back
-	// on every exit; the input snapshot and constructed output tables have
-	// independent lifetimes and remain charged to the evaluation context.
+	// on every exit. The detached input snapshot has its own reservation,
+	// released when this blocking operation returns; constructed output tables
+	// retain their independent charges in the evaluation context.
 	var groupWorkingBytes int64
 	defer func() {
 		if groupWorkingBytes > 0 {
