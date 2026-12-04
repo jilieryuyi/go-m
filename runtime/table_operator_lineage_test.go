@@ -77,3 +77,40 @@ func TestTransformColumnNamesPlanRecordsRenameLineage(t *testing.T) {
 		t.Fatalf("lineage trace = %#v, want %#v", trace, want[0])
 	}
 }
+
+
+func TestReorderColumnsPlanRecordsPassThroughLineage(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ReorderColumns(Table.AddColumn(Table.FromRows({{6}}, {"id"}), "total", each [id] * 2), {"total", "id"})`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("ReorderColumns returned %v", value.Kind()) }
+	plan := table.Plan()
+	if plan.Operation != "ReorderColumns" || len(plan.ColumnLineage) != 2 {
+		t.Fatalf("ReorderColumns plan = %#v", plan)
+	}
+	want := []ColumnLineage{
+		{OutputName: "total", SourceName: "total", SourceOperation: "AddColumn"},
+		{OutputName: "id", SourceName: "id", SourceOperation: "AddColumn"},
+	}
+	for i := range want {
+		if !reflect.DeepEqual(plan.ColumnLineage[i], want[i]) {
+			t.Fatalf("lineage[%d] = %#v, want %#v", i, plan.ColumnLineage[i], want[i])
+		}
+	}
+	graph, err := table.TraceColumnLineageGraph("total")
+	if err != nil { t.Fatal(err) }
+	if len(graph.Nodes) != 3 || graph.Nodes[0].Column != "total" ||
+		graph.Nodes[1].Column != "total" || graph.Nodes[2].Column != "id" {
+		t.Fatalf("ReorderColumns lineage graph = %#v", graph.Nodes)
+	}
+}
+
+func TestReorderColumnsDoesNotInventLineageForMissingFieldUseNull(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.ReorderColumns(Table.FromRows({{1}}, {"id"}), {"missing", "id"}, MissingField.UseNull)`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("ReorderColumns returned %v", value.Kind()) }
+	plan := table.Plan()
+	if len(plan.ColumnLineage) != 1 || plan.ColumnLineage[0].OutputName != "id" ||
+		plan.ColumnLineage[0].SourceName != "id" {
+		t.Fatalf("synthetic UseNull column received inferred lineage: %#v", plan.ColumnLineage)
+	}
+}
