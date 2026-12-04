@@ -79,6 +79,24 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			}
 			return body(scope, context)
 		})
+	case *ast.FunctionExpr:
+		if node.Body == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, ErrInvalidClosure
+			})
+		}
+		body := e.compileExpressionNode(node.Body)
+		function := node
+		return withDepth(func(environment *Environment, _ *EvaluationContext) (Value, error) {
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
+			closure, err := newCompiledClosure(function, environment, e, body)
+			if err != nil {
+				return Value{}, err
+			}
+			return FunctionValue(closure), nil
+		})
 	case *ast.Literal:
 		snapshot := *node
 		return withDepth(func(_ *Environment, _ *EvaluationContext) (Value, error) {
