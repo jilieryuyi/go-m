@@ -548,6 +548,14 @@ func NewStandardLibrary() (map[string]Value, error) {
 						SourceOperation: sourceOperation,
 					}
 				}
+				if dependencies, complete := addColumnExpressionDependencies(a[2], table); complete {
+					result.columnLineage = append(result.columnLineage, ColumnLineage{
+						OutputName: name,
+						SourceOperation: sourceOperation,
+					SourceInputIndex: 0,
+					SourceColumns: dependencies,
+					})
+				}
 				return TableValue(result), nil
 			}),
 			stdlibFunction("Table.TransformColumnTypes", []string{"table", "transformOperations", "culture"}, nil, func(a []Value, ctx *EvaluationContext) (Value, error) {
