@@ -13,38 +13,12 @@ func BuildTableLineageGraphIndexImpactSubgraph(before, after *TableLineageGraphI
 	if after == nil || !after.initialized {
 		return TableLineageGraphImpactSubgraph{}, fmt.Errorf("after lineage index must be initialized")
 	}
-	diff, err := DiffTableLineageGraphs(before.graph, after.graph)
+	diff, err := DiffTableLineageGraphIndexes(before, after)
 	if err != nil {
 		return TableLineageGraphImpactSubgraph{}, fmt.Errorf("diff indexed lineage graphs: %w", err)
 	}
-
-	outputs := make([]string, 0, len(diff.AffectedOutputs)+len(diff.OutputChanges))
-	seen := make(map[string]struct{}, cap(outputs))
-	for _, name := range diff.AffectedOutputs {
-		if _, exists := seen[name]; exists { continue }
-		seen[name] = struct{}{}
-		outputs = append(outputs, name)
-	}
-	for _, change := range diff.OutputChanges {
-		if _, exists := seen[change.OutputName]; exists { continue }
-		seen[change.OutputName] = struct{}{}
-		outputs = append(outputs, change.OutputName)
-	}
-
-	beforeNames := existingLineageOutputNames(before.graph, outputs)
-	afterNames := existingLineageOutputNames(after.graph, outputs)
-	result := TableLineageGraphImpactSubgraph{AffectedOutputs: outputs, Diff: diff}
-	if len(beforeNames) > 0 {
-		result.Before, err = before.SubgraphForOutputs(beforeNames)
-		if err != nil { return TableLineageGraphImpactSubgraph{}, fmt.Errorf("extract indexed before impact subgraph: %w", err) }
-	}
-	if len(afterNames) > 0 {
-		result.After, err = after.SubgraphForOutputs(afterNames)
-		if err != nil { return TableLineageGraphImpactSubgraph{}, fmt.Errorf("extract indexed after impact subgraph: %w", err) }
-	}
-	return result, nil
+	return buildTableLineageGraphIndexImpactSubgraph(before, after, diff)
 }
-
 
 // ApplyGraphSnapshotWithImpact reconciles the index with a target snapshot and
 // returns both the new immutable index and the before/after subgraphs affected
