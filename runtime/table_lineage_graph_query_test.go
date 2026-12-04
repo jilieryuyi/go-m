@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand"
 	"strings"
 	"testing"
 )
@@ -289,6 +290,75 @@ func TestTableLineageGraphIndexSharedBFSVisitorStopsOnDiscovery(t *testing.T) {
 		}
 		if len(result.order) != 2 {
 			t.Fatalf("breadthFirst(reverse=%v) visited %d nodes, want start plus first discovery", direction.reverse, len(result.order))
+		}
+	}
+}
+
+
+func TestTableLineageGraphIndexRandomDAGMatchesGraphQueries(t *testing.T) {
+	for seed := int64(1); seed <= 24; seed++ {
+		rng := rand.New(rand.NewSource(seed))
+		const nodeCount = 24
+		graph := ColumnLineageGraph{
+			Nodes: make([]ColumnLineageGraphNode, nodeCount),
+			Edges: make([]ColumnLineageGraphEdge, 0, nodeCount*2),
+		}
+		for position := range graph.Nodes {
+			id := fmt.Sprintf("n%d", position)
+			graph.Nodes[position] = ColumnLineageGraphNode{
+				ID: id, PlanNodeID: fmt.Sprintf("p%d", position), Column: id,
+			}
+		}
+		// Edges only point from lower to higher positions, guaranteeing a DAG.
+		// Keep insertion order deterministic so shortest-path tie breaking is
+		// compared under exactly the same adjacency ordering.
+		for from := 0; from < nodeCount; from++ {
+			for to := from + 1; to < nodeCount; to++ {
+				if rng.Intn(7) == 0 {
+					graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
+						From: graph.Nodes[from].ID, To: graph.Nodes[to].ID,
+					})
+				}
+			}
+		}
+		if err := graph.Validate(); err != nil {
+			t.Fatalf("seed %d: generated graph is invalid: %v", seed, err)
+		}
+		index, err := NewTableLineageGraphIndex(TableLineageGraph{
+			Nodes: graph.Nodes, Edges: graph.Edges,
+		})
+		if err != nil {
+			t.Fatalf("seed %d: create index: %v", seed, err)
+		}
+
+		for from := 0; from < nodeCount; from++ {
+			startID := graph.Nodes[from].ID
+			wantUpstream := graph.Upstream(startID)
+			gotUpstream, err := index.UpstreamWithContext(context.Background(), startID, LineageTraversalOptions{})
+			if err != nil {
+				t.Fatalf("seed %d: indexed upstream(%s): %v", seed, startID, err)
+			}
+			if !reflect.DeepEqual(gotUpstream, wantUpstream) {
+				t.Fatalf("seed %d: upstream(%s) mismatch\n got: %#v\nwant: %#v", seed, startID, gotUpstream, wantUpstream)
+			}
+
+			wantDownstream := graph.Downstream(startID)
+			gotDownstream, err := index.DownstreamWithContext(context.Background(), startID, LineageTraversalOptions{})
+			if err != nil {
+				t.Fatalf("seed %d: indexed downstream(%s): %v", seed, startID, err)
+			}
+			if !reflect.DeepEqual(gotDownstream, wantDownstream) {
+				t.Fatalf("seed %d: downstream(%s) mismatch\n got: %#v\nwant: %#v", seed, startID, gotDownstream, wantDownstream)
+			}
+
+			for to := 0; to < nodeCount; to++ {
+				toID := graph.Nodes[to].ID
+				wantPath, wantOK := graph.FindPath(startID, toID)
+				gotPath, gotOK := index.FindPath(startID, toID)
+				if gotOK != wantOK || !reflect.DeepEqual(gotPath, wantPath) {
+					t.Fatalf("seed %d: path %s -> %s mismatch\n got: %#v (found=%v)\nwant: %#v (found=%v)", seed, startID, toID, gotPath, gotOK, wantPath, wantOK)
+				}
+			}
 		}
 	}
 }
