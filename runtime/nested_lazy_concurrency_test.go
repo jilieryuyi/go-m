@@ -306,3 +306,77 @@ func TestNestedLazyRepeatedCanceledOwnersRemainRetryable(t *testing.T) {
 		t.Fatalf("evaluator calls = %d, want %d", got, canceledOwners+1)
 	}
 }
+
+
+func TestThunkWaitingCallerCancellationDoesNotCancelOwner(t *testing.T) {
+	ownerEntered := make(chan struct{})
+	releaseOwner := make(chan struct{})
+	var calls atomic.Int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls.Add(1)
+		close(ownerEntered)
+		<-releaseOwner
+		return NumberFromInt64(377), nil
+	})
+
+	ownerResult := make(chan error, 1)
+	go func() {
+		value, err := thunk.Force(NewEvaluationContext())
+		if err == nil && value.String() != "377" {
+			err = ErrTypeMismatch
+		}
+		ownerResult <- err
+	}()
+	select {
+	case <-ownerEntered:
+	case <-time.After(time.Second):
+		t.Fatal("owner evaluator did not start")
+	}
+
+	waiterCtx, cancelWaiter := context.WithCancel(context.Background())
+	waiterResult := make(chan error, 1)
+	go func() {
+		_, err := thunk.Force(NewEvaluationContextWithContext(waiterCtx))
+		waiterResult <- err
+	}()
+
+	cancelWaiter()
+	select {
+	case err := <-waiterResult:
+		if !errors.Is(err, context.Canceled) {
+			close(releaseOwner)
+			t.Fatalf("waiter error = %v, want context.Canceled", err)
+		}
+	case <-time.After(time.Second):
+		close(releaseOwner)
+		t.Fatal("canceled waiter remained blocked behind owner")
+	}
+
+	close(releaseOwner)
+	if err := <-ownerResult; err != nil {
+		t.Fatalf("live owner was affected by waiter cancellation: %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("evaluator calls = %d, want 1", got)
+	}
+}
+
+func TestThunkPanicIsRecoveredAndMemoized(t *testing.T) {
+	var calls atomic.Int32
+	thunk := NewThunk(func(*EvaluationContext) (Value, error) {
+		calls.Add(1)
+		panic("extension panic")
+	})
+
+	_, firstErr := thunk.Force(NewEvaluationContext())
+	if firstErr == nil || firstErr.Error() != "thunk evaluator panic: extension panic" {
+		t.Fatalf("first panic error = %v", firstErr)
+	}
+	_, secondErr := thunk.Force(NewEvaluationContext())
+	if secondErr == nil || secondErr.Error() != firstErr.Error() {
+		t.Fatalf("memoized panic error = %v, want %v", secondErr, firstErr)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("panic evaluator calls = %d, want 1", got)
+	}
+}
