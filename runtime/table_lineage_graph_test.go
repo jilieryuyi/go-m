@@ -146,3 +146,29 @@ func TestColumnLineageGraphPreservesMultiInputNestedSourcePaths(t *testing.T) {
 		t.Fatalf("Plan did not deep-copy nested source path: got %q", got)
 	}
 }
+
+
+func TestTableLineageImpactPathsPreserveParallelInputBranches(t *testing.T) {
+ source, err := NewTable([]TableColumn{{Name:"value"}}, nil)
+ if err != nil { t.Fatal(err) }
+ output, err := NewTable([]TableColumn{{Name:"out"}}, nil)
+ if err != nil { t.Fatal(err) }
+ output.planOperation = "DuplicateInputProjection"
+ output.planSources = []*Table{source, source}
+ output.columnLineage = []ColumnLineage{{OutputName:"out", Sources:[]ColumnLineageSource{
+  {InputIndex:0, ColumnName:"value"},
+  {InputIndex:1, ColumnName:"value"},
+ }}}
+ graph, err := output.TraceTableLineageGraph()
+ if err != nil { t.Fatalf("trace graph with shared input: %v", err) }
+ if err := graph.Validate(); err != nil { t.Fatalf("parallel-edge graph invalid: %v", err) }
+ var terminalID string
+ for _, node := range graph.Nodes { if node.Terminal && node.Column == "value" { terminalID = node.PlanNodeID } }
+ if terminalID == "" { t.Fatalf("terminal source missing: %#v", graph.Nodes) }
+ impacts, err := output.TraceColumnImpactPaths(TableColumnImpactQuery{PlanNodeID:terminalID, SourceName:"value"})
+ if err != nil { t.Fatalf("trace parallel input paths: %v", err) }
+ if len(impacts) != 2 { t.Fatalf("impact paths=%#v, want two paths", impacts) }
+ if !reflect.DeepEqual(impacts[0].InputPath, []int{0}) || !reflect.DeepEqual(impacts[1].InputPath, []int{1}) {
+  t.Fatalf("input paths=%#v, want [0] and [1]", impacts)
+ }
+}
