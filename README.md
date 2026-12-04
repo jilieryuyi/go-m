@@ -515,3 +515,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-508 — Context-aware and budgeted indexed traversal](docs/P7-508.md)
 
 - [P7-509 — Batch lineage fallback migration](docs/P7-509.md)
+
+- [P7-510 — Payload-aware shared lineage traversal](docs/P7-510.md)
