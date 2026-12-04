@@ -172,10 +172,9 @@ func TestNestedJoinReleasesInputSnapshotsWhenRightMaterializationFails(t *testin
 		joinTestNumberRow(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
 	)
 
-	context := NewEvaluationContextWithLimits(nil, 100, 4096)
+	context := NewEvaluationContextWithLimits(nil, 100, 88)
 	// Left snapshot admission consumes 64 schema bytes and 24 row-slot bytes.
-	// A limit of 88 rejects the right snapshot's first reservation.
-	context.byteLimit = 88
+	// An 88-byte limit rejects the right snapshot's first reservation.
 	if _, err := left.NestedJoin(context, right, []string{"id"}, []string{"key"}, "matches", JoinKindLeftOuter); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("NestedJoin error = %v; want ErrEvaluationByteLimit", err)
 	}
