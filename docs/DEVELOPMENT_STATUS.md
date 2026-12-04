@@ -7035,3 +7035,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added benchmarks for index construction only, pre-indexed traversal, and combined index-plus-traversal.
 - The graph index is an immutable snapshot; callers must rebuild after graph mutation. Workspaces are mutable and not safe for concurrent sharing.
 - No local Go execution is available. Tests, gofmt, race, vet, and benchmarks remain unverified; prior CI failures still lack accessible step logs.
+
+### P7-655 CI follow-up
+
+- GitHub Actions run #5952 for commit `24c3106f` completed as failure approximately four seconds after it was created.
+- The run reports a completed `test` job, but the jobs API exposes neither step summaries nor a log URL; the run exposes no artifacts. This is insufficient to identify a Go test, formatting, fuzz, vet, or race failure.
+- The unusually short run duration suggests the failure may have occurred before useful step execution, but that is not established. Treat CI validation as blocked by missing diagnostics rather than attributing the failure to the P7-655 changes.
