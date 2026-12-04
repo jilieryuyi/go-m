@@ -3132,3 +3132,7 @@ Replace per-edge accumulated path slice copying and repeated encoded-key constru
 ## P7-505 — Reusable reverse-lineage query workspace
 
 Reuse query-local BFS queue, visited-state map, path arena/interner, terminal path maps, and source de-duplication storage across output roots in one multi-output reverse-lineage request. Reset all per-output state and budgets correctly. Keep concurrent invocations isolated and materialized result snapshots detached. Add shared-prefix and multi-output isolation tests; verify exact-HEAD formatting, tests, race, vet, and allocation benchmarks.
+
+## P7-506 — Cancellable reverse-lineage queries
+
+Add context-aware APIs for long-running graph traversal while preserving existing source-compatible methods. Check cancellation at bounded intervals in outer selection loops, BFS state expansion, and terminal result materialization. Return context errors without partial results. Cover pre-cancelled, mid-traversal, nil-context, and successful execution cases.
