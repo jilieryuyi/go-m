@@ -4873,3 +4873,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Streaming Join now owns and releases its build snapshot token together with its published index, including after retryable index-build failures.
 - Added tests for concurrent release, unrelated-charge isolation, post-release rejection, partial materialization rollback, exact snapshot cost, and Join close lifecycle.
 - Local Go tests were not run; inspect the latest Actions result before claiming CI success.
+
+
+## P7-397 — Per-group accumulator preflight admission regression (2026-12-04)
+
+- Added a two-group regression proving that `InitialRetainedBytes` is reserved independently for every group-created accumulator.
+- The test admits the first group, rejects the second group's working-set reservation before invoking its factory, checks the first group's statistics, and verifies temporary reservations are released on return.
+- Runtime implementation and public APIs are unchanged in this regression-only slice.
+- Commit: `aec968e64af4798b9b663c52ca0e2d052560cc2a`; documentation commits: `9437ac5`, `1c7fa34`.
+- Validation: the exact test commit's Actions run [#47250542567](https://github.com/jilieryuyi/go-m/actions/runs/47250542567) failed before runner allocation (`runner_id=0`, no steps). This is not evidence of a test failure; no Go test execution is confirmed.
