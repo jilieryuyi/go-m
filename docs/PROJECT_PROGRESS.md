@@ -1522,3 +1522,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added isolation tests for ordinary document expressions and complete section trees, plus nil optional-node preservation.
 - Overall estimate remains approximately **41% weighted / 38% conservative** (low confidence). This improves AST ownership correctness; it does not materially increase grammar, standard-library, or Power Query compatibility coverage.
 - Exact-HEAD formatting, full Go tests, fuzz, vet, and race validation remain pending an available runner.
+
+
+## 2026-12-04 — P7-556 runtime AST ownership
+
+- Fixed deferred section evaluation retaining parser-owned AST pointers: Program and direct Section evaluation now snapshot AST before publishing lazy values.
+- Added mutation-after-return tests for both entry points.
+- Project estimate remains approximately **41% weighted / 38% conservative** (low confidence). This is a runtime correctness fix, not an increase in language specification coverage.
+- Exact-HEAD formatting, tests, fuzz, vet, and race checks remain unverified.
