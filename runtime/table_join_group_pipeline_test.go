@@ -451,3 +451,74 @@ func TestJoinGroupFilterProjectRetriesCompletedFilterDecision(t *testing.T) {
 		t.Fatalf("source closes after EOF: left=%d right=%d, want exactly one each", leftCloses, rightCloses)
 	}
 }
+
+
+type joinGroupFailingProbeIterator struct {
+	readErr error
+	closeErr error
+	nextCalls int
+	closeCalls int
+}
+
+func (it *joinGroupFailingProbeIterator) Next(*EvaluationContext) (Value, bool, error) {
+	it.nextCalls++
+	return Value{}, false, it.readErr
+}
+
+func (it *joinGroupFailingProbeIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestJoinGroupPipelinePreservesProbeAndCleanupErrors(t *testing.T) {
+	readFailure := errors.New("probe source read failed")
+	closeFailure := errors.New("probe source close failed")
+	probe := &joinGroupFailingProbeIterator{readErr: readFailure, closeErr: closeFailure}
+	left, err := NewLazyTable(
+		[]TableColumn{{Name: "dept_id", TypeName: "number"}, {Name: "amount", TypeName: "number"}},
+		func() (TableRowIterator, error) { return probe, nil },
+	)
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "region", Value: TextValue("North")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	grouped, err := joined.GroupLocalStreaming([]string{"region"}, []TableAggregation{joinGroupCountAggregation()})
+	if err != nil { t.Fatal(err) }
+	predicate := FunctionValue(&NativeFunction{
+		Name: "KeepEveryGroup",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) { return LogicalValue(true), nil },
+	})
+	filtered, err := grouped.SelectRowsLazy(predicate)
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"region"})
+	if err != nil { t.Fatal(err) }
+
+	iterator, err := projected.Iterate()
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	if _, ok, nextErr := iterator.Next(ctx); ok {
+		t.Fatal("pipeline returned a row after permanent probe failure")
+	} else if !errors.Is(nextErr, readFailure) || !errors.Is(nextErr, closeFailure) {
+		t.Fatalf("pipeline error = %v; want both probe read and cleanup errors", nextErr)
+	}
+	if probe.nextCalls != 1 || probe.closeCalls != 1 {
+		t.Fatalf("probe lifecycle: Next=%d Close=%d; want 1 and 1", probe.nextCalls, probe.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("Join-owned build/index bytes after terminal pipeline failure = %d; want 0", got)
+	}
+	if err := iterator.Close(); !errors.Is(err, closeFailure) {
+		t.Fatalf("explicit Close after terminal failure = %v; want cached cleanup error", err)
+	}
+	if probe.closeCalls != 1 {
+		t.Fatalf("probe Close calls after repeated cleanup = %d; want 1", probe.closeCalls)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated cleanup = %d; want 0", got)
+	}
+}
