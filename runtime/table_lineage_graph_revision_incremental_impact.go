@@ -70,11 +70,17 @@ func TableLineageGraphRevisionIncrementalImpact(impact TableLineageGraphRevision
 			return TableLineageIncrementalImpact{},fmt.Errorf("unknown revision path match kind %q",match.Kind)
 		}
 	}
-	// A shared node is reusable only if no output route marked it for
-	// recomputation. This makes the aggregate safe for shared-subgraph plans.
-	for _,output:=range result.Outputs {
-		for _,id:=range output.RecomputeNodeIDs {
-			if _,exists:=globalRecompute[id];exists { result.RecomputeNodeIDs=appendUniqueLineageName(result.RecomputeNodeIDs,id) }
+	// A node appearing on both a matched and a newly added route is
+	// conservatively invalidated, both within one output and across outputs.
+	for i := range result.Outputs {
+		output := &result.Outputs[i]
+		for _, id := range output.RecomputeNodeIDs {
+			result.RecomputeNodeIDs = appendUniqueLineageName(result.RecomputeNodeIDs, id)
+			filtered := output.ReusableNodeIDs[:0]
+			for _, reusableID := range output.ReusableNodeIDs {
+				if reusableID != id { filtered = append(filtered, reusableID) }
+			}
+			output.ReusableNodeIDs = filtered
 		}
 	}
 	for id:=range globalReusable {
