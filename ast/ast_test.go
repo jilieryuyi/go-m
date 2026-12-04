@@ -172,3 +172,19 @@ func TestCloneProgramNil(t *testing.T) {
 		t.Fatal("CloneProgram(nil) must return nil")
 	}
 }
+
+func TestCloneExprPreservesTypedNilNodes(t *testing.T) {
+	var expression Expr = (*BinaryExpr)(nil)
+	clone := CloneExpr(expression)
+	if clone != nil {
+		t.Fatalf("typed nil expression clone = %#v, want nil interface", clone)
+	}
+}
+
+func TestCloneTypeExprPreservesTypedNilNodes(t *testing.T) {
+	var expression TypeExpr = (*ListType)(nil)
+	clone := CloneTypeExpr(expression)
+	if clone != nil {
+		t.Fatalf("typed nil type clone = %#v, want nil interface", clone)
+	}
+}
