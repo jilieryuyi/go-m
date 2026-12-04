@@ -3322,3 +3322,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Distinguish M metadata from declared-type annotations in all host adapters and serialization contracts.
 - Add Value.RemoveMetadata differential cases and verify exact StandardLibraryVersion 76 registration.
 - Repair/replace CI runner provisioning and obtain exact-HEAD test, race, and vet results.
+
+
+
+## P7-584 follow-up
+
+- Extend the metadata propagation matrix to NestedJoin comparer callbacks, repeated enumeration, and lazy nested-table materialization.
+- Verify unmatched nested outputs and duplicate matches under composite keys, including source-cell metadata on every emitted nested row.
+- Audit metadata isolation for nested table values returned through record/list extraction and host conversion; distinguish container metadata from cell metadata.
+- Keep the implementation unchanged unless a failing M-conformance fixture demonstrates a defect.
+- Restore a functioning Actions runner and obtain exact-HEAD `go test ./...`, `go test -race ./...`, and `go vet ./...` results before claiming validation.
