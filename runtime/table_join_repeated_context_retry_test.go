@@ -18,7 +18,7 @@ func TestStreamJoinRepeatedContextRetriesKeepExactReservationOwners(t *testing.T
 	}
 
 	keyCalls := 0
-	buildFailure := errors.New("transient build key budget failure")
+	buildFailure := ErrEvaluationByteLimit
 	rightRow := lazyRecordValue([]LazyRecordField{
 		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			keyCalls++
