@@ -367,6 +367,13 @@ type valueEqualityPair struct {
 	rowCharged  bool
 	index       int64
 	length      int64
+	dynamic     bool
+	leftReady   bool
+	rightReady  bool
+	leftDone    bool
+	rightDone   bool
+	leftValue   Value
+	rightValue  Value
 }
 
 const valueEqualityPairRetainedBytes int64 = 96
@@ -462,29 +469,20 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			case KindList:
 				leftLength, leftOK := pair.left.ListLength()
 				rightLength, rightOK := pair.right.ListLength()
-				if !leftOK || !rightOK {
-					// Dynamic generators have no stable length without consuming
-					// them. Keep the bounded materialization fallback for now.
-					left, err := pair.left.ListWithContext(context)
-					if err != nil { return false, err }
-					right, err := pair.right.ListWithContext(context)
-					if err != nil { return false, err }
-					if len(left) != len(right) {
-						state.done, state.equal, state.pending = true, false, nil
-						return false, nil
-					}
-					if err := reserveValueEqualityPairs(context, len(left)); err != nil { return false, err }
-					state.pending = state.pending[:last]
-					for i := len(left)-1; i >= 0; i-- {
-						state.pending = append(state.pending, valueEqualityPair{left:left[i], right:right[i], depth:pair.depth+1})
-					}
-					continue
-				}
-				if leftLength != rightLength {
+				if leftOK && rightOK && leftLength != rightLength {
 					state.done, state.equal, state.pending = true, false, nil
 					return false, nil
 				}
-				pair.length = leftLength
+				pair.dynamic = !leftOK || !rightOK
+				if !pair.dynamic {
+					pair.length = leftLength
+				} else {
+					// Unknown-length generators are compared with independent
+					// indexed cursors and one-item buffers. This avoids materializing
+					// either side and preserves a successful read if the other side
+					// is interrupted.
+					pair.length = -1
+				}
 				pair.initialized = true
 				continue
 			case KindRecord:
@@ -504,26 +502,68 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			}
 		}
 
-		if pair.index >= pair.length {
+		if pair.left.Kind() == KindList && pair.dynamic {
+			if !pair.leftReady && !pair.leftDone {
+				if err := context.consumeRows(1); err != nil { return false, err }
+				value, err := pair.left.ListItem(context, pair.index)
+				if errors.Is(err, ErrListIndexOutOfRange) {
+					pair.leftDone = true
+				} else if err != nil {
+					return false, err
+				} else {
+					pair.leftValue, pair.leftReady = value, true
+				}
+			}
+			if !pair.rightReady && !pair.rightDone {
+				if err := context.consumeRows(1); err != nil { return false, err }
+				value, err := pair.right.ListItem(context, pair.index)
+				if errors.Is(err, ErrListIndexOutOfRange) {
+					pair.rightDone = true
+				} else if err != nil {
+					return false, err
+				} else {
+					pair.rightValue, pair.rightReady = value, true
+				}
+			}
+			if pair.leftDone || pair.rightDone {
+				if pair.leftDone && pair.rightDone {
+					state.pending = state.pending[:last]
+					continue
+				}
+				state.done, state.equal, state.pending = true, false, nil
+				return false, nil
+			}
+		}
+		if pair.left.Kind() == KindList && !pair.dynamic && pair.index >= pair.length {
+			state.pending = state.pending[:last]
+			continue
+		}
+		if pair.left.Kind() == KindRecord && pair.index >= pair.length {
 			state.pending = state.pending[:last]
 			continue
 		}
 		// Reserve one child frame before advancing the parent cursor. If the
-		// reservation fails, the same child is retried on the next call.
+		// reservation fails, the current child and any one-sided dynamic read
+		// remain buffered in the parent frame for retry.
 		if err := reserveValueEqualityPairs(context, 1); err != nil {
-			return false, err
-		}
-		if err := context.consumeRows(1); err != nil {
 			return false, err
 		}
 		var childLeft, childRight Value
 		if pair.left.Kind() == KindList {
-			var err error
-			childLeft, err = pair.left.ListItem(context, pair.index)
-			if err != nil { return false, err }
-			childRight, err = pair.right.ListItem(context, pair.index)
-			if err != nil { return false, err }
+			if pair.dynamic {
+				childLeft, childRight = pair.leftValue, pair.rightValue
+				pair.leftReady, pair.rightReady = false, false
+				pair.leftValue, pair.rightValue = Value{}, Value{}
+			} else {
+				if err := context.consumeRows(1); err != nil { return false, err }
+				var err error
+				childLeft, err = pair.left.ListItem(context, pair.index)
+				if err != nil { return false, err }
+				childRight, err = pair.right.ListItem(context, pair.index)
+				if err != nil { return false, err }
+			}
 		} else {
+			if err := context.consumeRows(1); err != nil { return false, err }
 			leftField, err := pair.left.RecordFieldAtWithContext(pair.index, context)
 			if err != nil { return false, err }
 			rightField, err := pair.right.RecordFieldAtWithContext(pair.index, context)
@@ -536,7 +576,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		}
 		pair.index++
 		state.pending = append(state.pending, valueEqualityPair{
-			left: childLeft, right: childRight, depth: pair.depth + 1, rowCharged: true,
+			left: childLeft, right: childRight, depth: pair.depth + 1,
 		})
 	}
 	state.done, state.equal = true, true
