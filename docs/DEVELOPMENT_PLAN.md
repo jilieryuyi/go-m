@@ -3572,3 +3572,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-631: added deterministic randomized multi-version mixed-patch parity (60 generated DAGs, up to five successive revisions each). Next add adversarial backward-edge insertions and cycle-rejection atomicity, then use benchmark evidence to decide whether to optimize local topological repair further.
+
+
+- P7-632: added randomized backward-edge insertion parity to exercise bounded topological interval repair across sequential revisions. Next verify repair behavior for multi-edge batches and add explicit rank/order invariant checks before pursuing larger-scale benchmarks.
