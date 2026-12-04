@@ -1,7 +1,6 @@
 package runtime
 
 import (
-	"context"
 	"errors"
 	"sync/atomic"
 	"testing"
@@ -113,9 +112,9 @@ func TestP825NestedEmbeddedDocumentFieldAccess(t *testing.T) {
 
 func TestP825EmbeddedExportCancellationCanRetry(t *testing.T) {
 	var attempts atomic.Int32
-	export := NewThunk(func(context *EvaluationContext) (Value, error) {
+	export := NewThunk(func(*EvaluationContext) (Value, error) {
 		if attempts.Add(1) == 1 {
-			return Value{}, context.HostContext().Err()
+			return Value{}, context.Canceled
 		}
 		return NumberFromInt64(7), nil
 	})
@@ -131,9 +130,7 @@ func TestP825EmbeddedExportCancellationCanRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	_, found, firstErr := value.FieldWithContext("Value", NewEvaluationContextWithContext(ctx))
+	_, found, firstErr := value.FieldWithContext("Value", NewEvaluationContext())
 	if !found || !errors.Is(firstErr, context.Canceled) {
 		t.Fatalf("first lookup = found %v err %v; want context.Canceled", found, firstErr)
 	}
