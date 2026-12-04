@@ -7007,3 +7007,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added regression coverage for lookup keys differing from node record IDs, missing destinations, and edge ordering; randomized DAG parity coverage remains in place.
 - CI now writes go test -json ./... output to /tmp/go-test.json and uploads it immediately after the test step with if: always().
 - The formatter step retains the prior gofmt -w . behavior. No local Go test execution or benchmark measurement is available; CI logs remain unavailable through the current API.
+
+### P7-653 CI follow-up
+
+- GitHub Actions run #5937 for commit c38a5427 completed with failure in the test job.
+- The jobs endpoint returned no step summaries or log URL; the run-artifacts endpoint returned an empty artifact list, and the job-log endpoint returned 404. The failure stage and cause therefore remain unknown.
+- The workflow now has an always-run JSON test-report upload step, but this run did not expose an artifact through the available API. Continue treating exact-HEAD validation as pending.
