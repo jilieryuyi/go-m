@@ -6843,3 +6843,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added a multiple-backward-edge regression exercising successive epoch marks and rank updates.
 - Added 120 deterministic randomized helper-level batch cases. Each batch is generated against an evolving acyclic probe graph, then applied to the original topology and checked for a valid order and consistent ranks; a full Kahn rebuild provides an independent validity reference.
 - Allocation benchmarks remain added but unexecuted. GitHub Actions jobs continue to terminate almost immediately with failure and no accessible step/log data; root cause is unresolved.
+
+
+## P7-637 — Topology metadata boundary checks
+
+- Reject negative source/target node positions before slice indexing.
+- Reject negative and out-of-range source/target ranks before calculating affected intervals.
+- Added regression cases for negative source/target positions, negative source rank, and out-of-range rank.
+- Latest Actions job has `runner_id: 0` and no step records; this is an infrastructure/runner allocation symptom, not evidence of a Go test failure. Exact-HEAD test execution remains pending.
