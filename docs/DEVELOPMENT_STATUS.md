@@ -7326,5 +7326,15 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added explicit PruneHistory retention by revision count. It validates all history before deletion, protects the latest published revision, and syncs the history directory.
 - ListRevisions now validates decoded snapshots, not only envelope checksums.
 - Added tests for retention, audit after pruning, invalid retention settings, and corruption preventing deletion.
-- Retention is explicit and count-based. Time-based policies, compression, temporary-file recovery, and stale-lock tooling remain pending.
+- Retention is explicit and count-based. Time-based policies, compression, full crash recovery and stale-lock tooling remain pending.
 - CI remains failing without retrievable job logs; exact-HEAD test success is not claimed.
+
+
+## P7-707 — Crash artifact inspection and cleanup (2026-12-05)
+
+- Added read-only InspectRecovery to report lock markers and recognized temporary files for a run.
+- Added CleanupTemporaryFiles to remove only regular checkpoint/history temp files older than a caller-supplied threshold, under the per-run lock.
+- Cleanup never removes latest/history snapshots, recent temp files, or lock markers; it rejects non-positive thresholds.
+- Added regression tests for artifact discovery, stale temporary cleanup, recent-file preservation, and snapshot preservation.
+- Stale-lock liveness inference, partial-publication repair, time-based history retention, and filesystem fault injection remain future work.
+- CI status remains unresolved: latest Actions runs fail without retrievable job logs, so no test pass is claimed.
