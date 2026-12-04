@@ -3349,3 +3349,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Verify comparer callbacks are evaluated with the documented argument order and that composite comparer lists preserve per-column correspondence.
 - Add cross-checks for null and error-valued keys under custom comparers before changing runtime semantics.
 - Diagnose Actions runner provisioning independently of test correctness; restore an assigned runner and capture actual go test, race, and vet output.
+
+
+## P7-587 follow-up
+
+- Add a same-context retry case after comparer cancellation where the first invocation is canceled and the next invocation uses a fresh live context; verify no stale match bitmap or index state survives.
+- Cover comparer-returned M error values as well as Go errors, and assert error identity/context at the NestedJoin boundary.
+- Exercise null and error-valued join keys with and without custom comparers; document observed M equality semantics before changing behavior.
+- Obtain exact-HEAD Go test, race, and vet results once Actions runner provisioning is restored.
