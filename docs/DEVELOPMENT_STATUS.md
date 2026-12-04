@@ -7261,3 +7261,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added tests for checkpoint continuation, interrupted-task recovery policy, schedule mismatch, and detached memory-store snapshots.
 - The in-memory store is not process-durable. Database/log-backed persistence, leases, automatic retries, and distributed exactly-once remain future work.
 - Exact-HEAD gofmt, unit tests, race, and vet remain unverified; no passing result is claimed.
+
+
+## P7-700 — Validate persisted execution snapshot invariants (2026-12-05)
+
+- Restore now validates run/task state combinations, task identity uniqueness, attempt counters, and execution timestamp invariants before rebuilding runtime indexes.
+- Corrupt or internally contradictory snapshots are rejected rather than normalized into a runnable execution.
+- Explicit Running-to-Ready recovery remains supported with its previous attempt and start timestamp preserved.
+- Added regression coverage for contradictory run state, duplicate tasks, missing timestamps, and recovered task history.
+- Exact-HEAD gofmt, unit tests, race, and vet remain unverified; no passing result is claimed.
