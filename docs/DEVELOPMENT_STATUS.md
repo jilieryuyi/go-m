@@ -4947,3 +4947,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added overflow and normal-arithmetic regression coverage.
 - No public API or grouping behavior changed.
 - Exact-HEAD CI status must be interpreted cautiously: runner allocation failures with zero executed steps are inconclusive.
+
+
+## P7-405 — Sort temporary output reservation (2026-12-04)
+
+- Audited `Table.SortBy` ownership against `newTableWithContext`: the constructor copies the supplied output rows, so SortBy's staging slice is temporary rather than retained by the result.
+- Moved the staging-slice charge from permanent context consumption to the Sort working-set reservation, which is refunded on success and failure.
+- Updated the byte-accounting regression to require only the detached source snapshot and resulting table to remain charged after return.
+- Hosted CI remains inconclusive because the runner is not allocated and no test steps execute.
