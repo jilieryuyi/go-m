@@ -645,3 +645,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-588 — AddColumn metadata across lazy traversals](docs/P7-588.md)
 - [P7-589 — Table.TransformRows lazy runtime support](docs/P7-589.md)
+
+- [P7-590 — TransformRows lifecycle and TransformColumns metadata coverage](docs/P7-590.md)
