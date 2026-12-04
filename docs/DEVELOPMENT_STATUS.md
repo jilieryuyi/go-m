@@ -6446,3 +6446,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added direct validation and JSON-unmarshal regression coverage so malformed serialized graphs cannot bypass the same invariant.
 - No M standard-library API or StandardLibraryVersion change.
 - Exact-HEAD CI execution remains unverified; no Go test, race, vet, or benchmark result is claimed.
+
+
+## P7-597 — Preserve alternate routes in compatibility impact reports (2026-12-04)
+
+- Updated TraceColumnImpactReport and TraceColumnImpactReportBySource's shared implementation to enumerate path-aware results through TableLineageGraphIndex.TraceColumnImpactPaths.
+- A terminal source reached through multiple branches is no longer collapsed to the first node visit; each distinct route retains its operator input path, nested source path, node path, and edge path.
+- Source identity selection remains deterministic in graph node order, and duplicate source selectors are still de-duplicated.
+- Added a shared-source/two-branch regression fixture for the path-aware traversal contract.
+- No M standard-library API or StandardLibraryVersion change.
+- Exact-HEAD Go tests and CI remain unverified; no passing result is claimed.
