@@ -58,7 +58,7 @@ func listAdditionalFunctions() []*NativeFunction {
 			for i := range items {
 				items[i] = a[0]
 			}
-			return ListValue(items...), nil
+			return Value{kind: KindList, list: items}, nil
 		}),
 	}
 }
