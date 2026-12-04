@@ -7586,3 +7586,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added `TestThunkPermanentFailureFansOutAfterMixedWaiterCancellation`: six of 24 registered waiters cancel independently while 18 remain live; the owner then publishes one permanent source error.
 - All live waiters and later callers must observe the same memoized error, while the evaluator runs exactly once. The test also observes completion of canceled waiters' asynchronous wakeup callbacks.
 - See `docs/P8-55.md`. Tests are committed but not executed; current-HEAD unit, race, and vet results remain unverified.
+
+## Latest continuation (2026-12-05, P8-56)
+
+- Added `TestSectionNestedRecordListConcurrentDemandAcrossContexts`: 24 goroutines with independent EvaluationContexts concurrently demand two list indexes nested inside a record field and a section export.
+- The test verifies correct values and exactly-once evaluation of a shared host-provided dependency thunk. It explicitly preserves the EvaluationContext ownership rule: one logical evaluation context per goroutine.
+- See `docs/P8-56.md`. Tests are committed but not executed; unit, race, and vet results remain unverified.
