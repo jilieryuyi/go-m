@@ -1103,3 +1103,76 @@ func TestMissingIdentifierPreservesClosingDelimiter(t *testing.T) {
 		t.Fatalf("parser did not consume closing bracket during recovery: current=%s", p.current())
 	}
 }
+
+
+func TestRecoveredExpressionsUseExplicitErrorNodes(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+		check  func(ast.Expr) ast.Expr
+	}{
+		{
+			name: "list element",
+			source: "{1,}",
+			check: func(expr ast.Expr) ast.Expr {
+				list, ok := expr.(*ast.ListExpr)
+				if !ok || len(list.Items) != 2 { return nil }
+				return list.Items[1]
+			},
+		},
+		{
+			name: "invocation argument",
+			source: "f(1,)",
+			check: func(expr ast.Expr) ast.Expr {
+				call, ok := expr.(*ast.InvokeExpr)
+				if !ok || len(call.Arguments) != 2 { return nil }
+				return call.Arguments[1].Value
+			},
+		},
+		{
+			name: "if branch",
+			source: "if true then else 2",
+			check: func(expr ast.Expr) ast.Expr {
+				node, ok := expr.(*ast.IfExpr)
+				if !ok { return nil }
+				return node.Then
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			program, diagnostics := Parse(tt.source)
+			if program == nil || program.Expression == nil {
+				t.Fatalf("Parse(%q) returned no expression", tt.source)
+			}
+			node := tt.check(program.Expression)
+			if _, ok := node.(*ast.ErrorExpr); !ok {
+				t.Fatalf("recovered node = %#v, want *ast.ErrorExpr", node)
+			}
+			span := node.GetSpan()
+			if span.Start.Offset < 0 || span.End.Offset < span.Start.Offset {
+				t.Fatalf("invalid error-node span: %#v", span)
+			}
+			if len(diagnostics) == 0 {
+				t.Fatal("expected a diagnostic for recovered expression")
+			}
+		})
+	}
+}
+
+func TestParserDiagnosticsAreDeterministicForMalformedInput(t *testing.T) {
+	source := "[A = 1,]"
+	firstProgram, firstDiagnostics := Parse(source)
+	secondProgram, secondDiagnostics := Parse(source)
+	if firstProgram == nil || secondProgram == nil {
+		t.Fatal("Parse returned nil program")
+	}
+	if len(firstDiagnostics) != len(secondDiagnostics) {
+		t.Fatalf("diagnostic count changed: %d != %d", len(firstDiagnostics), len(secondDiagnostics))
+	}
+	for i := range firstDiagnostics {
+		if firstDiagnostics[i] != secondDiagnostics[i] {
+			t.Fatalf("diagnostic %d changed between parses: %#v != %#v", i, firstDiagnostics[i], secondDiagnostics[i])
+		}
+	}
+}
