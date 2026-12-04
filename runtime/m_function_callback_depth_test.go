@@ -1,0 +1,86 @@
+package runtime
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+// These integration tests exercise legacy Callable values through the same
+// M-function callback boundary used by List.Generate and Table.TransformRows.
+// The callback re-enters the evaluator with the active context; that nested
+// evaluation must observe the callback's reserved depth frame.
+func TestListGenerateLegacyCallbackSharesEvaluationDepthBudget(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
+	extension := &contextCapturingExtension{context: ctx}
+	if err := env.Define("Initial", FunctionValue(extension)); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`List.Generate(() => Initial(), each false, each _ + 1)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	if _, err := value.ListItem(ctx, 0); !errors.Is(err, ErrListIndexOutOfRange) {
+		t.Fatalf("first generated item error = %v, want end of list", err)
+	}
+	if extension.calls != 1 {
+		t.Fatalf("legacy callback calls = %d, want 1", extension.calls)
+	}
+	if !errors.Is(extension.nestedErr, ErrEvaluationDepthLimit) {
+		t.Fatalf("nested evaluation error = %v, want depth limit", extension.nestedErr)
+	}
+	if depth := ctx.DepthConsumed(); depth != 0 {
+		t.Fatalf("List.Generate leaked callback depth frames: %d", depth)
+	}
+}
+
+func TestTableTransformRowsLegacyCallbackSharesEvaluationDepthBudget(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
+	extension := &contextCapturingExtension{context: ctx}
+	if err := env.Define("Transform", FunctionValue(extension)); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`Table.TransformRows(Table.FromRows({{1}}, {"ID"}), Transform)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	result, err := value.ListItem(ctx, 0)
+	if err != nil {
+		t.Fatalf("first transformed row: %v", err)
+	}
+	if number, ok := result.Number(); !ok || number.Int64() != 99 {
+		t.Fatalf("transformed value = %v, want 99", result)
+	}
+	if extension.calls != 1 {
+		t.Fatalf("legacy callback calls = %d, want 1", extension.calls)
+	}
+	if !errors.Is(extension.nestedErr, ErrEvaluationDepthLimit) {
+		t.Fatalf("nested evaluation error = %v, want depth limit", extension.nestedErr)
+	}
+	if depth := ctx.DepthConsumed(); depth != 0 {
+		t.Fatalf("Table.TransformRows leaked callback depth frames: %d", depth)
+	}
+}
