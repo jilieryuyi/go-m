@@ -74,3 +74,65 @@ func TestOmittedOptionalArgumentThunkReturnsNull(t *testing.T) {
 		t.Fatalf("omitted optional thunk = %v, %v; want null", value, err)
 	}
 }
+
+
+func TestPrepareCallableArgumentFrameNormalizesBothCallableShapes(t *testing.T) {
+	parameters := []callParameter{
+		{name: "required"},
+		{name: "optional", optional: true},
+	}
+	for _, test := range []struct {
+		name string
+		args []*Thunk
+		wantSupplied []bool
+	}{
+		{name: "both supplied", args: []*Thunk{
+			NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil }),
+			NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(2), nil }),
+		}, wantSupplied: []bool{true, true}},
+		{name: "optional omitted by short arity", args: []*Thunk{
+			NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil }),
+		}, wantSupplied: []bool{true, false}},
+		{name: "optional omitted by nil slot", args: []*Thunk{
+			NewThunk(func(*EvaluationContext) (Value, error) { return NumberFromInt64(1), nil }), nil,
+		}, wantSupplied: []bool{true, false}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			frame, err := prepareCallableArgumentFrame(parameters, test.args, "sample")
+			if err != nil { t.Fatal(err) }
+			if len(frame.Thunks) != 2 || len(frame.Supplied) != 2 {
+				t.Fatalf("frame dimensions = %d/%d, want 2/2", len(frame.Thunks), len(frame.Supplied))
+			}
+			for i, want := range test.wantSupplied {
+				if frame.Supplied[i] != want { t.Fatalf("supplied[%d] = %v, want %v", i, frame.Supplied[i], want) }
+				if frame.Thunks[i] == nil { t.Fatalf("thunks[%d] is nil", i) }
+			}
+			if !frame.Supplied[1] {
+				value, err := frame.Thunks[1].Force(NewEvaluationContext())
+				if err != nil || value.Kind() != KindNull {
+					t.Fatalf("omitted optional frame value = %v, %v", value, err)
+				}
+			}
+		})
+	}
+}
+
+func TestPrepareCallableArgumentFrameRejectsInvalidArityWithoutForcing(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		parameters []callParameter
+		args []*Thunk
+	}{
+		{name: "missing required", parameters: []callParameter{{name: "required"}}, args: nil},
+		{name: "too many", parameters: []callParameter{{name: "only"}}, args: []*Thunk{
+			NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil }),
+			NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil }),
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := prepareCallableArgumentFrame(test.parameters, test.args, "sample"); !errors.Is(err, ErrInvalidArity) {
+				t.Fatalf("frame error = %v, want ErrInvalidArity", err)
+			}
+		})
+	}
+}
