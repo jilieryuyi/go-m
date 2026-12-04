@@ -4721,6 +4721,6 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Removed the dynamic-generator materialization fallback from structural equality.
 - Unknown-length Lists now use independent indexed cursors with one-value buffers on each side. The parent frame retains a successfully fetched left/right value if the other side fails transiently.
 - End-of-list is detected independently on each side; equal exhaustion completes the container, while one-sided exhaustion reports inequality.
-- Added tests for dynamic equality, unequal lengths, transient one-sided failure, and row-budget exhaustion between the two reads.
+- Added tests for dynamic equality, unequal lengths, transient one-sided failure, row-budget exhaustion between the two reads, and `Table.Distinct` fallback resumption.
 - Known-length List and Record comparisons remain incremental from P7-369.
 - Formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
