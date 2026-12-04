@@ -52,10 +52,22 @@ func TestTableColumnImpactReportReturnsConcreteSourcePaths(t *testing.T) {
  if !reflect.DeepEqual(matrix[0].SourceColumns, []string{"amount","tax"}) {
   t.Fatalf("dependency source order=%#v, want plan/schema discovery order [amount tax]", matrix[0].SourceColumns)
  }
+ if len(matrix[0].SourceReferences) != 2 {
+  t.Fatalf("qualified dependency sources=%#v, want amount and tax", matrix[0].SourceReferences)
+ }
+ for _, source := range matrix[0].SourceReferences {
+  if source.NodeID == "" || source.PlanNodeID == "" || source.Operation == "" {
+   t.Fatalf("dependency source lacks stable identity: %#v", source)
+  }
+ }
  impacts, err := projected.TraceColumnImpactReport([]string{"amount","tax","amount"})
  if err != nil { t.Fatal(err) }
  if len(impacts)!=2 { t.Fatalf("impacts=%#v",impacts) }
  if impacts[0].OutputName!="total" || impacts[0].SourceName!="amount" || impacts[1].SourceName!="tax" { t.Fatalf("impact ordering=%#v",impacts) }
+ if impacts[0].SourcePlanNodeID == "" || impacts[1].SourcePlanNodeID == "" ||
+  impacts[0].SourceOperation == "" || impacts[1].SourceOperation == "" {
+  t.Fatalf("impact report omitted qualified source identity: %#v", impacts)
+ }
  for _, impact := range impacts {
   if len(impact.Path)<3 || impact.Path[0].Column!="total" || !impact.Path[len(impact.Path)-1].Terminal { t.Fatalf("invalid impact path=%#v",impact.Path) }
  }
