@@ -29,9 +29,11 @@ func (g ColumnLineageGraph) Validate() error {
 		if edge.From == edge.To {
 			return fmt.Errorf("lineage graph contains self edge %q", edge.From)
 		}
-		key := edge.From + "\x00" + edge.To
+		// Parallel edges are meaningful when the same plan vertex is reached
+		// through distinct operator inputs or nested source paths.
+		key := fmt.Sprintf("%s\x00%s\x00%d\x00%q", edge.From, edge.To, edge.SourceInputIndex, edge.SourcePath)
 		if edges[key] {
-			return fmt.Errorf("lineage graph contains duplicate edge %q -> %q", edge.From, edge.To)
+			return fmt.Errorf("lineage graph contains duplicate edge %q -> %q for input %d", edge.From, edge.To, edge.SourceInputIndex)
 		}
 		edges[key] = true
 	}
