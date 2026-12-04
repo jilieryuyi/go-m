@@ -3791,3 +3791,15 @@ P8-13 consolidates the program entry point and closes the syntax-diagnostic gate
 ## Current continuation: P8-15 — Section graph preflight and failure isolation
 
 Preflight the entire section document before creating runtime scopes: validate every section declaration, section name, member declaration, duplicate name, and AST value. Preserve lazy evaluation and cross-section forward references. Add tests proving malformed later sections do not cause writes to the caller's environment and that document errors are stable and deterministic.
+
+## P8-15 — Section graph preflight and failure isolation
+
+- [x] Reject mixed expression/section program shapes.
+- [x] Preflight all section names and member declarations before creating the runtime scope.
+- [x] Reject typed-nil member expressions as incomplete declarations.
+- [x] Add malformed-later-section, nil-section, and host-environment isolation regressions.
+- [ ] Run gofmt, full tests, race, vet, and exact-HEAD CI; investigate the previously observed Actions failure.
+
+## Current continuation: P8-16 — Section document conformance matrix
+
+Expand source-level coverage for empty sections, attributes, malformed nested expressions, forward references, cross-section visibility, and lazy failure timing. Ensure error identity and diagnostic ordering remain deterministic. Run focused tests first, then the full CI pipeline and fix any discovered failures before advancing.
