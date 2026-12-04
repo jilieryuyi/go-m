@@ -4856,3 +4856,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Nested and outer iterators remain closed at most once; both underlying error causes remain discoverable.
 - Added tests for combined and single nested close errors.
 - Local Go tests were not run. GitHub Actions continues to report failure without accessible step/log diagnostics; CI root cause remains unresolved.
+
+
+## P7-385 — Join cleanup under probe Close failure (2026-12-04)
+
+- Added regression coverage proving Join Close still drops build/probe references and releases only its owned index reservation when the probe iterator's Close returns an error.
+- Verified unrelated context charges remain untouched, the original Close error is replayed, and the upstream iterator is closed once.
+- Build Snapshot charges remain retained pending a concurrency-safe reservation token in Materialize; no unsafe BytesConsumed delta accounting was introduced.
+- Local Go tests were not run; GitHub Actions failure remains unresolved because diagnostic job output is unavailable.
