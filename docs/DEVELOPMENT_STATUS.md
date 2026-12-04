@@ -5094,3 +5094,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - The provisional output reservation stays with the pending record and is committed only when publication succeeds; Close drops pending output and refunds uncommitted output reservation.
 - Added runtime/table_join_publish_retry_test.go: a lazy payload field cancels during output construction; the test checks no premature cursor/match commit, exactly-once thunk execution, successful retry, and normal EOF.
 - Go tests, gofmt, race tests, vet, and exact-HEAD CI remain unverified; no test-pass claim is made.
+
+
+## P7-421 — Retry-safe streaming Join probe-key preparation (2026-12-04)
+
+- Join now checks cancellation after retaining a fetched left/probe row and before starting key extraction.
+- Probe-key extraction checks cancellation after lazy key evaluation but before publishing candidate rows or clearing the pending-key checkpoint.
+- Cancellation leaves the probe row and key checkpoint intact; retry with a healthy EvaluationContext resumes without advancing the left source, and memoized key evaluation is not repeated.
+- Added runtime/table_join_probe_retry_test.go for lazy-key cancellation, candidate-state non-publication, successful retry, correct output, and exactly-once key thunk evaluation.
+- Exact-HEAD gofmt, Go tests, race tests, vet, and CI remain unverified; no test-pass claim is made.
