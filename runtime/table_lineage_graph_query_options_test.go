@@ -291,6 +291,7 @@ func BenchmarkSourcesDependingOnOutputsWithOptionsManyRoots(b *testing.B) {
 
 type cancelAfterErrContext struct {
 	context.Context
+	cancel   context.CancelFunc
 	checks   int
 	cancelAt int
 }
@@ -298,9 +299,9 @@ type cancelAfterErrContext struct {
 func (c *cancelAfterErrContext) Err() error {
 	c.checks++
 	if c.checks >= c.cancelAt {
-		return context.Canceled
+		c.cancel()
 	}
-	return nil
+	return c.Context.Err()
 }
 
 func TestSourcesDependingOnOutputsWithContextHonorsCancellation(t *testing.T) {
@@ -332,8 +333,10 @@ func TestSourcesDependingOnOutputsWithContextHonorsCancellation(t *testing.T) {
 
 	// The query starts successfully, then cancellation is observed from inside
 	// the BFS loop rather than only at method entry.
+	progressiveContext, cancelProgressive := context.WithCancel(context.Background())
 	progressive := &cancelAfterErrContext{
-		Context:  context.Background(),
+		Context:  progressiveContext,
+		cancel:   cancelProgressive,
 		cancelAt: 4,
 	}
 	if _, err := index.SourcesDependingOnOutputsWithContext(progressive, []string{"out"}); err != context.Canceled {
