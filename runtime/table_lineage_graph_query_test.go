@@ -163,3 +163,47 @@ func BenchmarkColumnLineageGraphFindPath(b *testing.B) {
 		})
 	}
 }
+
+
+func TestTableLineageGraphIndexSharedBFSQueries(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "left", PlanNodeID: "p1", Operation: "Project", Column: "left"},
+			{ID: "right", PlanNodeID: "p2", Operation: "Project", Column: "right"},
+			{ID: "shared", PlanNodeID: "p3", Operation: "Source", Column: "value", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "left"},
+			{From: "root", To: "right"},
+			{From: "left", To: "shared"},
+			{From: "right", To: "shared"},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create graph index: %v", err)
+	}
+
+	upstream := index.Upstream("root")
+	if len(upstream) != 3 || upstream[0].ID != "left" || upstream[1].ID != "right" || upstream[2].ID != "shared" {
+		t.Fatalf("unexpected upstream traversal order: %#v", upstream)
+	}
+	downstream := index.Downstream("shared")
+	if len(downstream) != 3 || downstream[0].ID != "root" || downstream[1].ID != "left" || downstream[2].ID != "right" {
+		t.Fatalf("unexpected downstream traversal order: %#v", downstream)
+	}
+
+	path, ok := index.FindPath("root", "shared")
+	if !ok || len(path) != 3 || path[0].ID != "root" || path[1].ID != "left" || path[2].ID != "shared" {
+		t.Fatalf("unexpected deterministic shortest path: %#v (found=%v)", path, ok)
+	}
+	selfPath, ok := index.FindPath("shared", "shared")
+	if !ok || len(selfPath) != 1 || selfPath[0].ID != "shared" {
+		t.Fatalf("same-node path = %#v (found=%v), want the single node", selfPath, ok)
+	}
+	if _, ok := index.FindPath("shared", "root"); ok {
+		t.Fatal("FindPath should not traverse against the output-to-input edge direction")
+	}
+}
