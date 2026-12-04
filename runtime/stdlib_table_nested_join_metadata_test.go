@@ -404,3 +404,67 @@ func TestNestedJoinExpandTableColumnPreservesNullMatchAndDropsUnmatchedRows(t *t
 		t.Fatalf("expanded payload = %v, found=%t; want null-match", got, found)
 	}
 }
+
+
+func TestNestedJoinFullOuterExpandPreservesMultiplicityMetadataAndSyntheticNulls(t *testing.T) {
+	left, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "key", Value: TextValue("matched")}),
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "key", Value: TextValue("left-only")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	firstPayload, err := TextValue("first").WithMetadata(mustRecord(t,
+		RecordField{Name: "Origin", Value: TextValue("first-right")} ))
+	if err != nil { t.Fatal(err) }
+	secondPayload, err := TextValue("second").WithMetadata(mustRecord(t,
+		RecordField{Name: "Origin", Value: TextValue("second-right")} ))
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t,
+			RecordField{Name: "other", Value: TextValue("matched")},
+			RecordField{Name: "payload", Value: firstPayload}),
+		mustRecord(t,
+			RecordField{Name: "other", Value: TextValue("matched")},
+			RecordField{Name: "payload", Value: secondPayload}),
+		mustRecord(t,
+			RecordField{Name: "other", Value: TextValue("right-only")},
+			RecordField{Name: "payload", Value: TextValue("right-only-payload")}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"key"}, []string{"other"}, "matches", JoinKindFullOuter)
+	if err != nil { t.Fatalf("full outer NestedJoin: %v", err) }
+	if joined.RowCount() != 3 { t.Fatalf("NestedJoin rows = %d; want 3 (two left rows and one right-only row)", joined.RowCount()) }
+
+	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(),
+		"matches", []string{"payload"}, []string{"joinedPayload"})
+	if err != nil { t.Fatalf("ExpandTableColumn: %v", err) }
+	if expanded.RowCount() != 3 { t.Fatalf("expanded rows = %d; want 3 (two matches plus one right-only row)", expanded.RowCount()) }
+
+	rows := expanded.Rows()
+	for i, want := range []string{"first", "second"} {
+		value, found := rows[i].Field("joinedPayload")
+		if !found || value.String() != `"`+want+`"` {
+			t.Fatalf("expanded row %d payload = %v, found=%t; want %q", i, value, found, want)
+		}
+		metadata, found := value.Metadata()
+		if !found { t.Fatalf("expanded row %d payload metadata missing", i) }
+		origin, found := metadata.Field("Origin")
+		if !found || origin.String() != `"`+want+`-right"` {
+			t.Fatalf("expanded row %d metadata Origin = %v, found=%t", i, origin, found)
+		}
+	}
+	lastID, found := rows[2].Field("id")
+	if !found || lastID.Kind() != KindNull {
+		t.Fatalf("right-only expanded row id = %v, found=%t; want synthetic Null", lastID, found)
+	}
+	lastPayload, found := rows[2].Field("joinedPayload")
+	if !found || lastPayload.String() != `"right-only-payload"` {
+		t.Fatalf("right-only expanded payload = %v, found=%t", lastPayload, found)
+	}
+}
