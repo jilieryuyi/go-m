@@ -424,3 +424,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-448 — Fused predicate-stage retry matrix](docs/P7-448.md)
 
 - [P7-449 — Fused Distinct boundary differential matrix](docs/P7-449.md)
+
+- [P7-450 — Fused Distinct ordering and rejected-duplicate differential matrix](docs/P7-450.md)
