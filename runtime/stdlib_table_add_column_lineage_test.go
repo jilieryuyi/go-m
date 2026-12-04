@@ -738,14 +738,19 @@ func TestColumnLineageSurvivesRemoveColumnsAfterGeneratedColumn(t *testing.T) {
 	)
 	graph, err := result.TraceColumnLineageGraph("total")
 	if err != nil { t.Fatal(err) }
-	if len(graph.Nodes) != 3 || graph.Nodes[0].Column != "total" ||
-		graph.Nodes[1].Column != "total" || graph.Nodes[2].Column != "id" {
-		t.Fatalf("removed-column lineage path = %#v, want RemoveColumns -> AddColumn -> id", graph.Nodes)
+	if len(graph.Nodes) != 4 || graph.Nodes[0].Column != "total" ||
+		graph.Nodes[1].Column != "total" || graph.Nodes[2].Column != "id" ||
+		graph.Nodes[3].Column != "quantity" {
+		t.Fatalf("removed-column lineage graph = %#v, want RemoveColumns -> AddColumn -> id and quantity", graph.Nodes)
 	}
-	if len(graph.Edges[1].References) != 2 ||
-		graph.Edges[1].References[0].Column != "id" ||
-		graph.Edges[1].References[1].Column != "quantity" {
-		t.Fatalf("generated expression references were lost after RemoveColumns: %#v", graph.Edges)
+	referenceCounts := map[string]int{}
+	for _, edge := range graph.Edges {
+		for _, reference := range edge.References {
+			referenceCounts[reference.Column]++
+		}
+	}
+	if len(graph.Edges) != 3 || referenceCounts["id"] != 1 || referenceCounts["quantity"] != 1 {
+		t.Fatalf("generated expression references were lost after RemoveColumns: edges=%#v counts=%#v", graph.Edges, referenceCounts)
 	}
 
 	tableGraph, err := result.TraceTableLineageGraph()
