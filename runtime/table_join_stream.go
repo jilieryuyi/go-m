@@ -480,7 +480,9 @@ func (it *streamJoinIterator) Close() error {
 	it.matched = false
 	it.trackRight = false
 	if it.indexReservationBytes > 0 {
-		it.indexReservationContext.releaseBytes(it.indexReservationBytes)
+		if it.indexReservationContext != nil {
+			it.indexReservationContext.releaseBytes(it.indexReservationBytes)
+		}
 		it.indexReservationBytes = 0
 		it.indexReservationContext = nil
 	}
