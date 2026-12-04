@@ -7744,3 +7744,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Confirms cached prefix reads remain available during the EOF callback; after EOF, all future-index waiters receive `ErrListIndexOutOfRange`, the prefix remains intact, and producer/pipeline references are released.
 - No runtime behavior change was justified by the audit; this milestone adds mixed-index terminal fan-out coverage. See `docs/P8-75.md`.
 - Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-76)
+
+- Added `TestListGeneratorPermanentErrorMixedIndexWaitersPreservePrefix`: twenty-five consumers concurrently request cached prefix indexes and indexes at/beyond a blocked permanent-error boundary.
+- Confirms prefix requests still return `960`/`961`, future requests receive the identical memoized permanent error, producer calls remain exactly three, and terminal producer/pipeline references are released.
+- No runtime behavior change was justified; see `docs/P8-76.md` for the combined regression scenario.
+- Go tests, race detector, and vet remain unexecuted in this environment.
