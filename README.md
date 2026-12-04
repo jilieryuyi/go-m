@@ -368,3 +368,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-420 — Retry-safe streaming Join output publication](docs/P7-420.md)
 
 - [P7-421 — Retry-safe streaming Join probe-key preparation](docs/P7-421.md)
+
+- [P7-422 — Retry-safe Join build-index key evaluation](docs/P7-422.md)
