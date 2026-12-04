@@ -3167,3 +3167,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - P7-554 closes the unknown-node aliasing hole in AST clone helpers. Keep this as a required invariant for every new AST node.
 - Next cohesive work: audit the entire AST surface for clone coverage and ownership boundaries, including Program/Section/member structures where snapshots may be needed, and add a table-driven mutation-isolation matrix for every expression/type node. Then resume parser/semantic conformance work; do not infer M compatibility from clone coverage.
 - Exact-HEAD validation remains mandatory before accepting the batch.
+
+
+## P7-555 follow-up
+
+- Program/Section snapshots are now covered. Next audit should enumerate every concrete AST type and ensure its mutable descendants are cloned; retain fail-closed behavior for unknown interface implementations.
+- Add fuzz/property tests for clone invariants (nil preservation, source-span preservation, and mutation isolation), then verify closure construction and section execution do not expose internal AST pointers.
+- After the ownership audit, return to specification-derived grammar and evaluator conformance. Do not count infrastructure hardening as broad language compatibility.
