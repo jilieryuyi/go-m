@@ -3696,3 +3696,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Add parity tests against the graph-based API, nil-index checks, and detached snapshot checks.
 - [ ] Validate exact HEAD with gofmt, full tests, race, vet, and benchmark; restore actionable CI diagnostics.
 - [ ] Extend indexed impact extraction with selective diffing for large snapshots after profiling identifies the dominant cost.
+
+
+## P7-661 — Reverse-index affected-output queries
+
+- [x] Add a public indexed query from source/intermediate node IDs to dependent output names.
+- [x] Traverse reverse stable-slot adjacency rather than scanning every output's dependency closure.
+- [x] Preserve root order and deduplicate overlapping paths and repeated source IDs.
+- [x] Cover shared dependencies, root self-matches, tombstones, compaction, and invalid inputs.
+- [ ] Run gofmt, `go test ./...`, `go test -race ./...`, and `go vet ./...` on the exact HEAD; diagnose the existing Actions failures.
+- [ ] Add benchmark comparisons against per-output traversal before making performance claims.
