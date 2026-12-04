@@ -79,6 +79,7 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		}
 
 		pathsByPosition := make(map[int]map[string][]string)
+		pathOrderByPosition := make(map[int][]string)
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
 			node := i.graph.Nodes[current.position]
@@ -87,6 +88,9 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 				if paths == nil {
 					paths = make(map[string][]string)
 					pathsByPosition[current.position] = paths
+				}
+				if _, exists := paths[current.pathKey]; !exists {
+					pathOrderByPosition[current.position] = append(pathOrderByPosition[current.position], current.pathKey)
 				}
 				paths[current.pathKey] = current.path
 			}
@@ -123,7 +127,8 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithOptions(
 		sourceSeen := make(map[sourceKey]struct{})
 		for _, position := range i.terminalPositions {
 			node := i.graph.Nodes[position]
-			for _, routePath := range pathsByPosition[position] {
+			for _, pathKey := range pathOrderByPosition[position] {
+				routePath := pathsByPosition[position][pathKey]
 				path := routePath
 				if len(path) == 0 && len(node.SourcePath) > 0 {
 					path = node.SourcePath
