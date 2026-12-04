@@ -182,7 +182,14 @@ func (v Value) WithDeclaredType(valueType semantic.Type) Value {
 
  // WithMetadata attaches an M record as metadata without changing the value's
  // underlying kind or payload. Metadata is stored as an immutable snapshot.
- func (v Value) WithMetadata(metadata Value) (Value, error) {
+ // WithoutMetadata returns the same value with its M metadata record cleared.
+// Other annotations, including the runtime's declared-type annotation, are untouched.
+func (v Value) WithoutMetadata() Value {
+	v.metadata = nil
+	return v
+}
+
+func (v Value) WithMetadata(metadata Value) (Value, error) {
 	if metadata.Kind() != KindRecord { return Value{}, fmt.Errorf("%w: metadata must be a record", ErrTypeMismatch) }
 	copy := metadata
 	v.metadata = &copy
