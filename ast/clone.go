@@ -13,7 +13,7 @@ func CloneFunctionExpr(function *FunctionExpr) *FunctionExpr {
 		return nil
 	}
 	clone := *function
-	clone.Parameters = make([]*Parameter, len(function.Parameters))
+	clone.Parameters = cloneSliceShape(function.Parameters)
 	for i, parameter := range function.Parameters {
 		if parameter == nil {
 			continue
@@ -26,6 +26,15 @@ func CloneFunctionExpr(function *FunctionExpr) *FunctionExpr {
 	clone.ReturnType = CloneTypeExpr(function.ReturnType)
 	clone.Body = CloneExpr(function.Body)
 	return &clone
+}
+
+// cloneSliceShape allocates a destination slice only when the source is non-nil.
+// This preserves the observable distinction between nil and empty AST slices.
+func cloneSliceShape[T any](source []T) []T {
+	if source == nil {
+		return nil
+	}
+	return make([]T, len(source))
 }
 
 func cloneIdentifier(identifier *Identifier) *Identifier {
@@ -67,7 +76,7 @@ func CloneExpr(expression Expr) Expr {
 		return &copy
 	case *LetExpr:
 		copy := *node
-		copy.Bindings = make([]*LetBinding, len(node.Bindings))
+		copy.Bindings = cloneSliceShape(node.Bindings)
 		for i, binding := range node.Bindings {
 			if binding == nil {
 				continue
@@ -122,7 +131,7 @@ func CloneExpr(expression Expr) Expr {
 	case *InvokeExpr:
 		copy := *node
 		copy.Function = CloneExpr(node.Function)
-		copy.Arguments = make([]*Argument, len(node.Arguments))
+		copy.Arguments = cloneSliceShape(node.Arguments)
 		for i, argument := range node.Arguments {
 			if argument == nil {
 				continue
@@ -141,7 +150,7 @@ func CloneExpr(expression Expr) Expr {
 	case *ProjectionExpr:
 		copy := *node
 		copy.Target = CloneExpr(node.Target)
-		copy.Fields = make([]*Identifier, len(node.Fields))
+		copy.Fields = cloneSliceShape(node.Fields)
 		for i, field := range node.Fields {
 			copy.Fields[i] = cloneIdentifier(field)
 		}
@@ -153,7 +162,7 @@ func CloneExpr(expression Expr) Expr {
 		return &copy
 	case *ListExpr:
 		copy := *node
-		copy.Items = make([]Expr, len(node.Items))
+		copy.Items = cloneSliceShape(node.Items)
 		for i, item := range node.Items {
 			copy.Items[i] = CloneExpr(item)
 		}
@@ -173,7 +182,7 @@ func CloneExpr(expression Expr) Expr {
 		return &copy
 	case *RecordExpr:
 		copy := *node
-		copy.Fields = make([]*RecordField, len(node.Fields))
+		copy.Fields = cloneSliceShape(node.Fields)
 		for i, field := range node.Fields {
 			if field == nil {
 				continue
@@ -226,7 +235,7 @@ func CloneTypeExpr(expression TypeExpr) TypeExpr {
 		return &copy
 	case *RecordType:
 		copy := *node
-		copy.Fields = make([]*RecordTypeField, len(node.Fields))
+		copy.Fields = cloneSliceShape(node.Fields)
 		for i, field := range node.Fields {
 			if field == nil {
 				continue
@@ -239,7 +248,7 @@ func CloneTypeExpr(expression TypeExpr) TypeExpr {
 		return &copy
 	case *FunctionType:
 		copy := *node
-		copy.Parameters = make([]*FunctionTypeParameter, len(node.Parameters))
+		copy.Parameters = cloneSliceShape(node.Parameters)
 		for i, parameter := range node.Parameters {
 			if parameter == nil {
 				continue
@@ -271,7 +280,7 @@ func CloneProgram(program *Program) *Program {
 	}
 	clone := *program
 	clone.Expression = CloneExpr(program.Expression)
-	clone.Sections = make([]*Section, len(program.Sections))
+	clone.Sections = cloneSliceShape(program.Sections)
 	for i, section := range program.Sections {
 		clone.Sections[i] = CloneSection(section)
 	}
@@ -286,7 +295,7 @@ func CloneSection(section *Section) *Section {
 	clone := *section
 	clone.Attributes = cloneRecordExpr(section.Attributes)
 	clone.Name = cloneIdentifier(section.Name)
-	clone.Members = make([]*SectionMember, len(section.Members))
+	clone.Members = cloneSliceShape(section.Members)
 	for i, member := range section.Members {
 		clone.Members[i] = CloneSectionMember(member)
 	}
