@@ -57,6 +57,7 @@ See:
 - [P8-07 — Type-value depth and AST span invariants](docs/P8-07.md)
 - [P8-08 — Shared depth-limit recovery boundaries](docs/P8-08.md)
 - [P8-09 — Missing-expression and delimiter recovery](docs/P8-09.md)
+- [P8-10 — Explicit error-expression nodes and diagnostic stability](docs/P8-10.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
