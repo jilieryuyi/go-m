@@ -170,14 +170,14 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputsWithContextAndOptions(
 				}
 				return nil
 			},
-			func(position int, pathID int, enqueue func(int, int) error) error {
+			func(position int, pathID int, enqueue *lineageStateEnqueuer[int, visitKey]) error {
 				node := i.graph.Nodes[position]
 				for _, edge := range i.forward[node.ID] {
 					next, found := i.positions[edge.To]
 					if !found { continue }
 					nextPathID, err := internPath(pathID, edge.SourcePath)
 					if err != nil { return err }
-					if err := enqueue(next, nextPathID); err != nil { return err }
+					if err := enqueue.enqueue(next, nextPathID); err != nil { return err }
 				}
 				return nil
 			},
