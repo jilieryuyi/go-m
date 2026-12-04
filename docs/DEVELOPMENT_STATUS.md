@@ -7041,3 +7041,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - GitHub Actions run #5952 for commit `24c3106f` completed as failure approximately four seconds after it was created.
 - The run reports a completed `test` job, but the jobs API exposes neither step summaries nor a log URL; the run exposes no artifacts. This is insufficient to identify a Go test, formatting, fuzz, vet, or race failure.
 - The unusually short run duration suggests the failure may have occurred before useful step execution, but that is not established. Treat CI validation as blocked by missing diagnostics rather than attributing the failure to the P7-655 changes.
+
+## P7-656 — Dense source identities (2026-12-05)
+
+- Added `sourceColumnIDs` to the batch-local dense graph index and changed `seenSources` to integer-key generation stamps.
+- Replaced `seenReferences` string keys with a structured comparable key containing `PlanNodeID`, `ColumnName`, and interned `PathID`. This exactly reflects `lineageDependencyIdentity` semantics and excludes `NodeID` and `Operation` as before.
+- Terminal fallback `SourcePath` is interned before identity lookup, retaining path-sensitive identity behavior.
+- Added differential tests for same-plan/path deduplication, cross-plan separation, and terminal fallback paths. Added a 24-root/96-source benchmark.
+- No local Go toolchain execution is available. Formatting, tests, race, vet, and benchmarks remain unverified; CI run #5952 exposed no logs, steps, or artifacts.
