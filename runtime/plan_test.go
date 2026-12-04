@@ -603,3 +603,21 @@ func TestExecutionPlanCompilesMetadataExpressions(t *testing.T) {
 		})
 	}
 }
+
+func TestExecutionPlanPreservesMetadataAndDeclaredTypeTogether(t *testing.T) {
+	source := `Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Origin = "compiled"])`
+	_, program := compileSource(t, source)
+	evaluator := NewEvaluator()
+	interpreted, err := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+	if err != nil { t.Fatalf("interpret: %v", err) }
+	plan, err := evaluator.CompileExpression(program.Expression)
+	if err != nil { t.Fatalf("compile: %v", err) }
+	compiled, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil { t.Fatalf("compiled evaluate: %v", err) }
+	for label, value := range map[string]Value{"interpreter": interpreted, "compiled": compiled} {
+		metadata, found := value.Metadata()
+		if !found || metadata.String() != `[Origin = "compiled"]` { t.Errorf("%s metadata=%v found=%v", label, metadata, found) }
+		declared, found := value.DeclaredType()
+		if !found || declared.String() != "number" { t.Errorf("%s declared type=%v found=%v", label, declared, found) }
+	}
+}
