@@ -436,3 +436,32 @@ func TestStandardLibraryAddColumnNestedFunctionParameterShadowsCapturedAlias(t *
 		t.Fatalf("factory dependency graph = %#v, want conservative unresolved result", graph)
 	}
 }
+
+
+func TestStandardLibraryAddColumnCatchParameterShadowsCapturedRowAlias(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(5)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(7)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "factory", each let row = _ in try error "failure" catch (row) => row[quantity])`, source)
+	lineage := result.Plan().ColumnLineage
+	if len(lineage) != 2 {
+		t.Fatalf("lineage = %#v, want unresolved generated dependency because catch parameter shadows row alias", lineage)
+	}
+	graph, err := result.TraceColumnLineageGraph("factory")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Edges) != 0 || len(graph.Nodes) != 1 || !graph.Nodes[0].Unresolved {
+		t.Fatalf("factory dependency graph = %#v, want conservative unresolved result", graph)
+	}
+}
