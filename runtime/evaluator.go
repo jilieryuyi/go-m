@@ -660,16 +660,23 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 	if err != nil {
 		return Value{}, err
 	}
+	return e.evaluateInvocationWithFunction(expression, environment, context, functionValue, nil)
+}
+
+// evaluateInvocationWithFunction is the shared callable dispatch boundary for
+// interpreted and compiled call sites. Callers may supply prebuilt argument
+// thunks; the binder remains the single authority for named/optional arguments.
+func (e *Evaluator) evaluateInvocationWithFunction(expression *ast.InvokeExpr, environment *Environment, context *EvaluationContext, functionValue Value, argumentThunks []*Thunk) (Value, error) {
 	callable, ok := functionValue.Function()
 	if !ok {
 		return Value{}, fmt.Errorf("cannot invoke value of kind %d", functionValue.Kind())
 	}
-
-	// Build source-order thunks once. Callable-specific binders map them to
-	// parameter order while preserving source evaluation order for eager calls.
-	argumentThunks, err := e.invocationArgumentThunks(expression.Arguments, environment)
-	if err != nil {
-		return Value{}, err
+	var err error
+	if argumentThunks == nil {
+		argumentThunks, err = e.invocationArgumentThunks(expression.Arguments, environment)
+		if err != nil {
+			return Value{}, err
+		}
 	}
 
 	if native, ok := callable.(*NativeFunction); ok {
@@ -680,7 +687,6 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 			}
 			return native.InvokeWithThunks(ordered, context)
 		}
-
 		// Validate the complete call shape before evaluating any eager
 		// argument. A malformed call must not trigger host-visible effects.
 		if _, err := bindNativeArgumentThunks(native.Parameters, expression.Arguments, argumentThunks); err != nil {
