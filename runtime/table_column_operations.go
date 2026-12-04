@@ -2,6 +2,12 @@ package runtime
 
 import "fmt"
 
+// directColumnLineage builds deterministic pass-through mappings for output
+// columns that retain a source column identity (possibly under a new name).
+func directColumnLineage(outputName, sourceName, sourceOperation string) ColumnLineage {
+	return ColumnLineage{OutputName: outputName, SourceName: sourceName, SourceOperation: sourceOperation}
+}
+
 func reserveLazyProjectionSchema(context *EvaluationContext, columnCount int, operation string) error {
 	if context == nil { return nil }
 	if int64(columnCount) > int64(^uint64(0)>>1)/48 {
@@ -128,6 +134,11 @@ func tableRenameColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "RenameColumns"; result.planDetails = fmt.Sprint(active); result.planSources = []*Table{table}
+	sourceOperation := table.planNode().Operation
+	result.columnLineage = make([]ColumnLineage, 0, len(columns))
+	for i, column := range columns {
+		result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, table.columns[i].Name, sourceOperation))
+	}
 	return TableValue(result), nil
 }
 
@@ -156,5 +167,11 @@ func tableDuplicateColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	})
 	if err != nil { return Value{}, err }
 	result.planOperation = "DuplicateColumn"; result.planDetails = sourceName+" -> "+newName; result.planSources = []*Table{table}
+	sourceOperation := table.planNode().Operation
+	result.columnLineage = make([]ColumnLineage, 0, len(columns))
+	for _, column := range table.columns {
+		result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, column.Name, sourceOperation))
+	}
+	result.columnLineage = append(result.columnLineage, directColumnLineage(newName, sourceName, sourceOperation))
 	return TableValue(result), nil
 }
