@@ -5395,3 +5395,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Exact-HEAD gofmt, full Go tests, race, vet, and hosted CI remain unverified.
 
 - Empty Unpivot selection leaves generated outputs explicitly unresolved; added graph-validation and dependency-matrix regression coverage.
+
+
+## P7-484 — ExpandListColumn lineage propagation (2026-12-04)
+
+- `Table.ExpandListColumn` now records identity lineage for the expanded list field and every pass-through field.
+- Added plan mapping, trace, graph validation, and dependency-matrix regression coverage.
+- The mapping describes field origin only; it does not claim row-level provenance for one-to-many expansion.
+- Documentation: [P7-484](P7-484.md).
+- Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
