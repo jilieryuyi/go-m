@@ -924,3 +924,27 @@ func TestValueAsPreservesMetadataAndDeclaredType(t *testing.T) {
 		t.Fatalf("underlying value changed: kind=%v value=%s", value.Kind(), value)
 	}
 }
+
+func TestConstructingListAndRecordConversionsDropSourceMetadata(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{
+			name:   "List.Buffer",
+			source: `Value.Metadata(List.Buffer(Value.ReplaceMetadata({1, 2}, [Origin = "source"])))`,
+		},
+		{
+			name:   "Record.ToList",
+			source: `Value.Metadata(Record.ToList(Value.ReplaceMetadata([A = 1, B = 2], [Origin = "source"])))`,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			metadata := evalTypeLibrary(t, test.source)
+			if metadata.Kind() != KindRecord || metadata.String() != "[]" {
+				t.Fatalf("metadata after constructing a new value = %s, want empty record []", metadata.String())
+			}
+		})
+	}
+}
