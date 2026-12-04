@@ -5785,3 +5785,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a 4,096-node / 32-start allocation benchmark.
 - Documentation: [P7-522](P7-522.md).
 - Tests, race checks, vet, formatting, and benchmarks have not been executed; hosted Actions logs remain unavailable.
+
+## P7-523 — Simultaneous multi-source lineage BFS (2026-12-04)
+
+- Added simultaneous upstream/downstream BFS seeded by multiple roots in one queue; every graph node is discovered and expanded at most once.
+- Added nearest-root source attribution and shortest depth metadata in `LineageMultiSourceResult`.
+- Defined global MaxStates semantics (including seeds), nearest-seed MaxDepth semantics, deterministic tie-breaking, graph-order results, and exclusion of all valid starts.
+- Added deterministic behavior tests and 12-seed randomized DAG differential tests against P7-522 independent batch unions.
+- Added a 4,096-node / 32-seed allocation benchmark.
+- Documentation: [P7-523](P7-523.md).
+- Tests, race checks, vet, formatting, and benchmarks have not been executed; hosted Actions logs are unavailable.
