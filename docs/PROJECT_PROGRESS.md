@@ -1514,3 +1514,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Closure AST snapshot cloning now rejects unknown expression/type nodes instead of silently aliasing mutable AST memory; package tests cover both fail-closed paths.
 - Overall estimate remains **approximately 41% weighted / 38% conservative** (plausible range 33–43%; low confidence). This is a correctness hardening step within the evaluator/AST foundations, not a broad compatibility milestone.
 - Exact-HEAD formatting, tests, fuzz, vet, and race validation remain pending hosted runner execution.
+
+
+## 2026-12-04 — P7-555 complete Program/Section AST snapshots
+
+- Added deep clone APIs for Program, Section, and SectionMember, including nested attributes and member values.
+- Added isolation tests for ordinary document expressions and complete section trees, plus nil optional-node preservation.
+- Overall estimate remains approximately **41% weighted / 38% conservative** (low confidence). This improves AST ownership correctness; it does not materially increase grammar, standard-library, or Power Query compatibility coverage.
+- Exact-HEAD formatting, full Go tests, fuzz, vet, and race validation remain pending an available runner.
