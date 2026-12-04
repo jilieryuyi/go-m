@@ -3174,3 +3174,10 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Program/Section snapshots are now covered. Next audit should enumerate every concrete AST type and ensure its mutable descendants are cloned; retain fail-closed behavior for unknown interface implementations.
 - Add fuzz/property tests for clone invariants (nil preservation, source-span preservation, and mutation isolation), then verify closure construction and section execution do not expose internal AST pointers.
 - After the ownership audit, return to specification-derived grammar and evaluator conformance. Do not count infrastructure hardening as broad language compatibility.
+
+
+## P7-556 follow-up
+
+- Runtime now owns detached AST snapshots for deferred Program/Section evaluation. Next, audit other APIs that retain AST beyond the call (lazy List/Record values, closures, query plans, and host callbacks).
+- Add a retention-boundary checklist and mutation-after-return regressions for each public API that retains AST.
+- Then prioritize spec-derived M language conformance gaps and executable compatibility fixtures over further infrastructure-only work.
