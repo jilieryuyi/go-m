@@ -289,54 +289,87 @@ func (g TableLineageGraph) dependencyMatrixForRoots(roots []TableLineageRoot) []
 
 // buildTableColumnDependencyRows computes selected output summaries against
 // prebuilt node and forward-adjacency indexes.
+type tableColumnDependencyState struct {
+	nodeID string
+	path []string
+}
+
+type tableColumnDependencyVisitKey struct {
+	nodeID string
+	path string
+}
+
+// tableColumnDependencyWorkspace reuses traversal buffers and per-root sets
+// across a batch of output roots. It is call-local and therefore safe for
+// concurrent graph queries without synchronization.
+type tableColumnDependencyWorkspace struct {
+	queue []tableColumnDependencyState
+	visited map[tableColumnDependencyVisitKey]struct{}
+	seenSources map[string]struct{}
+	seenReferences map[string]struct{}
+}
+
+func (w *tableColumnDependencyWorkspace) reset() {
+	w.queue = w.queue[:0]
+	clear(w.visited)
+	clear(w.seenSources)
+	clear(w.seenReferences)
+}
+
 func buildTableColumnDependencyRows(
 	roots []TableLineageRoot,
 	byID map[string]ColumnLineageGraphNode,
 	adj map[string][]ColumnLineageGraphEdge,
 ) []TableColumnDependency {
+	return buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, &tableColumnDependencyWorkspace{})
+}
+
+// buildTableColumnDependencyRowsWithWorkspace computes a batch of output rows
+// while reusing queue capacity and visited/dedup maps between roots. The
+// traversal remains path-aware: distinct source paths through a shared DAG
+// node must remain distinct in SourceReferences.
+func buildTableColumnDependencyRowsWithWorkspace(
+	roots []TableLineageRoot,
+	byID map[string]ColumnLineageGraphNode,
+	adj map[string][]ColumnLineageGraphEdge,
+	workspace *tableColumnDependencyWorkspace,
+) []TableColumnDependency {
+	if workspace == nil { workspace = &tableColumnDependencyWorkspace{} }
+	if workspace.visited == nil { workspace.visited = make(map[tableColumnDependencyVisitKey]struct{}) }
+	if workspace.seenSources == nil { workspace.seenSources = make(map[string]struct{}) }
+	if workspace.seenReferences == nil { workspace.seenReferences = make(map[string]struct{}) }
+
 	result := make([]TableColumnDependency, 0, len(roots))
-	type dependencyState struct {
-		nodeID string
-		path   []string
-	}
 	for _, root := range roots {
+		workspace.reset()
 		row := TableColumnDependency{OutputName: root.OutputName}
-		seenSources := make(map[string]bool)
-		seenReferences := make(map[string]bool)
-		visited := make(map[string]bool)
-		queue := []dependencyState{{nodeID: root.NodeID}}
-		for len(queue) > 0 {
-			current := queue[0]
-			queue = queue[1:]
-			stateKey := current.nodeID + "\x00" + fmt.Sprintf("%q", current.path)
-			if visited[stateKey] {
-				continue
+		workspace.queue = append(workspace.queue, tableColumnDependencyState{nodeID: root.NodeID})
+		for head := 0; head < len(workspace.queue); head++ {
+			current := workspace.queue[head]
+			stateKey := tableColumnDependencyVisitKey{
+				nodeID: current.nodeID,
+					path: fmt.Sprintf("%q", current.path),
 			}
-			visited[stateKey] = true
+			if _, visited := workspace.visited[stateKey]; visited { continue }
+			workspace.visited[stateKey] = struct{}{}
 			node, ok := byID[current.nodeID]
-			if !ok {
-				continue
-			}
-			if node.Unresolved {
-				row.Unresolved = true
-			}
+			if !ok { continue }
+			if node.Unresolved { row.Unresolved = true }
 			if node.Terminal {
-				if !seenSources[node.Column] {
-					seenSources[node.Column] = true
+				if _, seen := workspace.seenSources[node.Column]; !seen {
+					workspace.seenSources[node.Column] = struct{}{}
 					row.SourceColumns = append(row.SourceColumns, node.Column)
 				}
 				path := current.path
-				if len(path) == 0 && len(node.SourcePath) > 0 {
-					path = node.SourcePath
-				}
+				if len(path) == 0 && len(node.SourcePath) > 0 { path = node.SourcePath }
 				source := TableColumnDependencySource{
 					NodeID: node.ID, PlanNodeID: node.PlanNodeID,
 					Operation: node.Operation, ColumnName: node.Column,
 					Path: append([]string(nil), path...),
 				}
 				identity := lineageDependencyIdentity(source)
-				if !seenReferences[identity] {
-					seenReferences[identity] = true
+				if _, seen := workspace.seenReferences[identity]; !seen {
+					workspace.seenReferences[identity] = struct{}{}
 					row.SourceReferences = append(row.SourceReferences, source)
 				}
 			}
@@ -345,7 +378,7 @@ func buildTableColumnDependencyRows(
 				if len(edge.SourcePath) > 0 {
 					nextPath = append(append([]string(nil), current.path...), edge.SourcePath...)
 				}
-				queue = append(queue, dependencyState{nodeID: edge.To, path: nextPath})
+				workspace.queue = append(workspace.queue, tableColumnDependencyState{nodeID: edge.To, path: nextPath})
 			}
 		}
 		result = append(result, row)
