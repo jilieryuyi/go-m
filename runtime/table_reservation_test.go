@@ -1,0 +1,67 @@
+package runtime
+
+import (
+	"sync"
+	"testing"
+)
+
+func TestRetainedByteReservationReleaseIsScopedAndIdempotent(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if err := ctx.consumeBytes(32); err != nil { t.Fatal(err) }
+	reservation := newRetainedByteReservation(ctx)
+	if err := reservation.ReserveSchema(2, "test schema"); err != nil { t.Fatal(err) }
+	if err := reservation.Reserve(24); err != nil { t.Fatal(err) }
+	if got := reservation.Bytes(); got != 152 {
+		t.Fatalf("owned reservation bytes = %d, want 152", got)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func() { defer wg.Done(); reservation.Release() }()
+	}
+	wg.Wait()
+	reservation.Release()
+	if got := ctx.BytesConsumed(); got != 32 {
+		t.Fatalf("context bytes after concurrent release = %d, want unrelated 32", got)
+	}
+	if got := reservation.Bytes(); got != 0 {
+		t.Fatalf("released reservation bytes = %d, want 0", got)
+	}
+	if err := reservation.Reserve(1); err == nil {
+		t.Fatal("released reservation unexpectedly accepted another charge")
+	}
+}
+
+func TestMaterializeWithReservationRollsBackPartialSnapshotOnFailure(t *testing.T) {
+	table := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if snapshot, reservation, err := table.materializeWithReservation(ctx, 1); err == nil {
+		t.Fatalf("materialize with row cap returned snapshot %v and reservation %v; want limit error", snapshot, reservation)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("partial materialization retained %d bytes after rollback, want 0", got)
+	}
+}
+
+func TestMaterializeWithReservationReturnsExactSnapshotOwner(t *testing.T) {
+	table := joinTestTable(t, []TableColumn{{Name: "id"}},
+		joinTestNumberRow(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if err := ctx.consumeBytes(40); err != nil { t.Fatal(err) }
+	snapshot, reservation, err := table.materializeWithReservation(ctx, 0)
+	if err != nil { t.Fatal(err) }
+	if snapshot == nil || reservation == nil {
+		t.Fatal("successful materialization must return both snapshot and reservation")
+	}
+	if got := reservation.Bytes(); got != 88 {
+		t.Fatalf("snapshot reservation = %d, want schema 64 + row slot 24", got)
+	}
+	reservation.Release()
+	if got := ctx.BytesConsumed(); got != 40 {
+		t.Fatalf("bytes after releasing snapshot = %d, want unrelated 40", got)
+	}
+}
