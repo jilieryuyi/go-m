@@ -307,15 +307,21 @@ func TestIncrementalExecutionFileStoreInspectAndCleanupTemporaryFiles(t *testing
 	if !inspection.LockPresent || !strings.Contains(inspection.LockContents, "pid=123") {
 		t.Fatalf("lock inspection = %#v; want lock details", inspection)
 	}
-	if len(inspection.TemporaryFiles) != 3 {
-		t.Fatalf("temporary files = %v; want 3", inspection.TemporaryFiles)
+	if len(inspection.TemporaryFiles) != 2 {
+		t.Fatalf("per-run temporary files = %v; want 2", inspection.TemporaryFiles)
+	}
+	if len(inspection.GlobalTemporaryFiles) != 1 || inspection.GlobalTemporaryFiles[0] != rootTemp {
+		t.Fatalf("global temporary files = %v; want only %q", inspection.GlobalTemporaryFiles, rootTemp)
 	}
 	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
 
 	removed, err := store.CleanupTemporaryFiles(run.Snapshot().RunID, time.Hour)
 	if err != nil { t.Fatal(err) }
-	if len(removed) != 2 { t.Fatalf("removed files = %v; want two old files", removed) }
+	if len(removed) != 1 || removed[0] != historyTemp {
+		t.Fatalf("removed files = %v; want only old per-run history temp %q", removed, historyTemp)
+	}
 	if _, err := os.Stat(freshTemp); err != nil { t.Fatalf("fresh temp file should remain: %v", err) }
+	if _, err := os.Stat(rootTemp); err != nil { t.Fatalf("shared temp file must not be removed by a per-run cleanup: %v", err) }
 	if _, err := os.Stat(store.snapshotPath(run.Snapshot().RunID)); err != nil { t.Fatalf("latest checkpoint was removed: %v", err) }
 	if _, err := os.Stat(store.historyPath(run.Snapshot().RunID, 1)); err != nil { t.Fatalf("history checkpoint was removed: %v", err) }
 	if _, err := store.CleanupTemporaryFiles(run.Snapshot().RunID, 0); err == nil {
