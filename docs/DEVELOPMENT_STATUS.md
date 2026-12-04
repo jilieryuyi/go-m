@@ -6177,3 +6177,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added differential tests for record/list selection, nested field access, and lazy unselected list elements.
 - List/record construction remains on the interpreter fallback; compiled selectors reuse existing lazy container APIs.
 - Exact test commit has no visible push-triggered workflow run yet. No test/race/vet/benchmark pass is claimed.
+
+
+## P7-567 — Compiled projections, section access, and type values (2026-12-04)
+
+- Compiled ProjectionExpr for explicit/implicit targets, reusing a shared evaluateProjectionTarget helper with interpreter execution to preserve lazy field thunks, optional behavior, and validation.
+- Compiled SectionAccessExpr through context-aware Value.FieldWithContext lookup.
+- Compiled TypeValueExpr through semantic.TypeFromAST.
+- Added tests for projection laziness, optional missing fields, section access, and type-value construction.
+- Exact-HEAD CI result has not been observed; tests/race/vet/benchmarks are not claimed as passing.
