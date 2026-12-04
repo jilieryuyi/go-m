@@ -6376,3 +6376,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a comparer-driven null-key case, proving custom comparers receive Null values and determine the match result explicitly.
 - No runtime implementation or public standard-library surface changed; StandardLibraryVersion remains 76.
 - Tests are committed but remain unverified until an Actions runner executes the Go test steps.
+
+
+## P7-590 — NestedJoin Error keys and expansion integration (2026-12-04)
+
+- Added a composite-key regression where the first key component is Null on both sides but a later text component differs; the rows must not match.
+- Added a custom-comparer case proving Error-valued keys are passed to the comparer as ordinary Value arguments and can be explicitly compared without being mistaken for a Go evaluation failure.
+- Added NestedJoin → ExpandTableColumn integration coverage: a Null-to-Null match expands its right payload, while a left-outer row with an empty nested table contributes no expanded row.
+- Test-only change; runtime implementation and StandardLibraryVersion remain unchanged.
+- Validation still requires an assigned Actions runner; inspect exact-head job execution before reporting test results.
