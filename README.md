@@ -503,3 +503,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-502 — Path-consistent reverse lineage traversal](docs/P7-502.md)
 - [P7-503 — Bounded reverse lineage source expansion](docs/P7-503.md)
+
+- [P7-504 — Interned path-prefix storage for reverse lineage](docs/P7-504.md)
