@@ -348,6 +348,19 @@ type lineageTraversalState[T any] struct {
 	payload T
 }
 
+// Dense visited storage is worthwhile for broad traversals of large graphs.
+// For small graphs or tight state budgets, a map avoids clearing and allocating
+// a full graph-sized bitmap for a query that can visit only a small subset.
+const lineageDenseVisitedMinNodes = 256
+const lineageDenseVisitedMinCoverage = 8
+
+func shouldUseDenseLineageVisited(nodeCount, maxStates int) bool {
+	if nodeCount < lineageDenseVisitedMinNodes || maxStates < 1 {
+		return false
+	}
+	return maxStates >= (nodeCount+lineageDenseVisitedMinCoverage-1)/lineageDenseVisitedMinCoverage
+}
+
 type lineageTraversalWorkspace[T any, K comparable] struct {
 	queue           []lineageTraversalState[T]
 	visited         map[K]struct{}
@@ -514,12 +527,15 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	// The generic walker owns discovery, de-duplication, cancellation, budget
 	// enforcement, and scratch cleanup. Depth is the payload; node position is
 	// the state identity, shared by forward and reverse traversals.
-	workspace := &lineageTraversalWorkspace[int, int]{denseStateCount: len(i.graph.Nodes)}
 	maxStates := options.MaxStates
 	if maxStates == 0 {
 		// The graph is finite and node position is the state identity, so the
 		// node count is the exact upper bound for an unlimited node traversal.
 		maxStates = len(i.graph.Nodes)
+	}
+	workspace := &lineageTraversalWorkspace[int, int]{}
+	if shouldUseDenseLineageVisited(len(i.graph.Nodes), maxStates) {
+		workspace.denseStateCount = len(i.graph.Nodes)
 	}
 	stopErr := fmt.Errorf("lineage traversal stopped by visitor")
 	err := walkLineageStates(
