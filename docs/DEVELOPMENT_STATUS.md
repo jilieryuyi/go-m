@@ -7807,3 +7807,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - A live outer waiter retries; both inner and outer generators publish exactly one value, each with exactly two producer calls.
 - No production change was justified by the inspected state machine. See `docs/P8-82.md`.
 - Go tests, race detector, vet, and exact-HEAD CI remain unverified.
+
+
+## Latest continuation (2026-12-05, P8-83)
+
+- Added permanent-error and transient-error regression tests across nested List Generator boundaries.
+- Permanent inner errors remain discoverable with errors.Is, are memoized at both layers, and release both producer callbacks.
+- Transient evaluation-budget errors leave both layers pending/retryable; a fresh EvaluationContext successfully retries the same item.
+- No production change was justified by source inspection; see `docs/P8-83.md`.
+- Go tests, race detector, vet, and exact-HEAD CI remain unverified.
