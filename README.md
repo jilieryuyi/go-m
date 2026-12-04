@@ -509,3 +509,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-505 — Reusable reverse-lineage query workspace](docs/P7-505.md)
 
 - [P7-506 — Cancellable reverse-lineage queries](docs/P7-506.md)
+
+- [P7-507 — Shared lineage graph BFS engine](docs/P7-507.md)
