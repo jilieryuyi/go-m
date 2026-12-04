@@ -6519,3 +6519,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a regression test that mutates both input graph snapshots after diff construction and verifies changed node and output-source metadata remain unchanged.
 - No M standard-library API or `StandardLibraryVersion` change.
 - Exact-HEAD formatting, Go tests, race checks, vet, and benchmarks remain unverified; the push workflow has not produced a run for this HEAD.
+
+## P7-606 — Complete added/removed lineage diff snapshot ownership (2026-12-04)
+
+- Added direct single-record clone helpers for lineage graph nodes and edges; edge snapshots detach both source paths and dependency-reference slices.
+- Reused the helpers in graph diff construction, removing temporary one-element graph/slice allocations from added, removed, and changed node/edge result paths.
+- Added regression coverage for added and removed node/edge records: mutating either input graph after diff construction must not mutate the returned snapshots.
+- Together with P7-605, ownership coverage now includes added, removed, and changed node/edge records plus added, removed, and changed output dependency sources.
+- No M standard-library API or `StandardLibraryVersion` change.
+- Exact-HEAD gofmt, Go tests, race checks, vet, and benchmarks remain unverified; hosted Actions has not exposed an executable job log.
