@@ -3803,3 +3803,15 @@ Preflight the entire section document before creating runtime scopes: validate e
 ## Current continuation: P8-16 — Section document conformance matrix
 
 Expand source-level coverage for empty sections, attributes, malformed nested expressions, forward references, cross-section visibility, and lazy failure timing. Ensure error identity and diagnostic ordering remain deterministic. Run focused tests first, then the full CI pipeline and fix any discovered failures before advancing.
+
+## P8-16 — Section document conformance and CI repair
+
+- [x] Remove the unused import that prevented `runtime` package compilation.
+- [x] Apply typed-nil expression validation to direct `EvaluateSection` calls.
+- [x] Cover empty-section exports and deterministic source-order duplicate-section errors.
+- [ ] Obtain a fresh Actions run for exact HEAD and inspect its logs/artifacts.
+- [ ] Confirm `go test ./...`, fuzz campaigns, `go vet ./...`, and `go test -race ./...`.
+
+## Current continuation: P8-17 — Section metadata contract
+
+Review the language specification and existing AST/parser behavior for section and member attributes. Document which attributes are retained as metadata, whether/how they are exposed to hosts, and whether attributes influence evaluation. Add tests for AST cloning and parser validation first. Do not invent runtime semantics or eagerly evaluate metadata without an explicit contract.
