@@ -3217,3 +3217,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Expand differential fixtures to error values, type expressions, nested lazy structures, and context budget/cancellation behavior.
 - Measure the compile-once benchmark before claiming a speedup; compare allocations as well as latency.
 - Extend compiled coverage only where evaluation-context propagation and lazy semantics can be preserved mechanically.
+
+
+## P7-562 follow-up
+
+- Design a compiled callable adapter that reuses existing argument-frame validation, optional/named argument handling, delayed argument thunks, and return-type checks.
+- Keep closure lexical capture and mutually recursive let binding behavior unchanged.
+- Add differential tests for recursive functions, optional parameters, named arguments, and typed parameters before enabling compiled function bodies.
+- Continue to use the interpreter as fallback for constructs without parity coverage.
