@@ -6594,3 +6594,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a differential test with two outputs sharing a changed source and a third independent output. It checks affected-row refresh, unaffected-row preservation, deterministic output order, parity with a full rebuild, and base-index isolation.
 - The selected-root traversal avoids rebuilding node and adjacency lookup maps for dependency summary computation. Candidate graph validation, snapshot cloning, and node lookup map copying remain full-graph work; affected-root discovery costs the changed-node reverse-reachable region. No measured speedup is claimed until benchmarks run.
 - Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
+
+- CI observation for P7-612 HEAD `728d01e82cbc3957edebfa0c51c473422e0eb032`: Actions run #5622 completed with `failure`; the `test` job provides neither step details nor retrievable logs. The available metadata cannot establish whether this is a compile error, test failure, or infrastructure issue. No local Go execution was available, so formatting, tests, race, vet, and benchmarks remain unverified.
