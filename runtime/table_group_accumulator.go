@@ -165,25 +165,19 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					if _, exists := buckets[encoded]; !exists {
 						if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexKeyEntryBytes(encoded), 0); err != nil { return nil, err }
 					}
-					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes, 0); err != nil { return nil, err }
 					bucket := buckets[encoded]
+					nextCapacity, slackBytes := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
+					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes+slackBytes, 0); err != nil { return nil, err }
 					if len(bucket) == cap(bucket) {
-						nextCapacity, slackBytes := tableSliceGrowthSlack(cap(bucket), len(bucket)+1, tableHashIndexRowSlotBytes)
-						if slackBytes > 0 {
-							if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, slackBytes, 0); err != nil { return nil, err }
-						}
 						grown := make([]int, len(bucket), nextCapacity)
 						copy(grown, bucket)
 						bucket = grown
 					}
 					buckets[encoded] = append(bucket, match)
 				} else {
-					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes, 0); err != nil { return nil, err }
+					nextCapacity, slackBytes := tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
+					if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, tableHashIndexRowSlotBytes+slackBytes, 0); err != nil { return nil, err }
 					if len(unhashableGroups) == cap(unhashableGroups) {
-						nextCapacity, slackBytes := tableSliceGrowthSlack(cap(unhashableGroups), len(unhashableGroups)+1, tableHashIndexRowSlotBytes)
-						if slackBytes > 0 {
-							if err := chargeTableResource(context, stats, "GroupIncremental", tableResourceGroupHashIndex, slackBytes, 0); err != nil { return nil, err }
-						}
 						grown := make([]int, len(unhashableGroups), nextCapacity)
 						copy(grown, unhashableGroups)
 						unhashableGroups = grown
