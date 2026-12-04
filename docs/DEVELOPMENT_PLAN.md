@@ -3201,3 +3201,11 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Keep the Expr/TypeExpr clone coverage matrices synchronized whenever AST nodes are added.
 - Next audit nested child mutation coverage and the clone contract for every auxiliary AST container (parameters, arguments, fields, sections).
 - Then move back toward runtime feature completeness; do not introduce a broad execution-plan cache until cache ownership and lazy evaluation behavior are specified and tested.
+
+
+## P7-560 next steps
+
+- Validate reusable plan semantics under concurrent evaluation with independent environments and contexts.
+- Add plan coverage for closures, recursive bindings, and section-backed expressions.
+- Benchmark repeated interpreter evaluation against compile-once/reuse to quantify the actual benefit (AST snapshot amortization only).
+- Only then consider compiling common expression nodes into immutable evaluator closures; retain the interpreter as the semantic reference and fallback.
