@@ -131,8 +131,7 @@ type streamJoinIterator struct {
 	// Published index reservations belong to the context that admitted them.
 	// They remain charged while this iterator retains the index and are
 	// returned exactly once when Close drops that state.
-	indexReservationContext *EvaluationContext
-	indexReservationBytes int64
+	indexReservation *retainedByteReservation
 }
 
 func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
@@ -166,30 +165,26 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	var fallbackRows []int
 	hashable := true
 	var matchTrackingBytes, hashIndexBytes, fallbackIndexBytes int64
-	var reservedIndexBytes int64
+	indexReservation := newRetainedByteReservation(ctx)
 	published := false
 	defer func() {
-		if !published && reservedIndexBytes > 0 {
-			ctx.releaseBytes(reservedIndexBytes)
-		}
+		if !published { indexReservation.Release() }
 	}()
 
 	if trackRight {
 		var sizeErr error
 		matchTrackingBytes, sizeErr = tableJoinMatchTrackingBytes(len(right.rows))
 		if sizeErr != nil { return sizeErr }
-		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinMatchTracking, matchTrackingBytes, 0, it.nodeID); err != nil {
+		if err := indexReservation.Reserve(matchTrackingBytes); err != nil {
 			return err
 		}
-		reservedIndexBytes += matchTrackingBytes
-		rightMatched = make([]bool, len(right.rows))
+				rightMatched = make([]bool, len(right.rows))
 	}
-	if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, tableHashIndexBaseBytes, 0, it.nodeID); err != nil {
+	if err := indexReservation.Reserve(tableHashIndexBaseBytes); err != nil {
 		return err
 	}
 	hashIndexBytes = 64
-	reservedIndexBytes += 64
-	buckets = make(map[string][]int)
+		buckets = make(map[string][]int)
 	for i, row := range right.rows {
 		if err := ctx.HostContext().Err(); err != nil {
 			return err
@@ -213,12 +208,11 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 			// Reserve the logical row and any growth slack together. No slice
 			// mutation or allocation occurs until the complete charge succeeds.
 			chargeBytes := tableHashIndexRowSlotBytes + slackBytes
-			if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinFallbackIndex, chargeBytes, 0, it.nodeID); err != nil {
+			if err := indexReservation.Reserve(chargeBytes); err != nil {
 				return err
 			}
 			fallbackIndexBytes += chargeBytes
-			reservedIndexBytes += chargeBytes
-			if len(fallbackRows) == cap(fallbackRows) {
+						if len(fallbackRows) == cap(fallbackRows) {
 				grown := make([]int, len(fallbackRows), nextCapacity)
 				copy(grown, fallbackRows)
 				fallbackRows = grown
@@ -240,12 +234,11 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 		// The key directory entry, row slot, and bucket growth are one
 		// reservation. The local index is mutated only after admission.
 		chargeBytes := entryBytes + tableHashIndexRowSlotBytes + slackBytes
-		if err := chargeTableResource(ctx, nil, "Join", tableResourceJoinHashIndex, chargeBytes, 0, it.nodeID); err != nil {
+		if err := indexReservation.Reserve(chargeBytes); err != nil {
 			return err
 		}
 		hashIndexBytes += chargeBytes
-		reservedIndexBytes += chargeBytes
-		if len(bucket) == cap(bucket) {
+				if len(bucket) == cap(bucket) {
 			grown := make([]int, len(bucket), nextCapacity)
 			copy(grown, bucket)
 			bucket = grown
@@ -260,8 +253,7 @@ func (it *streamJoinIterator) initialize(ctx *EvaluationContext) error {
 	it.fallbackRows = fallbackRows
 	it.hashable = hashable
 	it.initialized = true
-	it.indexReservationContext = ctx
-	it.indexReservationBytes = reservedIndexBytes
+	it.indexReservation = indexReservation
 	published = true
 	if it.stats != nil {
 		delta := TableOperatorStats{
@@ -509,12 +501,9 @@ func (it *streamJoinIterator) Close() error {
 	it.haveLeft = false
 	it.matched = false
 	it.trackRight = false
-	if it.indexReservationBytes > 0 {
-		if it.indexReservationContext != nil {
-			it.indexReservationContext.releaseBytes(it.indexReservationBytes)
-		}
-		it.indexReservationBytes = 0
-		it.indexReservationContext = nil
+	if it.indexReservation != nil {
+		it.indexReservation.Release()
+		it.indexReservation = nil
 	}
 	return it.closeErr
 }
