@@ -3757,3 +3757,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Test net changes against the direct indexed diff reference.
 - [ ] Run formatting, full tests, race detector, vet, and revision-impact benchmark in a Go-enabled CI environment.
 - [ ] Continue with bounded/compact transition history and lifecycle mutation scenarios.
+
+
+## P7-667 — Compact revision history projection
+
+- [x] Provide a compact summary that omits heavy graph closures and transition diff payloads.
+- [x] Preserve touched and endpoint-net output sets.
+- [x] Identify transient-only outputs for audit/scheduling decisions.
+- [x] Verify deterministic ordering and detached slice ownership.
+- [ ] Add per-output revision-span lookup and lifecycle classification.
+- [ ] Run gofmt, full tests, race detector, vet, and benchmarks on a Go-enabled runner.
