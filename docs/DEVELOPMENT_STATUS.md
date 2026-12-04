@@ -5492,3 +5492,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added invalid-graph index-construction coverage and verified that rejected construction leaves the caller's graph untouched.
 - Documentation: [P7-492](P7-492.md).
 - Exact-HEAD gofmt, full tests, race, vet, bounded fuzzing, and hosted CI remain unverified.
+
+
+## P7-493 — Output-level lineage impact summaries (2026-12-04)
+
+- Extended structural lineage graph diffs with per-output added/removed/changed summaries.
+- Reports qualified added/removed source dependencies, root identity changes, and unresolved-state transitions.
+- Source identity includes plan-node ID, column name, and nested source path; ordering follows output schema and graph discovery order.
+- Added tests for dependency replacement, duplicate names across inputs, nested paths, unresolved transitions, added/removed outputs, and unchanged-output omission.
+- Documentation: [P7-493](P7-493.md).
+- Exact-HEAD gofmt, full tests, race, vet, and hosted CI remain unverified.
