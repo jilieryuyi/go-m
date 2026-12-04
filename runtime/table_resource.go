@@ -146,3 +146,25 @@ func (w *tableWorkingSet) Release() {
 	w.context.releaseBytes(w.bytes)
 	w.bytes = 0
 }
+
+
+// tableSliceGrowthSlack returns an explicit geometric capacity and the bytes
+// for its unused slots. Callers charge the slack before allocating/appending;
+// each logical element is charged separately by the owning index.
+func tableSliceGrowthSlack(currentCapacity, requiredLength int, elementBytes int64) (int, int64) {
+	if requiredLength <= currentCapacity {
+		return currentCapacity, 0
+	}
+	next := currentCapacity
+	if next < 1 {
+		next = 1
+	}
+	for next < requiredLength {
+		if next > int(^uint(0)>>1)/2 {
+			next = requiredLength
+			break
+		}
+		next *= 2
+	}
+	return next, int64(next-requiredLength) * elementBytes
+}
