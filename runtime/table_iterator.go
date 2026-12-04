@@ -1323,6 +1323,15 @@ func (it *distinctTableIterator) accept(row Value, context *EvaluationContext) (
 		}
 	}
 	if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, distinctFallbackEntryBytes, 0, it.nodeID); err != nil { return false, err }
+	if len(it.fallback) == cap(it.fallback) {
+		nextCapacity, slackBytes := tableSliceGrowthSlack(cap(it.fallback), len(it.fallback)+1, int64(unsafe.Sizeof(Value{})))
+		if slackBytes > 0 {
+			if err := chargeTableResource(context, it.stats, "Distinct", tableResourceDistinctFallback, slackBytes, 0, it.nodeID); err != nil { return false, err }
+		}
+		grown := make([]Value, len(it.fallback), nextCapacity)
+		copy(grown, it.fallback)
+		it.fallback = grown
+	}
 	it.fallback = append(it.fallback, row)
 	it.pendingDuplicate = false
 	it.hasPendingDecision = true
