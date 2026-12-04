@@ -1452,7 +1452,7 @@ func TestMetadataScopeAcrossFlatAndNestedTableJoins(t *testing.T) {
 		},
 		{
 			name: "NestedJoin preserves right-side cell metadata in nested table",
-			source: `Value.Metadata(Table.ToRecords(Table.ToRecords(Table.ToRecords(Table.NestedJoin(Table.FromRows({{1}}, {"K"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("nested", [Origin = "nested-cell"])}}, {"K2", "B"}), "K2", "Matches")){0}.Matches){0}.B)`,
+			source: `Value.Metadata(Table.ToRecords(Table.ToRecords(Table.NestedJoin(Table.FromRows({{1}}, {"K"}), "K", Table.FromRows({{1, Value.ReplaceMetadata("nested", [Origin = "nested-cell"])}}, {"K2", "B"}), "K2", "Matches")){0}.Matches){0}.B)`,
 			want: `[Origin = "nested-cell"]`,
 		},
 	}
