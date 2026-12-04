@@ -1448,3 +1448,51 @@ func TestDiffTableLineageGraphsDetachesNestedMetadata(t *testing.T) {
 		t.Fatalf("unexpected edge changes: added=%#v removed=%#v", diff.AddedEdges, diff.RemovedEdges)
 	}
 }
+
+
+func TestDiffTableLineageGraphsDetachesAddedAndRemovedRecords(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p-root", Column: "out"},
+			{ID: "removed", PlanNodeID: "p-removed", Column: "old", SourcePath: []string{"old-table", "old-column"}, Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "removed", SourceInputIndex: 0, SourcePath: []string{"old-edge", "path"}},
+		},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p-root", Column: "out"},
+			{ID: "added", PlanNodeID: "p-added", Column: "new", SourcePath: []string{"new-table", "new-column"}, Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "added", SourceInputIndex: 0, SourcePath: []string{"new-edge", "path"}},
+		},
+	}
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.AddedNodes) != 1 || len(diff.RemovedNodes) != 1 ||
+		len(diff.AddedEdges) != 1 || len(diff.RemovedEdges) != 1 {
+		t.Fatalf("unexpected added/removed diff: %#v", diff)
+	}
+	before.Nodes[1].SourcePath[0] = "mutated-old-node"
+	before.Edges[0].SourcePath[0] = "mutated-old-edge"
+	after.Nodes[1].SourcePath[0] = "mutated-new-node"
+	after.Edges[0].SourcePath[0] = "mutated-new-edge"
+	if !reflect.DeepEqual(diff.RemovedNodes[0].SourcePath, []string{"old-table", "old-column"}) {
+		t.Fatalf("removed node snapshot aliases input: %v", diff.RemovedNodes[0].SourcePath)
+	}
+	if !reflect.DeepEqual(diff.AddedNodes[0].SourcePath, []string{"new-table", "new-column"}) {
+		t.Fatalf("added node snapshot aliases input: %v", diff.AddedNodes[0].SourcePath)
+	}
+	if !reflect.DeepEqual(diff.RemovedEdges[0].SourcePath, []string{"old-edge", "path"}) {
+		t.Fatalf("removed edge snapshot aliases input: %v", diff.RemovedEdges[0].SourcePath)
+	}
+	if !reflect.DeepEqual(diff.AddedEdges[0].SourcePath, []string{"new-edge", "path"}) {
+		t.Fatalf("added edge snapshot aliases input: %v", diff.AddedEdges[0].SourcePath)
+	}
+}
