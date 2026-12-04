@@ -528,3 +528,28 @@ func TestListRangeOperationsReserveOnlyTheirOwnedOutputBuffer(t *testing.T) {
 		})
 	}
 }
+
+
+func TestListSplitReservesOnlyOwnedPageAndOuterBuffers(t *testing.T) {
+	program, diagnostics := parser.Parse(`List.Split({1, 2, 3, 4, 5}, 2)`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil {
+		t.Fatal(err)
+	}
+	// Five page elements plus three outer page references, one owned
+	// backing slice for each: eight Value slots at 24 bytes per slot.
+	context := NewEvaluationContextWithLimits(nil, 100, 8*24)
+	result, err := NewEvaluator().EvaluateWithContext(program.Expression, environment, context)
+	if err != nil {
+		t.Fatalf("evaluate with exact output budget: %v", err)
+	}
+	if got, want := result.String(), "{{1, 2}, {3, 4}, {5}}"; got != want {
+		t.Fatalf("result = %s, want %s", got, want)
+	}
+	if got, want := context.BytesConsumed(), int64(8*24); got != want {
+		t.Fatalf("charged bytes = %d, want %d", got, want)
+	}
+}
