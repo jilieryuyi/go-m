@@ -235,3 +235,36 @@ func TestTableColumnImpactReportPreservesDistinctRoutesToSharedSource(t *testing
 		}
 	}
 }
+
+
+func TestTableColumnImpactReportIncludesSameNamedColumnsFromDifferentInputs(t *testing.T) {
+	left, err := NewTable([]TableColumn{{Name:"value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	right, err := NewTable([]TableColumn{{Name:"value"}}, nil)
+	if err != nil { t.Fatal(err) }
+	joined := &Table{
+		columns: []TableColumn{{Name:"result"}},
+		planOperation: "Join",
+		planSources: []*Table{left, right},
+		columnLineage: []ColumnLineage{{
+			OutputName:"result",
+			Sources: []ColumnLineageSource{
+				{InputIndex:0, ColumnName:"value"},
+				{InputIndex:1, ColumnName:"value"},
+			},
+		}},
+	}
+	impacts, err := joined.TraceColumnImpactReport([]string{"value"})
+	if err != nil { t.Fatal(err) }
+	if len(impacts) != 2 {
+		t.Fatalf("got %d impacts for same-named fields from two inputs, want 2: %#v", len(impacts), impacts)
+	}
+	if impacts[0].SourcePlanNodeID == impacts[1].SourcePlanNodeID {
+		t.Fatalf("same-named source fields lost their distinct plan identities: %#v", impacts)
+	}
+	qualified, err := joined.TraceColumnImpactReportBySource(impacts[1].SourcePlanNodeID, "value")
+	if err != nil { t.Fatal(err) }
+	if len(qualified) != 1 || qualified[0].SourcePlanNodeID != impacts[1].SourcePlanNodeID {
+		t.Fatalf("qualified impact report = %#v", qualified)
+	}
+}
