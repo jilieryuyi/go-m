@@ -281,6 +281,12 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 					if err := workingSet.Reserve(delta); err != nil { return nil, err }
 					stats.addOperator("GroupIncremental", TableOperatorStats{GroupAccumulatorBytes:uint64(delta)})
 					groups[match].accountedAccumulatorBytes[i] = retained
+				} else if retained < previous {
+					delta := previous-retained
+					if err := workingSet.ReleaseBytes(delta); err != nil {
+						return nil, fmt.Errorf("Table.GroupIncremental aggregation %q release retained bytes: %w", aggregation.Name, err)
+					}
+					groups[match].accountedAccumulatorBytes[i] = retained
 				}
 			}
 		}
