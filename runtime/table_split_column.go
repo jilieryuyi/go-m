@@ -112,5 +112,8 @@ func tableSplitColumn(args []Value, ctx *EvaluationContext) (Value, error) {
 	result.planOperation = "SplitColumn"
 	result.planDetails = "column=" + sourceName
 	result.planSources = []*Table{table}
+	overrides := make(map[string]string, len(outputNames))
+	for _, name := range outputNames { overrides[name] = sourceName }
+	result.columnLineage = tableIdentityColumnLineage(table, result.columns, overrides)
 	return TableValue(result), nil
 }
