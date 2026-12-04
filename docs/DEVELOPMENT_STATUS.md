@@ -4769,3 +4769,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added helper-level tests for empty, short, and longer encoded keys. Existing Join estimate/runtime parity coverage continues to exercise the production accounting path.
 - These constants remain deterministic logical estimates; they do not claim to include Go map bucket growth, allocator size classes, or transitive Value payloads.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
+
+
+## P7-376 — Explicit index-slice capacity budgets (2026-12-04)
+
+- Added a deterministic geometric-capacity helper and applied it to Join hash buckets/fallback row indexes, Group incremental hash/fallback indexes, and Distinct semantic fallback Values.
+- Each index continues to charge logical entries; additional charges cover only unused capacity slots at growth boundaries. Growth reservation happens before allocation and append.
+- Join build-memory estimates now include per-key hash-bucket and composite-fallback slice slack, with new tests for three entries (one spare slot) and runtime/estimate parity.
+- This does not estimate Go map bucket growth itself; that remains explicitly outside the current deterministic model. Go formatting, tests, race, vet, and exact-HEAD CI are unverified.
