@@ -311,3 +311,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-388 — Join reservation ownership across context retries](docs/P7-388.md)
 - [P7-389 — Repeated Join retries across reservation owners](docs/P7-389.md)
 - [P7-390 — NestedJoin temporary index lifetime](docs/P7-390.md)
+- [P7-391 — NestedJoin input snapshot ownership](docs/P7-391.md)
