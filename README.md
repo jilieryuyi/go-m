@@ -558,3 +558,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-531 — Declarative signatures for core standard-library functions](docs/P7-531.md)
 
 - [P7-532 — Expanded standard-library signature coverage](docs/P7-532.md)
+
+- [P7-533 — Table, Error, and numeric intrinsic signatures](docs/P7-533.md)
