@@ -428,3 +428,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-450 — Fused Distinct ordering and rejected-duplicate differential matrix](docs/P7-450.md)
 
 - [P7-451 — Distinct null and composite-key equality](docs/P7-451.md)
+
+- [P7-452 — Nested Record/List keys through Table.Distinct](docs/P7-452.md)
