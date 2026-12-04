@@ -5657,3 +5657,14 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression coverage for diamond graphs, traversal direction/order, shortest-path tie-breaking, same-node paths, and unreachable paths.
 - Documentation: [P7-507](P7-507.md).
 - Hosted CI runner provisioning and local test execution remain unresolved; no passing test or benchmark claim is made.
+
+## P7-508 — Context-aware and budgeted indexed traversal (2026-12-04)
+
+- Added exported traversal options with maximum depth and state limits.
+- Added context-aware Upstream, Downstream, and FindPath methods.
+- Shared BFS now polls cancellation inside adjacency processing.
+- Previous-node arrays are allocated only for shortest-path reconstruction.
+- Budget exhaustion is explicit; no silent partial reachability results.
+- Tests added for cancellation, nil context, both budgets, and successful bounded traversal.
+- Documentation: [P7-508](P7-508.md).
+- Local Go execution and hosted CI runner remain unavailable; tests are not claimed as passing.
