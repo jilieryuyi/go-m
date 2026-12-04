@@ -511,6 +511,15 @@ func (g *listGeneratorData) item(ctx *EvaluationContext, index int64) (Value, er
 		value, ok, produceErr := produceListGeneratorItem(next, ctx, generatingIndex)
 
 		g.mu.Lock()
+		// Match Thunk publication semantics: a producer callback may be
+		// supplied by an extension and may ignore its context. Recheck the
+		// owner's cancellation while holding the publication mutex so a
+		// canceled evaluation cannot publish a value or permanent error.
+		if contextErr := ctx.HostContext().Err(); contextErr != nil {
+			value = Value{}
+			ok = false
+			produceErr = contextErr
+		}
 		g.generating = false
 		if produceErr != nil {
 			if !isTransientEvaluationError(produceErr) {
