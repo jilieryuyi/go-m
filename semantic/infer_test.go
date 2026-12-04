@@ -132,3 +132,16 @@ func TestInferTypesDuplicateFunctionParameterName(t *testing.T) {
 		t.Fatalf("diagnostic = %#v; want duplicate function signature diagnostic", diagnostic)
 	}
 }
+
+
+func TestInvalidSyntaxNodeProducesUnknownTypeWithoutSecondaryDiagnostics(t *testing.T) {
+	invalid := &ast.InvalidExpr{}
+	program := &ast.Program{Expression: invalid}
+	inferred := InferTypes(program, Resolve(program))
+	if got := inferred.Types[invalid]; got.Kind != TypeUnknown {
+		t.Fatalf("invalid syntax inferred type = %s, want unknown", got.String())
+	}
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("invalid syntax produced secondary semantic diagnostics: %v", inferred.Diagnostics)
+	}
+}
