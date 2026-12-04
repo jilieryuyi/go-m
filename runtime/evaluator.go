@@ -810,11 +810,18 @@ func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environme
 		target, err = e.EvaluateWithContext(expression.Target, environment, context)
 	}
 	if err != nil { return Value{}, err }
-	if target.Kind() == KindNull && expression.Optional { return NullValue(), nil }
+	return evaluateProjectionTarget(target, expression.Fields, expression.Optional)
+}
+
+// evaluateProjectionTarget constructs a lazy projection from an already
+// evaluated record. Both interpreter and compiled plans share this semantic
+// boundary so field validation and thunk reuse cannot drift.
+func evaluateProjectionTarget(target Value, identifiers []*ast.Identifier, optional bool) (Value, error) {
+	if target.Kind() == KindNull && optional { return NullValue(), nil }
 	if target.Kind() != KindRecord { return Value{}, fmt.Errorf("%w: record projection requires a record", ErrTypeMismatch) }
-	fields := make([]LazyRecordField, 0, len(expression.Fields))
-	seen := make(map[string]struct{}, len(expression.Fields))
-	for _, identifier := range expression.Fields {
+	fields := make([]LazyRecordField, 0, len(identifiers))
+	seen := make(map[string]struct{}, len(identifiers))
+	for _, identifier := range identifiers {
 		if identifier == nil || identifier.Name == "" { return Value{}, fmt.Errorf("invalid projected field") }
 		if _, exists := seen[identifier.Name]; exists { return Value{}, fmt.Errorf("duplicate projected field %q", identifier.Name) }
 		seen[identifier.Name] = struct{}{}
@@ -831,7 +838,7 @@ func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environme
 			}
 		}
 		if thunk == nil {
-			if expression.Optional {
+			if optional {
 				thunk = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
 			} else {
 				return Value{}, fmt.Errorf("record field %q not found", identifier.Name)
@@ -841,7 +848,6 @@ func (e *Evaluator) evaluateProjection(expression *ast.ProjectionExpr, environme
 	}
 	return lazyRecordValue(fields), nil
 }
-
 
 // evaluateEach lowers the M each shorthand to a one-argument closure whose
 // parameter is the implicit identifier "_". Implicit field selectors and
