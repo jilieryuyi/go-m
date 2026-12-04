@@ -6476,3 +6476,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression coverage for normal traversal, pre-cancelled context, depth/state exhaustion, and invalid negative budgets.
 - No M standard-library API or StandardLibraryVersion change.
 - Exact-HEAD Go tests, race checks, vet, and benchmarks remain unverified.
+
+## P7-600 — Detect metadata-only lineage edge changes (2026-12-04)
+
+- Extended TableLineageGraphDiff with ChangedEdges and before/after edge snapshots.
+- Edges with the same stable identity are now compared by their complete metadata. Changes to dependency references are reported as ChangedEdges rather than silently disappearing from the diff.
+- Added regression coverage for a reference-only edge mutation and JSON round-trip preservation.
+- No M standard-library API or StandardLibraryVersion change.
+- Exact-HEAD Go tests, race checks, vet, and benchmarks remain unverified.
