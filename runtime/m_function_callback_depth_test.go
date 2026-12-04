@@ -84,3 +84,45 @@ func TestTableTransformRowsLegacyCallbackSharesEvaluationDepthBudget(t *testing.
 		t.Fatalf("Table.TransformRows leaked callback depth frames: %d", depth)
 	}
 }
+
+func TestRecordTransformFieldsLegacyCallbackSharesEvaluationDepthBudget(t *testing.T) {
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx := NewEvaluationContextWithExecutionLimits(nil, 100, 1<<20, 1)
+	extension := &contextCapturingExtension{context: ctx}
+	if err := env.Define("Transform", FunctionValue(extension)); err != nil {
+		t.Fatal(err)
+	}
+
+	program, diagnostics := parser.Parse(`Record.TransformFields([A=1], {{"A", Transform}})`)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse: %v", diagnostics)
+	}
+	value, err := NewEvaluator().Evaluate(program.Expression, env)
+	if err != nil {
+		t.Fatalf("evaluate: %v", err)
+	}
+
+	result, found, err := value.FieldWithContext("A", ctx)
+	if err != nil {
+		t.Fatalf("transformed field: %v", err)
+	}
+	if !found {
+		t.Fatal("transformed field A not found")
+	}
+	if number, ok := result.Number(); !ok || number.Int64() != 99 {
+		t.Fatalf("transformed field = %v, want 99", result)
+	}
+	if extension.calls != 1 {
+		t.Fatalf("legacy callback calls = %d, want 1", extension.calls)
+	}
+	if !errors.Is(extension.nestedErr, ErrEvaluationDepthLimit) {
+		t.Fatalf("nested evaluation error = %v, want depth limit", extension.nestedErr)
+	}
+	if depth := ctx.DepthConsumed(); depth != 0 {
+		t.Fatalf("Record.TransformFields leaked callback depth frames: %d", depth)
+	}
+}
