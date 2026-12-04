@@ -381,3 +381,27 @@ func TestLazyNativeFunctionTypeValidationIsDemandDriven(t *testing.T) {
 		t.Fatalf("demanded typed native argument error = %v", err)
 	}
 }
+
+
+func TestNativeOptionalParameterDistinguishesOmissionFromNull(t *testing.T) {
+	registry := NewNativeRegistry()
+	err := registry.Register(&NativeFunction{
+		Name: "optionalNumber",
+		Parameters: []NativeParameter{{
+			Name: "value",
+			Optional: true,
+			Validate: func(value Value) error {
+				if value.Kind() != KindNumber { return ErrTypeMismatch }
+				return nil
+			},
+		}},
+		Implementation: func(arguments []Value) (Value, error) { return arguments[0], nil },
+	})
+	if err != nil { t.Fatal(err) }
+	if got, err := evalWithNative(t, "optionalNumber()", registry); err != nil || got.Kind() != KindNull {
+		t.Fatalf("omitted optional native argument = %v, %v", got, err)
+	}
+	if _, err := evalWithNative(t, "optionalNumber(null)", registry); !errors.Is(err, ErrNativeArgumentType) {
+		t.Fatalf("explicit null should be validated, got %v", err)
+	}
+}
