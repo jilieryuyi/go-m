@@ -463,7 +463,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				right, _ := pair.right.Logical()
 				state.popPending()
 				if left != right {
-					state.done, state.equal, state.pending = true, false, nil
+					state.finish(false)
 					return false, nil
 				}
 				continue
@@ -472,7 +472,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				right, _ := pair.right.Number()
 				state.popPending()
 				if left.Cmp(right) != 0 {
-					state.done, state.equal, state.pending = true, false, nil
+					state.finish(false)
 					return false, nil
 				}
 				continue
@@ -481,7 +481,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				right, _ := pair.right.Text()
 				state.popPending()
 				if left != right {
-					state.done, state.equal, state.pending = true, false, nil
+					state.finish(false)
 					return false, nil
 				}
 				continue
@@ -489,7 +489,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				leftLength, leftOK := pair.left.ListLength()
 				rightLength, rightOK := pair.right.ListLength()
 				if leftOK && rightOK && leftLength != rightLength {
-					state.done, state.equal, state.pending = true, false, nil
+					state.finish(false)
 					return false, nil
 				}
 				pair.dynamic = !leftOK || !rightOK
@@ -508,7 +508,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				leftLength, leftOK := pair.left.RecordFieldCount()
 				rightLength, rightOK := pair.right.RecordFieldCount()
 				if !leftOK || !rightOK || leftLength != rightLength {
-					state.done, state.equal, state.pending = true, false, nil
+					state.finish(false)
 					return false, nil
 				}
 				pair.length = leftLength
@@ -516,7 +516,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				continue
 			default:
 				state.popPending()
-				state.done, state.equal, state.pending = true, false, nil
+				state.finish(false)
 				return false, nil
 			}
 		}
@@ -553,7 +553,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 					state.popPending()
 					continue
 				}
-				state.done, state.equal, state.pending = true, false, nil
+				state.finish(false)
 				return false, nil
 			}
 		}
@@ -579,7 +579,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			rightField, err := pair.right.RecordFieldAtWithContext(pair.index, context)
 			if err != nil { return false, err }
 			if leftField.Name != rightField.Name {
-				state.done, state.equal, state.pending = true, false, nil
+				state.finish(false)
 				return false, nil
 			}
 			childLeft, childRight = leftField.Value, rightField.Value
@@ -589,7 +589,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 			left: childLeft, right: childRight, depth: pair.depth + 1,
 		})
 	}
-	state.done, state.equal = true, true
+	state.finish(true)
 	return true, nil
 }
 
