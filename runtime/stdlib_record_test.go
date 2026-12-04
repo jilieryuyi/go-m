@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"sync/atomic"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/parser"
@@ -228,3 +229,101 @@ func TestRecordFromTableStopsAtDuplicateAndClosesIterator(t *testing.T) {
 	if iterator.index != 2 || !iterator.closed { t.Fatalf("duplicate handling index=%d closed=%v", iterator.index, iterator.closed) }
 }
 
+
+func TestRecordTransformationsPreserveLazyFieldThunks(t *testing.T) {
+	modules, err := NewStandardLibrary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	module, found := modules["Record"]
+	if !found {
+		t.Fatal("Record module not installed")
+	}
+	invoke := func(name string, args ...Value) Value {
+		t.Helper()
+		member, ok := module.Field(name)
+		if !ok {
+			t.Fatalf("Record.%s not registered", name)
+		}
+		callable, ok := member.Function()
+		if !ok {
+			t.Fatalf("Record.%s is not callable", name)
+		}
+		native, ok := callable.(*NativeFunction)
+		if !ok {
+			t.Fatalf("Record.%s is not a native function", name)
+		}
+		result, invokeErr := native.Invoke(args, NewEvaluationContext())
+		if invokeErr != nil {
+			t.Fatalf("Record.%s: %v", name, invokeErr)
+		}
+		return result
+	}
+	var callsA, callsB atomic.Int32
+	source := lazyRecordValue([]LazyRecordField{
+		{Name: "A", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			callsA.Add(1)
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "B", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			callsB.Add(1)
+			return NumberFromInt64(2), nil
+		})},
+	})
+	assertUnforced := func(operation string) {
+		t.Helper()
+		if callsA.Load() != 0 || callsB.Load() != 0 {
+			t.Fatalf("%s forced source fields: A=%d B=%d", operation, callsA.Load(), callsB.Load())
+		}
+	}
+	assertField := func(value Value, name, want string) {
+		t.Helper()
+		got, found, fieldErr := value.FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !found || got.String() != want {
+			t.Fatalf("%s = %v, found=%v, err=%v; want %s", name, got, found, fieldErr, want)
+		}
+	}
+
+	added := invoke("AddField", source, TextValue("C"), NumberFromInt64(3))
+	assertUnforced("Record.AddField")
+	assertField(added, "A", "1")
+	if callsB.Load() != 0 {
+		t.Fatalf("Record.AddField forced untouched B field %d times", callsB.Load())
+	}
+
+	callsA.Store(0)
+	callsB.Store(0)
+	removed := invoke("RemoveFields", source, TextValue("A"))
+	assertUnforced("Record.RemoveFields")
+	assertField(removed, "B", "2")
+	if callsA.Load() != 0 || callsB.Load() != 1 {
+		t.Fatalf("Record.RemoveFields force counts A=%d B=%d; want 0,1", callsA.Load(), callsB.Load())
+	}
+
+	callsA.Store(0)
+	callsB.Store(0)
+	selected := invoke("SelectFields", source, ListValue(TextValue("B")))
+	assertUnforced("Record.SelectFields")
+	assertField(selected, "B", "2")
+	if callsA.Load() != 0 || callsB.Load() != 1 {
+		t.Fatalf("Record.SelectFields force counts A=%d B=%d; want 0,1", callsA.Load(), callsB.Load())
+	}
+
+	callsA.Store(0)
+	callsB.Store(0)
+	renamed := invoke("RenameFields", source, ListValue(ListValue(TextValue("A"), TextValue("Renamed"))))
+	assertUnforced("Record.RenameFields")
+	assertField(renamed, "Renamed", "1")
+	if callsA.Load() != 1 || callsB.Load() != 0 {
+		t.Fatalf("Record.RenameFields force counts A=%d B=%d; want 1,0", callsA.Load(), callsB.Load())
+	}
+
+	callsA.Store(0)
+	callsB.Store(0)
+	combined := invoke("Combine", ListValue(source))
+	assertUnforced("Record.Combine")
+	assertField(combined, "B", "2")
+	if callsA.Load() != 0 || callsB.Load() != 1 {
+		t.Fatalf("Record.Combine force counts A=%d B=%d; want 0,1", callsA.Load(), callsB.Load())
+	}
+}
