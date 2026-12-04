@@ -120,22 +120,22 @@ func TestStreamJoinCloseReleasesPublishedIndexReservationFromOwningContext(t *te
 	if iterator.indexReservationContext != owner || iterator.indexReservationBytes != estimate.BudgetBytes() {
 		t.Fatalf("index reservation ownership = (%p, %d); want (%p, %d)", iterator.indexReservationContext, iterator.indexReservationBytes, owner, estimate.BudgetBytes())
 	}
-	// Materialize charges the build snapshot separately. Close owns only the
-	// index reservation, so that snapshot charge must remain untouched.
+	// Join owns both the detached build snapshot and its published index.
+	// The snapshot and index reservations must both be returned on Close.
 	if got := owner.BytesConsumed(); got < estimate.BudgetBytes() {
 		t.Fatalf("total charged bytes = %d; smaller than index estimate %d", got, estimate.BudgetBytes())
 	}
 	snapshotBytes := owner.BytesConsumed() - estimate.BudgetBytes()
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := owner.BytesConsumed(); got != snapshotBytes {
-		t.Fatalf("bytes after Close = %d; want build snapshot charge %d", got, snapshotBytes)
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after Close = %d; want snapshot and index reservations released (snapshot was %d)", got, snapshotBytes)
 	}
 	if iterator.indexReservationContext != nil || iterator.indexReservationBytes != 0 {
 		t.Fatalf("Close retained reservation ownership: context=%p bytes=%d", iterator.indexReservationContext, iterator.indexReservationBytes)
 	}
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
-	if got := owner.BytesConsumed(); got != snapshotBytes {
-		t.Fatalf("bytes after repeated Close = %d; want unchanged build snapshot charge %d", got, snapshotBytes)
+	if got := owner.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after repeated Close = %d; want zero after idempotent release", got)
 	}
 }
 
