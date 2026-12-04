@@ -6999,3 +6999,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - GitHub Actions run #5927 for commit `3e473794` completed with conclusion `failure`; the `test` job failed.
 - The GitHub API again returned no job steps and no job log URL, so the cause remains unidentifiable from available CI data.
 - No local Go toolchain execution was performed. The new randomized tests and benchmarks are committed but not verified as passing.
+
+## P7-653 — Dense node-slot dependency traversal (2026-12-05)
+
+- Added a batch-local graph index (string lookup key to uint32 slot) and indexed adjacency arrays.
+- Replaced string node IDs in BFS states and visited keys with dense integer slots while preserving interned path IDs.
+- Added regression coverage for lookup keys differing from node record IDs, missing destinations, and edge ordering; randomized DAG parity coverage remains in place.
+- CI now writes go test -json ./... output to /tmp/go-test.json and uploads it immediately after the test step with if: always().
+- The formatter step retains the prior gofmt -w . behavior. No local Go test execution or benchmark measurement is available; CI logs remain unavailable through the current API.
