@@ -4974,3 +4974,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added a regression proving that a shrink performed by one group's Result is visible to the next group's Result, and that all temporary bytes are refunded on return.
 - Runtime and test commits: `4115aaeb`, `d1c7776f`.
 - Exact-HEAD Actions run #4241 (`47253234396`) completed with failure, but its only job remained queued and exposed zero steps; this is an infrastructure/runner-allocation-inconclusive result, not evidence of a Go test failure. Local Go tests were not run. Validation remains pending.
+
+
+## P7-408 — Result-phase accumulator growth admission (2026-12-04)
+
+- Added a regression for an accumulator that grows its retained state inside `Result`.
+- The test verifies that the post-Result growth is charged against the active evaluation byte limit, a rejected growth returns `ErrEvaluationByteLimit`, the partially built result is not exposed, the accumulator is closed, and temporary GroupIncremental reservations are refunded.
+- Runtime implementation is unchanged; this closes the failure-path coverage for P7-407's Result-phase accounting.
+- Test commit: `3f5cc3ef4b3e842536fd3f5c3919b2203fbaea05`.
+- Hosted CI and local Go test validation are pending.
