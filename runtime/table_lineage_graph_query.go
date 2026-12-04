@@ -375,8 +375,9 @@ type lineageTraversalWorkspace[T any, K comparable] struct {
 	visited         map[K]struct{}
 	denseVisited    []uint32
 	denseGeneration uint32
-	denseStateCount int
-	visitedCount    int
+	denseStateCount  int
+	visitedCount     int
+	maxVisitedCount  int
 }
 
 func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
@@ -389,6 +390,7 @@ func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
 		w.queue = w.queue[:0]
 	}
 	w.visitedCount = 0
+	w.maxVisitedCount = 0
 	if w.denseStateCount > 0 {
 		if cap(w.denseVisited) < w.denseStateCount {
 			w.denseVisited = make([]uint32, w.denseStateCount)
@@ -432,6 +434,9 @@ func (w *lineageTraversalWorkspace[T, K]) markVisited(position int, key K) {
 		w.visited[key] = struct{}{}
 	}
 	w.visitedCount++
+	if w.visitedCount > w.maxVisitedCount {
+		w.maxVisitedCount = w.visitedCount
+	}
 }
 
 type lineageStateEnqueuer[T any, K comparable] struct {
@@ -558,7 +563,8 @@ func (i *TableLineageGraphIndex) breadthFirst(
 	}
 	defer func() {
 		if cap(workspace.queue) <= lineageWorkspaceMaxQueueCapacity &&
-			cap(workspace.denseVisited) <= lineageWorkspaceMaxDenseCapacity {
+			cap(workspace.denseVisited) <= lineageWorkspaceMaxDenseCapacity &&
+			workspace.maxVisitedCount <= lineageWorkspaceMaxQueueCapacity {
 			lineageIndexWorkspacePool.Put(workspace)
 		}
 	}()
