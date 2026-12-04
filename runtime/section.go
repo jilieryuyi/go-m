@@ -47,7 +47,7 @@ func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environme
 			return Value{}, fmt.Errorf("duplicate section %q", name)
 		}
 		seen[name] = struct{}{}
-		section, err := e.EvaluateSection(declaration, programScope)
+		section, err := e.evaluateSectionSnapshot(declaration, programScope)
 		if err != nil {
 			return Value{}, fmt.Errorf("section %q: %w", name, err)
 		}
