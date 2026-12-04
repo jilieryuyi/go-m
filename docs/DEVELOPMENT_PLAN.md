@@ -3566,3 +3566,6 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 
 
 - P7-629: mixed node deletion plus edge removal/addition now has deterministic full-rebuild differential coverage and invalid-patch atomicity checks. Next optimize this combination only after the parity baseline is green; preserve full rebuild fallback for unsupported mixed updates.
+
+
+- P7-630: composed a deletion-first + edge-delta copy-on-write path for mixed node deletion/edge updates (without node additions, metadata updates, or root replacement). Next expand deterministic randomized mixed-patch sequences and compare every revision with a fresh rebuild; retain the conservative fallback for unsupported combinations.
