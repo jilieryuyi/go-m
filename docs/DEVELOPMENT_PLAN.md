@@ -3830,3 +3830,16 @@ Review the language specification and existing AST/parser behavior for section a
 ## Current continuation: P8-18 — Host global environment and section linking
 
 Specify how caller-provided global bindings coexist with section-shared names, define collision behavior, and implement a stable merged `#shared` view. Then add document-linking support only after its opaque shared-record contract and closure behavior are tested.
+
+## P8-18 — Host globals in #shared
+
+- [x] Enumerate caller-visible host bindings from nearest to farthest lexical scope.
+- [x] Include host bindings in the lazy `#shared` record.
+- [x] Preserve lazy host-thunk evaluation while constructing and reading `#shared`.
+- [x] Define lazy host/shared collision behavior with `ErrAmbiguousGlobalBinding`.
+- [x] Add host-binding and collision regressions.
+- [ ] Verify all semantics with executed Go tests, race, vet, and exact-HEAD CI.
+
+## Current continuation: P8-19 — Shared-name resolution and linked documents
+
+Audit name collisions involving section names, host globals, and shared members. Then design document linking around an opaque record of shared exports, ensuring linked closures remain isolated from accidental host-scope capture. Keep linking separate from ordinary in-document `#sections` / `#shared` introspection.
