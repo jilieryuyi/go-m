@@ -3066,3 +3066,8 @@ Provide immutable reusable indexes for repeated graph queries and structural gra
 ## P7-492 — Lineage graph property and fuzz invariants
 
 Add bounded fuzz/property coverage for generated acyclic lineage graphs. Cross-check reusable-index reachability against the reference graph traversal, verify deterministic graph diffs, and preserve snapshot isolation on invalid inputs. Require exact-HEAD formatting, full tests, race, vet, bounded fuzzing, and CI.
+
+
+## P7-493 — Output-level lineage impact summaries
+
+Extend graph structural diffs with schema-ordered output summaries. Report added/removed outputs and changed dependency sets using qualified source identity (plan node, column, nested path), root changes, and unresolved transitions. Keep existing diff fields additive/source-compatible. Require deterministic repeated-call tests, duplicate-name and nested-path coverage, exact-HEAD gofmt, full tests, race, vet, and CI.
