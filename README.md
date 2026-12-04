@@ -325,3 +325,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-399 — Join cleanup on probe-source close failure](docs/P7-399.md)
 
 - [P7-400 — Distinct retained-index budget lifecycle](docs/P7-400.md)
+
+- [P7-401 — Reservation ownership synchronization](docs/P7-401.md)
