@@ -1635,3 +1635,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Full metadata propagation through all library transformations and host serialization remains future work.
 - Compatibility estimate remains approximately **41% weighted / 38% conservative** (low confidence); this feature addition is not a broad conformance measurement.
 - Exact-HEAD CI test execution is unverified.
+
+
+## P7-571 — metadata and declared-type coexistence
+
+- Verified that `WithMetadata` and `WithDeclaredType` update independent annotations on immutable-by-convention Value snapshots.
+- Added regression tests for both replacement orders, preserving the wrapped scalar value, and interpreter/compiled execution parity.
+- No `StandardLibraryVersion` change: no public intrinsic was added or changed.
+- Broad metadata propagation through transforms, serialization, and host interop remains incomplete.
+- Exact-HEAD Go test execution remains unverified because the Actions job has no executed steps.
