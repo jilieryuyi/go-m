@@ -147,3 +147,16 @@ func TestTableWorkingSetRejectsNilContextEvenForZeroReservation(t *testing.T) {
 	}
 	working.Release()
 }
+
+
+func TestTableWorkingSetSupportsPartialRefundAndReuse(t *testing.T) {
+	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+	working := newTableWorkingSet(ctx)
+	if err := working.Reserve(128); err != nil { t.Fatal(err) }
+	if err := working.ReleaseBytes(96); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 32 { t.Fatalf("bytes after partial refund=%d, want 32", got) }
+	if err := working.Reserve(64); err != nil { t.Fatal(err) }
+	if got := ctx.BytesConsumed(); got != 96 { t.Fatalf("bytes after reuse=%d, want 96", got) }
+	working.Release()
+	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after final release=%d, want 0", got) }
+}
