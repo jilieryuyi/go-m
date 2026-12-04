@@ -2063,3 +2063,14 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added coverage for direct versus indirect edits, output add/remove, unchanged outputs, detached results, and deeper edge mutation with stable node IDs.
 - Commits: a5e66c7 (API), 79623de (tests), 9c621c6 (deeper edge/node detection), 8fc8684 (regression).
 - Exact-HEAD go test, race, vet, gofmt, and benchmark execution remain unverified; no passing CI result is claimed.
+
+
+## P7-673 — Cross-revision lineage path mapping
+
+- Added TableLineageGraphRevisionPathMappings to enumerate root-to-terminal routes for outputs present in both endpoint snapshots and pair semantically equivalent routes across revisions.
+- Matching excludes concrete node IDs and uses plan-node identity, operation, column, edge input selectors, nested source paths, and dependency references. Concrete before/after node IDs remain in the result for diagnostics.
+- Added explicit matched/added/removed route records; newly added or retired output roots are skipped because they have no paired endpoint route.
+- Enumeration validates each graph, detects cycles defensively, and enforces a 100,000-path-per-output safety ceiling.
+- Added tests for regenerated node IDs, route replacement, and output lifecycle boundaries.
+- Commits: 53c1b0d (API), 09079e9 (tests), 7526e33 (enumeration safety bound).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified. Recent Actions jobs still fail without exposing step details or downloadable logs; no passing CI result is claimed.
