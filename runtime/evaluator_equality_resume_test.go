@@ -175,3 +175,49 @@ func TestValueEqualityStateChargesRecordAndScalarPairs(t *testing.T) {
 		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
 	}
 }
+
+
+func TestValueEqualityStateResumesAfterWorkStackByteBudgetExhaustion(t *testing.T) {
+	left := mustRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	right := mustRecord(t,
+		RecordField{Name: "a", Value: NumberFromInt64(1)},
+		RecordField{Name: "b", Value: NumberFromInt64(2)},
+	)
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithLimits(context.Background(), 100, 1)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want work-stack byte budget error", equal, err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("failed reservation consumed %d bytes, want atomic zero", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(context.Background(), 100, 4096)
+	if equal, err := state.Next(retry); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if got, want := retry.BytesConsumed(), int64(2)*valueEqualityPairRetainedBytes; got < want {
+		t.Fatalf("retry byte accounting = %d, want at least %d", got, want)
+	}
+}
+
+func TestValueEqualityStateDoesNotCommitContainerBeforeStackReservation(t *testing.T) {
+	left := mustRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
+	right := mustRecord(t, RecordField{Name: "nested", Value: NumberFromInt64(7)})
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithLimits(context.Background(), 100, 1)
+	if _, err := state.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next error = %v, want byte budget error", err)
+	}
+	if len(state.pending) != 1 || state.pending[0].left.Kind() != KindRecord {
+		t.Fatalf("container checkpoint changed on failed reservation: %#v", state.pending)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+}
