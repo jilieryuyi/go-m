@@ -329,3 +329,76 @@ func TestGroupIncrementalPreservesStructuralAggregationType(t *testing.T) {
 		t.Fatalf("aggregation schema = %#v, want %s", columns[index], nestedTableType.String())
 	}
 }
+
+
+type lifecycleTestAccumulator struct {
+	addErr error
+	resultErr error
+	closeErr error
+	closeCalls *int
+}
+func (a *lifecycleTestAccumulator) Add(Value, *EvaluationContext) error { return a.addErr }
+func (a *lifecycleTestAccumulator) Result(*EvaluationContext) (Value, error) {
+	if a.resultErr != nil { return Value{}, a.resultErr }
+	return NumberFromInt64(1), nil
+}
+func (a *lifecycleTestAccumulator) Close() error {
+	*a.closeCalls++
+	return a.closeErr
+}
+
+func TestGroupIncrementalClosesAccumulatorsAfterSuccess(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("b")}),
+	})
+	if err != nil { t.Fatal(err) }
+	closeCalls := 0
+	_, err = source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator {
+			return &lifecycleTestAccumulator{closeCalls:&closeCalls}
+		},
+	}}, GroupKindLocal)
+	if err != nil { t.Fatal(err) }
+	if closeCalls != 2 { t.Fatalf("Close calls=%d, want one for each of two group accumulators", closeCalls) }
+}
+
+func TestGroupIncrementalClosesAccumulatorsAfterAddAndResultErrors(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	for _, failAt := range []string{"add", "result"} {
+		t.Run(failAt, func(t *testing.T) {
+			closeCalls := 0
+			aggregation := IncrementalTableAggregation{
+				Name:"value",
+				NewAccumulator:func() TableAccumulator {
+					acc := &lifecycleTestAccumulator{closeCalls:&closeCalls}
+					if failAt == "add" { acc.addErr = errors.New("add failed") } else { acc.resultErr = errors.New("result failed") }
+					return acc
+				},
+			}
+			_, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{aggregation}, GroupKindLocal)
+			if err == nil { t.Fatal("expected accumulator callback error") }
+			if closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", closeCalls) }
+		})
+	}
+}
+
+func TestGroupIncrementalCloseErrorIsReturned(t *testing.T) {
+	source, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name:"key", Value:TextValue("a")}),
+	})
+	if err != nil { t.Fatal(err) }
+	closeErr := errors.New("close failed")
+	closeCalls := 0
+	result, err := source.GroupIncremental(NewEvaluationContext(), []string{"key"}, []IncrementalTableAggregation{{
+		Name:"value", NewAccumulator:func() TableAccumulator {
+			return &lifecycleTestAccumulator{closeErr:closeErr, closeCalls:&closeCalls}
+		},
+	}}, GroupKindLocal)
+	if !errors.Is(err, closeErr) { t.Fatalf("error=%v, want wrapped close error", err) }
+	if result != nil { t.Fatalf("result=%#v, want nil when accumulator cleanup fails", result) }
+	if closeCalls != 1 { t.Fatalf("Close calls=%d, want 1", closeCalls) }
+}
