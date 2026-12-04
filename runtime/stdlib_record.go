@@ -12,8 +12,6 @@ import (
 func recordAdvancedFunctions() []*NativeFunction {
 	functions := []*NativeFunction{
 		stdlibFunction("Record.FieldCount", []string{"record"}, nil, recordFieldCount),
-		stdlibFunction("Record.FieldNames", []string{"record"}, nil, recordFieldNames),
-		stdlibFunction("Record.HasFields", []string{"record", "fieldNames"}, nil, recordHasFields),
 		stdlibFunction("Record.FieldValues", []string{"record"}, nil, recordFieldValues),
 		stdlibFunction("Record.ToList", []string{"record"}, nil, recordFieldValues),
 		stdlibFunction("Record.FromList", []string{"list", "fields"}, nil, recordFromList),
@@ -25,8 +23,6 @@ func recordAdvancedFunctions() []*NativeFunction {
 	for index, function := range functions {
 		switch function.Name {
 		case "Record.FieldCount": functions[index] = typedNativeNames(function, []string{"record"}, "number")
-		case "Record.FieldNames": functions[index] = typedNativeNames(function, []string{"record"}, "list")
-		case "Record.HasFields": functions[index] = typedNativeNames(function, []string{"record", "any"}, "logical")
 		case "Record.FieldValues", "Record.ToList": functions[index] = typedNativeNames(function, []string{"record"}, "list")
 		case "Record.FromList": functions[index] = typedNativeNames(function, []string{"list", "any"}, "record")
 		case "Record.ReorderFields", "Record.TransformFields": functions[index] = typedNativeNames(function, []string{"record", "list", "any"}, "record")
@@ -295,7 +291,7 @@ func recordFieldNames(args []Value, _ *EvaluationContext) (Value, error) {
 
 // recordHasFields checks field existence without allocating replacement
 // thunks or forcing any field value. M accepts one name or a list of names.
-func recordHasFields(args []Value, context *EvaluationContext) (Value, error) {
+func recordHasFieldsValue(args []Value, context *EvaluationContext) (Value, error) {
 	backing, ok := args[0].recordBackingValue()
 	if !ok { return Value{}, ErrTypeMismatch }
 	var names []string
