@@ -5275,3 +5275,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added an M-source regression expecting exactly the `id` and `quantity` dependencies in input schema order.
 - Documentation: [P7-471](P7-471.md).
 - Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified; no passing validation is claimed.
+
+## P7-472 — Nested Record/List dependency traversal (2026-12-04)
+
+- Added an end-to-end M regression verifying static dependency traversal through nested Record and List constructors in a generated AddColumn value.
+- Expected dependencies are deduplicated and ordered by the source table schema; an unused input column is excluded.
+- Normalized formatting in the row-alias resolver.
+- Documentation: [P7-472](P7-472.md).
+- Previous checkpoint CI failed, but the GitHub job log endpoint returned 404. Current exact-HEAD CI and local test execution are not yet verified.
