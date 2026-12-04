@@ -576,3 +576,70 @@ func TestGroupIncrementalPreservesResultAndAccumulatorCloseErrors(t *testing.T) 
 		t.Fatalf("Close calls=%d, want exactly one", closeCalls)
 	}
 }
+
+
+type closeErrorRowsIterator struct {
+	row Value
+	yielded bool
+	closeErr error
+	closeCalls int
+}
+
+func (it *closeErrorRowsIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.yielded {
+		return Value{}, false, nil
+	}
+	it.yielded = true
+	return it.row, true, nil
+}
+
+func (it *closeErrorRowsIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+type cancelOnAddAccumulator struct {
+	cancel context.CancelFunc
+}
+
+func (a *cancelOnAddAccumulator) Add(Value, *EvaluationContext) error {
+	a.cancel()
+	return nil
+}
+
+func (a *cancelOnAddAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(1), nil
+}
+
+func TestGroupIncrementalPreservesCancellationAndSourceCloseErrors(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "key", Value: TextValue("a")})
+	closeErr := errors.New("source iterator close failed")
+	iterator := &closeErrorRowsIterator{row: row, closeErr: closeErr}
+	source, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "text"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	evaluation := NewEvaluationContextWithContext(host)
+	result, err := source.GroupIncremental(evaluation, []string{"key"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator {
+			return &cancelOnAddAccumulator{cancel: cancel}
+		},
+	}}, GroupKindLocal)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("GroupIncremental error=%v, want context cancellation", err)
+	}
+	if !errors.Is(err, closeErr) {
+		t.Fatalf("GroupIncremental error=%v, want source iterator Close error too", err)
+	}
+	if result != nil {
+		t.Fatalf("result=%#v, want nil after cancellation and cleanup failure", result)
+	}
+	if iterator.closeCalls != 1 {
+		t.Fatalf("source iterator Close calls=%d, want exactly 1", iterator.closeCalls)
+	}
+}
