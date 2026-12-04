@@ -5618,6 +5618,7 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 
 - Replaced reverse-query path-slice copying on every edge with query-local immutable path nodes and exact (parent path ID, segment) interning.
 - Traversal states now carry integer path IDs; path slices are materialized only for terminal results.
+- Added an independent MaxPathSegments budget (1,000,000 by default) to cap interned prefix storage even when a single edge carries a very long path.
 - Preserved P7-503 resource limits, deterministic ordering, edge path semantics, fallback behavior, and detached results.
 - Added regression coverage for empty path segments; existing route-distinction and DependencyMatrix parity tests remain applicable.
 - Documentation: [P7-504](P7-504.md).
