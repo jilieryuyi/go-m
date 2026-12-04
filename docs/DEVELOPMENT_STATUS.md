@@ -7954,3 +7954,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added tests for retrying after an item-slot budget failure and resuming a nested snapshot without recharging the completed prefix.
 - Source-level review only; Go tests, race detector, and vet remain unexecuted in this environment.
 - See `docs/P8-97.md`.
+
+## Latest continuation (2026-12-05, P8-98)
+
+- Removed a redundant defensive-copy layer from `List.InsertRange`, `List.RemoveRange`, and `List.ReplaceRange` by transferring ownership of their newly allocated result slices through a runtime-private `Value` constructor path.
+- Reduced the output byte reservation from two Value slots per result item to one; public `ListValue` defensive-copy semantics are unchanged.
+- Added exact-budget regression coverage for all three operations.
+- Source-level changes are committed; Go formatting, unit tests, race detector, vet, and exact-HEAD CI remain unverified.
+- See `docs/P8-98.md`.
