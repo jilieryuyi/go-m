@@ -30,6 +30,7 @@ func TestTableRenameColumnsMissingFieldModesAndSimultaneousMapping(t *testing.T)
 		want   string
 	}{
 		{`Table.ColumnNames(Table.RenameColumns(Table.FromRows({{1, "a"}}, {"id", "name"}), {{"id", "key"}, {"name", "label"}}))`, `{"key", "label"}`},
+		{`Table.ColumnNames(Table.RenameColumns(Table.FromRows({{1, "a"}}, {"id", "name"}), {{"id", "name"}, {"name", "id"}}))`, `{"name", "id"}`},
 		{`Table.ToRows(Table.RenameColumns(Table.FromRows({{1, "a"}}, {"id", "name"}), {{"id", "name"}, {"name", "id"}}))`, `{{1, "a"}}`},
 		{`Table.ColumnNames(Table.RenameColumns(Table.FromRows({{1}}, {"id"}), {{"missing", "key"}}, MissingField.Ignore))`, `{"id"}`},
 		{`Table.ColumnNames(Table.RenameColumns(Table.FromRows({{1}}, {"id"}), {{"missing", "key"}}, MissingField.UseNull))`, `{"id"}`},
