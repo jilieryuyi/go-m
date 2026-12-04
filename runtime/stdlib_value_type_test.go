@@ -551,3 +551,47 @@ func TestSemanticTypeFromNameCanonicalizesNullableTopTypes(t *testing.T) {
 		{"nullable number", "number?"}, {"number??", "number?"},
 	} { if got := semanticTypeFromName(tc.input).String(); got != tc.want { t.Errorf("semanticTypeFromName(%q) = %q, want %q", tc.input, got, tc.want) } }
 }
+
+
+func TestValueIsChecksInterpretedFunctionSignatures(t *testing.T) {
+	tests := []struct {
+		source string
+		want   bool
+	}{
+		{`let f = (x as number) as number => x in Value.Is(f, type function (x as number) as number)`, true},
+		{`let f = (x as number) as number => x in Value.Is(f, type function (x as text) as number)`, false},
+		{`let f = (x as number) as text => "ok" in Value.Is(f, type function (x as number) as number)`, false},
+		{`let f = (optional x as number) as number => 1 in Value.Is(f, type function (optional x as number) as number)`, true},
+		{`let f = (x as number) as number => x in Value.Is(f, type function (optional x as number) as number)`, false},
+	}
+	for _, test := range tests {
+		got, ok := evalTypeLibrary(t, test.source).Logical()
+		if !ok || got != test.want {
+			t.Errorf("%s = %v, want %v", test.source, got, test.want)
+		}
+	}
+}
+
+func TestValueIsFunctionTypeAcceptsNativeCallableShape(t *testing.T) {
+	fn := &NativeFunction{
+		Name: "native",
+		Parameters: []NativeParameter{{Name: "value"}, {Name: "fallback", Optional: true}},
+		Implementation: func([]Value) (Value, error) { return NullValue(), nil },
+	}
+	actual := fn.FunctionType()
+	if actual.Kind != semantic.TypeFunction || len(actual.Parameters) != 2 ||
+		actual.Parameters[0].Optional || !actual.Parameters[1].Optional {
+		t.Fatalf("native function signature = %#v", actual)
+	}
+	expected := semantic.Type{
+		Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{
+			{Name: "value", Type: semantic.UnknownType()},
+			{Name: "fallback", Type: semantic.UnknownType(), Optional: true},
+		},
+		Return: typePointer(semantic.UnknownType()),
+	}
+	if !semantic.IsAssignable(actual, expected) {
+		t.Fatalf("native signature %s should satisfy %s", actual.String(), expected.String())
+	}
+}
