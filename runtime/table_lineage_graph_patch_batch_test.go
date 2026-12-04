@@ -1591,3 +1591,33 @@ func TestRepairTableLineageTopologicalOrderRandomizedBatchesMatchKahn(t *testing
 		}
 	}
 }
+
+
+func TestRepairTableLineageTopologicalOrderRejectsInvalidPositionAndRankBounds(t *testing.T) {
+	nodes := []ColumnLineageGraphNode{{ID: "a"}, {ID: "b"}}
+	order := []int{0, 1}
+	ranks := []int{0, 1}
+	added := []ColumnLineageGraphEdge{{From: "b", To: "a"}}
+	forward := map[string][]ColumnLineageGraphEdge{"b": {added[0]}}
+	reverse := map[string][]ColumnLineageGraphEdge{"a": {added[0]}}
+
+	tests := []struct {
+		name      string
+		positions map[string]int
+		ranks     []int
+	}{
+		{name: "negative source position", positions: map[string]int{"a": 0, "b": -1}, ranks: ranks},
+		{name: "negative target position", positions: map[string]int{"a": -1, "b": 1}, ranks: ranks},
+		{name: "negative source rank", positions: map[string]int{"a": 0, "b": 1}, ranks: []int{0, -1}},
+		{name: "out of range source rank", positions: map[string]int{"a": 0, "b": 1}, ranks: []int{0, 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if repaired, repairedRanks, ok := repairTableLineageTopologicalOrder(
+				order, tt.ranks, added, nodes, forward, reverse, tt.positions,
+			); ok {
+				t.Fatalf("expected invalid topology metadata to be rejected, got order=%v ranks=%v", repaired, repairedRanks)
+			}
+		})
+	}
+}
