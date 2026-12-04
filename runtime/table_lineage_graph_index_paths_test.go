@@ -278,3 +278,107 @@ func BenchmarkTableLineageGraphIndexQueries(b *testing.B) {
 		}
 	})
 }
+
+func TestTableLineageGraphIndexBatchImpactPropagatesAcrossSharedRoots(t *testing.T) {
+	const rootCount = 70 // Crosses a uint64 membership-word boundary.
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, rootCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, rootCount+4),
+		Edges: make([]ColumnLineageGraphEdge, 0, rootCount*2+2),
+	}
+	for n := 0; n < rootCount; n++ {
+		rootID := fmt.Sprintf("root-%02d", n)
+		graph.Roots[n] = TableLineageRoot{OutputName: fmt.Sprintf("output-%02d", n), NodeID: rootID}
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{
+			ID: rootID, PlanNodeID: "projection", Operation: "Project", Column: "value",
+		})
+		graph.Edges = append(graph.Edges,
+			ColumnLineageGraphEdge{From: rootID, To: "shared-a", SourceInputIndex: 0},
+			ColumnLineageGraphEdge{From: rootID, To: "shared-b", SourceInputIndex: 1},
+		)
+	}
+	graph.Nodes = append(graph.Nodes,
+		ColumnLineageGraphNode{ID: "shared-a", PlanNodeID: "join", Operation: "Join", Column: "a"},
+		ColumnLineageGraphNode{ID: "shared-b", PlanNodeID: "join", Operation: "Join", Column: "b"},
+		ColumnLineageGraphNode{ID: "source-a", PlanNodeID: "source", Operation: "Source", Column: "value", Terminal: true},
+		ColumnLineageGraphNode{ID: "source-b", PlanNodeID: "source", Operation: "Source", Column: "other", Terminal: true},
+	)
+	graph.Edges = append(graph.Edges,
+		ColumnLineageGraphEdge{From: "shared-a", To: "source-a", SourceInputIndex: 0},
+		ColumnLineageGraphEdge{From: "shared-b", To: "source-a", SourceInputIndex: 0},
+		ColumnLineageGraphEdge{From: "shared-b", To: "source-b", SourceInputIndex: 1},
+	)
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		t.Fatalf("create multi-root index: %v", err)
+	}
+	sources := []TableColumnDependencySource{
+		{PlanNodeID: "source", ColumnName: "other"},
+		{PlanNodeID: "source", ColumnName: "value"},
+		{PlanNodeID: "absent", ColumnName: "missing"},
+		{PlanNodeID: "source", ColumnName: "other"},
+	}
+	got, err := index.OutputsDependingOnSources(sources)
+	if err != nil {
+		t.Fatalf("batch impact: %v", err)
+	}
+	want := make([]TableLineageSourceImpact, 3)
+	want[0] = TableLineageSourceImpact{PlanNodeID: "source", ColumnName: "other", OutputNames: make([]string, rootCount)}
+	want[1] = TableLineageSourceImpact{PlanNodeID: "source", ColumnName: "value", OutputNames: make([]string, rootCount)}
+	want[2] = TableLineageSourceImpact{PlanNodeID: "absent", ColumnName: "missing", OutputNames: []string{}}
+	for n := 0; n < rootCount; n++ {
+		name := fmt.Sprintf("output-%02d", n)
+		want[0].OutputNames[n] = name
+		want[1].OutputNames[n] = name
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("batch impacts = %#v, want %#v", got, want)
+	}
+}
+
+func BenchmarkTableLineageGraphIndexBatchImpactSharedRoots(b *testing.B) {
+	const rootCount = 512
+	graph := TableLineageGraph{
+		Roots: make([]TableLineageRoot, rootCount),
+		Nodes: make([]ColumnLineageGraphNode, 0, rootCount+130),
+		Edges: make([]ColumnLineageGraphEdge, 0, rootCount*2+130),
+	}
+	for n := 0; n < rootCount; n++ {
+		rootID := fmt.Sprintf("root-%04d", n)
+		graph.Roots[n] = TableLineageRoot{OutputName: rootID, NodeID: rootID}
+		graph.Nodes = append(graph.Nodes, ColumnLineageGraphNode{ID: rootID, PlanNodeID: "p", Operation: "Project", Column: "value"})
+		graph.Edges = append(graph.Edges,
+			ColumnLineageGraphEdge{From: rootID, To: "shared-0", SourceInputIndex: 0},
+			ColumnLineageGraphEdge{From: rootID, To: "shared-1", SourceInputIndex: 1},
+		)
+	}
+	for n := 0; n < 128; n++ {
+		id := fmt.Sprintf("shared-%d", n)
+		node := ColumnLineageGraphNode{ID: id, PlanNodeID: "transform", Operation: "Project", Column: "value"}
+		if n == 127 {
+			node.PlanNodeID = "source-plan"
+			node.Operation = "Source"
+			node.Terminal = true
+		}
+		graph.Nodes = append(graph.Nodes, node)
+		if n > 0 {
+			graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{From: fmt.Sprintf("shared-%d", n-1), To: id})
+		}
+	}
+	graph.Edges = append(graph.Edges,
+		ColumnLineageGraphEdge{From: "shared-0", To: "shared-2"},
+		ColumnLineageGraphEdge{From: "shared-1", To: "shared-2"},
+	)
+	index, err := NewTableLineageGraphIndex(graph)
+	if err != nil {
+		b.Fatalf("create shared-root graph index: %v", err)
+	}
+	sources := []TableColumnDependencySource{{PlanNodeID: "source-plan", ColumnName: "value"}}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for n := 0; n < b.N; n++ {
+		if _, err := index.OutputsDependingOnSources(sources); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
