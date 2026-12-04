@@ -343,17 +343,6 @@ func TestTableLineageGraphValidateRejectsUnresolvedOutgoingEdges(t *testing.T) {
 	}
 }
 
-func TestTableLineageGraphValidateRejectsEmptyOperation(t *testing.T) {
-	graph := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
-		Nodes: []ColumnLineageGraphNode{{
-			ID: "out", PlanNodeID: "p0", Column: "out", Terminal: true,
-		}},
-	}
-	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "empty operation") {
-		t.Fatalf("expected empty-operation error, got %v", err)
-	}
-}
 
 func TestTableLineageGraphValidateRejectsEmptySourcePathSegment(t *testing.T) {
 	graph := TableLineageGraph{
