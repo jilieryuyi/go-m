@@ -5691,3 +5691,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a path-heavy reverse-lineage benchmark (32 roots, six chained diamonds) and a repeated-run workspace isolation test.
 - Go 1.23.2 exists in the execution container, but the repository checkout could not be fetched because outbound DNS/network access to GitHub is unavailable. Full gofmt, go test, and benchmarks have therefore not been run; hosted Actions has also failed before runner allocation.
 - Documentation: [P7-511](P7-511.md).
+
+## P7-512 — BFS enqueue hot-path optimization (2026-12-04)
+
+- Replaced per-state enqueue closures with a reusable typed enqueuer object.
+- Removed queue/map local copy-back via defer; traversal mutates the query-local workspace directly.
+- Preserved Context checks, state-key semantics, FIFO order, and MaxStates accounting.
+- Updated reverse-query and walker tests to the new internal callback contract.
+- Static source review completed; Go tests, formatting, and benchmarks remain unexecuted because hosted Actions fails before runner allocation.
+- Documentation: [P7-512](P7-512.md).
