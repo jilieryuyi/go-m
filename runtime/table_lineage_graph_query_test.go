@@ -1103,3 +1103,22 @@ func TestLineageMultiSourcePathToManyConcurrentReaders(t *testing.T) {
 		t.Fatalf("concurrent callers modified detached result: path=%v found=%v", original, found)
 	}
 }
+
+
+func TestColumnLineageGraphRejectsNegativeInputIndex(t *testing.T) {
+	graph := ColumnLineageGraph{
+		Nodes: []ColumnLineageGraphNode{
+			{ID:"out", PlanNodeID:"p0", Column:"out"},
+			{ID:"source", PlanNodeID:"p1", Column:"source", Terminal:true},
+		},
+		Edges: []ColumnLineageGraphEdge{{From:"out", To:"source", SourceInputIndex:-1}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "negative source input index") {
+		t.Fatalf("expected negative source input index error, got %v", err)
+	}
+	encoded := []byte(`{"outputName":"out","nodes":[{"id":"out","planNodeId":"p0","column":"out"},{"id":"source","planNodeId":"p1","column":"source","terminal":true}],"edges":[{"from":"out","to":"source","sourceInputIndex":-1}]}`)
+	var decoded ColumnLineageGraph
+	if err := json.Unmarshal(encoded, &decoded); err == nil || !strings.Contains(err.Error(), "negative source input index") {
+		t.Fatalf("JSON decoder accepted negative source input index: %v", err)
+	}
+}
