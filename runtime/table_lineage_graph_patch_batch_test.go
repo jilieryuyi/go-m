@@ -640,3 +640,39 @@ func TestTableLineageGraphIndexStableSlotDenseMappingsAreDetached(t *testing.T) 
 	if got := index.SlotToDense()[0]; got != 0 { t.Fatalf("slotToDense aliases caller: %d", got) }
 	if got := index.DenseToSlot()[0]; got != 0 { t.Fatalf("denseToSlot aliases caller: %d", got) }
 }
+
+func TestTableLineageGraphIndexStableSlotDenseMappingsSurviveEdgeAndMetadataPatches(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "branch", PlanNodeID: "p1", Operation: "Transform", Column: "branch"},
+			{ID: "source", PlanNodeID: "p2", Operation: "Source", Column: "src", Terminal: true},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	rootSlot, _ := base.StableSlot("root")
+	branchSlot, _ := base.StableSlot("branch")
+	sourceSlot, _ := base.StableSlot("source")
+	edgePatched, err := base.ApplyChanges(TableLineageGraphChangeSet{
+		AddedEdges: []ColumnLineageGraphEdge{{From: "root", To: "branch"}},
+	})
+	if err != nil { t.Fatal(err) }
+	if err := edgePatched.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
+	metadataPatched, err := edgePatched.ApplyChanges(TableLineageGraphChangeSet{
+		UpdatedNodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "renamed"},
+		},
+	})
+	if err != nil { t.Fatal(err) }
+	if err := metadataPatched.ValidateStableSlotMappings(); err != nil { t.Fatal(err) }
+	for id, want := range map[string]int{"root": rootSlot, "branch": branchSlot, "source": sourceSlot} {
+		if got, ok := metadataPatched.StableSlot(id); !ok || got != want { t.Fatalf("%s stable slot = %d, %v; want %d", id, got, ok, want) }
+		dense, ok := metadataPatched.DensePositionForSlot(want)
+		if !ok { t.Fatalf("%s stable slot did not resolve", id) }
+		if got, ok := metadataPatched.StableSlotForDensePosition(dense); !ok || got != want {
+			t.Fatalf("%s mapping round trip = %d, %v; want %d", id, got, ok, want)
+		}
+	}
+}
