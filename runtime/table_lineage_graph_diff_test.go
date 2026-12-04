@@ -153,3 +153,31 @@ func TestDiffTableLineageGraphsDoesNotMarkDisconnectedOutputAffected(t *testing.
 		t.Fatalf("affected outputs = %#v, want [changed]", diff.AffectedOutputs)
 	}
 }
+
+
+func TestDiffTableLineageGraphsDoesNotLeakEdgeImpactThroughSharedTarget(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "first", NodeID: "first"}, {OutputName: "second", NodeID: "second"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "first", PlanNodeID: "p1", Operation: "Project", Column: "first"},
+			{ID: "second", PlanNodeID: "p2", Operation: "Project", Column: "second"},
+			{ID: "branch", PlanNodeID: "p3", Operation: "Project", Column: "branch"},
+			{ID: "shared", PlanNodeID: "p4", Operation: "Project", Column: "shared"},
+			{ID: "leaf-a", PlanNodeID: "s1", Operation: "Source", Column: "a", Terminal: true},
+			{ID: "leaf-b", PlanNodeID: "s2", Operation: "Source", Column: "b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "first", To: "branch", SourceInputIndex: 0},
+			{From: "branch", To: "shared", SourceInputIndex: 0},
+			{From: "second", To: "shared", SourceInputIndex: 0},
+			{From: "shared", To: "leaf-a", SourceInputIndex: 0},
+		},
+	}
+	after := cloneTableLineageGraph(before)
+	after.Edges[1] = ColumnLineageGraphEdge{From: "branch", To: "leaf-b", SourceInputIndex: 1}
+	diff, err := DiffTableLineageGraphs(before, after)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(diff.AffectedOutputs, []string{"first"}) {
+		t.Fatalf("affected outputs = %#v, want only [first]", diff.AffectedOutputs)
+	}
+}
