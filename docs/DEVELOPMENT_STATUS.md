@@ -5525,3 +5525,14 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added tests for duplicate names across inputs, shared outputs, duplicate/missing selectors, and invalid inputs.
 - Documentation: [P7-495](P7-495.md).
 - GitHub Actions run 47280651044 for the latest code checkpoint completed as failed; the job returned no step summaries and the log endpoint is unavailable. A retry was accepted by GitHub, but no passing result is confirmed. Exact-HEAD gofmt, full tests, race, and vet remain unverified locally.
+
+
+## P7-496 — Reusable indexed impact-path queries (2026-12-04)
+
+- Added bounded route-aware impact-path traversal to `TableLineageGraphIndex`.
+- Kept `Table.TraceColumnImpactPaths` source-compatible and delegated it through a reusable index snapshot.
+- Supports exact source identity, optional input-index path and accumulated nested-source-path filters, and distinct simple-route enumeration.
+- Returns detached node/edge/path snapshots; repeated queries cannot mutate index internals.
+- Added tests for shared-source multi-route traversal, route filters, negative indexes, path limits, invalid inputs, nil indexes, and result snapshot isolation.
+- Documentation: [P7-496](P7-496.md).
+- Exact-HEAD gofmt, full tests, race, and vet remain unverified locally; hosted CI status must be checked separately.
