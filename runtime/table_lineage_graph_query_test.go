@@ -1251,7 +1251,7 @@ func TestTraceColumnImpactPathsRandomDAGMatchesIndependentDFS(t *testing.T) {
 		rng := rand.New(rand.NewSource(seed))
 		const nodeCount = 12
 		graph := TableLineageGraph{
-			Roots: []TableLineageRoot{{OutputName:"out", NodeID:"n0"}},
+			Roots: []TableLineageRoot{{OutputName:"value", NodeID:"n0"}},
 			Nodes: make([]ColumnLineageGraphNode, nodeCount),
 		}
 		for position := range graph.Nodes {
