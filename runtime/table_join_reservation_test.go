@@ -89,3 +89,37 @@ func TestStreamJoinPermanentBuildKeyFailureReleasesSnapshotReservation(t *testin
 		t.Fatalf("bytes after repeated cleanup = %d; want 0", got)
 	}
 }
+
+
+func TestStreamJoinCloseErrorStillReleasesAllRetainedBuildState(t *testing.T) {
+	closeFailure := errors.New("join probe source close failed")
+	left, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return &lifecycleGroupIterator{closeErr: closeFailure}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	right, err := TableFromRecords([]Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	})
+	if err != nil { t.Fatal(err) }
+	joined, err := left.JoinLazy(right, []string{"id"}, []string{"key"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+	iterator, err := joined.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 4096)
+	if _, ok, err := iterator.Next(ctx); err != nil || ok {
+		t.Fatalf("Next = (ok=%v, err=%v), want clean exhaustion before explicit Close", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got == 0 {
+		t.Fatal("Join did not retain build snapshot/index reservations before Close")
+	}
+
+	for attempt := 1; attempt <= 2; attempt++ {
+		if err := iterator.Close(); !errors.Is(err, closeFailure) {
+			t.Fatalf("Close attempt %d = %v, want original probe-source close error", attempt, err)
+		}
+		if got := ctx.BytesConsumed(); got != 0 {
+			t.Fatalf("bytes after Close attempt %d = %d, want all build/index reservations released", attempt, got)
+		}
+	}
+}
