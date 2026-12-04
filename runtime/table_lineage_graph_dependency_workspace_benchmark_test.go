@@ -259,3 +259,35 @@ func BenchmarkTableColumnDependencyDenseIndexHighFanout(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkTableColumnDependencyGraphIndexReuse(b *testing.B) {
+	roots, byID, adj := benchmarkDependencyHighFanoutFixture(b, 16, 64)
+	b.Run("index_build_only", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			index := indexTableColumnDependencies(byID, adj)
+			dependencyWorkspaceBenchmarkSink = len(index.nodes)
+		}
+	})
+	graph := indexTableColumnDependencies(byID, adj)
+	b.Run("preindexed_traversal", func(b *testing.B) {
+		workspace := &tableColumnDependencyWorkspace{}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			rows := buildTableColumnDependencyRowsWithGraphIndex(roots, graph, workspace)
+			dependencyWorkspaceBenchmarkSink = len(rows)
+		}
+	})
+	b.Run("index_plus_traversal", func(b *testing.B) {
+		workspace := &tableColumnDependencyWorkspace{}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			rows := buildTableColumnDependencyRowsWithWorkspace(roots, byID, adj, workspace)
+			dependencyWorkspaceBenchmarkSink = len(rows)
+		}
+	})
+}
