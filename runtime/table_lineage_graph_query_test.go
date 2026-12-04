@@ -1820,3 +1820,46 @@ func TestTableLineageGraphIndexApplyChangesRemovesOnlySelectedEdge(t *testing.T)
 		t.Fatal("expected unknown-edge removal error")
 	}
 }
+
+
+func TestTableLineageGraphIndexApplyMetadataPatchMatchesFullRebuild(t *testing.T) {
+	base := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "p0", Operation: "Project", Column: "out"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "value"},
+			{ID: "source", PlanNodeID: "p2", Operation: "Scan", Column: "input", Terminal: true, SourcePath: []string{"input", "old"}},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "middle", SourceInputIndex: 0},
+			{From: "middle", To: "source", SourceInputIndex: 1, SourcePath: []string{"nested"}},
+		},
+	}
+	index, err := NewTableLineageGraphIndex(base)
+	if err != nil { t.Fatal(err) }
+	updated := base.Nodes[2]
+	updated.Operation = "ExternalScan"
+	updated.SourcePath = []string{"input", "new"}
+	next, err := index.ApplyChanges(TableLineageGraphChangeSet{UpdatedNodes: []ColumnLineageGraphNode{updated}})
+	if err != nil { t.Fatal(err) }
+
+	wantGraph := cloneTableLineageGraph(base)
+	wantGraph.Nodes[2] = cloneColumnLineageGraphNode(updated)
+	full, err := NewTableLineageGraphIndex(wantGraph)
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.Graph(), full.Graph()) {
+		t.Fatalf("metadata patch graph differs from full rebuild:\n got %#v\nwant %#v", next.Graph(), full.Graph())
+	}
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatalf("metadata patch dependency matrix differs from full rebuild:\n got %#v\nwant %#v", next.dependencyMatrix, full.dependencyMatrix)
+	}
+	if !reflect.DeepEqual(next.topological, index.topological) ||
+		!reflect.DeepEqual(next.positions, index.positions) ||
+		!reflect.DeepEqual(next.forward, index.forward) ||
+		!reflect.DeepEqual(next.reverse, index.reverse) {
+		t.Fatal("metadata-only patch changed connectivity-derived indexes")
+	}
+	if got := index.Graph().Nodes[2]; got.Operation != "Scan" || !reflect.DeepEqual(got.SourcePath, []string{"input", "old"}) {
+		t.Fatalf("base index changed after metadata patch: %#v", got)
+	}
+}
