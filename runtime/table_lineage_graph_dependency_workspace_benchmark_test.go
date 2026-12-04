@@ -291,3 +291,45 @@ func BenchmarkTableColumnDependencyGraphIndexReuse(b *testing.B) {
 		}
 	})
 }
+
+
+func BenchmarkTableColumnDependencyStructuredSourceIdentity(b *testing.B) {
+	const rootCount = 24
+	const sourceCount = 96
+	roots := make([]TableLineageRoot, rootCount)
+	byID := make(map[string]ColumnLineageGraphNode, rootCount+sourceCount)
+	adj := make(map[string][]ColumnLineageGraphEdge, rootCount)
+	for source := 0; source < sourceCount; source++ {
+		id := fmt.Sprintf("source-%03d", source)
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Source", Column: fmt.Sprintf("column-%03d", source), Terminal: true}
+	}
+	for root := 0; root < rootCount; root++ {
+		id := fmt.Sprintf("root-%03d", root)
+		roots[root] = TableLineageRoot{OutputName: id, NodeID: id}
+		byID[id] = ColumnLineageGraphNode{ID: id, PlanNodeID: id, Operation: "Project", Column: id}
+		edges := make([]ColumnLineageGraphEdge, sourceCount)
+		for source := 0; source < sourceCount; source++ {
+			target := fmt.Sprintf("source-%03d", source)
+			edges[source] = ColumnLineageGraphEdge{From: id, To: target, SourcePath: []string{"input", fmt.Sprintf("field-%03d", source)}}
+		}
+		adj[id] = edges
+	}
+	graph := indexTableColumnDependencies(byID, adj)
+	b.Run("dense_column_ids_and_structured_reference_keys", func(b *testing.B) {
+		workspace := &tableColumnDependencyWorkspace{}
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			rows := buildTableColumnDependencyRowsWithGraphIndex(roots, graph, workspace)
+			dependencyWorkspaceBenchmarkSink = len(rows)
+		}
+	})
+	b.Run("legacy_reference_identity", func(b *testing.B) {
+		b.ReportAllocs()
+		b.ResetTimer()
+		for n := 0; n < b.N; n++ {
+			rows := referenceTableColumnDependencyRows(roots, byID, adj)
+			dependencyWorkspaceBenchmarkSink = len(rows)
+		}
+	})
+}
