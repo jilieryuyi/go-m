@@ -1530,3 +1530,11 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Added mutation-after-return tests for both entry points.
 - Project estimate remains approximately **41% weighted / 38% conservative** (low confidence). This is a runtime correctness fix, not an increase in language specification coverage.
 - Exact-HEAD formatting, tests, fuzz, vet, and race checks remain unverified.
+
+
+## 2026-12-04 — P7-557 typed-nil-safe cloning
+
+- Fixed Go typed-nil interface handling in expression/type AST cloning.
+- Added typed-nil regression tests and parser-driven clone fuzz target.
+- This improves AST safety and test coverage, not M language feature compatibility; overall estimate remains approximately **41% weighted / 38% conservative** (low confidence).
+- Fuzzing and unit tests are committed but not executed here; CI evidence is pending.
