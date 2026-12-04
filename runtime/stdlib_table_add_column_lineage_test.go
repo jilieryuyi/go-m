@@ -601,3 +601,65 @@ func TestAnalyzeColumnDependenciesRetainsReferenceOriginsAndSpans(t *testing.T) 
 		t.Fatalf("reference slice was not detached: %#v", again.References)
 	}
 }
+
+func TestStandardLibraryAddColumnCarriesReferenceProvenanceIntoLineageGraph(t *testing.T) {
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "quantity", TypeName: "number"},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(2)},
+			RecordField{Name: "quantity", Value: NumberFromInt64(3)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	result := evaluateTableExpression(t, `Table.AddColumn(source, "total", each [id] + _[quantity] + (let row = _ in row[id]))`, source)
+	plan := result.Plan()
+	generated := plan.ColumnLineage[len(plan.ColumnLineage)-1]
+	if len(generated.References) != 3 {
+		t.Fatalf("plan references = %#v, want three expression references", generated.References)
+	}
+	graph, err := result.TraceColumnLineageGraph("total")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Edges) != 2 {
+		t.Fatalf("lineage edges = %#v, want one edge per source column", graph.Edges)
+	}
+	referencesByColumn := map[string][]ColumnDependencyReference{}
+	for _, edge := range graph.Edges {
+		target := ""
+		for _, node := range graph.Nodes {
+			if node.ID == edge.To {
+				target = node.Column
+				break
+			}
+		}
+		referencesByColumn[target] = edge.References
+	}
+	if len(referencesByColumn["id"]) != 2 || len(referencesByColumn["quantity"]) != 1 {
+		t.Fatalf("edge reference provenance = %#v, want id:2 quantity:1", referencesByColumn)
+	}
+	if referencesByColumn["id"][0].Span.Start.Line == 0 ||
+		referencesByColumn["id"][0].AccessKind != "implicit_row" ||
+		referencesByColumn["id"][1].AccessKind != "row_alias" ||
+		referencesByColumn["quantity"][0].AccessKind != "direct_row" {
+		t.Fatalf("unexpected reference metadata: %#v", referencesByColumn)
+	}
+	// Graphs are detached snapshots: caller mutation must not change the plan.
+	graph.Edges[0].References[0].Column = "mutated"
+	again, err := result.TraceColumnLineageGraph("total")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, edge := range again.Edges {
+		for _, reference := range edge.References {
+			if reference.Column == "mutated" {
+				t.Fatal("lineage graph reference metadata aliases caller-owned memory")
+			}
+		}
+	}
+}
