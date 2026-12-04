@@ -3,8 +3,8 @@ package runtime
 import (
 	"context"
 	"errors"
-	"sync/atomic"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
