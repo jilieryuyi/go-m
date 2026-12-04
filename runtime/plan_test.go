@@ -224,3 +224,55 @@ func TestExecutionPlanRejectsNestedTypedNilExpression(t *testing.T) {
 		t.Fatal("evaluating a plan with a nested typed-nil node should fail")
 	}
 }
+
+func TestExecutionPlanCompilesLetWithForwardReferences(t *testing.T) {
+	plan, _ := compileSource(t, "let first = second, second = 40 + 2 in first")
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "42" {
+		t.Fatalf("compiled let = %v, %v; want 42", got, err)
+	}
+}
+
+func TestExecutionPlanCompiledLetPreservesUnusedLazyBinding(t *testing.T) {
+	plan, _ := compileSource(t, "let unused = missing, answer = 42 in answer")
+	got, err := plan.Evaluate(NewEnvironment(nil))
+	if err != nil || got.String() != "42" {
+		t.Fatalf("compiled let forced an unused binding: %v, %v", got, err)
+	}
+}
+
+func TestExecutionPlanCompiledLetDetectsCyclicBinding(t *testing.T) {
+	plan, _ := compileSource(t, "let first = second, second = first in first")
+	_, err := plan.Evaluate(NewEnvironment(nil))
+	if !errors.Is(err, ErrCyclicThunk) {
+		t.Fatalf("compiled recursive binding error = %v; want ErrCyclicThunk", err)
+	}
+}
+
+func TestExecutionPlanCompiledLetMatchesInterpreter(t *testing.T) {
+	sources := []string{
+		"let x = 1, y = 2 in x + y",
+		"let x = y, y = 42 in x",
+		"let unused = missing in 7",
+		"let f = (x) => x + 1 in f(41)",
+	}
+	for _, source := range sources {
+		t.Run(source, func(t *testing.T) {
+			_, program := compileSource(t, source)
+			evaluator := NewEvaluator()
+			want, wantErr := evaluator.Evaluate(program.Expression, NewEnvironment(nil))
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { t.Fatal(err) }
+			got, gotErr := plan.Evaluate(NewEnvironment(nil))
+			if (wantErr == nil) != (gotErr == nil) {
+				t.Fatalf("error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+			if wantErr == nil && (want.Kind() != got.Kind() || want.String() != got.String()) {
+				t.Fatalf("plan=%v (%v), interpreter=%v (%v)", got, got.Kind(), want, want.Kind())
+			}
+			if wantErr != nil && errors.Is(wantErr, ErrCyclicThunk) != errors.Is(gotErr, ErrCyclicThunk) {
+				t.Fatalf("cycle error mismatch: interpreter=%v plan=%v", wantErr, gotErr)
+			}
+		})
+	}
+}
