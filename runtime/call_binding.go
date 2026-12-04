@@ -42,17 +42,43 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 // whether each parameter was explicitly supplied. Omitted optional parameters
 // materialize as null, but their presence bit remains false.
 func bindCallArgumentsWithPresence(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, []bool, error) {
-	if err := validateCallParameters(parameters); err != nil {
-		return nil, nil, err
-	}
 	if len(callArguments) != len(values) {
 		return nil, nil, fmt.Errorf("invocation argument/value count mismatch")
+	}
+	positions, supplied, err := bindArgumentPositions(parameters, callArguments)
+	if err != nil {
+		return nil, nil, err
+	}
+	ordered := make([]Value, len(parameters))
+	for argumentIndex, parameterIndex := range positions {
+		ordered[parameterIndex] = values[argumentIndex]
+	}
+	for index, parameter := range parameters {
+		if !supplied[index] {
+			// The shared position binder has already rejected omitted required
+			// parameters. Eager invocation materializes omitted optionals as null.
+			ordered[index] = NullValue()
+			_ = parameter
+		}
+	}
+	return ordered, supplied, nil
+}
+
+// bindArgumentPositions is the single source of truth for M argument placement.
+// Both eager values and lazy thunks use the same positions and validation rules,
+// so named/positional mixing cannot drift between callable invocation modes.
+func bindArgumentPositions(parameters []callParameter, callArguments []*ast.Argument) ([]int, []bool, error) {
+	if err := validateCallParameters(parameters); err != nil {
+		return nil, nil, err
 	}
 	parameterIndexes := make(map[string]int, len(parameters))
 	for index, parameter := range parameters {
 		parameterIndexes[parameter.name] = index
 	}
-	ordered := make([]Value, len(parameters))
+	positions := make([]int, len(callArguments))
+	for index := range positions {
+		positions[index] = -1
+	}
 	supplied := make([]bool, len(parameters))
 	next := 0
 	namedStarted := false
@@ -85,19 +111,15 @@ func bindCallArgumentsWithPresence(parameters []callParameter, callArguments []*
 		if supplied[position] {
 			return nil, nil, fmt.Errorf("argument for parameter %q supplied more than once", parameters[position].name)
 		}
-		ordered[position] = values[index]
+		positions[index] = position
 		supplied[position] = true
 	}
 	for index, parameter := range parameters {
-		if supplied[index] {
-			continue
-		}
-		if !parameter.optional {
+		if !supplied[index] && !parameter.optional {
 			return nil, nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.name)
 		}
-		ordered[index] = NullValue()
 	}
-	return ordered, supplied, nil
+	return positions, supplied, nil
 }
 
 func bindNativeArgumentsWithPresence(parameters []NativeParameter, callArguments []*ast.Argument, values []Value) ([]Value, []bool, error) {
@@ -130,42 +152,27 @@ func bindClosureArguments(parameters []*ast.Parameter, callArguments []*ast.Argu
 // them. Each parameter receives its own memoizing thunk; omitted optional
 // parameters receive a thunk yielding M null.
 func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Argument, values []*Thunk) ([]*Thunk, error) {
-	if err := validateCallParameters(parameters); err != nil { return nil, err }
-	parameterIndexes := make(map[string]int, len(parameters))
-	for index, parameter := range parameters { parameterIndexes[parameter.name] = index }
 	if len(callArguments) != len(values) {
 		return nil, fmt.Errorf("invocation argument/thunk count mismatch")
 	}
+	positions, supplied, err := bindArgumentPositions(parameters, callArguments)
+	if err != nil {
+		return nil, err
+	}
 	ordered := make([]*Thunk, len(parameters))
-	supplied := make([]bool, len(parameters))
-	next := 0
-	namedStarted := false
-	for index, argument := range callArguments {
-		if argument == nil || argument.Value == nil || values[index] == nil {
+	for argumentIndex, parameterIndex := range positions {
+		if values[argumentIndex] == nil {
 			return nil, fmt.Errorf("invalid invocation argument thunk")
 		}
-		position := -1
-		if argument.Name != nil {
-			namedStarted = true
-			if candidate, exists := parameterIndexes[argument.Name.Name]; exists {
-				position = candidate
-			}
-			if position < 0 { return nil, fmt.Errorf("unknown named argument %q", argument.Name.Name) }
-		} else {
-			if namedStarted { return nil, fmt.Errorf("positional argument cannot follow a named argument") }
-			for next < len(parameters) && supplied[next] { next++ }
-			position = next
-			next++
-		}
-		if position < 0 || position >= len(parameters) { return nil, ErrInvalidArity }
-		if supplied[position] { return nil, fmt.Errorf("argument for parameter %q supplied more than once", parameters[position].name) }
-		ordered[position] = values[index]
-		supplied[position] = true
+		ordered[parameterIndex] = values[argumentIndex]
 	}
-	for index, parameter := range parameters {
-		if supplied[index] { continue }
-		if !parameter.optional { return nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.name) }
-		ordered[index] = nil
+	// A nil slot intentionally preserves omission provenance. The closure and
+	// native lazy invocation layers turn it into a null thunk without running
+	// validators for a parameter that was not supplied.
+	for index := range ordered {
+		if !supplied[index] {
+			ordered[index] = nil
+		}
 	}
 	return ordered, nil
 }
