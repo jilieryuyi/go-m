@@ -3009,3 +3009,8 @@ Add explicit output-to-input identity mappings for all fields retained by `Table
 ## P7-481 — Lineage propagation through column reordering
 
 Record explicit identity mappings for retained fields in `Table.ReorderColumns`, preserving generated-column lineage across schema reordering. Do not assign a source mapping to fields synthesized by `MissingField.UseNull`. Acceptance: M-source `AddColumn -> ReorderColumns` trace, deterministic output-order mappings, synthetic-field exclusion, exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-482 — Lineage through value and stateful column transforms
+
+Preserve field-level lineage through `Table.ReplaceValue`, `Table.FillDown`, `Table.FillUp`, and `Table.SplitColumn`. Split outputs map to the original source field; untouched fields retain identity mappings. Document that FillDown/FillUp row-level temporal dependencies and arbitrary splitter internals are outside field-level lineage. Acceptance: deterministic plan mappings, valid lineage graphs, dependency-matrix tests, exact-HEAD gofmt, full tests, race, vet, and CI.
