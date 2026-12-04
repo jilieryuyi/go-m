@@ -6892,3 +6892,10 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 
 - Added graph and immutable-index APIs to extract the dependency closure for selected output roots. Shared dependencies are included once; unrelated roots and branches are excluded.
 - Selection validation, deterministic source-order output, detached nested slices, and extracted-graph validation are covered by regression tests. Go execution remains pending exact-HEAD CI.
+
+
+## P7-642 — Before/after impact subgraph assembly
+
+- Added a single result/API combining graph diff, structural affected-output classification, output dependency changes, and before/after dependency subgraphs.
+- Added-output and removed-output roots are represented only on the snapshot side where they exist. Unrelated outputs are excluded; extraction reuses the validated, deep-copying subgraph API.
+- Added regression coverage for changed routes, unrelated-root exclusion, added/removed roots, and nested-slice ownership. Go execution remains pending exact-HEAD CI.
