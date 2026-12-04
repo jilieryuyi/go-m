@@ -1477,7 +1477,7 @@ func (it *distinctTableIterator) reserveResource(context *EvaluationContext, kin
 	if it.resourceReservation == nil {
 		it.resourceReservation = newRetainedByteReservation(context)
 	}
-	if it.resourceReservation.context == context {
+	if it.resourceReservation.Context() == context {
 		if err := it.resourceReservation.Reserve(bytes); err != nil { return err }
 	} else {
 		oldBytes := it.resourceReservation.Bytes()
