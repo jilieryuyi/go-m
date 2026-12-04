@@ -258,3 +258,21 @@ func TestStandardLibraryDistinctNestedRecordListKeys(t *testing.T) {
 	if err != nil { t.Fatalf("materialize: %v", err) }
 	if materialized.RowCount() != 3 { t.Fatalf("distinct rows = %d, want 3", materialized.RowCount()) }
 }
+
+
+func TestStandardLibraryDistinctCompositeEquationCriteriaIgnoresOtherColumns(t *testing.T) {
+	source := `Table.Distinct(Table.FromRows({
+		{[meta = [label = "alpha"], items = {1, 2}}, "first"},
+		{[meta = [label = "alpha"], items = {1, 2}}, "duplicate"},
+		{[meta = [label = "alpha"], items = {1, 3}}, "different"}
+	}, {"key", "label"}), {"key"})`
+	value := evalWithStandardLibrary(t, source)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+	materialized, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatalf("materialize: %v", err) }
+	if materialized.RowCount() != 2 { t.Fatalf("distinct rows = %d, want 2", materialized.RowCount()) }
+	first, found, err := materialized.rows[0].FieldWithContext("label", NewEvaluationContext())
+	if err != nil || !found { t.Fatalf("first label found=%t err=%v", found, err) }
+	if got, _ := first.Text(); got != "first" { t.Fatalf("first retained label = %q, want first", got) }
+}
