@@ -469,7 +469,7 @@ func TestLazyNativeFunctionMemoizesForcedArgumentValidation(t *testing.T) {
 			if err != nil { return Value{}, err }
 			second, err := arguments[0].Force(context)
 			if err != nil { return Value{}, err }
-			if !first.Equal(second) { return Value{}, errors.New("memoized argument changed between forces") }
+			if first.String() != second.String() { return Value{}, errors.New("memoized argument changed between forces") }
 			return second, nil
 		},
 	}
