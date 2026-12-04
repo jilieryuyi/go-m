@@ -75,6 +75,12 @@ func (f *NativeFunction) Call(arguments []Value) Value {
 
 // Invoke executes the function after validating its signature and arguments.
 func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (Value, error) {
+	supplied := make([]bool, len(f.Parameters))
+	for i := 0; i < len(arguments) && i < len(supplied); i++ { supplied[i] = true }
+	return f.invokeWithPresence(arguments, supplied, context)
+}
+
+func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, context *EvaluationContext) (Value, error) {
 	if f == nil || f.Name == "" || (f.Implementation == nil && f.Contextual == nil && f.Lazy == nil) {
 		return Value{}, ErrInvalidNativeFunction
 	}
@@ -87,7 +93,7 @@ func (f *NativeFunction) Invoke(arguments []Value, context *EvaluationContext) (
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, err
 	}
-	if err := f.validateArguments(arguments, context); err != nil {
+	if err := f.validateArguments(arguments, supplied, context); err != nil {
 		return Value{}, err
 	}
 	var value Value
@@ -141,10 +147,10 @@ func (f *NativeFunction) InvokeWithThunks(arguments []*Thunk, context *Evaluatio
 		checked[i] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
 			value, err := original.Force(ctx)
 			if err != nil { return Value{}, err }
-			if param.Validate != nil && !(param.Optional && value.Kind() == KindNull) {
+			if param.Validate != nil {
 				if err := param.Validate(value); err != nil { return Value{}, fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, param.Name, err) }
 			}
-			if param.Type != nil && !(param.Optional && value.Kind() == KindNull) {
+			if param.Type != nil {
 				matches, err := valueMatchesType(value, *param.Type, ctx)
 				if err != nil { return Value{}, err }
 				if !matches { return Value{}, fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, f.Name, param.Name, param.Type.String(), value.Kind()) }
@@ -181,7 +187,7 @@ func (f *NativeFunction) validateSignature() error {
 	return nil
 }
 
-func (f *NativeFunction) validateArguments(arguments []Value, context *EvaluationContext) error {
+func (f *NativeFunction) validateArguments(arguments []Value, supplied []bool, context *EvaluationContext) error {
 	if f == nil {
 		return ErrInvalidNativeFunction
 	}
@@ -193,13 +199,14 @@ func (f *NativeFunction) validateArguments(arguments []Value, context *Evaluatio
 		return fmt.Errorf("%w: %s got %d argument(s), want %d..%d", ErrInvalidArity, f.Name, len(arguments), required, len(f.Parameters))
 	}
 	for index, value := range arguments {
+		if index >= len(supplied) || !supplied[index] { continue }
 		parameter := f.Parameters[index]
-		if parameter.Validate != nil && !(parameter.Optional && value.Kind() == KindNull) {
+		if parameter.Validate != nil {
 			if err := parameter.Validate(value); err != nil {
 				return fmt.Errorf("%w: %s.%s: %v", ErrNativeArgumentType, f.Name, parameter.Name, err)
 			}
 		}
-		if parameter.Type != nil && !(parameter.Optional && value.Kind() == KindNull) {
+		if parameter.Type != nil {
 			matches, err := valueMatchesType(value, *parameter.Type, context)
 			if err != nil { return err }
 			if !matches { return fmt.Errorf("%w: %s.%s expects %s, got %v", ErrNativeArgumentType, f.Name, parameter.Name, parameter.Type.String(), value.Kind()) }
