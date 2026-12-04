@@ -5862,3 +5862,4 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added semantic and runtime tests for matching/mismatching names and missing names.
 - Added parser-to-runtime higher-order function argument tests and `Type.FunctionReturn` reflection coverage.
 - CI has not supplied actionable diagnostics; no local test pass is claimed.
+- Expanded function reflection tests to inspect parameter names, declared types, optional flags, and return types using the standard library reflection functions.
