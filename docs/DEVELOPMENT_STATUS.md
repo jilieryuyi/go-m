@@ -7728,3 +7728,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Covers 16 waiters canceling while the producer remains active, followed by the owner returning `ErrEvaluationRowLimit` after all waiters have exited.
 - Verifies the generator clears its in-flight state without becoming terminal or losing its producer, and a later fresh consumer successfully retries and publishes item 888.
 - See `docs/P8-73.md`. Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-74)
+
+- Added `TestListGeneratorCanceledTransientOwnerLaterIndexWaiterTakesOverPrefix`, combining owner cancellation, an ignored transient producer error, and a live waiter requesting index 3.
+- Confirms `context.Canceled` overrides the callback's `ErrEvaluationRowLimit`, and the waiter takes over from index 0 to publish the contiguous prefix `900, 901, 902, 903`.
+- The existing publication guard already provides the expected behavior; this milestone adds combined regression coverage without an unproven runtime change. See `docs/P8-74.md`.
+- Go tests, race detector, and vet remain unexecuted in this environment.
