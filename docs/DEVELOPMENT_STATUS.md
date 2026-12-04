@@ -6438,3 +6438,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a regression case with two selectors (key and payload.value) targeting the same input column and asserted both edge paths remain distinct while the ambiguous node-level path stays empty.
 - No M standard-library API or StandardLibraryVersion change.
 - Exact-HEAD CI run is queued; formatting, Go tests, race checks, vet, and benchmarks are not yet confirmed.
+
+
+## P7-596 — Consistent input-index validation across lineage graph forms (2026-12-04)
+
+- ColumnLineageGraph.Validate now rejects edges with negative SourceInputIndex, matching the existing TableLineageGraph validation contract.
+- Added direct validation and JSON-unmarshal regression coverage so malformed serialized graphs cannot bypass the same invariant.
+- No M standard-library API or StandardLibraryVersion change.
+- Exact-HEAD CI execution remains unverified; no Go test, race, vet, or benchmark result is claimed.
