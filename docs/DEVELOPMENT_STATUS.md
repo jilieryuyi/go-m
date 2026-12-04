@@ -7177,3 +7177,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Physical-side results retain unmapped operations. Lookup methods return detached slices, and results are sorted deterministically.
 - Invalid empty/duplicate physical IDs and empty operation/logical IDs fail explicitly.
 - Exact-HEAD gofmt, Go tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-692 — Versioned physical-plan snapshots (2026-12-05)
+
+- Added structural physical-plan snapshots that exclude runtime counters and preserve physical iterator IDs, kinds, logical operation/node candidates, and mapping status.
+- Added capture and append-only version storage with explicit parent-version lineage. Parent existence and unique version IDs are validated.
+- Snapshot insertion, lookup, and enumeration deeply clone nested node data to prevent caller mutation; children are returned lexically and versions in insertion order.
+- Added tests for validation, deterministic capture time, branching version history, ordering, and deep-copy isolation.
+- Exact-HEAD gofmt, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
