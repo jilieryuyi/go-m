@@ -6395,3 +6395,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Verified the unmatched right row expands with a synthetic Null left-side key and retains its right payload.
 - Test-only change; runtime implementation and StandardLibraryVersion remain unchanged.
 - CI runner provisioning remains unavailable; the committed test has not yet been executed by Actions.
+
+
+## P7-592 — RightOuter NestedJoin expansion and nullable schema (2026-12-04)
+
+- Added an all-unmatched RightOuter NestedJoin case with one left-only row and two right-only rows.
+- Verified RightOuter emits both right-only rows and excludes the unmatched left-only row.
+- Verified the synthetic left-side numeric column is declared nullable (number?) in the NestedJoin output schema and materializes as Null after expansion.
+- Verified both right payloads survive ExpandTableColumn in source order.
+- Verified expanded payload lineage points to the nested join column and nested payload field; pass-through synthetic left column retains its source-column lineage.
+- Test-only change; runtime implementation and StandardLibraryVersion remain unchanged. Actions runner status must be checked before reporting execution.
