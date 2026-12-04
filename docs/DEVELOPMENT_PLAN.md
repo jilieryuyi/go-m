@@ -3439,3 +3439,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Compare baseline and optimized benchmark results for ns/op, B/op, and allocs/op at 1K/10K/100K.
 - Profile `diffOutputLineage` separately; it currently builds dependency matrices for both snapshots and may dominate end-to-end Diff cost.
 - Consider a reusable immutable graph snapshot/index only after benchmark evidence demonstrates repeated full validation or dependency-matrix construction is the dominant cost.
+
+
+## P7-609 follow-up
+
+- Run indexed-vs-direct Diff parity tests and the 1K/10K/100K benchmark suite on exact HEAD.
+- Record index construction cost separately from repeated indexed-diff cost; callers should reuse indexes when comparing multiple revisions.
+- Evaluate memory retained by cached dependency matrices, especially for graphs with many alternate source paths.
+- Add an explicit cache-size/retention benchmark for wide DAGs with shared subgraphs and path fan-out.
+- Consider a batch API for comparing one baseline index against multiple candidate indexes only if real call sites need it; avoid premature API expansion.
+- Run gofmt, go test ./..., go test -race ./..., and go vet ./... on the exact HEAD.
