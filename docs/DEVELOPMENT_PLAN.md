@@ -3459,3 +3459,12 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - Introduce a dependency invalidation strategy: determine affected output roots from reverse reachability, then recompute only their dependency rows.
 - Add randomized differential tests: apply a sequence of change sets and compare every resulting graph/index query with a freshly rebuilt index.
 - Define version ancestry/change sequence metadata only when consumers need durable revision identities; avoid storing mutable history inside snapshots.
+
+
+## P7-611 follow-up
+
+- Measure metadata-only patch versus full rebuild at 1K/10K/100K nodes with benchmark results from an executable Go environment.
+- Profile validation and dependency-matrix generation separately; these remain full-graph work after the current optimization.
+- Investigate affected-root discovery through reverse adjacency and incremental dependency-row recomputation.
+- For structural patches, prototype copy-on-write adjacency bucket updates and compare memory/time costs against full index reconstruction.
+- Add randomized patch-sequence differential tests covering metadata changes, shared descendants, unresolved nodes, and multiple output roots before expanding the fast path.
