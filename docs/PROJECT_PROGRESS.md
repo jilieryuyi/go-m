@@ -1507,3 +1507,10 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Removed local queue/visited copy-back and defer overhead by mutating the query-local workspace directly.
 - Updated reverse traversal and focused tests without changing public APIs or state-key semantics.
 - Static source checks completed; gofmt, tests, and benchmarks remain unexecuted due unavailable Go runner. No performance improvement is claimed.
+
+
+## 2026-12-04 — P7-554 fail-closed AST cloning
+
+- Closure AST snapshot cloning now rejects unknown expression/type nodes instead of silently aliasing mutable AST memory; package tests cover both fail-closed paths.
+- Overall estimate remains **approximately 41% weighted / 38% conservative** (plausible range 33–43%; low confidence). This is a correctness hardening step within the evaluator/AST foundations, not a broad compatibility milestone.
+- Exact-HEAD formatting, tests, fuzz, vet, and race validation remain pending hosted runner execution.
