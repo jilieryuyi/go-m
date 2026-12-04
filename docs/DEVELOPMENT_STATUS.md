@@ -5536,3 +5536,13 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added tests for shared-source multi-route traversal, route filters, negative indexes, path limits, invalid inputs, nil indexes, and result snapshot isolation.
 - Documentation: [P7-496](P7-496.md).
 - GitHub Actions run 47281171046 for the latest documentation HEAD completed as failed; the job-log endpoint returned BlobNotFound and no step summaries were available. A failed-job retry was accepted, but no passing result is confirmed. Exact-HEAD gofmt, full tests, race, and vet remain unverified locally.
+
+
+## P7-497 — Iterative deep-graph impact traversal (2026-12-04)
+
+- Replaced recursive indexed impact-path enumeration with an explicit DFS frame stack to avoid recursive call-stack growth.
+- Preserved deterministic depth-first order, simple-route cycle protection, exact-source matching, accumulated nested paths, route filters, and MaxPaths behavior.
+- Added a 12,000-node deep-chain regression and a reusable-index allocation benchmark.
+- Existing multi-route and snapshot-isolation tests continue to cover route semantics.
+- Documentation: [P7-497](P7-497.md).
+- Exact-HEAD gofmt, full tests, race, vet, and benchmark execution remain unverified locally; hosted CI must be checked independently.
