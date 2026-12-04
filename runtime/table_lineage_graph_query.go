@@ -343,6 +343,25 @@ func (i *TableLineageGraphIndex) Node(id string) (ColumnLineageGraphNode,bool) {
 // walkLineageStates is the shared BFS kernel for queries whose state identity
 // may include more than a graph node (for example, a node plus an interned path).
 // The key function defines semantic de-duplication; payloads remain query-owned.
+type lineageTraversalState[T any] struct {
+	position int
+	payload T
+}
+
+type lineageTraversalWorkspace[T any, K comparable] struct {
+	queue   []lineageTraversalState[T]
+	visited map[K]struct{}
+}
+
+func (w *lineageTraversalWorkspace[T, K]) reset(maxStates int) {
+	if cap(w.queue) == 0 { w.queue = make([]lineageTraversalState[T], 0, min(maxStates, 256)) } else { w.queue = w.queue[:0] }
+	if w.visited == nil { w.visited = make(map[K]struct{}, min(maxStates, 256)) } else { clear(w.visited) }
+}
+
+// walkLineageStates is the shared BFS kernel for queries whose state identity
+// may include more than a graph node (for example, a node plus an interned path).
+// The key function defines semantic de-duplication; payloads remain query-owned.
+// A caller may reuse workspace across roots in one query invocation.
 func walkLineageStates[T any, K comparable](
 	ctx context.Context,
 	startPosition int,
@@ -351,14 +370,17 @@ func walkLineageStates[T any, K comparable](
 	stateKey func(int, T) K,
 	visit func(int, T) error,
 	expand func(int, T, func(int, T) error) error,
+	workspace *lineageTraversalWorkspace[T, K],
 ) error {
 	if ctx == nil { return fmt.Errorf("lineage traversal context is nil") }
 	if err := ctx.Err(); err != nil { return err }
 	if maxStates < 1 { return fmt.Errorf("lineage traversal maximum states must be positive") }
-	type state struct { position int; payload T }
-	queue := make([]state, 1, min(maxStates, 256))
-	queue[0] = state{position: startPosition, payload: startPayload}
-	visited := make(map[K]struct{}, min(maxStates, 256))
+	if workspace == nil { workspace = &lineageTraversalWorkspace[T, K]{} }
+	workspace.reset(maxStates)
+	queue := workspace.queue
+	visited := workspace.visited
+	defer func() { workspace.queue = queue; workspace.visited = visited }()
+	queue = append(queue, lineageTraversalState[T]{position: startPosition, payload: startPayload})
 	visited[stateKey(startPosition, startPayload)] = struct{}{}
 	for head := 0; head < len(queue); head++ {
 		if err := ctx.Err(); err != nil { return err }
@@ -370,7 +392,7 @@ func walkLineageStates[T any, K comparable](
 			if _, exists := visited[key]; exists { return nil }
 			if len(visited) >= maxStates { return fmt.Errorf("lineage traversal exceeded maximum state count %d", maxStates) }
 			visited[key] = struct{}{}
-			queue = append(queue, state{position: position, payload: payload})
+			queue = append(queue, lineageTraversalState[T]{position: position, payload: payload})
 			return nil
 		}
 		if expand != nil { if err := expand(current.position, current.payload, enqueue); err != nil { return err } }
