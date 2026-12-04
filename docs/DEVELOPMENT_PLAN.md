@@ -3041,3 +3041,8 @@ Validate aggregate dependencies end-to-end through plan metadata, whole-table li
 ## P7-487 — Multi-input column lineage model
 
 Introduce an additive, backwards-compatible source descriptor for output fields that depend on multiple child inputs. Upgrade `Table.Combine` and `Join` to emit canonical source descriptors; update tracing, graph edges, and deep cloning; test partial schema overlap, exact input indexes, nested source paths, and detached plan snapshots. Keep aggregation `SourceColumns` semantics distinct from multi-table source descriptors. Require exact-HEAD gofmt, full tests, race, vet, and CI.
+
+
+## P7-488 — Qualified dependency matrix identities
+
+Add a qualified source-reference view to the table dependency matrix so same-named fields from different input tables remain distinct. Preserve the legacy name-only list. Include graph node and plan node identity, operation, field name, and optional path; expose qualified identities in impact reports and human-readable explanations. Test Combine duplicate names and Join + Group paths. Require exact-HEAD gofmt, full tests, race, vet, and CI.
