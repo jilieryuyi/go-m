@@ -1307,3 +1307,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Verified terminal results release the equality work stack.
 - Kept stack capacity policy unchanged: the 1024-level depth guard already bounds it, while shrinking would require explicit allocation-budget accounting.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-373 Distinct lifecycle cleanup
+
+- Distinct release now drops pending equality state, key names, retained hash/fallback data, pending rows, and the source iterator reference after closing it.
+- Fused Project/Filter/Distinct wrappers clear callback closures and projection/predicate metadata on Close, then release embedded Distinct state.
+- Added tests for direct Distinct and fused wrapper close paths, including pending equality state and source-close error preservation.
+- Transient cancellation and budget failures still preserve checkpoints for retry.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
