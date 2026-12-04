@@ -11,14 +11,17 @@ type TableLineageGraphRevisionImpact struct {
 	Before           TableLineageGraph     `json:"before"`
 	After            TableLineageGraph     `json:"after"`
 	Transitions      []TableLineageGraphDiff `json:"transitions"`
+	FinalStateDiff TableLineageGraphDiff `json:"finalStateDiff"`
+	FinalStateAffectedOutputs []string `json:"finalStateAffectedOutputs,omitempty"`
 }
 
 // BuildTableLineageGraphRevisionImpact coalesces a sequence of two or more
 // indexed snapshots into one output impact window. The output set is the union
 // of affected outputs across adjacent transitions, ordered by first appearance.
 // Intermediate transition diffs remain available for consumers that need to
-// distinguish add-then-remove from a no-op. Before and After contain the
-// selected output closures in the first and final snapshots, respectively.
+// distinguish add-then-remove from a no-op. FinalStateDiff and
+// FinalStateAffectedOutputs separately describe only the net first-to-last
+// change, while AffectedOutputs remains the union of everything touched.
 func BuildTableLineageGraphRevisionImpact(indexes []*TableLineageGraphIndex) (TableLineageGraphRevisionImpact, error) {
 	if len(indexes) < 2 {
 		return TableLineageGraphRevisionImpact{}, fmt.Errorf("at least two lineage graph indexes are required")
@@ -48,6 +51,17 @@ func BuildTableLineageGraphRevisionImpact(indexes []*TableLineageGraphIndex) (Ta
 			seen[change.OutputName] = struct{}{}
 			result.AffectedOutputs = append(result.AffectedOutputs, change.OutputName)
 		}
+	}
+	finalDiff, err := DiffTableLineageGraphIndexes(indexes[0], indexes[len(indexes)-1])
+	if err != nil { return TableLineageGraphRevisionImpact{}, fmt.Errorf("diff first and final lineage revisions: %w", err) }
+	result.FinalStateDiff = finalDiff
+	result.FinalStateAffectedOutputs = append(result.FinalStateAffectedOutputs, finalDiff.AffectedOutputs...)
+	finalSeen := make(map[string]struct{}, len(result.FinalStateAffectedOutputs))
+	for _, name := range result.FinalStateAffectedOutputs { finalSeen[name] = struct{}{} }
+	for _, change := range finalDiff.OutputChanges {
+		if _, exists := finalSeen[change.OutputName]; exists { continue }
+		finalSeen[change.OutputName] = struct{}{}
+		result.FinalStateAffectedOutputs = append(result.FinalStateAffectedOutputs, change.OutputName)
 	}
 	firstNames := existingLineageOutputNames(indexes[0].graph, result.AffectedOutputs)
 	lastNames := existingLineageOutputNames(indexes[len(indexes)-1].graph, result.AffectedOutputs)
