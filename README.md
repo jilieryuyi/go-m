@@ -304,3 +304,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-381 — Explicit Join match-tracking bitmap budget](docs/P7-381.md)
 - [P7-382 — Join index reservation ownership and Close lifecycle](docs/P7-382.md)
 - [P7-383 — Provisional Join output reservation lifecycle](docs/P7-383.md)
+- [P7-384 — Nested expansion iterator close-error replay](docs/P7-384.md)
