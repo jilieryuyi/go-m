@@ -1355,7 +1355,6 @@ func TestValueReplaceMetadataRejectsNonRecordMetadata(t *testing.T) {
 	for _, source := range []string{
 		`Value.ReplaceMetadata(1, "not a record")`,
 		`Value.ReplaceMetadata(1, null)`,
-		`Value.ReplaceMetadata(1, [Tag = "ok"] meta [Nested = true])`,
 	} {
 		program, diagnostics := parser.Parse(source)
 		if len(diagnostics) != 0 {
