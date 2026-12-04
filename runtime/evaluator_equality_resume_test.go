@@ -132,3 +132,41 @@ func TestValueEqualityStateStopsCyclicLazyList(t *testing.T) {
 		t.Fatalf("cyclic equality = (%t, %v), want depth-limit error", equal, err)
 	}
 }
+
+
+func TestValueEqualityStateResumesAfterTraversalBudgetExhaustion(t *testing.T) {
+	left := ListValue(ListValue(NumberFromInt64(1)))
+	right := ListValue(ListValue(NumberFromInt64(1)))
+	state := newValueEqualityState(left, right)
+
+	limited := NewEvaluationContextWithRowLimit(context.Background(), 1)
+	if equal, err := state.Next(limited); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("limited Next = (%t, %v), want traversal budget error", equal, err)
+	}
+
+	// The root pair was committed before the child reservation failed. A new
+	// evaluation context resumes at that child rather than restarting the root.
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("completed Next = (%t, %v), want memoized equality", equal, err)
+	}
+}
+
+func TestValueEqualityStateChargesScalarAndContainerPairs(t *testing.T) {
+	state := newValueEqualityState(
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+		ListValue(NumberFromInt64(1), NumberFromInt64(2)),
+	)
+	ctx := NewEvaluationContextWithRowLimit(context.Background(), 2)
+	if equal, err := state.Next(ctx); !errors.Is(err, ErrEvaluationRowLimit) || equal {
+		t.Fatalf("Next = (%t, %v), want budget error before third pair", equal, err)
+	}
+	if got := ctx.RowsConsumed(); got != 2 {
+		t.Fatalf("RowsConsumed = %d, want 2", got)
+	}
+	if equal, err := state.Next(NewEvaluationContext()); err != nil || !equal {
+		t.Fatalf("retry Next = (%t, %v), want equal", equal, err)
+	}
+}
