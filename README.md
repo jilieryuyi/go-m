@@ -374,3 +374,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-423 — Retry-safe local streaming Group checkpoints](docs/P7-423.md)
 
 - [P7-424 — Exactly-once Group aggregation callback publication](docs/P7-424.md)
+
+- [P7-425 — Join → Local Group cancellation recovery](docs/P7-425.md)
