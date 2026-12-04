@@ -6605,3 +6605,5 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - The benchmark measures the full ApplyChanges cost, including candidate validation and snapshot copying, rather than isolating only row traversal. No performance result is claimed until it is executed.
 - Structural node/edge patching remains on the full rebuild path. This iteration improves confidence and adds a workload for measuring sparse metadata updates; it does not yet introduce copy-on-write adjacency bucket maintenance.
 - Exact-HEAD formatting, Go tests, race checks, vet, and benchmark execution remain unverified.
+
+- CI observation for P7-613 HEAD `fbcd82bf707f472418e905fe48ac3b8b22c9aeb4`: Actions run #5628 completed with `failure`; the `test` job again has no step details or retrievable logs. This does not establish a source-code test failure. Go formatting, tests, race, vet, and benchmark execution remain unverified.
