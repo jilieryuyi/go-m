@@ -160,3 +160,37 @@ func TestTableWorkingSetSupportsPartialRefundAndReuse(t *testing.T) {
 	working.Release()
 	if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes after final release=%d, want 0", got) }
 }
+
+
+func TestTableWorkingSetReserveItemsRespectsLifecycleForZeroCostRequests(t *testing.T) {
+	if err := (*tableWorkingSet)(nil).ReserveItems(0, 8); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("nil working set zero-item request error = %v, want byte-limit error", err)
+	}
+	if err := newTableWorkingSet(nil).ReserveItems(0, 8); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("nil-context zero-item request error = %v, want byte-limit error", err)
+	}
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 256)
+	working := newTableWorkingSet(ctx)
+	if err := working.ReserveItems(0, 8); err != nil {
+		t.Fatalf("active zero-item request: %v", err)
+	}
+	if err := working.ReserveItems(4, 0); err != nil {
+		t.Fatalf("active zero-byte-per-item request: %v", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("zero-cost requests charged %d bytes, want 0", got)
+	}
+	working.Release()
+	for _, request := range []struct {
+		count int
+		bytes int64
+	}{{0, 8}, {4, 0}, {0, 0}} {
+		if err := working.ReserveItems(request.count, request.bytes); err == nil {
+			t.Errorf("released working set accepted ReserveItems(%d, %d)", request.count, request.bytes)
+		}
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("released zero-cost requests changed budget to %d", got)
+	}
+}

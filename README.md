@@ -394,3 +394,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-433 — Concurrent reservation ownership isolation](docs/P7-433.md)
 
 - [P7-434 — Zero-byte reservation lifecycle consistency](docs/P7-434.md)
+
+- [P7-435 — Zero-cost working-set request lifecycle](docs/P7-435.md)

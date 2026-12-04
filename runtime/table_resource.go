@@ -136,7 +136,7 @@ func (w *tableWorkingSet) ReserveItems(count int, bytesPerItem int64) error {
 	if count < 0 || bytesPerItem < 0 {
 		return fmt.Errorf("negative table working-set item reservation: count=%d bytesPerItem=%d", count, bytesPerItem)
 	}
-	if count == 0 || bytesPerItem == 0 { return nil }
+	if count == 0 || bytesPerItem == 0 { return w.Reserve(0) }
 	const maxInt64 = int64(^uint64(0) >> 1)
 	if uint64(count) > uint64(maxInt64/bytesPerItem) {
 		return fmt.Errorf("table working-set item reservation overflow: count=%d bytesPerItem=%d", count, bytesPerItem)
