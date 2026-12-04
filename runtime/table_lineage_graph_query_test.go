@@ -1683,9 +1683,7 @@ func TestDiffTableLineageGraphIndexesMatchesGraphDiffAndReusesSnapshots(t *testi
 		t.Fatal(err)
 	}
 	if string(gotJSON) != string(wantJSON) {
-		t.Fatalf("indexed diff differs from graph diff:
- got %s
-want %s", gotJSON, wantJSON)
+		t.Fatalf("indexed diff differs from graph diff:\n got %s\nwant %s", gotJSON, wantJSON)
 	}
 
 	// The index owns an immutable snapshot; subsequent mutations of the
@@ -1701,9 +1699,7 @@ want %s", gotJSON, wantJSON)
 		t.Fatal(err)
 	}
 	if string(repeatedJSON) != string(wantJSON) {
-		t.Fatalf("indexed diff changed after input mutation:
- got %s
-want %s", repeatedJSON, wantJSON)
+		t.Fatalf("indexed diff changed after input mutation:\n got %s\nwant %s", repeatedJSON, wantJSON)
 	}
 }
 
