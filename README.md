@@ -663,3 +663,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-640 — Structural diff impact classification](docs/P7-640.md)
 
 - [P7-641 — Minimal lineage subgraph extraction](docs/P7-641.md)
+
+- [P7-642 — Before/after impact subgraph assembly](docs/P7-642.md)
