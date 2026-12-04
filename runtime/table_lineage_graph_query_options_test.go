@@ -397,7 +397,7 @@ func TestWalkLineageStatesReusesWorkspaceWithoutLeakingVisitedStates(t *testing.
 		err := walkLineageStates(context.Background(), 0, 0, 2,
 			func(position, payload int) int { return position*10 + payload },
 			func(int, int) error { visitCount++; return nil },
-			func(position, _ int, enqueue *lineageStateEnqueuer[int, stateKey]) error {
+			func(position, _ int, enqueue *lineageStateEnqueuer[int, int]) error {
 				if position == 0 { return enqueue.enqueue(1, 0) }
 				return nil
 			},
