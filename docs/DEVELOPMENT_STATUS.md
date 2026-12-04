@@ -7697,3 +7697,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Fixed the publication boundary: while holding the generator mutex, recheck the owner's host context; if canceled, discard the callback result and treat the attempt as transient so the producer remains available for a live retry.
 - Added TestListGeneratorCanceledOwnerCannotPublishSuccessfulCallbackResult, covering a callback that deliberately ignores cancellation and returns a successful value. It verifies no publication occurs for the canceled owner and a subsequent live evaluation can retry successfully.
 - See docs/P8-69.md. Go tests, race detector, and vet remain unexecuted in this environment.
+
+
+## Latest continuation (2026-12-05, P8-70)
+
+- Added `TestListGeneratorCanceledOwnerCannotPublishTerminalState` for both EOF and permanent-error callback outcomes.
+- Verifies that cancellation observed at the post-callback publication boundary prevents either terminal outcome from becoming shared state; a later live consumer can retry and produce the first item.
+- This extends P8-69's successful-value case to the complete generator callback outcome matrix. The existing P8-69 guard is reused; no duplicate runtime check was introduced.
+- See `docs/P8-70.md`. Go tests, race detector, and vet remain unexecuted in this environment.
