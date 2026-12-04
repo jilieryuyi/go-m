@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -410,4 +411,86 @@ func decodeAndValidateIncrementalSnapshot(runID string, envelope incrementalExec
 	if snapshot.RunID != runID { return TableIncrementalExecutionRunSnapshot{}, fmt.Errorf("execution snapshot run ID mismatch: requested %q, stored %q", runID, snapshot.RunID) }
 	if err := validateIncrementalRunSnapshot(snapshot); err != nil { return TableIncrementalExecutionRunSnapshot{}, fmt.Errorf("invalid execution snapshot: %w", err) }
 	return cloneIncrementalRunSnapshot(snapshot), nil
+}
+
+
+// TableIncrementalExecutionRecoveryInspection is a read-only view of artifacts
+// that may remain after a process exits unexpectedly.
+type TableIncrementalExecutionRecoveryInspection struct {
+	LockPresent bool
+	LockContents string
+	TemporaryFiles []string
+}
+
+// InspectRecovery reports a lock file and recognized temporary files. The
+// result is observational: callers must not infer that a lock is stale merely
+// from its age, because PID namespaces and remote hosts make that unsafe.
+func (s *TableIncrementalExecutionFileStore) InspectRecovery(runID string) (TableIncrementalExecutionRecoveryInspection, error) {
+	if s == nil { return TableIncrementalExecutionRecoveryInspection{}, fmt.Errorf("execution snapshot store is nil") }
+	if runID == "" { return TableIncrementalExecutionRecoveryInspection{}, fmt.Errorf("execution run ID must not be empty") }
+	report := TableIncrementalExecutionRecoveryInspection{TemporaryFiles: []string{}}
+	lockPath := s.snapshotPath(runID) + ".lock"
+	if data, err := os.ReadFile(lockPath); err == nil {
+		report.LockPresent = true
+		report.LockContents = string(data)
+	} else if !os.IsNotExist(err) { return report, fmt.Errorf("inspect execution checkpoint lock: %w", err) }
+	for _, directory := range []string{s.directory, s.historyDirectory(runID)} {
+		entries, err := os.ReadDir(directory)
+		if err != nil {
+			if os.IsNotExist(err) { continue }
+			return report, fmt.Errorf("inspect checkpoint temporary files: %w", err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() { continue }
+			name := entry.Name()
+			if strings.HasPrefix(name, ".checkpoint-") && strings.HasSuffix(name, ".tmp") ||
+				strings.HasPrefix(name, ".history-") && strings.HasSuffix(name, ".tmp") {
+				report.TemporaryFiles = append(report.TemporaryFiles, filepath.Join(directory, name))
+			}
+		}
+	}
+	sort.Strings(report.TemporaryFiles)
+	return report, nil
+}
+
+// CleanupTemporaryFiles removes only recognized temporary files older than
+// olderThan. It never removes checkpoint data or lock files. A run lock
+// serializes cleanup with cooperating writers.
+func (s *TableIncrementalExecutionFileStore) CleanupTemporaryFiles(runID string, olderThan time.Duration) ([]string, error) {
+	if s == nil { return nil, fmt.Errorf("execution snapshot store is nil") }
+	if runID == "" { return nil, fmt.Errorf("execution run ID must not be empty") }
+	if olderThan <= 0 { return nil, fmt.Errorf("temporary-file cleanup age must be positive") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.acquireRunLock(runID)
+	if err != nil { return nil, err }
+	defer unlock()
+	cutoff := time.Now().Add(-olderThan)
+	removed := make([]string, 0)
+	for _, directory := range []string{s.directory, s.historyDirectory(runID)} {
+		entries, err := os.ReadDir(directory)
+		if err != nil {
+			if os.IsNotExist(err) { continue }
+			return removed, fmt.Errorf("scan checkpoint temporary files: %w", err)
+		}
+		for _, entry := range entries {
+			if entry.IsDir() { continue }
+			name := entry.Name()
+			recognized := strings.HasPrefix(name, ".checkpoint-") && strings.HasSuffix(name, ".tmp") ||
+				strings.HasPrefix(name, ".history-") && strings.HasSuffix(name, ".tmp")
+			if !recognized { continue }
+			path := filepath.Join(directory, name)
+			info, err := entry.Info()
+			if err != nil { return removed, fmt.Errorf("inspect temporary file %q: %w", path, err) }
+			if !info.Mode().IsRegular() || !info.ModTime().Before(cutoff) { continue }
+			if err := os.Remove(path); err != nil { return removed, fmt.Errorf("remove temporary file %q: %w", path, err) }
+			removed = append(removed, path)
+		}
+	}
+	if len(removed) > 0 {
+		if err := syncDirectory(s.directory); err != nil { return removed, err }
+		if err := syncDirectory(s.historyDirectory(runID)); err != nil && !os.IsNotExist(err) { return removed, err }
+	}
+	sort.Strings(removed)
+	return removed, nil
 }
