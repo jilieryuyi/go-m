@@ -702,9 +702,9 @@ func (e *Evaluator) evaluateInvocation(expression *ast.InvokeExpr, environment *
 		if err != nil { return Value{}, err }
 	}
 	if native, ok := callable.(*NativeFunction); ok {
-		ordered, err := bindNativeArguments(native.Parameters, expression.Arguments, arguments)
+		ordered, supplied, err := bindNativeArgumentsWithPresence(native.Parameters, expression.Arguments, arguments)
 		if err != nil { return Value{}, err }
-		return native.Invoke(ordered, context)
+		return native.invokeWithPresence(ordered, supplied, context)
 	}
 	for _, argument := range expression.Arguments {
 		if argument.Name != nil { return Value{}, fmt.Errorf("named arguments are not supported by this callable") }
