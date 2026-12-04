@@ -131,29 +131,18 @@ func (c *Closure) InvokeWithThunks(arguments []*Thunk, context *EvaluationContex
 			return Value{}, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.Name.Name)
 		}
 		omitted[index] = true
-		thunks[index] = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+		thunks[index] = omittedOptionalArgumentThunk()
 	}
 	for index, parameter := range parameters {
 		if parameter.Type == nil || omitted[index] {
 			continue
 		}
 		expected := semantic.TypeFromAST(parameter.Type)
-		argument := thunks[index]
 		name := names[index]
-		thunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
-			value, err := argument.Force(ctx)
-			if err != nil {
-				return Value{}, err
-			}
-			matches, err := valueMatchesType(value, expected, ctx)
-			if err != nil {
-				return Value{}, err
-			}
-			if !matches {
-				return Value{}, fmt.Errorf("%w: parameter %q expects %s, got %v", ErrFunctionTypeMismatch, name, expected.String(), value.Kind())
-			}
-			return value, nil
-		})
+		thunks[index] = validatedArgumentThunk(thunks[index], &expected, nil,
+			func(value Value, _ error) error {
+				return fmt.Errorf("%w: parameter %q expects %s, got %v", ErrFunctionTypeMismatch, name, expected.String(), value.Kind())
+			})
 	}
 	if err := callEnvironment.DefineThunks(names, thunks); err != nil {
 		return Value{}, err
