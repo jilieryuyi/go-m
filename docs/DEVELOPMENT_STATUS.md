@@ -6484,3 +6484,9 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added regression coverage for a reference-only edge mutation and JSON round-trip preservation.
 - No M standard-library API or StandardLibraryVersion change.
 - Exact-HEAD Go tests, race checks, vet, and benchmarks remain unverified.
+
+## P7-601 — High-fan-out impact path benchmark (2026-12-04)
+
+- Added BenchmarkTraceColumnImpactPathsHighFanOut with 128 independent branches converging on one shared terminal source.
+- The benchmark reports allocations and verifies that every branch produces a distinct impact path; it also sets explicit path and state budgets.
+- Runtime measurements remain pending an environment that can execute Go benchmarks.
