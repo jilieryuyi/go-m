@@ -1214,3 +1214,28 @@ func TestStandardLibraryRegistersTransformManyExactlyOnce(t *testing.T) {
 		t.Fatalf("install standard library: %v", err)
 	}
 }
+
+
+func TestStandardLibraryEnumModulesAreInstalledAndUsableFromM(t *testing.T) {
+	modules, err := NewStandardLibrary()
+	if err != nil { t.Fatalf("build standard library: %v", err) }
+	for _, name := range StandardLibraryModuleNames() {
+		module, ok := modules[name]
+		if !ok { t.Errorf("standard library module %q is missing", name); continue }
+		fields, ok := module.Fields()
+		if !ok || len(fields) == 0 { t.Errorf("standard library module %q must be a non-empty record", name) }
+	}
+	tests := []struct { source, want string }{
+		{`JoinKind.Inner = 0 and JoinKind.LeftOuter = 1 and JoinKind.RightOuter = 2`, `true`},
+		{`JoinKind.FullOuter = 3 and JoinKind.LeftAnti = 4 and JoinKind.RightAnti = 5`, `true`},
+		{`GroupKind.Global = 0 and GroupKind.Local = 1`, `true`},
+		{`RoundingMode.Up = 0 and RoundingMode.Down = 1 and RoundingMode.AwayFromZero = 2 and RoundingMode.TowardZero = 3 and RoundingMode.ToEven = 4`, `true`},
+		{`RelativePosition.FromStart = 0 and RelativePosition.FromEnd = 1`, `true`},
+		{`Occurrence.First = 0 and Occurrence.Last = 1 and Occurrence.All = 2`, `true`},
+	}
+	for _, tc := range tests {
+		if got := evalWithStandardLibrary(t, tc.source).String(); got != tc.want {
+			t.Errorf("%s = %s, want %s", tc.source, got, tc.want)
+		}
+	}
+}
