@@ -4752,3 +4752,11 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added close-path regression coverage for ordinary Distinct and all three fused Distinct wrapper shapes, including pending equality state and upstream close errors.
 - Transient budget/cancellation errors continue to preserve pending equality checkpoints because those iterators remain resumable.
 - Go formatting, unit tests, race tests, vet, and exact-HEAD CI remain unverified in this workflow.
+
+
+## P7-374 — Distinct fallback retained-slot accounting (2026-12-04)
+
+- Replaced the fixed 72-byte fallback entry charge with `distinctFallbackEntryBytes`, derived from `unsafe.Sizeof(Value{})` plus a conservative allowance for slice capacity growth and allocator rounding.
+- The estimate covers the additional retained Value slot and fallback slice overhead; it deliberately does not double-charge the transitive row payload already owned by the upstream value graph.
+- Added retry-budget and cumulative multi-entry tests. Failed reservation still leaves the row pending and does not append it; retry charges exactly once.
+- The estimate is a conservative logical budget, not a claim of exact allocator usage. Go formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
