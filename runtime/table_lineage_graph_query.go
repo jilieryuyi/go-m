@@ -590,9 +590,14 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputs(outputNames []string)
 		clear(visited)
 		queue = append(queue, traversalState{position: rootPosition})
 		visited[visitKey{position: rootPosition}] = struct{}{}
+		pathsByPosition := make(map[int][][]string)
 		for head := 0; head < len(queue); head++ {
 			current := queue[head]
 			node := i.graph.Nodes[current.position]
+			if node.Terminal {
+				pathsByPosition[current.position] = append(pathsByPosition[current.position], current.path)
+				continue
+			}
 			for _, edge := range i.forward[node.ID] {
 				next, found := i.positions[edge.To]
 				if !found {
@@ -617,31 +622,30 @@ func (i *TableLineageGraphIndex) SourcesDependingOnOutputs(outputNames []string)
 		}
 		sources := make([]TableColumnDependencySource, 0)
 		sourceSeen := make(map[sourceKey]struct{})
-		for _, current := range queue {
-			node := i.graph.Nodes[current.position]
-			if !node.Terminal {
-				continue
+		for _, position := range i.terminalPositions {
+			node := i.graph.Nodes[position]
+			for _, routePath := range pathsByPosition[position] {
+				path := routePath
+				if len(path) == 0 && len(node.SourcePath) > 0 {
+					path = node.SourcePath
+				}
+				key := sourceKey{
+					planNodeID: node.PlanNodeID,
+					columnName: node.Column,
+					path: lineageSourcePathKey(path),
+				}
+				if _, exists := sourceSeen[key]; exists {
+					continue
+				}
+				sourceSeen[key] = struct{}{}
+				sources = append(sources, TableColumnDependencySource{
+					NodeID: node.ID,
+					PlanNodeID: node.PlanNodeID,
+					Operation: node.Operation,
+					ColumnName: node.Column,
+					Path: append([]string(nil), path...),
+				})
 			}
-			path := current.path
-			if len(path) == 0 && len(node.SourcePath) > 0 {
-				path = node.SourcePath
-			}
-			key := sourceKey{
-				planNodeID: node.PlanNodeID,
-				columnName: node.Column,
-				path: lineageSourcePathKey(path),
-			}
-			if _, exists := sourceSeen[key]; exists {
-				continue
-			}
-			sourceSeen[key] = struct{}{}
-			sources = append(sources, TableColumnDependencySource{
-				NodeID: node.ID,
-				PlanNodeID: node.PlanNodeID,
-				Operation: node.Operation,
-				ColumnName: node.Column,
-				Path: append([]string(nil), path...),
-			})
 		}
 		result = append(result, TableLineageOutputSources{OutputName: name, Sources: sources})
 	}
