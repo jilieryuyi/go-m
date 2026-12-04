@@ -5292,3 +5292,12 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Dependencies in nested closures are treated as potential dependencies of the generated value; invocation timing is not inferred.
 - Documentation: [P7-473](P7-473.md).
 - Exact-HEAD gofmt, Go tests, race, vet, and hosted CI remain unverified.
+
+## P7-474 — Shared lexical scopes for nested functions and catch handlers (2026-12-04)
+
+- Unified nested function-body traversal so ordinary nested functions and `try/catch` handlers both introduce parameter shadow scopes.
+- Prevents catch parameters from being mistaken for captured outer row aliases during AddColumn dependency analysis.
+- Added an M-source regression for a catch parameter named `row` shadowing `let row = _`.
+- Dynamic and control-flow-dependent dependencies remain conservative; no runtime path evaluation is inferred.
+- Documentation: [P7-474](P7-474.md).
+- Exact-HEAD Go tests and hosted CI remain unverified; no passing validation is claimed.
