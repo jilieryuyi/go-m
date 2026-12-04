@@ -63,6 +63,7 @@ See:
 - [P8-13 — Consolidate syntax-safe program evaluation](docs/P8-13.md)
 - [P8-14 — Section visibility and host-scope conformance](docs/P8-14.md)
 - [P8-15 — Section graph preflight and failure isolation](docs/P8-15.md)
+- [P8-16 — Section document conformance and CI repair](docs/P8-16.md)
 - [Semantic conformance matrix](docs/SEMANTIC_CONFORMANCE.md)
 - [Architecture](docs/architecture.md)
 - [Language specification notes](docs/language-spec.md)
