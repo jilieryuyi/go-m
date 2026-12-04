@@ -144,6 +144,15 @@ func (w *tableWorkingSet) ReserveItems(count int, bytesPerItem int64) error {
 	return w.Reserve(int64(count) * bytesPerItem)
 }
 
+// ReleaseBytes returns part of the working set's reservation while keeping
+// the owner active for subsequent allocations.
+func (w *tableWorkingSet) ReleaseBytes(bytes int64) error {
+	if w == nil || w.reservation == nil || w.reservation.Context() == nil {
+		return ErrEvaluationByteLimit
+	}
+	return w.reservation.ReleaseBytes(bytes)
+}
+
 // Release is idempotent so callers may safely defer it across all exits.
 func (w *tableWorkingSet) Release() {
 	if w == nil || w.reservation == nil { return }
