@@ -446,7 +446,9 @@ func (i *TableLineageGraphIndex) ApplyChanges(changes TableLineageGraphChangeSet
 		// Any other node deletion still needs fresh dense positions and derived
 		// indexes, but its adjacency changes are limited to buckets incident to
 		// the removed nodes. Preserve unaffected immutable buckets by sharing them.
-		return i.reindexRemovedNodes(candidate, changes.RemovedNodeIDs), nil
+		if changes.Roots == nil {
+			return i.reindexRemovedNodes(candidate, changes.RemovedNodeIDs), nil
+		}
 	}
 	if len(changes.AddedNodes) > 0 && len(changes.RemovedNodeIDs) == 0 &&
 		len(changes.UpdatedNodes) == 0 && len(changes.RemovedEdges) == 0 {
@@ -979,6 +981,52 @@ func (i *TableLineageGraphIndex) reindexRemovedNodes(graph TableLineageGraph, re
 	roots := make(map[string]string, len(snapshot.Roots))
 	for _, root := range snapshot.Roots { roots[root.OutputName] = root.NodeID }
 
+	// Only roots whose paths pass through a deleted node can have changed
+	// dependency rows. Walk the old reverse adjacency to identify those roots,
+	// then recompute only their rows against the new copy-on-write adjacency.
+	ancestors := make(map[string]struct{}, len(removed))
+	queue := make([]string, 0, len(removed))
+	for id := range removed { ancestors[id] = struct{}{}; queue = append(queue, id) }
+	for head := 0; head < len(queue); head++ {
+		for _, edge := range i.reverse[queue[head]] {
+			if _, seen := ancestors[edge.From]; seen { continue }
+			ancestors[edge.From] = struct{}{}
+			queue = append(queue, edge.From)
+		}
+	}
+	affectedRoots := make([]TableLineageRoot, 0)
+	affectedOutputs := make(map[string]struct{})
+	for _, root := range snapshot.Roots {
+		if _, affected := ancestors[root.NodeID]; affected {
+			affectedRoots = append(affectedRoots, root)
+			affectedOutputs[root.OutputName] = struct{}{}
+		}
+	}
+	recomputed := buildTableColumnDependencyRows(affectedRoots, nodes, forward)
+	recomputedByOutput := make(map[string]TableColumnDependency, len(recomputed))
+	for _, row := range recomputed { recomputedByOutput[row.OutputName] = row }
+	oldByOutput := make(map[string]TableColumnDependency, len(i.dependencyMatrix))
+	for _, row := range i.dependencyMatrix { oldByOutput[row.OutputName] = row }
+	dependencies := make([]TableColumnDependency, 0, len(snapshot.Roots))
+	for _, root := range snapshot.Roots {
+		if _, affected := affectedOutputs[root.OutputName]; affected {
+			row, ok := recomputedByOutput[root.OutputName]
+			if !ok { return nil, fmt.Errorf("missing recomputed dependency row for output %q", root.OutputName) }
+			dependencies = append(dependencies, cloneTableColumnDependency(row))
+			continue
+		}
+		if row, ok := oldByOutput[root.OutputName]; ok {
+			dependencies = append(dependencies, cloneTableColumnDependency(row))
+			continue
+		}
+		// Defensive recovery for snapshots created before dependency rows were
+		// populated consistently: compute the missing row rather than publish
+		// an incomplete dependency matrix.
+		missing := buildTableColumnDependencyRows([]TableLineageRoot{root}, nodes, forward)
+		if len(missing) != 1 { return nil, fmt.Errorf("missing dependency row for output %q", root.OutputName) }
+		dependencies = append(dependencies, cloneTableColumnDependency(missing[0]))
+	}
+
 	stableSlots := cloneLineageStableSlots(i.stableSlots)
 	slotIDs := append([]string(nil), i.slotIDs...)
 	for id := range removed {
@@ -997,7 +1045,7 @@ func (i *TableLineageGraphIndex) reindexRemovedNodes(graph TableLineageGraph, re
 		topological: topological,
 		topologicalRanks: ranks,
 		terminalPositions: terminalPositions,
-		dependencyMatrix: snapshot.DependencyMatrix(),
+		dependencyMatrix: dependencies,
 		stableSlots: stableSlots,
 		slotIDs: slotIDs,
 		initialized: true,

@@ -928,3 +928,38 @@ func TestTableLineageGraphIndexRandomizedNodeDeletionsMatchFullRebuild(t *testin
 		}
 	}
 }
+
+func TestTableLineageGraphIndexInteriorDeletionRecomputesOnlyAffectedDependencyRows(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "affected", NodeID: "root_a"}, {OutputName: "unaffected", NodeID: "root_b"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root_a", PlanNodeID: "p0", Operation: "Project", Column: "affected"},
+			{ID: "middle", PlanNodeID: "p1", Operation: "Transform", Column: "mid"},
+			{ID: "source_a", PlanNodeID: "p2", Operation: "Source", Column: "src_a", Terminal: true},
+			{ID: "root_b", PlanNodeID: "p3", Operation: "Project", Column: "unaffected"},
+			{ID: "source_b", PlanNodeID: "p4", Operation: "Source", Column: "src_b", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root_a", To: "middle"}, {From: "middle", To: "source_a"},
+			{From: "root_b", To: "source_b"},
+		},
+	}
+	base, err := NewTableLineageGraphIndex(graph)
+	if err != nil { t.Fatal(err) }
+	next, err := base.ApplyChanges(TableLineageGraphChangeSet{RemovedNodeIDs: []string{"middle"}})
+	if err != nil { t.Fatal(err) }
+	full, err := NewTableLineageGraphIndex(next.Graph())
+	if err != nil { t.Fatal(err) }
+	if !reflect.DeepEqual(next.dependencyMatrix, full.dependencyMatrix) {
+		t.Fatalf("selectively recomputed dependency rows differ from full rebuild: %#v vs %#v", next.dependencyMatrix, full.dependencyMatrix)
+	}
+	if len(next.dependencyMatrix) != 2 || next.dependencyMatrix[0].OutputName != "affected" || next.dependencyMatrix[1].OutputName != "unaffected" {
+		t.Fatalf("dependency rows lost root order: %#v", next.dependencyMatrix)
+	}
+	if len(next.dependencyMatrix[0].SourceColumns) != 0 {
+		t.Fatalf("deleted dependency source remains: %#v", next.dependencyMatrix[0])
+	}
+	if !reflect.DeepEqual(next.dependencyMatrix[1], base.dependencyMatrix[1]) {
+		t.Fatalf("unaffected dependency row changed: %#v vs %#v", next.dependencyMatrix[1], base.dependencyMatrix[1])
+	}
+}

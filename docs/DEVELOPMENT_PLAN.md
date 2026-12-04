@@ -3559,3 +3559,5 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - P7-626: pure interior node deletions now use copy-on-write adjacency bucket maintenance and filtered/remapped topological order; continue with incremental dependency-row recomputation and mixed deletion/edge patch parity.
 
 - P7-627: add deterministic randomized multi-node deletion differential tests and benchmark copy-on-write deletion against full index rebuild.
+
+- P7-627: selective dependency-row recomputation now follows reverse reachability from deleted nodes; next expand mixed deletion/edge patch differential coverage and benchmark the update paths.

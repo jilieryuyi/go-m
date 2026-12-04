@@ -6751,3 +6751,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Topological order is recomputed from the surviving copy-on-write adjacency after deletion to preserve the constructor's deterministic Kahn ordering exactly; stable slots and adjacency are incremental, while this derived ordering remains O(V+E).
 
 - Added an 80-case deterministic randomized deletion differential test covering varied DAG shapes and multi-node removal sets; each result is compared with a fresh full index rebuild, including topology, ranks, terminal positions, dependency rows, stable-slot maps, and stable-slot adjacency.
+
+
+## P7-627 — Selective dependency-row maintenance
+
+- Pure node deletion now walks the previous reverse adjacency from deleted nodes to find only output roots whose dependency paths could have changed.
+- Dependency rows for affected roots are rebuilt against the new adjacency; unaffected rows are carried forward as detached copies in original root order.
+- A defensive fallback computes any unexpectedly missing old row rather than publishing an incomplete matrix.
+- Replacing the root set in the same patch continues to use the validated full-rebuild path, keeping the incremental contract narrow and explicit.
+- Added parity coverage confirming selective row recomputation matches a fresh full index and preserves unaffected output rows.
