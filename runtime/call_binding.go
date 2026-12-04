@@ -91,6 +91,32 @@ func bindCallArguments(parameters []callParameter, callArguments []*ast.Argument
 	return ordered, nil
 }
 
+func bindCallArgumentsWithPresence(parameters []callParameter, callArguments []*ast.Argument, values []Value) ([]Value, []bool, error) {
+	ordered, err := bindCallArguments(parameters, callArguments, values)
+	if err != nil { return nil, nil, err }
+	supplied := make([]bool, len(parameters))
+	parameterIndexes := make(map[string]int, len(parameters))
+	for index, parameter := range parameters { parameterIndexes[parameter.name] = index }
+	next := 0
+	for _, argument := range callArguments {
+		position := next
+		if argument.Name != nil {
+			position = parameterIndexes[argument.Name.Name]
+		} else {
+			for position < len(supplied) && supplied[position] { position++ }
+			next = position + 1
+		}
+		if position >= 0 && position < len(supplied) { supplied[position] = true }
+	}
+	return ordered, supplied, nil
+}
+
+func bindNativeArgumentsWithPresence(parameters []NativeParameter, callArguments []*ast.Argument, values []Value) ([]Value, []bool, error) {
+	signature := make([]callParameter, len(parameters))
+	for i, parameter := range parameters { signature[i] = callParameter{name: parameter.Name, optional: parameter.Optional} }
+	return bindCallArgumentsWithPresence(signature, callArguments, values)
+}
+
 func bindNativeArguments(parameters []NativeParameter, callArguments []*ast.Argument, values []Value) ([]Value, error) {
 	signature := make([]callParameter, len(parameters))
 	for i, parameter := range parameters {
@@ -150,7 +176,7 @@ func bindCallArgumentThunks(parameters []callParameter, callArguments []*ast.Arg
 	for index, parameter := range parameters {
 		if supplied[index] { continue }
 		if !parameter.optional { return nil, fmt.Errorf("%w: missing parameter %q", ErrInvalidArity, parameter.name) }
-		ordered[index] = NewThunk(func(*EvaluationContext) (Value, error) { return NullValue(), nil })
+		ordered[index] = nil
 	}
 	return ordered, nil
 }
