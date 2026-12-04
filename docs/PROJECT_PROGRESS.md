@@ -2142,3 +2142,12 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - The schedule is an execution contract only: this change does not invoke M evaluators, run goroutines, persist partial results, or define cancellation/retry semantics. Those belong to the execution engine integration phase.
 - Commits: a8ab60e (topological scheduler), 9c5cb51 (scheduler tests).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
+
+## P7-680 — Harden and index execution schedule construction
+
+- Replaced repeated full-edge scans during per-output reachability walks with a single consumer-to-dependency adjacency index. Traversal now visits only the outgoing dependencies of each reached node rather than rescanning every graph edge for every visited node.
+- Tightened the schedule contract: a node listed as reusable must explicitly carry a cache hit. A cache miss cannot silently bypass recomputation by being placed in the reusable set.
+- Added a regression test for rejecting a reusable decision without a cache hit.
+- The change preserves deterministic output ordering and the existing topological stage contract; it does not add evaluator execution or concurrency orchestration.
+- Commits: 1132006 (dependency adjacency index), 660c588 (reusable cache-miss validation test).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; no passing CI status is claimed.
