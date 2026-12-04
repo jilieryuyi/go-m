@@ -1565,3 +1565,6 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 
 
 - P7-562: Let expressions now have compiled plan nodes. Binding expressions are precompiled but remain thunked in a fresh per-evaluation scope, preserving forward references, laziness, and cycle detection. Function invocation remains interpreter-backed. This is runtime architecture progress, not an increase in M language conformance; estimate remains approximately 41% weighted / 38% conservative (low confidence).
+
+
+- P7-563: Function expressions now create closures with precompiled function bodies. Existing closure invocation remains authoritative for delayed argument thunks, argument validation, optional parameters, type annotations, and recursive lexical capture. Invocation syntax itself still uses interpreter dispatch. This is runtime architecture progress; language compatibility estimate remains approximately 41% weighted / 38% conservative (low confidence).
