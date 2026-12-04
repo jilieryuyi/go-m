@@ -5128,3 +5128,5 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Active-group cleanup clears the pending callback checkpoint.
 - Added runtime/table_group_aggregation_cancel_retry_test.go covering cancellation after callback completion, retained result publication, and exactly-once callback execution.
 - Actions job metadata shows immediate failures with empty steps and runner_id=0, indicating failure before runner/test execution. Exact-HEAD Go validation remains unconfirmed.
+
+- P7-424 lifecycle follow-up: pending aggregate values are cleared on active-group reset and iterator Close, so cancellation followed by abandonment does not retain the callback result.
