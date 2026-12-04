@@ -80,8 +80,8 @@ func TestFusedProjectionFilterOrdersPreservePredicateVisibilityAndShortCircuit(t
 			if !found { return Value{}, ErrTypeMismatch }
 			secondSeen = append(secondSeen, id.String())
 			if id.String() == "1" { return Value{}, errors.New("short-circuit failed: rejected row reached second predicate") }
-			if _, found := args[0].Field("secret"); found {
-				return Value{}, errors.New("later predicate unexpectedly received unprojected source row")
+			if _, found := args[0].Field("secret"); !found {
+				return Value{}, errors.New("Filter -> Project predicate must see the complete source row")
 			}
 			return LogicalValue(true), nil
 		})
