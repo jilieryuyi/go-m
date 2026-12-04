@@ -2074,3 +2074,14 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Added tests for regenerated node IDs, route replacement, and output lifecycle boundaries.
 - Commits: 53c1b0d (API), 09079e9 (tests), 7526e33 (enumeration safety bound).
 - Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified. Recent Actions jobs still fail without exposing step details or downloadable logs; no passing CI result is claimed.
+
+
+## P7-674 — Incremental revision impact planning
+
+- Added TableLineageGraphRevisionIncrementalImpact to translate endpoint path mappings into per-output and aggregate recompute, reusable, and removed node sets, plus matched/added/removed route counts.
+- Newly added dependency routes conservatively invalidate every final-snapshot node on those routes; removed routes report old identities; matched routes contribute reusable final-snapshot identities.
+- Shared nodes are deduplicated across outputs. If a node is shared by matched and newly added routes, recomputation wins and the node is removed from reusable sets, both per-output and globally.
+- Added tests for route replacement, stable semantic route reuse despite regenerated node IDs, shared-node deduplication, and mixed matched/added routes sharing an output root.
+- This is a lineage-level candidate plan, not a complete execution scheduler: operator purity, actual source data changes, side effects, and external dependencies must be checked by the execution engine.
+- Commits: e552601 (initial API), 80a65bb (deterministic aggregate sets), 3f147e0 (tests), 65efd77 (shared-route invalidation), 74f234e (regression tests).
+- Exact-HEAD Go tests, race, vet, formatting, and benchmarks remain unverified; current GitHub Actions failures expose no usable step logs, so no passing status is claimed.
