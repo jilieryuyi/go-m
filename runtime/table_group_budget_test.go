@@ -142,8 +142,8 @@ func TestTableGroupRollsBackTemporaryWorkingSetAfterTransientKeyFailure(t *testi
 	if _, err := source.Group(ctx, []string{"key"}, nil, GroupKindGlobal); !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("first Group error = %v; want transient byte-budget error", err)
 	}
-	if got := ctx.BytesConsumed(); got != snapshotBytes {
-		t.Fatalf("bytes after failed Group = %d; want retained snapshot only (%d)", got, snapshotBytes)
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after failed Group = %d; want 0 after releasing temporary input snapshot and working set", got)
 	}
 
 	result, err := source.Group(ctx, []string{"key"}, nil, GroupKindGlobal)
@@ -156,4 +156,37 @@ func TestTableGroupRollsBackTemporaryWorkingSetAfterTransientKeyFailure(t *testi
 	if keyCalls != 2 {
 		t.Fatalf("lazy key evaluations = %d; want 2", keyCalls)
 	}
+}
+
+
+func newBlockingOperatorLazyTable(t *testing.T) *Table {
+	t.Helper()
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)}),
+	}
+	table, err := NewLazyTable([]TableColumn{{Name: "key", TypeName: "number"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: append([]Value(nil), rows...)}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	return table
+}
+
+func assertOnlyOutputTableBudget(t *testing.T, context *EvaluationContext, result *Table, operation string) {
+	t.Helper()
+	expected := NewEvaluationContext()
+	if _, err := newTableWithContext(result.columns, result.rows, expected); err != nil {
+		t.Fatalf("rebuild %s output budget: %v", operation, err)
+	}
+	if got, want := context.BytesConsumed(), expected.BytesConsumed(); got != want {
+		t.Fatalf("%s retained bytes = %d; want output-only budget %d", operation, got, want)
+	}
+}
+
+func TestTableGroupReleasesTemporaryInputSnapshotAfterSuccess(t *testing.T) {
+	source := newBlockingOperatorLazyTable(t)
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	result, err := source.Group(ctx, []string{"key"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+	assertOnlyOutputTableBudget(t, ctx, result, "Group")
 }
