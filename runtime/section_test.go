@@ -1029,3 +1029,71 @@ func TestEmbeddedDocumentValuePreservesErrorsAndCancellation(t *testing.T) {
 		t.Fatalf("embedded canceled read = found %v, err %v; want context.Canceled", found, err)
 	}
 }
+
+func TestEmbeddedDocumentFirstClassValueDelegatesLazyRecordAccess(t *testing.T) {
+	var calls int32
+	host := NewEnvironment(nil)
+	if err := host.DefineThunk("Dependency", NewThunk(func(*EvaluationContext) (Value, error) {
+		atomic.AddInt32(&calls, 1)
+		return NumberFromInt64(40), nil
+	})); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse(`section ValueSource; shared Answer = Dependency + 2; Private = 99;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, host)
+	if err != nil { t.Fatal(err) }
+	handle, err := EmbedLinkedDocument(linked)
+	if err != nil { t.Fatal(err) }
+	value, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+	if value.Kind() != KindEmbeddedDocument || value.String() != "<embedded-document>" {
+		t.Fatalf("embedded value = %v, kind %v", value, value.Kind())
+	}
+	if count, ok := value.RecordFieldCount(); !ok || count != 1 {
+		t.Fatalf("embedded field count = %d, %v; want 1", count, ok)
+	}
+	if got := atomic.LoadInt32(&calls); got != 0 {
+		t.Fatalf("constructing embedded value forced dependency %d times", got)
+	}
+	answer, found, err := value.FieldWithContext("Answer", NewEvaluationContext())
+	if err != nil || !found || answer.String() != "42" {
+		t.Fatalf("embedded Answer = %v, %v, %v; want 42", answer, found, err)
+	}
+	if got := atomic.LoadInt32(&calls); got != 1 {
+		t.Fatalf("dependency calls = %d, want one", got)
+	}
+	if _, found, err := value.FieldWithContext("Private", NewEvaluationContext()); err != nil || found {
+		t.Fatalf("private field lookup = found %v, err %v", found, err)
+	}
+	fields, err := value.FieldsWithContext(NewEvaluationContext())
+	if err != nil || len(fields) != 1 || fields[0].Name != "Answer" || fields[0].Value.String() != "42" {
+		t.Fatalf("embedded fields = %#v, err %v", fields, err)
+	}
+	if _, ok := value.EmbeddedDocument(); !ok {
+		t.Fatal("embedded document accessor did not return its handle")
+	}
+}
+
+func TestEmbeddedDocumentValueRejectsInvalidAndHonorsCancellation(t *testing.T) {
+	if _, err := EmbeddedDocumentValue(nil); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("nil embedded value error = %v", err)
+	}
+	invalid := Value{kind: KindEmbeddedDocument}
+	if _, _, err := invalid.FieldWithContext("X", NewEvaluationContext()); !errors.Is(err, ErrInvalidEmbeddedDocument) {
+		t.Fatalf("invalid embedded field access error = %v", err)
+	}
+	host := NewEnvironment(nil)
+	program, diagnostics := parser.Parse(`section EmptyEmbedded; shared X = 1;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, host)
+	if err != nil { t.Fatal(err) }
+	handle, err := EmbedLinkedDocument(linked)
+	if err != nil { t.Fatal(err) }
+	value, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, found, err := value.FieldWithContext("X", NewEvaluationContextWithContext(ctx))
+	if found || !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled embedded lookup = found %v, err %v", found, err)
+	}
+}
