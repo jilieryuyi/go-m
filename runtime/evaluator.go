@@ -15,6 +15,8 @@ var (
 	ErrNilEnvironment        = errors.New("expression evaluation requires an environment")
 	ErrUnsupportedExpression = errors.New("unsupported M expression")
 	ErrInvalidSyntaxExpression = errors.New("cannot evaluate an expression produced by parser error recovery")
+	ErrProgramHasSyntaxErrors = errors.New("cannot evaluate a program with parser diagnostics")
+	ErrProgramHasNoExpression = errors.New("program does not contain an expression")
 	ErrInvalidLiteral        = errors.New("invalid M literal")
 	ErrTypeMismatch          = errors.New("M value type mismatch")
 	ErrDivisionByZero        = errors.New("division by zero")
@@ -34,6 +36,24 @@ func NewEvaluator() *Evaluator { return &Evaluator{} }
 func (e *Evaluator) Evaluate(expression ast.Expr, environment *Environment) (Value, error) {
 	return e.EvaluateWithContext(expression, environment, NewEvaluationContext())
 }
+
+// EvaluateProgram evaluates a parsed expression program only when parsing
+// completed without syntax diagnostics. Parser sets HasSyntaxErrors on the
+// Program so callers cannot accidentally discard Parse's diagnostics and
+// execute a partially recovered AST.
+func (e *Evaluator) EvaluateProgram(program *ast.Program, environment *Environment) (Value, error) {
+	if program == nil {
+		return Value{}, fmt.Errorf("%w: nil program", ErrProgramHasNoExpression)
+	}
+	if program.HasSyntaxErrors {
+		return Value{}, ErrProgramHasSyntaxErrors
+	}
+	if program.Expression == nil {
+		return Value{}, ErrProgramHasNoExpression
+	}
+	return e.Evaluate(program.Expression, environment)
+}
+
 
 // EvaluateWithContext evaluates expression while preserving the caller's
 // thunk dependency chain. Lazy bindings must use this method for nested work.
