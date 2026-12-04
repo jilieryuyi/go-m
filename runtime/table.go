@@ -24,6 +24,7 @@ func cloneColumnLineage(lineage []ColumnLineage) []ColumnLineage {
 	for i := range result {
 		result[i].SourcePath = append([]string(nil), lineage[i].SourcePath...)
 		result[i].SourceColumns = append([]string(nil), lineage[i].SourceColumns...)
+		result[i].References = append([]ColumnDependencyReference(nil), lineage[i].References...)
 	}
 	return result
 }
@@ -54,6 +55,8 @@ type ColumnLineage struct {
 	// SourceColumns lists all declared input columns used by an aggregate output.
 	// It is a dependency set, not a single-column rename mapping.
 	SourceColumns []string `json:"sourceColumns,omitempty"`
+	// References retains expression-level provenance for generated columns.
+	References []ColumnDependencyReference `json:"references,omitempty"`
 }
 
 type TablePlanNode struct {
