@@ -908,3 +908,19 @@ func TestMetadataAndDeclaredTypeCoexistAcrossReplacement(t *testing.T) {
 		})
 	}
 }
+
+func TestValueAsPreservesMetadataAndDeclaredType(t *testing.T) {
+	source := `Value.As(Value.ReplaceMetadata(Value.ReplaceType(42, type number), [Origin = "identity"]), type number)`
+	value := evalTypeLibrary(t, source)
+	metadata, found := value.Metadata()
+	if !found || metadata.String() != `[Origin = "identity"]` {
+		t.Fatalf("metadata = %v, found=%v", metadata, found)
+	}
+	declared, found := value.DeclaredType()
+	if !found || declared.String() != "number" {
+		t.Fatalf("declared type = %v, found=%v", declared, found)
+	}
+	if value.Kind() != KindNumber || value.String() != "42" {
+		t.Fatalf("underlying value changed: kind=%v value=%s", value.Kind(), value)
+	}
+}
