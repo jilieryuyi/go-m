@@ -291,27 +291,41 @@ func (g TableLineageGraph) dependencyMatrixForRoots(roots []TableLineageRoot) []
 // prebuilt node and forward-adjacency indexes.
 type tableColumnDependencyState struct {
 	nodeID string
-	path []string
+	pathID uint32
 }
 
 type tableColumnDependencyVisitKey struct {
 	nodeID string
-	path string
+	pathID uint32
+}
+
+type tableColumnDependencyPathNode struct {
+	parent uint32
+	segment string
+}
+
+type tableColumnDependencyPathKey struct {
+	parent uint32
+	segment string
 }
 
 // tableColumnDependencyWorkspace reuses traversal buffers and per-root sets
-// across a batch of output roots. It is call-local and therefore safe for
-// concurrent graph queries without synchronization.
+// across a batch of output roots. Path sequences are interned as parent-linked
+// nodes, so queue states and visited keys carry compact integer IDs rather
+// than allocating formatted path strings.
 type tableColumnDependencyWorkspace struct {
 	queue []tableColumnDependencyState
 	visited map[tableColumnDependencyVisitKey]uint64
 	seenSources map[string]uint64
 	seenReferences map[string]uint64
+	pathNodes []tableColumnDependencyPathNode
+	pathIndex map[tableColumnDependencyPathKey]uint32
 	generation uint64
 }
 
 // reset starts an isolated root traversal. Generation stamps avoid clearing
-// the maps on every root; stale entries are ignored by the current generation.
+// the maps on every root; path nodes and their interning index are shared by
+// every root in this call.
 func (w *tableColumnDependencyWorkspace) reset() {
 	w.queue = w.queue[:0]
 	w.generation++
@@ -323,6 +337,44 @@ func (w *tableColumnDependencyWorkspace) reset() {
 	}
 }
 
+// appendPath interns each segment and returns the ID of the resulting path.
+// ID zero represents the empty path.
+func (w *tableColumnDependencyWorkspace) appendPath(parent uint32, segments []string) uint32 {
+	for _, segment := range segments {
+		key := tableColumnDependencyPathKey{parent: parent, segment: segment}
+		if id, ok := w.pathIndex[key]; ok {
+			parent = id
+			continue
+		}
+		id := uint32(len(w.pathNodes))
+		w.pathNodes = append(w.pathNodes, tableColumnDependencyPathNode{
+			parent: parent,
+			segment: segment,
+		})
+		w.pathIndex[key] = id
+		parent = id
+	}
+	return parent
+}
+
+// materializePath reconstructs an interned path only when a terminal source
+// reference is emitted.
+func (w *tableColumnDependencyWorkspace) materializePath(pathID uint32) []string {
+	if pathID == 0 {
+		return nil
+	}
+	path := make([]string, 0)
+	for pathID != 0 {
+		node := w.pathNodes[pathID]
+		path = append(path, node.segment)
+		pathID = node.parent
+	}
+	for left, right := 0, len(path)-1; left < right; left, right = left+1, right-1 {
+		path[left], path[right] = path[right], path[left]
+	}
+	return path
+}
+
 func buildTableColumnDependencyRows(
 	roots []TableLineageRoot,
 	byID map[string]ColumnLineageGraphNode,
@@ -332,7 +384,7 @@ func buildTableColumnDependencyRows(
 }
 
 // buildTableColumnDependencyRowsWithWorkspace computes a batch of output rows
-// while reusing queue capacity and generation-stamped maps between roots. The
+// while reusing queue capacity, path nodes, and generation-stamped maps. The
 // traversal remains path-aware: distinct source paths through a shared DAG
 // node must remain distinct in SourceReferences.
 func buildTableColumnDependencyRowsWithWorkspace(
@@ -353,6 +405,9 @@ func buildTableColumnDependencyRowsWithWorkspace(
 	if workspace.seenReferences == nil {
 		workspace.seenReferences = make(map[string]uint64)
 	}
+	if workspace.pathIndex == nil {
+		workspace.pathIndex = make(map[tableColumnDependencyPathKey]uint32)
+	}
 
 	result := make([]TableColumnDependency, 0, len(roots))
 	for _, root := range roots {
@@ -363,7 +418,7 @@ func buildTableColumnDependencyRowsWithWorkspace(
 			current := workspace.queue[head]
 			stateKey := tableColumnDependencyVisitKey{
 				nodeID: current.nodeID,
-				path: fmt.Sprintf("%q", current.path),
+				pathID: current.pathID,
 			}
 			if workspace.visited[stateKey] == workspace.generation {
 				continue
@@ -381,14 +436,14 @@ func buildTableColumnDependencyRowsWithWorkspace(
 					workspace.seenSources[node.Column] = workspace.generation
 					row.SourceColumns = append(row.SourceColumns, node.Column)
 				}
-				path := current.path
+				path := workspace.materializePath(current.pathID)
 				if len(path) == 0 && len(node.SourcePath) > 0 {
-					path = node.SourcePath
+					path = append([]string(nil), node.SourcePath...)
 				}
 				source := TableColumnDependencySource{
 					NodeID: node.ID, PlanNodeID: node.PlanNodeID,
 					Operation: node.Operation, ColumnName: node.Column,
-					Path: append([]string(nil), path...),
+					Path: path,
 				}
 				identity := lineageDependencyIdentity(source)
 				if workspace.seenReferences[identity] != workspace.generation {
@@ -397,11 +452,11 @@ func buildTableColumnDependencyRowsWithWorkspace(
 				}
 			}
 			for _, edge := range adj[current.nodeID] {
-				nextPath := current.path
-				if len(edge.SourcePath) > 0 {
-					nextPath = append(append([]string(nil), current.path...), edge.SourcePath...)
-				}
-				workspace.queue = append(workspace.queue, tableColumnDependencyState{nodeID: edge.To, path: nextPath})
+				nextPathID := workspace.appendPath(current.pathID, edge.SourcePath)
+				workspace.queue = append(workspace.queue, tableColumnDependencyState{
+					nodeID: edge.To,
+					pathID: nextPathID,
+				})
 			}
 		}
 		result = append(result, row)
