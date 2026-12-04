@@ -1,14 +1,25 @@
 package runtime
 
 import (
-	"context"\n\t"errors"
+	"context"
+	"errors"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-type terminalObservedAfterFuncContext struct {\n\tcontext.Context\n\tregistrations atomic.Int32\n}\n\nfunc (c *terminalObservedAfterFuncContext) AfterFunc(callback func()) func() bool {\n\tc.registrations.Add(1)\n\treturn context.AfterFunc(c.Context, callback)\n}\n\nfunc waitForGeneratorWaiters(t *testing.T, hosts []*terminalObservedAfterFuncContext) {
+type terminalObservedAfterFuncContext struct {
+	context.Context
+	registrations atomic.Int32
+}
+
+func (c *terminalObservedAfterFuncContext) AfterFunc(callback func()) func() bool {
+	c.registrations.Add(1)
+	return context.AfterFunc(c.Context, callback)
+}
+
+func waitForGeneratorWaiters(t *testing.T, hosts []*terminalObservedAfterFuncContext) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for {
