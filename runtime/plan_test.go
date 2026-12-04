@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"testing"
+	"sync"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/parser"
@@ -92,4 +93,65 @@ func TestExecutionPlanRejectsNilReceiver(t *testing.T) {
 	if _, err := plan.Evaluate(NewEnvironment(nil)); err == nil {
 		t.Fatal("nil plan unexpectedly evaluated")
 	}
+}
+
+func TestExecutionPlanConcurrentReuseWithIndependentEnvironments(t *testing.T) {
+	plan, _ := compileSource(t, "input * 2")
+	const workers = 16
+	var wait sync.WaitGroup
+	errors := make(chan string, workers)
+	for i := 0; i < workers; i++ {
+		wait.Add(1)
+		go func(input int64) {
+			defer wait.Done()
+			environment := NewEnvironment(nil)
+			if err := environment.Define("input", NumberFromInt64(input)); err != nil {
+				errors <- err.Error()
+				return
+			}
+			got, err := plan.Evaluate(environment)
+			if err != nil {
+				errors <- err.Error()
+				return
+			}
+			want := NumberFromInt64(input * 2).String()
+			if got.String() != want {
+				errors <- got.String() + " != " + want
+			}
+		}(int64(i + 1))
+	}
+	wait.Wait()
+	close(errors)
+	for err := range errors {
+		t.Error(err)
+	}
+}
+
+// BenchmarkExecutionPlanReuse compares compile-once execution with cloning
+// the AST into a fresh plan on every iteration. It intentionally excludes
+// parsing so the measured difference is plan snapshot amortization.
+func BenchmarkExecutionPlanReuse(b *testing.B) {
+	program, diagnostics := parser.Parse("let increment = (x) => x + 1 in increment(41)")
+	if len(diagnostics) != 0 {
+		b.Fatal(diagnostics)
+	}
+	evaluator := NewEvaluator()
+	environment := NewEnvironment(nil)
+	b.ReportAllocs()
+	b.Run("compile-once", func(b *testing.B) {
+		plan, err := evaluator.CompileExpression(program.Expression)
+		if err != nil { b.Fatal(err) }
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			if _, err := plan.Evaluate(environment); err != nil { b.Fatal(err) }
+		}
+	})
+	b.Run("compile-every-iteration", func(b *testing.B) {
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			plan, err := evaluator.CompileExpression(program.Expression)
+			if err != nil { b.Fatal(err) }
+			if _, err := plan.Evaluate(environment); err != nil { b.Fatal(err) }
+		}
+	})
 }
