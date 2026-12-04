@@ -2326,3 +2326,9 @@ Added allocation-reporting topology repair benchmarks for 128, 512, and 2048 nod
 - Linked records contain only section-shared members; host globals remain available inside the captured document but are not exported. Duplicate names fail with `ErrAmbiguousSharedMember`.
 - Added tests for laziness during evaluation and linking, private export exclusion, composition, duplicate detection, snapshot isolation, and embedded-document reuse. These tests have not been executed.
 - Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no estimate increase is justified before test execution.
+
+## P8-21 — Linked document lifecycle and evaluation graph (2026-12-05)
+
+- Added tests for cross-document lazy cycles, repeated-link memoization, host cancellation, and nested lexical shadowing.
+- The tests exercise the intended cross-document evaluation graph but are not yet executed; the Actions runner still fails before emitting steps/logs and the container cannot clone the repository.
+- Overall M compatibility estimate remains approximately 38% (33–43%, low confidence).
