@@ -242,3 +242,46 @@ func CloneTypeExpr(expression TypeExpr) TypeExpr {
 		panic(fmt.Sprintf("ast: CloneTypeExpr: unsupported node type %T", expression))
 	}
 }
+
+ 
+// CloneProgram returns a detached copy of a complete source document,
+// including expression and section declarations.
+func CloneProgram(program *Program) *Program {
+	if program == nil {
+		return nil
+	}
+	clone := *program
+	clone.Expression = CloneExpr(program.Expression)
+	clone.Sections = make([]*Section, len(program.Sections))
+	for i, section := range program.Sections {
+		clone.Sections[i] = CloneSection(section)
+	}
+	return &clone
+}
+
+// CloneSection returns a detached copy of a section and all its members.
+func CloneSection(section *Section) *Section {
+	if section == nil {
+		return nil
+	}
+	clone := *section
+	clone.Attributes = CloneExpr(section.Attributes).(*RecordExpr)
+	clone.Name = cloneIdentifier(section.Name)
+	clone.Members = make([]*SectionMember, len(section.Members))
+	for i, member := range section.Members {
+		clone.Members[i] = CloneSectionMember(member)
+	}
+	return &clone
+}
+
+// CloneSectionMember returns a detached copy of a section member.
+func CloneSectionMember(member *SectionMember) *SectionMember {
+	if member == nil {
+		return nil
+	}
+	clone := *member
+	clone.Attributes = CloneExpr(member.Attributes).(*RecordExpr)
+	clone.Name = cloneIdentifier(member.Name)
+	clone.Value = CloneExpr(member.Value)
+	return &clone
+}
