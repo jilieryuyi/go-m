@@ -112,7 +112,10 @@ func valueMatchesType(value Value, expected semantic.Type, context *EvaluationCo
 		if expected.Row == nil || expected.Row.Kind != semantic.TypeRecord { return true, nil }
 		return valueMatchesTableType(value, *expected.Row, context)
 	case semantic.TypeFunction:
-		return value.Kind() == KindFunction, nil
+		if value.Kind() != KindFunction { return false, nil }
+		callable, ok := value.function.(interface{ FunctionType() semantic.Type })
+		if !ok { return true, nil }
+		return semantic.IsAssignable(callable.FunctionType(), expected), nil
 	default:
 		return false, nil
 	}
