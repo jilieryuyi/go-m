@@ -5535,4 +5535,4 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Returns detached node/edge/path snapshots; repeated queries cannot mutate index internals.
 - Added tests for shared-source multi-route traversal, route filters, negative indexes, path limits, invalid inputs, nil indexes, and result snapshot isolation.
 - Documentation: [P7-496](P7-496.md).
-- Exact-HEAD gofmt, full tests, race, and vet remain unverified locally; hosted CI status must be checked separately.
+- GitHub Actions run 47281171046 for the latest documentation HEAD completed as failed; the job-log endpoint returned BlobNotFound and no step summaries were available. A failed-job retry was accepted, but no passing result is confirmed. Exact-HEAD gofmt, full tests, race, and vet remain unverified locally.
