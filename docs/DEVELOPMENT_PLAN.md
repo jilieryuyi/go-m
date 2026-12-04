@@ -3883,3 +3883,15 @@ Test cross-document dependency graphs, including cycles that cross a linked-reco
 ## Current continuation: P8-22 — Embedded linked-document values
 
 Add a typed host API for embedding and retrieving linked-document values, reject invalid embedded values explicitly, and verify that embedded records preserve lazy exports, closure boundaries, cancellation, and error propagation. Only after this API is stable should the standard library expose an `Embedded.Value`-compatible function.
+
+## P8-22 — Embedded linked-document values
+
+- [x] Add a validated host-side EmbeddedDocument handle.
+- [x] Preserve lazy shared exports and install embedded exports in an Environment.
+- [x] Reject nil handles and propagate lazy errors and cancellation.
+- [ ] Do not claim M Embedded.Value support until a first-class Value representation exists.
+- [ ] Execute the regression tests and all repository quality gates.
+
+## Current continuation: P8-23 — First-class embedded-document Value design
+
+Audit all Value operations before adding a dedicated kind: formatting/String, equality, clone/copy, metadata/type annotations, field access, record/list containment, serialization, error conversion, and standard-library registration. Define identity and evaluation-context rules, then implement the tag and M-level Embedded.Value intrinsic with conformance tests.
