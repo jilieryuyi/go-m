@@ -5058,4 +5058,4 @@ P7-376 follow-up: Distinct now reserves its logical Value entry and any capacity
 - Reject negative Distinct retained-resource requests.
 - Added regressions for duplicate/EOF and ProjectDistinct resume paths, including failed transfer atomicity and eventual cleanup.
 - Runtime commit: 2cd7704a5c49d8b81747fa3df74768dfde6f9ac4; test commit: c3b894d344f37a43778ec1137df444b45adfb9ac.
-- Hosted CI validation pending.
+- Actions run #4296 (47255450005) completed as failure, but its job exposed no steps and no logs; actual Go test execution is unconfirmed. Local Go tests were not run. This is infrastructure-inconclusive, not evidence of test failure or success.
