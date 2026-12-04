@@ -3855,3 +3855,18 @@ Audit name collisions involving section names, host globals, and shared members.
 ## Current continuation: P8-20 — Linked document scope isolation
 
 Define an explicit linked-document value that contains only a document's shared exports, does not capture the linking caller's lexical environment, and remains lazily evaluable. Add tests for name collisions across linked documents and for section-local values that must not leak into the linked export record.
+
+## P8-20 — Linked document runtime
+
+- [x] Add an opaque host `LinkedDocument` wrapper exposing shared exports as an M record.
+- [x] Add `EvaluateLinkedDocument` for section documents only.
+- [x] Snapshot host lexical binding tables at linked-document evaluation time.
+- [x] Preserve lazy shared export thunks and exclude private section members.
+- [x] Add `LinkDocuments` composition with deterministic duplicate-export rejection.
+- [x] Cover host closure snapshots, laziness, composition, and invalid input.
+- [ ] Add cross-document cycle, cancellation, and nested-scope stress tests.
+- [ ] Confirm gofmt, tests, fuzz, vet, and race on a functioning CI runner.
+
+## Current continuation: P8-21 — Linked document lifecycle and evaluation graph
+
+Test cross-document dependency graphs, including cycles that cross a linked-record boundary. Verify repeated links preserve memoization semantics, host cancellation reaches nested linked exports, and nested host lexical scopes are captured with correct shadowing. Then add `Embedded.Value`-style retrieval only after the opaque embedding contract is stable.
