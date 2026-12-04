@@ -6459,3 +6459,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 
 
 - P7-597 follow-up: preserved same-named terminal columns from different source plan nodes in the name-based compatibility report; added a two-input join regression proving both sources are reported and the qualified API selects exactly one.
+
+
+## P7-598 — Reduce allocations in indexed impact-path traversal (2026-12-04)
+
+- Removed per-root in-path hash tracking from TraceColumnImpactPaths. TableLineageGraphIndex construction validates the complete graph as acyclic, and its private snapshot cannot be mutated by callers; a DFS walk therefore cannot revisit an ancestor.
+- Deferred node SourcePath cloning until a path is emitted, avoiding an allocation for every visited node while preserving detached public results.
+- Added regression coverage that mutating returned node paths, edge paths, and dependency references cannot mutate the immutable index snapshot.
+- No M standard-library API or StandardLibraryVersion change.
+- Exact-HEAD Go tests, race checks, vet, and benchmarks remain unverified until CI executes the relevant steps.
