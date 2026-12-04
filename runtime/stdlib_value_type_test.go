@@ -1117,3 +1117,48 @@ func TestOuterListMetadataDoesNotFlowThroughTransforms(t *testing.T) {
 		})
 	}
 }
+
+func TestEmbeddedDocumentParticipatesInValueAndRecordStandardLibrary(t *testing.T) {
+	program, diagnostics := parser.Parse(`section StdlibSource; shared Answer = 42; shared Label = "ok"; Private = 7;`)
+	if len(diagnostics) != 0 { t.Fatal(diagnostics) }
+	linked, err := NewEvaluator().EvaluateLinkedDocument(program, NewEnvironment(nil))
+	if err != nil { t.Fatal(err) }
+	handle, err := EmbedLinkedDocument(linked)
+	if err != nil { t.Fatal(err) }
+	embedded, err := EmbeddedDocumentValue(handle)
+	if err != nil { t.Fatal(err) }
+
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	if err := environment.Define("Source", embedded); err != nil { t.Fatal(err) }
+	evaluate := func(source string) Value {
+		t.Helper()
+		expression, diagnostics := parser.Parse(source)
+		if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+		value, err := NewEvaluator().Evaluate(expression.Expression, environment)
+		if err != nil { t.Fatalf("evaluate %q: %v", source, err) }
+		return value
+	}
+	for _, source := range []string{
+		`Value.Is(Source, type record)`,
+		`Value.Is(Source, type [Answer = number, Label = text])`,
+		`Value.As(Source, type [Answer = number])`,
+	} {
+		if got, ok := evaluate(source).Logical(); !ok || !got {
+			t.Errorf("%s = %v, want true", source, evaluate(source))
+		}
+	}
+	if got := evaluate(`Record.FieldCount(Source)`); got.String() != "2" {
+		t.Fatalf("Record.FieldCount = %s, want 2", got.String())
+	}
+	if got := evaluate(`Record.FieldOrDefault(Source, "Answer", 0)`); got.String() != "42" {
+		t.Fatalf("Record.FieldOrDefault = %s, want 42", got.String())
+	}
+	values, err := evaluate(`Record.FieldValues(Source)`).ListWithContext(NewEvaluationContext())
+	if err != nil || len(values) != 2 || values[0].String() != "42" || values[1].String() != "\"ok\"" {
+		t.Fatalf("Record.FieldValues = %#v, err %v", values, err)
+	}
+	if got := evaluate(`Record.AddField(Source, "Extra", true)`); !got.IsRecordLike() {
+		t.Fatalf("Record.AddField result kind = %v, want record-like", got.Kind())
+	}
+}
