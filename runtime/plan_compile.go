@@ -97,6 +97,42 @@ func (e *Evaluator) compileExpressionNode(expression ast.Expr) compiledExpressio
 			}
 			return FunctionValue(closure), nil
 		})
+	case *ast.InvokeExpr:
+		if node.Function == nil {
+			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+				return Value{}, fmt.Errorf("invalid invocation function")
+			})
+		}
+		function := e.compileExpressionNode(node.Function)
+		arguments := make([]compiledExpression, len(node.Arguments))
+		for index, argument := range node.Arguments {
+			if argument == nil || argument.Value == nil {
+				return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
+					return Value{}, fmt.Errorf("invalid invocation argument")
+				})
+			}
+			arguments[index] = e.compileExpressionNode(argument.Value)
+		}
+		invocation := node
+		return withDepth(func(environment *Environment, context *EvaluationContext) (Value, error) {
+			if environment == nil {
+				return Value{}, ErrNilEnvironment
+			}
+			functionValue, err := function(environment, context)
+			if err != nil {
+				return Value{}, err
+			}
+			// Compile argument thunks in source order. Binding and dispatch are
+			// delegated to the same implementation used by the interpreter.
+			thunks := make([]*Thunk, len(arguments))
+			for index, argument := range arguments {
+				compiled := argument
+				thunks[index] = NewThunk(func(ctx *EvaluationContext) (Value, error) {
+					return compiled(environment, ctx)
+				})
+			}
+			return e.evaluateInvocationWithFunction(invocation, environment, context, functionValue, thunks)
+		})
 	case *ast.EachExpr:
 		if node.Expression == nil {
 			return withDepth(func(*Environment, *EvaluationContext) (Value, error) {
