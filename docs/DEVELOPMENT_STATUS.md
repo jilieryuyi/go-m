@@ -5748,3 +5748,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Benchmarks report allocations and exclude graph/index construction from the timed region.
 - Documentation: [P7-518](P7-518.md).
 - Benchmark source is committed but has not been executed; no performance figures are claimed.
+
+## P7-519 — Dense visited-state storage for indexed lineage BFS (2026-12-04)
+
+- Added opt-in dense `[]bool` visited-state storage for indexed graph traversal, whose state identity is a node position.
+- Kept map-backed state-key semantics for generic traversals with composite or payload-aware identities.
+- Unified visited membership and state-budget accounting across both strategies.
+- Added dense-versus-map differential coverage and a 4,096-node chain benchmark comparing the two strategies.
+- Documentation: [P7-519](P7-519.md).
+- Tests and benchmarks are committed but have not been executed; hosted Actions logs remain unavailable.
