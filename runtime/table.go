@@ -744,6 +744,32 @@ func (t *Table) NestedJoin(context *EvaluationContext, right *Table, leftKeys, r
 	columns := append(leftOutputColumns, TableColumn{Name:newColumn, TypeName:nestedType.String(), Type:&nestedType})
 	result, resultErr := newTableWithContext(columns, outputRows, context)
 	if resultErr != nil { return nil, resultErr }
+
+	// NestedJoin is an eager, blocking operator, but it still participates in
+	// the table plan graph. Preserve both inputs so downstream expansion can
+	// trace the nested payload column back to the right-hand table.
+	result.planOperation = "NestedJoin"
+	result.planDetails = fmt.Sprintf("kind=%d leftKeys=%v rightKeys=%v nestedColumn=%s", kind, leftKeys, rightKeys, newColumn)
+	result.planSources = []*Table{t, right}
+	for _, column := range leftOutputColumns {
+		result.columnLineage = append(result.columnLineage, ColumnLineage{
+			OutputName: column.Name, SourceName: column.Name, SourceOperation: "NestedJoin",
+			SourceInputIndex: 0,
+			Sources: []ColumnLineageSource{{InputIndex: 0, ColumnName: column.Name, Operation: "NestedJoin"}},
+		})
+	}
+	rightSources := make([]ColumnLineageSource, 0, len(rightMaterialized.columns))
+	rightColumnNames := make([]string, 0, len(rightMaterialized.columns))
+	for _, column := range rightMaterialized.columns {
+		rightSources = append(rightSources, ColumnLineageSource{
+			InputIndex: 1, ColumnName: column.Name, Operation: "NestedJoin",
+		})
+		rightColumnNames = append(rightColumnNames, column.Name)
+	}
+	result.columnLineage = append(result.columnLineage, ColumnLineage{
+		OutputName: newColumn, SourceName: newColumn, SourceOperation: "NestedJoin",
+		SourceInputIndex: 1, SourceColumns: rightColumnNames, Sources: rightSources,
+	})
 	return result, nil
 }
 
