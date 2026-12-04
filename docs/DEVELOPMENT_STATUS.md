@@ -7134,3 +7134,11 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added deterministic randomized differential coverage over 40 scenarios, each containing 2–8 indexed revisions and 1–18 outputs. The test independently recomputes every adjacent index diff, reconstructs the stable first-seen affected-output union, and checks first/final indexed subgraphs against reference extraction.
 - Added `BenchmarkBuildTableLineageGraphRevisionImpact` using 12 revisions × 500 outputs and allocation reporting. Benchmark numbers are not yet available because Go execution is unavailable in this environment.
 - Formatting and Go test execution remain unverified; recent GitHub Actions failures expose no step logs.
+
+
+## P7-666 — Separate touched impact from net endpoint impact (2026-12-05)
+
+- Extended `TableLineageGraphRevisionImpact` with `FinalStateDiff` and `FinalStateAffectedOutputs`. `AffectedOutputs` continues to represent the union of outputs touched at any intermediate transition; the new fields report only the net change from the first to the last snapshot.
+- This distinguishes a transient add/update that is later reverted from a true endpoint change, allowing callers to choose conservative reprocessing (touched set) or endpoint reconciliation (net set) without losing transition history.
+- Added tests for exact revert-to-origin (non-empty touched set, empty net diff) and a genuinely changed endpoint pair checked against `DiffTableLineageGraphIndexes`.
+- Go formatting/tests and benchmark execution remain unverified; CI currently has no usable failure-step logs.
