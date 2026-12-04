@@ -3737,3 +3737,13 @@ Remove per-state callback closure creation and queue/map copy-back overhead whil
 - [x] Test three-revision transitions and invalid inputs.
 - [ ] Validate exact HEAD with gofmt, `go test ./...`, race tests, vet, and targeted benchmarks.
 - [ ] Add randomized multi-revision differential tests against independently computed per-transition impact.
+
+
+## P7-665 — Multi-revision validation
+
+- [x] Add deterministic randomized differential tests across variable revision counts and graph widths.
+- [x] Compare every transition diff against independently computed indexed diffs.
+- [x] Compare aggregate output ordering and endpoint subgraphs against independently assembled references.
+- [x] Add a 12-revision × 500-output allocation-reporting benchmark.
+- [ ] Run gofmt, `go test ./...`, `go test -race ./...`, `go vet ./...`, and the targeted benchmark on CI or a Go-enabled runner.
+- [ ] Add mutation-heavy lifecycle scenarios (node/edge add, remove, and rewire) after baseline randomized coverage is validated.
