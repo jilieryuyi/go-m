@@ -6001,3 +6001,11 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Centralized invalid-value rejection, M error propagation, and declared return-type enforcement, preserving the established precedence.
 - Added a regression test that checks invalid return values are rejected consistently by eager and lazy native implementations.
 - Exact-HEAD CI is pending. No local test execution was available through the repository integration, so no test pass is claimed.
+
+
+## P7-547 — Unambiguous native invocation mode (2026-12-04)
+
+- Native function descriptors must now configure exactly one of `Implementation`, `Contextual`, or `Lazy`; ambiguous combinations are rejected during signature validation.
+- This prevents silent dispatch precedence from masking a mistakenly configured implementation.
+- Added tests for zero modes, every pair of conflicting modes, and all three modes together, checking both direct signature validation and registry registration.
+- The preceding P7-546 workflow failed before runner allocation and reported no test steps; it provides no actionable test output and is not treated as a code-test failure or a passing result. P7-547 CI remains to be checked.
