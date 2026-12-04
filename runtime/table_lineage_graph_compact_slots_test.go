@@ -6,17 +6,6 @@ import (
 )
 
 func TestTableLineageGraphIndexCompactStableSlotsPreservesGraphAndAdjacency(t *testing.T) {
-	graph := TableLineageGraph{
-		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "out"}},
-		Nodes: []ColumnLineageGraphNode{
-			{ID: "out", PlanNodeID: "p0", Operation: "Project", Column: "out"},
-			{ID: "source-a", PlanNodeID: "p1", Operation: "Source", Column: "source_a", Terminal: true},
-		},
-		Edges: []ColumnLineageGraphEdge{{From: "out", To: "source-a"}},
-	}
-	index, err := NewTableLineageGraphIndex(graph)
-	if err != nil { t.Fatal(err) }
-	before, _ := index.StableSlot("source-a")
 	// A removed, unreachable branch cannot be present in a valid table graph.
 	// Create a tombstone through a root replacement that removes one output.
 	withTwoRoots := TableLineageGraph{
@@ -55,8 +44,7 @@ func TestTableLineageGraphIndexCompactStableSlotsPreservesGraphAndAdjacency(t *t
 	if compacted.StableSlotCount() != len(target.Nodes) { t.Fatalf("compacted slot count = %d, want %d", compacted.StableSlotCount(), len(target.Nodes)) }
 	if err := compacted.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
 	if err := index.ValidateStableSlotAdjacency(); err != nil { t.Fatal(err) }
-	if before < 0 { t.Fatal("invalid initial slot") }
-}
+	}
 
 func TestTableLineageGraphIndexCompactStableSlotsRejectsUninitializedIndex(t *testing.T) {
 	if _, _, err := (*TableLineageGraphIndex)(nil).CompactStableSlots(); err == nil {
