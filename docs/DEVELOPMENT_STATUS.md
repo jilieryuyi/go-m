@@ -4724,3 +4724,13 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added tests for dynamic equality, unequal lengths, transient one-sided failure, row-budget exhaustion between the two reads, and `Table.Distinct` fallback resumption.
 - Known-length List and Record comparisons remain incremental from P7-369. All List comparisons now buffer each side independently, preserving read progress across transient failures.
 - Formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
+
+
+## P7-371 — Equality frame lifecycle and reference release (2026-12-04)
+
+- Added explicit frame-pop logic that overwrites the removed equality frame with a zero value before shortening the pending slice.
+- Added a finish path that clears every live frame before dropping the work-stack slice on equality success, inequality, and terminal depth failure.
+- This prevents completed comparisons from leaving large nested Values reachable through the pending slice's backing array.
+- Cancellation and resource-budget errors intentionally retain the pending stack because those states are resumable.
+- Added regression tests for reference clearing on successful completion and early mismatch.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI remain unverified in this workflow.
