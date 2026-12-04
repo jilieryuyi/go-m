@@ -1271,3 +1271,12 @@ Additional CI diagnosis: the failed GitHub Actions job starts and ends within ab
 - Added Record expansion regressions for atomic budget failure, checkpoint preservation, and healthy-context recovery.
 - This complements P7-367's traversal-unit bound and P7-366's nesting-depth bound.
 - Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
+
+
+## 2026-12-04 — P7-369 incremental structural equality cursors
+
+- Replaced eager child expansion for known-length Lists and Records with cursor-based depth-first comparison.
+- Added indexed record field access so lazy fields are forced one at a time rather than materializing the complete record.
+- Added retry tests demonstrating that a row-budget interruption does not force later List items or Record fields and does not repeat completed thunk evaluations.
+- Dynamic generator Lists retain a materialization fallback pending a two-sided buffered iterator design.
+- Go formatting, unit tests, race, vet, and exact-HEAD CI have not been executed in this workflow.
