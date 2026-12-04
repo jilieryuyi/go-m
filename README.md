@@ -408,3 +408,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-440 — Linearizable retained-reservation release races](docs/P7-440.md)
 
 - [P7-441 — Table working-set lifecycle race coverage](docs/P7-441.md)
+
+- [P7-442 — Join, Expand, and Distinct composition regression](docs/P7-442.md)
