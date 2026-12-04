@@ -701,3 +701,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-699 — Execution checkpoints and recovery](docs/P7-699.md)
 - [P7-700 — Validate persisted execution snapshot invariants](docs/P7-700.md)
+- [P7-701 — Atomic file-backed execution checkpoints](docs/P7-701.md)
