@@ -638,8 +638,9 @@ func TestTableCombinePreservesExpandedNullableAndOptionalSchema(t *testing.T) {
 	}
 	expanded, _ := expandedValue.Table()
 
+	nullableText := semantic.NullableType(textType)
 	other, err := NewTable([]TableColumn{{
-		Name: "required", TypeName: "text?", Type: semanticTypePointer(semantic.NullableType(textType)),
+		Name: "required", TypeName: "text?", Type: &nullableText,
 	}}, []Value{
 		mustRecord(t, RecordField{Name: "required", Value: TextValue("from-other")}),
 	})
