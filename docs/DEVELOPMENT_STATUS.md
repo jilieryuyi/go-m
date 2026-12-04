@@ -5795,3 +5795,12 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Added a 4,096-node / 32-seed allocation benchmark.
 - Documentation: [P7-523](P7-523.md).
 - Tests, race checks, vet, formatting, and benchmarks have not been executed; hosted Actions logs are unavailable.
+
+
+## P7-524 — Multi-source lineage path witnesses (2026-12-04)
+
+- Extended simultaneous multi-source BFS results with detached predecessor attribution for the selected shortest path.
+- Added `PathTo` and cancellable/bounded `PathToWithContext`; reconstruction rejects cycles, missing predecessors, and inconsistent source/depth chains.
+- Added deterministic diamond-path coverage, repeated-query stability, bounded/cancelled reconstruction, corruption checks, and randomized DAG witness-edge validation in both traversal directions.
+- Implementation and tests are committed. Current-head hosted Actions runs are reporting failure, but the GitHub job endpoint returns no step details or logs; the failure cause is therefore not established. Do not treat P7-524 as validated until a usable exact-HEAD CI run completes.
+- Next: isolate the Actions failure, then add dedicated benchmarks for predecessor bookkeeping and selective path reconstruction.
