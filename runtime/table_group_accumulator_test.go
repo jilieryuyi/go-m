@@ -669,3 +669,57 @@ func TestGroupIncrementalRejectsResultWhenSourceCloseFailsAfterExhaustion(t *tes
 		t.Fatalf("source iterator Close calls=%d, want exactly 1", iterator.closeCalls)
 	}
 }
+
+
+type cancelOnAddAccumulator struct {
+	cancel context.CancelFunc
+	added bool
+}
+
+func (a *cancelOnAddAccumulator) Add(Value, *EvaluationContext) error {
+	if !a.added {
+		a.added = true
+		a.cancel()
+	}
+	return nil
+}
+
+func (a *cancelOnAddAccumulator) Result(*EvaluationContext) (Value, error) {
+	return NumberFromInt64(1), nil
+}
+
+func TestGroupIncrementalCancellationReleasesJoinDistinctPipeline(t *testing.T) {
+	leftCloses, rightCloses := 0, 0
+	left, right := joinGroupPipelineTables(t, &leftCloses, &rightCloses)
+	joined, err := left.JoinLazy(right, []string{"dept_id"}, []string{"id"}, JoinKindInner)
+	if err != nil { t.Fatal(err) }
+
+	distinctInput, err := NewLazyTable(joined.Columns(), func() (TableRowIterator, error) {
+		joinIterator, openErr := joined.Iterate()
+		if openErr != nil { return nil, openErr }
+		return &distinctTableIterator{inner: joinIterator, keyNames: []string{"dept_id"}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	hostCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ctx := NewEvaluationContextWithContext(hostCtx)
+	result, err := distinctInput.GroupIncremental(ctx, []string{"dept_id"}, []IncrementalTableAggregation{{
+		Name: "count",
+		NewAccumulator: func() TableAccumulator {
+			return &cancelOnAddAccumulator{cancel: cancel}
+		},
+	}}, GroupKindGlobal)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("GroupIncremental error=%v, want context.Canceled", err)
+	}
+	if result != nil {
+		t.Fatalf("result=%v, want nil after cancellation", result)
+	}
+	if leftCloses != 1 || rightCloses != 1 {
+		t.Fatalf("source close counts: left=%d right=%d, want exactly one each", leftCloses, rightCloses)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after cancelled Join->Distinct->GroupIncremental=%d, want all working-set and iterator reservations released", got)
+	}
+}
