@@ -1,6 +1,9 @@
 package ast
 
-import "fmt"
+import (
+	"fmt"
+	"reflect"
+)
 
 // CloneFunctionExpr returns a deep copy of a function expression. Runtime
 // closures use this boundary to detach executable code and its signature from
@@ -33,10 +36,23 @@ func cloneIdentifier(identifier *Identifier) *Identifier {
 	return &copy
 }
 
+// isNilNode recognizes nil interfaces and interfaces containing typed nil pointers.
+// A typed nil is a valid representation of an absent optional AST child.
+func isNilNode(node interface{}) bool {
+	if node == nil {
+		return true
+	}
+	value := reflect.ValueOf(node)
+	return value.Kind() == reflect.Ptr && value.IsNil()
+}
+
 // CloneExpr deep-copies every expression node currently represented by the AST.
 // It panics for an unrecognized node instead of returning the original pointer:
 // silently sharing an unknown mutable node would violate the clone contract.
 func CloneExpr(expression Expr) Expr {
+	if isNilNode(expression) {
+		return expression
+	}
 	switch node := expression.(type) {
 	case nil:
 		return nil
@@ -187,6 +203,9 @@ func CloneExpr(expression Expr) Expr {
 // It panics for an unrecognized type node rather than returning a potentially
 // mutable caller-owned pointer.
 func CloneTypeExpr(expression TypeExpr) TypeExpr {
+	if isNilNode(expression) {
+		return expression
+	}
 	switch node := expression.(type) {
 	case nil:
 		return nil
