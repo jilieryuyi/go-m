@@ -242,3 +242,71 @@ func TestFusedDistinctTerminalExhaustionReleasesRetainedIndexes(t *testing.T) {
 		})
 	}
 }
+
+
+func TestDistinctLazyThenGroupLazyPreservesFirstSeenGroups(t *testing.T) {
+	opened := 0
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("B")}, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("B")}, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("C")}, RecordField{Name: "id", Value: NumberFromInt64(4)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "team", TypeName: "text"}, {Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
+		opened++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	distinct, err := source.DistinctLazy()
+	if err != nil { t.Fatalf("DistinctLazy: %v", err) }
+	grouped, err := distinct.GroupLazy([]string{"team"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatalf("GroupLazy: %v", err) }
+	if opened != 0 { t.Fatalf("source opened during planning: %d", opened) }
+	plan := grouped.Plan()
+	if plan.Operation != "Group" || len(plan.Children) != 1 || plan.Children[0].Operation != "Distinct" {
+		t.Fatalf("unexpected Distinct -> Group plan: %#v", plan)
+	}
+
+	result, err := grouped.Materialize(NewEvaluationContextWithRowLimit(nil, 128), 0)
+	if err != nil { t.Fatalf("materialize Distinct -> Group: %v", err) }
+	if opened != 1 { t.Fatalf("source opens = %d, want one", opened) }
+	if result.RowCount() != 3 { t.Fatalf("group rows = %d, want 3", result.RowCount()) }
+	want := []string{"B", "A", "C"}
+	for i, expected := range want {
+		value, found := result.rows[i].Field("team")
+		if !found || value.String() != expected {
+			t.Fatalf("group %d key = %v found=%t, want %q", i, value, found, expected)
+		}
+	}
+}
+
+func TestDistinctLazyThenGroupLazyBudgetFailureCanRetry(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("A")}, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "team", Value: TextValue("B")}, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	source, err := NewLazyTable([]TableColumn{{Name: "team"}, {Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	distinct, err := source.DistinctLazy()
+	if err != nil { t.Fatal(err) }
+	grouped, err := distinct.GroupLazy([]string{"team"}, nil, GroupKindGlobal)
+	if err != nil { t.Fatal(err) }
+
+	small := NewEvaluationContextWithRowLimit(nil, 1)
+	if _, err := grouped.Materialize(small, 0); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("small-budget materialization error = %v, want row limit", err)
+	}
+	if got := small.RowsConsumed(); got > 1 {
+		t.Fatalf("failed pipeline consumed %d rows, want bounded consumption", got)
+	}
+
+	large := NewEvaluationContextWithRowLimit(nil, 128)
+	result, err := grouped.Materialize(large, 0)
+	if err != nil { t.Fatalf("retry with larger context: %v", err) }
+	if result.RowCount() != 2 { t.Fatalf("retry group rows = %d, want 2", result.RowCount()) }
+}
