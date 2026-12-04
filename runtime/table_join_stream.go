@@ -52,6 +52,7 @@ func (t *Table) JoinLazy(right *Table, leftKeys, rightKeys []string, kind JoinKi
 		joined.columnLineage = append(joined.columnLineage, ColumnLineage{
 			OutputName: outputName, SourceName: sourceName,
 			SourceOperation: sourceOperation, SourceInputIndex: sourceInput,
+			Sources: []ColumnLineageSource{{InputIndex:sourceInput, ColumnName:sourceName, Operation:sourceOperation}},
 		})
 	}
 	switch kind {
