@@ -390,6 +390,22 @@ func reserveValueEqualityPairs(context *EvaluationContext, count int) error {
 	return context.consumeBytes(int64(count) * valueEqualityPairRetainedBytes)
 }
 
+func (state *valueEqualityState) popPending() {
+	last := len(state.pending) - 1
+	if last < 0 {
+		return
+	}
+	state.pending[last] = valueEqualityPair{}
+	state.popPending()
+}
+
+func (state *valueEqualityState) finish(equal bool) {
+	clear(state.pending)
+	state.pending = nil
+	state.done = true
+	state.equal = equal
+}
+
 type valueEqualityState struct {
 	pending []valueEqualityPair
 	done bool
@@ -424,6 +440,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 		pair := &state.pending[last]
 		if pair.depth > maxValueEqualityDepth {
 			state.terminalErr = fmt.Errorf("%w: maximum depth %d", ErrValueEqualityDepthLimit, maxValueEqualityDepth)
+			state.finish(false)
 			return false, state.terminalErr
 		}
 		if !pair.initialized {
@@ -434,7 +451,7 @@ func (state *valueEqualityState) Next(context *EvaluationContext) (bool, error) 
 				pair.rowCharged = true
 			}
 			if pair.left.Kind() != pair.right.Kind() {
-				state.done, state.equal, state.pending = true, false, nil
+				state.finish(false)
 				return false, nil
 			}
 			switch pair.left.Kind() {
