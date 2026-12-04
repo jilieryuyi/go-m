@@ -607,3 +607,76 @@ func TestTableCombineLineageTracksEveryContributingInput(t *testing.T) {
 		}
 	}
 }
+
+func TestTableCombinePreservesExpandedNullableAndOptionalSchema(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	recordType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "required", Type: textType},
+		{Name: "optional", Type: numberType, Optional: true},
+	}}
+	nullableRecord := semantic.NullableType(recordType)
+	nested, err := RecordValue(RecordField{Name: "required", Value: TextValue("from-record")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable([]TableColumn{{
+		Name: "payload", TypeName: nullableRecord.String(), Type: &nullableRecord,
+	}}, []Value{
+		mustRecord(t, RecordField{Name: "payload", Value: NullValue()}),
+		mustRecord(t, RecordField{Name: "payload", Value: nested}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expandedValue, err := tableExpandRecordColumn([]Value{
+		TableValue(source), TextValue("payload"),
+		ListValue(TextValue("required"), TextValue("optional")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expanded, _ := expandedValue.Table()
+
+	other, err := NewTable([]TableColumn{{
+		Name: "required", TypeName: "text?", Type: semanticTypePointer(semantic.NullableType(textType)),
+	}}, []Value{
+		mustRecord(t, RecordField{Name: "required", Value: TextValue("from-other")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	combinedValue, err := tableCombine([]Value{ListValue(TableValue(expanded), TableValue(other))}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	combined, ok := combinedValue.Table()
+	if !ok {
+		t.Fatalf("combined value kind = %v", combinedValue.Kind())
+	}
+	columns := combined.Columns()
+	if len(columns) != 2 || columns[0].Name != "required" || columns[1].Name != "optional" {
+		t.Fatalf("combined columns = %#v", columns)
+	}
+	if columns[0].Type == nil || columns[0].Type.String() != "text?" {
+		t.Fatalf("combined required schema = %#v; want text?", columns[0])
+	}
+	if columns[1].Type == nil || columns[1].Type.String() != "number?" || !columns[1].Optional {
+		t.Fatalf("combined optional schema = %#v; want Optional number?", columns[1])
+	}
+
+	rows, err := combined.ToRecordsWithContext(NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("consume combined rows: %v", err)
+	}
+	items, err := rows.ListWithContext(NewEvaluationContext())
+	if err != nil || len(items) != 3 {
+		t.Fatalf("combined rows = %v, err=%v", items, err)
+	}
+	for rowIndex := 0; rowIndex < 3; rowIndex++ {
+		value, found, fieldErr := items[rowIndex].FieldWithContext("optional", NewEvaluationContext())
+		if fieldErr != nil || !found || value.Kind() != KindNull {
+			t.Fatalf("row %d optional = %v found=%t err=%v; want normalized null", rowIndex, value, found, fieldErr)
+		}
+	}
+}
