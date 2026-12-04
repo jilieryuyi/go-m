@@ -63,3 +63,40 @@ func TestMemoryTableLineageResultCacheConcurrentAccess(t *testing.T) {
 		t.Fatalf("unexpected concurrent stats: %#v",stats)
 	}
 }
+
+
+func TestMemoryTableLineageResultCacheEvictsLeastRecentlyUsed(t *testing.T) {
+	cache:=NewBoundedMemoryTableLineageResultCache(2)
+	cache.Set("a",1); cache.Set("b",2)
+	if _,ok:=cache.Get("a");!ok { t.Fatal("expected a hit") }
+	cache.Set("c",3)
+	if _,ok:=cache.Get("b");ok { t.Fatal("least-recently-used b should be evicted") }
+	if value,ok:=cache.Get("a");!ok || value!=1 { t.Fatalf("recently-used a missing: %v %v",value,ok) }
+	stats:=cache.Stats()
+	if stats.Entries!=2 || stats.Capacity!=2 || stats.Evictions!=1 { t.Fatalf("unexpected LRU stats: %#v",stats) }
+}
+
+func TestMemoryTableLineageResultCacheDeleteMany(t *testing.T) {
+	cache:=NewBoundedMemoryTableLineageResultCache(0)
+	for _,key:=range []string{"a","b","c"} { cache.Set(key,key) }
+	result:=cache.DeleteMany([]string{"a","b","a","missing"},"upstream_changed")
+	if result.Requested!=4 || result.Removed!=2 || result.Reason!="upstream_changed" { t.Fatalf("unexpected invalidation: %#v",result) }
+	stats:=cache.Stats()
+	if stats.Entries!=1 || stats.Deletes!=2 || stats.Invalidations!=1 { t.Fatalf("unexpected stats: %#v",stats) }
+}
+
+func TestTableLineageGraphNodeResultCacheKeysDeduplicatesAndValidates(t *testing.T) {
+	graph:=TableLineageGraph{
+		Roots:[]TableLineageRoot{{OutputName:"out",NodeID:"root"}},
+		Nodes:[]ColumnLineageGraphNode{
+			{ID:"root",PlanNodeID:"p",Operation:"Project",Column:"out"},
+			{ID:"leaf",PlanNodeID:"s",Operation:"Source",Column:"value",Terminal:true},
+		},
+		Edges:[]ColumnLineageGraphEdge{{From:"root",To:"leaf"}},
+	}
+	keys,err:=TableLineageGraphNodeResultCacheKeys(graph,[]string{"leaf","root","leaf"},"snapshot-1")
+	if err!=nil { t.Fatal(err) }
+	if len(keys)!=2 || keys[0]==keys[1] { t.Fatalf("unexpected keys: %v",keys) }
+	if _,err:=TableLineageGraphNodeResultCacheKeys(graph,[]string{"missing"},"snapshot-1");err==nil { t.Fatal("expected unknown node error") }
+	if _,err:=TableLineageGraphNodeResultCacheKeys(graph,[]string{"root"},"");err==nil { t.Fatal("expected empty context error") }
+}
