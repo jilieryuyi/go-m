@@ -5688,4 +5688,6 @@ The GitHub Actions push run for the P7-482 head commit (run 47274394293) was ret
 - Fixed the traversal error variable scope after static review.
 - Reused the generic traversal queue and visited map across output roots to preserve the earlier query-local workspace optimization.
 - Documentation: [P7-510](P7-510.md).
-- Go 1.23.2 exists in the execution container, but the repository checkout could not be fetched because outbound DNS/network access to GitHub is unavailable. Full gofmt and go test have therefore not been run; hosted Actions has also previously failed before runner allocation.
+- Added a path-heavy reverse-lineage benchmark (32 roots, six chained diamonds) and a repeated-run workspace isolation test.
+- Go 1.23.2 exists in the execution container, but the repository checkout could not be fetched because outbound DNS/network access to GitHub is unavailable. Full gofmt, go test, and benchmarks have therefore not been run; hosted Actions has also failed before runner allocation.
+- Documentation: [P7-511](P7-511.md).
