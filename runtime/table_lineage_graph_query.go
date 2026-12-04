@@ -1527,6 +1527,7 @@ type TableLineageGraphDiff struct {
  ChangedNodes []ColumnLineageGraphNodeChange `json:"changedNodes,omitempty"`
  AddedEdges []ColumnLineageGraphEdge `json:"addedEdges,omitempty"`
  RemovedEdges []ColumnLineageGraphEdge `json:"removedEdges,omitempty"`
+ ChangedEdges []ColumnLineageGraphEdgeChange `json:"changedEdges,omitempty"`
  OutputChanges []TableLineageOutputChange `json:"outputChanges,omitempty"`
 }
 
@@ -1534,6 +1535,12 @@ type TableLineageGraphDiff struct {
 type ColumnLineageGraphNodeChange struct {
  Before ColumnLineageGraphNode `json:"before"`
  After ColumnLineageGraphNode `json:"after"`
+}
+
+// ColumnLineageGraphEdgeChange contains before and after metadata for one stable edge identity.
+type ColumnLineageGraphEdgeChange struct {
+ Before ColumnLineageGraphEdge `json:"before"`
+ After ColumnLineageGraphEdge `json:"after"`
 }
 
 // DiffTableLineageGraphs compares node identities and complete edge identities.
@@ -1555,8 +1562,13 @@ func DiffTableLineageGraphs(before,after TableLineageGraph) (TableLineageGraphDi
  afterEdges:=make(map[string]ColumnLineageGraphEdge,len(after.Edges))
  for _,edge:=range before.Edges { beforeEdges[tableLineageEdgeKey(edge)]=edge }
  for _,edge:=range after.Edges { afterEdges[tableLineageEdgeKey(edge)]=edge }
- for key,edge:=range afterEdges { if _,ok:=beforeEdges[key]; !ok { diff.AddedEdges=append(diff.AddedEdges,edge) } }
+ for key,edge:=range afterEdges {
+  old,ok:=beforeEdges[key]
+  if !ok { diff.AddedEdges=append(diff.AddedEdges,edge); continue }
+  if !reflect.DeepEqual(old,edge) { diff.ChangedEdges=append(diff.ChangedEdges,ColumnLineageGraphEdgeChange{Before:old,After:edge}) }
+ }
  for key,edge:=range beforeEdges { if _,ok:=afterEdges[key]; !ok { diff.RemovedEdges=append(diff.RemovedEdges,edge) } }
+ sort.Slice(diff.ChangedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.ChangedEdges[a].After)<tableLineageEdgeKey(diff.ChangedEdges[b].After)})
  sort.Slice(diff.AddedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.AddedEdges[a])<tableLineageEdgeKey(diff.AddedEdges[b])})
  sort.Slice(diff.RemovedEdges,func(a,b int)bool{return tableLineageEdgeKey(diff.RemovedEdges[a])<tableLineageEdgeKey(diff.RemovedEdges[b])})
  return diff,nil
