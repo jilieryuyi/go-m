@@ -18,6 +18,7 @@ import (
 type ExecutionPlan struct {
 	evaluator *Evaluator
 	root      ast.Expr
+	execute   compiledExpression
 }
 
 // CompileExpression snapshots expression into a reusable execution plan.
@@ -39,7 +40,7 @@ func (e *Evaluator) CompileExpression(expression ast.Expr) (plan *ExecutionPlan,
 	if snapshot == nil || isTypedNilExpression(snapshot) {
 		return nil, fmt.Errorf("%w: nil expression", ErrUnsupportedExpression)
 	}
-	return &ExecutionPlan{evaluator: e, root: snapshot}, nil
+	return &ExecutionPlan{evaluator: e, root: snapshot, execute: e.compileExpressionNode(snapshot)}, nil
 }
 
 func isTypedNilExpression(expression ast.Expr) bool {
@@ -58,8 +59,8 @@ func (p *ExecutionPlan) Evaluate(environment *Environment) (Value, error) {
 // EvaluateWithContext runs the immutable plan in an environment. A plan can
 // be reused with different environments and contexts, including concurrently.
 func (p *ExecutionPlan) EvaluateWithContext(environment *Environment, context *EvaluationContext) (Value, error) {
-	if p == nil || p.evaluator == nil || p.root == nil {
+	if p == nil || p.evaluator == nil || p.root == nil || p.execute == nil {
 		return Value{}, fmt.Errorf("invalid M execution plan")
 	}
-	return p.evaluator.EvaluateWithContext(p.root, environment, context)
+	if environment == nil {\n\t\treturn Value{}, ErrNilEnvironment\n\t}\n\tif context == nil {\n\t\tcontext = NewEvaluationContext()\n\t}\n\treturn p.execute(environment, context)
 }
