@@ -7933,3 +7933,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added exact-budget tests for eager Union, Intersect, and Difference, including duplicate input values, plus a pre-mutation byte-limit rejection test.
 - Source-level review only; Go tests, race detector, and vet remain unexecuted in this environment.
 - See `docs/P8-95.md`.
+
+
+## Latest continuation (2026-12-05, P8-96)
+
+- Reworked `snapshotDistinctValue` to traverse lists incrementally with `ListIterator`, reserving conservative bytes for the temporary builder slot and immutable List backing slot before appending each item. This avoids materializing a second unbudgeted list slice through `ListWithContext` during snapshot creation.
+- Record snapshots now force lazy fields one at a time and reserve field storage plus retained field-name/index bookkeeping before appending. This avoids the extra unbudgeted copy previously created by `FieldsWithContext`.
+- Added an explicit maximum snapshot nesting depth (256) to stop adversarially deep nested List/Record values from exhausting the Go stack.
+- Added regression tests for flat/nested List snapshots, Record field/name/index accounting, rejection before append when the byte budget is insufficient, and excessive nesting.
+- Source-level review only; Go tests, race detector, and vet remain unexecuted in this environment.
+- See `docs/P8-96.md`.
