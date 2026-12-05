@@ -301,6 +301,18 @@ func TestTableSignatureOptionalParametersMatchRuntimeContracts(t *testing.T) {
 		}
 	}{
 		{
+			name: "List.Distinct",
+			parameters: []struct { name string; optional bool }{
+				{"list", false},
+			},
+		},
+		{
+			name: "Table.TransformColumnTypes",
+			parameters: []struct { name string; optional bool }{
+				{"table", false}, {"transformOperations", false}, {"culture", true},
+			},
+		},
+		{
 			name: "Table.AddIndexColumn",
 			parameters: []struct { name string; optional bool }{
 				{"table", false}, {"newColumnName", false}, {"initialValue", true}, {"increment", true},
