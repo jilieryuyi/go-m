@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// referenceCombineGenericBoundSources mirrors the normalization semantics
+// referenceNormalizeBoundSources mirrors the normalization semantics
 // without using any optimized fast path. Keep this deliberately simple so
 // fuzzing can compare the production implementation against an independent
 // reference algorithm.
-func referenceCombineGenericBoundSources(first, second string) string {
+func referenceNormalizeBoundSources(first, second string) string {
 	paths := make(map[string]struct{})
 	for _, source := range []string{first, second} {
 		for _, path := range strings.Split(source, ";") {
@@ -49,7 +49,7 @@ func FuzzCombineGenericBoundSourcesMatchesReference(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, first, second string) {
 		got := combineGenericBoundSources(first, second)
-		want := referenceCombineGenericBoundSources(first, second)
+		want := referenceNormalizeBoundSources(first, second)
 		if got != want {
 			t.Fatalf("combine(%q, %q) = %q, reference = %q", first, second, got, want)
 		}
