@@ -8600,3 +8600,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Verified that a required nullable field remains required-but-nullable, while a missing optional field materializes as NULL and remains Optional in the expanded schema.
 - Strengthened the duplicate comparer-list API regression to pass two valid comparer lists, ensuring rejection is specifically caused by the duplicate list arguments rather than invalid comparer values.
 - Static source review only; no local Go test execution is claimed. CI status must be checked against the exact HEAD.
+
+## P8-199 — Nullable nested-table expansion (2026-12-05)
+
+- Added coverage for expanding a nullable table-valued column containing both a NULL table value and an empty table.
+- Both inputs contribute no output rows, while the declared nested row schema remains available to determine expanded output columns and types.
+- Kept required-nullable and optional nested fields distinct in the companion schema test: the required nullable field is physically present with NULL; the optional field is absent and synthesized as NULL.
+- CI runs are terminating almost immediately with a failed job that reports no steps and runner_id=0; this is consistent with runner provisioning/infrastructure failure, not evidence of a Go test failure. No local Go test execution is claimed.
