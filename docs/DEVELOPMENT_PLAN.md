@@ -4423,3 +4423,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep MissingField.UseNull synthesized columns absent from source lineage.
 - The existing end-to-end ExpandTableColumn → RenameColumns → ReorderColumns regression now exercises the previously missing propagation case and validates the traced lineage graph.
 - Full Go test execution remains pending; CI job logs are currently unavailable through the connected GitHub interface.
+
+
+## P8-208 — Preserve upstream lineage through SelectColumns
+
+- Updated the lazy standard-library SelectColumns operator to inherit complete lineage entries for projected columns instead of rebuilding shallow direct mappings.
+- Preserve nested source paths and other provenance metadata through projection after ExpandTableColumn and RenameColumns.
+- Keep MissingField.UseNull synthesized fields excluded from physical source lineage.
+- When an upstream lineage entry is absent, retain the existing direct-lineage fallback.
+- Full Go test execution and CI diagnosis remain outstanding; current Actions job metadata does not expose step logs.
