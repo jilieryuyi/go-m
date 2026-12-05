@@ -126,11 +126,57 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
 func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
 	if left.Kind == TypeUnknown { return cloneType(right), true }
 	if right.Kind == TypeUnknown { return cloneType(left), true }
-	merged := MergeTypes(left, right)
-	if merged.Kind == TypeAny && left.Kind != TypeAny && right.Kind != TypeAny {
+	if !genericConstraintEvidenceCompatible(left, right) {
 		return UnknownType(), false
 	}
-	return merged, true
+	return MergeTypes(left, right), true
+}
+
+// genericConstraintEvidenceCompatible checks compatibility recursively before
+// MergeTypes widens incompatible nested positions to any. Explicit any and
+// unknown evidence remain permissive; concrete conflicts do not.
+func genericConstraintEvidenceCompatible(left, right Type) bool {
+	if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny {
+		return true
+	}
+	if left.Kind == TypeNullable && left.Item != nil {
+		if right.Kind == TypeNull { return true }
+		if right.Kind == TypeNullable && right.Item != nil { right = *right.Item }
+		left = *left.Item
+	}
+	if right.Kind == TypeNullable && right.Item != nil {
+		if left.Kind == TypeNull { return true }
+		right = *right.Item
+	}
+	if left.Kind == TypeNull || right.Kind == TypeNull { return left.Kind == right.Kind || left.Kind == TypeNull || right.Kind == TypeNull }
+	if left.Kind != right.Kind { return false }
+	switch left.Kind {
+	case TypePrimitive:
+		return left.Name == right.Name
+	case TypeList:
+		if left.Item == nil || right.Item == nil { return true }
+		return genericConstraintEvidenceCompatible(*left.Item, *right.Item)
+	case TypeTable:
+		if left.Row == nil || right.Row == nil { return true }
+		return genericConstraintEvidenceCompatible(*left.Row, *right.Row)
+	case TypeRecord:
+		rightFields := make(map[string]TypeField, len(right.Fields))
+		for _, field := range right.Fields { rightFields[field.Name] = field }
+		for _, field := range left.Fields {
+			if other, ok := rightFields[field.Name]; ok && !genericConstraintEvidenceCompatible(field.Type, other.Type) {
+				return false
+			}
+		}
+		return true
+	case TypeFunction:
+		if len(left.Parameters) != len(right.Parameters) { return false }
+		for index := range left.Parameters {
+			if _, ok := intersectParameterDomains(left.Parameters[index].Type, right.Parameters[index].Type); !ok { return false }
+		}
+		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Return), typeOrUnknown(right.Return))
+	default:
+		return left.Kind == right.Kind
+	}
 }
 
 // recordUnificationShapeCompatible applies record width, openness, and
