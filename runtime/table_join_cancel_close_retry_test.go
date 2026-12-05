@@ -267,3 +267,114 @@ func TestStreamJoinRetriesAcrossProbeKeyAndPendingOutputCancellations(t *testing
 		t.Fatalf("Close: %v", err)
 	}
 }
+
+func TestStreamLeftOuterJoinRetriesUnmatchedOutputAfterCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	payloadCalls := 0
+	leftRow := lazyRecordValue([]LazyRecordField{
+		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			cancel()
+			return TextValue("left-only"), nil
+		})},
+	})
+	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(2)})
+	iterator := &streamJoinIterator{
+		left: &sliceTableIterator{rows: []Value{leftRow}},
+		leftKeys: []string{"id"}, rightKeys: []string{"key"},
+		kind: JoinKindLeftOuter,
+		leftColumns: []TableColumn{{Name: "id"}, {Name: "payload"}},
+		initialized: true,
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}}, rows: []Value{rightRow}},
+		buckets: map[string][]int{},
+		hashable: true,
+	}
+
+	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("left-outer unmatched construction = (ok=%t, err=%v), want cancellation", ok, got)
+	}
+	if !iterator.haveLeft || !iterator.hasPendingOutput || iterator.matched {
+		t.Fatalf("left-outer checkpoint: haveLeft=%t pending=%t matched=%t",
+			iterator.haveLeft, iterator.hasPendingOutput, iterator.matched)
+	}
+	if payloadCalls != 1 || iterator.candidateIndex != 0 {
+		t.Fatalf("left-outer work: payload=%d candidate=%d, want 1/0", payloadCalls, iterator.candidateIndex)
+	}
+
+	row, ok, got := iterator.Next(NewEvaluationContext())
+	if got != nil || !ok {
+		t.Fatalf("left-outer retry = (ok=%t, err=%v), want unmatched row", ok, got)
+	}
+	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || payload.String() != "left-only" {
+		t.Fatalf("left payload=(%v, found=%t, err=%v), want left-only", payload, found, err)
+	}
+	rightKey, found, err := row.FieldWithContext("key", NewEvaluationContext())
+	if err != nil || !found || !rightKey.IsNull() {
+		t.Fatalf("right key=(%v, found=%t, err=%v), want null", rightKey, found, err)
+	}
+	if payloadCalls != 1 || iterator.haveLeft || iterator.hasPendingOutput {
+		t.Fatalf("left-outer retry duplicated work or retained state: payload=%d haveLeft=%t pending=%t",
+			payloadCalls, iterator.haveLeft, iterator.hasPendingOutput)
+	}
+	_ = iterator.Close()
+}
+
+func TestStreamRightOuterJoinRetriesUnmatchedTailAfterCancellation(t *testing.T) {
+	host, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	payloadCalls := 0
+	rightRow := lazyRecordValue([]LazyRecordField{
+		{Name: "key", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			cancel()
+			return NumberFromInt64(9), nil
+		})},
+		{Name: "payload", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			payloadCalls++
+			return TextValue("right-only"), nil
+		})},
+	})
+	iterator := &streamJoinIterator{
+		left: &sliceTableIterator{},
+		kind: JoinKindRightOuter,
+		leftColumns: []TableColumn{{Name: "id"}},
+		initialized: true,
+		rightRows: &Table{columns: []TableColumn{{Name: "key"}, {Name: "payload"}}, rows: []Value{rightRow}},
+		trackRight: true,
+		rightMatched: []bool{false},
+	}
+
+	if _, ok, got := iterator.Next(NewEvaluationContextWithContext(host)); ok || !errors.Is(got, context.Canceled) {
+		t.Fatalf("right-tail construction = (ok=%t, err=%v), want cancellation", ok, got)
+	}
+	if !iterator.leftDone || iterator.rightTailIndex != 0 || !iterator.hasPendingOutput {
+		t.Fatalf("right-tail checkpoint: leftDone=%t tailIndex=%d pending=%t",
+			iterator.leftDone, iterator.rightTailIndex, iterator.hasPendingOutput)
+	}
+	if payloadCalls != 1 {
+		t.Fatalf("right-tail field evaluations after cancellation=%d, want 1", payloadCalls)
+	}
+
+	row, ok, got := iterator.Next(NewEvaluationContext())
+	if got != nil || !ok {
+		t.Fatalf("right-tail retry = (ok=%t, err=%v), want unmatched row", ok, got)
+	}
+	key, found, err := row.FieldWithContext("key", NewEvaluationContext())
+	if err != nil || !found || key.String() != "9" {
+		t.Fatalf("right key=(%v, found=%t, err=%v), want 9", key, found, err)
+	}
+	payload, found, err := row.FieldWithContext("payload", NewEvaluationContext())
+	if err != nil || !found || payload.String() != "right-only" {
+		t.Fatalf("right payload=(%v, found=%t, err=%v), want right-only", payload, found, err)
+	}
+	if payloadCalls != 2 || iterator.rightTailIndex != 1 || iterator.hasPendingOutput {
+		t.Fatalf("right-tail retry state: fieldCalls=%d tailIndex=%d pending=%t, want 2/1/false",
+			payloadCalls, iterator.rightTailIndex, iterator.hasPendingOutput)
+	}
+	_ = iterator.Close()
+}
