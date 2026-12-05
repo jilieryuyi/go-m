@@ -16,11 +16,33 @@ import (
 // A failed/cancelled wave may have applied some sink writes, but scheduler
 // state is advanced only for validated receipts. Retrying is safe because the
 // sink is required to deduplicate by idempotency key.
+type TableIncrementalConcurrentRecoveryOptions struct {
+	MaxConcurrency int
+	// CheckpointEachWave persists the scheduler state after each dependency
+	// wave, narrowing the crash window at the cost of additional durable writes.
+	CheckpointEachWave bool
+}
+
+// ReconcileCommittedRunConcurrent preserves the original API and checkpoints
+// once at the end. Use ReconcileCommittedRunConcurrentWithOptions when durable
+// wave-by-wave progress is required.
 func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConcurrent(
 	ctx context.Context,
 	now time.Time,
 	maxConcurrency int,
 ) ([]TableIncrementalRunRecoveryReceipt, error) {
+	return c.ReconcileCommittedRunConcurrentWithOptions(ctx, now, TableIncrementalConcurrentRecoveryOptions{MaxConcurrency:maxConcurrency})
+}
+
+// ReconcileCommittedRunConcurrentWithOptions performs bounded DAG recovery.
+// When CheckpointEachWave is enabled, each fully applied dependency wave is
+// checkpointed before any dependent wave is allowed to start.
+func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConcurrentWithOptions(
+	ctx context.Context,
+	now time.Time,
+	options TableIncrementalConcurrentRecoveryOptions,
+) ([]TableIncrementalRunRecoveryReceipt, error) {
+	maxConcurrency := options.MaxConcurrency
 	if c == nil || c.Run == nil || c.Results == nil || c.Sink == nil || c.Checkpoints == nil {
 		return nil, fmt.Errorf("recovery coordinator requires run, result store, sink, and checkpoint store")
 	}
@@ -125,8 +147,12 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 			})
 			delete(pending, result.record.PlanNodeID)
 		}
+		if options.CheckpointEachWave {
+			if err := ctx.Err(); err != nil { return receipts, err }
+			if err := c.Run.Checkpoint(c.Checkpoints); err != nil { return receipts, err }
+		}
 	}
-	if len(receipts) > 0 {
+	if len(receipts) > 0 && !options.CheckpointEachWave {
 		if err := ctx.Err(); err != nil { return receipts, err }
 		if err := c.Run.Checkpoint(c.Checkpoints); err != nil { return receipts, err }
 	}
