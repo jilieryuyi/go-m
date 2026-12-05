@@ -2524,3 +2524,74 @@ func TestDistinctReservationTransfersCompleteBalanceBetweenContexts(t *testing.T
 		t.Fatalf("reservation bytes after repeated releaseState=%d, want 0", got)
 	}
 }
+
+
+func TestDistinctReservationTransferFailurePreservesOldOwner(t *testing.T) {
+	const retainedBytes int64 = 256
+
+	t.Run("retry after destination budget failure", func(t *testing.T) {
+		firstContext := NewEvaluationContext()
+		blockedContext := NewEvaluationContextWithLimits(nil, 10, retainedBytes-1)
+		iterator := &distinctTableIterator{}
+		if err := iterator.reserveResource(firstContext, tableResourceDistinctHashIndex, retainedBytes); err != nil {
+			t.Fatalf("initial reservation: %v", err)
+		}
+		old := iterator.resourceReservation
+
+		if err := iterator.reserveResource(blockedContext, tableResourceDistinctHashIndex, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+			t.Fatalf("blocked transfer error=%v, want byte limit", err)
+		}
+		if iterator.resourceReservation != old {
+			t.Fatal("failed transfer replaced the old reservation")
+		}
+		if old.Context() != firstContext || old.Bytes() != retainedBytes {
+			t.Fatalf("old reservation after failed transfer: context=%p bytes=%d", old.Context(), old.Bytes())
+		}
+
+		retryContext := NewEvaluationContext()
+		if err := iterator.reserveResource(retryContext, tableResourceDistinctHashIndex, 0); err != nil {
+			t.Fatalf("retry transfer: %v", err)
+		}
+		current := iterator.resourceReservation
+		if current == old || current.Context() != retryContext || current.Bytes() != retainedBytes {
+			t.Fatalf("retry reservation: same=%t context=%p bytes=%d", current == old, current.Context(), current.Bytes())
+		}
+		if old.Bytes() != 0 {
+			t.Fatalf("old reservation after successful retry=%d, want 0", old.Bytes())
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("Close after successful retry: %v", err)
+		}
+		if current.Bytes() != 0 || iterator.resourceReservation != nil {
+			t.Fatalf("Close did not release transferred reservation: bytes=%d reservation=%v", current.Bytes(), iterator.resourceReservation)
+		}
+	})
+
+	t.Run("close after failed transfer", func(t *testing.T) {
+		firstContext := NewEvaluationContext()
+		blockedContext := NewEvaluationContextWithLimits(nil, 10, retainedBytes-1)
+		iterator := &distinctTableIterator{}
+		if err := iterator.reserveResource(firstContext, tableResourceDistinctHashIndex, retainedBytes); err != nil {
+			t.Fatalf("initial reservation: %v", err)
+		}
+		old := iterator.resourceReservation
+		if err := iterator.reserveResource(blockedContext, tableResourceDistinctHashIndex, 0); !errors.Is(err, ErrEvaluationByteLimit) {
+			t.Fatalf("blocked transfer error=%v, want byte limit", err)
+		}
+		if iterator.resourceReservation != old || old.Bytes() != retainedBytes {
+			t.Fatal("failed transfer must leave the original reservation owned and intact")
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("Close after failed transfer: %v", err)
+		}
+		if old.Bytes() != 0 || iterator.resourceReservation != nil {
+			t.Fatalf("Close failed to release original reservation: bytes=%d reservation=%v", old.Bytes(), iterator.resourceReservation)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("repeated Close: %v", err)
+		}
+		if old.Bytes() != 0 {
+			t.Fatalf("repeated Close changed released balance: %d", old.Bytes())
+		}
+	})
+}
