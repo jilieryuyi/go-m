@@ -9364,6 +9364,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 ## P7-815 — Compact consumed generic-constraint worklist
 
+- Added amortized worklist prefix compaction to the generic subtype-bound solver; long propagation runs no longer retain every processed queue entry until solving completes.
+- Preserved pending-arc order and the in-queue de-duplication invariant. Compaction copies only entries after the currently consumed arc and resets the cursor so the first pending entry is processed next.
+- Added a self-contained 2,048-variable chain regression covering forward lower-bound and reverse upper-bound propagation across the compaction boundary.
+- Verification remains pending: exact-HEAD gofmt, `go test ./...`, race, vet, and benchmarks have not been confirmed. The latest observed Actions run failed with no job steps/logs, and no local Go execution has been performed.
+
 - Added amortized worklist prefix compaction to the generic subtype-bound solver. Long propagation runs no longer retain every processed queue entry until the solve completes.
 - Preserved pending-arc order and the existing in-queue de-duplication invariant.
 - Added a 2,048-variable chain regression covering forward lower-bound and reverse upper-bound propagation through the compaction boundary.
