@@ -730,7 +730,7 @@ func TestDependencyGraphValidateRejectsMalformedGraphStructures(t *testing.T) {
 		{name: "nil node key", mutate: func(g *DependencyGraph) { g.Nodes[nil] = nil }},
 		{name: "nil node record", mutate: func(g *DependencyGraph) { g.Nodes[a] = nil }},
 		{name: "nil dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{nil} }},
-		{name: "dangling dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{memberByName(t, program, "A")} }},
+		{name: "dangling dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{{}} }},
 		{name: "duplicate dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{b, b} }},
 		{name: "stale reverse index", mutate: func(g *DependencyGraph) { g.reverseDependencies[a] = nil }},
 		{name: "stale identity member", mutate: func(g *DependencyGraph) { g.identityMembers[MemberIdentity{Section: "Main", Member: "A"}] = []*ast.SectionMember{memberByName(t, program, "B")} }},
@@ -766,8 +766,8 @@ func TestDependencyGraphCloneSnapshotPreservesNilAndEmptyCollections(t *testing.
 		Nodes: map[*ast.SectionMember]*DependencyNode{
 			a: {Member: a, Dependencies: nil, Edges: []DependencyEdge{}},
 		},
-		reverseDependencies: map[*ast.SectionMember][]*ast.SectionMember{a: nil},
-		identityMembers: map[MemberIdentity][]*ast.SectionMember{},
+		reverseDependencies: map[*ast.SectionMember][]*ast.SectionMember{a: nil, b: {}},
+		identityMembers: map[MemberIdentity][]*ast.SectionMember{{Section: "Main", Member: "Empty"}: {}},
 		memberIdentities: map[*ast.SectionMember]MemberIdentity{},
 		Components: [][]*ast.SectionMember{{a}},
 		dependencyOrder: [][]*ast.SectionMember{{a}},
@@ -782,8 +782,14 @@ func TestDependencyGraphCloneSnapshotPreservesNilAndEmptyCollections(t *testing.
 	if _, exists := clone.reverseDependencies[a]; !exists || clone.reverseDependencies[a] != nil {
 		t.Fatal("nil reverse-index value was not preserved")
 	}
+	if clone.reverseDependencies[b] == nil {
+		t.Fatal("non-nil empty reverse-index value became nil")
+	}
 	if clone.identityMembers == nil || clone.memberIdentities == nil {
 		t.Fatal("non-nil empty identity maps were not preserved")
+	}
+	if members, exists := clone.identityMembers[MemberIdentity{Section: "Main", Member: "Empty"}]; !exists || members == nil {
+		t.Fatal("non-nil empty identity-index value became nil")
 	}
 	if err := clone.Validate(); err != nil {
 		t.Fatalf("cloned graph validation failed: %v", err)
