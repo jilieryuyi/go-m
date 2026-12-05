@@ -10747,3 +10747,7 @@ This exposes the existing generic constraint solver as a usable semantic API; it
 ## P9-34 — Generic invocation conformance (2026-12-06)
 
 Added source-level inference regressions for named generic arguments supplied out of declaration order, `let`-bound callback values, and registry-signature isolation across repeated inference runs. These tests exercise the existing parser → resolver → builtin registry → `InferTypes` path. Exact-HEAD formatting, package/full tests, race, vet, and CI remain unverified; no completion estimate change is justified.
+
+## P9-35 — Generic List/Table standard-library signatures (2026-12-06)
+
+Added `semantic.StandardLibraryRegistry`, a versioned conservative signature subset for List.Transform, List.Select, List.Accumulate, Table.SelectRows, Table.TransformRows, Table.ToRecords, and Table.FromRecords. Signatures carry generic element/state/row types through callbacks and return values. This is a semantic declaration inventory, not a complete standard library or schema-evolution model. Regression tests were added; exact-HEAD execution and CI remain unverified.
