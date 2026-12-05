@@ -131,12 +131,21 @@ func (g *DependencyGraph) Validate() error {
 			}
 		}
 	}
-	if g.Components != nil && !dependencyComponentsCoverGraph(g, g.Components) {
-		return fmt.Errorf("strongly connected component partition does not cover graph nodes exactly once")
+	expectedComponents := stronglyConnectedComponents(g)
+	if g.Components != nil {
+		if !dependencyComponentsCoverGraph(g, g.Components) {
+			return fmt.Errorf("strongly connected component partition does not cover graph nodes exactly once")
+		}
+		if !dependencyPartitionsEqual(expectedComponents, g.Components) {
+			return fmt.Errorf("stored strongly connected components do not match graph topology")
+		}
 	}
 	if g.dependencyOrder != nil {
 		if !dependencyScheduleCoversGraph(g, g.dependencyOrder) {
 			return fmt.Errorf("dependency schedule does not cover graph nodes exactly once")
+		}
+		if !dependencyPartitionsEqual(expectedComponents, g.dependencyOrder) {
+			return fmt.Errorf("dependency schedule splits or merges strongly connected components")
 		}
 		position := make(map[*ast.SectionMember]int, len(valid))
 		for componentIndex, component := range g.dependencyOrder {
@@ -810,6 +819,46 @@ func dependencyScheduleCoversGraph(graph *DependencyGraph, order [][]*ast.Sectio
 		}
 	}
 	return len(seen) == validCount
+}
+
+// dependencyPartitionsEqual compares SCC membership independently of the
+// order in which components are listed or members are stored within them.
+func dependencyPartitionsEqual(expected, actual [][]*ast.SectionMember) bool {
+	if len(expected) != len(actual) {
+		return false
+	}
+	expectedToActual := make(map[int]int)
+	actualToExpected := make(map[int]int)
+	expectedComponent := make(map[*ast.SectionMember]int)
+	actualComponent := make(map[*ast.SectionMember]int)
+	for index, component := range expected {
+		for _, member := range component {
+			expectedComponent[member] = index
+		}
+	}
+	for index, component := range actual {
+		for _, member := range component {
+			actualComponent[member] = index
+		}
+	}
+	if len(expectedComponent) != len(actualComponent) {
+		return false
+	}
+	for member, expectedIndex := range expectedComponent {
+		actualIndex, exists := actualComponent[member]
+		if !exists {
+			return false
+		}
+		if mapped, exists := expectedToActual[expectedIndex]; exists && mapped != actualIndex {
+			return false
+		}
+		if mapped, exists := actualToExpected[actualIndex]; exists && mapped != expectedIndex {
+			return false
+		}
+		expectedToActual[expectedIndex] = actualIndex
+		actualToExpected[actualIndex] = expectedIndex
+	}
+	return true
 }
 
 // dependencyComponentsCoverGraph validates the cached SCC partition's
