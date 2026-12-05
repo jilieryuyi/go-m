@@ -13,6 +13,12 @@ func TestGenericConstraintCondensationPreservesReachabilityOnGeneratedGraphs(t *
 		random := rand.New(rand.NewSource(seed))
 		constraints := NewGenericConstraintSet()
 		adjacency := make([][]int, size)
+		// Register isolated vertices as well as relation endpoints in the SCC graph.
+		for index := 0; index < size; index++ {
+			if err := constraints.AddLowerBoundAt(fmt.Sprintf("N%03d", index), primitive("number"), "seed"); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for from := 0; from < size; from++ {
 			for to := 0; to < size; to++ {
 				if from == to || random.Intn(23) != 0 {
