@@ -508,6 +508,11 @@ func (g *DependencyGraph) AffectedByChanges(changed ...*ast.SectionMember) []*as
 			dependents = g.DependentsOf(queue[cursor])
 		}
 		for _, dependent := range dependents {
+			// Reverse indexes on manually assembled graphs may be stale or
+			// malformed. Only enqueue members that still exist as valid nodes.
+			if dependent == nil || g.Nodes[dependent] == nil {
+				continue
+			}
 			if _, exists := seen[dependent]; exists {
 				continue
 			}
