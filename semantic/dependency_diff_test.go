@@ -306,3 +306,22 @@ func TestPlanIncrementalAnalysisEmptyAndNilGraphs(t *testing.T) {
 		t.Fatalf("empty diff plan = %#v, want empty", plan)
 	}
 }
+
+func TestPlanIncrementalAnalysisDetachesDiffSlices(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	member := graph.DependencyOrder()[0][0]
+	identity, _ := graph.IdentityOf(member)
+	diff := DependencyGraphDiff{
+		Added: []MemberChange{{Identity: identity, Kind: MemberAdded}},
+		Ambiguous: []MemberIdentity{identity},
+		AddedEdges: []DependencyEdgeChange{{Consumer: identity, Dependency: identity}},
+	}
+	plan := diff.PlanIncrementalAnalysis(nil, graph)
+	plan.Diff.Added[0].Kind = MemberRemoved
+	plan.Diff.Ambiguous[0].Member = "mutated"
+	plan.Diff.AddedEdges[0].Consumer.Member = "mutated"
+	if diff.Added[0].Kind != MemberAdded || diff.Ambiguous[0] != identity || diff.AddedEdges[0].Consumer != identity {
+		t.Fatal("mutating plan diff slices changed the original diff")
+	}
+}
