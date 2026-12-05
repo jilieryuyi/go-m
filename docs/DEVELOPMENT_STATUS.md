@@ -10503,3 +10503,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verifies both cancellation and cleanup causes remain discoverable, the Join remains retryable, the source factory is reopened for a fresh attempt, and byte reservations are released after successful retry and Close.
 - Existing transient-error handling and materialization rollback are exercised end-to-end; no redundant implementation branch was added.
 - Local Go execution and exact-HEAD CI validation remain pending. See `docs/P8-210.md`.
+
+### P8-210 CI observation
+
+- GitHub Actions Go workflow run #9639 for regression-test commit `af38fe7bef2f4de372e11be7200d2bf476b8bbd8` completed with failure in all four jobs (unit tests, pinned Unicode validation, lexer/parser fuzz campaigns, and static analysis/race detector).
+- The job response exposes no step details. It is not possible to determine whether the runner reached compilation or test execution.
+- Exact-HEAD validation remains unverified; no passing result is claimed.
