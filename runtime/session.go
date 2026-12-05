@@ -128,6 +128,12 @@ type EvaluationSessionStats struct {
 	CacheHistoryEvictedVersions int
 	CacheHistoryEvictedEntries int
 	CacheHistoryEvictedBytes   uint64
+	// CacheReuseRate is the fraction of current section members seeded from a
+	// compatible prior cache. It is zero when the program has no members.
+	CacheReuseRate float64
+	// MemberCompletionRate is the fraction of current section members whose
+	// values are already completed (reused or evaluated) at snapshot time.
+	MemberCompletionRate float64
 }
 
 // Stats returns a consistent snapshot of session counters and completed member
@@ -168,6 +174,10 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 	stats.CacheHistoryEvictedEntries = s.cacheHistoryEvictedEntries
 	stats.CacheHistoryEvictedBytes = s.cacheHistoryEvictedBytes
 	stats.CacheHistoryVersions = len(s.cacheHistory)
+	if stats.TotalMembers > 0 {
+		stats.CacheReuseRate = float64(stats.ReusedMembers) / float64(stats.TotalMembers)
+		stats.MemberCompletionRate = float64(stats.CompletedMembers) / float64(stats.TotalMembers)
+	}
 	for _, version := range s.cacheHistory {
 		if version.cache == nil {
 			continue
