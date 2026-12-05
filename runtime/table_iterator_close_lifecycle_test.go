@@ -503,3 +503,27 @@ func TestJoinPermanentHashIndexKeyFailureClosesAndReleasesState(t *testing.T) {
 		t.Fatal("repeated Next retried probe cleanup")
 	}
 }
+
+
+func TestTableIterateClosesPartiallyInitializedFactoryIteratorAndJoinsErrors(t *testing.T) {
+	factoryFailure := errors.New("iterator factory initialization failed")
+	closeFailure := errors.New("partial iterator cleanup failed")
+	partial := &p8130CloseErrorIterator{closeErr: closeFailure}
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return partial, factoryFailure
+	})
+	if err != nil {
+		t.Fatalf("NewLazyTable: %v", err)
+	}
+
+	iterator, iterateErr := table.Iterate()
+	if iterator != nil {
+		t.Fatal("Iterate returned an iterator after factory initialization failed")
+	}
+	if !errors.Is(iterateErr, factoryFailure) || !errors.Is(iterateErr, closeFailure) {
+		t.Fatalf("Iterate error = %v, want both factory and partial cleanup causes", iterateErr)
+	}
+	if partial.closeCalls != 1 {
+		t.Fatalf("partial iterator Close calls = %d, want exactly one", partial.closeCalls)
+	}
+}
