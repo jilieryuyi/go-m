@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 )
 
 // TableIncrementalTaskResultLister is an optional capability for stores that
@@ -138,30 +139,53 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 		return nil, err
 	}
 	receipts := make([]TableIncrementalRunRecoveryReceipt, 0)
+	pending := make([]TableIncrementalTaskExecutionResult, 0)
 	for _, record := range records {
-		if record.State != TableIncrementalTaskResultCommitted {
-			continue
+		if record.State == TableIncrementalTaskResultCommitted {
+			if record.RunID != runID || record.PlanNodeID == "" || record.IdempotencyKey == "" || record.FencingToken == 0 {
+				return receipts, fmt.Errorf("task result journal contains an invalid identity for run %q", runID)
+			}
+			pending = append(pending, record)
 		}
-		if record.RunID != runID || record.PlanNodeID == "" || record.IdempotencyKey == "" || record.FencingToken == 0 {
-			return receipts, fmt.Errorf("task result journal contains an invalid identity for run %q", runID)
+	}
+	for len(pending) > 0 {
+		progress := false
+		next := pending[:0]
+		for _, record := range pending {
+			state, exists := incrementalTaskState(c.Run, record.PlanNodeID)
+			if !exists {
+				return receipts, fmt.Errorf("task result references unknown task %q", record.PlanNodeID)
+			}
+			if state == TableIncrementalTaskPending {
+				next = append(next, record)
+				continue
+			}
+			if state != TableIncrementalTaskReady && state != TableIncrementalTaskRunning && state != TableIncrementalTaskSucceeded {
+				return receipts, fmt.Errorf("cannot recover committed task %q in scheduler state %q", record.PlanNodeID, state)
+			}
+			sinkReceipt, err := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
+			if err != nil {
+				return receipts, err
+			}
+			if sinkReceipt.IdempotencyKey != record.IdempotencyKey ||
+				sinkReceipt.FencingToken < record.FencingToken ||
+				sinkReceipt.PayloadHash != sinkPayloadHash(record.Result) {
+				return receipts, fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
+			}
+			if err := applyCommittedTaskResultByKey(c.Run, record, now); err != nil {
+				return receipts, err
+			}
+			receipts = append(receipts, TableIncrementalRunRecoveryReceipt{
+				PlanNodeID: record.PlanNodeID,
+				Result: cloneTaskExecutionResult(record),
+				Sink: sinkReceipt,
+			})
+			progress = true
 		}
-		sinkReceipt, err := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
-		if err != nil {
-			return receipts, err
+		if !progress && len(next) > 0 {
+			return receipts, fmt.Errorf("committed task recovery is blocked by unresolved dependencies: %d task(s)", len(next))
 		}
-		if sinkReceipt.IdempotencyKey != record.IdempotencyKey ||
-			sinkReceipt.FencingToken < record.FencingToken ||
-			sinkReceipt.PayloadHash != sinkPayloadHash(record.Result) {
-			return receipts, fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
-		}
-		if err := applyCommittedTaskResultByKey(c.Run, record, now); err != nil {
-			return receipts, err
-		}
-		receipts = append(receipts, TableIncrementalRunRecoveryReceipt{
-			PlanNodeID: record.PlanNodeID,
-			Result: cloneTaskExecutionResult(record),
-			Sink: sinkReceipt,
-		})
+		pending = append([]TableIncrementalTaskExecutionResult(nil), next...)
 	}
 	if len(receipts) == 0 {
 		return receipts, nil
@@ -169,8 +193,6 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 	if err := c.Run.Checkpoint(c.Checkpoints); err != nil {
 		return receipts, err
 	}
-	return receipts, nil
-}
 
 func applyCommittedTaskResultByKey(run *TableIncrementalExecutionRun, record TableIncrementalTaskExecutionResult, now time.Time) error {
 	if run == nil {
@@ -207,4 +229,18 @@ func applyCommittedTaskResultByKey(run *TableIncrementalExecutionRun, record Tab
 	run.snapshot.UpdatedAt = now
 	run.updateRunStateLocked()
 	return nil
+}
+
+
+func incrementalTaskState(run *TableIncrementalExecutionRun, planNodeID string) (TableIncrementalTaskState, bool) {
+	if run == nil {
+		return "", false
+	}
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	index, ok := run.taskIndex[planNodeID]
+	if !ok {
+		return "", false
+	}
+	return run.snapshot.Tasks[index].State, true
 }
