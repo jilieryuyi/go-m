@@ -10288,6 +10288,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P8-199 — Resume Join → Filter → Project after cancellation
+
+- Added `runtime/table_join_filter_project_retry_test.go`.
+- Injects cancellation while a downstream projected lazy payload is evaluated after Join has matched a row and Filter has accepted it.
+- Verifies retry does not pull the left source again, re-evaluate the completed join key, or rerun the filter predicate; the projected result is completed and the source closes exactly once.
+- Runtime execution and exact-HEAD CI validation are pending; no local test pass is claimed. See `docs/P8-199.md`.
+
 ## P8-198 — Retry lazy Group after transient source failure
 
 - Added `runtime/table_group_lazy_source_retry_test.go`.
