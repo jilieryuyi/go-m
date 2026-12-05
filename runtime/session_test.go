@@ -1125,3 +1125,66 @@ func TestIncrementalSessionReturnsCacheRetentionReport(t *testing.T) {
 		t.Fatalf("next session reused members = %d; want 1", stats.ReusedMembers)
 	}
 }
+
+
+func TestIncrementalSessionReportsEnvironmentCacheRejection(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Host", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	previous, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := previous.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("Later", NumberFromInt64(2)); err != nil {
+		t.Fatal(err)
+	}
+
+	next, _, report, err := NewIncrementalEvaluationSessionWithReport(previous, program, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.PreviousValues != 1 || report.Retained != 1 {
+		t.Fatalf("structural retention report = %+v; want one structurally eligible value", report)
+	}
+	if report.EnvironmentMatched || report.EnvironmentRejected != 1 {
+		t.Fatalf("environment rejection report = %+v; want mismatch and one rejected value", report)
+	}
+	if got := next.Stats().ReusedMembers; got != 0 {
+		t.Fatalf("reused members = %d; want 0 after environment mutation", got)
+	}
+}
+
+func TestIncrementalSessionReportsMatchingEnvironment(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	previous, err := NewEvaluationSession(nil, program, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := previous.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	next, _, report, err := NewIncrementalEvaluationSessionWithReport(previous, program, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !report.EnvironmentMatched || report.EnvironmentRejected != 0 || report.Retained != 1 {
+		t.Fatalf("environment match report = %+v; want matching environment and one retained value", report)
+	}
+	if got := next.Stats().ReusedMembers; got != 1 {
+		t.Fatalf("reused members = %d; want 1", got)
+	}
+}
