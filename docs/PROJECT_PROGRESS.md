@@ -2553,3 +2553,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-725: added an opt-in, per-execution-context revision run coordinator. It serializes the full plan/evaluate/publish lifecycle for concurrent callers sharing a coordinator, while allowing different execution contexts to proceed independently. Lock entries are reference-counted and removed when idle. Added same-context de-duplication, cross-context concurrency, and invalid-input tests. CI/runtime race validation remains pending.
+
+
+- P7-726: made revision coordinator lock acquisition cancellation-aware. Queued same-context runs now return promptly when their context is cancelled; acquisition checks cancellation both before waiting and immediately after taking the lock token. Added waiter-cancellation and pre-cancelled-context tests. CI/race-detector validation pending.
