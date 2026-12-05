@@ -3236,3 +3236,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Canonical bound indexing now uses fixed-size SHA-256 keys instead of allocating a second large string for each structural encoding. Full encodings are retained and byte-compared within digest buckets, preserving collision-safe structural equality.
 - Added coverage that equivalent function types with distinct diagnostic parameter names merge their provenance paths correctly.
 - Performance measurements and test execution remain pending runner availability.
+
+
+## P9-31 — StringWriter encoding path
+
+- Structural type encoding now uses io.StringWriter.WriteString where available, avoiding temporary byte-slice conversion for string fields; generic io.Writer compatibility is retained.
+- Added byte-for-byte equivalence coverage for both writer paths. Existing nested-type encoding benchmarks cover depths 4, 16, and 64.
