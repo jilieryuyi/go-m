@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
-	"time"
 )
 
 // FileTableIncrementalTaskCompletionManifestStore persists immutable task
@@ -211,4 +210,3 @@ func sameTaskCompletionManifest(a, b TableIncrementalTaskCompletionManifest) boo
 
 var _ TableIncrementalTaskCompletionManifestStore = (*FileTableIncrementalTaskCompletionManifestStore)(nil)
 
-var _ = time.Time{}
