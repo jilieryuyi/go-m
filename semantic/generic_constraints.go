@@ -268,6 +268,9 @@ type fingerprintedGenericBound struct {
 // type identity. Multiple diagnostic spellings of the same type are folded
 // into one entry while their provenance paths are retained deterministically.
 func canonicalGenericFingerprintBounds(bounds []Type, sources map[string]string) []fingerprintedGenericBound {
+	if len(bounds) == 0 {
+		return nil
+	}
 	byEncoding := make(map[string]fingerprintedGenericBound, len(bounds))
 	for _, bound := range bounds {
 		encoding := encodeTypeFingerprint(bound)
@@ -276,8 +279,10 @@ func canonicalGenericFingerprintBounds(bounds []Type, sources map[string]string)
 		if !exists {
 			entry = fingerprintedGenericBound{encoding: encoding}
 		}
-		if source := sources[bound.String()]; source != "" {
-			entry.source = combineGenericBoundSources(entry.source, source)
+		if len(sources) != 0 {
+			if source := sources[bound.String()]; source != "" {
+				entry.source = combineGenericBoundSources(entry.source, source)
+			}
 		}
 		byEncoding[key] = entry
 	}
