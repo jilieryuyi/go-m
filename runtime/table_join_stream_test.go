@@ -192,8 +192,8 @@ func TestStreamJoinTerminalErrorClosesAndReleasesBuildState(t *testing.T) {
 		iterator.fallbackRows != nil || iterator.candidates != nil || iterator.currentLeft.IsValid() {
 		t.Fatal("Join retained build/probe state after terminal failure")
 	}
-	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
-		t.Fatalf("Next after terminal close = (ok=%v, err=%v); want exhausted", ok, err)
+	if _, ok, err := iterator.Next(NewEvaluationContext()); ok || !errors.Is(err, readErr) || !errors.Is(err, closeErr) {
+		t.Fatalf("Next after terminal close = (ok=%v, err=%v); want replayed read and close errors", ok, err)
 	}
 }
 
