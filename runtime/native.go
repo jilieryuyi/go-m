@@ -113,7 +113,16 @@ func (f *NativeFunction) invokeWithPresence(arguments []Value, supplied []bool, 
 	if f.Lazy != nil {
 		return Value{}, fmt.Errorf("%w: %s requires lazy invocation", ErrInvalidNativeFunction, f.Name)
 	} else if f.PresenceAware != nil {
-		value, err = f.PresenceAware(arguments, append([]bool(nil), supplied...), context)
+		// Direct Invoke callers may provide only the positional prefix. Keep
+		// the presence-aware contract parameter-aligned by materializing the
+		// omitted optional suffix as null values.
+		normalized := make([]Value, len(f.Parameters))
+		copy(normalized, arguments)
+		for index := len(arguments); index < len(normalized); index++ {
+			normalized[index] = NullValue()
+		}
+		presence := append([]bool(nil), supplied...)
+		value, err = f.PresenceAware(normalized, presence, context)
 	} else if f.Contextual != nil {
 		value, err = f.Contextual(arguments, context)
 	} else {
