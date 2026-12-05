@@ -689,6 +689,8 @@ func joinStructuralBranchTypes(a, b Type) (Type, bool) {
 		joined, ok := joinNestedBranchTypes(left, right)
 		if !ok { return Type{}, false }
 		return Type{Kind: TypeTable, Row: typePointer(joined)}, true
+	case TypeFunction:
+		return joinFunctionBranchTypes(a, b)
 	case TypeRecord:
 		// A branch result must describe fields guaranteed by neither branch
 		// alone. Keep the stable left-hand field order, append right-only fields,
@@ -725,6 +727,44 @@ func joinStructuralBranchTypes(a, b Type) (Type, bool) {
 	default:
 		return Type{}, false
 	}
+}
+
+// joinFunctionBranchTypes computes a safe common function contract.
+ // Parameter domains are contravariant: the resulting callable contract may
+ // accept only values accepted by both branch functions. Return types are
+ // covariant and therefore use the ordinary recursive common-type join.
+func joinFunctionBranchTypes(a, b Type) (Type, bool) {
+	if len(a.Parameters) != len(b.Parameters) { return Type{}, false }
+	joined := Type{Kind: TypeFunction, Parameters: make([]FunctionTypeParameter, len(a.Parameters))}
+	for index, left := range a.Parameters {
+		right := b.Parameters[index]
+		if left.Name != right.Name { return Type{}, false }
+		parameterType, ok := narrowerFunctionParameterType(left.Type, right.Type)
+		if !ok { return Type{}, false }
+		joined.Parameters[index] = FunctionTypeParameter{
+			Name: left.Name,
+			Type: parameterType,
+			// A common callable contract can promise omission only when
+			// both implementations accept omission.
+			Optional: left.Optional && right.Optional,
+		}
+	}
+	result, ok := joinNestedBranchTypes(typeOrUnknown(a.Return), typeOrUnknown(b.Return))
+	if !ok { return Type{}, false }
+	joined.Return = typePointer(result)
+	return joined, true
+}
+
+// narrowerFunctionParameterType finds a parameter domain accepted by both
+// functions. It deliberately avoids inventing an intersection type.
+func narrowerFunctionParameterType(a, b Type) (Type, bool) {
+	if a.Kind == TypeUnknown { return cloneType(b), true }
+	if b.Kind == TypeUnknown { return cloneType(a), true }
+	if a.Kind == TypeAny && b.Kind == TypeAny { return Type{Kind: TypeAny}, true }
+	if a.Kind == TypeAny || b.Kind == TypeAny { return Type{}, false }
+	if IsAssignable(a, b) { return cloneType(a), true }
+	if IsAssignable(b, a) { return cloneType(b), true }
+	return Type{}, false
 }
 
 func joinNestedBranchTypes(a, b Type) (Type, bool) {
