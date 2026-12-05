@@ -377,3 +377,29 @@ func TestDependencyOrderManualGraphRetainsOnDemandFallback(t *testing.T) {
 		t.Fatalf("manual graph fallback lost dependency-first order: %#v", first)
 	}
 }
+
+func TestDependencyGraphIdentityCountMatchesDetachedMemberLookup(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2; A = 3;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	cases := []struct {
+		identity MemberIdentity
+		want int
+	}{
+		{MemberIdentity{Section: "Main", Member: "A"}, 2},
+		{MemberIdentity{Section: "Main", Member: "B"}, 1},
+		{MemberIdentity{Section: "Main", Member: "Missing"}, 0},
+	}
+	for _, test := range cases {
+		got := graph.IdentityCount(test.identity)
+		if got != test.want {
+			t.Errorf("IdentityCount(%v) = %d; want %d", test.identity, got, test.want)
+		}
+		if members := graph.MembersWithIdentity(test.identity); len(members) != got {
+			t.Errorf("MembersWithIdentity(%v) returned %d; IdentityCount returned %d", test.identity, len(members), got)
+		}
+	}
+	var nilGraph *DependencyGraph
+	if got := nilGraph.IdentityCount(MemberIdentity{Section: "Main", Member: "A"}); got != 0 {
+		t.Fatalf("nil graph IdentityCount = %d; want 0", got)
+	}
+}
