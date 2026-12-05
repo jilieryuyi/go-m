@@ -11635,3 +11635,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Routed List.Intersect and List.Difference through this path, closing the eager outer-list and ordinary first-list materialization gaps.
 - Added end-to-end M source coverage for both operations with thunk-backed outer and inner lists.
 - Exact-HEAD validation remains pending; no Go test, formatting, race, vet, or fuzz pass is claimed.
+
+
+### P9-88 — Resumable set-membership preparation (2026-12-06)
+
+- Added a persistent membership-index builder retaining its iterator, successfully indexed prefix, and pending item.
+- Intersect/Difference now resume membership preparation after transient row/byte budget errors rather than rebuilding completed index entries.
+- Split membership preparation from first-input streaming so output generation reuses the prepared indexes.
+- Added retry tests for partial membership construction. Exact-HEAD CI remains unverified because Actions jobs fail before exposing executed steps or logs.
