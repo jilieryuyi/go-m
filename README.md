@@ -12,6 +12,7 @@ See:
 - [P39 — Recursive type fingerprint back-reference identity](docs/P39-RECURSIVE-FINGERPRINT-BACKREFERENCES.md)
 - [P40 — Subtype-cycle propagation invariants](docs/P40-SUBTYPE-CYCLE-PROPAGATION.md)
 - [P41 — SCC decomposition reference verification](docs/P41-SCC-REFERENCE-VERIFICATION.md)
+- [P42 — SCC-topological propagation scheduling](docs/P42-SCC-TOPOLOGICAL-SCHEDULING.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
