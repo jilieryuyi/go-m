@@ -16,6 +16,29 @@ func TestTypeFromASTNormalizesPrimitiveAndNullableTypes(t *testing.T) {
 	if TypeFromAST(&ast.PrimitiveType{Name: "null"}).Kind != TypeNull { t.Fatal("null should normalize to TypeNull") }
 }
 
+func TestTypeFromASTMakesOptionalFunctionParametersNullable(t *testing.T) {
+	function := TypeFromAST(&ast.FunctionType{
+		Parameters: []*ast.FunctionTypeParameter{
+			{Name: &ast.Identifier{Name: "required"}, Type: &ast.PrimitiveType{Name: "number"}},
+			{Name: &ast.Identifier{Name: "optional"}, Type: &ast.PrimitiveType{Name: "text"}, Optional: true},
+			{Name: &ast.Identifier{Name: "alreadyNullable"}, Type: &ast.NullableType{Inner: &ast.PrimitiveType{Name: "logical"}}, Optional: true},
+		},
+		Return: &ast.PrimitiveType{Name: "any"},
+	})
+	if len(function.Parameters) != 3 {
+		t.Fatalf("parameter count = %d, want 3", len(function.Parameters))
+	}
+	if function.Parameters[0].Type.Kind != TypePrimitive {
+		t.Fatalf("required parameter type = %s, want number", function.Parameters[0].Type)
+	}
+	if got := function.Parameters[1].Type.String(); got != "text?" {
+		t.Fatalf("optional parameter type = %s, want text?", got)
+	}
+	if got := function.Parameters[2].Type.String(); got != "logical?" {
+		t.Fatalf("already nullable optional parameter type = %s, want logical?", got)
+	}
+}
+
 func TestTypeFromASTBuildsStructuralTypes(t *testing.T) {
 	source := &ast.RecordType{Open: true, Fields: []*ast.RecordTypeField{
 		{Name: &ast.Identifier{Name: "Name"}, Type: &ast.PrimitiveType{Name: "text"}},
@@ -349,7 +372,7 @@ func TestMergeTypesOpenAndClosedRecordCompatibility(t *testing.T) {
 }
 
 
-func TestFunctionAssignableRequiresCompatibleNamedParameters(t *testing.T) {
+func TestFunctionAssignableIgnoresFormalParameterNames(t *testing.T) {
 	number := primitive("number")
 	function := func(name string) Type {
 		return Type{
@@ -358,17 +381,16 @@ func TestFunctionAssignableRequiresCompatibleNamedParameters(t *testing.T) {
 			Return: typePointer(number),
 		}
 	}
-	if !IsAssignable(function("value"), function("value")) {
-		t.Fatal("identical named parameter signatures should be compatible")
+	cases := [][2]Type{
+		{function("value"), function("value")},
+		{function("value"), function("input")},
+		{function("value"), function("")},
+		{function(""), function("value")},
 	}
-	if IsAssignable(function("value"), function("input")) {
-		t.Fatal("different named parameters must not be compatible for named-argument calls")
-	}
-	if IsAssignable(function("value"), function("")) || IsAssignable(function(""), function("value")) {
-		t.Fatal("a missing parameter name must not silently satisfy a named-argument contract")
-	}
-	if !IsAssignable(function(""), function("")) {
-		t.Fatal("two positional-only unnamed signatures should remain compatible")
+	for index, pair := range cases {
+		if !IsAssignable(pair[0], pair[1]) {
+			t.Fatalf("case %d: parameter names must not affect function conformance: %s -> %s", index, pair[0], pair[1])
+		}
 	}
 }
 
@@ -395,7 +417,7 @@ func TestFunctionAssignableVarianceMatrix(t *testing.T) {
 		{"rejects broader result", fn(number, false, any), fn(number, false, number), false},
 		{"optional source satisfies required target", fn(number, true, number), fn(number, false, number), true},
 		{"required source rejects optional target", fn(number, false, number), fn(number, true, number), false},
-		{"parameter name is part of named-call contract", fn(number, false, number), Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: number}}, Return: typePointer(number)}, false},
+		{"parameter names do not affect conformance", fn(number, false, number), Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: number}}, Return: typePointer(number)}, true},
 		{"incompatible parameter type", fn(text, false, number), fn(number, false, number), false},
 	}
 	for _, tc := range cases {
