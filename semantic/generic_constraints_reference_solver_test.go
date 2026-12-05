@@ -384,3 +384,43 @@ func TestAppendUniqueGenericTypeIndexedMatchesLinearSemantics(t *testing.T) {
 		})
 	}
 }
+
+func referenceCombineGenericBoundSources(first, second string) string {
+	paths := make(map[string]struct{})
+	for _, source := range []string{first, second} {
+		for _, path := range strings.Split(source, ";") {
+			path = strings.TrimSpace(path)
+			if path == "" || path == "unspecified" { continue }
+			paths[path] = struct{}{}
+		}
+	}
+	if len(paths) == 0 { return "unspecified" }
+	ordered := make([]string, 0, len(paths))
+	for path := range paths { ordered = append(ordered, path) }
+	sort.Strings(ordered)
+	return strings.Join(ordered, "; ")
+}
+
+func TestCombineGenericBoundSourcesFastPathsMatchReference(t *testing.T) {
+	tests := []struct {
+		name, first, second string
+	}{
+		{name:"same path", first:"argument.value", second:"argument.value"},
+		{name:"one unspecified", first:"unspecified", second:"argument.value"},
+		{name:"empty and unspecified", first:"", second:"unspecified"},
+		{name:"two paths ascending", first:"argument.a", second:"argument.b"},
+		{name:"two paths descending", first:"argument.z", second:"argument.a"},
+		{name:"duplicate in compound path", first:"argument.a; argument.b", second:"argument.a"},
+		{name:"whitespace normalization", first:" argument.a ", second:"argument.b"},
+		{name:"unspecified in compound path", first:"unspecified; argument.a", second:""},
+		{name:"empty components", first:"; argument.a;;", second:"argument.a"},
+	}
+	for _, test := range tests {
+		t.Run(test.name,func(t *testing.T) {
+			got := combineGenericBoundSources(test.first,test.second)
+			want := referenceCombineGenericBoundSources(test.first,test.second)
+			if got != want { t.Fatalf("combine(%q, %q) = %q, want %q",test.first,test.second,got,want) }
+		})
+	}
+}
+
