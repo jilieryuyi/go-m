@@ -1,6 +1,10 @@
 package runtime
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/jilieryuyi/go-m/semantic"
+)
 
 // tableSelectColumns implements Table.SelectColumns with MissingField semantics.
 // It preserves the requested order and keeps row production lazy.
@@ -45,7 +49,7 @@ func tableSelectColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 			case 1:
 				continue
 			case 2:
-				column = TableColumn{Name: name, TypeName: "any", Optional: true}
+				column = TableColumn{Name: name, TypeName: semantic.AnyType().String(), Type: typePointer(semantic.AnyType()), Optional: true}
 				missing[name] = struct{}{}
 			}
 		}
