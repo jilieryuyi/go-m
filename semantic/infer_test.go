@@ -1175,3 +1175,41 @@ func TestInferTypesConditionalNullabilityAndAnyJoins(t *testing.T) {
 		})
 	}
 }
+
+func TestInferTypesStructuralConditionalBranchJoins(t *testing.T) {
+	cases := []struct {
+		name string
+		source string
+		want string
+	}{
+		{name: "record primitive fields", source: "if true then [Value = 1] else [Value = 2]", want: "record{Value: number}"},
+		{name: "record nullable field", source: "if true then [Value = 1] else [Value = null]", want: "record{Value: number?}"},
+		{name: "nested record", source: "if true then [Nested = [Value = 1]] else [Nested = [Value = null]]", want: "record{Nested: record{Value: number?}}"},
+		{name: "list elements", source: "if true then {1, 2} else {null}", want: "list<number?>"},
+		{name: "table rows", source: "if true then #table({\"Value\"}, {{1}}) else #table({\"Value\"}, {{null}})", want: "table<record{Value: number?}>"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			program, inferred := inferSource(t, test.source)
+			if got := inferred.Types[program.Expression].String(); got != test.want {
+				t.Fatalf("inferred type = %s, want %s; diagnostics=%#v", got, test.want, inferred.Diagnostics)
+			}
+			if len(inferred.Diagnostics) != 0 {
+				t.Fatalf("unexpected diagnostics: %#v", inferred.Diagnostics)
+			}
+		})
+	}
+}
+
+func TestJoinStructuralBranchTypesRejectsShapeWidening(t *testing.T) {
+	left := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "A", Type: primitive("number")}}}
+	right := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "B", Type: primitive("number")}}}
+	if _, ok := joinStructuralBranchTypes(left, right); ok {
+		t.Fatal("records with different field sets must not be structurally joined")
+	}
+	optional := cloneType(left)
+	optional.Fields[0].Optional = true
+	if _, ok := joinStructuralBranchTypes(left, optional); ok {
+		t.Fatal("records with different field optionality must not be structurally joined")
+	}
+}
