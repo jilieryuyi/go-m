@@ -3,6 +3,7 @@ package semantic
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 
 	"github.com/jilieryuyi/go-m/ast"
@@ -943,6 +944,11 @@ func narrowerRecordParameterType(a, b Type) (Type, bool) {
 			Name:right.Name, Type:cloneType(right.Type), Optional:right.Optional,
 		})
 	}
+	// Record field order is not semantically significant. Sort the meet so
+	// reversing operands cannot perturb diagnostics, fingerprints, or caches.
+	sort.Slice(result.Fields, func(i, j int) bool {
+		return result.Fields[i].Name < result.Fields[j].Name
+	})
 	return result, true
 }
 
