@@ -255,6 +255,7 @@ type GenericInferenceCache struct {
 	entries map[string]map[string]Type
 	order []string
 	orderHead int
+	orderIndex map[string]int
 	capacity int
 	hits uint64
 	misses uint64
@@ -266,7 +267,7 @@ type GenericInferenceCache struct {
 func NewGenericInferenceCache(maxEntries ...int) *GenericInferenceCache {
 	capacity := 256
 	if len(maxEntries) > 0 && maxEntries[0] > 0 { capacity = maxEntries[0] }
-	return &GenericInferenceCache{entries: make(map[string]map[string]Type), capacity: capacity}
+	return &GenericInferenceCache{entries: make(map[string]map[string]Type), orderIndex: make(map[string]int), capacity: capacity}
 }
 
 // Get returns a detached cached substitution when the constraint fingerprint exists.
@@ -300,7 +301,7 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 	}
 	if c.capacity <= 0 { c.capacity = 256 }
 	for len(c.entries) >= c.capacity {
-		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead)
+		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex)
 		if !ok {
 			break
 		}
@@ -310,6 +311,7 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 		}
 	}
 	c.entries[key] = value
+	c.orderIndex[key] = len(c.order)
 	c.order = append(c.order, key)
 }
 
@@ -319,7 +321,7 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	key := constraints.Fingerprint()
 	c.mu.Lock()
 	delete(c.entries, key)
-	compactGenericCacheFIFO(&c.order, &c.orderHead)
+	deleteGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex, key)
 	c.mu.Unlock()
 }
 
@@ -330,6 +332,7 @@ func (c *GenericInferenceCache) Clear() {
 	c.entries = make(map[string]map[string]Type)
 	c.order = nil
 	c.orderHead = 0
+	c.orderIndex = make(map[string]int)
 	c.mu.Unlock()
 }
 
