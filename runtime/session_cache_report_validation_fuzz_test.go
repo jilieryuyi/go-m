@@ -27,7 +27,7 @@ func validCacheRetentionReportForFuzz() MemberValueCacheRetentionReport {
 }
 
 func FuzzMemberValueCacheRetentionReportValidation(f *testing.F) {
-	for mode := byte(0); mode < 12; mode++ {
+	for mode := byte(0); mode < 13; mode++ {
 		f.Add(mode, byte(1))
 	}
 	f.Fuzz(func(t *testing.T, mode, delta byte) {
@@ -36,7 +36,7 @@ func FuzzMemberValueCacheRetentionReportValidation(f *testing.F) {
 			t.Fatalf("valid seed report rejected: %v", err)
 		}
 		increment := int(delta%7) + 1
-		switch mode % 12 {
+		switch mode % 13 {
 		case 0:
 			report.CandidatesExamined += increment
 		case 1:
@@ -61,6 +61,8 @@ func FuzzMemberValueCacheRetentionReportValidation(f *testing.F) {
 			report.EnvironmentMatched = false
 		case 11:
 			report.CandidateReports[0].PreviousValues += increment
+		case 12:
+			report.PreviousValues = -increment
 		}
 		if err := report.Validate(); err == nil {
 			t.Fatalf("validator accepted corrupted report (mode=%d delta=%d): %+v", mode, delta, report)
