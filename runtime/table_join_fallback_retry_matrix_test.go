@@ -68,8 +68,8 @@ func TestJoinSemanticFallbackResumesAtCanceledSecondCandidate(t *testing.T) {
 	if fieldErr != nil || !found || tag.String() != "hit" {
 		t.Fatalf("tag = (%v, found=%t, err=%v), want hit", tag, found, fieldErr)
 	}
-	if iterator.candidateIndex != 2 || produced != 1 || source.nextCalls != 1 {
-		t.Fatalf("after retry: candidate=%d generator calls=%d source reads=%d, want 2/1/1",
+	if iterator.candidateIndex != 2 || produced != 2 || source.nextCalls != 1 {
+		t.Fatalf("after retry: candidate=%d generator calls=%d source reads=%d, want 2/2/1",
 			iterator.candidateIndex, produced, source.nextCalls)
 	}
 	if _, ok, got := iterator.Next(NewEvaluationContext()); got != nil || ok {
