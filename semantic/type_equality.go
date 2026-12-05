@@ -40,3 +40,29 @@ func typesEqualGraph(left, right *Type, active map[typePair]bool) bool {
 	}
 	return true
 }
+
+
+// typeGraphHasCycle detects pointer cycles across every graph edge.
+func typeGraphHasCycle(root Type) bool {
+	active := make(map[*Type]bool)
+	visited := make(map[*Type]bool)
+	var visitValue func(Type) bool
+	var visitPointer func(*Type) bool
+	visitPointer = func(node *Type) bool {
+		if node == nil { return false }
+		if active[node] { return true }
+		if visited[node] { return false }
+		active[node] = true
+		if visitValue(*node) { return true }
+		delete(active, node)
+		visited[node] = true
+		return false
+	}
+	visitValue = func(node Type) bool {
+		if visitPointer(node.Item) || visitPointer(node.Row) || visitPointer(node.Return) { return true }
+		for index := range node.Fields { if visitValue(node.Fields[index].Type) { return true } }
+		for index := range node.Parameters { if visitValue(node.Parameters[index].Type) { return true } }
+		return false
+	}
+	return visitValue(root)
+}
