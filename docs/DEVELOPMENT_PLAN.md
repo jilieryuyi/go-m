@@ -5385,3 +5385,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Compare controlled rebuild output with independent full builds across add/remove, rewire, cycle introduction and cycle removal transitions.
 - Validate both snapshots, require empty semantic diff, and assert the previous snapshot remains unchanged.
 - P10-31: define snapshot identity/version metadata and explicit invalidation semantics for downstream analysis plans.
+
+
+## P10-31 / P10-32 — Snapshot versions and plan binding
+
+- Assign process-local unique versions to builder-created snapshots and preserve versions through `CloneSnapshot`.
+- Bind incremental analysis plans to their previous/current source versions and provide an explicit stale-snapshot validation method.
+- Verify correct snapshot pairs, clone compatibility, and rejection of independently rebuilt equivalent snapshots.
+- P10-33: add plan invalidation helpers and tests for edit-session transitions, while keeping versions process-local and separate from semantic identity.
