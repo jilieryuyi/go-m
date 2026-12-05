@@ -9394,3 +9394,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Merge stages changes in a detached clone and publishes only after all constraints validate; invalid input cannot partially mutate the receiver.
 - Added coverage for provenance preservation, source/receiver isolation, invalid-relation rollback, and nil contracts.
 - Exact-HEAD gofmt, tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P7-818 — Deterministic generic constraint fingerprints
+
+- Added SHA-256 fingerprints over generic lower/upper bounds, provenance, and subtype relations for safe memoization keys.
+- Relation order is normalized; bound evidence order is retained because it can affect diagnostic ordering. Length-prefixed encoding avoids ambiguous field concatenation.
+- Nil and empty sets share an identity; fingerprinting is read-only and standard-library-only.
+- Added regressions for order stability, state/provenance invalidation, and nil/read-only behavior.
+- Exact-HEAD gofmt, tests, race, vet, and CI remain unverified; no passing result is claimed.
