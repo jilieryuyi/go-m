@@ -8766,3 +8766,5 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added revision-bound snapshot and save APIs; terminal checkpoint state is checked against the actual revision lifecycle.
 - Documented that checkpoint persistence and cache commit are not one cross-resource atomic transaction; durable adapters must provide coordination or idempotent recovery.
 - Added tests for identity binding, validation, copy isolation, ordering, deletion, and terminal-state consistency. Validation pending.
+
+- P7-740 hardening: checkpoint store now enforces monotonic state transitions (`running` → `prepared` → `committed`, or cancellation before commit); terminal states cannot be reopened. Added transition regression tests.
