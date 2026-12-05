@@ -10545,3 +10545,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Go workflow run #9664 for regression-test commit `b0d0d0cd12fbede4abce92a17278563cdbf127e2` completed with failure in all four jobs.
 - GitHub returned no step details for these jobs. The metadata does not establish whether the test commands ran or why the jobs failed; exact-HEAD validation remains unverified.
+
+## P8-214 — Full Outer Join match-state publication
+
+- Added `TestStreamFullOuterJoinCommitsRightMatchOnlyAfterRetryPublishes`.
+- Exercises successive cancellation during lazy probe-key preparation and matched-output construction.
+- Verifies `rightMatched` and candidate cursor remain uncommitted until publication, and the matched right row is not duplicated in the unmatched tail.
+- Existing staging/commit order already provides the required behavior; no duplicate production state was introduced. See `docs/P8-214.md`.
+- CI execution status must be checked before treating this regression as validated.
