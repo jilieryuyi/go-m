@@ -35,7 +35,7 @@ func TestAnalysisResultValidateChecksAggregateDiagnosticStream(t *testing.T) {
 }
 
 func TestAnalysisResultValidatePreservesDistinctDiagnosticLocations(t *testing.T) {
-	program := parseProgramForResolution(t, "section Main; A = Missing; B = Missing;")
+	program := parseProgramForResolution(t, "section Main; A = MissingSection!X; B = MissingSection!X;")
 	result := AnalyzeProgram(program, nil)
 	if len(result.Diagnostics) < 2 {
 		t.Fatalf("diagnostics = %d; want separate findings at separate source locations", len(result.Diagnostics))
