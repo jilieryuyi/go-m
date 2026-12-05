@@ -2826,3 +2826,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This advances execution/recovery infrastructure, not M language feature coverage; compatibility estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD formatting, unit, race, vet, and CI checks remain pending.
 
+
+
+## P7-773 — Deterministic recovery plan and durable publication (2026-12-05)
+
+- Added deterministic recovery plan generation from a successful preflight and a repeated strict audit.
+- Each committed operation becomes an explicit sorted action; already reconciled tasks are omitted.
+- Added immutable checksummed plan persistence with content-derived identity and strict load-time validation.
+- Plan generation/publication is read-only with respect to scheduler and sink; it does not execute recovery actions.
+- This advances execution/recovery infrastructure, not M language feature coverage; compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD formatting, unit, race, vet, and CI checks remain pending.
+
