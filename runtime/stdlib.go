@@ -455,6 +455,7 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunctionWithOptional("Table.RemoveMatchingRows", []string{"table", "rows", "equationCriteria"}, []int{2}, tableRemoveMatchingRows),
 			stdlibFunctionWithOptional("Table.ReplaceMatchingRows", []string{"table", "replacements", "equationCriteria"}, []int{2}, tableReplaceMatchingRows),
 			stdlibFunction("Table.ReverseRows", []string{"table"}, tableUnary, tableReverseRows),
+			stdlibFunction("Table.Sort", []string{"table", "comparisonCriteria"}, nil, tableSort),
 			stdlibFunction("Table.ColumnCount", []string{"table"}, tableUnary, func(a []Value, _ *EvaluationContext) (Value, error) { table, _ := a[0].Table(); return NumberFromInt64(int64(table.ColumnCount())), nil }),
 			stdlibFunction("Table.IsEmpty", []string{"table"}, tableUnary, tableIsEmpty),
 			stdlibFunctionWithOptional("Table.Transpose", []string{"table", "columns"}, []int{1}, tableTranspose),
