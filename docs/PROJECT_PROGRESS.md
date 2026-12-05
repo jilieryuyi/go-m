@@ -3242,3 +3242,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Structural type encoding now uses io.StringWriter.WriteString where available, avoiding temporary byte-slice conversion for string fields; generic io.Writer compatibility is retained.
 - Added byte-for-byte equivalence coverage for both writer paths. Existing nested-type encoding benchmarks cover depths 4, 16, and 64.
+
+
+## P39 follow-up (2026-12-05)
+
+Recursive type fingerprints now encode deterministic back-reference target IDs, with regression coverage for distinct recursive cycle closures. This improves semantic identity and generic cache-key correctness but does not add a new end-user language capability or broaden recursive generic-bound solving. The whole-project estimate therefore remains approximately 38% (33–43%, low confidence); exact-HEAD validation is still blocked by GitHub Actions jobs failing before runner allocation.
