@@ -181,6 +181,11 @@ func (c *MemberValueCache) RetainUnchangedWithReport(diff semantic.DependencyGra
 	defer c.mu.RUnlock()
 	report.PreviousValues = len(c.values)
 	result.environmentFingerprint = c.environmentFingerprint
+	// No identity can be retained or rejected when the source cache is empty.
+	// Return before graph validation and invalidation-closure construction.
+	if len(c.values) == 0 {
+		return result, report
+	}
 	if previousGraph == nil || currentGraph == nil {
 		report.MissingCurrent = len(c.values)
 		return result, report
