@@ -322,3 +322,36 @@ func TestUnifyCallbackCovariantRecordHonorsShape(t *testing.T) {
 		t.Fatalf("T = %v, want number", variables["T"])
 	}
 }
+
+
+func TestUnifyTypeVariablesPropagatesKnownBindingToAlias(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	variables := map[string]Type{"T": primitive("number")}
+	if !unifyTypeVariables(tVariable, uVariable, variables) {
+		t.Fatal("known T binding should propagate to unresolved U")
+	}
+	if variables["U"].String() != "number" {
+		t.Fatalf("U = %s, want number", variables["U"].String())
+	}
+	if unifyTypeVariables(uVariable, primitive("text"), variables) {
+		t.Fatal("alias must not later accept a conflicting concrete type")
+	}
+	if variables["U"].String() != "number" {
+		t.Fatalf("failed conflict changed U binding: %#v", variables)
+	}
+}
+
+func TestUnifyTypeVariablesRejectsRecursiveReverseAliasPropagation(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	variables := map[string]Type{
+		"T": {Kind: TypeList, Item: typePointer(uVariable)},
+	}
+	if unifyTypeVariables(tVariable, uVariable, variables) {
+		t.Fatal("propagating list<U> into U must be rejected as recursive")
+	}
+	if variables["T"].String() != "list<U>" || len(variables) != 1 {
+		t.Fatalf("recursive alias propagation changed substitutions: %#v", variables)
+	}
+}
