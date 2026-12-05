@@ -775,7 +775,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	workingSet := newTableWorkingSet(context)
 	if err := workingSet.Reserve(64); err != nil {
-		return Value{}, false, fmt.Errorf("%s row %d working set: %w", it.label, it.index, err)
+		return Value{}, false, it.fail(fmt.Errorf("%s row %d working set: %w", it.label, it.index, err))
 	}
 	defer workingSet.Release()
 	if !it.hasPendingResult {
@@ -797,6 +797,10 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 		it.stats.addOperator("Project", TableOperatorStats{RowsOut: 1})
 	}
 	return result, true, nil
+}
+func (it *transformTableIterator) fail(err error) error {
+	if isTransientEvaluationError(err) { return err }
+	return it.finish(err)
 }
 func (it *transformTableIterator) finish(err error) error {
 	closeErr := it.Close()
