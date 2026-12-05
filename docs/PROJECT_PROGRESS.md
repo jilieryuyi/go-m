@@ -3282,3 +3282,8 @@ Replaced FIFO propagation scheduling with a topology-prioritized heap and added 
 ## P46 follow-up (2026-12-05)
 
 Added independent differential coverage for a multi-component cyclic diamond and a dedicated SCC-diamond benchmark. The global priority worklist remains in place; per-SCC local scheduling is not yet implemented. Overall completion remains approximately 38% (33–43%, low confidence).
+
+
+## P47 follow-up (2026-12-05)
+
+Replaced the global propagation heap with SCC-local fixed-point processing and one-time incoming cross-component edge consumption. Correctness is covered by the existing generated reference-graph tests and the P46 multi-component diamond case, but execution and performance measurements are still pending. Overall completion remains approximately 38% (33–43%, low confidence).
