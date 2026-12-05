@@ -3057,3 +3057,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Fixed `T + null = T?` in both operand orders.
 - Added nested List, Record, Table, and Function-return regression coverage and assignability assertions.
 - Exact-HEAD test execution remains unconfirmed.
+
+## P7-835 — Nested structural paths in generic constraint conflicts (2026-12-05)
+
+- Generic constraint conflicts now expose a structured nested mismatch path separately from evidence-origin paths.
+- Added nested Record-in-List diagnostics tests and primitive conflict coverage.
+- Exact-HEAD validation remains unconfirmed.
