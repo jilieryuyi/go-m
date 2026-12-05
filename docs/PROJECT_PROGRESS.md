@@ -3530,3 +3530,9 @@ Added runtime M-source regression coverage for List.Count and List.IsEmpty on em
 ## P9-57 (2026-12-06)
 
 Implemented runtime registrations for `List.NonNullCount` and `List.Buffer`, matching the existing semantic signatures. NonNullCount traverses through the context-aware list iterator and excludes null values; Buffer materializes the input under the active evaluation context and returns a finite list value. Runtime standard-library version advanced from 79 to 80. Added execution tests for null handling, generated-list counting, and buffering. Go tests and exact-HEAD CI remain unverified.
+
+
+## P9-57 validation blocker
+
+- Retrieve actionable diagnostics for failed GitHub Actions run 10015 (unit tests, static analysis/race, pinned Unicode validation, and fuzz jobs).
+- Fix failures before expanding the List API surface. Workflow log retrieval currently returns `BlobNotFound` through the available GitHub integration.
