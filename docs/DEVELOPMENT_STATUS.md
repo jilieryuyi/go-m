@@ -8233,3 +8233,12 @@ Validation remains pending: local gofmt, unit tests, race tests, and vet were no
 Closed Join iterators now release their source-table, key, output-schema, cursor, and diagnostic references along with build/index reservations. Blocking and local-streaming Group iterators now also release diagnostic collector/node references. Join and Group Next methods capture diagnostic collectors before work so final elapsed metrics remain recorded when terminal cleanup clears iterator fields. Regression tests cover retained-reference release, local Group EOF metrics, and Join terminal source/cleanup error composition with final timing. See `docs/P8-131.md`.
 
 The P8-130 lifecycle test import was corrected to include `errors` for its `errors.Is` assertions. Local gofmt, unit tests, race tests, and vet were not run; CI status remains to be checked.
+
+
+## P8-142 — ExpandListColumn iterator cleanup lifecycle (2026-12-05)
+
+- Fixed explicit Close error replay for `expandListColumnIterator` and detached its owned upstream iterator after one close attempt.
+- Added EOF cleanup and surfaced close failures instead of silently returning clean exhaustion.
+- Permanent upstream read failures now trigger cleanup and preserve both causes with `errors.Join`; transient context-scoped failures remain retryable.
+- Added direct regression tests for explicit Close, EOF close failure, read-plus-close aggregation, exactly-once cleanup, and transient retry boundaries.
+- Validation: local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run in this session. Do not infer a pass from commits; exact-HEAD CI remains required.
