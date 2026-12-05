@@ -3170,6 +3170,7 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 ## P7-849 — Single-pass canonical type encoding (2026-12-05)
 
 - Reworked structural type encoding to write through `io.Writer` and produce canonical detached byte encodings.
+- Added explicit section counts for variables, bounds, and relations to make the overall fingerprint stream unambiguously delimited.
 - Constraint fingerprints now encode each bound once, sort by canonical bytes, and feed those same bytes into the final SHA-256 hash. This removes per-bound digest/hex allocations and the second recursive type traversal.
 - Added deterministic shared-subtree encoding coverage and clarified benchmark labels.
 - Formatting, full tests, race tests, and benchmarks have not been run in this session.
