@@ -10059,3 +10059,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added an SCC-diamond benchmark at 8, 32, 128, and 512 components.
 - The production solver still uses a global priority heap; component-local fixed-point scheduling remains the next architectural change.
 - Tests and benchmarks have not run because the hosted runner is still failing before runner allocation.
+
+
+## P47 — SCC-local fixed-point solver (2026-12-05)
+
+- Replaced the global propagation heap with per-SCC local work queues.
+- Lower evidence visits components in topological order; upper evidence visits them in reverse order.
+- Incoming cross-SCC arcs are consumed when their destination component is reached; each such arc is handled once per polarity.
+- Internal SCC arcs iterate to a local fixed point, including provenance and preferred-route improvements.
+- The transfer logic is shared between local and cross-component propagation to preserve bound identity and diagnostics.
+- Go tests and benchmarks have not yet executed in this environment; do not infer performance gains until measured.
