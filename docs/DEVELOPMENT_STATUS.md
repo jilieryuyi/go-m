@@ -10210,3 +10210,16 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verified public NextCalls/NextErrors/RowsReturned at cancellation, successful retry, and EOF boundaries.
 - Verified operator counters do not advance before the pending source row is committed, and each operator and predicate counts the resumed row exactly once.
 - Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-912.md`.
+
+## P7-913 — Deterministic randomized fusion differential
+
+- Added 48 fixed-seed generated cases comparing fused Filter → Project → Distinct execution with an explicit composed iterator reference.
+- Independently checked stable first-seen output and predicate invocation cardinality.
+- Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-913-914.md`.
+
+## P7-914 — Lazy materialization versus eager reference
+
+- Added 40 fixed-seed cases comparing the public lazy Window → Filter → Project → Distinct → Materialize path against an independent eager reference algorithm.
+- Cases vary input cardinality, duplicate keys, predicate outcomes, window offsets, and limits.
+- Complete output records are compared, not only counts.
+- Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-913-914.md`.
