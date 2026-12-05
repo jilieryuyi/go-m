@@ -21,11 +21,8 @@ func (s *EvaluationSession) CacheHistory() []EvaluationSessionCacheHistoryEntry 
 	result := make([]EvaluationSessionCacheHistoryEntry, 0, len(s.cacheHistory))
 	for _, version := range s.cacheHistory {
 		entry := EvaluationSessionCacheHistoryEntry{Revision: version.revision}
-		if version.cache != nil {
-			stats := version.cache.Stats()
-			entry.Entries = stats.Entries
-			entry.EstimatedBytes = stats.EstimatedBytes
-		}
+		entry.Entries = version.stats.Entries
+		entry.EstimatedBytes = version.stats.EstimatedBytes
 		result = append(result, entry)
 	}
 	return result
