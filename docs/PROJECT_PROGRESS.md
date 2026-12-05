@@ -3609,7 +3609,7 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Source-level only; no local Go test execution or formatting result is claimed.
 
 
-## P9-77 — Preserve incremental evaluation in List.Distinct
+## P9-79 — Preserve incremental evaluation in List.Distinct
 
 - Removed the eager materialization branch for ordinary lists; all List.Distinct inputs now use the iterator-backed incremental result path.
 - Added a regression proving source thunks are not forced during construction and are evaluated only as distinct outputs are demanded, with duplicate skipping and stable EOF behavior.
