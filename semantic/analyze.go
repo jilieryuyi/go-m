@@ -424,7 +424,7 @@ func isNilSemanticNode(node any) bool {
 }
 
 // AnalysisResult is the unified output of model indexing, name resolution,
-// and conservative static type inference.
+// and conservative static type inference. Dependency analysis is optional.
 type AnalysisResult struct {
 	Model      *SemanticModel
 	Resolution *Resolution
@@ -435,9 +435,6 @@ type AnalysisResult struct {
 	Diagnostics []Diagnostic
 }
 
-// AnalyzeProgram runs the semantic passes in dependency order and returns one
-// deduplicated diagnostic stream. Builtins are explicit so callers control the
-// language/library version used during analysis.
 // Snapshot returns an independently mutable copy of the complete analysis
 // result. The model shared by Model and Resolution remains one object, and
 // symbols retain pointer identity across model indexes, scopes, and bindings.
@@ -459,6 +456,8 @@ func (a *AnalysisResult) Snapshot() *AnalysisResult {
 	}
 }
 
+// AnalyzeProgram runs model indexing, name resolution, and type inference.
+// Builtins are explicit so callers control the language/library version.
 func AnalyzeProgram(program *ast.Program, registry *BuiltinRegistry) *AnalysisResult {
 	resolution := ResolveWithRegistry(program, registry)
 	inference := InferTypes(program, resolution)
@@ -475,7 +474,7 @@ func AnalyzeProgram(program *ast.Program, registry *BuiltinRegistry) *AnalysisRe
 
 
 // AnalyzeProgramWithDependencies runs the standard semantic passes and also
-// builds a validated member dependency graph. AnalyzeProgram intentionally
+// builds the member dependency graph. AnalyzeProgram intentionally
 // remains graph-free so callers that only need diagnostics and inferred types
 // do not pay the graph construction cost.
 func AnalyzeProgramWithDependencies(program *ast.Program, registry *BuiltinRegistry) *AnalysisResult {
