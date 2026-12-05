@@ -213,3 +213,15 @@ func TestBuildTableLineageGraphRevisionExecutionPlanFromImpactConnectsInvalidati
 		t.Fatalf("unexpected recompute schedule: %v", schedule.StagesNodes())
 	}
 }
+
+
+func TestBuildTableLineageGraphRevisionExecutionPlanRejectsTypedNilCache(t *testing.T) {
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "root", PlanNodeID: "source", Operation: "Source", Column: "out", Terminal: true}},
+	}
+	var cache *MemoryTableLineageResultCache
+	if _, err := BuildTableLineageGraphRevisionExecutionPlan(graph, graph, "ctx", cache); err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+}
