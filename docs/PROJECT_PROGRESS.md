@@ -3338,3 +3338,8 @@ Added a Full Outer Join regression for successive cancellation during lazy key p
 ## P8-215 follow-up (2026-12-06)
 
 Fixed resource cleanup at EOF for streaming join kinds that do not track unmatched right rows. The probe iterator is now closed before EOF is returned, and cleanup failures remain observable/replayable. This is a lifecycle correctness fix, not a new M-language capability; overall completion remains approximately 38% (low confidence). Formatting, tests, race, vet, and exact-HEAD CI are unverified.
+
+
+## P8-216 follow-up (2026-12-06)
+
+Expanded streaming Join EOF lifecycle coverage to all six join kinds, including both right-tail tracking and non-tracking branches. This improves regression confidence but does not materially expand language semantics; whole-project completion remains approximately 38% (low confidence). Test execution and exact-HEAD CI remain unverified.
