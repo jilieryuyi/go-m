@@ -2700,3 +2700,8 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - File-store run enumeration now reads only indexed records; missing/corrupt indexes rebuild from the authoritative journal. Corrupt journal entries still fail closed. Added explicit `RebuildRunIndex(runID)`; a valid dangling index fails closed until an operator-directed rebuild.
 - Index is derived metadata. Rebuild is O(total journal files); steady-state enumeration scales with records for the requested run. A crash between index and record publication leaves a detectable dangling key, not a silent omission.
 - Exact-HEAD Go tests/race/vet/gofmt/CI remain to be verified.
+
+
+## CI observation
+
+- Go workflow run #7934 for the result-index regression tests concluded as failed. The job endpoint returned no steps and no job-log URL, so the failure cause cannot be diagnosed from the available CI metadata. No passing test result is claimed.
