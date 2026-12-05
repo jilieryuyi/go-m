@@ -47,6 +47,24 @@ func (e *TableIncrementalExecutionRecoveryExecutor) AuditActionReceipts(
 	}
 	report.JournalDigest = audit.JournalDigest
 
+	// Keep the audited journal point stable for the complete cross-store read.
+	// AuditCommittedRun has released its own locks before returning, so acquire
+	// them again and verify the same digest before inspecting receipts and sink.
+	c.Run.operationCommitGate.Lock()
+	defer c.Run.operationCommitGate.Unlock()
+	unlockFileBarrier, err := acquireTaskOperationRunFileBarrier(c.Results, c.CompletionManifests, plan.RunID)
+	if err != nil { return report, fmt.Errorf("acquire receipt audit file barrier: %w", err) }
+	defer unlockFileBarrier()
+	lister, ok := c.Results.(TableIncrementalTaskResultLister)
+	if !ok { return report, fmt.Errorf("task result store does not support run enumeration") }
+	currentRecords, err := lister.ListByRun(plan.RunID)
+	if err != nil { return report, fmt.Errorf("re-read journal under receipt audit barrier: %w", err) }
+	currentDigest, err := tableIncrementalTaskJournalDigest(currentRecords)
+	if err != nil { return report, err }
+	if len(currentRecords) != plan.JournalRecordCount || currentDigest != plan.JournalDigest {
+		return report, fmt.Errorf("journal changed during receipt audit")
+	}
+
 	seenTasks := make(map[string]struct{})
 	for _, action := range plan.Actions {
 		record, err := c.Results.Load(action.IdempotencyKey)
