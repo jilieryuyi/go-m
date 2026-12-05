@@ -9,7 +9,7 @@ import (
 func TestStandardLibraryRegistryProvidesGenericListSignatures(t *testing.T) {
 	registry, err := StandardLibraryRegistry()
 	if err != nil { t.Fatal(err) }
-	if registry.Version() != "go-m-standard-library-generic-v8" {
+	if registry.Version() != "go-m-standard-library-generic-v12" {
 		t.Fatalf("registry version = %q", registry.Version())
 	}
 
