@@ -9276,3 +9276,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - CI for analyzer-integration code commit `721c1cd`: workflow #8273 failed; job `test` again exposed no step summaries and no log URL. A failed-job retry was requested; outcome remains unverified. Exact-HEAD Go tests, formatting, race detector, and vet have not been confirmed.
 
 - Follow-up: analyzer-facing mismatch paths are now qualified with the declared parameter name (for example `parameter.values.type.item`), and the end-to-end test asserts the fully qualified path.
+
+- CI for the parameter-qualified-path code commit `d08681e`: workflow #8279 failed; job `test` has no retrievable steps or log URL. The same metadata-only failure pattern persists. No local Go execution is available in this session.
