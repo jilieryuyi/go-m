@@ -413,3 +413,22 @@ func TestInferTypesGenericTransformRejectsIncompatibleCallback(t *testing.T) {
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	if len(inferred.Diagnostics) == 0 { t.Fatal("expected incompatible callback parameter diagnostic") }
 }
+
+
+func TestInferTypesGenericTransformInfersDifferentOutputElementType(t *testing.T) {
+	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => \"mapped\")")
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	variableT := Type{Kind:TypeVariable, Name:"T"}
+	variableU := Type{Kind:TypeVariable, Name:"U"}
+	listT := Type{Kind:TypeList, Item:typePointer(variableT)}
+	listU := Type{Kind:TypeList, Item:typePointer(variableU)}
+	callback := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:variableT}}, Return:typePointer(variableU)}
+	transform := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"values", Type:listT}, {Name:"mapper", Type:callback}}, Return:typePointer(listU)}
+	registry, err := NewBuiltinRegistry("generic-v1", []BuiltinDescriptor{{Name:"Transform", Signature:&transform}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if got := inferred.Types[program.Expression]; got.String() != "list<text>" {
+		t.Fatalf("generic mapped result = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
