@@ -150,6 +150,8 @@ func NewFileTableIncrementalTaskResultStore(directory string) (*FileTableIncreme
 }
 
 func (s *FileTableIncrementalTaskResultStore) Begin(lease TableIncrementalTaskLease, key string, now time.Time) (TableIncrementalTaskExecutionResult, bool, error) {
+	if err := validateTaskResultIdentity(lease, key); err != nil { return TableIncrementalTaskExecutionResult{}, false, err }
+	if !lease.ExpiresAt.After(now) { return TableIncrementalTaskExecutionResult{}, false, ErrTableIncrementalTaskLeaseExpired }
 	var result TableIncrementalTaskExecutionResult
 	replay := false
 	err := s.withLockedResult(lease, key, func(record TableIncrementalTaskExecutionResult, found bool) (TableIncrementalTaskExecutionResult, error) {
@@ -170,6 +172,8 @@ func (s *FileTableIncrementalTaskResultStore) Begin(lease TableIncrementalTaskLe
 }
 
 func (s *FileTableIncrementalTaskResultStore) Commit(lease TableIncrementalTaskLease, key string, resultBytes []byte, now time.Time) (TableIncrementalTaskExecutionResult,error) {
+	if err := validateTaskResultIdentity(lease, key); err != nil { return TableIncrementalTaskExecutionResult{}, err }
+	if !lease.ExpiresAt.After(now) { return TableIncrementalTaskExecutionResult{}, ErrTableIncrementalTaskLeaseExpired }
 	var result TableIncrementalTaskExecutionResult
 	err:=s.withLockedResult(lease,key,func(record TableIncrementalTaskExecutionResult,found bool)(TableIncrementalTaskExecutionResult,error){
 		if !found || !taskResultOwnerMatches(record,lease) { return record,ErrTableIncrementalTaskResultFenced }
@@ -186,6 +190,8 @@ func (s *FileTableIncrementalTaskResultStore) Commit(lease TableIncrementalTaskL
 }
 
 func (s *FileTableIncrementalTaskResultStore) MarkRetryable(lease TableIncrementalTaskLease,key,message string,now time.Time)error{
+	if err := validateTaskResultIdentity(lease, key); err != nil { return err }
+	if !lease.ExpiresAt.After(now) { return ErrTableIncrementalTaskLeaseExpired }
 	return s.withLockedResult(lease,key,func(record TableIncrementalTaskExecutionResult,found bool)(TableIncrementalTaskExecutionResult,error){
 		if !found || !taskResultOwnerMatches(record,lease) { return record,ErrTableIncrementalTaskResultFenced }
 		if record.State!=TableIncrementalTaskResultExecuting { return record,fmt.Errorf("cannot mark task result retryable from state %q",record.State) }
@@ -211,7 +217,7 @@ func (s *FileTableIncrementalTaskResultStore) withLockedResult(lease TableIncrem
 	if err:=validateTaskResultIdentity(lease,key);err!=nil{return err}
 	s.mu.Lock();defer s.mu.Unlock()
 	base:=&TableIncrementalExecutionFileStore{directory:s.directory}
-	unlock,err:=base.acquireRunLock(lease.RunID);if err!=nil{return err};defer unlock()
+	unlock,err:=base.acquireRunLock("task-result:"+key);if err!=nil{return err};defer unlock()
 	path:=s.recordPath(key)
 	data,err:=os.ReadFile(path)
 	found:=err==nil
