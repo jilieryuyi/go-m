@@ -961,14 +961,18 @@ func narrowerFunctionValueType(a, b Type) (Type, bool) {
 	result := Type{Kind: TypeFunction, Parameters: make([]FunctionTypeParameter, len(a.Parameters))}
 	for index, left := range a.Parameters {
 		right := b.Parameters[index]
-		if left.Name != right.Name { return Type{}, false }
+		// Formal parameter names are not part of M function-type
+		// conformance. Preserve a name only when both declarations agree;
+			// otherwise use the unnamed structural slot.
+		name := left.Name
+		if name != right.Name { name = "" }
 		parameter, ok := joinNestedBranchTypes(
 			effectiveFunctionParameterType(left),
 			effectiveFunctionParameterType(right),
 		)
 		if !ok { return Type{}, false }
 		result.Parameters[index] = FunctionTypeParameter{
-			Name: left.Name,
+			Name: name,
 			Type: parameter,
 			Optional: left.Optional || right.Optional,
 		}
