@@ -435,6 +435,16 @@ func TestEagerSelectAndRenamePreserveNestedLineage(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	eager, err := expanded.Materialize(NewEvaluationContext(), 0)
 	if err != nil { t.Fatal(err) }
+	materializedLineage := eager.Plan().ColumnLineage
+	if len(materializedLineage) != 2 || materializedLineage[1].OutputName != "item_label" ||
+		materializedLineage[1].SourceName != "nested" ||
+		len(materializedLineage[1].SourcePath) != 1 ||
+		materializedLineage[1].SourcePath[0] != "label" {
+		t.Fatalf("materialized nested lineage = %#v", materializedLineage)
+	}
+	if eager.Plan().Operation != "Materialize" {
+		t.Fatalf("materialized plan operation = %q", eager.Plan().Operation)
+	}
 	renamed, err := eager.RenameColumnsWithContext(NewEvaluationContext(),
 		[][2]string{{"item_label", "person_name"}})
 	if err != nil { t.Fatal(err) }
