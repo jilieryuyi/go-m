@@ -9074,3 +9074,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Audit is a point-in-time observation and does not acquire a run-wide producer freeze; callers should use it on quiescent runs.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
 
+
+
+## P7-767 — Run-scoped producer/audit barrier (2026-12-05)
+
+- Added a per-run in-memory operation-commit RW gate.
+- Producer batches hold the shared gate for the complete journal-commit and completion-manifest publication sequence.
+- Strict committed-run audits hold the exclusive gate, waiting for active producer batches and preventing new batches from starting until the audit completes.
+- Added a synchronization regression test proving the audit waits for an active shared-gate holder and resumes after release.
+- Guarantee applies only when producer and auditor use the same in-memory run object and producers publish through `CommitTaskExecutionOperations`. It is not a cross-process lock and does not cover direct result-store writes or separate run instances.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
