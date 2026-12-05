@@ -1031,3 +1031,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-60 — Runtime signature contract checks](docs/P9-60.md)
 
 - [P9-74 — Collection signature graph validation and parameter-order correction](docs/P9-74.md)
+
+- [P9-75 — Table.AddIndexColumn and Table.NestedJoin signature alignment](docs/P9-75.md)
