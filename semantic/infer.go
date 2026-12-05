@@ -63,6 +63,7 @@ type typeInferencer struct {
 	declarations map[ast.Node]Type
 	eachParameterTypes map[ast.Node]Type
 	parameterTypes map[ast.Node]Type
+	narrowedTypes map[ast.Node]Type
 }
 
 func (in *typeInferencer) infer(expr ast.Expr) Type {
@@ -95,7 +96,8 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		if condition.Kind != TypeUnknown && !isPrimitiveType(condition, "logical") {
 			in.addDiagnostic("if condition must have type logical, got "+condition.String(), n.Condition.GetSpan())
 		}
-		thenType, elseType := in.infer(n.Then), in.infer(n.Else)
+		thenType := in.inferThenBranch(n.Condition, n.Then)
+		elseType := in.infer(n.Else)
 		typ = in.commonType(thenType, elseType, n.GetSpan())
 	case *ast.ListExpr:
 		item := UnknownType()
@@ -436,6 +438,55 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 
 
 
+// inferThenBranch applies the positive type fact from a simple "value is T"
+// condition while inferring the then-branch. M has no general union type in
+// this model, so only safe refinements from any/unknown or nullable values are
+// applied; unrelated concrete types are left unchanged.
+func (in *typeInferencer) inferThenBranch(condition ast.Expr, branch ast.Expr) Type {
+	for {
+		parenthesized, ok := condition.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		condition = parenthesized.Expression
+	}
+	test, ok := condition.(*ast.IsExpr)
+	if !ok || test == nil { return in.infer(branch) }
+
+	identifierExpr := test.Expression
+	for {
+		parenthesized, ok := identifierExpr.(*ast.ParenthesizedExpr)
+		if !ok || parenthesized == nil { break }
+		identifierExpr = parenthesized.Expression
+	}
+	identifier, ok := identifierExpr.(*ast.Identifier)
+	if !ok || identifier == nil || in.resolution == nil { return in.infer(branch) }
+	binding := in.resolution.NodeBindings[identifier]
+	if binding == nil || binding.Symbol == nil || binding.Symbol.Declaration == nil { return in.infer(branch) }
+
+	target := TypeFromAST(test.Type)
+	if target.Kind == TypeUnknown { return in.infer(branch) }
+	source := in.typeOfBinding(identifier)
+	var narrowed Type
+	switch {
+	case source.Kind == TypeAny || source.Kind == TypeUnknown:
+		narrowed = target
+	case source.Kind == TypeNullable && source.Item != nil && IsAssignable(*source.Item, target):
+		narrowed = *source.Item
+	case IsAssignable(source, target):
+		narrowed = source
+	default:
+		return in.infer(branch)
+	}
+	if in.narrowedTypes == nil { in.narrowedTypes = make(map[ast.Node]Type) }
+	declaration := binding.Symbol.Declaration
+	previous, existed := in.narrowedTypes[declaration]
+	in.narrowedTypes[declaration] = narrowed
+	defer func() {
+		if existed { in.narrowedTypes[declaration] = previous } else { delete(in.narrowedTypes, declaration) }
+	}()
+	return in.infer(branch)
+}
+
+
 // findTypeField performs an exact, case-sensitive lookup, matching M identifier
 // semantics. Record field names are not normalized or case-folded.
 func findTypeField(fields []TypeField, name string) (TypeField, bool) {
@@ -512,6 +563,7 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 	if binding.Symbol.Kind == SymbolParameter {
 		if contextual, ok := in.parameterTypes[declaration]; ok { return contextual }
 	}
+	if narrowed, ok := in.narrowedTypes[declaration]; ok { return narrowed }
 	if typ, ok := in.declarations[declaration]; ok { return typ }
 	if in.active[declaration] { return UnknownType() }
 	in.active[declaration] = true
