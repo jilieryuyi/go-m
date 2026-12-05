@@ -323,6 +323,7 @@ func (r *TableIncrementalExecutionRun) CompleteTaskWithLease(lease TableIncremen
 	now := time.Now().UTC()
 	status.FinishedAt = &now
 	status.LeaseOwner = ""
+	status.LeaseToken = 0
 	status.LeaseExpiresAt = nil
 	if taskErr != nil {
 		status.State = TableIncrementalTaskFailed
