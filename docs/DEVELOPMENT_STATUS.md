@@ -8288,3 +8288,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `runtime/table_transform_iterator_lifecycle_followup_test.go` for callback/close aggregation, EOF close replay, and transient retry.
 - This shared adapter is used by `Table.ExpandRecordColumn`, so the fix benefits that operator without duplicating lifecycle code.
 - Local Go validation remains pending; exact-HEAD CI required.
+
+
+## P8-147 — Multi-source iterator lifecycle matrix (2026-12-05)
+
+- Added tests for explicit `ExpandTableColumn` close with both nested and outer cursors, nested read plus both cleanup failures, and `Combine` active-input cleanup/reference release.
+- Tests assert exactly-once close and replay of terminal causes.
+- Local Go validation remains pending; do not treat runner-allocation failures as test results.
