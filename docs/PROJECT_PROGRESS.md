@@ -2616,3 +2616,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Recovery skips non-committed journal states and relies on sink idempotency for replay after partial progress. Enumeration is not a distributed snapshot; writers must be fenced/quiesced for exhaustive recovery.
 - Added store and end-to-end recovery regressions, including dependent tasks and duplicate sink replay.
 - Validation is pending on the exact main HEAD; no test pass is claimed.
+
+
+- P7-754 validation follow-up: workflow run #7854 exposed no executed steps or logs, so the failure cause is unknown and no test pass is claimed. The integration fixture now orders journal keys so dependency-aware deferral is exercised rather than accidentally relying on lexical topological order.
