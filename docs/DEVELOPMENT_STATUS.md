@@ -9804,3 +9804,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This adds a workload aimed at adjacency expansion and worklist de-duplication without changing solver semantics.
 - Commit: c7c8c3c7e2ad1fa2ce4842356d97200bba6a990f.
 - Benchmark measurements and exact-HEAD Go tests, gofmt, vet and race checks remain unverified. GitHub Actions run #8744 for this HEAD reports the test job as failed, but exposes no steps and its job-log download returns 404; this is an infrastructure/runner-level unknown, not evidence of a source test failure.
+
+## P9-19 — Solve-local structural bound fingerprint index (2026-12-05)
+
+- Identified repeated structural fingerprint encoding and linear bound scans in the propagation loop's genericBoundKey lookups.
+- Added a solve-local genericBoundIndex keyed by the canonical structural fingerprint bytes. Each variable gets separate lower/upper indexes, built once from its detached working bounds and updated when propagation adds a bound.
+- Routed propagation source/target key lookups and initial diagnostic-route seeding through the indexes. The index is scoped to one Solve call, so later mutations to a constraint set cannot leave stale cached fingerprints.
+- Added tests for initial entries, unseen entries, additions, and structurally equivalent clones; added linear-versus-indexed lookup benchmarks at 8, 64, and 256 bounds.
+- This is an optimization of lookup work only; it does not alter the structural fingerprint encoding or exported API.
+- Commits: implementation 232ab03, cleanup 7d87254, regression test 71cdf1d, lookup benchmark 0569341.
+- Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified until a runner with usable job logs is available.
