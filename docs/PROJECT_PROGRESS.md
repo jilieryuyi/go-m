@@ -3134,3 +3134,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Eviction skips deleted slots and preserves FIFO order; replacing an existing entry still does not refresh its position.
 - Added tests for queue ordering, tombstone handling, and repeated store/delete churn in both caches.
 - Formatting and Go tests have not been run in this session.
+
+- Follow-up hardening: both cache types now lazily initialize FIFO indexes where needed; regression coverage includes zero-value cache instances.
