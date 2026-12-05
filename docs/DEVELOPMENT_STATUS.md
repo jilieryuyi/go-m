@@ -9539,3 +9539,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added parser-to-inference regression coverage for both branch orders, nullable-plus-null, any-plus-null in both orders, and null-plus-null.
 - Commits: `29ceee8742d81b1427615095f93f6e542a097789`, `d3bdbaa9ef90335ea64a3f5219be1912c9b1cf12`, documentation `P7-825`.
 - Exact-HEAD gofmt, focused tests, full tests, race, vet, and CI are not yet confirmed. No test pass is claimed.
+
+## P7-826 — Structural conditional branch joins (2026-12-05)
+
+- Added recursive joins for list element, table row, and same-shape record field types in conditional expressions.
+- Record joins require identical field order/names, optionality, and open/closed status; no implicit shape widening is performed.
+- Nested null/nullable/any/unknown evidence is handled recursively.
+- Added parser-to-inference coverage for records, nested records, list items, and table rows, plus conservative shape rejection tests.
+- Commit references: `e47bb788e2425158a65788219a7602dc6249083e`, `06d9f538c62858b2bec7b693532cdf6587bebcd3`, documentation `P7-826`.
+- Exact-HEAD formatting, Go tests, race, vet, and CI remain unverified.
