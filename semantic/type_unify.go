@@ -416,7 +416,7 @@ func unifyCallbackTypeVariablesDetailed(pattern, actual Type, variables map[stri
 		return &GenericUnificationError{Stage: "callback shape", Path: "callback.parameters", Cause: fmt.Errorf("parameter count mismatch: %d and %d", len(pattern.Parameters), len(actual.Parameters))}
 	}
 	for index := range pattern.Parameters {
-		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional {
+		if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
 			return &GenericUnificationError{Stage: "callback shape", Path: "callback.parameter."+pattern.Parameters[index].Name+".optional", Cause: fmt.Errorf("optional parameter shape mismatch")}
 		}
 	}
