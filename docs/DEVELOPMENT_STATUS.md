@@ -8354,3 +8354,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added retry coverage proving a later transfer to an adequately provisioned context succeeds and releases the original reservation.
 - Added Close-after-failed-transfer and repeated-Close assertions to prove the original owner is released exactly once.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-164 — Distinct iterator live-index transfer failure (2026-12-05)
+
+- Added an iterator-level regression using a real Distinct operator state and two source rows.
+- After the first unique row creates a retained hash-index entry, a second EvaluationContext with insufficient byte budget cannot take ownership; the original reservation, hash index, and upstream cursor remain unchanged.
+- A later adequately provisioned context successfully takes over the complete live reservation and continues producing the next unique row.
+- Close clears the index and releases the transferred reservation, while closing the upstream source exactly once.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
