@@ -420,3 +420,40 @@ func TestMemberValueCacheRejectsDifferentEnvironmentLineage(t *testing.T) {
 		t.Fatal("different environment lineages must not share a cache")
 	}
 }
+
+
+func TestNewIncrementalEvaluationSessionComputesDiffAndReusesSafeMembers(t *testing.T) {
+	environment := NewEnvironment(nil)
+	oldProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 20;`)
+	newProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 30;`)
+	previous, err := NewEvaluationSession(nil, oldProgram, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldValue, err := previous.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := oldValue.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	next, diff, err := NewIncrementalEvaluationSession(previous, newProgram, environment, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff.Modified) != 1 || diff.Modified[0].Identity.Member != "B" {
+		t.Fatalf("diff modified = %#v; want only B", diff.Modified)
+	}
+	newValue, err := next.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := newValue.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "10" {
+		t.Fatalf("incremental A = %v, %v, %v; want 10", got, found, err)
+	}
+	got, found, err = newValue.FieldWithContext("B", NewEvaluationContext())
+	if err != nil || !found || got.String() != "30" {
+		t.Fatalf("incremental B = %v, %v, %v; want 30", got, found, err)
+	}
+}
