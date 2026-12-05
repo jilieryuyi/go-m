@@ -20,6 +20,7 @@ const (
 	TypeRecord
 	TypeFunction
 	TypeTable
+	TypeVariable
 )
 
 // Type is an immutable-by-convention normalized type description.
@@ -125,7 +126,7 @@ func typePointer(value Type) *Type { return &value }
 // location accepting target type. Unknown types are permissive to avoid
 // cascading errors before inference is available.
 func IsAssignable(source, target Type) bool {
-	if source.Kind == TypeUnknown || target.Kind == TypeUnknown || target.Kind == TypeAny || source.Kind == TypeAny {
+	if source.Kind == TypeUnknown || target.Kind == TypeUnknown || source.Kind == TypeVariable || target.Kind == TypeVariable || target.Kind == TypeAny || source.Kind == TypeAny {
 		return true
 	}
 	if source.Kind == TypeNull {
@@ -237,6 +238,7 @@ func functionReturnTypeAssignable(sourceResult, targetResult Type) bool {
 func (t Type) String() string {
 	switch t.Kind {
 	case TypeUnknown: return "unknown"
+	case TypeVariable: return t.Name
 	case TypeAny: return "any"
 	case TypeNull: return "null"
 	case TypePrimitive: return t.Name
