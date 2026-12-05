@@ -847,3 +847,75 @@ func TestNativeInvocationDoesNotPublishResultAfterCancellation(t *testing.T) {
 		})
 	}
 }
+
+
+func TestPresenceAwareNativeFunctionDistinguishesOmittedAndExplicitNull(t *testing.T) {
+	registry := NewNativeRegistry()
+	if err := registry.Register(&NativeFunction{
+		Name: "optionalPresence",
+		Parameters: []NativeParameter{
+			{Name: "first"},
+			{Name: "middle", Optional: true},
+			{Name: "last"},
+		},
+		PresenceAware: func(arguments []Value, supplied []bool, _ *EvaluationContext) (Value, error) {
+			if len(arguments) != 3 || len(supplied) != 3 {
+				t.Fatalf("normalized call shape: arguments=%d supplied=%v", len(arguments), supplied)
+			}
+			if arguments[1].Kind() != KindNull {
+				t.Fatalf("middle value = %v, want null for both omitted and explicit-null cases", arguments[1])
+			}
+			return LogicalValue(supplied[1]), nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		source string
+		want   bool
+	}{
+		{source: "optionalPresence(1, last = 3)", want: false},
+		{source: "optionalPresence(1, middle = null, last = 3)", want: true},
+		{source: "optionalPresence(last = 3, first = 1)", want: false},
+	}
+	for _, test := range tests {
+		got, err := evalWithNative(t, test.source, registry)
+		if err != nil {
+			t.Fatalf("%s: %v", test.source, err)
+		}
+		actual, ok := got.Logical()
+		if !ok || actual != test.want {
+			t.Fatalf("%s = %v; want presence %t", test.source, got, test.want)
+		}
+	}
+}
+
+func TestPresenceAwareNativeFunctionReceivesDetachedPresenceBitmap(t *testing.T) {
+	registry := NewNativeRegistry()
+	calls := 0
+	if err := registry.Register(&NativeFunction{
+		Name: "mutatePresence",
+		Parameters: []NativeParameter{{Name: "value", Optional: true}},
+		PresenceAware: func(_ []Value, supplied []bool, _ *EvaluationContext) (Value, error) {
+			calls++
+			if len(supplied) != 1 || !supplied[0] {
+				t.Fatalf("supplied = %v; want [true]", supplied)
+			}
+			supplied[0] = false
+			return LogicalValue(true), nil
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := evalWithNative(t, "mutatePresence(value = null)", registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d; want 1", calls)
+	}
+	if value, ok := got.Logical(); !ok || !value {
+		t.Fatalf("result = %v; want true", got)
+	}
+}
