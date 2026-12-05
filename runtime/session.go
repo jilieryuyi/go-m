@@ -244,17 +244,20 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 	if previousGraph == nil {
 		previousGraph = semantic.BuildDependencyGraph(previous.program, semantic.Resolve(previous.program))
 	}
-	candidates := make([]memberValueCacheVersion, 0, 1+len(previous.cacheHistory))
+	ancestorLimit := options.MaxCacheHistoryVersions
+	if ancestorLimit > len(previous.cacheHistory) {
+		ancestorLimit = len(previous.cacheHistory)
+	}
+	// Candidate selection never needs more ancestors than the configured
+	// history bound. Size the temporary slice to that bound rather than the
+	// parent's entire retained chain.
+	candidates := make([]memberValueCacheVersion, 0, 1+ancestorLimit)
 	candidates = append(candidates, memberValueCacheVersion{
 		revision: previous.revision,
 		graph:    previousGraph,
 		cache:    previous.ExportCompletedMemberValues(),
 	})
 	candidates[0].stats = candidates[0].cache.Stats()
-	ancestorLimit := options.MaxCacheHistoryVersions
-	if ancestorLimit > len(previous.cacheHistory) {
-		ancestorLimit = len(previous.cacheHistory)
-	}
 	candidates = append(candidates, previous.cacheHistory[:ancestorLimit]...)
 
 	selectedCache := NewMemberValueCache()
@@ -343,29 +346,34 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 	if err != nil {
 		return nil, selectedDiff, selectedReport, err
 	}
-	// Keep a bounded, detached chain. Versions beyond the configured limit
-	// are explicitly accounted for rather than silently disappearing.
+	// Keep a bounded, detached chain. Build only the retained prefix instead
+	// of allocating a temporary slice containing every ancestor version.
 	limit := options.MaxCacheHistoryVersions
 	session.cacheHistoryLimit = limit
 	session.cacheInheritanceReport = selectedReport
-	allHistory := make([]memberValueCacheVersion, 0, 1+len(previous.cacheHistory))
 	// Reuse the detached direct-parent snapshot already captured for candidate
 	// selection above. Exporting it again would clone every completed scalar a
 	// second time, and could observe a later lazy-completion state if the parent
 	// is being forced concurrently.
-	allHistory = append(allHistory, memberValueCacheVersion{
-		revision: previous.revision,
-		graph:    previousGraph,
-		cache:    candidates[0].cache,
-		stats:    candidates[0].stats,
-	})
-	allHistory = append(allHistory, previous.cacheHistory...)
+	parentVersion := candidates[0]
+	totalHistoryVersions := 1 + len(previous.cacheHistory)
 	keep := limit
-	if keep > len(allHistory) {
-		keep = len(allHistory)
+	if keep > totalHistoryVersions {
+		keep = totalHistoryVersions
 	}
-	session.cacheHistory = append([]memberValueCacheVersion(nil), allHistory[:keep]...)
-	for _, evicted := range allHistory[keep:] {
+	session.cacheHistory = make([]memberValueCacheVersion, 0, keep)
+	ancestorKeep := 0
+	if keep > 0 {
+		session.cacheHistory = append(session.cacheHistory, parentVersion)
+		ancestorKeep = keep - 1
+		session.cacheHistory = append(session.cacheHistory, previous.cacheHistory[:ancestorKeep]...)
+	}
+	if keep == 0 {
+		session.cacheHistoryEvictedVersions++
+		session.cacheHistoryEvictedEntries += parentVersion.stats.Entries
+		session.cacheHistoryEvictedBytes += parentVersion.stats.EstimatedBytes
+	}
+	for _, evicted := range previous.cacheHistory[ancestorKeep:] {
 		session.cacheHistoryEvictedVersions++
 		if evicted.cache == nil {
 			continue
