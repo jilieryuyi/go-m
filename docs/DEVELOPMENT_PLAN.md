@@ -4883,3 +4883,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Test operand-order symmetry for Any with concrete, generic-variable, and Any types.
 - Keep return-type Any semantics separate from parameter-domain intersection semantics.
 - Exact-HEAD validation pending.
+
+## P7-834 — Nullable joins for generic type variables
+
+- Apply null-branch widening before rejecting unresolved generic-variable pairs.
+- Preserve identity for `T + T`; reject `T + U` and `T + concrete` without explicit constraints/substitution.
+- Verify operand-order symmetry and recursive behavior in List and Record members.
+- Exact-HEAD Go tests and CI diagnostics remain pending.
