@@ -808,3 +808,49 @@ func TestCollectGenericBoundsPropagatesThroughNestedContainers(t *testing.T) {
 		t.Fatalf("nested container inferred T = %#v", substitutions["T"])
 	}
 }
+
+func TestCollectGenericBoundsTraversesTableRecordRowsAtomically(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	patternRow := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "payload", Type: tVar},
+		{Name: "required", Type: primitive("logical")},
+	}}
+	actualRow := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "payload", Type: primitive("number")},
+	}}
+	patternTable := Type{Kind: TypeTable, Row: typePointer(patternRow)}
+	actualTable := Type{Kind: TypeTable, Row: typePointer(actualRow)}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "rows", Type: patternTable}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "rows", Type: actualTable}}}
+	constraints := NewGenericConstraintSet()
+	if collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("table row missing required nested field must reject collection")
+	}
+	substitutions, err := constraints.Solve()
+	if err != nil { t.Fatalf("Solve() after rejected collection: %v", err) }
+	if len(substitutions) != 0 {
+		t.Fatalf("failed table/record traversal leaked T: %#v", substitutions)
+	}
+}
+
+func TestCollectGenericBoundsInfersThroughTableRecordNullable(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	patternRow := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "payload", Type: Type{Kind: TypeNullable, Item: typePointer(tVar)}},
+		{Name: "tag", Type: primitive("text"), Optional: true},
+	}}
+	actualRow := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "payload", Type: Type{Kind: TypeNullable, Item: typePointer(primitive("number"))}},
+	}}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "rows", Type: Type{Kind: TypeTable, Row: typePointer(patternRow)}}}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "rows", Type: Type{Kind: TypeTable, Row: typePointer(actualRow)}}}}
+	constraints := NewGenericConstraintSet()
+	if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("compatible table row with optional absent field should collect")
+	}
+	substitutions, err := constraints.Solve()
+	if err != nil { t.Fatalf("Solve() error = %v", err) }
+	if got := substitutions["T"].String(); got != "number" {
+		t.Fatalf("table row nested nullable inferred T = %q", got)
+	}
+}
