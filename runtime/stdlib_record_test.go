@@ -485,3 +485,41 @@ func TestRecordTransformFieldsReservesCombinedWorkspaceAtomically(t *testing.T) 
 		t.Fatalf("transform workspace consumed %d bytes, want 384", got)
 	}
 }
+
+
+func TestRecordHasFieldsChargesIndexAndRequestedNameBuffers(t *testing.T) {
+	record, err := RecordValue(RecordField{Name:"a", Value:NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	args := []Value{record, ListValue(TextValue("a"))}
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 79)
+	if _, err := recordHasFieldsValue(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short HasFields error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected HasFields consumed %d bytes, want 0", got)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 10, 80)
+	result, err := recordHasFieldsValue(args, allowed)
+	if err != nil { t.Fatalf("exact-budget HasFields: %v", err) }
+	if got := result.String(); got != "true" { t.Fatalf("HasFields result = %s, want true", got) }
+	if got := allowed.BytesConsumed(); got != 80 { t.Fatalf("HasFields consumed %d bytes, want 80", got) }
+}
+
+func TestRecordFromListChargesRetainedFieldAndThunkStorage(t *testing.T) {
+	args := []Value{ListValue(NumberFromInt64(7)), ListValue(TextValue("a"))}
+	limited := NewEvaluationContextWithLimits(nil, 10, 127)
+	if _, err := recordFromList(args, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short FromList error = %v, want byte limit", err)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected FromList consumed %d bytes, want 0", got)
+	}
+	allowed := NewEvaluationContextWithLimits(nil, 10, 128)
+	result, err := recordFromList(args, allowed)
+	if err != nil { t.Fatalf("exact-budget FromList: %v", err) }
+	if got := allowed.BytesConsumed(); got != 128 { t.Fatalf("FromList consumed %d bytes, want 128", got) }
+	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "7" {
+		t.Fatalf("FromList field = %v found=%v err=%v", value, found, fieldErr)
+	}
+}
