@@ -165,3 +165,12 @@ This document tracks static analysis separately from parsing and evaluation. Dia
 - This does not expand the generic constraint store's accepted domain: cyclic lower/upper bounds remain rejected until recursive propagation and solving have a complete coinductive contract.
 - Regression: `TestTypeFingerprintDistinguishesRecursiveBackReferenceTargets`.
 - Implementation and test are committed; exact-HEAD validation remains pending.
+
+
+## P40 — Subtype-cycle propagation invariants
+
+- Added cycle-specific regression coverage for lower-bound propagation (Sub -> Super) and upper-bound propagation (Super -> Sub) across a three-variable strongly connected relation graph.
+- Added a mixed lower/upper conflict case verifying original source provenance, finite shortest propagation routes, and deterministic conflict selection.
+- Added relation-insertion-order equivalence coverage for cyclic solves and diagnostics.
+- Concrete cyclic bound graphs remain rejected; this milestone does not claim coinductive generic-bound solving.
+- Tests and design documentation are committed; exact-HEAD execution remains pending.
