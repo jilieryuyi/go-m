@@ -417,3 +417,36 @@ func TestExpandRenameReorderPreservesNestedLineage(t *testing.T) {
 		t.Fatalf("combined plan shape = %#v", plan)
 	}
 }
+
+
+func TestEagerSelectAndRenamePreserveNestedLineage(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "label", Type: textType},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+	expanded, err := source.ExpandTableColumn(NewEvaluationContext(), "nested",
+		[]string{"label"}, []string{"item_label"})
+	if err != nil { t.Fatal(err) }
+	eager, err := expanded.Materialize(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	renamed, err := eager.RenameColumnsWithContext(NewEvaluationContext(),
+		[][2]string{{"item_label", "person_name"}})
+	if err != nil { t.Fatal(err) }
+	selected, err := renamed.SelectColumnsWithContext(NewEvaluationContext(), []string{"person_name"})
+	if err != nil { t.Fatal(err) }
+	lineage := selected.Plan().ColumnLineage
+	if len(lineage) != 1 || lineage[0].OutputName != "person_name" ||
+		lineage[0].SourceName != "nested" || len(lineage[0].SourcePath) != 1 ||
+		lineage[0].SourcePath[0] != "label" {
+		t.Fatalf("eager select/rename lineage = %#v", lineage)
+	}
+	graph, err := selected.TraceColumnLineageGraph("person_name")
+	if err != nil { t.Fatalf("trace eager lineage: %v", err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("validate eager lineage: %v", err) }
+}
