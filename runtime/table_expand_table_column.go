@@ -58,22 +58,22 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 			// Reserve before asking lazy records to allocate their field slices.
 			workingSet := newTableWorkingSet(ctx)
 			if err := workingSet.Reserve(int64(48) + int64(it.outerColumnCount+len(it.fields))*24); err != nil {
-				return Value{}, false, fmt.Errorf("Table.ExpandTableColumn working set: %w", err)
+				return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn working set: %w", err))
 			}
 			defer workingSet.Release()
 			outerFields, err := it.pendingOuter.FieldsWithContext(ctx)
-			if err != nil { return Value{}, false, err }
+			if err != nil { return Value{}, false, it.fail(err) }
 			if len(outerFields) > it.outerColumnCount {
 				if err := workingSet.Reserve(int64(len(outerFields)-it.outerColumnCount)*24); err != nil {
-					return Value{}, false, fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err)
+					return Value{}, false, it.fail(fmt.Errorf("Table.ExpandTableColumn dynamic outer field working set: %w", err))
 				}
 			}
 			expanded := make([]RecordField, len(it.fields))
 			for i, name := range it.fields {
 				value, found, fieldErr := nestedRow.FieldWithContext(name, ctx)
-				if fieldErr != nil { return Value{}, false, fieldErr }
+				if fieldErr != nil { return Value{}, false, it.fail(fieldErr) }
 				if !found {
-					if !it.optionalFields[name] { return Value{}, false, fmt.Errorf("nested row is missing field %q", name) }
+					if !it.optionalFields[name] { return Value{}, false, it.finish(fmt.Errorf("nested row is missing field %q", name)) }
 					value = NullValue()
 				}
 				expanded[i] = RecordField{Name:it.outputNames[i], Value:value}
@@ -83,7 +83,7 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 				if field.Name == it.column { out = append(out, expanded...) } else { out = append(out, field) }
 			}
 			row, rowErr := RecordValue(out...)
-			if rowErr != nil { return Value{}, false, rowErr }
+			if rowErr != nil { return Value{}, false, it.finish(rowErr) }
 			it.pendingNestedRow = Value{}
 			it.hasPendingNestedRow = false
 			return row, true, nil
@@ -139,6 +139,11 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 		it.hasPendingSourceRow = false
 		it.nested = nestedIterator
 	}
+}
+
+func (it *expandTableColumnIterator) fail(err error) error {
+	if isTransientEvaluationError(err) { return err }
+	return it.finish(err)
 }
 
 func (it *expandTableColumnIterator) finish(err error) error {
