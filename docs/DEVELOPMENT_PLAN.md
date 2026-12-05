@@ -5354,3 +5354,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Report allocations and isolate semantic graph work from source parsing.
 - P10-26: use repeated benchmark results to identify crossover points and add a documented fallback policy only if data supports it.
 - P10-27: audit snapshot ownership and mutation boundaries, including AST read-only assumptions and derived-index lifetimes.
+
+
+## P10-27 — Dependency snapshot lifecycle
+
+- Define explicit ownership for graph-owned containers versus shared AST references.
+- Make the `CloneSnapshot` contract clear: detached graph storage, shared read-only AST nodes.
+- Keep `Validate` diagnostic-only; do not imply that topology-cache refresh repairs reverse/identity indexes.
+- Add regression tests for shared AST references and stale index detection after unsupported in-place topology edits.
+- P10-28: add API-boundary tests that distinguish topology-derived cache refresh from reverse/identity-index rebuild requirements.
