@@ -9019,3 +9019,11 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 ## CI observation
 
 - Go workflow run #7934 for the result-index regression tests concluded as failed. The job endpoint returned no steps and no job-log URL, so the failure cause cannot be diagnosed from the available CI metadata. No passing test result is claimed.
+
+
+## P7-762 — Task-result index consistency audit (2026-12-05)
+
+- Added `AuditRunIndex(runID)` for a locked, read-only comparison of persisted index keys against authoritative journal records, reporting missing and stale keys.
+- Added concurrent-writer regression coverage and discrepancy tests. Explicit `RebuildRunIndex(runID)` remains the separate repair operation.
+- Audit is intentionally O(total journal records); steady-state listing remains index-based.
+- CI run #7943 failed; job steps were empty and log retrieval returned a missing-blob response. Cause remains unknown; no passing result is claimed.
