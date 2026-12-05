@@ -4589,3 +4589,12 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Provide in-memory store, deterministic listing, defensive copies, and terminal-state validation.
 - Keep cross-resource cache/checkpoint atomicity explicit; durable adapters require idempotent recovery.
 - Validation status: committed; exact-HEAD Actions and Go checks pending.
+
+
+## P7-741 — Checkpoint recovery
+
+- Add a generation-reader capability so checkpoints are never resumed against an unknown/currently different revision.
+- Add coordinator resume and store-backed resume APIs that adopt the existing generation.
+- Reject stale, terminal, and unsupported-cache recovery attempts.
+- Keep evaluator continuation metadata interpretation in the host integration layer; durable adapters must persist generation fences.
+- Validation status: committed; CI pending.
