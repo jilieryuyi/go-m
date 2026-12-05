@@ -118,3 +118,71 @@ func TestMSourceTableJoinCompositeKeysMatchNullComponents(t *testing.T) {
 		t.Fatalf("composite NULL-key join result=%s, want %s", got, want)
 	}
 }
+
+// P7-916: duplicate join keys must produce the complete stable Cartesian
+// match set. Left-side input order and right-side match order are observable.
+func TestMSourceTableJoinPreservesDuplicateKeyMultiplicityAndOrder(t *testing.T) {
+	tests := []struct {
+		name string
+		kind string
+		want [][]string
+	}{
+		{
+			name: "inner",
+			kind: "JoinKind.Inner",
+			want: [][]string{
+				{"1", "L1", "1", "R1"},
+				{"1", "L1", "1", "R2"},
+				{"1", "L2", "1", "R1"},
+				{"1", "L2", "1", "R2"},
+			},
+		},
+		{
+			name: "left outer",
+			kind: "JoinKind.LeftOuter",
+			want: [][]string{
+				{"1", "L1", "1", "R1"},
+				{"1", "L1", "1", "R2"},
+				{"1", "L2", "1", "R1"},
+				{"1", "L2", "1", "R2"},
+				{"2", "L3", "<null>", "<null>"},
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			source := `let
+				left = Table.FromRows({{1, "L1"}, {1, "L2"}, {2, "L3"}}, {"key", "leftValue"}),
+				right = Table.FromRows({{1, "R1"}, {1, "R2"}, {3, "R3"}}, {"otherKey", "rightValue"})
+			in
+				Table.Join(left, "key", right, "otherKey", ` + test.kind + `)`
+			value := evalWithStandardLibrary(t, source)
+			result, ok := value.Table()
+			if !ok {
+				t.Fatalf("Table.Join returned %v, want table", value.Kind())
+			}
+			if len(result.rows) != len(test.want) {
+				t.Fatalf("row count=%d, want %d", len(result.rows), len(test.want))
+			}
+			columns := []string{"key", "leftValue", "otherKey", "rightValue"}
+			for rowIndex, row := range result.rows {
+				for columnIndex, column := range columns {
+					got, found, err := row.FieldWithContext(column, NewEvaluationContext())
+					if err != nil {
+						t.Fatalf("row %d field %q: %v", rowIndex, column, err)
+					}
+					if !found {
+						t.Fatalf("row %d missing field %q", rowIndex, column)
+					}
+					gotText := got.String()
+					if got.Kind() == KindNull {
+						gotText = "<null>"
+					}
+					if gotText != test.want[rowIndex][columnIndex] {
+						t.Fatalf("row %d field %q=%q, want %q", rowIndex, column, gotText, test.want[rowIndex][columnIndex])
+					}
+				}
+			}
+		})
+	}
+}
