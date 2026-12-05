@@ -6,100 +6,179 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
-type builtinTypePair struct {
-	left, right *semantic.Type
-}
-
 type builtinTypeVariableKey struct {
 	side byte
 	name string
 }
 
-// compareBuiltinTypeWithBindings compares one complete type graph while
-// sharing generic-variable bindings across every nested occurrence.
-func compareBuiltinTypeWithBindings(expected, actual semantic.Type) (bool, bool) {
-	bindings := make(map[builtinTypeVariableKey]semantic.Type)
-	active := make(map[builtinTypePair]bool)
-	return compareBuiltinTypeNode(&expected, &actual, bindings, active)
+type builtinTypeTerm struct {
+	node *semantic.Type
+	side byte
 }
 
-func compareBuiltinTypeNode(expected, actual *semantic.Type, bindings map[builtinTypeVariableKey]semantic.Type, active map[builtinTypePair]bool) (bool, bool) {
-	if expected == nil || actual == nil {
-		return true, expected == nil && actual == nil
+type builtinTypeTermPair struct {
+	left, right builtinTypeTerm
+}
+
+type builtinTypeVisit struct {
+	key  builtinTypeVariableKey
+	term builtinTypeTerm
+}
+
+// compareBuiltinTypeWithBindings compares complete type graphs while sharing
+// substitutions across the signature. Variables are identified by both name
+// and declaration side; equal spelling on opposite sides does not imply identity.
+func compareBuiltinTypeWithBindings(expected, actual semantic.Type) (bool, bool) {
+	bindings := make(map[builtinTypeVariableKey]builtinTypeTerm)
+	active := make(map[builtinTypeTermPair]bool)
+	return compareBuiltinTypeTerms(
+		builtinTypeTerm{node: &expected, side: 0},
+		builtinTypeTerm{node: &actual, side: 1},
+		bindings, active,
+	)
+}
+
+func compareBuiltinTypeTerms(left, right builtinTypeTerm, bindings map[builtinTypeVariableKey]builtinTypeTerm, active map[builtinTypeTermPair]bool) (bool, bool) {
+	if left.node == nil || right.node == nil {
+		return true, left.node == nil && right.node == nil
 	}
-	pair := builtinTypePair{expected, actual}
+	if left.node.Kind == semantic.TypeUnknown || right.node.Kind == semantic.TypeUnknown {
+		return false, true
+	}
+	if left.node.Kind == semantic.TypeVariable {
+		return bindBuiltinTypeVariable(left, right, bindings, active)
+	}
+	if right.node.Kind == semantic.TypeVariable {
+		return bindBuiltinTypeVariable(right, left, bindings, active)
+	}
+
+	pair := builtinTypeTermPair{left: left, right: right}
 	if active[pair] {
 		return false, true
 	}
 	active[pair] = true
 	defer delete(active, pair)
 
-	if expected.Kind == semantic.TypeUnknown || actual.Kind == semantic.TypeUnknown {
-		return false, true
-	}
-	if expected.Kind == semantic.TypeVariable {
-		if actual.Kind == semantic.TypeVariable && expected.Name == actual.Name {
-			return false, true
-		}
-		if bound, ok := bindings[builtinTypeVariableKey{side: 0, name: expected.Name}]; ok {
-			return compareBuiltinTypeNode(&bound, actual, bindings, active)
-		}
-		if builtinTypeContainsVariable(actual, expected.Name, make(map[*semantic.Type]bool)) {
-			return true, false
-		}
-		bindings[builtinTypeVariableKey{side: 0, name: expected.Name}] = *actual
-		return true, true
-	}
-	if actual.Kind == semantic.TypeVariable {
-		if bound, ok := bindings[builtinTypeVariableKey{side: 1, name: actual.Name}]; ok {
-			return compareBuiltinTypeNode(expected, &bound, bindings, active)
-		}
-		if builtinTypeContainsVariable(expected, actual.Name, make(map[*semantic.Type]bool)) {
-			return true, false
-		}
-		bindings[builtinTypeVariableKey{side: 1, name: actual.Name}] = *expected
-		return true, true
-	}
-	if expected.Kind != actual.Kind {
+	if left.node.Kind != right.node.Kind {
 		return true, false
 	}
 	merge := func(c1, m1, c2, m2 bool) (bool, bool) { return c1 || c2, m1 && m2 }
-	switch expected.Kind {
+	compare := func(a, b *semantic.Type) (bool, bool) {
+		return compareBuiltinTypeTerms(
+			builtinTypeTerm{node: a, side: left.side},
+			builtinTypeTerm{node: b, side: right.side},
+			bindings, active,
+		)
+	}
+
+	switch left.node.Kind {
 	case semantic.TypePrimitive:
-		return true, expected.Name == actual.Name
+		return true, left.node.Name == right.node.Name
 	case semantic.TypeAny, semantic.TypeNull, semantic.TypeNever:
 		return true, true
 	case semantic.TypeNullable, semantic.TypeList:
-		return compareBuiltinTypeNode(expected.Item, actual.Item, bindings, active)
+		return compare(left.node.Item, right.node.Item)
 	case semantic.TypeTable:
-		return compareBuiltinTypeNode(expected.Row, actual.Row, bindings, active)
+		return compare(left.node.Row, right.node.Row)
 	case semantic.TypeRecord:
-		if expected.Open != actual.Open || len(expected.Fields) != len(actual.Fields) { return true, false }
-		right := make(map[string]*semantic.TypeField, len(actual.Fields))
-		for i := range actual.Fields { right[actual.Fields[i].Name] = &actual.Fields[i] }
+		if left.node.Open != right.node.Open || len(left.node.Fields) != len(right.node.Fields) {
+			return true, false
+		}
+		rightFields := make(map[string]*semantic.TypeField, len(right.node.Fields))
+		for i := range right.node.Fields {
+			rightFields[right.node.Fields[i].Name] = &right.node.Fields[i]
+		}
 		comparable, matches := false, true
-		for i := range expected.Fields {
-			left := &expected.Fields[i]
-			other, ok := right[left.Name]
-			if !ok || left.Optional != other.Optional { return true, false }
-			c, m := compareBuiltinTypeNode(&left.Type, &other.Type, bindings, active)
+		for i := range left.node.Fields {
+			field := &left.node.Fields[i]
+			other, ok := rightFields[field.Name]
+			if !ok || field.Optional != other.Optional {
+				return true, false
+			}
+			c, m := compare(&field.Type, &other.Type)
 			comparable, matches = merge(comparable, matches, c, m)
 		}
 		return comparable, matches
 	case semantic.TypeFunction:
-		if len(expected.Parameters) != len(actual.Parameters) { return true, false }
+		if len(left.node.Parameters) != len(right.node.Parameters) {
+			return true, false
+		}
 		comparable, matches := false, true
-		for i := range expected.Parameters {
-			left, right := &expected.Parameters[i], &actual.Parameters[i]
-			if left.Name != right.Name || left.Optional != right.Optional { return true, false }
-			c, m := compareBuiltinTypeNode(&left.Type, &right.Type, bindings, active)
+		for i := range left.node.Parameters {
+			a, b := &left.node.Parameters[i], &right.node.Parameters[i]
+			if a.Name != b.Name || a.Optional != b.Optional {
+				return true, false
+			}
+			c, m := compare(&a.Type, &b.Type)
 			comparable, matches = merge(comparable, matches, c, m)
 		}
-		c, m := compareBuiltinTypeNode(expected.Return, actual.Return, bindings, active)
+		c, m := compare(left.node.Return, right.node.Return)
 		return merge(comparable, matches, c, m)
 	default:
 		return true, false
 	}
+}
+
+func bindBuiltinTypeVariable(variable, value builtinTypeTerm, bindings map[builtinTypeVariableKey]builtinTypeTerm, active map[builtinTypeTermPair]bool) (bool, bool) {
+	key := builtinTypeVariableKey{side: variable.side, name: variable.node.Name}
+	if bound, ok := bindings[key]; ok {
+		return compareBuiltinTypeTerms(bound, value, bindings, active)
+	}
+	if value.node != nil && value.node.Kind == semantic.TypeVariable {
+		valueKey := builtinTypeVariableKey{side: value.side, name: value.node.Name}
+		if key == valueKey {
+			return false, true
+		}
+	}
+	if builtinTypeTermContainsVariable(value, key, bindings, make(map[builtinTypeVisit]bool)) {
+		return true, false
+	}
+	bindings[key] = value
+	return true, true
+}
+
+// builtinTypeTermContainsVariable performs a side-aware occurs-check after
+// following existing substitutions. It also tolerates recursive type graphs.
+func builtinTypeTermContainsVariable(term builtinTypeTerm, target builtinTypeVariableKey, bindings map[builtinTypeVariableKey]builtinTypeTerm, visited map[builtinTypeVisit]bool) bool {
+	if term.node == nil {
+		return false
+	}
+	if term.node.Kind == semantic.TypeVariable {
+		key := builtinTypeVariableKey{side: term.side, name: term.node.Name}
+		if key == target {
+			return true
+		}
+		if visited[builtinTypeVisit{key: key}] {
+			return false
+		}
+		visited[builtinTypeVisit{key: key}] = true
+		if bound, ok := bindings[key]; ok {
+			return builtinTypeTermContainsVariable(bound, target, bindings, visited)
+		}
+		return false
+	}
+	visit := builtinTypeVisit{term: term}
+	if visited[visit] {
+		return false
+	}
+	visited[visit] = true
+	child := func(node *semantic.Type) bool {
+		return builtinTypeTermContainsVariable(builtinTypeTerm{node: node, side: term.side}, target, bindings, visited)
+	}
+	if child(term.node.Item) || child(term.node.Row) || child(term.node.Return) {
+		return true
+	}
+	for i := range term.node.Fields {
+		if child(&term.node.Fields[i].Type) {
+			return true
+		}
+	}
+	for i := range term.node.Parameters {
+		if child(&term.node.Parameters[i].Type) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestBuiltinTypeComparisonUsesConsistentGenericBindings(t *testing.T) {
@@ -143,35 +222,6 @@ func TestBuiltinTypeComparisonUsesConsistentGenericBindings(t *testing.T) {
 	}
 }
 
-
-// builtinTypeContainsVariable performs an occurs-check over a possibly
-// recursive type graph. The visited set prevents cycles from recursing forever.
-func builtinTypeContainsVariable(node *semantic.Type, name string, visited map[*semantic.Type]bool) bool {
-	if node == nil || visited[node] {
-		return false
-	}
-	visited[node] = true
-	if node.Kind == semantic.TypeVariable {
-		return node.Name == name
-	}
-	if builtinTypeContainsVariable(node.Item, name, visited) ||
-		builtinTypeContainsVariable(node.Row, name, visited) ||
-		builtinTypeContainsVariable(node.Return, name, visited) {
-		return true
-	}
-	for i := range node.Fields {
-		if builtinTypeContainsVariable(&node.Fields[i].Type, name, visited) {
-			return true
-		}
-	}
-	for i := range node.Parameters {
-		if builtinTypeContainsVariable(&node.Parameters[i].Type, name, visited) {
-			return true
-		}
-	}
-	return false
-}
-
 func TestBuiltinTypeComparisonRejectsInfiniteGenericBindings(t *testing.T) {
 	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	infinite := semantic.Type{Kind: semantic.TypeList, Item: &variable}
@@ -181,7 +231,6 @@ func TestBuiltinTypeComparisonRejectsInfiniteGenericBindings(t *testing.T) {
 	}
 }
 
-
 func TestBuiltinTypeComparisonKeepsGenericNamespacesSeparate(t *testing.T) {
 	primitive := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
 	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
@@ -189,21 +238,64 @@ func TestBuiltinTypeComparisonKeepsGenericNamespacesSeparate(t *testing.T) {
 	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
 	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
 	left := semantic.Type{Kind: semantic.TypeFunction,
-		Parameters: []semantic.FunctionTypeParameter{
-			{Name:"a", Type:leftT},
-			{Name:"b", Type:leftU},
-		},
+		Parameters: []semantic.FunctionTypeParameter{{Name:"a", Type:leftT}, {Name:"b", Type:leftU}},
 		Return: &leftT,
 	}
 	right := semantic.Type{Kind: semantic.TypeFunction,
-		Parameters: []semantic.FunctionTypeParameter{
-			{Name:"a", Type:rightU},
-			{Name:"b", Type:primitive},
-		},
+		Parameters: []semantic.FunctionTypeParameter{{Name:"a", Type:rightU}, {Name:"b", Type:primitive}},
 		Return: &rightU,
 	}
 	comparable, matches := compareBuiltinTypeWithBindings(left, right)
 	if !comparable || !matches {
 		t.Fatalf("side-qualified generic comparison = (%t, %t), want (true, true)", comparable, matches)
+	}
+}
+
+func TestBuiltinTypeComparisonAllowsSameSpellingAcrossSides(t *testing.T) {
+	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	left := semantic.Type{Kind: semantic.TypeList, Item: &leftT}
+	right := semantic.Type{Kind: semantic.TypeList, Item: &rightT}
+	comparable, matches := compareBuiltinTypeWithBindings(left, right)
+	if comparable || !matches {
+		t.Fatalf("same-spelling cross-side variables = (%t, %t), want (false, true)", comparable, true)
+	}
+}
+
+func TestBuiltinTypeComparisonOccursCheckIsSideAware(t *testing.T) {
+	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	rightList := semantic.Type{Kind: semantic.TypeList, Item: &rightT}
+	left := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{{Name:"x", Type:leftT}},
+		Return: &leftT,
+	}
+	right := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{{Name:"x", Type:rightList}},
+		Return: &rightList,
+	}
+	comparable, matches := compareBuiltinTypeWithBindings(left, right)
+	if !comparable || !matches {
+		t.Fatalf("side-aware occurs-check = (%t, %t), want (true, true)", comparable, true)
+	}
+}
+
+func TestBuiltinTypeComparisonRejectsIndirectInfiniteBindings(t *testing.T) {
+	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	leftU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
+	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
+	rightListU := semantic.Type{Kind: semantic.TypeList, Item: &rightU}
+	left := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{{Name:"a", Type:leftT}, {Name:"b", Type:leftU}},
+		Return: &leftT,
+	}
+	right := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{{Name:"a", Type:rightU}, {Name:"b", Type:rightListU}},
+		Return: &rightT,
+	}
+	comparable, matches := compareBuiltinTypeWithBindings(left, right)
+	if !comparable || matches {
+		t.Fatalf("indirect infinite binding = (%t, %t), want (true, false)", comparable, false)
 	}
 }
