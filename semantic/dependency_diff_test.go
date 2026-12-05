@@ -211,3 +211,53 @@ func TestCompareDependencyGraphsSameGraphPreservesAmbiguousIdentities(t *testing
 		t.Fatalf("self diff reported changes for duplicate graph: %+v", diff)
 	}
 }
+
+func TestCompareDependencyGraphsClassifiesMemberModificationReasons(t *testing.T) {
+	tests := []struct {
+		name string
+		previous string
+		current string
+		want MemberModificationKind
+	}{
+		{
+			name: "value expression",
+			previous: "section Main; A = 1;",
+			current: "section Main; A = 2;",
+			want: MemberValueChanged,
+		},
+		{
+			name: "shared declaration flag",
+			previous: "section Main; A = 1;",
+			current: "section Main; shared A = 1;",
+			want: MemberSharedFlagChanged,
+		},
+		{
+			name: "value and shared flag",
+			previous: "section Main; A = 1;",
+			current: "section Main; shared A = 2;",
+			want: MemberValueChanged | MemberSharedFlagChanged,
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			previousProgram := parseDependencyProgram(t, test.previous)
+			currentProgram := parseDependencyProgram(t, test.current)
+			previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+			current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+			diff := CompareDependencyGraphs(previous, current)
+			if len(diff.Modified) != 1 { t.Fatalf("modified = %#v, want one member", diff.Modified) }
+			if diff.Modified[0].ModificationKinds != test.want {
+				t.Fatalf("modification kinds = %b, want %b", diff.Modified[0].ModificationKinds, test.want)
+			}
+		})
+	}
+}
+
+func TestCompareDependencyGraphsIgnoresSourceMovementWhenClassifyingChanges(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+	currentProgram := parseDependencyProgram(t, "section Main; B = 2; A = 1;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+	if len(diff.Modified) != 0 { t.Fatalf("source movement marked members modified: %#v", diff.Modified) }
+}
