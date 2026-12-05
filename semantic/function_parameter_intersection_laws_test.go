@@ -25,7 +25,7 @@ func TestNarrowerFunctionParameterTypeIntersectionLawsForRepresentableTypes(t *t
 	number:=primitive("number")
 	textType:=primitive("text")
 	types:=[]Type{
-		AnyType(),number,textType,Type{Kind:TypeNull},NullableType(number),
+		NeverType(),AnyType(),number,textType,Type{Kind:TypeNull},NullableType(number),
 		Type{Kind:TypeList,Item:typePointer(number)},
 		Type{Kind:TypeList,Item:typePointer(NullableType(number))},
 		Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"id",Type:number}}},
