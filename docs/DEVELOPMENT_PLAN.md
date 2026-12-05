@@ -4918,3 +4918,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve unbound nested variables during unification and constraint collection.
 - Test transitive alias resolution and recursive composite types.
 - Exact-HEAD Go validation remains pending.
+
+## P8-205 — Explicit-close error propagation through composed table pipelines
+
+- Cover early consumer shutdown independently from EOF-triggered cleanup.
+- Verify a Group → Filter → Project → Distinct pipeline propagates an upstream Close failure when the consumer closes after its first row.
+- Verify repeated Close returns the stable terminal cause and does not close the source twice.
+- Exact-HEAD runtime tests and CI validation are pending.
+- Next: extend the same explicit-close matrix to nested/branching table adapters, then run the full package and race suites before accepting the lifecycle slice.
