@@ -8569,3 +8569,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Assertions cover left-side matches, unmatched-left retention, right-only synthetic rows, nested match counts, and output row ordering.
 - The cases make the implementation's right/full outer representation explicit: unmatched right rows are represented by a synthetic row with null left fields and a one-row nested table.
 - Source-level review only. The latest Actions runs still fail without useful step details; no local Go test execution is claimed.
+
+## P8-195 — NestedJoin comparer argument boundary (2026-12-05)
+
+- Audited the public `Table.NestedJoin` variadic comparer parameter.
+- Found that multiple comparer-list arguments were silently accepted while only the first list was used.
+- Changed the API to reject more than one comparer list explicitly.
+- Added a regression test using two empty comparer lists; this previously fell through as a successful default-comparer join.
+- Existing M-source tests already cover comparer function type, arity, comparator return domain, and composite keys. This change closes the lower-level variadic API ambiguity.
+- Static review only; Actions still has no actionable step logs, and no local Go test execution is claimed.
