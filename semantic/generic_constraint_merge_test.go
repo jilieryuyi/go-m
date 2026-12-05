@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 func TestGenericConstraintSetMergeCopiesBoundsRelationsAndProvenance(t *testing.T) {
 	left := NewGenericConstraintSet()
@@ -183,5 +186,50 @@ func TestGenericConstraintSetMergeCanonicalizesEquivalentFunctionBoundsAndProven
 	}
 	if upperForward.Fingerprint() != upperReverse.Fingerprint() {
 		t.Fatal("upper-bound merge order changed fingerprint")
+	}
+}
+
+
+func TestGenericConstraintSetMergeCanonicalizesEquivalentRecordBoundsAndProvenance(t *testing.T) {
+	record := func(reverse bool) Type {
+		fields := []TypeField{
+			{Name: "alpha", Type: primitive("text"), Optional: true},
+			{Name: "zeta", Type: primitive("number")},
+		}
+		if reverse {
+			fields[0], fields[1] = fields[1], fields[0]
+		}
+		return Type{Kind: TypeRecord, Open: true, Fields: fields}
+	}
+	build := func(reverse bool, source string) *GenericConstraintSet {
+		set := NewGenericConstraintSet()
+		if err := set.AddLowerBoundAt("T", record(reverse), source); err != nil {
+			t.Fatalf("AddLowerBoundAt(%q): %v", source, err)
+		}
+		return set
+	}
+	forward := build(false, "argument.alpha")
+	if err := forward.Merge(build(true, "argument.zeta")); err != nil {
+		t.Fatal(err)
+	}
+	reverse := build(true, "argument.zeta")
+	if err := reverse.Merge(build(false, "argument.alpha")); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, merged := range map[string]*GenericConstraintSet{"forward": forward, "reverse": reverse} {
+		bounds := merged.variables["T"].lower
+		if len(bounds) != 1 {
+			t.Fatalf("%s lower-bound count = %d, want 1", name, len(bounds))
+		}
+		if got, want := merged.lowerSources["T"][bounds[0].String()], "argument.alpha; argument.zeta"; got != want {
+			t.Fatalf("%s provenance = %q, want %q", name, got, want)
+		}
+		if got, want := encodeTypeFingerprint(bounds[0]), encodeTypeFingerprint(record(false)); !bytes.Equal(got, want) {
+			t.Fatalf("%s representative has different structural fingerprint", name)
+		}
+	}
+	if forward.Fingerprint() != reverse.Fingerprint() {
+		t.Fatal("record field order or merge order changed the constraint fingerprint")
 	}
 }
