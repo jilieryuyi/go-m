@@ -1258,3 +1258,55 @@ func TestJoinNullableStructuralBranchTypes(t *testing.T) {
 		t.Fatalf("nested nullable list join = %s, ok=%v", joined.String(), ok)
 	}
 }
+
+func TestJoinFunctionBranchTypesVariance(t *testing.T) {
+	number := primitive("number")
+	anyType := Type{Kind: TypeAny}
+	textType := primitive("text")
+	left := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}},
+		Return: typePointer(number),
+	}
+	right := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: anyType, Optional: true}},
+		Return: typePointer(Type{Kind: TypeNullable, Item: typePointer(number)}),
+	}
+	joined, ok := joinFunctionBranchTypes(left, right)
+	if !ok || joined.String() != "function(optional value: number) as number?" {
+		t.Fatalf("function join = %s, ok=%v", joined.String(), ok)
+	}
+	if !IsAssignable(left, joined) || !IsAssignable(right, joined) {
+		t.Fatalf("both functions must satisfy joined contract: left=%v right=%v", IsAssignable(left, joined), IsAssignable(right, joined))
+	}
+
+	// If only one implementation accepts omission, the common contract
+	// must require the parameter.
+	right.Parameters[0].Optional = false
+	joined, ok = joinFunctionBranchTypes(left, right)
+	if !ok || joined.Parameters[0].Optional {
+		t.Fatalf("mixed optionality must produce a required parameter: %s, ok=%v", joined.String(), ok)
+	}
+
+	// No common parameter domain exists for unrelated primitive types.
+	left.Parameters[0].Type = number
+	right.Parameters[0].Type = textType
+	if _, ok := joinFunctionBranchTypes(left, right); ok {
+		t.Fatal("unrelated function parameter domains must not be joined")
+	}
+
+	// Different named-argument names are not substitutable in M.
+	right.Parameters[0].Name = "item"
+	right.Parameters[0].Type = number
+	if _, ok := joinFunctionBranchTypes(left, right); ok {
+		t.Fatal("different parameter names must not be joined")
+	}
+}
+
+func TestJoinNestedBranchTypesIncludesFunctionTypes(t *testing.T) {
+	fnA := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name:"x", Type:primitive("number")}}, Return:typePointer(primitive("number"))}
+	fnB := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name:"x", Type:Type{Kind:TypeAny}}}, Return:typePointer(primitive("number"))}
+	joined, ok := joinNestedBranchTypes(fnA, fnB)
+	if !ok || joined.Kind != TypeFunction {
+		t.Fatalf("nested function join = %s, ok=%v", joined.String(), ok)
+	}
+}
