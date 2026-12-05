@@ -3636,3 +3636,8 @@ List.Union now always uses its iterator-backed implementation. This closes a gap
 ## P9-87 (2026-12-06)
 
 List.Intersect and List.Difference now defer outer-list evaluation until the consumer requests output, then prepare later inputs as membership indexes and stream the first input. Added source-level tests for both expressions with thunk-backed ordinary lists. Exact-HEAD CI and local validation remain pending. Next: strengthen retry behavior and edge-case coverage for empty and one-input set operations.
+
+
+## P9-88 (2026-12-06)
+
+Implemented resumable membership-index preparation for List.Intersect and List.Difference. Successful index entries and the pending item survive transient budget failures; retry continues without rebuilding the prefix. Added builder-level and end-to-end retry tests. Exact-HEAD validation is still pending due to GitHub Actions jobs failing before visible execution steps. Next: cover empty/singleton inputs, duplicate/composite values, and structural comparison retries.
