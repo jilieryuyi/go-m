@@ -1307,3 +1307,40 @@ func TestIncrementalAnalysisPlanCanValidateTargetWithoutPreviousGraph(t *testing
 		t.Fatal("nil target snapshot should be rejected")
 	}
 }
+
+
+func TestIncrementalAnalysisPlansBecomeStaleAcrossEditSession(t *testing.T) {
+	sources := []string{
+		"section Main; A = 1; B = A;",
+		"section Main; A = 2; B = A;",
+		"section Main; A = 2; B = C; C = 3;",
+		"section Main; A = B; B = C; C = 3;",
+		"section Main; A = B; B = 4; C = 3;",
+	}
+	build := func(source string) *DependencyGraph {
+		program := parseDependencyProgram(t, source)
+		return BuildDependencyGraph(program, Resolve(program))
+	}
+
+	current := build(sources[0])
+	var retained []IncrementalAnalysisPlan
+	for index := 1; index < len(sources); index++ {
+		next := build(sources[index])
+		diff := CompareDependencyGraphs(current, next)
+		plan := diff.PlanIncrementalAnalysisWithOptions(current, next, IncrementalAnalysisOptions{})
+		if err := plan.ValidateSnapshots(current, next); err != nil {
+			t.Fatalf("transition %d plan rejected its source pair: %v", index, err)
+		}
+		retained = append(retained, plan)
+
+		for oldIndex, oldPlan := range retained[:len(retained)-1] {
+			if err := oldPlan.ValidateCurrentSnapshot(next); err == nil {
+				t.Fatalf("plan from earlier transition %d unexpectedly accepted snapshot from transition %d", oldIndex+1, index)
+			}
+		}
+		current = next
+	}
+	if len(retained) != len(sources)-1 {
+		t.Fatalf("retained plans = %d; want %d", len(retained), len(sources)-1)
+	}
+}
