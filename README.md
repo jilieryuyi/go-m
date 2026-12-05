@@ -808,3 +808,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-109 — Budget Record.ToTable row materialization](docs/P8-109.md)
 
 - [P8-132 — Lazy Group permanent initialization failure cleanup](docs/P8-132.md)
+- [P8-133 — Join permanent build initialization failure lifecycle](docs/P8-133.md)
