@@ -2970,3 +2970,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 
 - P7-816: exposed detached cloning for generic constraint sets, enabling safe speculative branches without sharing bounds, relations, or diagnostic provenance. Added isolation and nil-receiver regression coverage. Verification remains pending.
+
+
+- P7-817: added atomic merging for generic constraint sets, preserving provenance and subtype relations while preventing partial receiver mutation on invalid input. Regression coverage added; exact-HEAD verification remains pending.
