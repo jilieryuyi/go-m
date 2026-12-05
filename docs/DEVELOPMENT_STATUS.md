@@ -9998,3 +9998,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - The generic constraint store continues to reject cyclic concrete bounds; recursive bound solving is not claimed.
 - Implementation commit: `f5d919f`; regression commit: `7d3fad3`; documentation commit: `1a4e3eb`.
 - Exact-HEAD CI for `1a4e3eb` failed before runner allocation (`runner_id=0`, no executed steps). No Go test, race, vet, or fuzz pass is claimed.
+
+
+## P40 — Subtype-cycle propagation invariants (2026-12-05)
+
+- Added cycle-specific regression coverage for lower-bound propagation (Sub -> Super) and upper-bound propagation (Super -> Sub) across a three-variable strongly connected relation graph.
+- Added a mixed lower/upper conflict case verifying original source provenance, finite shortest propagation routes, and deterministic conflict selection.
+- Added relation-insertion-order equivalence coverage for cyclic solves and diagnostics.
+- Concrete cyclic bound graphs remain rejected; this milestone does not claim coinductive generic-bound solving.
+- Tests and design documentation are committed; exact-HEAD execution remains pending.
