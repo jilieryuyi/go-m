@@ -179,21 +179,29 @@ func (c *MemberValueCache) RetainUnchangedWithReport(diff semantic.DependencyGra
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	report.PreviousValues = len(c.values)
 	result.environmentFingerprint = c.environmentFingerprint
-	// No identity can be retained or rejected when the source cache is empty.
-	// Return before graph validation and invalidation-closure construction.
+	report = c.retainUnchangedIntoLocked(diff, previousGraph, currentGraph, result.values, true)
+	return result, report
+}
+
+// retainUnchangedIntoLocked projects cached values directly into destination.
+// When copyValues is false it performs eligibility accounting without cloning
+// values, which is useful when the destination environment rejects the cache.
+// The caller must hold c.mu for reading or writing.
+func (c *MemberValueCache) retainUnchangedIntoLocked(diff semantic.DependencyGraphDiff, previousGraph, currentGraph *semantic.DependencyGraph, destination map[semantic.MemberIdentity]Value, copyValues bool) MemberValueCacheRetentionReport {
+	var report MemberValueCacheRetentionReport
+	if c == nil {
+		return report
+	}
+	report.PreviousValues = len(c.values)
 	if len(c.values) == 0 {
-		return result, report
+		return report
 	}
 	if previousGraph == nil || currentGraph == nil {
 		report.MissingCurrent = len(c.values)
-		return result, report
+		return report
 	}
 
-	// An empty diff is common when a new session reuses an unchanged parse.
-	// Avoid allocating the invalidation set and invoking closure construction
-	// when there are no changed declarations.
 	var affected map[semantic.MemberIdentity]struct{}
 	hasChanges := len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged) != 0
 	if hasChanges {
@@ -232,12 +240,18 @@ func (c *MemberValueCache) RetainUnchangedWithReport(diff semantic.DependencyGra
 			report.MissingPrevious++
 			continue
 		}
+		report.Retained++
+		if !copyValues {
+			continue
+		}
+		if _, exists := destination[identity]; exists {
+			continue
+		}
 		if safe, ok := cloneReusableScalar(value); ok {
-			result.values[identity] = safe
-			report.Retained++
+			destination[identity] = safe
 		}
 	}
-	return result, report
+	return report
 }
 
 func (c *MemberValueCache) snapshot(environmentFingerprint string) map[semantic.MemberIdentity]Value {
