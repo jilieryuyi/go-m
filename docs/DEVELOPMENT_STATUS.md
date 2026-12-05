@@ -9178,3 +9178,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - CI follow-up: the push workflow for the earlier P7-796 commit created a failed job but exposed no job steps; downloading its log returned 404 (missing log blob). This is an infrastructure/runner-level failure signal, not evidence that the Go tests passed or failed. A new workflow should be checked for the formatted test commit.
 
 - CI follow-up for formatted regression-test commit `eec0584`: GitHub Actions run #8213 completed with a failed `test` job, but the job response contains no steps or log URL. The failure cannot be attributed to source compilation or test assertions from the available evidence; local/exact-HEAD Go verification remains outstanding.
+
+
+## P7-797 — Variance-aware nested generic unification (2026-12-05)
+
+- Fixed generic unification for function types nested inside records, lists, and other argument shapes: callback parameter domains are no longer unified as covariant evidence.
+- Nested function return positions continue to contribute generic evidence through the covariant unifier.
+- Preserved structural checks for callback arity, optionality, and return-presence.
+- Added regressions proving a nested callback parameter does not bind a generic variable, while a nested callback return does.
+- Verification: implementation and regression tests committed. Exact-HEAD gofmt, go test ./semantic, full suite, race detector, vet, and CI remain unverified; previous workflow runs exposed failed jobs without diagnostic logs.
