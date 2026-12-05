@@ -111,6 +111,19 @@ func TestCallbackAssignableAllowsMorePermissiveOptionalParameter(t *testing.T) {
 }
 
 
+func TestCovariantNestedCallbackUsesDirectionalOptionality(t *testing.T) {
+	requiredContract := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
+	optionalImplementation := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}}}
+	if !unifyCovariantTypeVariables(requiredContract, optionalImplementation, map[string]Type{}) {
+		t.Fatal("optional nested callback should satisfy required-argument contract")
+	}
+	optionalContract := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}}}
+	requiredImplementation := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number")}}}
+	if unifyCovariantTypeVariables(optionalContract, requiredImplementation, map[string]Type{}) {
+		t.Fatal("required nested callback must not satisfy optional-argument contract")
+	}
+}
+
 func TestNestedCallbackConstraintCollectionUsesDirectionalOptionality(t *testing.T) {
 	variable := Type{Kind: TypeVariable, Name: "T"}
 	expectedCallback := Type{
