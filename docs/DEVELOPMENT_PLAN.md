@@ -4754,3 +4754,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep upper-only variables unresolved; do not infer a concrete type from an upper bound alone.
 - Return detached substitutions without mutating collected constraints.
 - Validation status: solver and focused regression tests committed; exact-HEAD formatting, package/full tests, race detector, vet, and CI pending.
+
+
+## P7-799 — Integrate generic bound solving
+
+- Route transactional generic unification candidates through the P7-798 bound solver before publishing substitutions.
+- Preserve unresolved aliases; resolve alias chains when concrete evidence arrives.
+- Validate cyclic subtype relation convergence and alias-to-concrete inference.
+- Next: extend variance-aware evidence collection to produce lower/upper bounds directly from nested structural positions, then verify exact-HEAD tests and CI diagnostics.
