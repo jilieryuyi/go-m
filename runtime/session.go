@@ -293,14 +293,20 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 			continue
 		}
 		candidateDiff := semantic.CompareDependencyGraphs(candidate.graph, currentGraph)
-		retained, report := candidate.cache.RetainUnchangedWithReport(candidateDiff, candidate.graph, currentGraph)
+		environmentMatched := candidate.cache.MatchesEnvironment(environmentSnapshot)
+		candidate.cache.mu.RLock()
+		beforeMerged := len(selectedCache.values)
+		report := candidate.cache.retainUnchangedIntoLocked(
+			candidateDiff, candidate.graph, currentGraph, selectedCache.values, environmentMatched,
+		)
+		candidate.cache.mu.RUnlock()
 		candidateReport := MemberValueCacheCandidateReport{
 			Revision: candidate.revision, Depth: index,
 			PreviousValues: report.PreviousValues, Retained: report.Retained,
 			Invalidated: report.Invalidated, MissingCurrent: report.MissingCurrent,
 			Ambiguous: report.Ambiguous, MissingPrevious: report.MissingPrevious,
 		}
-		if !candidate.cache.MatchesEnvironment(environmentSnapshot) {
+		if !environmentMatched {
 			candidateReport.EnvironmentRejected = report.Retained
 			selectedReport.CandidateReports = append(selectedReport.CandidateReports, candidateReport)
 			selectedReport.PreviousValues += report.PreviousValues
@@ -326,23 +332,13 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		selectedReport.MissingCurrent += report.MissingCurrent
 		selectedReport.Ambiguous += report.Ambiguous
 		selectedReport.MissingPrevious += report.MissingPrevious
-		// RetainUnchangedWithReport has just created this private cache and
-		// defensively cloned every accepted scalar into it. Transfer ownership
-		// of those detached values into selectedCache rather than cloning each
-		// scalar a second time. The temporary cache is not published elsewhere.
-		for identity, value := range retained.values {
-			if _, exists := selectedCache.values[identity]; exists {
-				continue
-			}
-			selectedCache.values[identity] = value
-			selectedReport.Retained++
-			candidateReport.Merged++
-			if !selectedCandidate {
-				selectedDiff = candidateDiff
-				selectedReport.SourceRevision = candidate.revision
-				selectedReport.InheritanceDepth = index
-				selectedCandidate = true
-			}
+		candidateReport.Merged = len(selectedCache.values) - beforeMerged
+		selectedReport.Retained += candidateReport.Merged
+		if candidateReport.Merged > 0 && !selectedCandidate {
+			selectedDiff = candidateDiff
+			selectedReport.SourceRevision = candidate.revision
+			selectedReport.InheritanceDepth = index
+			selectedCandidate = true
 		}
 		selectedReport.CandidateReports = append(selectedReport.CandidateReports, candidateReport)
 	}
