@@ -11581,3 +11581,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 ## CI follow-up
 
 The final test commit triggered Actions run `47582804823`. All five jobs completed as failures with `runner_id=0`, empty runner names, and zero steps. This is a runner-allocation failure, not a Go compilation or test result. The root cause is not established. No Go test, gofmt, race, vet, or fuzz pass is claimed.
+
+
+## P10-80 — Direct cache report validation API example
+
+- Added an API example showing direct RetainUnchangedWithReport usage followed by report.Validate().
+- Clarified that session-level reports validate automatically, while direct projection callers opt in when relying on or persisting counters.
+- Documentation-only; no test result claimed.
