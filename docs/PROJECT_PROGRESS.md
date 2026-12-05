@@ -3363,3 +3363,8 @@ Added a three-stage M-source NestedJoin integration regression with expansion, f
 ## P8-221 follow-up (2026-12-06)
 
 Added a mixed-join M-source composition test combining LeftOuter and Inner NestedJoin with expansion, filtering, and aggregation. This strengthens cross-feature integration coverage but is not a new language feature; overall completion estimate remains approximately 38% (low confidence).
+
+
+## P8-222 follow-up (2026-12-06)
+
+Added runtime-level Join → SortBy → Distinct composition coverage, including duplicate multiplicity and stable tie ordering. This is integration coverage, not a new language feature. M-level `Table.Sort` exposure remains unconfirmed and should be tracked separately. Overall completion estimate remains approximately 38% (low confidence).
