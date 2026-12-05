@@ -67,7 +67,7 @@ func TestReconcileCommittedRunRejectsMultipleResultsForOneTask(t *testing.T) {
 	if _, err := coordinator.ReconcileCommittedRun(now.Add(time.Second)); err == nil {
 		t.Fatal("expected ambiguous operation records to be rejected")
 	}
-	if _, ok := sink.Load("operation-a"); ok == nil {
+	if _, _, err := sink.Load("operation-a"); err == nil {
 		t.Fatal("ambiguous recovery wrote to the sink before validation")
 	}
 }
