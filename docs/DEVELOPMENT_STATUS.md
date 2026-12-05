@@ -11387,3 +11387,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Verifies cloned Binding/Scope/Symbol records and lexical parent topology remain internally coherent, while AST identity is retained and all mutable containers are isolated.
 - Added nil receiver and empty Resolution/no-model snapshot coverage.
 - Tests are committed but unexecuted: Actions still has no usable runner-step records or downloadable logs. No test/vet/race/fuzz pass is claimed.
+
+
+## P10-57 — Semantic snapshot benchmark baseline
+
+- Added allocation-reporting benchmarks for resolver-only and complete analysis snapshots at 100 and 1,000 members; fixtures are built outside timed loops.
+- No timing/allocation numbers are claimed because Actions has not produced usable runner logs and no local Go benchmark was run.
+- Latest previously observed HEAD Actions run failed all five jobs without runner IDs or step logs; the benchmark commit's run must be evaluated separately.
