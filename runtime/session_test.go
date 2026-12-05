@@ -1253,6 +1253,10 @@ func TestIncrementalSessionCacheHistoryIsBounded(t *testing.T) {
 	if got := len(session.cacheHistory); got != maxMemberValueCacheHistory {
 		t.Fatalf("history length = %d; want capped length %d", got, maxMemberValueCacheHistory)
 	}
+	stats := session.Stats()
+	if stats.CacheHistoryVersions != maxMemberValueCacheHistory || stats.CacheHistoryEntries == 0 || stats.CacheHistoryEstimatedBytes == 0 {
+		t.Fatalf("history footprint stats = %+v; want bounded versions and nonzero payload", stats)
+	}
 }
 
 func TestIncrementalSessionConcurrentChildrenDoNotShareMutableCacheState(t *testing.T) {
