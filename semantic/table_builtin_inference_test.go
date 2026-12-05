@@ -87,3 +87,39 @@ func TestTableAddColumnRejectsIncompatibleDeclaredColumnType(t *testing.T) {
 	}
 	if len(inferred.Diagnostics) != 1 { t.Fatalf("diagnostics = %#v, want one type diagnostic", inferred.Diagnostics) }
 }
+
+func TestTableBuiltinInferenceTransformsColumnTypes(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumnTypes(Table.FromRecords({[ID = 1, Name = "Ada"]}), {{"ID", type text}})`)
+	want := "table<record{ID: text, Name: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceReordersColumns(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.ReorderColumns(Table.FromRecords({[ID = 1, Name = "Ada", Active = true]}), {"Name", "ID"})`)
+	want := "table<record{Name: text, ID: number, Active: logical}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceAddsIndexColumn(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.AddIndexColumn(Table.FromRecords({[ID = 1]}), "Index", 1, 2)`)
+	want := "table<record{ID: number, Index: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceHonorsMissingFieldIgnore(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.SelectColumns(Table.FromRecords({[ID = 1]}), {"ID", "Missing"}, MissingField.Ignore)`)
+	want := "table<record{ID: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceHonorsMissingFieldUseNull(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.SelectColumns(Table.FromRecords({[ID = 1]}), {"ID", "Missing"}, MissingField.UseNull)`)
+	want := "table<record{ID: number, Missing: any}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceTransformMissingFieldIgnore(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumnTypes(Table.FromRecords({[ID = 1]}), {{"Missing", type text}}, null, MissingField.Ignore)`)
+	want := "table<record{ID: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
