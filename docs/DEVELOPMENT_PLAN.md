@@ -4659,3 +4659,14 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Document that the guarantee is in-process only and requires a single shared run object plus producer API usage; cross-process locking and direct-store mutation remain outside this phase.
 - Validation status: implementation and regression test committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
 
+
+
+## P7-768 — Cross-process file-backed run barrier
+
+- Add a shared run-scoped lock file around the entire durable producer publication batch and strict audit read/verification.
+- Require task-result and completion-manifest file stores to share one root directory; reject mismatched roots.
+- Reuse the existing exclusive lock-file protocol and its bounded wait/fail-closed stale-lock behavior.
+- Add independent-store-instance contention tests and root-mismatch tests.
+- Explicit limitation: this coordinates cooperating processes only; stale locks after process death require operator inspection. Automatic lock stealing and durable ownership/heartbeat protocol remain future work.
+- Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
+
