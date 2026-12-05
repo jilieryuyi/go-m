@@ -302,13 +302,13 @@ func (g *DependencyGraph) CyclicComponents() [][]*ast.SectionMember {
 			continue
 		}
 		if len(component) > 1 {
-			cycles = append(cycles, component)
+			cycles = append(cycles, cloneMemberSlice(component))
 			continue
 		}
 		member := component[0]
 		for _, dependency := range g.Nodes[member].Dependencies {
 			if dependency == member {
-				cycles = append(cycles, component)
+				cycles = append(cycles, cloneMemberSlice(component))
 				break
 			}
 		}
