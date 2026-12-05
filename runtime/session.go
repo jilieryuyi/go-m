@@ -280,6 +280,17 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 			continue
 		}
 		selectedReport.CandidatesExamined++
+		// Empty snapshots cannot contribute values. Avoid comparing their
+		// dependency graph with the destination graph: that comparison walks
+		// declarations and dependency edges but cannot affect cache selection.
+		if candidate.cache.Stats().Entries == 0 {
+			selectedReport.CandidateReports = append(selectedReport.CandidateReports, MemberValueCacheCandidateReport{
+				Revision: candidate.revision,
+				Depth: index,
+				EnvironmentMatched: candidate.cache.MatchesEnvironment(environmentSnapshot),
+			})
+			continue
+		}
 		candidateDiff := semantic.CompareDependencyGraphs(candidate.graph, currentGraph)
 		retained, report := candidate.cache.RetainUnchangedWithReport(candidateDiff, candidate.graph, currentGraph)
 		candidateReport := MemberValueCacheCandidateReport{
