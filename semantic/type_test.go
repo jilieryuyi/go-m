@@ -345,6 +345,66 @@ func TestMergeTypesCommonSupertypeAcrossStructuralFamilies(t *testing.T) {
 	}
 }
 
+func TestMergeTypesIsCommutativeAndIdempotent(t *testing.T) {
+	number := primitive("number")
+	text := primitive("text")
+	logical := primitive("logical")
+	recordAB := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "id", Type: number},
+		{Name: "name", Type: text},
+	}}
+	recordBA := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "name", Type: text},
+		{Name: "id", Type: number},
+	}}
+	openRecord := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "id", Type: number}}}
+	optionalFunction := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: number, Optional: true}}, Return: typePointer(text)}
+	requiredNullableFunction := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "input", Type: NullableType(number)}}, Return: typePointer(text)}
+	values := []struct {
+		name string
+		typeInfo Type
+	}{
+		{"number", number},
+		{"text", text},
+		{"logical", logical},
+		{"nullable number", NullableType(number)},
+		{"null", Type{Kind: TypeNull}},
+		{"any", AnyType()},
+		{"unknown", UnknownType()},
+		{"list", Type{Kind: TypeList, Item: typePointer(number)}},
+		{"record AB", recordAB},
+		{"record BA", recordBA},
+		{"open record", openRecord},
+		{"table", Type{Kind: TypeTable, Row: typePointer(recordAB)}},
+		{"optional function", optionalFunction},
+		{"required nullable function", requiredNullableFunction},
+	}
+	equivalent := func(left, right Type) bool {
+		return IsAssignable(left, right) && IsAssignable(right, left)
+	}
+	for _, value := range values {
+		t.Run("idempotent/"+value.name, func(t *testing.T) {
+			joined := MergeTypes(value.typeInfo, value.typeInfo)
+			if !equivalent(joined, value.typeInfo) {
+				t.Fatalf("MergeTypes(T,T) = %s, not semantically equivalent to %s", joined, value.typeInfo)
+			}
+		})
+	}
+	for i := range values {
+		for j := i + 1; j < len(values); j++ {
+			left, right := values[i], values[j]
+			t.Run("commutative/"+left.name+"/"+right.name, func(t *testing.T) {
+				forward := MergeTypes(left.typeInfo, right.typeInfo)
+				reverse := MergeTypes(right.typeInfo, left.typeInfo)
+				if !equivalent(forward, reverse) {
+					t.Fatalf("MergeTypes(%s,%s) = %s but reverse = %s; results are not semantically equivalent",
+						left.typeInfo, right.typeInfo, forward, reverse)
+				}
+			})
+		}
+	}
+}
+
 func TestMergeTypesOpenAndClosedRecordCompatibility(t *testing.T) {
 	number := primitive("number")
 	closed := Type{Kind: TypeRecord, Fields: []TypeField{
