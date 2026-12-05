@@ -9001,3 +9001,8 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 - Verified that the failed wave does not advance scheduler state, while retry deduplicates the already-applied sink write and completes the task.
 - This covers ambiguous sink acknowledgement and idempotent replay, not OS process termination or power-loss durability.
 - Exact-HEAD Go tests/race/vet/gofmt/CI remain to be verified.
+
+
+## CI observation
+
+- Go workflow run #7916 for the P7-760 regression-test commit concluded as failed. The job endpoint exposed no steps and no job-log URL; the failure cause remains unknown. No passing test result is claimed.
