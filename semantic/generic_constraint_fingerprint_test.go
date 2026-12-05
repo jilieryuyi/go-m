@@ -110,3 +110,25 @@ func TestGenericConstraintFingerprintUsesStructuralTypeEncoding(t *testing.T) {
 		t.Fatal("optional field metadata was lost from constraint fingerprint")
 	}
 }
+
+
+func TestTypeFingerprintEncodingIsDeterministicForSharedSubtrees(t *testing.T) {
+	shared := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "value", Type: primitive("number")}}}
+	typ := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "left", Type: Type{Kind: TypeList, Item: &shared}},
+			{Name: "right", Type: Type{Kind: TypeList, Item: &shared}},
+		},
+		Return: typePointer(shared),
+	}
+	first := encodeTypeFingerprint(typ)
+	second := encodeTypeFingerprint(typ)
+	if !bytes.Equal(first, second) {
+		t.Fatal("encoding changed between repeated calls")
+	}
+	first[0] ^= 0xff
+	third := encodeTypeFingerprint(typ)
+	if bytes.Equal(first, third) {
+		t.Fatal("returned encoding unexpectedly aliases the source type or a later encoding")
+	}
+}
