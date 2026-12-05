@@ -779,7 +779,8 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	}
 
 	// Any is the top value domain; its intersection with a concrete domain
-	// is that concrete domain.
+	// is that concrete domain. Handle it before Nullable so the null member
+	// of Nullable<T> is not accidentally discarded.
 	if a.Kind == TypeAny { return cloneType(b), true }
 	if b.Kind == TypeAny { return cloneType(a), true }
 
