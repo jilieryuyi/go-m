@@ -110,3 +110,65 @@ func joinNestedBranchTypesMust(t *testing.T,a,b Type) Type {
 	if !ok { t.Fatalf("join(%s,%s) failed",a,b) }
 	return got
 }
+
+func TestNeverTypeFlowsThroughFunctionVariance(t *testing.T) {
+	number:=primitive("number")
+	neverResult:=Type{Kind:TypeFunction,Return:typePointer(NeverType())}
+	numberResult:=Type{Kind:TypeFunction,Return:typePointer(number)}
+	if !IsAssignable(neverResult,numberResult) {
+		t.Fatal("function returning never must satisfy a function returning number")
+	}
+	if IsAssignable(numberResult,neverResult) {
+		t.Fatal("function returning number must not satisfy a function returning never")
+	}
+
+	acceptsNumber:=Type{Kind:TypeFunction,Parameters:[]FunctionTypeParameter{{Name:"x",Type:number}},Return:typePointer(number)}
+	acceptsNever:=Type{Kind:TypeFunction,Parameters:[]FunctionTypeParameter{{Name:"x",Type:NeverType()}},Return:typePointer(number)}
+	if !IsAssignable(acceptsNumber,acceptsNever) {
+		t.Fatal("function accepting number must satisfy a contract whose argument domain is never")
+	}
+	if IsAssignable(acceptsNever,acceptsNumber) {
+		t.Fatal("function accepting only never must not satisfy a contract accepting number")
+	}
+}
+
+func TestNeverTypeFlowsThroughRecordAndTableAssignability(t *testing.T) {
+	number:=primitive("number")
+	sourceRecord:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:NeverType()}}}
+	targetRecord:=Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"value",Type:number}}}
+	if !IsAssignable(sourceRecord,targetRecord) {
+		t.Fatal("record with never-valued required field must be assignable through bottom covariance")
+	}
+	if IsAssignable(targetRecord,sourceRecord) {
+		t.Fatal("record with number field must not be assignable to record requiring never")
+	}
+
+	sourceTable:=Type{Kind:TypeTable,Row:typePointer(NeverType())}
+	targetTable:=Type{Kind:TypeTable,Row:typePointer(targetRecord)}
+	if !IsAssignable(sourceTable,targetTable) {
+		t.Fatal("table<never> must be assignable to a table with a concrete row type")
+	}
+	if IsAssignable(targetTable,sourceTable) {
+		t.Fatal("table with concrete row must not be assignable to table<never>")
+	}
+}
+
+func TestNeverTypeCallableIntersectionUsesVariance(t *testing.T) {
+	number:=primitive("number")
+	left:=Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{{Name:"x",Type:number}},
+		Return:typePointer(NeverType()),
+	}
+	right:=Type{Kind:TypeFunction,
+		Parameters:[]FunctionTypeParameter{{Name:"x",Type:NeverType()}},
+		Return:typePointer(number),
+	}
+	got,ok:=narrowerFunctionParameterType(left,right)
+	if !ok { t.Fatal("expected representable callable intersection") }
+	if got.Return==nil || got.Return.Kind!=TypeNever {
+		t.Fatalf("intersection return=%v,want never",got.Return)
+	}
+	if !IsAssignable(got,left) || !IsAssignable(got,right) {
+		t.Fatalf("callable intersection %s must satisfy both operands",got.String())
+	}
+}
