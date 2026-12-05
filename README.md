@@ -880,3 +880,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-735 — Revision begin/cleanup linearizability regression](docs/P7-735.md)
 
 - [P7-736 — Cancellation-aware lineage revision coordinator](docs/P7-736.md)
+
+- [P7-737 — Explicit revision completion and active-slot release](docs/P7-737.md)
