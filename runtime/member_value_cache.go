@@ -40,6 +40,15 @@ func (c *MemberValueCache) bindEnvironmentFingerprint(fingerprint string) {
 	c.mu.Unlock()
 }
 
+// MatchesEnvironment reports whether the cache was bound to the exact
+// environment lineage and mutation revision supplied by the caller.
+func (c *MemberValueCache) MatchesEnvironment(environment *Environment) bool {
+	if c == nil { return false }
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.environmentFingerprint != "" && c.environmentFingerprint == environment.Fingerprint()
+}
+
 // Store accepts only immutable scalar values. Composite and executable values
 // are rejected because they may contain lazy work or capture an old scope.
 func (c *MemberValueCache) Store(identity semantic.MemberIdentity, value Value) error {
