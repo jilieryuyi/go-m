@@ -104,7 +104,7 @@ func TestGenericInferenceCacheDeleteAndClearKeepFIFOConsistent(t *testing.T) {
 	if _, ok := cache.Get(second); !ok { t.Fatal("deleting first entry removed second entry") }
 	if _, ok := cache.Get(third); !ok { t.Fatal("third entry missing after delete") }
 	cache.Clear()
-	if stats := cache.Stats(); stats.Entries != 0 || stats.Hits != 1 || stats.Misses != 0 {
+	if stats := cache.Stats(); stats.Entries != 0 || stats.Hits != 2 || stats.Misses != 0 {
 		t.Fatalf("Clear should preserve counters and reset occupancy: %+v", stats)
 	}
 }
