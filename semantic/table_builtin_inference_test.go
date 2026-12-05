@@ -1,0 +1,65 @@
+package semantic
+
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
+
+func inferWithStandardLibrary(t *testing.T, source string) Type {
+	t.Helper()
+	program, parseDiagnostics := parser.Parse(source)
+	if len(parseDiagnostics) != 0 { t.Fatalf("parse %q: %#v", source, parseDiagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	resolution := ResolveWithRegistry(program, registry)
+	inferred := InferTypes(program, resolution)
+	if len(inferred.Diagnostics) != 0 {
+		t.Fatalf("infer %q: %#v", source, inferred.Diagnostics)
+	}
+	return inferred.Types[program.Expression]
+}
+
+func TestTableBuiltinInferenceSelectsStaticColumns(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.SelectColumns(Table.FromRecords({[ID = 1, Name = "Ada", Active = true]}), {"Name", "ID"})`)
+	want := "table<record{Name: text, ID: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceRemovesStaticColumns(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.RemoveColumns(Table.FromRecords({[ID = 1, Name = "Ada", Active = true]}), {"Active"})`)
+	want := "table<record{ID: number, Name: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceRenamesStaticColumns(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.RenameColumns(Table.FromRecords({[ID = 1, Name = "Ada"]}), {{"Name", "Label"}})`)
+	want := "table<record{ID: number, Label: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceAddsColumnFromGeneratorReturnType(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.AddColumn(Table.FromRecords({[ID = 1, Name = "Ada"]}), "Score", each [ID] + 10)`)
+	want := "table<record{ID: number, Name: text, Score: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceKeepsConservativeTypeForDynamicColumns(t *testing.T) {
+	got := inferWithStandardLibrary(t, `let columns = {"Name"} in Table.SelectColumns(Table.FromRecords({[ID = 1, Name = "Ada"]}), columns)`)
+	want := "table<record{ID: number, Name: text}>"
+	if got.String() != want { t.Fatalf("dynamic columns should preserve the generic source schema, got %s", got.String()) }
+}
+
+func TestTableBuiltinInferenceRejectsUnknownStaticColumn(t *testing.T) {
+	program, diagnostics := parser.Parse(`Table.SelectColumns(Table.FromRecords({[ID = 1]}), {"Missing"})`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", diagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if inferred.Types[program.Expression].Kind != TypeUnknown {
+		t.Fatalf("invalid static projection type = %s, want unknown", inferred.Types[program.Expression].String())
+	}
+	if len(inferred.Diagnostics) != 1 || inferred.Diagnostics[0].Code != DiagnosticTypeMismatch {
+		t.Fatalf("diagnostics = %#v, want one schema inference diagnostic", inferred.Diagnostics)
+	}
+}
