@@ -34,6 +34,10 @@ func TestStandardLibraryTableSelectColumnsMissingFieldIsLazyAndRepeatable(t *tes
 	if got := table.Plan().Operation; got != "SelectColumns" {
 		t.Fatalf("plan operation = %q", got)
 	}
+	columns := table.Columns()
+	if len(columns) != 2 || columns[0].Name != "missing" || columns[0].Type == nil || columns[0].Type.Kind != semantic.TypeAny || columns[0].TypeName != "any" || !columns[0].Optional {
+		t.Fatalf("synthesized SelectColumns schema = %#v; want Optional any", columns)
+	}
 	for pass := 0; pass < 2; pass++ {
 		rows, err := table.ToRecords().ListWithContext(NewEvaluationContext())
 		if err != nil {
