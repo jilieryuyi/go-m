@@ -8742,3 +8742,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added coordinator-level cancellation by execution-context key, returning whether an active revision was cancelled.
 - Active-map removal is identity-checked so stale cancellation cannot unregister or cancel a newer revision.
 - Tests cover slot reuse, post-cancellation publication rejection, stale cancellation isolation, and idempotent coordinator cancellation. Exact-HEAD CI validation pending.
+
+
+## P7-739 — Atomic revision commit barrier (2026-12-05)
+
+- Added optional `TableLineageResultCacheRevisionCommitter` and atomic `MemoryTableLineageResultCache.CommitRevision`.
+- Added `TableLineageRevision.Commit`: publishes result entries and invalidates obsolete keys under one generation fence, then closes/releases the revision only on success.
+- Invalid batches and stale generations leave cache state unchanged. Existing cache implementations remain compatible but must implement the optional capability to use the transactional barrier.
+- Tests cover successful commit, closed-state enforcement, failed-batch rollback, superseded generation, and multiple coordinators sharing one cache. Exact-HEAD CI validation pending.
