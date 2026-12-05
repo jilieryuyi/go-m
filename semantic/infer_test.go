@@ -528,12 +528,13 @@ func TestInferTypesNestedCallbackResultPropagatesGenericVariables(t *testing.T) 
 
 
 func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
-	program, diagnostics := parser.Parse(`Merge([Meta = [Count = 1]], [Meta = [Count = "bad"]])`)
+	program, diagnostics := parser.Parse(`Merge([Meta = [Count = 1]], [Meta = [Count = 2]], [Meta = [Count = "bad"]])`)
 	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
 	variable := Type{Kind: TypeVariable, Name: "T"}
 	signature := Type{Kind: TypeFunction,
 		Parameters: []FunctionTypeParameter{
 			{Name: "left", Type: variable},
+			{Name: "middle", Type: variable},
 			{Name: "right", Type: variable},
 		},
 		Return: typePointer(variable),
@@ -543,7 +544,7 @@ func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
 	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
 	found := false
 	for _, diagnostic := range inferred.Diagnostics {
-		if strings.Contains(diagnostic.Message, "conflicting record field: Meta.Count") && strings.Contains(diagnostic.Message, "conflicts with earlier evidence from parameter left") {
+		if strings.Contains(diagnostic.Message, "conflicting record field: Meta.Count") && strings.Contains(diagnostic.Message, "conflicts with earlier evidence from parameters left, middle") {
 			found = true
 			break
 		}
