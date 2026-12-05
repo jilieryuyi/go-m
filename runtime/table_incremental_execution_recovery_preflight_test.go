@@ -25,18 +25,10 @@ func TestRecoveryPreflightValidatesCheckpointJournalAndManifestWithoutSideEffect
 	}
 	if lease.PlanNodeID != before.Tasks[0].PlanNodeID { t.Fatal("fixture task identity mismatch") }
 	sink := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink)
-	for _, task := range before.Tasks {
-		if task.PlanNodeID != lease.PlanNodeID { continue }
-		for _, operation := range report.AuditDigest {
-			_ = operation
-		}
-	}
-	for _, operationKey := range report.UnresolvedOperationKeys {
-		if _, _, err := sink.Load(operationKey); err == nil { t.Fatalf("preflight unexpectedly wrote sink key %s", operationKey) }
-	}
-	for _, task := range reportAuditOperationKeysForTest(t, coordinator) {
-		if _, _, err := sink.Load(task); err == nil { t.Fatalf("preflight unexpectedly wrote sink key %s", task) }
-	}
+	sink.mu.Lock()
+	sinkWrites := len(sink.records)
+	sink.mu.Unlock()
+	if sinkWrites != 0 { t.Fatalf("preflight unexpectedly wrote %d sink records", sinkWrites) }
 }
 
 func TestRecoveryPreflightBlocksWhenCheckpointIsMissing(t *testing.T) {
@@ -67,11 +59,3 @@ func TestRecoveryPreflightBlocksUnresolvedJournalOperations(t *testing.T) {
 	}
 }
 
-func reportAuditOperationKeysForTest(t *testing.T, coordinator *TableIncrementalExecutionRecoveryCoordinator) []string {
-	t.Helper()
-	audit, err := coordinator.AuditCommittedRun()
-	if err != nil { t.Fatal(err) }
-	keys := make([]string, 0)
-	for _, task := range audit.Tasks { keys = append(keys, task.OperationKeys...) }
-	return keys
-}
