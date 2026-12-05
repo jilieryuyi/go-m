@@ -393,34 +393,37 @@ func typeContainsVariableThroughBindings(typ Type, name string, variables map[st
 // incorrectly rejects safe contravariant callbacks and can infer T from a
 // lambda-local annotation instead of the data argument.
 func unifyCallbackTypeVariables(pattern, actual Type, variables map[string]Type) bool {
-	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown {
-		return true
-	}
-	if pattern.Kind != TypeFunction || actual.Kind != TypeFunction {
-		return false
-	}
-	if len(pattern.Parameters) != len(actual.Parameters) {
-		return false
-	}
-	if (pattern.Return == nil) != (actual.Return == nil) {
-		return false
-	}
-	candidate := make(map[string]Type, len(variables))
-	for name, typ := range variables {
-		candidate[name] = cloneType(typ)
-	}
-	if pattern.Return != nil && !unifyCovariantTypeVariables(*pattern.Return, *actual.Return, candidate) {
-		return false
-	}
-	for name := range variables {
-		delete(variables, name)
-	}
-	for name, typ := range candidate {
-		variables[name] = typ
-	}
-	return true
+	return unifyCallbackTypeVariablesDetailed(pattern, actual, variables) == nil
 }
 
+// unifyCallbackTypeVariablesDetailed preserves callback-specific variance:
+// only covariant result positions contribute evidence; parameter domains are
+// deferred to callbackAssignable after ordinary argument inference.
+func unifyCallbackTypeVariablesDetailed(pattern, actual Type, variables map[string]Type) error {
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return nil }
+	if pattern.Kind != TypeFunction || actual.Kind != TypeFunction {
+		return &GenericUnificationError{Stage: "callback shape", Path: "callback", Cause: fmt.Errorf("expected function types, got %s and %s", pattern.String(), actual.String())}
+	}
+	if len(pattern.Parameters) != len(actual.Parameters) {
+		return &GenericUnificationError{Stage: "callback shape", Path: "callback.parameters", Cause: fmt.Errorf("parameter count mismatch: %d and %d", len(pattern.Parameters), len(actual.Parameters))}
+	}
+	for index := range pattern.Parameters {
+		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional {
+			return &GenericUnificationError{Stage: "callback shape", Path: "callback.parameter."+pattern.Parameters[index].Name+".optional", Cause: fmt.Errorf("optional parameter shape mismatch")}
+		}
+	}
+	if (pattern.Return == nil) != (actual.Return == nil) {
+		return &GenericUnificationError{Stage: "callback shape", Path: "callback.return", Cause: fmt.Errorf("return presence mismatch")}
+	}
+	candidate := make(map[string]Type, len(variables))
+	for name, typ := range variables { candidate[name] = cloneType(typ) }
+	if pattern.Return != nil && !unifyCovariantTypeVariables(*pattern.Return, *actual.Return, candidate) {
+		return &GenericUnificationError{Stage: "callback result unification", Path: genericUnificationTypeMismatchPath(*pattern.Return, *actual.Return, "callback.return"), Cause: fmt.Errorf("callback result types are incompatible")}
+	}
+	for name := range variables { delete(variables, name) }
+	for name, typ := range candidate { variables[name] = typ }
+	return nil
+}
 // unifyCovariantTypeVariables collects generic evidence only through
 // covariant result positions. Nested callbacks reverse variance again: their
 // parameter domains are checked later by callbackAssignable and must not bind
