@@ -2415,3 +2415,10 @@ Local formatting/tests/race/vet remain unexecuted. Recent Actions jobs have no a
 Round-trip regression coverage now checks stable field order, null preservation, case-sensitive duplicate identity, and empty-record schema behavior. A cleanup-order defect in the previous reservation transaction was also corrected: iterator Close errors now roll back the not-returned record reservation. This is a semantic/resource correctness increment; the conservative project completion estimate remains approximately **38%**.
 
 Local formatting/tests/race/vet remain unexecuted. Recent Actions jobs have no runner assignment and no executed steps.
+
+
+## P8-121 deterministic Record/Table round-trip corpus (2026-12-05)
+
+Added a fixed-seed generated regression corpus of 128 records, including empty records and mixed null/logical/integer/text values, to test Record.ToTable / Record.FromTable round-trip preservation without adding dependencies. This improves regression depth rather than expanding the language feature inventory; the conservative completion estimate remains approximately **38%**.
+
+Validation is pending. The container could not resolve github.com for a local checkout, and recent Actions jobs have no runner assignment or executed steps.
