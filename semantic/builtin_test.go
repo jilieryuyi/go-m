@@ -82,3 +82,38 @@ func TestBuiltinRegistryValidatesAndDefensivelyCopiesSignatures(t *testing.T) {
 		t.Fatal("non-function builtin signature must be rejected")
 	}
 }
+
+func TestBuiltinRegistryDeepSnapshotsDetachNestedTypeGraphs(t *testing.T) {
+	nested := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "id", Type: primitive("number")}}}
+	signature := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: Type{Kind: TypeList, Item: &nested}}},
+		Return: &nested,
+	}
+	registry, err := NewBuiltinRegistry("deep-v1", []BuiltinDescriptor{{Name: "Deep", Signature: &signature}})
+	if err != nil { t.Fatal(err) }
+
+	// Mutating the caller's original graph cannot affect the registry.
+	nested.Fields[0].Name = "source-mutated"
+	signature.Parameters[0].Type.Item.Fields[0].Name = "source-mutated-again"
+	first, ok := registry.Lookup("Deep")
+	if !ok || first.Signature == nil { t.Fatal("missing registered signature") }
+	if first.Signature.Return.Fields[0].Name != "id" ||
+		first.Signature.Parameters[0].Type.Item.Fields[0].Name != "id" {
+		t.Fatalf("registry retained caller-owned graph: %#v", first.Signature)
+	}
+
+	// Mutating one lookup result cannot affect another lookup or Descriptors.
+	first.Signature.Return.Fields[0].Name = "lookup-mutated"
+	first.Signature.Parameters[0].Type.Item.Fields[0].Name = "lookup-mutated"
+	second, _ := registry.Lookup("Deep")
+	all := registry.Descriptors()
+	if second.Signature.Return.Fields[0].Name != "id" ||
+		all[0].Signature.Return.Fields[0].Name != "id" {
+		t.Fatal("registry accessors shared nested signature storage")
+	}
+	all[0].Signature.Parameters[0].Type.Item.Fields[0].Name = "descriptors-mutated"
+	third, _ := registry.Lookup("Deep")
+	if third.Signature.Parameters[0].Type.Item.Fields[0].Name != "id" {
+		t.Fatal("Descriptors leaked nested signature storage")
+	}
+}
