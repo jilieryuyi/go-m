@@ -71,14 +71,20 @@ func CacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan T
 		}
 	}
 
-	if batch, ok := cache.(TableLineageResultCacheBatchWriter); ok {
-		if err := batch.SetMany(entries); err != nil {
-			return fmt.Errorf("publish lineage result cache batch: %w", err)
-		}
-		return nil
-	}
-	for _, entry := range entries {
-		cache.Set(entry.Key, entry.Value)
+	if err := publishTableLineageCacheBatch(cache, entries); err != nil {
+		return fmt.Errorf("publish lineage result cache batch: %w", err)
 	}
 	return nil
+}
+
+// publishTableLineageCacheBatch requires an all-or-nothing writer. The base
+// Get/Set/Delete interface cannot express rollback or atomic visibility, so
+// silently falling back to individual Set calls would violate revision
+// publication guarantees.
+func publishTableLineageCacheBatch(cache TableLineageResultCache, entries []TableLineageCacheEntry) error {
+	batch, ok := cache.(TableLineageResultCacheBatchWriter)
+	if !ok {
+		return fmt.Errorf("lineage result cache does not support atomic batch publication")
+	}
+	return batch.SetMany(entries)
 }
