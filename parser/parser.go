@@ -818,6 +818,7 @@ func (p *Parser) parsePrimitiveType() ast.TypeExpr {
 func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 	start := p.expect(token.LeftBracket, "expected '[' before record type fields")
 	var fields []*ast.RecordTypeField
+	seenFields := make(map[string]struct{})
 	open := false
 	for p.current().Kind != token.RightBracket && p.current().Kind != token.EOF {
 		if p.current().Kind == token.Ellipsis {
@@ -835,6 +836,14 @@ func (p *Parser) parseRecordType(tableRow bool) *ast.RecordType {
 			p.advance()
 		}
 		name := p.parseGeneralizedIdentifier("expected field name in type")
+		if name != nil {
+			if _, duplicate := seenFields[name.Name]; duplicate {
+				p.report(token.Token{Kind: token.Identifier, Start: name.GetSpan().Start, End: name.GetSpan().End, Literal: name.Name},
+					fmt.Sprintf("duplicate record type field %q", name.Name))
+			} else {
+				seenFields[name.Name] = struct{}{}
+			}
+		}
 		var fieldType ast.TypeExpr
 		if p.match(token.Assign) {
 			// Do not let parseType consume the field-list delimiter when the
@@ -872,6 +881,7 @@ func (p *Parser) parseFunctionType() ast.TypeExpr {
 	start := p.advance() // function
 	p.expect(token.LeftParen, "expected '(' after function type")
 	var params []*ast.FunctionTypeParameter
+	seenParameters := make(map[string]struct{})
 	seenOptional := false
 	if p.current().Kind != token.RightParen && p.current().Kind != token.EOF {
 		for {
@@ -894,6 +904,15 @@ func (p *Parser) parseFunctionType() ast.TypeExpr {
 			} else {
 				p.report(nameToken, "expected function-type parameter name")
 				name = &ast.Identifier{Base: ast.Base{Range: spanOf(nameToken)}, Name: nameToken.Literal}
+			}
+
+			if name != nil {
+				if _, duplicate := seenParameters[name.Name]; duplicate {
+					p.report(token.Token{Kind: token.Identifier, Start: name.GetSpan().Start, End: name.GetSpan().End, Literal: name.Name},
+						fmt.Sprintf("duplicate function type parameter %q", name.Name))
+				} else {
+					seenParameters[name.Name] = struct{}{}
+				}
 			}
 
 			p.expect(token.As, "expected 'as' before function parameter type")
