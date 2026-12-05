@@ -93,11 +93,11 @@ func benchmarkFingerprintType(depth int) Type {
 func BenchmarkTypeFingerprint(b *testing.B) {
 	for _, depth := range []int{4, 16, 64} {
 		typ := benchmarkFingerprintType(depth)
-		b.Run(fmt.Sprintf("structural/depth-%d", depth), func(b *testing.B) {
+		b.Run(fmt.Sprintf("encoding/depth-%d", depth), func(b *testing.B) {
 			b.ReportAllocs()
 			for index := 0; index < b.N; index++ { _ = typeFingerprint(typ) }
 		})
-		b.Run(fmt.Sprintf("string/depth-%d", depth), func(b *testing.B) {
+		b.Run(fmt.Sprintf("diagnostic-string/depth-%d", depth), func(b *testing.B) {
 			b.ReportAllocs()
 			for index := 0; index < b.N; index++ { _ = typ.String() }
 		})
