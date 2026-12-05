@@ -9665,8 +9665,8 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 ## P9-04 — Callback and function optionality consistency (2026-12-05)
 
 - Unified callback assignability with canonical function assignability; both now share variance, return compatibility, optionality, and implicit nullable parameter-domain rules.
-- Generic function signatures, callback result inference, nested callback constraint collection, and mismatch-path reporting now use directional optionality instead of requiring exact optional-flag equality.
+- Generic function signatures, callback result inference (including nested covariant callbacks), nested callback constraint collection, and mismatch-path reporting now use directional optionality instead of requiring exact optional-flag equality.
 - The compatibility direction is explicit: an optional implementation parameter can satisfy a required contract, but a required implementation parameter cannot satisfy an optional contract.
 - Added regressions for callback assignment, root generic inference, nested callback constraint collection, and atomic rejection of the incompatible direction.
-- Commits: `1d8fd8c`, `0aab1c7`, `a2dfe34`, `658b519`, `0420b04`, `36dea97`, plus this documentation update.
+- Commits: `1d8fd8c`, `0aab1c7`, `a2dfe34`, `658b519`, `0420b04`, `36dea97`, `552a894`, `1d7257c`, plus documentation updates.
 - Exact-HEAD Go tests, gofmt, vet, and race checks remain unverified while Actions jobs fail before runner allocation.
