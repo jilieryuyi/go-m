@@ -89,3 +89,37 @@ func TransformTableColumnTypesWithMissingPolicy(source Type, changes []TableColu
 	}
 	return Type{Kind:TypeTable, Row:typePointer(updated)}, nil
 }
+
+
+// TransformTableColumnSchemasWithMissingPolicy applies static transforms while
+// honoring the M MissingField policy for columns absent from the source schema.
+func TransformTableColumnSchemasWithMissingPolicy(source Type, transforms []TableColumnTransform, policy string) (Type, error) {
+	ignore, useNull, err := ApplyMissingFieldPolicy(policy)
+	if err != nil { return Type{}, err }
+	row, err := tableRowRecord(source)
+	if err != nil { return Type{}, err }
+	filtered := make([]TableColumnTransform, 0, len(transforms))
+	missing := make([]TableColumnTransform, 0)
+	seen := make(map[string]struct{}, len(transforms))
+	for _, transform := range transforms {
+		if _, duplicate := seen[transform.Name]; duplicate {
+			return Type{}, fmt.Errorf("column %q is transformed more than once", transform.Name)
+		}
+		seen[transform.Name] = struct{}{}
+		if _, exists := findTypeField(row.Fields, transform.Name); exists {
+			filtered = append(filtered, transform)
+			continue
+		}
+		if ignore { continue }
+		if useNull { missing = append(missing, transform); continue }
+		return Type{}, fmt.Errorf("table schema has no column %q", transform.Name)
+	}
+	result, err := TransformTableColumnSchemas(source, filtered)
+	if err != nil { return Type{}, err }
+	if len(missing) == 0 { return result, nil }
+	updated := cloneType(*result.Row)
+	for _, transform := range missing {
+		updated.Fields = append(updated.Fields, TypeField{Name: transform.Name, Type: NullableType(transform.Type)})
+	}
+	return Type{Kind: TypeTable, Row: typePointer(updated)}, nil
+}
