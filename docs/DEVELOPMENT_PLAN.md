@@ -5293,3 +5293,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate reverse-index candidates against the current graph before adding them to invalidation worklists.
 - Ignore nil, dangling, and stale candidates while preserving deduplication and deterministic ordering.
 - Next: audit `DependentsOf`, identity indexes, and cached dependency schedules for stale entries; then consolidate the rules into an explicit graph-integrity validator.
+
+
+## P10-14 / P10-15 — Reverse-index and identity-index query integrity
+
+- Validate reverse-index results at the public `DependentsOf` boundary, including stale and duplicate entries.
+- Apply consistent current-snapshot membership checks to identity lookups and identity-based invalidation.
+- Next: P10-16 will audit cached `DependencyOrder` schedules against the current graph; P10-17 will expand snapshot mutation-isolation coverage; P10-18 will introduce a unified graph-integrity validation API.
