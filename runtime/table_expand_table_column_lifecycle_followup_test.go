@@ -298,6 +298,15 @@ func TestExpandTableColumnNextPreservesExplicitCloseFailures(t *testing.T) {
 	if nested.closed != 1 || outer.closed != 1 {
 		t.Fatalf("close counts nested=%d outer=%d, want exactly once each", nested.closed, outer.closed)
 	}
+	// The nested Close failure happens during EOF handling. A later explicit
+	// Close must replay the complete cleanup error set, not only the outer
+	// iterator's error.
+	if closeErr := iterator.Close(); !errors.Is(closeErr, nestedCloseErr) || !errors.Is(closeErr, outerCloseErr) {
+		t.Fatalf("Close() after terminal Next = %v, want both nested and outer cleanup failures", closeErr)
+	}
+	if nested.closed != 1 || outer.closed != 1 {
+		t.Fatalf("repeated Close changed counts: nested=%d outer=%d", nested.closed, outer.closed)
+	}
 }
 
 
