@@ -28,6 +28,15 @@ type TableLineageGraphRevisionExecutionPlan struct {
 // its result is present in the exact execution context. All other final nodes
 // are conservatively scheduled for recomputation.
 func BuildTableLineageGraphRevisionExecutionPlan(before, after TableLineageGraph, executionContext string, cache TableLineageResultCache) (TableLineageGraphRevisionExecutionPlan, error) {
+	return BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(before, after, executionContext, cache, nil)
+}
+
+// BuildTableLineageGraphRevisionExecutionPlanWithInvalidation overlays explicit
+// lineage invalidation decisions on semantic matching and cache lookup. An
+// invalidated final-snapshot node is always recomputed, even if its semantic
+// predecessor has a cache hit in the current execution context. The invalidated
+// IDs must refer to nodes in the final graph; this catches stale impact results.
+func BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(before, after TableLineageGraph, executionContext string, cache TableLineageResultCache, invalidatedNodeIDs []string) (TableLineageGraphRevisionExecutionPlan, error) {
 	if executionContext == "" { return TableLineageGraphRevisionExecutionPlan{}, fmt.Errorf("execution context must not be empty") }
 	if cache == nil { return TableLineageGraphRevisionExecutionPlan{}, fmt.Errorf("lineage result cache must not be nil") }
 	beforeIndex, err := BuildTableLineageGraphReuseIndex(before)
@@ -39,6 +48,14 @@ func BuildTableLineageGraphRevisionExecutionPlan(before, after TableLineageGraph
 
 	lookupByAfterID := make(map[string]TableLineageCachedNodeLookup, len(lookups))
 	matchedBefore := make(map[string]struct{}, len(lookups))
+	invalidated := make(map[string]struct{}, len(invalidatedNodeIDs))
+	for _, id := range invalidatedNodeIDs {
+		if _, exists := afterIndex.NodeFingerprints[id]; !exists {
+			return TableLineageGraphRevisionExecutionPlan{}, fmt.Errorf("invalidated node %q is absent from final graph", id)
+		}
+		if _, duplicate := invalidated[id]; duplicate { continue }
+		invalidated[id] = struct{}{}
+	}
 	afterNodeIDs := make(map[string]struct{}, len(afterIndex.NodeFingerprints))
 	for id := range afterIndex.NodeFingerprints { afterNodeIDs[id] = struct{}{} }
 	for _, lookup := range lookups {
@@ -51,6 +68,12 @@ func BuildTableLineageGraphRevisionExecutionPlan(before, after TableLineageGraph
 	sort.Strings(afterIDs)
 	for _, id := range afterIDs {
 		fingerprint := afterIndex.NodeFingerprints[id]
+		if _, forceRecompute := invalidated[id]; forceRecompute {
+			decision := TableLineageNodeExecutionDecision{NodeID:id, Fingerprint:fingerprint, Reason:"invalidated"}
+			if lookup, ok := lookupByAfterID[id]; ok { decision.CacheKey = lookup.CacheKey }
+			plan.Recompute = append(plan.Recompute, decision)
+			continue
+		}
 		if lookup, ok := lookupByAfterID[id]; ok {
 			if lookup.Hit {
 				plan.Reusable = append(plan.Reusable, lookup)
