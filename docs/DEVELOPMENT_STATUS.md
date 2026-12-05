@@ -10709,3 +10709,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added shared `comparisonResultSign`; both sort paths now reject fractions and out-of-range integers.
 - Added direct and M-level boundary tests. See `docs/P8-235.md`.
 - CI validation remains unresolved; do not treat the committed tests as passing.
+
+## P8-236 — Sort comparer boundaries (2026-12-06)
+
+- Added Table.SortBy cancellation coverage: a comparer that cancels the host context must stop after that invocation.
+- Added a zero-result comparer test proving stable input order for ties.
+- Existing List.Sort cancellation tests already cover key-selector and binary-comparer cancellation.
+- Confirmed the current Value.Kind model has no Date/Time/DateTime/Duration kinds; scalar support expansion must follow actual value-model implementation. See `docs/P8-236.md`.
+- CI remains unresolved; no passing run is claimed.
