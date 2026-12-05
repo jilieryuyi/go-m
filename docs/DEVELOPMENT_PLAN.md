@@ -4780,3 +4780,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Propagate diagnostic paths through parameter, list/table item, record field, nested callback parameter, and return positions.
 - Add collector-level regression coverage for cross-position bound conflicts.
 - Next: expose a typed diagnostic result through generic inference call sites and reconcile all collected constraints with function assignability semantics.
+
+
+## P7-802 — Typed generic constraint errors
+
+- Replace string-only solver conflicts with an inspectable `GenericConstraintError` carrying variable, conflicting types, origin paths, and constraint category.
+- Preserve readable `Error()` output and compatibility with ordinary `error` handling and `errors.As`.
+- Test typed fields and source paths for both lower/upper conflict evidence.
+- Next: carry typed diagnostics through the inference API instead of collapsing them to bool, and add deterministic multi-conflict selection.
