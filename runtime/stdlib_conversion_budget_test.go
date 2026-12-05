@@ -325,3 +325,27 @@ func TestTableFromListReservesDefaultSplitterScratchBeforeSplitting(t *testing.T
 		t.Fatalf("bytes consumed = %d, want 147 for admitted splitter scratch", got)
 	}
 }
+
+
+func TestTableConstructorsSucceedAtExactPreallocatedRowCapacityBudget(t *testing.T) {
+	tests := []struct {
+		name string
+		source string
+		budget int64
+		wantBytes int64
+	}{
+		{name: "FromRows", source: "Table.FromRows({{1, 2}, {3, 4}})", budget: 272, wantBytes: 272},
+		{name: "FromColumns", source: "Table.FromColumns({{1, 3}, {2, 4}})", budget: 338, wantBytes: 338},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := NewEvaluationContextWithLimits(nil, 100, test.budget)
+			value, err := evalBudgetedM(t, test.source, ctx)
+			if err != nil { t.Fatalf("exact-budget constructor: %v", err) }
+			if _, ok := value.Table(); !ok { t.Fatalf("result kind = %v, want table", value.Kind()) }
+			if got := ctx.BytesConsumed(); got != test.wantBytes {
+				t.Fatalf("bytes consumed = %d, want %d", got, test.wantBytes)
+			}
+		})
+	}
+}
