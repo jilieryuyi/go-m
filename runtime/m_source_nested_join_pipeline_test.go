@@ -77,3 +77,26 @@ func TestMSourceThreeStageNestedJoinPipeline(t *testing.T) {
 		t.Fatalf("three-stage NestedJoin pipeline result=%s, want %s", got, want)
 	}
 }
+
+func TestMSourceMixedJoinKindsComposeWithExpandFilterAndGroup(t *testing.T) {
+	source := `let
+		customers = Table.FromRecords({[id = 1, region = "North"], [id = 2, region = "South"]}),
+		orders = Table.FromRecords({
+			[customerId = 1, productId = 10, quantity = 2],
+			[customerId = 1, productId = 99, quantity = 8],
+			[customerId = 2, productId = 20, quantity = 3]
+		}),
+		products = Table.FromRecords({[id = 10, category = "Book"], [id = 20, category = "Tool"]}),
+		leftJoined = Table.NestedJoin(customers, {"id"}, orders, {"customerId"}, "orders", JoinKind.LeftOuter),
+		expandedOrders = Table.ExpandTableColumn(leftJoined, "orders", {"productId", "quantity"}, {"productId", "quantity"}),
+		innerJoined = Table.NestedJoin(expandedOrders, {"productId"}, products, {"id"}, "product", JoinKind.Inner),
+		expandedProducts = Table.ExpandTableColumn(innerJoined, "product", {"category"}, {"category"}),
+		positive = Table.SelectRows(expandedProducts, each [quantity] > 1),
+		grouped = Table.Group(positive, {"region", "category"}, {{"total", each List.Sum([quantity])}})
+	in
+		Table.ToRows(grouped)`
+	value := evalWithStandardLibrary(t, source)
+	if got, want := value.String(), `{{"North", "Book", 2}, {"South", "Tool", 3}}`; got != want {
+		t.Fatalf("mixed Join pipeline result=%s, want %s", got, want)
+	}
+}
