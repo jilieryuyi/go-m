@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"fmt"
 	"reflect"
 	"sort"
 
@@ -922,4 +923,24 @@ func sameDependencyGraphDiff(left, right DependencyGraphDiff) bool {
 		if left.Ambiguous[i] != right.Ambiguous[i] { return false }
 	}
 	return true
+}
+
+
+// RebuildDependencyGraph constructs and validates a new dependency snapshot,
+// then compares it with the previous snapshot. The previous graph is never
+// mutated. Callers should publish the returned snapshot only after this
+// function succeeds; existing readers may continue using the previous
+// snapshot until they release it.
+//
+// This is a controlled rebuild boundary, not an in-place incremental graph
+// mutation. All forward/reverse adjacency, identity indexes, SCCs, and
+// schedules are regenerated together from the supplied program and
+// resolution. The returned diff describes semantic changes between snapshots.
+func RebuildDependencyGraph(previous *DependencyGraph, program *ast.Program, resolution *Resolution) (*DependencyGraph, DependencyGraphDiff, error) {
+	current := BuildDependencyGraph(program, resolution)
+	if err := current.Validate(); err != nil {
+		return nil, DependencyGraphDiff{}, fmt.Errorf("validate rebuilt dependency graph: %w", err)
+	}
+	diff := CompareDependencyGraphs(previous, current)
+	return current, diff, nil
 }
