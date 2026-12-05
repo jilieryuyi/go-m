@@ -627,7 +627,12 @@ func unifyCovariantTypeVariablesGraph(pattern, actual *Type, variables map[strin
 	defer delete(active, pair)
 	p, a := *pattern, *actual
 	if p.Kind == TypeUnknown || a.Kind == TypeUnknown { return true }
-	if p.Kind == TypeVariable { return unifyTypeVariablesGraph(pattern, actual, variables, active) }
+	if p.Kind == TypeVariable {
+		// Delegate the binding case without re-entering on a pair that this
+		// covariant frame has already marked active.
+		delete(active, pair)
+		return unifyTypeVariablesGraph(pattern, actual, variables, active)
+	}
 	if p.Kind != a.Kind {
 		if p.Kind == TypeNullable && p.Item != nil {
 			if a.Kind == TypeNull { return true }
