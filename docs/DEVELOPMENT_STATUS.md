@@ -11472,3 +11472,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 
 - Added `runtime/doc.go` package documentation covering lazy evaluation, thunk publication/retry, immutable session generations, AST/environment snapshot boundaries, per-member laziness, incremental scalar reuse, and dependency graph semantics.
 - Updated the historical P54 document so its original 'incremental reuse not yet implemented' note no longer reads as current status; links the subsequent implementation to the current runtime code and status tracking.
+
+
+## P10-68 — Evaluation session observability guide
+
+- Added `docs/EVALUATION_SESSION_OBSERVABILITY.md` with API examples for non-forcing status/statistics reads, lazy field forcing, and incremental cache-inheritance diagnostics.
+- Clarifies top-level result completion versus per-member completion, structural eligibility versus environment acceptance, candidate-level duplicate counting, and detached snapshot APIs.
+- Documentation-only; no test result is claimed.
