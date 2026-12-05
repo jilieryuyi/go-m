@@ -5710,3 +5710,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Inspect repository visibility/permissions, check suites, check runs, job step summaries, logs, and artifacts for the latest failure.
 - Next: P10-77 continue code-level review of report validator and newly added runtime regression tests; do not alter repository Actions permissions or visibility without an actionable diagnostic.
+
+
+## P10-76 — Repository Actions metadata and check-suite audit
+
+- Record repository visibility and linked-account permissions; inspect job runner IDs, steps, logs, artifacts, and independent check suites.
+- Evidence still points to failure before visible runner execution but does not identify the root cause.
+- Next: P10-77 source-level review of cache report validation and runtime test fixtures; keep Actions infrastructure issue open without speculative permission changes.
