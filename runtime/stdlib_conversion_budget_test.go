@@ -27,7 +27,7 @@ func TestTableFromRowsChargesOutputStorage(t *testing.T) {
     ctx := NewEvaluationContextWithLimits(nil, 100, 100)
     _, err := evalBudgetedM(t, "Table.FromRows({{1, 2}, {3, 4}})", ctx)
     if !errors.Is(err, ErrEvaluationByteLimit) { t.Fatalf("error = %v, want byte budget error", err) }
-    if got := ctx.BytesConsumed(); got != 0 { t.Fatalf("bytes consumed = %d, want 0 after rejected reservation", got) }
+    if got := ctx.BytesConsumed(); got != 48 { t.Fatalf("bytes consumed = %d, want 48 for exact two-row result slots", got) }
 }
 
 func TestTableFromColumnsChargesOutputStorage(t *testing.T) {
@@ -79,29 +79,29 @@ func TestListRangeAndSplitChargeOutputStorage(t *testing.T) {
 	}
 }
 
-func TestTableFromRowsReservesOutputIncrementally(t *testing.T) {
+func TestTableFromRowsReservesExactResultSlots(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 150)
 	_, err := evalBudgetedM(t, "Table.FromRows({{1, 2}, {3, 4}})", ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("error = %v, want byte budget error on second row", err)
+		t.Fatalf("error = %v, want byte budget error before row materialization", err)
 	}
 	// One two-column output row reserves 64 bytes of row overhead plus
 	// 24 bytes per value. The second row must be rejected before allocation.
-	if got := ctx.BytesConsumed(); got != 136 {
-		t.Fatalf("bytes consumed = %d, want 136 for the first row and retained table slot", got)
+	if got := ctx.BytesConsumed(); got != 48 {
+		t.Fatalf("bytes consumed = %d, want 48 for both pre-reserved result slots", got)
 	}
 }
 
-func TestTableFromColumnsReservesOutputIncrementally(t *testing.T) {
+func TestTableFromColumnsReservesExactResultSlots(t *testing.T) {
 	ctx := NewEvaluationContextWithLimits(nil, 100, 220)
 	_, err := evalBudgetedM(t, "Table.FromColumns({{1, 2}, {3, 4}})", ctx)
 	if !errors.Is(err, ErrEvaluationByteLimit) {
-		t.Fatalf("error = %v, want byte budget error on second row", err)
+		t.Fatalf("error = %v, want byte budget error before row materialization", err)
 	}
 	// The first two-column record consumes 112 bytes. The second record
 	// must be rejected before its RecordField slice is allocated.
-	if got := ctx.BytesConsumed(); got != 202 {
-		t.Fatalf("bytes consumed = %d, want 202 for staging, first row and retained slot", got)
+	if got := ctx.BytesConsumed(); got != 114 {
+		t.Fatalf("bytes consumed = %d, want 114 for staging and both pre-reserved result slots", got)
 	}
 }
 
