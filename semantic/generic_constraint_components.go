@@ -12,9 +12,13 @@ func (s *GenericConstraintSet) RelationComponents() [][]string {
 	}
 	adjacency := make(map[string][]string, len(s.variables))
 	reverse := make(map[string][]string, len(s.variables))
+	adjacencySets := make(map[string]map[string]struct{}, len(s.variables))
+	reverseSets := make(map[string]map[string]struct{}, len(s.variables))
 	for name := range s.variables {
 		adjacency[name] = nil
 		reverse[name] = nil
+		adjacencySets[name] = make(map[string]struct{})
+		reverseSets[name] = make(map[string]struct{})
 	}
 	for _, relation := range s.relations {
 		// Relation-only variables must be vertices too. In particular, a
@@ -22,18 +26,28 @@ func (s *GenericConstraintSet) RelationComponents() [][]string {
 		// graph and would otherwise be omitted from the first-pass roots.
 		if _, exists := adjacency[relation.Sub]; !exists {
 			adjacency[relation.Sub] = nil
+			adjacencySets[relation.Sub] = make(map[string]struct{})
 		}
 		if _, exists := adjacency[relation.Super]; !exists {
 			adjacency[relation.Super] = nil
+			adjacencySets[relation.Super] = make(map[string]struct{})
 		}
 		if _, exists := reverse[relation.Sub]; !exists {
 			reverse[relation.Sub] = nil
+			reverseSets[relation.Sub] = make(map[string]struct{})
 		}
 		if _, exists := reverse[relation.Super]; !exists {
 			reverse[relation.Super] = nil
+			reverseSets[relation.Super] = make(map[string]struct{})
 		}
-		adjacency[relation.Sub] = appendUniqueString(adjacency[relation.Sub], relation.Super)
-		reverse[relation.Super] = appendUniqueString(reverse[relation.Super], relation.Sub)
+		if _, exists := adjacencySets[relation.Sub][relation.Super]; !exists {
+			adjacencySets[relation.Sub][relation.Super] = struct{}{}
+			adjacency[relation.Sub] = append(adjacency[relation.Sub], relation.Super)
+		}
+		if _, exists := reverseSets[relation.Super][relation.Sub]; !exists {
+			reverseSets[relation.Super][relation.Sub] = struct{}{}
+			reverse[relation.Super] = append(reverse[relation.Super], relation.Sub)
+		}
 	}
 	names := make([]string, 0, len(adjacency))
 	for name := range adjacency {
