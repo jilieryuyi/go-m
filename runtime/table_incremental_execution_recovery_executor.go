@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"os"
 	"sort"
 	"time"
 )
@@ -100,7 +101,7 @@ func (e *TableIncrementalExecutionRecoveryExecutor) Execute(plan TableIncrementa
 					report.ActionReceipts = append(report.ActionReceipts, receipt)
 					continue
 				}
-				if !isNotExistError(loadErr) {
+				if !os.IsNotExist(loadErr) {
 					return report, fmt.Errorf("load action receipt %q: %w", action.IdempotencyKey, loadErr)
 				}
 
