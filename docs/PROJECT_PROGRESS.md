@@ -2433,3 +2433,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-144: hardened `Table.Combine` and `Table.TransformColumns` terminal lifecycle, preserving retryable budget/cancellation behavior while ensuring permanent failures and EOF release owned resources. This is targeted Table Runtime work; overall project completion remains unchanged pending full validation.
+
+
+- P8-145: hardened lazy `Table.TransformRows` terminal state, failure replay, source close ownership, and no-reopen-after-EOF behavior while preserving transient retry. Project-wide completion percentage is unchanged pending full-suite validation.
