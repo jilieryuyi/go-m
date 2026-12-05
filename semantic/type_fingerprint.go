@@ -55,9 +55,10 @@ func writeFingerprintOptionalType(dst hash.Hash, typ *Type, active map[*Type]boo
 	if active[typ] {
 		// Cyclic type graphs are invalid as generic bounds, but the encoder
 		// remains total for defensive use and never embeds pointer addresses.
-		writeFingerprintString(dst, "cycle")
+		writeFingerprintTag(dst, 2)
 		return
 	}
+	writeFingerprintTag(dst, 1)
 	active[typ] = true
 	writeTypeFingerprintValue(dst, *typ, active)
 	delete(active, typ)
@@ -66,6 +67,10 @@ func writeFingerprintOptionalType(dst hash.Hash, typ *Type, active map[*Type]boo
 func writeFingerprintString(dst hash.Hash, value string) {
 	writeFingerprintUint(dst, uint64(len(value)))
 	_, _ = dst.Write([]byte(value))
+}
+
+func writeFingerprintTag(dst hash.Hash, value byte) {
+	_, _ = dst.Write([]byte{value})
 }
 
 func writeFingerprintBool(dst hash.Hash, value bool) {
