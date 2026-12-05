@@ -2559,3 +2559,5 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-727: removed non-transactional per-entry cache publication fallbacks. Both revision publication APIs now require the all-or-nothing batch-writer capability and share one publication helper. Legacy Get/Set/Delete-only caches remain source-compatible but receive an explicit capability error when asked to publish a revision. Added regression tests proving no partial writes occur on unsupported cache implementations. CI/race validation pending.
+
+- P7-728: added an end-to-end multi-output revision-runner regression proving that convergent outputs share one evaluation of each common dependency, both output roots consume the same shared value, and each unique node is published once. Hardened the plan builder and runner against typed-nil cache interfaces. CI/race validation pending.
