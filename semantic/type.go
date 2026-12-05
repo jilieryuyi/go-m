@@ -84,16 +84,28 @@ func TypeFromAST(source ast.TypeExpr) Type {
 	case nil:
 		return UnknownType()
 	case *ast.PrimitiveType:
+		if node == nil {
+			return UnknownType()
+		}
 		name := strings.ToLower(node.Name)
 		if name == "any" { return AnyType() }
 		if name == "null" { return Type{Kind: TypeNull} }
 		return Type{Kind: TypePrimitive, Name: name}
 	case *ast.NullableType:
+		if node == nil {
+			return UnknownType()
+		}
 		return NullableType(TypeFromAST(node.Inner))
 	case *ast.ListType:
+		if node == nil {
+			return UnknownType()
+		}
 		item := TypeFromAST(node.Item)
 		return Type{Kind: TypeList, Item: typePointer(item)}
 	case *ast.RecordType:
+		if node == nil {
+			return UnknownType()
+		}
 		fields := make([]TypeField, 0, len(node.Fields))
 		for _, field := range node.Fields {
 			if field == nil || field.Name == nil { continue }
@@ -101,6 +113,9 @@ func TypeFromAST(source ast.TypeExpr) Type {
 		}
 		return Type{Kind: TypeRecord, Fields: fields, Open: node.Open}
 	case *ast.FunctionType:
+		if node == nil {
+			return UnknownType()
+		}
 		parameters := make([]FunctionTypeParameter, 0, len(node.Parameters))
 		for _, parameter := range node.Parameters {
 			if parameter == nil { continue }
@@ -111,6 +126,9 @@ func TypeFromAST(source ast.TypeExpr) Type {
 		result := TypeFromAST(node.Return)
 		return Type{Kind: TypeFunction, Parameters: parameters, Return: typePointer(result)}
 	case *ast.TableType:
+		if node == nil {
+			return UnknownType()
+		}
 		row := TypeFromAST(node.Row)
 		return Type{Kind: TypeTable, Row: typePointer(row)}
 	case *ast.TypeFromExpression:
