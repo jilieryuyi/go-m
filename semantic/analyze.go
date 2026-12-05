@@ -435,6 +435,26 @@ type AnalysisResult struct {
 // AnalyzeProgram runs the semantic passes in dependency order and returns one
 // deduplicated diagnostic stream. Builtins are explicit so callers control the
 // language/library version used during analysis.
+// Snapshot returns an independently mutable copy of the complete analysis
+// result. The model shared by Model and Resolution remains one object, and
+// symbols retain pointer identity across model indexes, scopes, and bindings.
+// AST nodes and declarations remain canonical shared identity references.
+func (a *AnalysisResult) Snapshot() *AnalysisResult {
+	if a == nil { return nil }
+	var model *SemanticModel
+	if a.Model != nil { model = a.Model.Snapshot() } else if a.Resolution != nil && a.Resolution.Model != nil {
+		model = a.Resolution.Model.Snapshot()
+	}
+	var resolution *Resolution
+	if a.Resolution != nil { resolution = a.Resolution.snapshotWithModel(model) }
+	return &AnalysisResult{
+		Model: model,
+		Resolution: resolution,
+		Inference: a.Inference.Snapshot(),
+		Diagnostics: cloneDiagnostics(a.Diagnostics),
+	}
+}
+
 func AnalyzeProgram(program *ast.Program, registry *BuiltinRegistry) *AnalysisResult {
 	resolution := ResolveWithRegistry(program, registry)
 	inference := InferTypes(program, resolution)
