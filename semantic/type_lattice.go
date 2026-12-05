@@ -92,23 +92,55 @@ func greatestLowerBoundRecords(left, right Type) Type {
 	rightByName := make(map[string]TypeField, len(right.Fields))
 	for _, field := range left.Fields { leftByName[field.Name] = field }
 	for _, field := range right.Fields { rightByName[field.Name] = field }
-	fields := make([]TypeField, 0, len(left.Fields)+len(right.Fields))
-	for name, lf := range leftByName {
-		rf, exists := rightByName[name]
-		if !exists {
-			fields = append(fields, lf)
-			continue
+
+	// Closed records require an exact field set. An open operand can add
+	// constraints, but it cannot force a required field absent from a closed
+	// operand's shape.
+	if !left.Open && !right.Open && len(leftByName) != len(rightByName) { return NeverType() }
+	if !left.Open {
+		for name, field := range rightByName {
+			if _, exists := leftByName[name]; !exists && !field.Optional { return NeverType() }
 		}
-		fieldType := greatestLowerBoundAcyclic(lf.Type, rf.Type)
-		optional := lf.Optional && rf.Optional
-		if fieldType.Kind == TypeNever && !optional { return NeverType() }
-		fields = append(fields, TypeField{Name:name, Type:fieldType, Optional:optional})
 	}
-	for name, rf := range rightByName {
-		if _, exists := leftByName[name]; !exists { fields = append(fields, rf) }
+	if !right.Open {
+		for name, field := range leftByName {
+			if _, exists := rightByName[name]; !exists && !field.Optional { return NeverType() }
+		}
 	}
-	// A closed record intersection cannot admit fields outside either
-	// closed operand. If one operand is open, the other still constrains extras.
+
+	fields := make([]TypeField, 0, len(left.Fields)+len(right.Fields))
+	appendField := func(name string, lf TypeField, hasLeft bool, rf TypeField, hasRight bool) bool {
+		if hasLeft && hasRight {
+			fieldType := greatestLowerBoundAcyclic(lf.Type, rf.Type)
+			optional := lf.Optional && rf.Optional
+			if fieldType.Kind == TypeNever && !optional { return false }
+			fields = append(fields, TypeField{Name:name, Type:fieldType, Optional:optional})
+			return true
+		}
+		if hasLeft { fields = append(fields, lf); return true }
+		if hasRight { fields = append(fields, rf); return true }
+		return true
+	}
+
+	if !left.Open {
+		for name, lf := range leftByName {
+			rf, exists := rightByName[name]
+			if !appendField(name, lf, true, rf, exists) { return NeverType() }
+		}
+	} else if !right.Open {
+		for name, rf := range rightByName {
+			lf, exists := leftByName[name]
+			if !appendField(name, lf, exists, rf, true) { return NeverType() }
+		}
+	} else {
+		for name, lf := range leftByName {
+			rf, exists := rightByName[name]
+			if !appendField(name, lf, true, rf, exists) { return NeverType() }
+		}
+		for name, rf := range rightByName {
+			if _, exists := leftByName[name]; !exists { fields = append(fields, rf) }
+		}
+	}
 	sort.Slice(fields, func(i,j int) bool { return fields[i].Name < fields[j].Name })
 	return Type{Kind:TypeRecord, Fields:fields, Open:left.Open && right.Open}
 }
