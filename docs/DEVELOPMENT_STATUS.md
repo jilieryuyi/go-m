@@ -10755,3 +10755,7 @@ Added `semantic.StandardLibraryRegistry`, a versioned conservative signature sub
 ## P9-36 — Immutable Table schema transformations (2026-12-06)
 
 Added semantic primitives for selecting, removing, renaming, and adding columns to a known `table<record<...>>` shape. Operations preserve field order/type/optionality as specified, return detached graphs, and reject invalid changes atomically. This is not yet wired to AST invocation inference or runtime table execution. Regression tests were added; exact-HEAD validation remains unverified.
+
+## P9-37 — Source-level Table schema inference (2026-12-06)
+
+Connected static `Table.SelectColumns`, `Table.RemoveColumns`, `Table.RenameColumns`, and `Table.AddColumn` calls to expression type inference. Added generic registry signatures with runtime optional parameters and advanced registry version to v2. Static column lists transform record row schemas; AddColumn infers callback return types and checks explicit `columnType`; dynamic names retain conservative source types. MissingField policy effects remain unsupported. Source-level regression tests were added; exact-HEAD validation is pending.
