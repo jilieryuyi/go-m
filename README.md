@@ -926,3 +926,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-770 — Durable immutable audit snapshot history](docs/P7-770.md)
 - [P7-771 — Journal identity and historical audit comparison](docs/P7-771.md)
 - [P7-772 — Read-only cross-store recovery preflight](docs/P7-772.md)
+- [P7-773 — Deterministic recovery plan and durable publication](docs/P7-773.md)
