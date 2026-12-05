@@ -8824,3 +8824,13 @@ Parent-context cancellation is externally controlled and is observed at operatio
 
 
 - P7-745 validation follow-up: GitHub Actions workflow 7774 was triggered for the feature commit and failed. The job endpoint returned no step summaries and the log artifact was unavailable, so the failure cause could not be established. Do not treat tests, race, vet, or formatting as passed until a diagnostic run completes.
+
+
+## P7-746 — Durable combined execution checkpoints (2026-12-05)
+
+- Added a checksummed, atomic-file implementation of the combined run + lineage revision checkpoint store.
+- Added per-RunID cross-instance/process lock-file coordination and atomic CAS version updates.
+- Added integrated `CheckpointWithRevisionCAS` for live revision-bound runs.
+- Added tests for round-trip/reopen, create and increment, stale CAS, integrated checkpointing, checksum corruption, and fail-closed overwrite behavior.
+- Documented filesystem and side-effect limits: lock behavior depends on filesystem semantics; persisted metadata does not make external task side effects exactly-once.
+- Exact-HEAD CI, tests, race, vet, and formatting remain to be verified.
