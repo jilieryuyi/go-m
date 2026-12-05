@@ -8329,3 +8329,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Regression tests verify reservation release after Close error, factory panic, and Close panic.
 - Tests verify exactly-once cleanup for all registered accumulator instances.
 - Local formatting and Go test/race/vet validation remain pending.
+
+
+## P8-161 — Filter → Project rejected-decision cancellation boundary (2026-12-05)
+
+- Added a regression for the reverse fused order, Filter → Project, where a predicate successfully rejects a row and cancels the caller context before the decision is delivered.
+- The iterator retains the completed rejection decision; retry skips that row, evaluates the next row once, and projects only the surviving row.
+- The test asserts predicate invocation count, upstream cursor position, output shape, and exactly-once source cleanup.
+- This complements P8-160's Project → Filter coverage; both fused orders now have explicit post-callback cancellation regressions.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted. The latest exact-HEAD Actions run failed before exposing job steps; validation must not be reported as passing.
