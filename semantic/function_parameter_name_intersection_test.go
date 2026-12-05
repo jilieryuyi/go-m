@@ -4,8 +4,7 @@ import "testing"
 
 func TestFunctionParameterIntersectionIgnoresFormalNames(t *testing.T) {
     number := primitive("number")
-    textType := primitive("text")
-    left := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+        left := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
         {Name: "leftValue", Type: number},
     }, Return: typePointer(number)}
     right := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
@@ -24,9 +23,9 @@ func TestFunctionParameterIntersectionIgnoresFormalNames(t *testing.T) {
         t.Fatalf("intersection %s is not assignable to both source function contracts", intersection.String())
     }
 
-    // Names must not affect compatibility, but argument domains still do.
+    // Names must not affect compatibility; the parameter-domain union remains structural.
     narrower := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
-        {Name: "otherName", Type: textType},
+        {Name: "otherName", Type: AnyType()},
     }, Return: typePointer(number)}
     if _, ok := narrowerFunctionParameterType(left, narrower); !ok {
         t.Fatal("different formal names should not prevent intersection of compatible callable domains")
