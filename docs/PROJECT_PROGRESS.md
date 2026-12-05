@@ -3614,3 +3614,10 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Removed the eager materialization branch for ordinary lists; all List.Distinct inputs now use the iterator-backed incremental result path.
 - Added a regression proving source thunks are not forced during construction and are evaluated only as distinct outputs are demanded, with duplicate skipping and stable EOF behavior.
 - Commits: 830c6f09a6f1cbd5148424fa2f7789fd3b36b5da and 066bce7cf80d71e032f9567076bccda3eeba7164. No local Go test run; CI runner allocation failed before steps.
+
+
+## P9-84 — Defer List.Distinct resource charges until demand
+
+- Removed List.Distinct from eager-operation budget tables after its iterator-backed lazy conversion.
+- Added coverage that construction consumes no byte budget, first demand respects a zero-byte limit, and a fresh context can retry the same iterator without skipping the pending value.
+- Commits: dbda270e779b317ac3aeecc0f5046c70c9dd744e and ad9b4b2c3ec6d440792d6a90ae1897e1308f4187. Actions run 47583995140 failed before runner allocation; no test pass claimed.
