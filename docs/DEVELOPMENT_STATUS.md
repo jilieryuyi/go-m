@@ -9881,3 +9881,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added `BenchmarkGenericInferenceCacheParallelHotKeyLargeType`, which exercises concurrent cache hits while cloning a 256-field record substitution; existing cache mutation-isolation and concurrent-access tests cover correctness.
 - Commits: implementation `1bf5f1f`, large-type benchmark `05d9210`.
 - Tests and benchmark measurements have not been executed in this environment. Actions failures still occur before runner allocation, so no passing-test or measured-speedup claim is made.
+
+
+## P9-27 — Generic constraint fingerprint invariants (2026-12-05)
+
+- Added a canonicalization regression proving that insertion order of independent lower-bound evidence and subtype relations does not change the fingerprint.
+- Added identity-dimension regressions proving that lower/upper evidence, variable names, subtype relations, and lower/upper provenance changes all produce distinct fingerprints. This guards against cache reuse across semantically different constraints or diagnostically distinct source paths.
+- Kept provenance in the fingerprint: cached substitutions contain no diagnostics, but the fingerprint is also the cache identity for a complete constraint state and preserving source-sensitive separation avoids future stale diagnostic coupling.
+- Commit: fingerprint invariant tests `bdd754c`.
+- Tests have not been executed locally or in Actions because the current Actions jobs fail before runner allocation; no test pass is claimed.
