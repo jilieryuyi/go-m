@@ -921,3 +921,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-766 — Strict committed-run recovery consistency audit](docs/P7-766.md)
 - [P7-767 — Run-scoped producer/audit barrier](docs/P7-767.md)
+- [P7-768 — Cross-process file-backed run barrier](docs/P7-768.md)
