@@ -3510,3 +3510,8 @@ Whole-project engineering completion remains approximately 38% (low confidence).
 ## P9-53 (2026-12-06)
 
 Expanded List builtin semantic coverage with `List.Combine`, `List.Zip`, `List.FirstN`, `List.LastN`, `List.Skip`, and `List.RemoveItems`. Static Combine inputs infer a flattened common item type; Zip retains nested list shape; slicing/removal operations preserve the source list type. Added regression tests. Runtime behavior and exact-HEAD CI validation remain separate outstanding work.
+
+
+## P9-54 (2026-12-06)
+
+Added generic semantic signatures and source-level inference coverage for `List.Reverse`, `List.Buffer`, and `List.Distinct`. These operations preserve the input list's inferred element type. This is a semantic-analysis change only; runtime behavior and comparer/buffering semantics are unchanged. Exact-HEAD formatting, tests, race, vet, fuzz, and CI remain unverified. See [P9-54](P9-54.md).
