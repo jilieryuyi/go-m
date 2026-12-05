@@ -12,6 +12,13 @@ import (
 // DependencyGraph describes references between section members. An edge A -> B
 // means evaluating A may require B. The graph records possible dependencies;
 // it does not assert that every edge is eagerly evaluated.
+//
+// A built graph is a snapshot: callers must treat its AST declarations and
+// dependency topology as read-only while using its derived reverse indexes,
+// identity indexes, SCCs, and schedule. Nodes and Components remain exported
+// for compatibility, so mutation is not prevented by the type system;
+// Validate reports structural/index/cache inconsistencies but does not repair
+// reverse or identity indexes. Rebuild the graph after AST or topology edits.
 type DependencyGraph struct {
 	Nodes      map[*ast.SectionMember]*DependencyNode
 	Components [][]*ast.SectionMember
@@ -27,6 +34,11 @@ type DependencyGraph struct {
 // Validate checks the structural integrity of the dependency graph and any
 // materialized indexes or schedules. A nil receiver is considered an empty
 // graph. AST declarations and edge source nodes remain externally owned.
+//
+// Validation is diagnostic, not a repair operation. In particular, it does
+// not rebuild stale reverse/identity indexes. Callers that edit graph topology
+// must rebuild the graph (or construct a fresh graph snapshot) before relying
+// on indexed invalidation queries.
 func (g *DependencyGraph) Validate() error {
 	if g == nil {
 		return nil
@@ -182,6 +194,12 @@ func memberIdentityLabel(graph *DependencyGraph, member *ast.SectionMember) stri
 // indexes. AST declarations and edge source nodes remain shared read-only
 // references; all graph maps, nodes, adjacency slices, SCCs, and schedules are
 // copied. The clone therefore owns its mutable graph containers independently.
+// CloneSnapshot copies all graph-owned mutable containers and node records.
+// AST declaration pointers, dependency targets, and edge-source AST pointers
+// are intentionally shared with the source snapshot. They must therefore be
+// treated as immutable and kept alive for the lifetime of either snapshot.
+// Mutating the returned graph's own containers does not mutate the source
+// graph; this method is not a deep clone of the AST or a topology-edit API.
 func (g *DependencyGraph) CloneSnapshot() *DependencyGraph {
 	if g == nil {
 		return nil
