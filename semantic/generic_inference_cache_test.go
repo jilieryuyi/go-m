@@ -66,6 +66,25 @@ func TestGenericConstraintFingerprintCanonicalizesInsertionOrder(t *testing.T) {
 	}
 }
 
+func TestGenericConstraintFingerprintDoesNotReorderRelations(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	for _, relation := range [][2]string{{"Z", "A"}, {"M", "N"}, {"A", "B"}} {
+		if err := constraints.AddSubtypeRelation(relation[0], relation[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := append([]GenericTypeRelation(nil), constraints.relations...)
+	_ = constraints.Fingerprint()
+	if len(before) != len(constraints.relations) {
+		t.Fatalf("Fingerprint changed relation count: %d != %d", len(before), len(constraints.relations))
+	}
+	for index := range before {
+		if before[index] != constraints.relations[index] {
+			t.Fatalf("Fingerprint reordered relation %d: got %+v, want %+v", index, constraints.relations[index], before[index])
+		}
+	}
+}
+
 // TestGenericConstraintFingerprintTracksEveryIdentityDimension protects the
 // cache key from reusing substitutions across semantically or diagnostically
 // distinct constraint states.
