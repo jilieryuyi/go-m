@@ -416,3 +416,76 @@ func TestDependencyGraphDiffChangeSummariesEdgeOnlyAndEmpty(t *testing.T) {
 		t.Fatalf("empty summaries = %#v", got)
 	}
 }
+
+
+func TestDependencyGraphDiffInvalidationPathsExplainOldAndNewClosures(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, `section Main;
+		A = B;
+		B = C;
+		C = 1;
+		D = B;
+		Independent = 9;`)
+	currentProgram := parseDependencyProgram(t, `section Main;
+		A = 1;
+		B = 1;
+		C = 1;
+		D = B;
+		Independent = 9;`)
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+	paths := diff.InvalidationPaths(previous, current)
+	root := MemberIdentity{Section: "Main", Member: "A"}
+	b := MemberIdentity{Section: "Main", Member: "B"}
+	c := MemberIdentity{Section: "Main", Member: "C"}
+	d := MemberIdentity{Section: "Main", Member: "D"}
+	found := map[string]bool{}
+	for _, path := range paths {
+		if path.Root != root { continue }
+		if path.Snapshot == InvalidationPrevious {
+			switch path.Affected {
+			case root: found["old:A"] = len(path.Path) == 1
+			case b: found["old:B"] = len(path.Path) == 2 && path.Path[1] == b
+			case c: found["old:C"] = len(path.Path) == 3 && path.Path[1] == b && path.Path[2] == c
+			case d: found["old:D"] = len(path.Path) == 3 && path.Path[1] == b && path.Path[2] == d
+			}
+		}
+		if path.Snapshot == InvalidationCurrent && path.Affected == root {
+			found["new:A"] = len(path.Path) == 1
+		}
+	}
+	for _, key := range []string{"old:A", "old:B", "old:C", "old:D", "new:A"} {
+		if !found[key] { t.Errorf("missing or incorrect invalidation path %q: %#v", key, paths) }
+	}
+}
+
+func TestDependencyGraphDiffInvalidationPathsAreDeterministicDetachedAndCycleSafe(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = B; B = A; C = A;")
+	newProgram := parseDependencyProgram(t, "section Main; A = B + 1; B = A; C = A;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	first := diff.InvalidationPaths(oldGraph, newGraph)
+	second := diff.InvalidationPaths(oldGraph, newGraph)
+	if len(first) != len(second) { t.Fatalf("path counts differ: %d vs %d", len(first), len(second)) }
+	for i := range first {
+		if first[i].Snapshot != second[i].Snapshot || first[i].Root != second[i].Root || first[i].Affected != second[i].Affected || len(first[i].Path) != len(second[i].Path) {
+			t.Fatalf("path %d is nondeterministic: %#v vs %#v", i, first[i], second[i])
+		}
+		for j := range first[i].Path {
+			if first[i].Path[j] != second[i].Path[j] { t.Fatalf("path %d step %d differs", i, j) }
+		}
+	}
+	if len(first) == 0 { t.Fatal("expected invalidation paths") }
+	first[0].Path[0].Member = "mutated"
+	again := diff.InvalidationPaths(oldGraph, newGraph)
+	if again[0].Path[0].Member == "mutated" { t.Fatal("returned path aliases subsequent results") }
+}
+
+func TestDependencyGraphDiffInvalidationPathsSkipAmbiguousAndNilGraphs(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; A = 2;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	diff := DependencyGraphDiff{Modified: []MemberChange{{Identity: MemberIdentity{Section: "Main", Member: "A"}}}}
+	if got := diff.InvalidationPaths(graph, nil); len(got) != 0 { t.Fatalf("ambiguous paths = %#v, want none", got) }
+	if got := diff.InvalidationPaths(nil, nil); len(got) != 0 { t.Fatalf("nil graph paths = %#v, want none", got) }
+}
