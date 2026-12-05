@@ -3408,3 +3408,7 @@ Hardened List.Sort against callbacks that cancel the host context while returnin
 ## P8-231 (2026-12-06)
 
 Introduced shared default scalar ordering for List.Sort and Table.Sort: null-first, logical, exact-number, and ordinal-text comparison, with mixed-kind rejection. Added M-level regression tests for list and table sorting. Additional M scalar domains remain out of scope until their runtime representations exist.
+
+## P8-232 (2026-12-06)
+
+Added the public `Value.Compare` API, reusing the same scalar ordering as List.Sort and Table.Sort. Added direct API tests for supported scalar kinds and type-mismatch cases. Validation remains pending CI.
