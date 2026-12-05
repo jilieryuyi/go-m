@@ -3392,3 +3392,7 @@ Adjusted M-facing `Table.Sort` so an empty comparison-criteria list is a no-op t
 ## P8-227 follow-up (2026-12-06)
 
 Hardened the M-facing Table.Sort wrapper to require exactly two arguments and added a regression test for rejected extra arguments. This is an API-boundary correctness fix, not a new language feature; the rough 38%-39% overall estimate remains low-confidence. Executable validation remains pending.
+
+## P8-228 follow-up (2026-12-06)
+
+A repository audit identified and corrected a stale test expecting empty Table.Sort criteria to fail, contradicting the intentional P8-226 no-op behavior. Argument-arity coverage now checks both missing and extra arguments. Overall project completion estimate remains low-confidence; exact-HEAD validation is pending.
