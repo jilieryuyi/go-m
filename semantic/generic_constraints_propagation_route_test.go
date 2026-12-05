@@ -49,7 +49,7 @@ func TestGenericConstraintSetChoosesShortestDeterministicPropagationRoute(t *tes
 	}
 	// An incompatible upper bound at D makes Solve expose the route
 	// selected for the propagated lower evidence.
-	if err := constraints.AddUpperBoundAt("D", primitive("string"), "declared.result"); err != nil {
+	if err := constraints.AddUpperBoundAt("D", primitive("text"), "declared.result"); err != nil {
 		t.Fatal(err)
 	}
 	_, err := constraints.Solve()
