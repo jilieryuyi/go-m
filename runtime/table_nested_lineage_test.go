@@ -140,3 +140,43 @@ func TestNestedRecordExpansionLineageCrossesGeneratedColumnAndBothExpansions(t *
 		t.Fatalf("output-to-source selector path=%q, want name.person", got)
 	}
 }
+
+func TestNestedJoinExpandLineageSelectsOnlyExpandedRightField(t *testing.T) {
+	value := evalWithStandardLibrary(t, `let
+		left = Table.FromRecords({[id = 1, category = "west"]}),
+		right = Table.FromRecords({[key = 1, label = "Ada", internal_note = "private"]}),
+		joined = Table.NestedJoin(left, {"id"}, right, {"key"}, "matches"),
+		expanded = Table.ExpandTableColumn(joined, "matches", {"label"}, {"right_label"}),
+		renamed = Table.RenameColumns(expanded, {{"right_label", "display_label"}})
+	in renamed`)
+	table, ok := value.Table()
+	if !ok { t.Fatalf("nested join expansion returned %v", value.Kind()) }
+	graph, err := table.TraceColumnLineageGraph("display_label")
+	if err != nil { t.Fatalf("trace expanded label: %v", err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("validate expanded lineage: %v", err) }
+	var terminal []string
+	for _, node := range graph.Nodes { if node.Terminal { terminal = append(terminal, node.Column) } }
+	if len(terminal) != 1 || terminal[0] != "label" {
+		t.Fatalf("expanded label terminal sources = %#v, want only [label]; graph=%#v", terminal, graph)
+	}
+	if len(graph.Edges) != 4 {
+		t.Fatalf("expanded label graph edges = %#v, want rename, expand, nested-join, source edges", graph.Edges)
+	}
+	var nestedJoinEdge *ColumnLineageGraphEdge
+	for i := range graph.Edges { if graph.Edges[i].From == graph.Nodes[2].ID { nestedJoinEdge = &graph.Edges[i]; break } }
+	if nestedJoinEdge == nil || nestedJoinEdge.SourceInputIndex != 1 || len(nestedJoinEdge.SourcePath) != 1 || nestedJoinEdge.SourcePath[0] != "label" {
+		t.Fatalf("nested join source edge = %#v, want right input field label", nestedJoinEdge)
+	}
+	fullGraph, err := table.TraceTableLineageGraph()
+	if err != nil { t.Fatalf("trace full table lineage: %v", err) }
+	matrix := fullGraph.DependencyMatrix()
+	for _, dependency := range matrix {
+		if dependency.OutputName == "display_label" {
+			if len(dependency.SourceReferences) != 1 || dependency.SourceReferences[0].ColumnName != "label" {
+				t.Fatalf("display_label dependencies = %#v; want only right.label", dependency.SourceReferences)
+			}
+			return
+		}
+	}
+	t.Fatal("dependency matrix omitted display_label")
+}
