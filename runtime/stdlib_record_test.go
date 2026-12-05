@@ -553,3 +553,32 @@ func TestRecordToTableChargesRowRecordBeforeAllocation(t *testing.T) {
 		t.Fatalf("row Value = %v found=%v err=%v", got, found, fieldErr)
 	}
 }
+
+
+func TestRecordFromMaterializedTableReservesExactFieldCapacity(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name: "Name", Value: TextValue("a")},
+		RecordField{Name: "Value", Value: NumberFromInt64(1)},
+	)
+	if err != nil { t.Fatal(err) }
+	table, err := NewTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, []Value{row})
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 113)
+	result, err := recordFromTable([]Value{TableValue(table)}, ctx)
+	if err != nil { t.Fatalf("exact-budget conversion failed: %v", err) }
+	if got := ctx.BytesConsumed(); got != 113 {
+		t.Fatalf("bytes consumed = %d, want 113", got)
+	}
+	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "1" {
+		t.Fatalf("converted field = %v, found=%v, err=%v", value, found, fieldErr)
+	}
+
+	ctx = NewEvaluationContextWithLimits(nil, 10, 112)
+	if _, err := recordFromTable([]Value{TableValue(table)}, ctx); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short conversion error = %v, want byte-limit error", err)
+	}
+	if got := ctx.BytesConsumed(); got != 112 {
+		t.Fatalf("bytes consumed after rejected field name = %d, want 112", got)
+	}
+}
