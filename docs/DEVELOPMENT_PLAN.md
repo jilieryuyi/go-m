@@ -5621,3 +5621,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify cache rejection after mutating the same host Environment lineage, not only swapping Environment objects.
 - Confirm zero cache merges, current-environment result equivalence, and parent snapshot stability.
 - Next: P10-64 audit atomicity between environment snapshot capture and fingerprinting under concurrent host binding mutation; add race-oriented coverage or tighten the boundary.
+
+
+## P10-64 — Concurrent environment snapshot generation consistency
+
+- Audit existing lineage fingerprint/copy/retry protocol and add concurrent multi-scope mutation coverage.
+- Next: P10-65 review consistency among program AST snapshot, dependency graph, resolver, and environment snapshot during session construction; ensure published session state belongs to one captured program generation.
