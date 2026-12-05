@@ -8592,3 +8592,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Runs both `Table.Join` and `Table.NestedJoin` followed by `Table.ExpandTableColumn`.
 - Verifies that the row matches only when every component matches, including NULL-to-NULL, and that a different second component does not produce a false match.
 - Static source review only; no local Go test execution is claimed. Latest CI diagnostics must be checked against the exact branch head.
+
+## P8-198 — NestedJoin expansion schema conformance (2026-12-05)
+
+- Added a runtime regression that builds a right-side table whose schema declares both a required nullable field and an optional field, while the physical row omits the optional field.
+- Verified that NestedJoin retains the nested row schema and ExpandTableColumn propagates each field's declared type and Optional flag.
+- Verified that a required nullable field remains required-but-nullable, while a missing optional field materializes as NULL and remains Optional in the expanded schema.
+- Strengthened the duplicate comparer-list API regression to pass two valid comparer lists, ensuring rejection is specifically caused by the duplicate list arguments rather than invalid comparer values.
+- Static source review only; no local Go test execution is claimed. CI status must be checked against the exact HEAD.
