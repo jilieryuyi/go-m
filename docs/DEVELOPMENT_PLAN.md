@@ -4534,3 +4534,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Prove that attempting to allocate beyond the maximum `uint64` fails without wrapping or mutating the active generation.
 - Prove that the existing maximum token remains usable for its guarded operation, so exhaustion does not strand already-started work.
 - Validation status: regression committed; formatting, unit tests, race detection, vet, and exact-HEAD CI have not been run in this session.
+
+
+## P7-734 — Generation-fenced obsolete cache cleanup regression
+
+- Verify stale generations cannot remove shared or obsolete cache keys after a newer revision starts.
+- Verify the stale rejection is atomic (zero removals) and leaves all cache values unchanged.
+- Verify current-generation cleanup still deduplicates repeated keys and preserves unrequested entries.
+- Validation status: regression committed; gofmt, full tests, race tests, vet, and exact-HEAD CI remain pending.
