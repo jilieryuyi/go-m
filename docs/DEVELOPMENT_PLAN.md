@@ -5346,3 +5346,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Recompute/validate SCC partitions and dependency order against current graph topology so same-membership edge edits cannot leave stale schedules.
 - Refresh cyclic-component data when the public adjacency map has changed.
 - P10-25: benchmark incremental planning against full graph rebuilding at multiple graph sizes and edit densities; measure only after a working Go runner is available.
+
+
+## P10-25 — Incremental planning benchmarks
+
+- Add reproducible incremental-plan versus full-graph-rebuild benchmarks across graph sizes and edit densities.
+- Report allocations and isolate semantic graph work from source parsing.
+- P10-26: use repeated benchmark results to identify crossover points and add a documented fallback policy only if data supports it.
+- P10-27: audit snapshot ownership and mutation boundaries, including AST read-only assumptions and derived-index lifetimes.
