@@ -5729,3 +5729,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Cover nil cache, nil/empty graphs, ambiguous identities, and malformed internal scalar cache state for direct retention reports.
 - Next: P10-79 audit all report Validate call sites and ensure session reports are validated before publication; allow direct projection callers to opt into validation without breaking the existing return signature.
+
+
+## P10-79 — Cache report validation call-site audit
+
+- Audit session-level report publication and direct cache projection call sites; preserve existing public signatures.
+- Next: P10-80 document direct report validation for external/persisted reports, then shift effort toward dependency-aware incremental evaluation scheduling.
