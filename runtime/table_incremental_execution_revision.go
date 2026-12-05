@@ -49,6 +49,20 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) SaveCheckpoint(checkpoi
 	if err := validateTableLineageRevisionCheckpoint(checkpoint.Revision); err != nil {
 		return err
 	}
+	switch checkpoint.Revision.State {
+	case TableLineageRevisionCheckpointCommitted:
+		if checkpoint.Run.State != TableIncrementalRunSucceeded {
+			return fmt.Errorf("committed revision requires a succeeded execution run")
+		}
+	case TableLineageRevisionCheckpointCancelled:
+		if checkpoint.Run.State != TableIncrementalRunCancelled {
+			return fmt.Errorf("cancelled revision requires a cancelled execution run")
+		}
+	default:
+		if checkpoint.Run.State == TableIncrementalRunCancelled || checkpoint.Run.State == TableIncrementalRunFailed {
+			return fmt.Errorf("non-terminal revision checkpoint cannot accompany a terminal unsuccessful run")
+		}
+	}
 	copy := cloneTableIncrementalExecutionCheckpoint(checkpoint)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -90,6 +104,12 @@ func (r *TableIncrementalExecutionRun) BindRevision(revision *TableLineageRevisi
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if revision.ExecutionContext() == "" || revision.Generation() == 0 {
+		return fmt.Errorf("lineage revision has invalid identity")
+	}
+	if err := revision.Context().Err(); err != nil {
+		return err
+	}
 	if r.revision != nil {
 		if r.revision == revision {
 			return nil
