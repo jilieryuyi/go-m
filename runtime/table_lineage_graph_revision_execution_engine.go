@@ -186,6 +186,12 @@ func ExecuteTableLineageGraphRevision(
 				return makeResult(), result.err
 			}
 		}
+		// Treat the final cancellation check as the stage commit boundary.
+		// Cancellation observed while results are being inspected must still
+		// prevent this stage from becoming visible to downstream stages.
+		if err := ctx.Err(); err != nil {
+			return makeResult(), err
+		}
 		for _, result := range results {
 			values[result.id] = result.value
 		}
