@@ -15,15 +15,7 @@ func (s *EvaluationSession) CacheHistory() []EvaluationSessionCacheHistoryEntry 
 	if s == nil {
 		return nil
 	}
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	result := make([]EvaluationSessionCacheHistoryEntry, 0, len(s.cacheHistory))
-	for _, version := range s.cacheHistory {
-		entry := EvaluationSessionCacheHistoryEntry{Revision: version.revision}
-		entry.Entries = version.stats.Entries
-		entry.EstimatedBytes = version.stats.EstimatedBytes
-		result = append(result, entry)
-	}
-	return result
+	// The summary is built before the session is published and never mutated.
+	// Return a detached slice so callers cannot alter the session's snapshot.
+	return append([]EvaluationSessionCacheHistoryEntry(nil), s.cacheHistorySummary...)
 }
