@@ -3462,3 +3462,7 @@ Added source-level generic higher-order invocation conformance tests for reverse
 ## P9-35 (2026-12-06)
 
 Added a versioned generic standard-library registry for selected higher-order List and row-oriented Table functions. Source-level tests cover List.Transform, List.Select, List.Accumulate and signature shape/defensive-copy behavior for Table operations. Column-level table schema evolution and complete M builtin coverage remain unimplemented. Validation is pending.
+
+## P9-36 (2026-12-06)
+
+Implemented immutable semantic schema primitives for Table column selection, removal, rename, and addition. Added tests for order, optionality, open-row behavior, collisions, missing fields, defensive copies, and atomic errors. Dynamic AST invocation specialization and runtime integration remain future work. Validation is pending.
