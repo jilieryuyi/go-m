@@ -5197,3 +5197,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Retain previous/current graph snapshots separately so removed and newly introduced relationships remain explainable.
 - Skip ambiguous declaration identities and preserve deterministic cycle-safe traversal.
 - Next: expose path provenance directly on the incremental analysis plan and add reason/path consistency checks.
+
+
+## P9-87 — Explainable incremental analysis plans
+
+- Attach previous/current invalidation paths directly to `IncrementalAnalysisPlan`.
+- Preserve provenance alongside the affected-member worklist and dependency-first SCC schedule.
+- Add plan-level tests proving transitive path availability and detached result data.
+- Next: validate that every scheduled member has a corresponding changed-root path and identify any unresolved/ambiguous members explicitly.
