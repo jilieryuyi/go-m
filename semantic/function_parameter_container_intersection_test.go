@@ -34,3 +34,23 @@ func TestNarrowerFunctionParameterTypeRecursesIntoContainers(t *testing.T) {
 		})
 	}
 }
+
+
+func TestNarrowerFunctionParameterTypePreservesNullableWhenIntersectedWithAny(t *testing.T) {
+	number := primitive("number")
+	nullable := NullableType(number)
+	for _, pair := range []struct{name string; left, right Type}{
+		{name: "nullable on left", left: nullable, right: AnyType()},
+		{name: "nullable on right", left: AnyType(), right: nullable},
+	} {
+		t.Run(pair.name, func(t *testing.T) {
+			got, ok := narrowerFunctionParameterType(pair.left, pair.right)
+			if !ok {
+				t.Fatal("expected representable intersection")
+			}
+			if got.Kind != TypeNullable || got.Item == nil || got.Item.String() != "number" {
+				t.Fatalf("intersection = %s, want number?", got.String())
+			}
+		})
+	}
+}
