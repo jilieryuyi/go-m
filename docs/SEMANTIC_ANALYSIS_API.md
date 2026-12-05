@@ -64,3 +64,8 @@ Detached containers reduce accidental write sharing, but they do not make shared
 ## Resolver snapshot detail
 
 A resolution snapshot clones the scope graph and preserves its parent topology, then reuses one cloned Symbol object wherever the source graph shared a symbol. Binding records and their scope/symbol references are detached. Dependency adjacency maps, nested dependency-reference maps, reference-detail slices, reverse declaration-reference slices, and diagnostics are copied. AST node, section, and member pointers intentionally remain canonical identity references. A nil resolution receiver returns nil; an empty resolution without a model can still be snapshotted.
+
+
+## Snapshot performance measurement
+
+The semantic package includes allocation-reporting benchmarks for resolver-only and complete analysis snapshots at 100 and 1,000 member declarations. Fixtures are parsed and analyzed before the timed loop so the measurements isolate snapshot creation. No baseline numbers are published until a Go runner executes the benchmarks on a recorded revision.
