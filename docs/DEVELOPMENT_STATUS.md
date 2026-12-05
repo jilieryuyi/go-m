@@ -9386,3 +9386,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Deep-copies lower/upper bounds, subtype relations, and structural provenance; nil receiver returns an empty set.
 - Added branch-isolation, source/clone mutation, failed speculative solve, and nil-receiver regressions.
 - Exact-HEAD formatting, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
+
+
+## P7-817 — Atomic merge for generic constraint sets
+
+- Added `GenericConstraintSet.Merge` for combining independently collected lower/upper bounds, subtype relations, and provenance.
+- Merge stages changes in a detached clone and publishes only after all constraints validate; invalid input cannot partially mutate the receiver.
+- Added coverage for provenance preservation, source/receiver isolation, invalid-relation rollback, and nil contracts.
+- Exact-HEAD gofmt, tests, race, vet, and CI remain unverified; no passing result is claimed.
