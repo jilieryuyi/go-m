@@ -8755,3 +8755,5 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 ## Lifecycle cancellation semantics correction (2026-12-05)
 
 Parent-context cancellation is externally controlled and is observed at operation boundaries. It is not claimed to serialize with an operation that has already passed its cancellation check; cache transactions remain atomic and generation-fenced. Explicit revision cancellation, supersession, Finish, and Commit use coordinator/revision lock ordering.
+
+- Additional P7-739 hardening: a cache key cannot be simultaneously published and invalidated by the same transaction; conflict rejection is tested to leave both cache and revision state unchanged.
