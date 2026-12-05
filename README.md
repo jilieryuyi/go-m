@@ -103,6 +103,7 @@ See:
 - [P9-06 — Type merge algebraic properties](docs/P9-06.md)
 - [P9-07 — Associativity of type merging](docs/P9-07.md)
 - [P9-08 — Canonical generic-bound fingerprints](docs/P9-08.md)
+- [P9-09 — Generic constraint merge and cached-solve equivalence](docs/P9-09.md)
 - [P8-14 — Section visibility and host-scope conformance](docs/P8-14.md)
 - [P8-15 — Section graph preflight and failure isolation](docs/P8-15.md)
 - [P8-16 — Section document conformance and CI repair](docs/P8-16.md)
