@@ -582,3 +582,38 @@ func TestRecordFromMaterializedTableReservesExactFieldCapacity(t *testing.T) {
 		t.Fatalf("bytes consumed after rejected field name = %d, want 112", got)
 	}
 }
+
+
+func TestRecordFromTableReservesFieldBeforeForcingLazyValue(t *testing.T) {
+	var valueCalls int
+	row := lazyRecordValue([]LazyRecordField{
+		{Name: "Name", Thunk: NewThunk(func(*EvaluationContext) (Value, error) { return TextValue("a"), nil })},
+		{Name: "Value", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			valueCalls++
+			return NumberFromInt64(7), nil
+		})},
+	})
+	table, err := NewLazyTable([]TableColumn{{Name: "Name"}, {Name: "Value"}}, func() (TableRowIterator, error) {
+		return &conversionErrorIterator{rows: []Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 112)
+	if _, err := recordFromTable([]Value{TableValue(table)}, limited); !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("one-byte-short FromTable error = %v, want byte limit", err)
+	}
+	if valueCalls != 0 {
+		t.Fatalf("Value thunk ran %d times after field-storage rejection, want 0", valueCalls)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected field reservation consumed %d bytes, want 0", got)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, 113)
+	result, err := recordFromTable([]Value{TableValue(table)}, allowed)
+	if err != nil { t.Fatalf("exact-budget FromTable: %v", err) }
+	if valueCalls != 1 { t.Fatalf("Value thunk ran %d times, want 1", valueCalls) }
+	if value, found, fieldErr := result.FieldWithContext("a", NewEvaluationContext()); fieldErr != nil || !found || value.String() != "7" {
+		t.Fatalf("converted field = %v found=%v err=%v", value, found, fieldErr)
+	}
+}
