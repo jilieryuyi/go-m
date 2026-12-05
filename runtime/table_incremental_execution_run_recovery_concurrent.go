@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 )
@@ -43,9 +44,7 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 	options TableIncrementalConcurrentRecoveryOptions,
 ) ([]TableIncrementalRunRecoveryReceipt, error) {
 	maxConcurrency := options.MaxConcurrency
-	if c == nil || c.Run == nil || c.Results == nil || c.Sink == nil || c.Checkpoints == nil {
-		return nil, fmt.Errorf("recovery coordinator requires run, result store, sink, and checkpoint store")
-	}
+	if c == nil || c.Run == nil || c.Results == nil || c.Sink == nil || c.Checkpoints == nil { return nil, fmt.Errorf("recovery coordinator requires run, result store, sink, and checkpoint store") }
 	if ctx == nil { return nil, fmt.Errorf("recovery context must not be nil") }
 	if maxConcurrency <= 0 { return nil, fmt.Errorf("max concurrency must be positive") }
 	lister, ok := c.Results.(TableIncrementalTaskResultLister)
@@ -53,110 +52,90 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 	runID := c.Run.Snapshot().RunID
 	records, err := lister.ListByRun(runID)
 	if err != nil { return nil, err }
-
-	byTask := make(map[string]TableIncrementalTaskExecutionResult)
-	for _, record := range records {
-		if record.State != TableIncrementalTaskResultCommitted { continue }
-		if record.RunID != runID || record.PlanNodeID == "" || record.IdempotencyKey == "" || record.FencingToken == 0 {
-			return nil, fmt.Errorf("task result journal contains an invalid identity for run %q", runID)
-		}
-		if _, exists := byTask[record.PlanNodeID]; exists {
-			return nil, fmt.Errorf("multiple committed result records found for task %q; operation-level recovery is ambiguous", record.PlanNodeID)
-		}
-		byTask[record.PlanNodeID] = record
+	groups, err := groupCommittedTaskOperations(records, runID, c.CompletionManifests)
+	if err != nil { return nil, err }
+	pending := make(map[string]committedTaskOperationGroup, len(groups))
+	for _, group := range groups {
+		if _, exists := c.Run.taskIndex[group.PlanNodeID]; !exists { return nil, fmt.Errorf("task result references unknown task %q", group.PlanNodeID) }
+		pending[group.PlanNodeID] = group
 	}
-	pending := make(map[string]TableIncrementalTaskExecutionResult, len(byTask))
-	for id, record := range byTask {
-		if _, exists := c.Run.taskIndex[id]; !exists { return nil, fmt.Errorf("task result references unknown task %q", id) }
-		pending[id] = record
-	}
-	receipts := make([]TableIncrementalRunRecoveryReceipt, 0, len(pending))
+	receipts := make([]TableIncrementalRunRecoveryReceipt, 0)
+	type appliedOperation struct { record TableIncrementalTaskExecutionResult; receipt TableIncrementalSinkReceipt }
+	type appliedGroup struct { group committedTaskOperationGroup; operations []appliedOperation; err error }
 	for len(pending) > 0 {
 		if err := ctx.Err(); err != nil { return receipts, err }
 		snapshot := c.Run.Snapshot()
 		states := make(map[string]TableIncrementalTaskState, len(snapshot.Tasks))
 		for _, task := range snapshot.Tasks { states[task.PlanNodeID] = task.State }
-		wave := make([]TableIncrementalTaskExecutionResult, 0)
-		for id, record := range pending {
+		wave := make([]committedTaskOperationGroup, 0)
+		for id, group := range pending {
 			state, exists := states[id]
 			if !exists { return receipts, fmt.Errorf("task result references unknown task %q", id) }
 			if state != TableIncrementalTaskPending && state != TableIncrementalTaskReady && state != TableIncrementalTaskRunning && state != TableIncrementalTaskSucceeded {
 				return receipts, fmt.Errorf("cannot recover committed task %q in scheduler state %q", id, state)
 			}
 			ready := true
-			for _, dependency := range c.Run.dependencies[id] {
-				if states[dependency] != TableIncrementalTaskSucceeded { ready = false; break }
-			}
-			if ready { wave = append(wave, record) }
+			for _, dependency := range c.Run.dependencies[id] { if states[dependency] != TableIncrementalTaskSucceeded { ready = false; break } }
+			if ready { wave = append(wave, group) }
 		}
-		if len(wave) == 0 {
-			return receipts, fmt.Errorf("committed task recovery is blocked by unresolved dependencies: %d task(s)", len(pending))
-		}
-		// Stable ordering makes error selection and returned receipts deterministic.
-		sortTaskExecutionResults(wave)
-		type applied struct { record TableIncrementalTaskExecutionResult; receipt TableIncrementalSinkReceipt; err error }
-		results := make([]applied, len(wave))
+		if len(wave) == 0 { return receipts, fmt.Errorf("committed task recovery is blocked by unresolved dependencies: %d task(s)", len(pending)) }
+		sort.Slice(wave, func(i,j int) bool { return wave[i].PlanNodeID < wave[j].PlanNodeID })
+		results := make([]appliedGroup, len(wave))
 		workerCount := maxConcurrency
 		if workerCount > len(wave) { workerCount = len(wave) }
 		jobs := make(chan int)
 		var wg sync.WaitGroup
-		for worker := 0; worker < workerCount; worker++ {
+		for worker:=0; worker<workerCount; worker++ {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				for i := range jobs {
-					record := wave[i]
-					receipt, applyErr := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
-					if applyErr == nil && (receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result)) {
-						applyErr = fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
+					group := wave[i]
+					applied := appliedGroup{group:group, operations:make([]appliedOperation,0,len(group.Operations))}
+					for _, record := range group.Operations {
+						receipt, applyErr := c.Sink.Apply(record.IdempotencyKey,record.FencingToken,record.Result)
+						if applyErr == nil && (receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result)) {
+							applyErr = fmt.Errorf("sink returned a receipt inconsistent with committed task result %q",record.IdempotencyKey)
+						}
+						if applyErr != nil { applied.err=applyErr; break }
+						applied.operations=append(applied.operations,appliedOperation{record:record,receipt:receipt})
 					}
-					results[i] = applied{record:record, receipt:receipt, err:applyErr}
+					results[i]=applied
 				}
 			}()
 		}
-		submitted := 0
-		for i := range wave {
-			if err := ctx.Err(); err != nil { break }
-			select {
-			case jobs <- i:
-				submitted++
-			case <-ctx.Done():
-				break
+		submitted:=0
+		for i:=range wave {
+			if err:=ctx.Err(); err!=nil { break }
+			select { case jobs<-i: submitted++; case <-ctx.Done(): }
+			if ctx.Err()!=nil { break }
+		}
+		close(jobs); wg.Wait()
+		if submitted!=len(wave) { if err:=ctx.Err(); err!=nil{return receipts,err}; return receipts,fmt.Errorf("recovery wave submitted %d of %d tasks",submitted,len(wave)) }
+		if err:=ctx.Err(); err!=nil{return receipts,err}
+		for _, result:=range results {
+			if result.err!=nil{return receipts,result.err}
+			if len(result.operations)!=len(result.group.Operations){return receipts,fmt.Errorf("recovery wave was interrupted before all operations were applied")}
+		}
+		// Only after every operation for every task in this DAG wave has a
+		// validated sink receipt do we expose task success to dependants.
+		for _, result:=range results {
+			if err:=applyCommittedTaskResultByKey(c.Run,result.group.Operations[0],now); err!=nil{return receipts,err}
+			for _, operation:=range result.operations {
+				receipts=append(receipts,TableIncrementalRunRecoveryReceipt{PlanNodeID:result.group.PlanNodeID,Result:cloneTaskExecutionResult(operation.record),Sink:operation.receipt})
 			}
-			if ctx.Err() != nil { break }
-		}
-		close(jobs)
-		wg.Wait()
-		if submitted != len(wave) {
-			if err := ctx.Err(); err != nil { return receipts, err }
-			return receipts, fmt.Errorf("recovery wave submitted %d of %d tasks", submitted, len(wave))
-		}
-		if err := ctx.Err(); err != nil { return receipts, err }
-		for _, result := range results {
-			if result.err != nil { return receipts, result.err }
-			if result.record.IdempotencyKey == "" { return receipts, fmt.Errorf("recovery wave was interrupted before all tasks were submitted") }
-		}
-		// Scheduler transitions happen only after every sink receipt in the wave
-		// has been validated; the next wave cannot observe a partial dependency set.
-		for _, result := range results {
-			if err := applyCommittedTaskResultByKey(c.Run, result.record, now); err != nil { return receipts, err }
-			receipts = append(receipts, TableIncrementalRunRecoveryReceipt{
-				PlanNodeID: result.record.PlanNodeID,
-				Result: cloneTaskExecutionResult(result.record),
-				Sink: result.receipt,
-			})
-			delete(pending, result.record.PlanNodeID)
+			delete(pending,result.group.PlanNodeID)
 		}
 		if options.CheckpointEachWave {
-			if err := ctx.Err(); err != nil { return receipts, err }
-			if err := c.Run.Checkpoint(c.Checkpoints); err != nil { return receipts, err }
+			if err:=ctx.Err();err!=nil{return receipts,err}
+			if err:=c.Run.Checkpoint(c.Checkpoints);err!=nil{return receipts,err}
 		}
 	}
-	if len(receipts) > 0 && !options.CheckpointEachWave {
-		if err := ctx.Err(); err != nil { return receipts, err }
-		if err := c.Run.Checkpoint(c.Checkpoints); err != nil { return receipts, err }
+	if len(receipts)>0 && !options.CheckpointEachWave {
+		if err:=ctx.Err();err!=nil{return receipts,err}
+		if err:=c.Run.Checkpoint(c.Checkpoints);err!=nil{return receipts,err}
 	}
-	return receipts, nil
+	return receipts,nil
 }
 
 func sortTaskExecutionResults(records []TableIncrementalTaskExecutionResult) {
