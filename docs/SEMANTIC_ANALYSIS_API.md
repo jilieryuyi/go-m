@@ -59,3 +59,8 @@ Detached containers reduce accidental write sharing, but they do not make shared
 - No third-party dependencies are introduced.
 - Type inference is conservative and does not execute M expressions.
 - A valid semantic result does not imply full M language or Power Query conformance.
+
+
+## Resolver snapshot detail
+
+A resolution snapshot clones the scope graph and preserves its parent topology, then reuses one cloned Symbol object wherever the source graph shared a symbol. Binding records and their scope/symbol references are detached. Dependency adjacency maps, nested dependency-reference maps, reference-detail slices, reverse declaration-reference slices, and diagnostics are copied. AST node, section, and member pointers intentionally remain canonical identity references. A nil resolution receiver returns nil; an empty resolution without a model can still be snapshotted.
