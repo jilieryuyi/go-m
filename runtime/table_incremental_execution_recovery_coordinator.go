@@ -13,6 +13,7 @@ type TableIncrementalExecutionRecoveryCoordinator struct {
 	Results TableIncrementalTaskResultStore
 	Sink TableIncrementalTransactionalSink
 	Checkpoints TableIncrementalExecutionRunStore
+	CompletionManifests TableIncrementalTaskCompletionManifestStore
 }
 
 // TableIncrementalExecutionRecoveryReceipt reports which durable stages were
