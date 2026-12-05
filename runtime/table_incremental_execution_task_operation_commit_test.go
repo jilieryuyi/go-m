@@ -3,6 +3,7 @@ package runtime
 import (
 	"errors"
 	"reflect"
+	"sort"
 	"testing"
 	"time"
 )
@@ -46,7 +47,7 @@ func TestCommitTaskExecutionOperationsPublishesOnlyAfterAllCommits(t *testing.T)
 	manifest, err := manifests.LoadTaskCompletionManifest(lease.RunID, lease.PlanNodeID)
 	if err != nil { t.Fatal(err) }
 	want := []string{committed[0].IdempotencyKey, committed[1].IdempotencyKey}
-	sortStrings(want)
+	sort.Strings(want)
 	if !reflect.DeepEqual(manifest.OperationKeys, want) { t.Fatalf("manifest keys=%v want=%v", manifest.OperationKeys, want) }
 }
 
