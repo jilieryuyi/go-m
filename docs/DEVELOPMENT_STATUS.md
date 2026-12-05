@@ -10597,3 +10597,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This extends coverage from isolated join semantics and two-stage pipelines to a deeper composed query executed through the parser, evaluator, and standard library.
 - See `docs/P8-220.md`.
 - Local Go validation was not run. GitHub Actions job-log retrieval returned BlobNotFound, so CI failure cause remains unresolved.
+
+
+## P8-221 — Mixed Join kinds in an M pipeline (2026-12-06)
+
+- Added a source-level M integration regression composing LeftOuter NestedJoin → Expand → Inner NestedJoin → Expand → Filter → Group.
+- The scenario intentionally includes an order whose product key is missing, verifying that the later Inner join filters it after the earlier LeftOuter join has preserved the order row.
+- See `docs/P8-221.md`.
+- Local Go validation was not run. Latest Actions reports all four jobs failed, but the GitHub jobs response has no step detail; cause is unresolved.
