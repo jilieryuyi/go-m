@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 )
@@ -209,5 +210,58 @@ func TestTableLineageRevisionCheckpointRejectsWrongTerminalStateAfterCommit(t *t
 	checkpoint, err := revision.Checkpoint(TableLineageRevisionCheckpointCommitted, nil)
 	if err != nil || checkpoint.State != TableLineageRevisionCheckpointCommitted {
 		t.Fatalf("committed terminal checkpoint = (%#v,%v)", checkpoint, err)
+	}
+}
+
+
+func TestMemoryTableLineageRevisionCheckpointStoreEnforcesMonotonicTransitions(t *testing.T) {
+	store := NewMemoryTableLineageRevisionCheckpointStore()
+	checkpoint := TableLineageRevisionCheckpoint{
+		ExecutionContext: "tenant-transition",
+		Generation:       9,
+		State:            TableLineageRevisionCheckpointRunning,
+	}
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointPrepared
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatalf("running -> prepared failed: %v", err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointCommitted
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatalf("prepared -> committed failed: %v", err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointPrepared
+	if err := store.Save(checkpoint); !errors.Is(err, ErrTableLineageRevisionCheckpointTransition) {
+		t.Fatalf("committed -> prepared error = %v, want transition error", err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointCancelled
+	if err := store.Save(checkpoint); !errors.Is(err, ErrTableLineageRevisionCheckpointTransition) {
+		t.Fatalf("committed -> cancelled error = %v, want transition error", err)
+	}
+}
+
+func TestMemoryTableLineageRevisionCheckpointStoreAllowsCancellationBeforeCommit(t *testing.T) {
+	store := NewMemoryTableLineageRevisionCheckpointStore()
+	checkpoint := TableLineageRevisionCheckpoint{
+		ExecutionContext: "tenant-cancel-transition",
+		Generation:       3,
+		State:            TableLineageRevisionCheckpointRunning,
+	}
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointPrepared
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointCancelled
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatalf("prepared -> cancelled failed: %v", err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointCommitted
+	if err := store.Save(checkpoint); !errors.Is(err, ErrTableLineageRevisionCheckpointTransition) {
+		t.Fatalf("cancelled -> committed error = %v, want transition error", err)
 	}
 }
