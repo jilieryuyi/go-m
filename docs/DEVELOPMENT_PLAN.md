@@ -4228,3 +4228,8 @@ Use the concrete fused wrapper with a comparer-backed fallback index. Cancel imm
 ## P8-168 — Filter → Project → Distinct recovery pipeline
 
 Exercise the composed `filterProjectTableIterator` → `projectDistinctTableIterator` path with rejected, unique, duplicate, and trailing unique rows. Cancel after a completed comparer decision, migrate retained Distinct memory to a new EvaluationContext, and prove filter/comparer callbacks and upstream cursor progress are not replayed. Verify final projection shape and EOF cleanup.
+
+
+## P8-169 — Failed context-transfer atomicity and pipeline accounting
+
+In the Filter → Project → Distinct composition, interrupt after a completed duplicate decision, attempt migration to a destination context with insufficient byte budget, and verify no ownership, pending-state, source-cursor, callback, fallback-index, or operator-counter mutation. Then retry with sufficient budget and assert exact callback and Filter/Project accounting plus cleanup.
