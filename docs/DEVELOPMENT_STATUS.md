@@ -8717,3 +8717,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The test accepts only the two legal serialized outcomes: cleanup completes before the new generation is allocated, or cleanup is fenced with zero removals.
 - After the race, the new generation publishes a value and the test verifies it remains visible.
 - This validates the intended mutex-protected linearization boundary; it does not change M language compatibility. Formatting, unit tests, race detector, vet, and exact-HEAD CI have not been run in this session.
+
+
+## P7-736 — Cancellation-aware lineage revision coordinator (2026-12-05)
+
+- Added a coordinator that allocates cache generations and cancels the prior revision for the same execution context.
+- Added revision capabilities exposing a derived context, generation identity, cancellation-aware atomic publication, and generation-fenced cleanup.
+- Explicit cancellation and parent cancellation prevent subsequent publication/cleanup; separate execution contexts remain independent.
+- Typed-nil cache inputs are rejected. Uses only the Go standard library; this is an additive runtime API and does not claim broader M compatibility.
+- Tests cover supersession, explicit and parent cancellation, context isolation, and typed-nil construction. Exact-HEAD CI validation remains to be checked.
