@@ -139,6 +139,9 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 	}
 	stats.CacheHistoryVersions = len(s.cacheHistory)
 	for _, version := range s.cacheHistory {
+		if version.cache == nil {
+			continue
+		}
 		cacheStats := version.cache.Stats()
 		stats.CacheHistoryEntries += cacheStats.Entries
 		stats.CacheHistoryEstimatedBytes += cacheStats.EstimatedBytes
