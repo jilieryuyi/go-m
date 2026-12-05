@@ -401,3 +401,96 @@ func TestWindowIteratorPreservesOutputRowWhenHostCancelsDuringRead(t *testing.T)
 		t.Fatalf("source close calls = %d; want 1", source.closeCalls)
 	}
 }
+
+type windowCancelSequenceIterator struct {
+	rows []Value
+	index int
+	cancelAt map[int]context.CancelFunc
+	closeCalls int
+}
+
+func (it *windowCancelSequenceIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) {
+		return Value{}, false, nil
+	}
+	row := it.rows[it.index]
+	it.index++
+	if cancel := it.cancelAt[it.index]; cancel != nil {
+		cancel()
+	}
+	return row, true, nil
+}
+
+func (it *windowCancelSequenceIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestWindowIteratorRecoversAcrossRepeatedCancellations(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	host1, cancel1 := context.WithCancel(context.Background())
+	host2, cancel2 := context.WithCancel(context.Background())
+	source := &windowCancelSequenceIterator{
+		rows: rows,
+		cancelAt: map[int]context.CancelFunc{1: cancel1, 2: cancel2},
+	}
+	iterator := &windowTableIterator{inner: source}
+
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host1))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("first Next = (ok:%t, err:%v); want cancellation", ok, err)
+	}
+	if source.index != 1 || !iterator.hasPendingRow {
+		t.Fatalf("after first cancellation: reads=%d pending=%t; want 1/true", source.index, iterator.hasPendingRow)
+	}
+	_, ok, err = iterator.Next(NewEvaluationContextWithContext(host1))
+	if ok || !errors.Is(err, context.Canceled) || source.index != 1 {
+		t.Fatalf("repeated canceled Next = (ok:%t, err:%v), reads=%d; want canceled/1", ok, err, source.index)
+	}
+
+	first, ok, err := iterator.Next(NewEvaluationContextWithContext(host2))
+	if err != nil || !ok {
+		t.Fatalf("resume first row = (ok:%t, err:%v)", ok, err)
+	}
+	firstID, _ := first.Field("id")
+	if firstID.String() != "1" {
+		t.Fatalf("first resumed row = %s; want 1", firstID.String())
+	}
+
+	_, ok, err = iterator.Next(NewEvaluationContextWithContext(host2))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("second Next = (ok:%t, err:%v); want second cancellation", ok, err)
+	}
+	if source.index != 2 || !iterator.hasPendingRow {
+		t.Fatalf("after second cancellation: reads=%d pending=%t; want 2/true", source.index, iterator.hasPendingRow)
+	}
+
+	thirdContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(thirdContext)
+	if err != nil || !ok {
+		t.Fatalf("resume second row = (ok:%t, err:%v)", ok, err)
+	}
+	secondID, _ := second.Field("id")
+	if secondID.String() != "2" {
+		t.Fatalf("second resumed row = %s; want 2", secondID.String())
+	}
+	third, ok, err := iterator.Next(thirdContext)
+	if err != nil || !ok {
+		t.Fatalf("read third row = (ok:%t, err:%v)", ok, err)
+	}
+	thirdID, _ := third.Field("id")
+	if thirdID.String() != "3" {
+		t.Fatalf("third row = %s; want 3", thirdID.String())
+	}
+	_, ok, err = iterator.Next(thirdContext)
+	if err != nil || ok {
+		t.Fatalf("terminal Next = (ok:%t, err:%v); want EOF", ok, err)
+	}
+	if source.index != 3 || source.closeCalls != 1 {
+		t.Fatalf("final source state: reads=%d closes=%d; want 3/1", source.index, source.closeCalls)
+	}
+}
