@@ -37,6 +37,9 @@ func CacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan T
 		if reusable.CacheKey != key {
 			return fmt.Errorf("reusable node %q has an inconsistent cache key", reusable.AfterNodeID)
 		}
+		if _, ok := result.Values[reusable.AfterNodeID]; !ok {
+			return fmt.Errorf("execution result is missing reusable node %q", reusable.AfterNodeID)
+		}
 	}
 
 	decisions := append([]TableLineageNodeExecutionDecision(nil), plan.Recompute...)
@@ -61,6 +64,11 @@ func CacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan T
 			return fmt.Errorf("recompute node %q has an inconsistent cache key", decision.NodeID)
 		}
 		entries = append(entries, TableLineageCacheEntry{Key: key, Value: value})
+	}
+	for id := range result.Values {
+		if _, expected := seen[id]; !expected {
+			return fmt.Errorf("execution result contains unexpected node %q", id)
+		}
 	}
 
 	if batch, ok := cache.(TableLineageResultCacheBatchWriter); ok {
