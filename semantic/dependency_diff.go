@@ -17,13 +17,24 @@ const (
 	MemberDependenciesChanged MemberChangeKind = "dependencies_changed"
 )
 
+// MemberModificationKind describes which parts of an existing declaration changed.
+type MemberModificationKind uint8
+
+const (
+	MemberValueChanged MemberModificationKind = 1 << iota
+	MemberAttributesChanged
+	MemberSharedFlagChanged
+)
+
 // MemberChange describes one logical member change. Previous is nil for an
-// addition; Current is nil for a removal.
+// addition; Current is nil for a removal. ModificationKinds is populated for
+// existing declarations whose structure changed.
 type MemberChange struct {
 	Identity MemberIdentity
 	Kind     MemberChangeKind
 	Previous *ast.SectionMember
 	Current  *ast.SectionMember
+	ModificationKinds MemberModificationKind
 }
 
 // DependencyEdgeChange identifies one direct dependency edge added or removed
@@ -106,7 +117,10 @@ func CompareDependencyGraphs(previous, current *DependencyGraph) DependencyGraph
 			diff.Removed = append(diff.Removed, MemberChange{Identity: identity, Kind: MemberRemoved, Previous: oldMember})
 		case hadOld && hasNew:
 			if !sameMemberStructure(oldMember, newMember) {
-				diff.Modified = append(diff.Modified, MemberChange{Identity: identity, Kind: MemberModified, Previous: oldMember, Current: newMember})
+				diff.Modified = append(diff.Modified, MemberChange{
+					Identity: identity, Kind: MemberModified, Previous: oldMember, Current: newMember,
+					ModificationKinds: memberModificationKinds(oldMember, newMember),
+				})
 			}
 			oldEdges := dependencyIdentities(previous, previous.Nodes[oldMember])
 			newEdges := dependencyIdentities(current, current.Nodes[newMember])
@@ -221,6 +235,24 @@ func uniqueMembers(graph *DependencyGraph) (map[MemberIdentity]*ast.SectionMembe
 		members[identity] = declarations[0]
 	}
 	return members, ambiguous
+}
+
+func memberModificationKinds(previous, current *ast.SectionMember) MemberModificationKind {
+	if previous == nil || current == nil { return 0 }
+	var kinds MemberModificationKind
+	if previous.Shared != current.Shared { kinds |= MemberSharedFlagChanged }
+	if !sameExpressionStructure(previous.Attributes, current.Attributes) { kinds |= MemberAttributesChanged }
+	if !sameExpressionStructure(previous.Value, current.Value) { kinds |= MemberValueChanged }
+	return kinds
+}
+
+func sameExpressionStructure(previous, current ast.Expr) bool {
+	if previous == nil || current == nil { return previous == current }
+	left := ast.CloneSectionMember(&ast.SectionMember{Value: previous})
+	right := ast.CloneSectionMember(&ast.SectionMember{Value: current})
+	clearSourceSpans(reflect.ValueOf(left))
+	clearSourceSpans(reflect.ValueOf(right))
+	return reflect.DeepEqual(left.Value, right.Value)
 }
 
 func sameMemberStructure(left, right *ast.SectionMember) bool {
