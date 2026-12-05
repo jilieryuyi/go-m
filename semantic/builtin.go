@@ -41,16 +41,12 @@ func NewBuiltinRegistry(version string, descriptors []BuiltinDescriptor) (*Built
 		if _, exists := registry.byName[descriptor.Name]; exists {
 			return nil, fmt.Errorf("duplicate builtin name %q", descriptor.Name)
 		}
-		copy := descriptor
-		if descriptor.Signature != nil {
-			signature := cloneType(*descriptor.Signature)
-			if signature.Kind != TypeFunction {
-				return nil, fmt.Errorf("builtin descriptor %q signature must be a function type", descriptor.Name)
-			}
-			copy.Signature = &signature
-		}
-		registry.byName[descriptor.Name] = copy
-		registry.descriptors = append(registry.descriptors, copy)
+        if descriptor.Signature != nil && descriptor.Signature.Kind != TypeFunction {
+            return nil, fmt.Errorf("builtin descriptor %q signature must be a function type", descriptor.Name)
+        }
+        copy := cloneBuiltinDescriptor(descriptor)
+        registry.byName[descriptor.Name] = copy
+        registry.descriptors = append(registry.descriptors, cloneBuiltinDescriptor(copy))
 	}
 	return registry, nil
 }
@@ -65,22 +61,28 @@ func (r *BuiltinRegistry) Version() string {
 func (r *BuiltinRegistry) Lookup(name string) (BuiltinDescriptor, bool) {
 	if r == nil { return BuiltinDescriptor{}, false }
 	descriptor, ok := r.byName[name]
-	if ok && descriptor.Signature != nil {
-		signature := cloneType(*descriptor.Signature)
-		descriptor.Signature = &signature
-	}
-	return descriptor, ok
+	if !ok { return BuiltinDescriptor{}, false }
+	return cloneBuiltinDescriptor(descriptor), true
 }
 
 // Descriptors returns a defensive copy in registration order.
 func (r *BuiltinRegistry) Descriptors() []BuiltinDescriptor {
 	if r == nil { return nil }
-	result := append([]BuiltinDescriptor(nil), r.descriptors...)
-	for index := range result {
-		if result[index].Signature != nil {
-			signature := cloneType(*result[index].Signature)
-			result[index].Signature = &signature
-		}
+	result := make([]BuiltinDescriptor, len(r.descriptors))
+	for index := range r.descriptors {
+		result[index] = cloneBuiltinDescriptor(r.descriptors[index])
+	}
+	return result
+}
+
+
+// cloneBuiltinDescriptor detaches the only pointer-bearing field in a
+// descriptor. Strings are immutable values and can be copied directly.
+func cloneBuiltinDescriptor(source BuiltinDescriptor) BuiltinDescriptor {
+	result := source
+	if source.Signature != nil {
+		signature := CloneType(*source.Signature)
+		result.Signature = &signature
 	}
 	return result
 }
