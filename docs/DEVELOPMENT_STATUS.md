@@ -8662,3 +8662,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Explicitly invalidated final nodes are recomputed even when semantic matching finds a cache hit. Cache keys are retained for diagnostics; stale invalidation IDs are rejected.
 - Added tests proving an invalidated root is scheduled while an unaffected cached dependency remains reusable, plus stale-ID rejection and plan-partition validation.
 - Exact-HEAD tests, race, and vet remain unverified.
+
+
+## P7-718 — Revision impact to execution-plan adapter
+
+- Added `BuildTableLineageGraphRevisionExecutionPlanFromImpact` to derive incremental invalidation and cache-aware execution planning from one revision-impact value.
+- The adapter uses the impact's own endpoint subgraphs and forwards global recompute IDs to the invalidation overlay, avoiding manual ID transfer by callers.
+- Added integration coverage for shared-root invalidation, unchanged sibling cache reuse, complete plan validation, and topological scheduling.
+- Exact-HEAD tests and CI remain unverified.
