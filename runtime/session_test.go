@@ -977,3 +977,82 @@ func TestEvaluationSessionSchedulesAffectedComponentsFromIncrementalDiff(t *test
 		t.Fatalf("second component = %#v; want C", components[1])
 	}
 }
+
+
+func TestEvaluationSessionStatusTracksPendingCancellationAndCompletion(t *testing.T) {
+	session, err := NewEvaluationSession(nil, parseSessionProgram(t, "1 + 2"), nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := session.EvaluationStatus(); got != ThunkPending {
+		t.Fatalf("initial session status = %v; want pending", got)
+	}
+
+	host, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := session.EvaluateWithContext(NewEvaluationContextWithContext(host)); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled evaluation error = %v; want context.Canceled", err)
+	}
+	if got := session.EvaluationStatus(); got != ThunkPending {
+		t.Fatalf("status after caller cancellation = %v; want retryable pending", got)
+	}
+
+	value, err := session.Evaluate()
+	if err != nil || value.String() != "3" {
+		t.Fatalf("retry evaluation = %v, %v; want 3", value, err)
+	}
+	if got := session.EvaluationStatus(); got != ThunkCompleted {
+		t.Fatalf("status after successful evaluation = %v; want completed", got)
+	}
+}
+
+func TestEvaluationSessionStatusTracksEvaluatingAndFailed(t *testing.T) {
+	environment := NewEnvironment(nil)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	if err := environment.DefineThunk("Host", NewThunk(func(*EvaluationContext) (Value, error) {
+		close(started)
+		<-release
+		return NumberFromInt64(7), nil
+	})); err != nil {
+		t.Fatal(err)
+	}
+	session, err := NewEvaluationSession(nil, parseSessionProgram(t, "Host + 1"), environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan error, 1)
+	go func() {
+		_, evalErr := session.Evaluate()
+		result <- evalErr
+	}()
+	<-started
+	if got := session.EvaluationStatus(); got != ThunkEvaluating {
+		t.Fatalf("in-flight session status = %v; want evaluating", got)
+	}
+	close(release)
+	if err := <-result; err != nil {
+		t.Fatal(err)
+	}
+	if got := session.EvaluationStatus(); got != ThunkCompleted {
+		t.Fatalf("completed session status = %v; want completed", got)
+	}
+
+	failed, err := NewEvaluationSession(nil, parseSessionProgram(t, "Missing"), nil, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := failed.Evaluate(); err == nil {
+		t.Fatal("expected unresolved identifier failure")
+	}
+	if got := failed.EvaluationStatus(); got != ThunkFailed {
+		t.Fatalf("failed session status = %v; want failed", got)
+	}
+}
+
+func TestNilEvaluationSessionStatusIsFailed(t *testing.T) {
+	var session *EvaluationSession
+	if got := session.EvaluationStatus(); got != ThunkFailed {
+		t.Fatalf("nil session status = %v; want failed sentinel", got)
+	}
+}
