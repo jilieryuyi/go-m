@@ -617,3 +617,30 @@ func TestInferTypesGenericCallbackConflictReportsQualifiedReturnPath(t *testing.
 		t.Fatalf("expected parameter-qualified callback return mismatch, got %#v", inferred.Diagnostics)
 	}
 }
+
+func TestCollectGenericBoundsRejectsNestedCallbackOptionalityBeforeEvidence(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	patternCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: variable}},
+	}
+	actualCallback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number"), Optional: true}},
+	}
+	pattern := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "mapper", Type: patternCallback}},
+	}
+	actual := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "mapper", Type: actualCallback}},
+	}
+	constraints := NewGenericConstraintSet()
+	if collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+		t.Fatal("callback optionality mismatch must reject generic constraint collection")
+	}
+	substitutions, err := constraints.Solve()
+	if err != nil {
+		t.Fatalf("Solve() error = %v", err)
+	}
+	if _, exists := substitutions["T"]; exists {
+		t.Fatalf("rejected callback must not contribute partial generic evidence: %#v", substitutions)
+	}
+}
