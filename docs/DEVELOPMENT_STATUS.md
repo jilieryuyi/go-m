@@ -9793,5 +9793,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added 40 deterministic generated strongly connected graphs with random shortcut edges and distinct lower/upper seeds.
 - For each graph, the test independently computes the earliest conflicting variable and both expected shortest routes, then checks the solver's variable, lower/upper routes, and original provenance.
 - Every generated case is solved twice, with relation insertion order reversed, to detect order-sensitive diagnostics as well as route-selection regressions.
-- Commit: 2381a42a27cbdc16d557be14a0f0453cb84d2b38.
+- Initial test commit: 2381a42a27cbdc16d557be14a0f0453cb84d2b38; import corrections and formatting follow-ups: be34717, d1c77eb, 51a9cde, 81e9cd0.
 - Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
