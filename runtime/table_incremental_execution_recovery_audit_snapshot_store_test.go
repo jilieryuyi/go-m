@@ -1,0 +1,55 @@
+package runtime
+
+import (
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestFileStorePersistsImmutableAuditSnapshot(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "audit-persist", "rows", "schema")
+	report, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	if err := store.SaveAuditSnapshot(report); err != nil { t.Fatal(err) }
+	if err := store.SaveAuditSnapshot(report); err != nil { t.Fatalf("idempotent save: %v", err) }
+	loaded, err := store.LoadAuditSnapshot(report.RunID, report.SnapshotDigest)
+	if err != nil { t.Fatal(err) }
+	if loaded.SnapshotDigest != report.SnapshotDigest || loaded.CommittedOperationCount != report.CommittedOperationCount {
+		t.Fatalf("loaded report differs: got %#v want %#v", loaded, report)
+	}
+	loaded.Tasks[0].OperationKeys[0] = "mutated"
+	again, err := store.LoadAuditSnapshot(report.RunID, report.SnapshotDigest)
+	if err != nil { t.Fatal(err) }
+	if again.Tasks[0].OperationKeys[0] == "mutated" { t.Fatal("loaded report aliases store-owned data") }
+}
+
+func TestFileStoreAuditSnapshotRejectsIdentityAndCorruption(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "audit-corrupt-persist", "one")
+	report, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	if err := store.SaveAuditSnapshot(report); err != nil { t.Fatal(err) }
+	if _, err := store.LoadAuditSnapshot("different-run", report.SnapshotDigest); err == nil {
+		t.Fatal("expected missing or mismatched snapshot to fail")
+	}
+	path := store.auditSnapshotPath(report.RunID, report.SnapshotDigest)
+	data, err := os.ReadFile(path)
+	if err != nil { t.Fatal(err) }
+	data[len(data)/2] ^= 0x01
+	if err := os.WriteFile(path, data, 0o600); err != nil { t.Fatal(err) }
+	if _, err := store.LoadAuditSnapshot(report.RunID, report.SnapshotDigest); err == nil || !strings.Contains(err.Error(), "decode audit snapshot") && !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("corrupt snapshot error = %v", err)
+	}
+}
+
+func TestFileStoreAuditSnapshotRejectsMalformedReport(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	report := TableIncrementalTaskCompletionAuditReport{RunID:"bad", SnapshotVersion:1, SnapshotDigest:strings.Repeat("a", 64)}
+	if err := store.SaveAuditSnapshot(report); err == nil {
+		t.Fatal("expected malformed report to be rejected")
+	}
+}
