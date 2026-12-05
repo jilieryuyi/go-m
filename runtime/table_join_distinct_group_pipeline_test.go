@@ -206,22 +206,21 @@ func TestJoinDistinctGroupPipelineCloseBeforeFirstNextClosesOnlyOpenedSources(t 
 	if err != nil {
 		t.Fatalf("Iterate: %v", err)
 	}
-	// Join opens its probe source while constructing the nested iterator
-	// chain. The build source and blocking operators remain deferred until
-	// Next, so Close must cascade only through resources actually acquired.
-	if leftOpens != 1 || rightOpens != 0 {
-		t.Fatalf("source opens before Next=(%d,%d), want probe=1 build=0", leftOpens, rightOpens)
+	// All sources remain deferred until the blocking Group requests its input.
+	// Closing this untouched iterator chain must not open or close either source.
+	if leftOpens != 0 || rightOpens != 0 {
+		t.Fatalf("source opens before Next=(%d,%d), want both deferred", leftOpens, rightOpens)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("Close: %v", err)
 	}
-	if leftCloses != 1 || rightCloses != 0 {
-		t.Fatalf("source closes before Next=(%d,%d), want probe=1 build=0", leftCloses, rightCloses)
+	if leftCloses != 0 || rightCloses != 0 {
+		t.Fatalf("source closes before Next=(%d,%d), want neither source acquired", leftCloses, rightCloses)
 	}
 	if err := iterator.Close(); err != nil {
 		t.Fatalf("repeated Close: %v", err)
 	}
-	if leftCloses != 1 || rightCloses != 0 {
-		t.Fatalf("source closes after repeated Close=(%d,%d), want probe=1 build=0", leftCloses, rightCloses)
+	if leftCloses != 0 || rightCloses != 0 {
+		t.Fatalf("source closes after repeated Close=(%d,%d), want neither source acquired", leftCloses, rightCloses)
 	}
 }
