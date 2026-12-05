@@ -55,8 +55,8 @@ func (s *MemoryTableIncrementalExecutionCheckpointStore) SaveCheckpoint(checkpoi
 			return fmt.Errorf("committed revision requires a succeeded execution run")
 		}
 	case TableLineageRevisionCheckpointCancelled:
-		if checkpoint.Run.State != TableIncrementalRunCancelled {
-			return fmt.Errorf("cancelled revision requires a cancelled execution run")
+		if checkpoint.Run.State != TableIncrementalRunCancelled && checkpoint.Run.State != TableIncrementalRunFailed {
+			return fmt.Errorf("cancelled revision requires a cancelled or failed execution run")
 		}
 	default:
 		if checkpoint.Run.State == TableIncrementalRunCancelled || checkpoint.Run.State == TableIncrementalRunFailed {
@@ -154,6 +154,27 @@ func (r *TableIncrementalExecutionRun) CancelWithRevision() error {
 	if revision != nil {
 		revision.Cancel()
 	}
+	return nil
+}
+
+// AbortRevision releases a failed run's revision without publishing results.
+// The scheduler must already be in its failed terminal state.
+func (r *TableIncrementalExecutionRun) AbortRevision() error {
+	if r == nil {
+		return fmt.Errorf("execution run is nil")
+	}
+	r.mu.Lock()
+	if r.snapshot.State != TableIncrementalRunFailed {
+		state := r.snapshot.State
+		r.mu.Unlock()
+		return fmt.Errorf("execution run must be failed before aborting its revision; state is %q", state)
+	}
+	revision := r.revision
+	r.mu.Unlock()
+	if revision == nil {
+		return fmt.Errorf("execution run has no bound lineage revision")
+	}
+	revision.Cancel()
 	return nil
 }
 
