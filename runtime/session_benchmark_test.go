@@ -131,13 +131,13 @@ func BenchmarkIncrementalSessionCacheHistoryPolicies(b *testing.B) {
 	for _, members := range []int{100, 1000} {
 		baseSource := func(changed int) string {
 			var source strings.Builder
-			source.WriteString("section BenchPolicy;\\n")
+			source.WriteString("section BenchPolicy;\n")
 			for i := 0; i < members; i++ {
 				value := i + 1
 				if i == 0 {
 					value += changed
 				}
-				fmt.Fprintf(&source, "shared Value%d = %d;\\n", i, value)
+				fmt.Fprintf(&source, "shared Value%d = %d;\n", i, value)
 			}
 			return source.String()
 		}
