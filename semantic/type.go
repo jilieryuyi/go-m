@@ -166,31 +166,43 @@ func effectiveFunctionParameterType(parameter FunctionTypeParameter) Type {
 // The operation is simultaneous: a replacement type is cloned as supplied
 // and is not recursively rewritten by other entries in the same substitution.
 func SubstituteType(source Type, substitution map[string]Type) Type {
+	return substituteTypeGraphValue(source, substitution, make(map[*Type]*Type))
+}
+
+// substituteTypeGraphPointer memoizes pointer nodes before descending. This
+// preserves shared subgraphs and terminates on recursive structural types.
+func substituteTypeGraphPointer(source *Type, substitution map[string]Type, pointers map[*Type]*Type) *Type {
+	if source == nil {
+		return nil
+	}
+	if existing, ok := pointers[source]; ok {
+		return existing
+	}
+	clone := new(Type)
+	pointers[source] = clone
+	*clone = substituteTypeGraphValue(*source, substitution, pointers)
+	return clone
+}
+
+func substituteTypeGraphValue(source Type, substitution map[string]Type, pointers map[*Type]*Type) Type {
 	if source.Kind == TypeVariable {
 		if replacement, exists := substitution[source.Name]; exists {
-			return cloneType(replacement)
+			// Substitution is simultaneous: replacement graphs are copied as-is
+			// and are not rewritten by other entries in the substitution map.
+			return cloneTypeGraph(replacement)
 		}
-		return cloneType(source)
+		return source
 	}
 	result := source
-	if source.Item != nil {
-		item := SubstituteType(*source.Item, substitution)
-		result.Item = &item
-	}
-	if source.Row != nil {
-		row := SubstituteType(*source.Row, substitution)
-		result.Row = &row
-	}
-	if source.Return != nil {
-		returned := SubstituteType(*source.Return, substitution)
-		result.Return = &returned
-	}
+	result.Item = substituteTypeGraphPointer(source.Item, substitution, pointers)
+	result.Row = substituteTypeGraphPointer(source.Row, substitution, pointers)
+	result.Return = substituteTypeGraphPointer(source.Return, substitution, pointers)
 	if source.Fields != nil {
 		result.Fields = make([]TypeField, len(source.Fields))
 		for index, field := range source.Fields {
 			result.Fields[index] = TypeField{
 				Name: field.Name,
-				Type: SubstituteType(field.Type, substitution),
+				Type: substituteTypeGraphValue(field.Type, substitution, pointers),
 				Optional: field.Optional,
 			}
 		}
@@ -200,7 +212,7 @@ func SubstituteType(source Type, substitution map[string]Type) Type {
 		for index, parameter := range source.Parameters {
 			result.Parameters[index] = FunctionTypeParameter{
 				Name: parameter.Name,
-				Type: SubstituteType(parameter.Type, substitution),
+				Type: substituteTypeGraphValue(parameter.Type, substitution, pointers),
 				Optional: parameter.Optional,
 			}
 		}
