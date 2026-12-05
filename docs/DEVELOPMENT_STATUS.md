@@ -10605,3 +10605,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - The scenario intentionally includes an order whose product key is missing, verifying that the later Inner join filters it after the earlier LeftOuter join has preserved the order row.
 - See `docs/P8-221.md`.
 - Local Go validation was not run. Latest Actions reports all four jobs failed, but the GitHub jobs response has no step detail; cause is unresolved.
+
+
+## P8-222 — Join / SortBy / Distinct composition (2026-12-06)
+
+- Added `runtime/table_join_sort_distinct_pipeline_test.go`.
+- Covers Join multiplicity, multi-key sorting, Distinct de-duplication, and stable order among equal sort keys.
+- Important API boundary: `Table.SortBy` exists as a Go runtime API; this pass did not confirm an M standard-library `Table.Sort` binding. The tests intentionally exercise the real Go API rather than inventing M syntax.
+- See `docs/P8-222.md`. Local Go tests were not run.
