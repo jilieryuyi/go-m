@@ -175,19 +175,26 @@ func (c *MemberValueCache) RetainUnchangedWithReport(diff semantic.DependencyGra
 		return result, report
 	}
 
-	affected := make(map[semantic.MemberIdentity]struct{})
-	add := func(changes []semantic.MemberChange) {
-		for _, change := range changes {
-			affected[change.Identity] = struct{}{}
+	// An empty diff is common when a new session reuses an unchanged parse.
+	// Avoid allocating the invalidation set and invoking closure construction
+	// when there are no changed declarations.
+	var affected map[semantic.MemberIdentity]struct{}
+	hasChanges := len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged) != 0
+	if hasChanges {
+		affected = make(map[semantic.MemberIdentity]struct{})
+		add := func(changes []semantic.MemberChange) {
+			for _, change := range changes {
+				affected[change.Identity] = struct{}{}
+			}
 		}
-	}
-	add(diff.Added)
-	add(diff.Removed)
-	add(diff.Modified)
-	add(diff.DependenciesChanged)
-	for _, member := range diff.AffectedMembers(previousGraph, currentGraph) {
-		if identity, ok := currentGraph.IdentityOf(member); ok {
-			affected[identity] = struct{}{}
+		add(diff.Added)
+		add(diff.Removed)
+		add(diff.Modified)
+		add(diff.DependenciesChanged)
+		for _, member := range diff.AffectedMembers(previousGraph, currentGraph) {
+			if identity, ok := currentGraph.IdentityOf(member); ok {
+				affected[identity] = struct{}{}
+			}
 		}
 	}
 
