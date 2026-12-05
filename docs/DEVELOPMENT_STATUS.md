@@ -10558,3 +10558,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Go workflow run #9672 for regression commit `9ec7e254ca1cbdd50cb1324bbe55d39936b6a804` completed with failure in all four jobs.
 - GitHub returned no job step details. This does not establish whether compilation/tests executed or identify the cause; exact-HEAD validation remains unverified.
+
+## P8-215 — Close probe source for non-tracking joins at EOF (2026-12-06)
+
+- Fixed the `!trackRight` EOF branch in `streamJoinIterator.Next`: joins that do not emit a right-side tail now close the probe iterator when the left source is exhausted.
+- Probe cleanup failures are returned and replayed as terminal errors; idempotent Close prevents duplicate source cleanup.
+- Existing regression coverage in `runtime/table_join_terminal_replay_followup_test.go` covers successful EOF close, exactly-once cleanup, and close-error replay. See `docs/P8-215.md`.
+- Formatting, unit tests, race tests, vet, and exact-HEAD CI have not been run in this session; validation remains unverified.
