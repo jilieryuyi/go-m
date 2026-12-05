@@ -11124,3 +11124,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 ### Latest CI retry (2026-12-06)
 
 - The push workflow for the lightweight-plan changes was retried once. All five jobs again terminated before executing any step, with `runner_id=0` and zero steps. This remains an infrastructure/runner allocation failure; no Go test, build, race, fuzz, static-analysis, or benchmark result is available.
+
+
+## P10-09 — Incremental/full-analysis consistency matrix
+
+- Added a table-driven graph-transition suite covering declaration addition/removal, value modification, dependency rewiring, cycle introduction/removal, and unchanged snapshots.
+- Each transition builds independent previous/current semantic graphs, constructs full and lightweight plans, validates the full plan against the complete current graph, and checks that the compact invalidation summary covers every current worklist member.
+- The unchanged case asserts that no worklist, schedule, cycle metadata, or provenance is emitted.
+- This is semantic regression coverage, not a claim that a runtime evaluator has an incremental execution engine. Execution remains pending a functioning CI runner.
