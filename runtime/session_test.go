@@ -579,3 +579,53 @@ func TestEvaluationSessionConcurrentReadersShareLazyMemberResult(t *testing.T) {
 		t.Fatalf("Host thunk calls = %d; want exactly one shared evaluation", got)
 	}
 }
+
+func TestEvaluationSessionExposesDetachedDependencyComponents(t *testing.T) {
+	program := parseSessionProgram(t, `section Main; shared A = B; shared B = A; shared C = B; shared D = 1;`)
+	session, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	components := session.DependencyComponents()
+	position := make(map[semantic.MemberIdentity]int)
+	for componentIndex, component := range components {
+		for _, identity := range component {
+			if previous, exists := position[identity]; exists {
+				t.Fatalf("identity %s occurs in components %d and %d", identity, previous, componentIndex)
+			}
+			position[identity] = componentIndex
+		}
+	}
+	a := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	b := semantic.MemberIdentity{Section: "Main", Member: "B"}
+	c := semantic.MemberIdentity{Section: "Main", Member: "C"}
+	if position[a] != position[b] {
+		t.Fatalf("mutual dependency A/B split: %d and %d", position[a], position[b])
+	}
+	if position[b] >= position[c] {
+		t.Fatalf("dependency B component %d must precede C component %d", position[b], position[c])
+	}
+	if len(components) == 0 || len(components[0]) == 0 {
+		t.Fatal("dependency components unexpectedly empty")
+	}
+	components[0][0] = semantic.MemberIdentity{}
+	second := session.DependencyComponents()
+	for _, component := range second {
+		for _, identity := range component {
+			if identity == (semantic.MemberIdentity{}) {
+				t.Fatal("caller mutation changed the session dependency plan")
+			}
+		}
+	}
+}
+
+func TestExpressionSessionHasNoSectionDependencyComponents(t *testing.T) {
+	program := parseSessionProgram(t, `1 + 2`)
+	session, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := session.DependencyComponents(); got != nil {
+		t.Fatalf("expression dependency components = %#v; want nil", got)
+	}
+}
