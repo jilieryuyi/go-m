@@ -9824,3 +9824,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This removes the remaining per-propagated-bound linear scan in the insertion/deduplication path; no runtime measurements are claimed until benchmarks are executed.
 - Commits: indexed positions and propagation 5e288b4, differential tests 1551d0d and d475600, benchmark dcfd8bf.
 - Exact-HEAD Go tests, gofmt, vet, race checks and benchmark measurements remain unverified. Actions run #8757 reports a failed test job but provides neither steps nor downloadable job logs, so the failure cause remains unknown.
+
+## P9-21 — Provenance source merge fast paths (2026-12-05)
+
+- Profile-guided inspection of the propagation code found that combineGenericBoundSources always allocated a map, split both source strings, sorted the deduplicated paths, and joined them—even when both inputs were the same single path or one side was unspecified.
+- Added allocation-free fast paths for identical canonical single paths, empty/unspecified values, and the deterministic two-single-path case. Compound paths, whitespace-normalization cases, and other inputs continue through the original general-purpose normalization algorithm.
+- Added differential tests against a test-only copy of the previous implementation, covering duplicates, ordering, empty components, whitespace, and compound provenance. Added allocation-reporting benchmarks for same-single, two-single, and compound cases against the reference implementation.
+- No provenance format or public API changes. Benchmark measurements and exact-HEAD test execution remain unverified.
+- Commits: implementation 662c252, differential tests 8dc387a, benchmarks 0f99f16.
