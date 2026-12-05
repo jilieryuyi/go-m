@@ -175,7 +175,7 @@ func TestMemberValueCacheAcceptsOnlyDetachedScalarValues(t *testing.T) {
 
 func TestEvaluationSessionSeedsCachedSectionScalars(t *testing.T) {
 	program := parseSessionProgram(t, `section Main; shared A = 1; shared B = 2;`)
-	cache := NewMemberValueCache()
+	cache := NewMemberValueCache().BindEnvironment(nil)
 	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "A"}, NumberFromInt64(99)); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestMemberValueCacheRetainsOnlyUnaffectedCurrentMembers(t *testing.T) {
 	oldGraph := semantic.BuildDependencyGraph(oldProgram, semantic.Resolve(oldProgram))
 	newGraph := semantic.BuildDependencyGraph(newProgram, semantic.Resolve(newProgram))
 	diff := semantic.CompareDependencyGraphs(oldGraph, newGraph)
-	cache := NewMemberValueCache()
+	cache := NewMemberValueCache().BindEnvironment(nil)
 	for name, value := range map[string]Value{"A": NumberFromInt64(1), "B": NumberFromInt64(2)} {
 		if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: name}, value); err != nil {
 			t.Fatal(err)
@@ -228,7 +228,7 @@ func TestMemberValueCacheInvalidatesConsumersTransitively(t *testing.T) {
 	oldGraph := semantic.BuildDependencyGraph(oldProgram, semantic.Resolve(oldProgram))
 	newGraph := semantic.BuildDependencyGraph(newProgram, semantic.Resolve(newProgram))
 	diff := semantic.CompareDependencyGraphs(oldGraph, newGraph)
-	cache := NewMemberValueCache()
+	cache := NewMemberValueCache().BindEnvironment(nil)
 	for name, value := range map[string]Value{"A": NumberFromInt64(2), "B": NumberFromInt64(1), "C": NumberFromInt64(7)} {
 		if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: name}, value); err != nil {
 			t.Fatal(err)
@@ -242,5 +242,71 @@ func TestMemberValueCacheInvalidatesConsumersTransitively(t *testing.T) {
 	}
 	if value, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: "C"}); !ok || value.String() != "7" {
 		t.Fatalf("unrelated C cache = %v, %v; want 7", value, ok)
+	}
+}
+
+
+func TestEnvironmentFingerprintChangesAfterHostBindingMutation(t *testing.T) {
+	environment := NewEnvironment(nil)
+	before := environment.Fingerprint()
+	if err := environment.Define("Base", NumberFromInt64(10)); err != nil {
+		t.Fatal(err)
+	}
+	after := environment.Fingerprint()
+	if before == after {
+		t.Fatal("environment fingerprint did not change after Define")
+	}
+	snapshot := snapshotEnvironment(environment)
+	if snapshot.Fingerprint() != after {
+		t.Fatalf("snapshot fingerprint = %q, want %q", snapshot.Fingerprint(), after)
+	}
+}
+
+func TestEvaluationSessionRejectsCacheFromMutatedEnvironment(t *testing.T) {
+	environment := NewEnvironment(nil)
+	if err := environment.Define("Base", NumberFromInt64(10)); err != nil {
+		t.Fatal(err)
+	}
+	cache := NewMemberValueCache().BindEnvironment(environment)
+	identity := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	if err := cache.Store(identity, NumberFromInt64(99)); err != nil {
+		t.Fatal(err)
+	}
+	if err := environment.Define("Other", NumberFromInt64(20)); err != nil {
+		t.Fatal(err)
+	}
+	program := parseSessionProgram(t, `section Main; shared A = 1;`)
+	session, err := NewEvaluationSessionWithMemberCache(nil, program, environment, 3, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := session.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := value.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "1" {
+		t.Fatalf("cache should be rejected after host mutation: %v, %v, %v", got, found, err)
+	}
+}
+
+func TestMemberValueCacheRequiresEnvironmentBinding(t *testing.T) {
+	cache := NewMemberValueCache()
+	identity := semantic.MemberIdentity{Section: "Main", Member: "A"}
+	if err := cache.Store(identity, NumberFromInt64(99)); err != nil {
+		t.Fatal(err)
+	}
+	program := parseSessionProgram(t, `section Main; shared A = 1;`)
+	session, err := NewEvaluationSessionWithMemberCache(nil, program, nil, 4, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := session.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := value.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "1" {
+		t.Fatalf("unbound cache should be rejected: %v, %v, %v", got, found, err)
 	}
 }
