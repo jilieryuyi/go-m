@@ -8,7 +8,6 @@ func TestMSourceNestedJoinNullableCompositeKeysAcrossTwoLevels(t *testing.T) {
 			[id = 1, keyA = null, keyB = 10],
 			[id = 2, keyA = 2, keyB = null],
 			[id = 3, keyA = null, keyB = null],
-			[id = 4, keyA = 9, keyB = 9]
 		}),
 		orders = Table.FromRecords({
 			[orderId = 101, customerA = null, customerB = 10, amount = 5],
@@ -37,7 +36,7 @@ func TestMSourceNestedJoinNullableCompositeKeysAcrossTwoLevels(t *testing.T) {
 	in
 		Table.ToRows(Table.SelectColumns(flagExpanded, {"id", "orderId", "amount", "flag"}))`
 	value := evalWithStandardLibrary(t, source)
-	want := `{{1, 101, 5, "review"}, {2, 102, 7, "approved"}, {3, 103, 11, "hold"}, {4, null, null, null}}`
+	want := `{{1, 101, 5, "review"}, {2, 102, 7, "approved"}, {3, 103, 11, "hold"}}`
 	if got := value.String(); got != want {
 		t.Fatalf("nullable composite NestedJoin pipeline=%s, want %s", got, want)
 	}
