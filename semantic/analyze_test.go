@@ -231,3 +231,43 @@ func TestSemanticVisitorsIgnoreTypedNilASTNodes(t *testing.T) {
 	visitType(functionType, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil function type") })
 	visitType(tableType, func(*ast.SectionAccessExpr) { t.Fatal("visited typed-nil table type") })
 }
+func TestAnalyzeProgramIntegratesModelResolutionAndInference(t *testing.T) {
+	program, parseDiagnostics := parser.Parse(`
+section Main;
+shared Source = 42;
+shared Result = if Source then "yes" else "no";
+`)
+	if len(parseDiagnostics) != 0 {
+		t.Fatalf("parse diagnostics = %v", parseDiagnostics)
+	}
+
+	result := AnalyzeProgram(program, nil)
+	if result == nil || result.Model == nil || result.Resolution == nil || result.Inference == nil {
+		t.Fatalf("analysis result is incomplete: %#v", result)
+	}
+	if result.Model != result.Resolution.Model {
+		t.Fatal("analysis result model and resolution model differ")
+	}
+	if len(result.Diagnostics) == 0 {
+		t.Fatal("expected inference to report non-logical if condition")
+	}
+	found := false
+	for _, diagnostic := range result.Diagnostics {
+		if diagnostic.Code == DiagnosticTypeMismatch && diagnostic.Message == "if condition must have type logical, got number" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unified diagnostics omitted type inference finding: %#v", result.Diagnostics)
+	}
+}
+
+func TestAnalyzeProgramNilInputReturnsUsableEmptyResult(t *testing.T) {
+	result := AnalyzeProgram(nil, nil)
+	if result == nil || result.Model == nil || result.Resolution == nil || result.Inference == nil {
+		t.Fatalf("nil input result is incomplete: %#v", result)
+	}
+	if len(result.Diagnostics) != 0 {
+		t.Fatalf("nil input diagnostics = %#v", result.Diagnostics)
+	}
+}
