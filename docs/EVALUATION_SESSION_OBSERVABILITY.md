@@ -100,3 +100,17 @@ Returned slices are detached and may be modified by the caller. AST references a
 - Use `Stats` for lightweight aggregate telemetry.
 - Do not infer that a member was evaluated merely because the top-level session thunk completed.
 - Do not treat estimated cache payload bytes as Go heap measurements.
+
+## Validate a direct cache projection report
+
+When a component calls the lower-level cache projection API directly, it can validate the returned report before using the retained cache or persisting diagnostics:
+
+```go
+retained, report := cache.RetainUnchangedWithReport(diff, previousGraph, currentGraph)
+if err := report.Validate(); err != nil {
+    return fmt.Errorf("invalid cache projection report: %w", err)
+}
+_ = retained
+```
+
+The direct projection report has no ancestor candidate list. Its retained, invalidated, missing-current, ambiguous, and missing-previous categories must account for every source cache entry. Session-level reports use candidate details and aggregate actual merges across the direct parent and retained ancestors.
