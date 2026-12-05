@@ -731,3 +731,20 @@ func TestPlanIncrementalAnalysisOptionsNilAndEmpty(t *testing.T) {
 		t.Fatalf("empty lightweight plan = %#v", plan)
 	}
 }
+
+
+func TestInvalidationMembersContainsCurrentAffectedWorklist(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B; D = 8;")
+	currentProgram := parseDependencyProgram(t, "section Main; B = 2; C = B; D = C;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+	summary := diff.InvalidationMembers(previous, current)
+	summarySet := make(map[MemberIdentity]struct{}, len(summary))
+	for _, identity := range summary { summarySet[identity] = struct{}{} }
+	for _, member := range diff.AffectedMembers(previous, current) {
+		identity, ok := current.IdentityOf(member)
+		if !ok { t.Fatalf("affected member has no stable identity: %p", member) }
+		if _, exists := summarySet[identity]; !exists { t.Fatalf("summary omitted current affected member %s", identity) }
+	}
+}
