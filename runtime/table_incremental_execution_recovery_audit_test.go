@@ -118,3 +118,17 @@ func TestAuditCommittedRunWaitsForActiveProducerCommitGate(t *testing.T) {
 		t.Fatal("audit did not resume after producer gate release")
 	}
 }
+
+func TestAuditCommittedRunProducesStableVersionedSnapshotDigest(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "audit-digest", "rows", "schema")
+	first, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	second, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	if first.SnapshotVersion != 1 || len(first.SnapshotDigest) != 64 {
+		t.Fatalf("invalid snapshot identity: version=%d digest=%q", first.SnapshotVersion, first.SnapshotDigest)
+	}
+	if first.SnapshotDigest != second.SnapshotDigest {
+		t.Fatalf("unchanged audit produced different digests: %q != %q", first.SnapshotDigest, second.SnapshotDigest)
+	}
+}
