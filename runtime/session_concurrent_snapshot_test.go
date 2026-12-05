@@ -60,7 +60,8 @@ func BenchmarkEvaluationSessionConcurrentSnapshots(b *testing.B) {
 	if _, err := session.Evaluate(); err != nil {
 		b.Fatal(err)
 	}
-	forceSessionMembersBenchmark(b, session, members)
+	forceBenchmarkMembers(b, session, members)
+	b.ResetTimer()
 
 	b.ReportAllocs()
 	b.RunParallel(func(pb *testing.PB) {
