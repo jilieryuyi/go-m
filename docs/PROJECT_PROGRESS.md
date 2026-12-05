@@ -2979,3 +2979,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 
 - P7-819: added a concurrency-safe generic inference cache keyed by full constraint fingerprints, with defensive substitution copies and lifecycle operations. Regression coverage added; verification remains pending.
+
+
+- P7-820: bounded the generic inference cache with FIFO eviction (default capacity 256) and hit/miss/eviction snapshots. Added queue lifecycle and eviction regressions; exact-HEAD verification remains pending.
