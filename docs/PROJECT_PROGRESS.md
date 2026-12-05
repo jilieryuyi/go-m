@@ -2535,3 +2535,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-718: added a direct adapter from revision impact analysis to cache-aware execution planning. It automatically applies global invalidation IDs against the impact's own endpoint subgraphs; integration coverage checks that a changed route invalidates a shared ancestor while an unchanged sibling route remains reusable and scheduling remains valid. Overall compatibility estimate remains ~38% (33–43%, low confidence); test status is unverified.
+
+
+- P7-719: added semantic-reachability-based cache cleanup across graph revisions. Old fingerprints are removed only when absent from the entire final graph; regenerated node IDs and still-shared dependencies retain cache entries. Cleanup is separated from execution planning so rollback/retry state is not prematurely destroyed. Compatibility estimate remains ~38% (33–43%, low confidence); tests are unverified.
