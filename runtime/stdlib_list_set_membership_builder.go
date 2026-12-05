@@ -12,6 +12,7 @@ type listSetMembershipBuilder struct {
 	pending    Value
 	hasPending bool
 	itemIndex  int64
+	duplicateCursor int
 	done       bool
 }
 
@@ -42,12 +43,13 @@ func (builder *listSetMembershipBuilder) advance(context *EvaluationContext, ope
 			builder.pending = item
 			builder.hasPending = true
 		}
-		if err := builder.set.addWithContext(builder.pending, context,
-			fmt.Sprintf("List.%s input %d item %d", operation, inputIndex, builder.itemIndex)); err != nil {
+		if err := builder.set.addWithContextCursor(builder.pending, context,
+			fmt.Sprintf("List.%s input %d item %d", operation, inputIndex, builder.itemIndex), &builder.duplicateCursor); err != nil {
 			return false, err
 		}
 		builder.pending = Value{}
 		builder.hasPending = false
 		builder.itemIndex++
+		builder.duplicateCursor = 0
 	}
 }
