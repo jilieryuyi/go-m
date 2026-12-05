@@ -8549,3 +8549,9 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 - The push workflow for HEAD `32abae6` completed as failed, but GitHub reports `runner_id=0`, an empty step list, and no job logs. This is an infrastructure/dispatch diagnostic gap, not evidence that the Go test suite failed or passed.
 - The new test and the full repository suite have not been executed locally in this environment; validation remains explicitly pending.
+
+## P8-193 — ExpandTableColumn lifecycle test declaration audit (2026-12-05)
+
+- Found that `runtime/table_expand_table_column_lifecycle_followup_test.go` begins with a byte-for-byte copy of the entire `runtime/table_expand_table_column_lifecycle_test.go`, duplicating package-level helper types and test function declarations.
+- Deleted the redundant original file and retained the follow-up file, which contains the full original coverage plus three additional EOF/read/close error aggregation tests.
+- This resolves the statically confirmed duplicate-declaration compile blocker. It is not a passing-test claim: exact-HEAD Go execution remains pending because prior Actions runs did not allocate a runner and no local toolchain run has been performed.
