@@ -3416,3 +3416,7 @@ Added the public `Value.Compare` API, reusing the same scalar ordering as List.S
 ## P8-233 (2026-12-06)
 
 Added deterministic ordering-law tests for Value.Compare, covering antisymmetry, equality consistency, and transitivity on defined comparison domains. This improves confidence in the shared ordering primitive without expanding language coverage. Validation remains pending CI; prior workflow log retrieval failed with BlobNotFound.
+
+## P8-234 (2026-12-06)
+
+Added M-level cross-operation conformance tests for List.Sort and Table.Sort over Number+Null, Logical, and Text datasets. This validates shared ordering through both public standard-library entry points. CI validation is still pending.
