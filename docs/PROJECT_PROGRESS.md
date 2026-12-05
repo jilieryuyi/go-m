@@ -2508,3 +2508,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-169: covered atomic failure of Distinct reservation migration within Filter → Project → Distinct, including unchanged pending state/callback counts/operator counters and successful retry under a sufficient context.
+
+
+- P8-170: added Project → Distinct partial-field projection recovery across EvaluationContext changes, asserting cursor preservation, no duplicate field evaluation, reservation migration, and exactly-once source cleanup.
