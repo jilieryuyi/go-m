@@ -105,6 +105,9 @@ type EvaluationSessionStats struct {
 	CompletedMembers         int
 	EvaluationCalls          uint64
 	EvaluationFailures       uint64
+	CacheHistoryVersions     int
+	CacheHistoryEntries      int
+	CacheHistoryEstimatedBytes uint64
 }
 
 // Stats returns a consistent snapshot of session counters and completed member
@@ -133,6 +136,12 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 		if _, ok := thunk.CompletedValue(); ok {
 			stats.CompletedMembers++
 		}
+	}
+	stats.CacheHistoryVersions = len(s.cacheHistory)
+	for _, version := range s.cacheHistory {
+		cacheStats := version.cache.Stats()
+		stats.CacheHistoryEntries += cacheStats.Entries
+		stats.CacheHistoryEstimatedBytes += cacheStats.EstimatedBytes
 	}
 	return stats
 }
