@@ -51,9 +51,10 @@ type TableLineageResultCacheBatchWriter interface {
 }
 
 // TableLineageResultCacheRevisionWriter adds per-execution-context generation
-// fencing to atomic publication. A generation is allocated before evaluation;
-// only the newest allocated generation may publish. This prevents an older,
-// slower revision from overwriting results produced by a newer run.
+// fencing to atomic publication and cleanup. A generation is allocated before
+// evaluation; only the newest allocated generation may publish or invalidate.
+// This prevents older, slower revisions from overwriting or deleting state
+// belonging to a newer run.
 type TableLineageResultCacheRevisionWriter interface {
 	BeginRevision(executionContext string) (uint64, error)
 	SetManyForRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry) error
@@ -61,7 +62,8 @@ type TableLineageResultCacheRevisionWriter interface {
 }
 
 // ErrTableLineageRevisionSuperseded indicates that a newer revision has already
-// started for the same execution context, so this revision may not publish.
+// started for the same execution context, so this revision may not publish or
+// perform obsolete-entry cleanup.
 var ErrTableLineageRevisionSuperseded = fmt.Errorf("lineage revision was superseded by a newer generation")
 
 // TableLineageResultCacheStats is a point-in-time snapshot of cache operations.
