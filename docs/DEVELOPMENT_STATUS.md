@@ -10850,3 +10850,11 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - `List.Accumulate` binds the two explicit callback parameters to the seed/state type and list element type, constrains the callback result to the seed type, and diagnoses incompatible result types.
 - Added source-level tests for record-field access in Transform, unknown record fields in Select, non-logical Select predicates, numeric Accumulate, and incompatible accumulator results.
 - This is static inference only. `List.TransformMany`, additional List callbacks, exact-HEAD gofmt/tests/race/vet/fuzz, and GitHub Actions validation remain outstanding; do not treat commits as passing test evidence.
+
+## P9-52 — List.TransformMany contextual inference (2026-12-06)
+
+- Registered the generic signature for `List.TransformMany` with separate outer-element, projected-inner-element, and result types.
+- Added a two-stage contextual inference path: `collectionTransform` receives the source element type and must produce a list; `resultTransform` receives both the outer and projected inner element types.
+- The final result is inferred as `list<R>` from the result callback return type.
+- Added tests for record-field access through the outer parameter, numeric result inference, and unknown outer-record fields.
+- Static inference only. Exact-HEAD formatting, unit tests, race, vet, fuzz, and CI validation remain unverified.
