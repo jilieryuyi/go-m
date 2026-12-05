@@ -10077,3 +10077,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Compared lower/upper reachability, conflict selection, shortest lexical routes, provenance, and no-conflict behavior against an independent repeated-edge-scan reference.
 - Reversed relation insertion order in every case to verify deterministic results.
 - Test execution remains pending; no pass claim is made.
+
+- Follow-up hot-path optimization: index only internal outgoing arcs and skip local queue/map allocation for SCCs with no internal edges.
