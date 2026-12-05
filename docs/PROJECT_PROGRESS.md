@@ -2724,3 +2724,13 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 CI observation: Go workflow #7953 for the multi-operation regression tests concluded as failed. The job metadata exposed no steps and no job log URL; a log retrieval attempt returned BlobNotFound. The failure cause is therefore unknown, and no passing test result is claimed.
+
+
+## P7-764 — Durable task completion manifest store (2026-12-05)
+
+- Added a durable file-backed manifest store with checksummed versioning, atomic replacement, process coordination, immutable publication, and fail-closed decoding.
+- Added persistence, concurrency, corruption, and validation regression tests.
+- This closes the in-memory-only manifest persistence gap but does not provide a cross-file transaction between operation journals and the manifest.
+- Whole-project compatibility estimate remains approximately 38% (33–43%, low confidence). This infrastructure improvement does not materially change M language specification coverage.
+- Exact-HEAD Go validation and CI remain pending.
+
