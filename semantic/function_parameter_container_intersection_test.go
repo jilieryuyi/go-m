@@ -24,15 +24,11 @@ func TestNarrowerFunctionParameterTypeRecursesIntoContainers(t *testing.T) {
 	cases := []struct{name string; left, right Type; want string}{
 		{name:"list payload", left:Type{Kind:TypeList,Item:typePointer(NullableType(number))}, right:Type{Kind:TypeList,Item:typePointer(number)}, want:"list<number>"},
 		{name:"table row", left:Type{Kind:TypeTable,Row:typePointer(Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"id",Type:NullableType(number)}}})}, right:Type{Kind:TypeTable,Row:typePointer(Type{Kind:TypeRecord,Fields:[]TypeField{{Name:"id",Type:number}}})}, want:"table<record{id: number}>"},
-		{name:"incompatible list payload", left:Type{Kind:TypeList,Item:typePointer(number)}, right:Type{Kind:TypeList,Item:typePointer(textType)}, want:""},
+		{name:"incompatible list payload", left:Type{Kind:TypeList,Item:typePointer(number)}, right:Type{Kind:TypeList,Item:typePointer(textType)}, want:"list<never>"},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			got, ok := narrowerFunctionParameterType(test.left,test.right)
-			if test.want=="" {
-				if ok { t.Fatalf("unexpected intersection %s",got.String()) }
-				return
-			}
 			if !ok { t.Fatal("expected representable intersection") }
 			if got.String()!=test.want { t.Fatalf("intersection = %s, want %s",got.String(),test.want) }
 		})
