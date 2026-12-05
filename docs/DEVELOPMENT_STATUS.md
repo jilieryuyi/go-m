@@ -8772,3 +8772,12 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - P7-740 concurrency hardening: checkpoint persistence is serialized with explicit revision lifecycle transitions; custom stores must not re-enter the same revision from their Save implementation.
 
 - Direct completion without an explicit prepared phase is supported and tested (`running` → `committed`).
+
+
+## P7-741 — Checkpoint recovery (2026-12-05)
+
+- Added cache generation-reader capability and in-memory implementation.
+- Added coordinator `Resume` and store-backed `ResumeCheckpoint`; resume adopts rather than increments the checkpoint generation.
+- Running/prepared checkpoints can resume; committed/cancelled checkpoints are rejected. Stale generation and unsupported cache capability fail explicitly.
+- Recovery restores revision ownership/fencing only; evaluator stack and opaque metadata interpretation remain host responsibilities. Durable adapters must persist generation fences across process restarts.
+- Added tests for valid resume, stale rejection, terminal rejection, store lookup, and missing checkpoints. CI validation pending.
