@@ -278,3 +278,57 @@ func TestInvalidateRemovedRevisionNodesCurrentGenerationCleansObsoleteEntries(t 
 		t.Fatalf("cleanup result = %#v, want one removed old-leaf (root remains semantically shared)", result)
 	}
 }
+
+
+type newerRevisionStartingAfterPublishCache struct {
+	*MemoryTableLineageResultCache
+	startedGeneration uint64
+}
+
+func (c *newerRevisionStartingAfterPublishCache) SetManyForRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry) error {
+	if err := c.MemoryTableLineageResultCache.SetManyForRevision(executionContext, generation, entries); err != nil {
+		return err
+	}
+	next, err := c.MemoryTableLineageResultCache.BeginRevision(executionContext)
+	if err != nil {
+		return err
+	}
+	c.startedGeneration = next
+	return nil
+}
+
+func TestExecuteRevisionWithCacheCleanupDoesNotDeleteAfterNewerRevisionStarts(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	base := NewMemoryTableLineageResultCache()
+	oldKeys, err := TableLineageGraphNodeResultCacheKeys(before, []string{"root", "old-leaf"}, "ctx")
+	if err != nil { t.Fatal(err) }
+	for _, key := range oldKeys { base.Set(key, "old-snapshot") }
+	cache := &newerRevisionStartingAfterPublishCache{MemoryTableLineageResultCache: base}
+	plan, err := BuildTableLineageGraphRevisionExecutionPlan(before, after, "ctx", cache)
+	if err != nil { t.Fatal(err) }
+
+	_, cleanup, err := ExecuteTableLineageGraphRevisionWithCacheCleanup(
+		context.Background(), before, after, plan, "ctx", cache, 1,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			return "new:" + node.ID, nil
+		},
+		"revision_committed",
+	)
+	if !errors.Is(err, ErrTableLineageRevisionSuperseded) {
+		t.Fatalf("cleanup error = %v, want superseded after newer revision starts", err)
+	}
+	if cache.startedGeneration == 0 {
+		t.Fatal("test cache did not start the competing newer revision")
+	}
+	if cleanup.Requested != 0 || cleanup.Removed != 0 {
+		t.Fatalf("stale cleanup reported mutations: %#v", cleanup)
+	}
+	for _, key := range oldKeys {
+		if key == oldKeys[0] { // root fingerprint is shared and is retained regardless
+			continue
+		}
+		if value, ok := cache.Get(key); !ok || value != "old-snapshot" {
+			t.Fatalf("older lifecycle deleted old snapshot after newer start: %v, %v", value, ok)
+		}
+	}
+}
