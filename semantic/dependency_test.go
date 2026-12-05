@@ -636,3 +636,22 @@ func TestDependencyGraphIdentityQueriesFilterStaleMembers(t *testing.T) {
 		t.Fatalf("affected by identity = %#v; want only A", affected)
 	}
 }
+
+
+func TestDependencyGraphIdentityOfRejectsStaleMemberEntries(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = 1; B = 2;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	identity := MemberIdentity{Section: "Main", Member: "B"}
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{a: {Member: a}},
+		memberIdentities: map[*ast.SectionMember]MemberIdentity{b: identity},
+	}
+	if got, ok := graph.IdentityOf(b); ok {
+		t.Fatalf("IdentityOf(stale member) = %v, true; want false", got)
+	}
+	graph.Nodes[b] = &DependencyNode{Member: b}
+	if got, ok := graph.IdentityOf(b); !ok || got != identity {
+		t.Fatalf("IdentityOf(valid member) = %v, %v; want %v, true", got, ok, identity)
+	}
+}
