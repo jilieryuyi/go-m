@@ -418,3 +418,26 @@ func sortIdentities(identities []MemberIdentity) {
 		return identities[i].Member < identities[j].Member
 	})
 }
+
+
+// ChangedIdentities returns the sorted, unique identities of declarations that
+// changed between graph snapshots. It includes additions, removals, structural
+// modifications, and declarations whose direct dependency sets changed.
+// Ambiguous identities are excluded because they cannot be matched safely.
+func (diff DependencyGraphDiff) ChangedIdentities() []MemberIdentity {
+	changed := make(map[MemberIdentity]struct{},
+		len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged))
+	for _, changes := range [][]MemberChange{
+		diff.Added, diff.Removed, diff.Modified, diff.DependenciesChanged,
+	} {
+		for _, change := range changes {
+			changed[change.Identity] = struct{}{}
+		}
+	}
+	identities := make([]MemberIdentity, 0, len(changed))
+	for identity := range changed {
+		identities = append(identities, identity)
+	}
+	sortIdentities(identities)
+	return identities
+}
