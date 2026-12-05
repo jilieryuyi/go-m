@@ -1168,7 +1168,7 @@ func (i *canonicalBoundSourceIterator) advance() bool {
 		end += i.offset
 	}
 	value := i.source[i.offset:end]
-	if value == "" || value == "unspecified" || strings.TrimSpace(value) != value || (i.previous != "" && value <= i.previous) {
+	if value == "" || value == "unspecified" || strings.Contains(value, ";") || strings.TrimSpace(value) != value || (i.previous != "" && value <= i.previous) {
 		i.valid = false
 		return false
 	}
