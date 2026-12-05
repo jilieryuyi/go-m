@@ -11132,3 +11132,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Each transition builds independent previous/current semantic graphs, constructs full and lightweight plans, validates the full plan against the complete current graph, and checks that the compact invalidation summary covers every current worklist member.
 - The unchanged case asserts that no worklist, schedule, cycle metadata, or provenance is emitted.
 - This is semantic regression coverage, not a claim that a runtime evaluator has an incremental execution engine. Execution remains pending a functioning CI runner.
+
+
+## P10-10 — Detached dependency graph snapshots
+
+- Added `DependencyGraph.CloneSnapshot`, which copies graph-owned maps, node records, dependency/edge slices, reverse adjacency, identity indexes, SCC components, and cached dependency order.
+- AST declarations and edge-source AST nodes intentionally remain shared read-only references; this avoids duplicating the parsed syntax tree while isolating graph-owned mutable containers.
+- Added isolation tests covering node records, dependency slices, reverse-index slices, identity-index slices, components, schedules, nil graphs, and manually assembled empty graphs.
+- Added `BenchmarkDependencyGraphCloneSnapshot` for 100, 1,000, and 5,000 member chain graphs. Measurements have not yet run; this API makes snapshot copying explicit and does not claim it is cheaper than rebuilding.
