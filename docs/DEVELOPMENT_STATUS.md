@@ -11099,3 +11099,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 ### CI execution note (2026-12-06)
 
 - GitHub Actions created a push run for the current work, but every job ended before starting a step (`runner_id=0`, `steps=0`). This is runner provisioning/assignment failure, not a Go test result. No compilation, unit test, race, vet, fuzz, or benchmark command ran.
+
+
+## P10-06 — Cross-snapshot invalidation propagation
+
+- The summary closure now expands changed roots through the previous snapshot first, then uses that closure as additional roots in the current snapshot. This preserves the two-stage semantics required when a declaration disappears from the current graph but its former consumers still lead to current downstream work.
+- Added a regression test for a removed declaration whose former consumer is now the root of a current downstream chain.
+- The result remains a sorted identity union; duplicate roots are compacted after sorting.
+
+- CI runner provisioning remains unavailable; the regression test has been added but has not yet executed.
