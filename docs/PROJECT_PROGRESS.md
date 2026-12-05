@@ -2511,3 +2511,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-170: added Project → Distinct partial-field projection recovery across EvaluationContext changes, asserting cursor preservation, no duplicate field evaluation, reservation migration, and exactly-once source cleanup.
+
+
+- P8-171: added a multi-stage Filter → Project → Distinct recovery regression covering two independent cancellations, failed then successful context transfer, no repeated callbacks, EOF resource release, and exactly-once source cleanup.
