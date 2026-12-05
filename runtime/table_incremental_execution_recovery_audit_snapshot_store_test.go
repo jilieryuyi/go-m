@@ -86,3 +86,32 @@ func TestFileStoreAuditSnapshotRejectsDifferentContentForExistingDigest(t *testi
 		t.Fatalf("conflicting digest save error = %v", err)
 	}
 }
+
+func TestFileStoreComparesHistoricalAuditSnapshotAndDetectsJournalDrift(t *testing.T) {
+	coordinator, results, _, _ := prepareAuditFixture(t, "audit-compare", "rows", "schema")
+	original, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	if original.JournalRecordCount != 2 || !validAuditSnapshotDigest(original.JournalDigest) {
+		t.Fatalf("audit journal identity = count %d digest %q", original.JournalRecordCount, original.JournalDigest)
+	}
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	if err := store.SaveAuditSnapshot(original); err != nil { t.Fatal(err) }
+	matching, err := store.CompareAuditSnapshot(original.RunID, original.SnapshotDigest, original)
+	if err != nil || !matching.Matches { t.Fatalf("matching comparison = %#v, %v", matching, err) }
+
+	results.mu.Lock()
+	for key, record := range results.records {
+		record.UpdatedAt = record.UpdatedAt.Add(time.Second)
+		results.records[key] = record
+		break
+	}
+	results.mu.Unlock()
+	changed, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	comparison, err := store.CompareAuditSnapshot(original.RunID, original.SnapshotDigest, changed)
+	if err != nil { t.Fatal(err) }
+	if comparison.Matches || comparison.StoredJournalDigest == comparison.CurrentJournalDigest {
+		t.Fatalf("journal drift was not detected: %#v", comparison)
+	}
+}
