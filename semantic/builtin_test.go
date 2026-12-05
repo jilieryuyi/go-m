@@ -61,3 +61,24 @@ func TestLegacyResolveBuiltinNamesRemainCompatible(t *testing.T) {
 		t.Fatalf("legacy builtin binding = %#v", symbol)
 	}
 }
+
+
+func TestBuiltinRegistryValidatesAndDefensivelyCopiesSignatures(t *testing.T) {
+	number := primitive("number")
+	signature := Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"value", Type:number}}, Return:typePointer(number)}
+	registry, err := NewBuiltinRegistry("typed-v1", []BuiltinDescriptor{{Name:"Typed", Signature:&signature}})
+	if err != nil { t.Fatal(err) }
+	signature.Parameters[0].Type = primitive("text")
+	loaded, ok := registry.Lookup("Typed")
+	if !ok || loaded.Signature == nil || loaded.Signature.Parameters[0].Type.String() != "number" {
+		t.Fatalf("registered signature was mutated through input: %#v", loaded)
+	}
+	loaded.Signature.Parameters[0].Type = primitive("logical")
+	again, _ := registry.Lookup("Typed")
+	if again.Signature.Parameters[0].Type.String() != "number" {
+		t.Fatalf("lookup leaked mutable signature storage: %#v", again.Signature)
+	}
+	if _, err := NewBuiltinRegistry("bad-v1", []BuiltinDescriptor{{Name:"NotFunction", Signature:&number}}); err == nil {
+		t.Fatal("non-function builtin signature must be rejected")
+	}
+}
