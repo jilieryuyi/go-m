@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"testing"
+	"strings"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/parser"
@@ -522,5 +523,32 @@ func TestInferTypesNestedCallbackResultPropagatesGenericVariables(t *testing.T) 
 	}
 	if got.Item.Fields[1].Type.Kind != TypeFunction || got.Item.Fields[1].Type.Return == nil || got.Item.Fields[1].Type.Return.String() != "text" {
 		t.Fatalf("nested callback result field = %s", got.Item.Fields[1].Type.String())
+	}
+}
+
+
+func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
+	program, diagnostics := parser.Parse(`Merge([Meta = [Count = 1]], [Meta = [Count = "bad"]])`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	signature := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{
+			{Name: "left", Type: variable},
+			{Name: "right", Type: variable},
+		},
+		Return: typePointer(variable),
+	}
+	registry, err := NewBuiltinRegistry("generic-conflict-v1", []BuiltinDescriptor{{Name: "Merge", Signature: &signature}})
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	found := false
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "conflicting record field: Meta.Count") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("expected nested field conflict diagnostic, got %#v", inferred.Diagnostics)
 	}
 }
