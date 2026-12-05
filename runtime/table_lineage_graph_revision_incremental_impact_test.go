@@ -187,3 +187,48 @@ func TestTableLineageGraphRevisionIncrementalImpactInvalidatesSharedNodeAcrossOu
 		t.Fatalf("global reusable nodes = %v", got.ReusableNodeIDs)
 	}
 }
+
+
+func TestTableLineageGraphRevisionIncrementalImpactDoesNotRemoveNodesStillInFinalGraph(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "shared", PlanNodeID: "shared", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "old", PlanNodeID: "old", Operation: "Source", Column: "old", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "shared", SourceInputIndex: 0},
+			{From: "root", To: "old", SourceInputIndex: 1},
+		},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "root", PlanNodeID: "project", Operation: "Project", Column: "out"},
+			{ID: "shared", PlanNodeID: "shared", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "new", PlanNodeID: "new", Operation: "Source", Column: "new", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "root", To: "shared", SourceInputIndex: 0},
+			{From: "root", To: "new", SourceInputIndex: 1},
+		},
+	}
+	got, err := TableLineageGraphRevisionIncrementalImpact(TableLineageGraphRevisionImpact{
+		Before: before, After: after, FinalStateAffectedOutputs: []string{"out"},
+	})
+	if err != nil { t.Fatal(err) }
+	out := got.Outputs[0]
+	if !reflect.DeepEqual(out.RemovedNodeIDs, []string(nil)) {
+		t.Fatalf("nodes still present in final graph must not be removed: %v", out.RemovedNodeIDs)
+	}
+	if !reflect.DeepEqual(got.RemovedNodeIDs, []string(nil)) {
+		t.Fatalf("global removed nodes = %v", got.RemovedNodeIDs)
+	}
+	if !reflect.DeepEqual(out.RecomputeNodeIDs, []string{"root", "new"}) {
+		t.Fatalf("recompute nodes = %v", out.RecomputeNodeIDs)
+	}
+	if !reflect.DeepEqual(out.ReusableNodeIDs, []string{"shared"}) {
+		t.Fatalf("reusable nodes = %v", out.ReusableNodeIDs)
+	}
+}
