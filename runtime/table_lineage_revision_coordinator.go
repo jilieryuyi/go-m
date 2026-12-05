@@ -212,6 +212,45 @@ func (r *TableLineageRevision) cancelRevision() {
 }
 
 
+
+// Commit publishes the complete result batch and removes obsolete keys as one
+// generation-fenced cache transaction. On success the revision is finished
+// and its coordinator slot is released. Caches that do not implement the
+// transactional extension are rejected without changing cache state.
+func (r *TableLineageRevision) Commit(entries []TableLineageCacheEntry, obsoleteKeys []string, reason string) (TableLineageCacheInvalidation, error) {
+	result := TableLineageCacheInvalidation{Reason: reason, Requested: len(obsoleteKeys)}
+	if r == nil {
+		return result, fmt.Errorf("lineage revision must not be nil")
+	}
+	if r.coordinator == nil {
+		return result, fmt.Errorf("lineage revision has no coordinator")
+	}
+	r.coordinator.mu.Lock()
+	defer r.coordinator.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return result, ErrTableLineageRevisionClosed
+	}
+	if err := r.ctx.Err(); err != nil {
+		return result, err
+	}
+	committer, ok := r.cache.(TableLineageResultCacheRevisionCommitter)
+	if !ok {
+		return result, fmt.Errorf("lineage result cache does not support atomic revision commit")
+	}
+	result, err := committer.CommitRevision(r.executionContext, r.generation, entries, obsoleteKeys, reason)
+	if err != nil {
+		return result, err
+	}
+	r.closed = true
+	r.cancel()
+	if r.coordinator.active[r.executionContext] == r {
+		delete(r.coordinator.active, r.executionContext)
+	}
+	return result, nil
+}
+
 // Finish closes a revision after successful evaluation. It prevents further
 // publication or cleanup, cancels its derived context to release waiters, and
 // removes the revision from the coordinator's active set when it is still the
