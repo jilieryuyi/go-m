@@ -41,3 +41,13 @@ func TestMergeTypesWidensDifferentRecursiveGraphs(t *testing.T) {
 	merged := MergeTypes(left, right)
 	if merged.Kind != TypeAny { t.Fatalf("different recursive graphs should widen conservatively, got %s", merged.String()) }
 }
+
+func TestTypesEqualHandlesRecursiveRecordGraphs(t *testing.T) {
+	left := Type{Kind:TypeRecord}
+	right := Type{Kind:TypeRecord}
+	left.Fields = []TypeField{{Name:"next", Type:Type{Kind:TypeList, Item:&left}}}
+	right.Fields = []TypeField{{Name:"next", Type:Type{Kind:TypeList, Item:&right}}}
+	if !TypesEqual(left, right) { t.Fatal("equivalent recursive records should be equal") }
+	right.Open = true
+	if TypesEqual(left, right) { t.Fatal("record openness must remain significant") }
+}
