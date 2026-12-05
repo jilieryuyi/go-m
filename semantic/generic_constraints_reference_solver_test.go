@@ -114,3 +114,100 @@ func TestGenericConstraintUpperWorklistMatchesReverseReachability(t *testing.T) 
         if constraintErr.Variable != expected { t.Fatalf("seed %d: conflict variable = %s, want %s", seed, constraintErr.Variable, expected) }
     }
 }
+
+// referenceGenericConstraintFixedPoint computes lower and upper reachability
+// independently with repeated whole-edge scans. It intentionally does not use
+// the production solver's worklist or adjacency index.
+func referenceGenericConstraintFixedPoint(size int, relations []GenericTypeRelation, lowerSeed, upperSeed string) (map[string]bool, map[string]bool) {
+	lower := map[string]bool{lowerSeed: true}
+	upper := map[string]bool{upperSeed: true}
+	changed := true
+	for changed {
+		changed = false
+		for _, relation := range relations {
+			if lower[relation.Sub] && !lower[relation.Super] {
+				lower[relation.Super] = true
+				changed = true
+			}
+			if upper[relation.Super] && !upper[relation.Sub] {
+				upper[relation.Sub] = true
+				changed = true
+			}
+		}
+	}
+	return lower, upper
+}
+
+func TestGenericConstraintBidirectionalWorklistMatchesGeneratedCyclicReferenceGraphs(t *testing.T) {
+	const size = 24
+	for seed := int64(201); seed <= 260; seed++ {
+		random := rand.New(rand.NewSource(seed))
+		relations := make([]GenericTypeRelation, 0, size*2)
+		// Three guaranteed strongly connected components ensure the generated
+		// cases exercise cycles even when the random cross-component edges are
+		// sparse. Additional edges make reachability vary between seeds.
+		for component := 0; component < 3; component++ {
+			start := component * 8
+			for offset := 0; offset < 8; offset++ {
+				from := start + offset
+				to := start + (offset+1)%8
+				relations = append(relations, GenericTypeRelation{
+					Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+				})
+			}
+		}
+		for from := 0; from < size; from++ {
+			for to := 0; to < size; to++ {
+				if from == to || random.Intn(31) != 0 {
+					continue
+				}
+				relations = append(relations, GenericTypeRelation{
+					Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+				})
+			}
+		}
+		lowerSeed := random.Intn(8)
+		upperSeed := 16 + random.Intn(8)
+		lowerName := fmt.Sprintf("V%03d", lowerSeed)
+		upperName := fmt.Sprintf("V%03d", upperSeed)
+		lowerReachable, upperReachable := referenceGenericConstraintFixedPoint(size, relations, lowerName, upperName)
+		expected := ""
+		for index := 0; index < size; index++ {
+			name := fmt.Sprintf("V%03d", index)
+			if lowerReachable[name] && upperReachable[name] {
+				expected = name
+				break
+			}
+		}
+
+		constraints := NewGenericConstraintSet()
+		for _, relation := range relations {
+			if err := constraints.AddSubtypeRelation(relation.Sub, relation.Super); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := constraints.AddLowerBoundAt(lowerName, primitive("number"), "generated.lower"); err != nil {
+			t.Fatal(err)
+		}
+		if err := constraints.AddUpperBoundAt(upperName, primitive("text"), "generated.upper"); err != nil {
+			t.Fatal(err)
+		}
+		_, err := constraints.Solve()
+		var constraintErr *GenericConstraintError
+		if expected == "" {
+			if err != nil {
+				t.Fatalf("seed %d: Solve() error = %v, want no intersecting evidence", seed, err)
+			}
+			continue
+		}
+		if !errors.As(err, &constraintErr) {
+			t.Fatalf("seed %d: Solve() error = %v, want conflict at %s", seed, err, expected)
+		}
+		if constraintErr.Variable != expected {
+			t.Fatalf("seed %d: conflict variable = %s, want reference fixed-point result %s", seed, constraintErr.Variable, expected)
+		}
+		if constraintErr.FirstPath != "generated.lower" || constraintErr.SecondPath != "generated.upper" {
+			t.Fatalf("seed %d: provenance = (%q, %q), want generated lower/upper sources", seed, constraintErr.FirstPath, constraintErr.SecondPath)
+		}
+	}
+}
