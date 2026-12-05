@@ -572,10 +572,19 @@ func TestValidateIncrementalAnalysisPlanRejectsForgedAndUnexpectedPaths(t *testi
 		Affected: MemberIdentity{Section: "Main", Member: "C"},
 		Path: []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "C"}},
 	}
-	plan.InvalidationPaths = append(plan.InvalidationPaths, forged)
+	unexpected := InvalidationPath{
+		Snapshot: InvalidationCurrent,
+		Root: MemberIdentity{Section: "Main", Member: "A"},
+		Affected: MemberIdentity{Section: "Main", Member: "B"},
+		Path: []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "B"}},
+	}
+	plan.InvalidationPaths = append(plan.InvalidationPaths, forged, unexpected)
+	// B remains in the schedule and provenance but is deliberately removed
+	// from the worklist to model an internally inconsistent plan.
+	plan.AffectedMembers = plan.AffectedMembers[:1]
 	validation := ValidateIncrementalAnalysisPlan(oldGraph, newGraph, plan)
 	if len(validation.InvalidPaths) != 1 || len(validation.UnexpectedInvalidationPaths) != 1 {
-		t.Fatalf("forged path not diagnosed: %+v", validation)
+		t.Fatalf("forged or unexpected path not diagnosed: %+v", validation)
 	}
 }
 
