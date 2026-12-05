@@ -5121,3 +5121,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Added Table.SortBy cancellation and stable-tie tests; reviewed the existing List.Sort cancellation checks.
 - Next: inspect current CI failure diagnostics through an available runner/log route, then add sorting conformance cases for multiple criteria and descending order. Date/time scalar comparison waits for corresponding runtime value kinds.
+
+
+## P9-56 — List cardinality runtime validation
+
+- Validate List.Count and List.IsEmpty against empty, null-containing, finite generated, and unbounded generated lists.
+- Preserve the distinction between full cardinality demand (Count) and first-item short-circuiting (IsEmpty).
+- Next: run exact-HEAD tests; add cancellation/retry coverage and reconcile runtime/semantic/documented List inventories.
