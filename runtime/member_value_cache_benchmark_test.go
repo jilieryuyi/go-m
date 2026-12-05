@@ -39,15 +39,19 @@ func benchmarkMemberGraph(b *testing.B, members int) (*semantic.DependencyGraph,
 }
 
 func BenchmarkRetainUnchangedWithReportLargeGraph(b *testing.B) {
-	graph, cache := benchmarkMemberGraph(b, 1000)
-	diff := semantic.CompareDependencyGraphs(graph, graph)
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		retained, report := cache.RetainUnchangedWithReport(diff, graph, graph)
-		if report.Retained != 1000 {
-			b.Fatalf("retained = %d; want 1000", report.Retained)
-		}
-		_ = retained
+	for _, members := range []int{100, 1000, 5000, 10000} {
+		b.Run(fmt.Sprintf("%d-members", members), func(b *testing.B) {
+			graph, cache := benchmarkMemberGraph(b, members)
+			diff := semantic.CompareDependencyGraphs(graph, graph)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				retained, report := cache.RetainUnchangedWithReport(diff, graph, graph)
+				if report.Retained != members {
+					b.Fatalf("retained = %d; want %d", report.Retained, members)
+				}
+				_ = retained
+			}
+		})
 	}
 }
