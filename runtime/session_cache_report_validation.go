@@ -10,8 +10,11 @@ func (report MemberValueCacheRetentionReport) Validate() error {
 	if len(report.CandidateReports) == 0 {
 		observed := report.Retained + report.Invalidated + report.MissingCurrent +
 			report.Ambiguous + report.MissingPrevious
-		if observed > report.PreviousValues {
-			return fmt.Errorf("cache report categories total %d exceeds previous values %d", observed, report.PreviousValues)
+		if observed != report.PreviousValues {
+			return fmt.Errorf("direct cache report categories total %d; previous values %d", observed, report.PreviousValues)
+		}
+		if report.CandidatesExamined != 0 {
+			return fmt.Errorf("report examined %d candidates but contains no candidate details", report.CandidatesExamined)
 		}
 		if report.EnvironmentRejected > 0 {
 			return fmt.Errorf("cache report without candidates has %d environment rejections", report.EnvironmentRejected)
@@ -19,9 +22,16 @@ func (report MemberValueCacheRetentionReport) Validate() error {
 		return nil
 	}
 
+	if report.CandidatesExamined != len(report.CandidateReports) {
+		return fmt.Errorf("candidate details count %d; candidates examined %d", len(report.CandidateReports), report.CandidatesExamined)
+	}
 	var previous, invalidated, missingCurrent, ambiguous, missingPrevious int
 	var merged, environmentRejected int
+	var environmentMatched bool
 	for index, candidate := range report.CandidateReports {
+		if candidate.Depth != index {
+			return fmt.Errorf("candidate %d has depth %d", index, candidate.Depth)
+		}
 		categories := candidate.Retained + candidate.Invalidated + candidate.MissingCurrent +
 			candidate.Ambiguous + candidate.MissingPrevious
 		if categories != candidate.PreviousValues {
@@ -33,6 +43,10 @@ func (report MemberValueCacheRetentionReport) Validate() error {
 		if candidate.EnvironmentRejected > candidate.Retained {
 			return fmt.Errorf("candidate %d rejected %d values but only %d are structurally eligible", index, candidate.EnvironmentRejected, candidate.Retained)
 		}
+		if candidate.PreviousValues > 0 && !candidate.EnvironmentMatched &&
+			candidate.EnvironmentRejected != candidate.Retained {
+			return fmt.Errorf("candidate %d rejected %d values but has %d structurally eligible", index, candidate.EnvironmentRejected, candidate.Retained)
+		}
 		if candidate.Merged > 0 && !candidate.EnvironmentMatched {
 			return fmt.Errorf("candidate %d merged values without a matching environment", index)
 		}
@@ -41,6 +55,9 @@ func (report MemberValueCacheRetentionReport) Validate() error {
 		}
 		if candidate.Merged > 0 && candidate.EnvironmentRejected > 0 {
 			return fmt.Errorf("candidate %d both merged and environment-rejected values", index)
+		}
+		if candidate.PreviousValues > 0 && candidate.EnvironmentMatched {
+			environmentMatched = true
 		}
 		previous += candidate.PreviousValues
 		invalidated += candidate.Invalidated
@@ -62,6 +79,9 @@ func (report MemberValueCacheRetentionReport) Validate() error {
 	}
 	if report.EnvironmentRejected != environmentRejected {
 		return fmt.Errorf("aggregate environment rejections %d; candidate total %d", report.EnvironmentRejected, environmentRejected)
+	}
+	if report.EnvironmentMatched != environmentMatched {
+		return fmt.Errorf("aggregate environment-matched flag %t; candidate-derived value %t", report.EnvironmentMatched, environmentMatched)
 	}
 	return nil
 }
