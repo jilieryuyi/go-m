@@ -4168,3 +4168,8 @@ Harden the generic row transform adapter used by ExpandRecordColumn and other ro
 ## P8-147 — Multi-source iterator lifecycle matrix
 
 Add regression coverage for iterators owning nested/outer cursors or switching among input tables. Verify exactly-once cleanup, aggregated primary and cleanup errors, terminal error replay, and release of cursor/schema/pending-row references. Extend next to join/group operators with materialized and streaming sides.
+
+
+## P8-148 — Join and Group terminal lifecycle
+
+Make all permanent streaming Join failures replayable after cleanup, close the probe source at final EOF, and replay GroupLazy explicit inner-close failures. Extend tests across read/close aggregation, EOF cleanup, exactly-once close, and retained-reference release. Follow with GroupIncremental accumulator ownership and Join retained-reservation retry tests.
