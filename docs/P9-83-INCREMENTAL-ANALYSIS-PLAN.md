@@ -2,7 +2,7 @@
 
 ## Implementation
 
-- Extended MemberChange with a bitmask describing modifications to an existing declaration: value expression, literal attributes, and shared/export flag.
+- Extended MemberChange with a bitmask describing modifications to an existing declaration: value expression, literal attributes, and shared/export flag, and quoted/generalized identifier form.
 - Kept the existing broad MemberModified category for compatibility; callers can now inspect ModificationKinds for the precise cause.
 - Comparisons ignore source spans and isolate the value and attribute subtrees, so source movement does not create false modifications.
 - Added IncrementalAnalysisPlan and DependencyGraphDiff.PlanIncrementalAnalysis.
