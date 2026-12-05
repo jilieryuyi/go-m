@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"errors"
+	"fmt"
+	"math/rand"
 	"sync/atomic"
 	"testing"
 
@@ -800,4 +802,35 @@ func TestRecordTableRoundTripPreservesEmptyRecord(t *testing.T) {
 	converted, err := recordFromTable([]Value{tableValue}, NewEvaluationContext())
 	if err != nil { t.Fatal(err) }
 	if got := converted.String(); got != "[]" { t.Fatalf("empty round trip = %s, want []", got) }
+}
+
+
+func TestRecordTableRoundTripDeterministicGeneratedRecords(t *testing.T) {
+	rng := rand.New(rand.NewSource(120))
+	for sample := 0; sample < 128; sample++ {
+		fieldCount := rng.Intn(17)
+		fields := make([]RecordField, fieldCount)
+		for fieldIndex := range fields {
+			name := fmt.Sprintf("field_%02d", fieldIndex)
+			switch rng.Intn(4) {
+			case 0:
+				fields[fieldIndex] = RecordField{Name: name, Value: NullValue()}
+			case 1:
+				fields[fieldIndex] = RecordField{Name: name, Value: LogicalValue(rng.Intn(2) == 1)}
+			case 2:
+				fields[fieldIndex] = RecordField{Name: name, Value: NumberFromInt64(int64(rng.Intn(2001)-1000))}
+			default:
+				fields[fieldIndex] = RecordField{Name: name, Value: TextValue(fmt.Sprintf("value_%d_%d", sample, rng.Intn(10000)))}
+			}
+		}
+		original, err := RecordValue(fields...)
+		if err != nil { t.Fatalf("sample %d construct: %v", sample, err) }
+		table, err := recordToTable([]Value{original}, NewEvaluationContext())
+		if err != nil { t.Fatalf("sample %d Record.ToTable: %v", sample, err) }
+		converted, err := recordFromTable([]Value{table}, NewEvaluationContext())
+		if err != nil { t.Fatalf("sample %d Record.FromTable: %v", sample, err) }
+		if got, want := converted.String(), original.String(); got != want {
+			t.Fatalf("sample %d round trip = %s, want %s", sample, got, want)
+		}
+	}
 }
