@@ -46,6 +46,9 @@ func TestIncrementalExecutionTaskLeaseFencesExpiredWorker(t *testing.T) {
 	if err := run.CompleteTaskWithLease(second, nil); err != nil {
 		t.Fatal(err)
 	}
+	if err := validateIncrementalRunSnapshot(run.Snapshot()); err != nil {
+		t.Fatalf("completed run snapshot is invalid: %v", err)
+	}
 }
 
 func TestIncrementalExecutionTaskLeaseRejectsExpiredCompletion(t *testing.T) {
