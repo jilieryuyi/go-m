@@ -8059,3 +8059,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - P8-108 follow-up: moved the `Record.HasFields` and list-based `Record.FromList` name-buffer reservations ahead of `textList` materialization, closing the temporary name-copy accounting gap. Updated the FromList exact-budget test accordingly.
 
 - P8-108 finalization: `Record.FromList` now validates counts before allocation and reserves the name copy, duplicate index, and lazy field/thunk storage in a single atomic budget operation.
+
+## Additional continuation (2026-12-05, P8-109)
+
+- `Record.ToTable` now reserves each two-field row record and its field-name index before allocation.
+- Row materialization transfers an owned field buffer through `recordValueOwned`, avoiding the extra public-constructor defensive copy.
+- Iterator position advances only after successful row creation; a budget failure can be retried without advancing or re-evaluating an already cached source field.
+- Added `TestRecordToTableChargesRowRecordBeforeAllocation` for one-byte-short rejection, retry, exact-budget success, and lazy evaluation.
+- Local Go tests remain unexecuted; GitHub Actions still fails before runner startup (runner ID 0, no steps).
+- See `docs/P8-109.md`.
+
