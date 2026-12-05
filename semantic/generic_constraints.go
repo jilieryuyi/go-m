@@ -524,14 +524,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 			var next []Type
 			var added bool
 			if arc.upper {
-				next, added = appendUniqueGenericType(target.upper, bound)
+				next, added = appendUniqueGenericTypeIndexed(target.upper, bound, targetIndex)
 				if added { target.upper = next }
 			} else {
-				next, added = appendUniqueGenericType(target.lower, bound)
+				next, added = appendUniqueGenericTypeIndexed(target.lower, bound, targetIndex)
 				if added { target.lower = next }
 			}
 			targetKey := targetIndex.key(bound)
-			if added { targetIndex.add(bound) }
 			if added { changed = true }
 			if oldTargetKey != targetKey {
 				targetOrigins[targetKey] = combineGenericBoundSources(targetOrigins[targetKey], targetOrigins[oldTargetKey])
@@ -687,15 +686,20 @@ func genericBoundKey(bounds []Type, candidate Type) string {
 // callers may mutate constraint sets between solves without invalidation logic.
 type genericBoundIndex struct {
 	keys map[string]string
+	positions map[string]int
 }
 
 func newGenericBoundIndex(bounds []Type) *genericBoundIndex {
-	index := &genericBoundIndex{keys: make(map[string]string, len(bounds))}
-	for _, bound := range bounds {
+	index := &genericBoundIndex{
+		keys: make(map[string]string, len(bounds)),
+		positions: make(map[string]int, len(bounds)),
+	}
+	for position, bound := range bounds {
 		encoding := string(encodeTypeFingerprint(bound))
 		display := bound.String()
 		if previous, exists := index.keys[encoding]; !exists || display < previous {
 			index.keys[encoding] = display
+			index.positions[encoding] = position
 		}
 	}
 	return index
@@ -715,6 +719,32 @@ func (index *genericBoundIndex) add(candidate Type) {
 	if previous, exists := index.keys[encoding]; !exists || display < previous {
 		index.keys[encoding] = display
 	}
+}
+
+func (index *genericBoundIndex) addAt(candidate Type, position int) {
+	encoding := string(encodeTypeFingerprint(candidate))
+	display := candidate.String()
+	if previous, exists := index.keys[encoding]; !exists || display < previous {
+		index.keys[encoding] = display
+		index.positions[encoding] = position
+	}
+}
+
+func appendUniqueGenericTypeIndexed(source []Type, candidate Type, index *genericBoundIndex) ([]Type, bool) {
+	encoding := string(encodeTypeFingerprint(candidate))
+	if position, exists := index.positions[encoding]; exists && position < len(source) {
+		existing := source[position]
+		if candidate.String() < existing.String() {
+			result := append([]Type(nil), source...)
+			result[position] = cloneType(candidate)
+			index.addAt(candidate, position)
+			return result, true
+		}
+		return source, false
+	}
+	result := append(source, cloneType(candidate))
+	index.addAt(candidate, len(source))
+	return result, true
 }
 
 func validateGenericConstraintName(name string) error {
