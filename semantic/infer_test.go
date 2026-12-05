@@ -1369,3 +1369,28 @@ func TestInferTypesProjectionOnWidenedConditionalRecordPreservesOptionality(t *t
 		t.Fatalf("projection of a known optional field should not diagnose: %#v", inferred.Diagnostics)
 	}
 }
+
+func TestJoinNestedBranchTypesPreservesGenericVariableIdentity(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	sameT := Type{Kind: TypeVariable, Name: "T"}
+	uVar := Type{Kind: TypeVariable, Name: "U"}
+	number := primitive("number")
+
+	joined, ok := joinNestedBranchTypes(tVar, sameT)
+	if !ok || joined.Kind != TypeVariable || joined.Name != "T" {
+		t.Fatalf("same generic variable join = %s, ok=%v", joined.String(), ok)
+	}
+
+	if _, ok := joinNestedBranchTypes(tVar, uVar); ok {
+		t.Fatal("distinct generic variables must not be unified by a branch join")
+	}
+	if _, ok := joinNestedBranchTypes(tVar, number); ok {
+		t.Fatal("generic variable and concrete type must not be unified without constraints")
+	}
+
+	nullableT := Type{Kind: TypeNullable, Item: typePointer(tVar)}
+	joined, ok = joinNestedBranchTypes(nullableT, tVar)
+	if !ok || joined.String() != "T?" {
+		t.Fatalf("nullable generic variable join = %s, ok=%v; want T?", joined.String(), ok)
+	}
+}
