@@ -5641,3 +5641,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Stress concurrent incremental child construction while a host binding transitions from declared/uninitialized to initialized.
 - Verify each child captures a coherent fingerprint/value generation and parent snapshots remain immutable.
 - Next: P10-67 add package/API documentation clarifying EvaluationSession immutability, AST/environment capture boundaries, and top-level versus per-member lazy evaluation.
+
+
+## P10-67 — Runtime session lifecycle documentation
+
+- Add package-level runtime documentation describing EvaluationSession ownership, lazy evaluation, scalar cache inheritance, environment fingerprinting, and dependency graph semantics.
+- Refresh historical P54 scope note to reflect subsequent incremental cache implementation.
+- Next: P10-68 add public API examples for observing cache inheritance and member lifecycle without forcing evaluation, including safe handling of partial/in-progress sessions.
