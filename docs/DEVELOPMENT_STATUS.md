@@ -8078,3 +8078,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added exact-budget and one-byte-short coverage. A 201-byte budget rejects without consumption or source-field forcing; 202 bytes succeeds.
 - Source review completed. Local formatting, unit tests, race detector, vet, and exact-HEAD CI remain unverified.
 - See `docs/P8-110.md`.
+
+
+## Additional continuation (2026-12-05, P8-111)
+
+- `Table.ToList` now resolves schema columns directly with `Record.FieldWithContext`, eliminating the intermediate `FieldsWithContext` slice and unbudgeted name-to-value map for each row.
+- The default text combiner's per-row `[]string` scratch is now reserved before allocation.
+- Updated the retained-result budget regression to cover the new scratch reservation and ensure the output-list slot is still rejected before append.
+- Local formatting, unit tests, race detector, and vet remain unexecuted. Exact-HEAD CI status is pending.
+- See `docs/P8-111.md`.
