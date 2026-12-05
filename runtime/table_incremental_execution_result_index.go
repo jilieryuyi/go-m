@@ -128,6 +128,24 @@ func decodeTaskResultRunIndex(data []byte, runID string) (taskResultRunIndexPayl
 	return index, nil
 }
 
+// RebuildRunIndex explicitly reconstructs one run's derived index from the
+// authoritative task-result files. It is useful after an interrupted
+// index-first publication leaves a dangling key. Corrupt journal records still
+// abort the rebuild; this operation never edits or deletes journal records.
+func (s *FileTableIncrementalTaskResultStore) RebuildRunIndex(runID string) error {
+	if s == nil { return fmt.Errorf("task result store is nil") }
+	if runID == "" { return fmt.Errorf("run ID must not be empty") }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	base := &TableIncrementalExecutionFileStore{directory: s.directory}
+	unlock, err := base.acquireRunLock("task-result-index:" + runID)
+	if err != nil { return err }
+	defer unlock()
+	keys, err := s.scanTaskResultKeysForRunLocked(runID)
+	if err != nil { return err }
+	return s.writeRunIndexLocked(taskResultRunIndexPayload{Version: taskResultRunIndexVersion, RunID: runID, Keys: keys})
+}
+
 // listByRunIndexed reads only the keys recorded for one run, instead of
 // enumerating every journal file. The run lock serializes it with index-first
 // writers across cooperating processes.
