@@ -1246,6 +1246,13 @@ func TestIncrementalSessionCacheHistoryIsBounded(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		value, err := session.Evaluate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
+			t.Fatal(err)
+		}
 		if got := len(session.cacheHistory); got > maxMemberValueCacheHistory {
 			t.Fatalf("history length = %d; maximum %d", got, maxMemberValueCacheHistory)
 		}
