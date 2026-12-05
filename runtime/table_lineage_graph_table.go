@@ -108,11 +108,11 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			result.Nodes[nodeIndex].Terminal = true
 			return id, nil
 		}
-		addEdge := func(inputIndex int, sourceColumn string, sourcePath []string) error {
+		addEdge := func(inputIndex int, sourceColumn string, sourcePath, childPath []string) error {
 			if inputIndex < 0 || inputIndex >= len(node.Children) { return fmt.Errorf("invalid source input %d for column %q at plan node %s", inputIndex, column, node.ID) }
 			child := node.Children[inputIndex]
 			if !containsPlanColumn(child.OutputColumns, sourceColumn) { return fmt.Errorf("source column %q is absent from input %d at plan node %s", sourceColumn, inputIndex, node.ID) }
-			to, err := visit(child, sourceColumn, depth+1, sourcePath)
+			to, err := visit(child, sourceColumn, depth+1, childPath)
 			if err != nil { return err }
 			if len(sourcePath) > 0 && len(result.Nodes[nodeIndex].SourcePath) == 0 { result.Nodes[nodeIndex].SourcePath = append([]string(nil), sourcePath...) }
 			key := fmt.Sprintf("%s\x00%s\x00%d\x00%q", id, to, inputIndex, sourcePath)
@@ -137,34 +137,43 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			// field path. Restrict the nested operator's multi-source mapping
 			// to that field instead of attributing every field in the nested
 			// table to each expanded output.
-			if len(requestedPath) > 0 {
-				filtered := make([]ColumnLineageSource, 0, len(sources))
-				for _, source := range sources {
-					if len(source.Path) != len(requestedPath) { continue }
+			for _, source := range sources {
+				childPath := requestedPath
+				if len(requestedPath) > 0 {
+					if len(source.Path) < len(requestedPath) {
+						continue
+					}
 					matches := true
-					for i := range source.Path {
+					for i := range requestedPath {
 						if source.Path[i] != requestedPath[i] { matches = false; break }
 					}
-					if matches { filtered = append(filtered, source) }
+					if !matches { continue }
+					childPath = source.Path[len(requestedPath):]
+				} else {
+					childPath = source.Path
 				}
-				if len(filtered) == 0 {
-					return "", fmt.Errorf("nested source path %q does not resolve column %q at plan node %s", strings.Join(requestedPath, "."), column, node.ID)
-				}
-				sources = filtered
+				if err := addEdge(source.InputIndex, source.ColumnName, source.Path, childPath); err != nil { return "", err }
 			}
-			for _, source := range sources {
-				if err := addEdge(source.InputIndex, source.ColumnName, source.Path); err != nil { return "", err }
+			if len(requestedPath) > 0 {
+				matched := false
+				for _, source := range sources {
+					if len(source.Path) < len(requestedPath) { continue }
+					matched = true
+					for i := range requestedPath { if source.Path[i] != requestedPath[i] { matched = false; break } }
+					if matched { break }
+				}
+				if !matched { return "", fmt.Errorf("nested source path %q does not resolve column %q at plan node %s", strings.Join(requestedPath, "."), column, node.ID) }
 			}
 			return id, nil
 		}
 		if mapping != nil && len(mapping.SourceColumns) > 0 {
 			for _, sourceColumn := range mapping.SourceColumns {
-				if err := addEdge(mapping.SourceInputIndex, sourceColumn, nil); err != nil { return "", err }
+				if err := addEdge(mapping.SourceInputIndex, sourceColumn, nil, nil); err != nil { return "", err }
 			}
 			return id, nil
 		}
 		if mapping != nil {
-			if err := addEdge(mapping.SourceInputIndex, mapping.SourceName, mapping.SourcePath); err != nil { return "", err }
+			if err := addEdge(mapping.SourceInputIndex, mapping.SourceName, mapping.SourcePath, append(append([]string(nil), mapping.SourcePath...), requestedPath...)); err != nil { return "", err }
 			return id, nil
 		}
 		childIndex := -1
@@ -178,7 +187,7 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 			result.Nodes[nodeIndex].Unresolved = true
 			return id, nil
 		}
-		if err := addEdge(childIndex, column, nil); err != nil { return "", err }
+		if err := addEdge(childIndex, column, nil, nil); err != nil { return "", err }
 		return id, nil
 	}
 	for _, column := range t.columns {
