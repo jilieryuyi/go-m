@@ -21,7 +21,7 @@ type GenericConstraintComponentGraph struct {
 func (s *GenericConstraintSet) RelationComponentGraph() GenericConstraintComponentGraph {
 	components := s.RelationComponents()
 	graph := GenericConstraintComponentGraph{Components: components}
-	if len(components) == 0 {
+	if s == nil || len(components) == 0 {
 		return graph
 	}
 	componentOf := make(map[string]int)
