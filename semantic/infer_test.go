@@ -956,3 +956,64 @@ func TestGenericUnificationMismatchPathReportsDeepCallbackOptionality(t *testing
 		t.Fatalf("mismatch path = %q, want %q (error %v)", unificationErr.Path, want, err)
 	}
 }
+
+func TestGenericConstraintSolvePreservesProvenanceAcrossRelationChains(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("U", "V"); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "parameter.source.payload"); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBoundAt("V", primitive("text"), "return.limit"); err != nil { t.Fatal(err) }
+
+	_, err := constraints.Solve()
+	if err == nil { t.Fatal("incompatible propagated lower and upper bounds should fail") }
+	constraintErr, ok := err.(*GenericConstraintError)
+	if !ok { t.Fatalf("error type = %T, want *GenericConstraintError", err) }
+	if constraintErr.Variable != "V" {
+		t.Fatalf("conflicting variable = %q, want V", constraintErr.Variable)
+	}
+	if constraintErr.FirstPath != "parameter.source.payload" || constraintErr.SecondPath != "return.limit" {
+		t.Fatalf("conflict paths = (%q, %q), want original evidence paths", constraintErr.FirstPath, constraintErr.SecondPath)
+	}
+}
+
+func TestGenericConstraintSolvePreservesProvenanceAcrossCycles(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("U", "T"); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "argument.value"); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBoundAt("U", primitive("text"), "callback.return"); err != nil { t.Fatal(err) }
+
+	_, err := constraints.Solve()
+	if err == nil { t.Fatal("cyclic propagation should expose incompatible bounds") }
+	constraintErr, ok := err.(*GenericConstraintError)
+	if !ok { t.Fatalf("error type = %T, want *GenericConstraintError", err) }
+	if constraintErr.FirstPath != "argument.value" || constraintErr.SecondPath != "callback.return" {
+		t.Fatalf("cycle conflict paths = (%q, %q), want original evidence paths", constraintErr.FirstPath, constraintErr.SecondPath)
+	}
+}
+
+func TestGenericConstraintSolveDoesNotMutateOriginalProvenance(t *testing.T) {
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddSubtypeRelation("T", "U"); err != nil { t.Fatal(err) }
+	if err := constraints.AddLowerBoundAt("T", primitive("number"), "source.input"); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBoundAt("U", primitive("text"), "source.output"); err != nil { t.Fatal(err) }
+
+	for iteration := 0; iteration < 2; iteration++ {
+		_, err := constraints.Solve()
+		if err == nil { t.Fatal("expected incompatible bounds") }
+		constraintErr, ok := err.(*GenericConstraintError)
+		if !ok { t.Fatalf("error type = %T, want *GenericConstraintError", err) }
+		if constraintErr.FirstPath != "source.input" || constraintErr.SecondPath != "source.output" {
+			t.Fatalf("iteration %d paths = (%q, %q)", iteration, constraintErr.FirstPath, constraintErr.SecondPath)
+		}
+	}
+	if got := constraints.lowerSources["T"]["number"]; got != "source.input" {
+		t.Fatalf("original lower provenance mutated: %q", got)
+	}
+	if got := constraints.upperSources["U"]["text"]; got != "source.output" {
+		t.Fatalf("original upper provenance mutated: %q", got)
+	}
+	if _, exists := constraints.lowerSources["U"]; exists {
+		t.Fatal("Solve mutated original source maps with propagated evidence")
+	}
+}
