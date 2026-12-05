@@ -222,15 +222,58 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 		typ = in.infer(n.Expression)
 	case *ast.FieldAccessExpr:
 		target := in.infer(n.Target)
+		wasNullable := target.Kind == TypeNullable
+		if wasNullable && target.Item != nil { target = *target.Item }
 		if target.Kind == TypeRecord && n.Field != nil {
-			for _, field := range target.Fields { if field.Name == n.Field.Name { typ = field.Type; break } }
+			field, exists := findTypeField(target.Fields, n.Field.Name)
+			switch {
+			case exists:
+				typ = field.Type
+				if field.Optional || n.Optional || wasNullable { typ = NullableType(typ) }
+			case target.Open:
+				typ = AnyType()
+			case n.Optional:
+				typ = AnyType()
+			default:
+				in.addDiagnostic("record has no field named "+n.Field.Name, n.Field.GetSpan())
+				typ = UnknownType()
+			}
+		} else if target.Kind == TypeAny || target.Kind == TypeUnknown {
+			typ = UnknownType()
+		} else {
+			in.addDiagnostic("field selection requires a record, got "+target.String(), n.Target.GetSpan())
+			typ = UnknownType()
 		}
 	case *ast.ProjectionExpr:
 		target := in.infer(n.Target)
-		if target.Kind == TypeRecord {
+		wasNullable := target.Kind == TypeNullable
+		if wasNullable && target.Item != nil { target = *target.Item }
+		if target.Kind == TypeRecord && len(n.Fields) > 0 {
 			fields := make([]TypeField, 0, len(n.Fields))
-			for _, name := range n.Fields { if name != nil { for _, f := range target.Fields { if f.Name == name.Name { fields = append(fields, f); break } } } }
-			typ = Type{Kind:TypeRecord, Fields:fields}
+			seen := make(map[string]struct{}, len(n.Fields))
+			for _, name := range n.Fields {
+				if name == nil { continue }
+				if _, duplicate := seen[name.Name]; duplicate {
+					in.addDiagnostic("record projection contains duplicate field "+name.Name, name.GetSpan())
+					continue
+				}
+				seen[name.Name] = struct{}{}
+				field, exists := findTypeField(target.Fields, name.Name)
+				if exists {
+					if n.Optional || wasNullable { field.Optional = true }
+					fields = append(fields, field)
+				} else if target.Open || n.Optional {
+					fields = append(fields, TypeField{Name:name.Name, Type:AnyType(), Optional:true})
+				} else {
+					in.addDiagnostic("record has no field named "+name.Name, name.GetSpan())
+				}
+			}
+			typ = Type{Kind:TypeRecord, Fields:fields, Open:target.Open}
+		} else if target.Kind == TypeAny || target.Kind == TypeUnknown {
+			typ = UnknownType()
+		} else {
+			in.addDiagnostic("record projection requires a record, got "+target.String(), n.Target.GetSpan())
+			typ = UnknownType()
 		}
 	case *ast.ItemAccessExpr:
 		target := in.infer(n.Target); in.infer(n.Item)
@@ -253,6 +296,16 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 	return typ
 }
 
+
+
+// findTypeField performs an exact, case-sensitive lookup, matching M identifier
+// semantics. Record field names are not normalized or case-folded.
+func findTypeField(fields []TypeField, name string) (TypeField, bool) {
+	for _, field := range fields {
+		if field.Name == name { return field, true }
+	}
+	return TypeField{}, false
+}
 
 type invocationArgumentBinding struct {
 	argument  *ast.Argument
