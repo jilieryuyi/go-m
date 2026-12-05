@@ -60,6 +60,10 @@ func (s *EvaluationSession) MemberStatuses() []MemberEvaluationStatus {
 			}
 			thunk := s.memberThunks[identity]
 			if thunk == nil {
+				// A member thunk is allocated only when evaluation first
+				// reaches that member. Before then, the member is pending,
+				// not absent from the session's lifecycle snapshot.
+				statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkPending})
 				continue
 			}
 			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: thunk.Status()})
