@@ -2247,3 +2247,70 @@ func TestValidatingIteratorRowBudgetFailureRetainsFetchedRowForRetry(t *testing.
 	if source.nextCalls != 1 { t.Fatalf("source Next calls after retry=%d, want still 1 (no row loss or duplicate read)", source.nextCalls) }
 	if err := iterator.Close(); err != nil { t.Fatal(err) }
 }
+
+
+func TestFusedFilterCancellationAfterCallbackDoesNotRepeatPredicate(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(51)})
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	firstCalls, secondCalls := 0, 0
+	first := FunctionValue(&NativeFunction{Name: "CancelAfterFirst", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func([]Value) (Value, error) {
+		firstCalls++
+		cancel()
+		return LogicalValue(true), nil
+	}})
+	second := FunctionValue(&NativeFunction{Name: "Second", Parameters: []NativeParameter{{Name: "row"}}, Implementation: func([]Value) (Value, error) {
+		secondCalls++
+		return LogicalValue(true), nil
+	}})
+	filtered, err := source.SelectRowsLazy(first)
+	if err != nil { t.Fatal(err) }
+	filtered, err = filtered.SelectRowsLazy(second)
+	if err != nil { t.Fatal(err) }
+	iterator, err := filtered.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled Next: ok=%t err=%v", ok, nextErr)
+	}
+	if firstCalls != 1 || secondCalls != 0 { t.Fatalf("callback calls after cancellation=(%d,%d), want (1,0)", firstCalls, secondCalls) }
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	if firstCalls != 1 || secondCalls != 1 { t.Fatalf("callback calls after retry=(%d,%d), want (1,1)", firstCalls, secondCalls) }
+	id, _ := got.Field("id")
+	if id.String() != "51" { t.Fatalf("retry row id=%s, want 51", id) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
+
+func TestTransformCancellationAfterCallbackDoesNotRepeatTransform(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(63)})
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return &sliceTableIterator{rows: []Value{row}}, nil
+	})
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	transform := FunctionValue(&NativeFunction{Name: "CancelAfterTransform", Parameters: []NativeParameter{{Name: "value"}}, Implementation: func(args []Value) (Value, error) {
+		calls++
+		cancel()
+		return NumberFromInt64(126), nil
+	}})
+	transformed, err := source.TransformColumnsLazy([]TableColumnTransform{{Column: "id", Function: transform, TypeName: "number"}}, NullValue())
+	if err != nil { t.Fatal(err) }
+	iterator, err := transformed.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(ctx)); ok || !errors.Is(nextErr, context.Canceled) {
+		t.Fatalf("cancelled Next: ok=%t err=%v", ok, nextErr)
+	}
+	if calls != 1 { t.Fatalf("transform calls after cancellation=%d, want 1", calls) }
+	got, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	if calls != 1 { t.Fatalf("transform calls after retry=%d, want still 1", calls) }
+	value, _ := got.Field("id")
+	if value.String() != "126" { t.Fatalf("transformed value=%s, want 126", value) }
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+}
