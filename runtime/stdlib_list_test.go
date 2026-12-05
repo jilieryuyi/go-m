@@ -553,3 +553,25 @@ func TestListSplitReservesOnlyOwnedPageAndOuterBuffers(t *testing.T) {
 		t.Fatalf("charged bytes = %d, want %d", got, want)
 	}
 }
+
+
+func TestStandardLibraryListCardinalityAndEmptiness(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{`List.Count({1, null, 3})`, "3"},
+		{`List.Count({})`, "0"},
+		{`List.IsEmpty({})`, "true"},
+		{`List.IsEmpty({null})`, "false"},
+		{`List.Count(List.Generate(() => 0, each _ < 4, each _ + 1))`, "4"},
+		{`List.IsEmpty(List.Generate(() => 0, each true, each _ + 1))`, "false"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			if got := evalWithStandardLibrary(t, test.source).String(); got != test.want {
+				t.Fatalf("%s = %s, want %s", test.source, got, test.want)
+			}
+		})
+	}
+}
