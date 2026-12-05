@@ -11561,3 +11561,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added nil-cache, nil/empty graph, ambiguous identity, and malformed internal scalar-cache report tests.
 - Confirms direct report categories remain complete for supported branches; corrupted internal cache data cannot masquerade as a complete valid report.
 - Tests committed but unexecuted; no Go test/CI pass is claimed.
+
+
+## P9-75 — Table.AddIndexColumn and Table.NestedJoin signature alignment
+
+- Source-level audit found and corrected two semantic/runtime contract mismatches: removed the undeclared-in-runtime `columnType` parameter from semantic Table.AddIndexColumn; added the runtime's optional `keyEqualityComparers` parameter to semantic Table.NestedJoin.
+- Bumped semantic standard-library registry version to generic-v13 and added a regression pinning parameter names and optional flags on both sides.
+- Commits: cdedea3d7a803d068319c297a5ef194c4445477d (semantic declarations); aff5ea8af9344f5593bb723345dfc0fce6b8c65c (conformance tests); task record docs/P9-75.md.
+- No local Go toolchain run. The final commit's Actions result is pending; no test/gofmt/vet/race/fuzz pass is claimed.
