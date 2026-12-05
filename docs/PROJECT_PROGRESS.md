@@ -3400,3 +3400,7 @@ A repository audit identified and corrected a stale test expecting empty Table.S
 ## P8-229 (2026-12-06)
 
 Added M-level regression coverage for List.Sort default ordering, explicit ascending/descending order, unary key selectors, binary comparers, stable ties, and invalid comparer results. Tests are committed but remain unverified until GitHub Actions completes.
+
+## P8-230 (2026-12-06)
+
+Hardened List.Sort against callbacks that cancel the host context while returning normal values. Cancellation is checked after key selection, after binary comparison, and before output publication. Added regression tests for both callback forms. Validation remains pending CI.
