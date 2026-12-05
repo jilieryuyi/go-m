@@ -1,6 +1,10 @@
 package runtime
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
+)
 
 func TestStandardLibraryTableSortMultipleColumns(t *testing.T) {
 	source := `Table.ToRecords(Table.Sort(
@@ -78,15 +82,15 @@ func TestStandardLibraryTableSortRejectsIncomparableMixedValues(t *testing.T) {
 		}),
 		{{"key", Order.Ascending}}
 	)`
-	program, err := Parse(source)
-	if err != nil {
-		t.Fatalf("parse M source: %v", err)
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 {
+		t.Fatalf("parse M source: %v", diagnostics)
 	}
-	env, err := NewStandardLibraryEnvironment()
-	if err != nil {
-		t.Fatalf("create standard library environment: %v", err)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil {
+		t.Fatalf("install standard library: %v", err)
 	}
-	_, err = NewEvaluator().Evaluate(program, env)
+	_, err := NewEvaluator().Evaluate(program.Expression, env)
 	if err == nil {
 		t.Fatal("expected incomparable mixed sort values to fail")
 	}
