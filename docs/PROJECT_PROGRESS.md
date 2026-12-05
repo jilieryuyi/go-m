@@ -3076,3 +3076,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - List/Table mismatch paths now retain their structural segments.
 - Added regression tests for variable identity and nested paths.
 - Exact-HEAD validation remains unconfirmed.
+
+## P7-838 — Preserve unresolved variables during nested substitution (2026-12-05)
+
+- Generic aliases inside composite types now retain unbound variable identity until later evidence resolves them.
+- Added transitive substitution and unresolved-variable regression coverage across composite type nodes.
+- Exact-HEAD validation remains unconfirmed.
