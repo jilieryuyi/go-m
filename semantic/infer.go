@@ -181,6 +181,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			variables := make(map[string]Type)
 			genericEvidenceSources := make(map[string][]string)
 			actualTypes := make(map[*ast.Argument]Type, len(bindings))
+			conflictingArguments := make(map[*ast.Argument]bool, len(bindings))
 			boundArguments := make(map[*ast.Argument]struct{}, len(bindings))
 			// Infer ordinary arguments first. They establish generic variables
 			// used to type callback parameters in the second pass.
@@ -205,6 +206,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 						}
 					}
 					in.addDiagnostic(message, binding.argument.GetSpan())
+					conflictingArguments[binding.argument] = true
 				} else if actual.Kind != TypeUnknown {
 					for _, name := range genericTypeVariableNames(expected) {
 						genericEvidenceSources[name] = appendEvidenceSource(genericEvidenceSources[name], fn.Parameters[binding.parameter].Name)
@@ -234,8 +236,9 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 						}
 					}
 					in.addDiagnostic(message, binding.argument.GetSpan())
+					conflictingArguments[binding.argument] = true
 				} else if actual.Kind != TypeUnknown {
-					for _, name := range genericTypeVariableNames(fn.Parameters[binding.parameter].Type) {
+					for _, name := range genericCallbackEvidenceVariableNames(fn.Parameters[binding.parameter].Type) {
 						genericEvidenceSources[name] = appendEvidenceSource(genericEvidenceSources[name], fn.Parameters[binding.parameter].Name)
 					}
 				}
@@ -244,6 +247,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			// parameter contract, after all callback return constraints exist.
 			for _, binding := range bindings {
 				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) { continue }
+				if conflictingArguments[binding.argument] { continue }
 				actual, ok := actualTypes[binding.argument]
 				if !ok { actual = in.infer(binding.argument.Value) }
 				expected := substituteTypeVariables(fn.Parameters[binding.parameter].Type, variables)
