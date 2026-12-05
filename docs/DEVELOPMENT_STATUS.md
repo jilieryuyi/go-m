@@ -9213,3 +9213,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing alias chains are resolved against the candidate substitution before collecting concrete lower-bound evidence; unresolved/cyclic aliases are not forced into arbitrary concrete types.
 - Added a regression proving that evidence for U resolves an earlier T=U alias, plus a cyclic subtype-relation convergence test.
 - Verification: implementation and tests committed; exact-HEAD gofmt, `go test ./semantic`, full suite, race detector, vet, and CI are pending. Previous CI metadata-only failures are not treated as test results.
+
+
+## P7-800 — Variance-aware lower/upper evidence collection (2026-12-05)
+
+- Generic function-signature matching now collects bounds while traversing the original pattern/actual type pair, before publishing substitutions.
+- Root declared function parameters continue to contribute lower-bound evidence from actual argument types. Nested function parameter domains reverse polarity and contribute upper bounds; nested function returns preserve the current polarity.
+- Structural propagation covers List, Table, Nullable, Record fields, and nested Function types. Variable-to-variable evidence is represented as subtype relations.
+- The collected upper bounds are solved together with concrete candidate substitutions, so callback parameter constraints can reject an otherwise plausible inference without leaking partial bindings.
+- Added regressions for a callback parameter upper-bound conflict and a compatible permissive upper bound. Exact-HEAD formatting, semantic/full tests, race detector, vet, and CI remain pending.
