@@ -331,3 +331,19 @@ func TestExpandTableColumnAggregatesOuterReadAndCloseFailures(t *testing.T) {
 		t.Fatalf("outer close count=%d, want exactly once", outer.closed)
 	}
 }
+
+
+func TestExpandTableColumnAggregatesNestedEOFAndOuterCloseFailures(t *testing.T) {
+	nestedCloseErr := errors.New("nested EOF close failed")
+	outerCloseErr := errors.New("outer cleanup after nested EOF failed")
+	nested := &expandTableErrorIterator{closeErr: nestedCloseErr}
+	outer := &expandTableErrorIterator{closeErr: outerCloseErr}
+	iterator := &expandTableColumnIterator{outer: outer, nested: nested}
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || !errors.Is(err, nestedCloseErr) || !errors.Is(err, outerCloseErr) {
+		t.Fatalf("Next() = (ok=%v, err=%v), want nested EOF and outer cleanup failures", ok, err)
+	}
+	if nested.closed != 1 || outer.closed != 1 {
+		t.Fatalf("close counts nested=%d outer=%d, want exactly once each", nested.closed, outer.closed)
+	}
+}
