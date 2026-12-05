@@ -138,37 +138,77 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		if sources[name] == nil { sources[name] = make(map[string]string) }
 		return sources[name]
 	}
-	// Each propagation only copies an existing finite bound. Deduplication
-	// makes the process converge even when the relation graph contains cycles.
-	for changed := true; changed; {
-		changed = false
-		for _, relation := range s.relations {
-			sub := bounds[relation.Sub]
-			super := bounds[relation.Super]
-			subLowerSources := ensureSource(lowerSources, relation.Sub)
-			superLowerSources := ensureSource(lowerSources, relation.Super)
-			subUpperSources := ensureSource(upperSources, relation.Sub)
-			superUpperSources := ensureSource(upperSources, relation.Super)
-			for _, lower := range sub.lower {
-				next, added := appendUniqueGenericType(super.lower, lower)
-				if added { super.lower = next; changed = true }
-				key := lower.String()
-				if merged := combineGenericBoundSources(superLowerSources[key], subLowerSources[key]); merged != superLowerSources[key] {
-					superLowerSources[key] = merged
-					changed = true
+	// Convert subtype relations into directed propagation arcs. Lower bounds
+	// flow Sub -> Super; upper bounds flow Super -> Sub. A worklist revisits
+	// only arcs whose source changed, rather than rescanning the whole graph
+	// until a fixed point is reached.
+	type propagationArc struct {
+		source string
+		target string
+		upper  bool
+	}
+	arcs := make([]propagationArc, 0, len(s.relations)*2)
+	for _, relation := range s.relations {
+		arcs = append(arcs,
+			propagationArc{source: relation.Sub, target: relation.Super},
+			propagationArc{source: relation.Super, target: relation.Sub, upper: true},
+		)
+	}
+	sort.Slice(arcs, func(i, j int) bool {
+		if arcs[i].source != arcs[j].source { return arcs[i].source < arcs[j].source }
+		if arcs[i].target != arcs[j].target { return arcs[i].target < arcs[j].target }
+		return !arcs[i].upper && arcs[j].upper
+	})
+	outgoing := make(map[string][]int, len(bounds))
+	for index, arc := range arcs {
+		outgoing[arc.source] = append(outgoing[arc.source], index)
+	}
+	queue := make([]int, len(arcs))
+	inQueue := make([]bool, len(arcs))
+	for index := range arcs {
+		queue[index] = index
+		inQueue[index] = true
+	}
+	for cursor := 0; cursor < len(queue); cursor++ {
+		arcIndex := queue[cursor]
+		inQueue[arcIndex] = false
+		arc := arcs[arcIndex]
+		source := bounds[arc.source]
+		target := bounds[arc.target]
+		sourceMap := lowerSources
+		targetMap := lowerSources
+		if arc.upper {
+			sourceMap, targetMap = upperSources, upperSources
+		}
+		sourceOrigins := sourceMap[arc.source]
+		if sourceOrigins == nil { sourceOrigins = map[string]string{} }
+		targetOrigins := ensureSource(targetMap, arc.target)
+		changed := false
+		values := source.lower
+		if arc.upper { values = source.upper }
+		for _, bound := range values {
+			next, added := appendUniqueGenericType(target.lower, bound)
+			if arc.upper {
+				next, added = appendUniqueGenericType(target.upper, bound)
+			}
+			if added {
+				if arc.upper { target.upper = next } else { target.lower = next }
+				changed = true
+			}
+			key := bound.String()
+			if merged := combineGenericBoundSources(targetOrigins[key], sourceOrigins[key]); merged != targetOrigins[key] {
+				targetOrigins[key] = merged
+				changed = true
+			}
+		}
+		if changed {
+			bounds[arc.target] = target
+			for _, nextArc := range outgoing[arc.target] {
+				if !inQueue[nextArc] {
+					queue = append(queue, nextArc)
+					inQueue[nextArc] = true
 				}
 			}
-			for _, upper := range super.upper {
-				next, added := appendUniqueGenericType(sub.upper, upper)
-				if added { sub.upper = next; changed = true }
-				key := upper.String()
-				if merged := combineGenericBoundSources(subUpperSources[key], superUpperSources[key]); merged != subUpperSources[key] {
-					subUpperSources[key] = merged
-					changed = true
-				}
-			}
-			bounds[relation.Sub] = sub
-			bounds[relation.Super] = super
 		}
 	}
 
