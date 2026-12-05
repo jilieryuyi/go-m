@@ -5181,3 +5181,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Unknown and generic-variable subtrees remain explicitly unverified; concrete sibling/descendant declarations are still compared.
 - Added focused comparator tests for nested list, nullable, table-row, record-optional, nested-function, and generic-deferred cases.
 - GitHub Actions runner provisioning remains blocked; no test pass is claimed.
+
+
+## P9-85 — Incremental change summaries
+
+- Added `MemberChangeSummary` and `DependencyGraphDiff.ChangeSummaries()` to consolidate all known change reasons per stable member identity.
+- Summaries preserve fine-grained modification flags and expose added/removed direct dependency identities.
+- Results and nested slices are deterministic, deduplicated, and detached from the source diff.
+- Next: trace invalidation roots and reverse-dependency paths so the analysis plan can explain why each dependent member is scheduled.
