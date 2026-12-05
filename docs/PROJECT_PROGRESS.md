@@ -3587,3 +3587,10 @@ A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List
 - Added malformed-graph regressions for missing child nodes, empty type/parameter/field names, duplicate record fields, and duplicate function parameters.
 - Corrected the validator to allow required parameters after optional parameters: M's named-argument binding checks omission per parameter, not by requiring optional parameters to form a suffix.
 - Code and documentation committed, but Actions runner provisioning remains unavailable; no Go test or formatting pass is claimed.
+
+
+## P9-75 — Table.AddIndexColumn and Table.NestedJoin signature alignment
+
+- Corrected two concrete semantic/runtime signature mismatches: removed unsupported `columnType` from Table.AddIndexColumn and declared runtime-supported optional `keyEqualityComparers` on Table.NestedJoin.
+- Bumped semantic registry revision to generic-v13 and added targeted parameter-name/optionality conformance tests.
+- Changes are committed; no local Go test execution is available, and the final commit's CI result is pending.
