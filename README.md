@@ -989,3 +989,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-211 — Preserve probe row across cancellation](docs/P8-211.md)
 
 - [P8-212 — Repeated Join cancellation checkpoints](docs/P8-212.md)
+
+- [P8-213 — Outer Join unmatched-row cancellation recovery](docs/P8-213.md)
