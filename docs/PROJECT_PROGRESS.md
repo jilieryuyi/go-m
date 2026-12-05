@@ -3039,3 +3039,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 - Added regressions for direct access and projection of optional fields created by conditional Record joins.
 - Verified expected inferred types in test assertions; execution has not yet been confirmed.
+
+## P7-832 — Generic variable identity in branch joins (2026-12-05)
+
+- Added explicit generic type-variable identity rules to recursive branch joining.
+- Added same-variable, distinct-variable, concrete-type, and nullable-variable regression tests.
+- Exact-HEAD test execution remains unconfirmed.
