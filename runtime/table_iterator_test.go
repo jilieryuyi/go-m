@@ -2082,3 +2082,46 @@ func TestTableRecordsListStateContainsIteratorClosePanic(t *testing.T) {
 	if repeated := state.closeIterator(); repeated != nil { t.Fatalf("repeated closeIterator error=%v, want nil", repeated) }
 	if source.closeCalls != 1 { t.Fatalf("source Close calls after repeat=%d, want 1", source.closeCalls) }
 }
+
+
+func TestLazyTableTraversalsOwnIndependentIteratorLifecycles(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	var sources []*countingTableIterator
+	table, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		source := &countingTableIterator{rows: append([]Value(nil), rows...)}
+		sources = append(sources, source)
+		return source, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	first, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	second, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	if len(sources) != 2 { t.Fatalf("factory calls=%d, want 2", len(sources)) }
+	if sources[0] == sources[1] { t.Fatal("factory reused mutable iterator instance") }
+
+	for index, iterator := range []TableRowIterator{first, second} {
+		row, ok, nextErr := iterator.Next(NewEvaluationContext())
+		if nextErr != nil || !ok { t.Fatalf("iterator %d first Next: ok=%v err=%v", index, ok, nextErr) }
+		id, found := row.Field("id")
+		if !found || id.String() != "1" { t.Fatalf("iterator %d first row id=%v found=%v", index, id, found) }
+	}
+
+	if err := first.Close(); err != nil { t.Fatal(err) }
+	if sources[0].closeCalls != 1 { t.Fatalf("first source Close calls=%d, want 1", sources[0].closeCalls) }
+	if sources[1].closeCalls != 0 { t.Fatalf("closing first traversal closed second source %d times", sources[1].closeCalls) }
+
+	row, ok, nextErr := second.Next(NewEvaluationContext())
+	if nextErr != nil || !ok { t.Fatalf("second traversal after first Close: ok=%v err=%v", ok, nextErr) }
+	id, found := row.Field("id")
+	if !found || id.String() != "2" { t.Fatalf("second traversal second row id=%v found=%v", id, found) }
+
+	if err := second.Close(); err != nil { t.Fatal(err) }
+	if sources[0].closeCalls != 1 || sources[1].closeCalls != 1 {
+		t.Fatalf("source close calls=(%d,%d), want (1,1)", sources[0].closeCalls, sources[1].closeCalls)
+	}
+}
