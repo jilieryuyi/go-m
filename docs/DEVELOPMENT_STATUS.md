@@ -8585,3 +8585,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The test asserts that NULL matches NULL, while a separate non-NULL key does not create an accidental match; both flat and nested/expanded paths must produce the same result.
 - This locks down the scalar hash-key path's NULL behavior against the semantic equality fallback.
 - Static review only. CI run diagnostics still do not expose actionable step logs; no local Go test execution is claimed.
+
+## P8-197 — Composite Join NULL components (2026-12-05)
+
+- Added a parsed-M regression for composite keys where one component is NULL and the other is a regular scalar.
+- Runs both `Table.Join` and `Table.NestedJoin` followed by `Table.ExpandTableColumn`.
+- Verifies that the row matches only when every component matches, including NULL-to-NULL, and that a different second component does not produce a false match.
+- Static source review only; no local Go test execution is claimed. Latest CI diagnostics must be checked against the exact branch head.
