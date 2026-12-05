@@ -2,9 +2,12 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 )
+
+var ErrTableLineageRevisionClosed = errors.New("lineage revision is closed")
 
 // TableLineageRevisionCoordinator owns the lifecycle of concurrent lineage
 // evaluations. Starting a revision cancels the previous evaluation for the
@@ -24,6 +27,8 @@ type TableLineageRevision struct {
 	ctx              context.Context
 	cancel           context.CancelFunc
 	cache            TableLineageResultCacheRevisionWriter
+	coordinator      *TableLineageRevisionCoordinator
+	closed           bool
 }
 
 // NewTableLineageRevisionCoordinator creates a coordinator over a cache that
@@ -67,6 +72,7 @@ func (c *TableLineageRevisionCoordinator) Begin(parent context.Context, executio
 		ctx:              ctx,
 		cancel:           cancel,
 		cache:            c.cache,
+		coordinator:      c,
 	}
 	if previous := c.active[executionContext]; previous != nil {
 		previous.cancelRevision()
@@ -110,6 +116,9 @@ func (r *TableLineageRevision) Publish(entries []TableLineageCacheEntry) error {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed {
+		return ErrTableLineageRevisionClosed
+	}
 	if err := r.ctx.Err(); err != nil {
 		return err
 	}
@@ -127,6 +136,9 @@ func (r *TableLineageRevision) Cleanup(keys []string, reason string) (TableLinea
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.closed {
+		return result, ErrTableLineageRevisionClosed
+	}
 	if err := r.ctx.Err(); err != nil {
 		return result, err
 	}
@@ -146,4 +158,31 @@ func (r *TableLineageRevision) cancelRevision() {
 	r.mu.Lock()
 	r.cancel()
 	r.mu.Unlock()
+}
+
+
+// Finish closes a revision after successful evaluation. It prevents further
+// publication or cleanup, cancels its derived context to release waiters, and
+// removes the revision from the coordinator's active set when it is still the
+// current revision. Finish is idempotent.
+func (r *TableLineageRevision) Finish() error {
+	if r == nil {
+		return fmt.Errorf("lineage revision must not be nil")
+	}
+	if r.coordinator == nil {
+		return fmt.Errorf("lineage revision has no coordinator")
+	}
+	r.coordinator.mu.Lock()
+	defer r.coordinator.mu.Unlock()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil
+	}
+	r.closed = true
+	r.cancel()
+	if r.coordinator.active[r.executionContext] == r {
+		delete(r.coordinator.active, r.executionContext)
+	}
+	return nil
 }
