@@ -4996,3 +4996,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Ensure every streaming join kind closes its owned probe iterator at EOF, including joins without right-tail tracking.
 - Preserve cleanup failures as replayable terminal errors and verify exactly-once close.
 - Re-run focused lifecycle tests and full validation on the exact resulting HEAD when a usable CI runner is available.
+
+
+## P8-216 — Join EOF lifecycle matrix
+
+- Exercise EOF cleanup for all six join kinds.
+- Assert exactly-once probe read/close and stable repeated EOF behavior.
+- Next: broaden retry/cancellation coverage to semantic fallback candidate comparisons and run the complete Go validation matrix on an exact HEAD.
