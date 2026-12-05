@@ -3412,3 +3412,7 @@ Introduced shared default scalar ordering for List.Sort and Table.Sort: null-fir
 ## P8-232 (2026-12-06)
 
 Added the public `Value.Compare` API, reusing the same scalar ordering as List.Sort and Table.Sort. Added direct API tests for supported scalar kinds and type-mismatch cases. Validation remains pending CI.
+
+## P8-233 (2026-12-06)
+
+Added deterministic ordering-law tests for Value.Compare, covering antisymmetry, equality consistency, and transitivity on defined comparison domains. This improves confidence in the shared ordering primitive without expanding language coverage. Validation remains pending CI; prior workflow log retrieval failed with BlobNotFound.
