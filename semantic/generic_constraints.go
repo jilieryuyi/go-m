@@ -225,16 +225,44 @@ func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraint
 	if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) {
 		return false
 	}
+	// Collection is atomic: nested shape failures must not leak bounds or
+	// subtype relations into a constraint set that the caller may reuse.
+	staged := cloneGenericConstraintSet(constraints)
 	for index := range pattern.Parameters {
 		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
-		if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, genericCovariant, constraints, "parameter."+pattern.Parameters[index].Name) {
+		if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, genericCovariant, staged, "parameter."+pattern.Parameters[index].Name) {
 			return false
 		}
 	}
-	if pattern.Return != nil {
-		return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, genericCovariant, constraints, "return")
+	if pattern.Return != nil && !collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, genericCovariant, staged, "return") {
+		return false
 	}
+	*constraints = *staged
 	return true
+}
+
+func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintSet {
+	clone := NewGenericConstraintSet()
+	if source == nil { return clone }
+	for name, bounds := range source.variables {
+		clone.variables[name] = genericVariableBounds{
+			lower: cloneTypeSlice(bounds.lower),
+			upper: cloneTypeSlice(bounds.upper),
+		}
+	}
+	clone.relations = append(clone.relations, source.relations...)
+	cloneSources := func(input map[string]map[string]string) map[string]map[string]string {
+		output := make(map[string]map[string]string, len(input))
+		for name, entries := range input {
+			copyEntries := make(map[string]string, len(entries))
+			for key, value := range entries { copyEntries[key] = value }
+			output[name] = copyEntries
+		}
+		return output
+	}
+	clone.lowerSources = cloneSources(source.lowerSources)
+	clone.upperSources = cloneSources(source.upperSources)
+	return clone
 }
 
 // collectGenericBoundsAtPolarity records concrete evidence without selecting a
