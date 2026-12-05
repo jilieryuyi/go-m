@@ -138,3 +138,36 @@ func BenchmarkGenericConstraintFingerprint(b *testing.B) {
 		})
 	}
 }
+
+
+func BenchmarkGenericBoundLookup(b *testing.B) {
+	for _, count := range []int{8, 64, 256} {
+		bounds := make([]Type, count)
+		for index := range bounds {
+			bounds[index] = Type{
+				Kind: TypeRecord,
+				Fields: []TypeField{
+					{Name: "id", Type: primitive("number")},
+					{Name: "payload", Type: benchmarkFingerprintType(4)},
+					{Name: "slot", Type: primitive(fmt.Sprintf("type_%d", index))},
+				},
+			}
+		}
+		candidate := cloneType(bounds[count-1])
+		index := newGenericBoundIndex(bounds)
+		b.Run(fmt.Sprintf("linear/%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				_ = genericBoundKey(bounds, candidate)
+			}
+		})
+		b.Run(fmt.Sprintf("indexed/%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				_ = index.key(candidate)
+			}
+		})
+	}
+}
