@@ -38,8 +38,10 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 			previous = substituteTypeVariables(previous, variables)
 			if previous.Kind == TypeUnknown { variables[pattern.Name] = cloneType(actual); return true }
 			if actual.Kind == TypeUnknown { return true }
-			if previous.Kind == TypeAny || actual.Kind == TypeAny { variables[pattern.Name] = AnyType(); return true }
-			return previous.String() == actual.String() || (IsAssignable(previous, actual) && IsAssignable(actual, previous))
+			merged, compatible := mergeGenericConstraintTypes(previous, actual)
+			if !compatible { return false }
+			variables[pattern.Name] = cloneType(merged)
+			return true
 		}
 		variables[pattern.Name] = cloneType(actual)
 		return true
@@ -83,6 +85,20 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	default:
 		return pattern.Kind == actual.Kind
 	}
+}
+
+// mergeGenericConstraintTypes combines independent pieces of evidence for
+// one generic variable. Nullable evidence widens a non-nullable type, and
+// compatible structural evidence is merged recursively. A fallback to any
+// caused by an actual conflict is rejected; explicit any remains valid.
+func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
+	if left.Kind == TypeUnknown { return cloneType(right), true }
+	if right.Kind == TypeUnknown { return cloneType(left), true }
+	merged := MergeTypes(left, right)
+	if merged.Kind == TypeAny && left.Kind != TypeAny && right.Kind != TypeAny {
+		return UnknownType(), false
+	}
+	return merged, true
 }
 
 // recordUnificationShapeCompatible applies record width, openness, and
