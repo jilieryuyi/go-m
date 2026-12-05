@@ -93,6 +93,12 @@ type Binding struct {
 
 // Resolution contains the scope graph, compatibility identifier bindings,
 // node-level binding records and resolver diagnostics.
+type SectionDependency struct {
+	Source *ast.Section
+	Target *ast.Section
+	References []ast.Node
+}
+
 type Resolution struct {
 	Model      *SemanticModel
 	Global     *Scope
@@ -103,6 +109,10 @@ type Resolution struct {
 	DeclarationSymbols map[ast.Node]*Symbol
 	// References maps declaration AST nodes to the identifier/access nodes bound to them.
 	References map[ast.Node][]ast.Node
+	// SectionDependencies and SectionDependents preserve first-seen source order.
+	SectionDependencies map[*ast.Section][]*ast.Section
+	SectionDependents map[*ast.Section][]*ast.Section
+	dependencyReferences map[*ast.Section]map[*ast.Section][]ast.Node
 	Diagnostics []Diagnostic
 }
 
@@ -129,6 +139,9 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		NodeBindings: make(map[ast.Node]*Binding),
 		DeclarationSymbols: make(map[ast.Node]*Symbol),
 		References: make(map[ast.Node][]ast.Node),
+		SectionDependencies: make(map[*ast.Section][]*ast.Section),
+		SectionDependents: make(map[*ast.Section][]*ast.Section),
+		dependencyReferences: make(map[*ast.Section]map[*ast.Section][]ast.Node),
 	}
 	if program == nil {
 		return result
@@ -144,7 +157,9 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		if section == nil || section.Name == nil { continue }
 		name := section.Name.Name
 		if _, exists := sectionSymbols[name]; !exists {
-			sectionSymbols[name] = &Symbol{Name: name, Kind: SymbolSection, Declaration: section, Section: section}
+			symbol := &Symbol{Name: name, Kind: SymbolSection, Declaration: section, Section: section}
+			sectionSymbols[name] = symbol
+			result.registerDeclaration(symbol)
 		}
 	}
 
@@ -328,6 +343,7 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 				if symbol, exists := targetScope.Symbols[node.Member.Name]; exists {
 					result.bindReference(node.Member, symbol, BindingIdentifier, scope)
 					result.bindReference(node, symbol, BindingSectionAccess, scope)
+					result.recordSectionDependency(scope, symbol.Section, node)
 					return
 				}
 			}
@@ -395,6 +411,49 @@ func (r *Resolution) bindReference(node ast.Node, symbol *Symbol, kind BindingKi
 		r.References[symbol.Declaration] = append(r.References[symbol.Declaration], node)
 	}
 }
+
+
+ // recordSectionDependency adds a cross-section edge for a resolved reference.
+ // The edge and its reference list retain deterministic AST traversal order.
+ func (r *Resolution) recordSectionDependency(scope *Scope, target *ast.Section, reference ast.Node) {
+ 	if r == nil || scope == nil || target == nil || reference == nil { return }
+ 	var source *ast.Section
+ 	for current := scope; current != nil; current = current.Parent {
+ 		if current.Kind == ScopeSection {
+ 			for section, sectionScope := range r.Sections {
+ 				if sectionScope == current { source = section; break }
+ 			}
+ 			break
+ 		}
+ 	}
+ 	if source == nil || source == target { return }
+ 	if r.dependencyReferences == nil { r.dependencyReferences = make(map[*ast.Section]map[*ast.Section][]ast.Node) }
+ 	if r.dependencyReferences[source] == nil { r.dependencyReferences[source] = make(map[*ast.Section][]ast.Node) }
+ 	if _, exists := r.dependencyReferences[source][target]; !exists {
+ 		r.SectionDependencies[source] = append(r.SectionDependencies[source], target)
+ 		r.SectionDependents[target] = append(r.SectionDependents[target], source)
+ 	}
+ 	r.dependencyReferences[source][target] = append(r.dependencyReferences[source][target], reference)
+ }
+
+ // DependenciesOf returns the direct Section dependencies and their reference sites.
+ func (r *Resolution) DependenciesOf(section *ast.Section) []SectionDependency {
+ 	if r == nil || section == nil { return nil }
+ 	result := make([]SectionDependency, 0, len(r.SectionDependencies[section]))
+ 	for _, target := range r.SectionDependencies[section] {
+ 		result = append(result, SectionDependency{
+ 			Source: section, Target: target,
+ 			References: append([]ast.Node(nil), r.dependencyReferences[section][target]...),
+ 		})
+ 	}
+ 	return result
+ }
+
+ // DependentsOf returns the sections that directly depend on section.
+ func (r *Resolution) DependentsOf(section *ast.Section) []*ast.Section {
+ 	if r == nil || section == nil { return nil }
+ 	return append([]*ast.Section(nil), r.SectionDependents[section]...)
+ }
 
 // SymbolFor returns the canonical symbol bound to an AST node.
 func (r *Resolution) SymbolFor(node ast.Node) (*Symbol, bool) {
