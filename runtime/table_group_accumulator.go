@@ -80,7 +80,7 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 	workingSet := newTableWorkingSet(context)
 	defer workingSet.Release()
 	createdAccumulators := make([]TableAccumulator, 0)
-	createdAccumulatorPointers := make(map[uintptr]struct{})
+	createdAccumulatorPointers := make(map[any]struct{})
 	defer func() {
 		for i := len(createdAccumulators)-1; i >= 0; i-- {
 			closer, ok := createdAccumulators[i].(TableAccumulatorCloser)
@@ -242,11 +242,16 @@ func (t *Table) groupIncrementalWithStats(context *EvaluationContext, keys []str
 				// accepting an alias would mix group state and close it twice.
 				accumulatorValue := reflect.ValueOf(state.accumulators[i])
 				if accumulatorValue.Kind() == reflect.Ptr {
-					pointer := accumulatorValue.Pointer()
-					if _, exists := createdAccumulatorPointers[pointer]; exists {
+					if accumulatorValue.IsNil() {
+						return nil, fmt.Errorf("group aggregation %q factory returned a typed nil accumulator", aggregation.Name)
+					}
+					// The dynamic key is a pointer-backed interface and is
+					// therefore comparable even when non-pointer accumulator
+					// implementations are not comparable.
+					if _, exists := createdAccumulatorPointers[state.accumulators[i]]; exists {
 						return nil, fmt.Errorf("group aggregation %q factory reused an accumulator instance", aggregation.Name)
 					}
-					createdAccumulatorPointers[pointer] = struct{}{}
+					createdAccumulatorPointers[state.accumulators[i]] = struct{}{}
 				}
 				createdAccumulators = append(createdAccumulators, state.accumulators[i])
 				// Register ownership before observing cancellation so the deferred
