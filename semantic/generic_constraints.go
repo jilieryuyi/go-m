@@ -247,12 +247,19 @@ type GenericInferenceCacheStats struct {
 	Capacity int
 }
 
+type genericInferenceFlight struct {
+	done chan struct{}
+	result map[string]Type
+	err error
+}
+
 // GenericInferenceCache stores successful generic substitutions by constraint fingerprint.
 // Its methods are safe for concurrent use; constraint sets should not be mutated
 // concurrently with a cache operation. Entries use FIFO eviction.
 type GenericInferenceCache struct {
 	mu sync.Mutex
 	entries map[string]map[string]Type
+	flights map[string]*genericInferenceFlight
 	order []string
 	orderHead int
 	orderTombstones int
@@ -268,7 +275,7 @@ type GenericInferenceCache struct {
 func NewGenericInferenceCache(maxEntries ...int) *GenericInferenceCache {
 	capacity := 256
 	if len(maxEntries) > 0 && maxEntries[0] > 0 { capacity = maxEntries[0] }
-	return &GenericInferenceCache{entries: make(map[string]map[string]Type), orderIndex: make(map[string]int), capacity: capacity}
+	return &GenericInferenceCache{entries: make(map[string]map[string]Type), flights: make(map[string]*genericInferenceFlight), orderIndex: make(map[string]int), capacity: capacity}
 }
 
 // Get returns a detached cached substitution when the constraint fingerprint exists.
@@ -693,11 +700,68 @@ func cloneGenericConstraintSet(source *GenericConstraintSet) *GenericConstraintS
 // back to the ordinary Solve path.
 func (s *GenericConstraintSet) SolveCached(cache *GenericInferenceCache) (map[string]Type, error) {
 	if cache == nil { return s.Solve() }
+	key := s.Fingerprint()
 	if result, ok := cache.Get(s); ok { return result, nil }
-	result, err := s.Solve()
-	if err != nil { return nil, err }
-	cache.Store(s, result)
-	return cloneGenericSubstitution(result), nil
+	return cache.solveCoalesced(key, func() (map[string]Type, error) {
+		result, err := s.Solve()
+		if err != nil { return nil, err }
+		return result, nil
+	})
+}
+
+// solveCoalesced ensures that concurrent misses for one fingerprint share a
+// single solve. The callback runs without holding the cache mutex.
+func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[string]Type, error)) (map[string]Type, error) {
+	c.mu.Lock()
+	if c.flights == nil { c.flights = make(map[string]*genericInferenceFlight) }
+	if flight, ok := c.flights[key]; ok {
+		c.mu.Unlock()
+		<-flight.done
+		return cloneGenericSubstitution(flight.result), flight.err
+	}
+	flight := &genericInferenceFlight{done: make(chan struct{})}
+	c.flights[key] = flight
+	c.mu.Unlock()
+
+	result, err := solve()
+	if err == nil {
+		// Store the successful result before publishing completion. Store owns
+		// its detached copy and applies the normal FIFO capacity policy.
+		c.storeFingerprint(key, result)
+	}
+	c.mu.Lock()
+	flight.result = cloneGenericSubstitution(result)
+	flight.err = err
+	delete(c.flights, key)
+	close(flight.done)
+	c.mu.Unlock()
+	return cloneGenericSubstitution(result), err
+}
+
+// storeFingerprint stores a result for a fingerprint already computed by the
+// caller, avoiding a second full constraint fingerprint traversal.
+func (c *GenericInferenceCache) storeFingerprint(key string, substitution map[string]Type) {
+	value := cloneGenericSubstitution(substitution)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil { c.entries = make(map[string]map[string]Type) }
+	if c.orderIndex == nil { c.orderIndex = make(map[string]int) }
+	if _, exists := c.entries[key]; exists {
+		c.entries[key] = value
+		return
+	}
+	if c.capacity <= 0 { c.capacity = 256 }
+	for len(c.entries) >= c.capacity {
+		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex)
+		if !ok { break }
+		if _, exists := c.entries[oldest]; exists {
+			delete(c.entries, oldest)
+			c.evictions++
+		}
+	}
+	c.entries[key] = value
+	c.orderIndex[key] = len(c.order)
+	c.order = append(c.order, key)
 }
 
 // collectGenericBoundsAtPolarity records concrete evidence without selecting a
