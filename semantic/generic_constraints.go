@@ -158,3 +158,95 @@ func appendUniqueGenericType(source []Type, candidate Type) ([]Type, bool) {
 	}
 	return append(source, cloneType(candidate)), true
 }
+
+
+// genericConstraintPolarity describes which side of a subtype relation a
+// concrete type occupies when it is compared with a generic variable.
+type genericConstraintPolarity int
+
+const (
+	genericCovariant genericConstraintPolarity = 1
+	genericContravariant genericConstraintPolarity = -1
+)
+
+// collectFunctionSignatureGenericConstraints walks a generic function
+// signature. Root declared parameters are argument evidence (lower bounds);
+// nested function parameters reverse polarity and therefore contribute upper
+// bounds. Function results preserve the current polarity.
+func collectFunctionSignatureGenericConstraints(pattern, actual Type, constraints *GenericConstraintSet) bool {
+	if constraints == nil || pattern.Kind != TypeFunction || actual.Kind != TypeFunction {
+		return false
+	}
+	if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) {
+		return false
+	}
+	for index := range pattern.Parameters {
+		if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
+		if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, genericCovariant, constraints) {
+			return false
+		}
+	}
+	if pattern.Return != nil {
+		return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, genericCovariant, constraints)
+	}
+	return true
+}
+
+// collectGenericBoundsAtPolarity records concrete evidence without selecting a
+// substitution. Nested function parameter domains flip polarity; their return
+// positions retain it. Structural mismatches are left to the normal unifier,
+// which owns record shape and type compatibility diagnostics.
+func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet) bool {
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return true }
+	if pattern.Kind == TypeVariable {
+		if pattern.Name == "" { return false }
+		if actual.Kind == TypeVariable {
+			if actual.Name == "" { return false }
+			if polarity == genericCovariant {
+				return constraints.AddSubtypeRelation(actual.Name, pattern.Name) == nil
+			}
+			return constraints.AddSubtypeRelation(pattern.Name, actual.Name) == nil
+		}
+		if actual.Kind == TypeUnknown { return true }
+		if polarity == genericCovariant {
+			return constraints.AddLowerBound(pattern.Name, actual) == nil
+		}
+		return constraints.AddUpperBound(pattern.Name, actual) == nil
+	}
+	if pattern.Kind != actual.Kind {
+		if pattern.Kind == TypeNullable && pattern.Item != nil {
+			if actual.Kind == TypeNull { return true }
+			return collectGenericBoundsAtPolarity(*pattern.Item, actual, polarity, constraints)
+		}
+		return true
+	}
+	switch pattern.Kind {
+	case TypeNullable, TypeList:
+		if pattern.Item == nil || actual.Item == nil { return true }
+		return collectGenericBoundsAtPolarity(*pattern.Item, *actual.Item, polarity, constraints)
+	case TypeTable:
+		if pattern.Row == nil || actual.Row == nil { return true }
+		return collectGenericBoundsAtPolarity(*pattern.Row, *actual.Row, polarity, constraints)
+	case TypeRecord:
+		actualFields := make(map[string]TypeField, len(actual.Fields))
+		for _, field := range actual.Fields { actualFields[field.Name] = field }
+		for _, field := range pattern.Fields {
+			other, exists := actualFields[field.Name]
+			if !exists { continue }
+			if !collectGenericBoundsAtPolarity(field.Type, other.Type, polarity, constraints) { return false }
+		}
+		return true
+	case TypeFunction:
+		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return true }
+		next := -polarity
+		for index := range pattern.Parameters {
+			if !collectGenericBoundsAtPolarity(pattern.Parameters[index].Type, actual.Parameters[index].Type, next, constraints) { return false }
+		}
+		if pattern.Return != nil {
+			return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, polarity, constraints)
+		}
+		return true
+	default:
+		return true
+	}
+}
