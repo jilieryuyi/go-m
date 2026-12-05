@@ -343,6 +343,20 @@ func functionReturnTypeAssignableGraph(sourceResult, targetResult *Type, active 
 
 // String returns a stable, human-readable representation for diagnostics.
 func (t Type) String() string {
+	return typeStringValue(t, make(map[*Type]bool))
+}
+
+// typeStringPointer renders a pointer edge while marking only the current
+// recursion path. Shared acyclic subgraphs are rendered in full at each use.
+func typeStringPointer(t *Type, active map[*Type]bool) string {
+	if t == nil { return "unknown" }
+	if active[t] { return "<recursive>" }
+	active[t] = true
+	defer delete(active, t)
+	return typeStringValue(*t, active)
+}
+
+func typeStringValue(t Type, active map[*Type]bool) string {
 	switch t.Kind {
 	case TypeUnknown: return "unknown"
 	case TypeNever: return "never"
@@ -351,39 +365,37 @@ func (t Type) String() string {
 	case TypeNull: return "null"
 	case TypePrimitive: return t.Name
 	case TypeNullable:
-		if t.Item == nil { return "nullable<unknown>" }
-		return t.Item.String() + "?"
+		return typeStringPointer(t.Item, active) + "?"
 	case TypeList:
-		if t.Item == nil { return "list<unknown>" }
-		return "list<" + t.Item.String() + ">"
+		return "list<" + typeStringPointer(t.Item, active) + ">"
 	case TypeRecord:
 		parts := make([]string, 0, len(t.Fields))
 		for _, field := range t.Fields {
 			name := field.Name
 			if field.Optional { name = "optional " + name }
-			parts = append(parts, name + ": " + field.Type.String())
+			parts = append(parts, name + ": " + typeStringValue(field.Type, active))
 		}
 		open := ""
 		if t.Open { open = ", ..." }
 		return "record{" + strings.Join(parts, ", ") + open + "}"
 	case TypeTable:
-		if t.Row == nil { return "table<unknown>" }
-		return "table<" + t.Row.String() + ">"
+		return "table<" + typeStringPointer(t.Row, active) + ">"
 	case TypeFunction:
 		parts := make([]string, 0, len(t.Parameters))
 		for _, parameter := range t.Parameters {
 			name := parameter.Name
 			if parameter.Optional { name = "optional " + name }
-			parts = append(parts, name + ": " + effectiveFunctionParameterType(parameter).String())
+			parameterType := typeStringValue(parameter.Type, active)
+			if parameter.Optional { parameterType += "?" }
+			parts = append(parts, name + ": " + parameterType)
 		}
 		result := "unknown"
-		if t.Return != nil { result = t.Return.String() }
+		if t.Return != nil { result = typeStringPointer(t.Return, active) }
 		return "function(" + strings.Join(parts, ", ") + ") as " + result
 	default:
 		return fmt.Sprintf("type(%d)", t.Kind)
 	}
 }
-
 
 // cloneType returns an independent copy of a semantic type tree. It is used
 // at registry boundaries so callers cannot mutate registered signatures.
