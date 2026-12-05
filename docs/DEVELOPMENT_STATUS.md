@@ -9411,3 +9411,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Substitution maps are detached on Store and Get; callers control which successful results are cached.
 - Added Get/Store/Delete/Clear/Len, nil-receiver behavior, provenance-sensitive keys, and concurrent-access regressions.
 - Exact-HEAD gofmt, tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P7-820 — Bounded generic inference cache
+
+- Added configurable FIFO capacity (default 256), deterministic oldest-entry eviction, and hit/miss/eviction statistics.
+- Preserved copy isolation and concurrency safety; Delete and Clear maintain queue/index consistency, with Clear retaining cumulative counters.
+- Added regressions for eviction order, statistics, lifecycle operations, and default capacity.
+- Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
