@@ -8944,3 +8944,6 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 - Page records are detached copies. The current file implementation still scans/sorts the full run journal on each page (O(N) per page); this is a bounded page API, not yet an indexed scan.
 - Snapshot hashes detect between-page changes but do not provide distributed snapshot isolation. Fence/quiesce writers for exhaustive scans.
 - Tests cover memory/file paging, ordering, page boundaries, cursor validation, bounds, and mutation detection. Exact-HEAD tests/race/vet/gofmt/CI remain unverified.
+
+
+- P7-755 CI observation: workflow runs #7870–#7872 concluded as failed, but GitHub exposed no job steps/log URL and the job-log endpoint returned BlobNotFound. Cause unknown; exact-HEAD test/race/vet/gofmt status remains unverified.
