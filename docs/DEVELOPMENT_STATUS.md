@@ -10146,3 +10146,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Duplicate declaration identities remain separate snapshot entries because the API describes concrete declarations, not a name-keyed map.
 - Added coverage for explicit cross-section references, mixed direct inputs, dependency-free members, and caller mutation isolation.
 - The API is non-forcing and provides stable input metadata for host-side dependency versioning; it does not itself hash values or change cache validity rules.
+
+
+## P7-904 — Predicate interruption and at-most-once execution
+
+- Added `ErrTablePredicateInterrupted` for the ambiguous case where a host/native table predicate begins execution but cancellation prevents its result from being observed.
+- Such an interruption is terminal and cached; the upstream iterator is closed so a retry cannot replay a predicate that may already have produced side effects.
+- Cancellation before predicate invocation remains resumable and retains the pending source row.
+- Added a regression test proving a contextual native predicate that cancels during execution is invoked once and is never replayed.
+- Acceptance remains pending exact-HEAD CI and full test execution. See `docs/P7-904.md`.
