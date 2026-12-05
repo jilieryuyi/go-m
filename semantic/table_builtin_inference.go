@@ -73,6 +73,9 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		keys, keysStatic := staticTextOrList(keyArgument.Value)
 		aggregateItems, aggregatesStatic := staticListItems(aggregateArgument.Value)
 		if !keysStatic || !aggregatesStatic { return fallback }
+		row, rowErr := tableRowRecord(source)
+		if rowErr != nil { return fallback }
+		groupRows := Type{Kind:TypeTable, Row:typePointer(cloneType(row))}
 		aggregations := make([]TableGroupColumn, 0, len(aggregateItems))
 		for _, item := range aggregateItems {
 			parts, valid := staticListItems(item)
@@ -85,7 +88,8 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 				columnType, typeStatic = staticMType(parts[2])
 				if !typeStatic { return fallback }
 			} else {
-				callback := in.infer(parts[1])
+				clearInferredExpressionTypes(in.result, parts[1])
+				callback := in.inferArgument(parts[1], callbackContextType(groupRows))
 				if callback.Kind == TypeFunction && callback.Return != nil {
 					columnType = cloneType(*callback.Return)
 				}
