@@ -104,3 +104,43 @@ func TestTaskResultStoreRejectsIdempotencyKeyRebinding(t *testing.T) {
 	other:=lease;other.PlanNodeID="different-node"
 	if _,_,err:=store.Begin(other,"same-key",now);err==nil{t.Fatal("idempotency key rebinding must fail")}
 }
+
+
+func TestCommittedTaskResultRepairsSchedulerCrashWindow(t *testing.T) {
+	schedule:=incrementalTestSchedule()
+	run,err:=NewTableIncrementalExecutionRun("result-recovery",schedule)
+	if err!=nil{t.Fatal(err)}
+	now:=time.Now().UTC()
+	lease,ok,err:=run.ClaimReadyTaskWithLease("worker-a",time.Minute)
+	if err!=nil||!ok{t.Fatalf("claim=%#v ok=%v err=%v",lease,ok,err)}
+	store:=NewMemoryTableIncrementalTaskResultStore()
+	if _,replay,err:=run.BeginTaskExecutionResult(store,lease,"publish-output",now);err!=nil||replay{t.Fatalf("begin replay=%v err=%v",replay,err)}
+	if _,err:=run.CommitTaskExecutionResult(store,lease,"publish-output",[]byte("published"),now.Add(time.Second));err!=nil{t.Fatal(err)}
+
+	// Simulate process loss after the durable result commit but before the
+	// scheduler's task-success checkpoint was written.
+	checkpoint:=run.Snapshot()
+	restored,err:=RestoreTableIncrementalExecutionRun(checkpoint,schedule,TableIncrementalExecutionRecoveryOptions{RecoverRunningTasks:true})
+	if err!=nil{t.Fatal(err)}
+	if err:=validateIncrementalRunSnapshot(restored.Snapshot());err!=nil{t.Fatalf("recovered snapshot invalid: %v",err)}
+	if err:=restored.ApplyCommittedTaskExecutionResult(store,lease.PlanNodeID,"publish-output",now.Add(2*time.Second));err!=nil{t.Fatal(err)}
+	for _,task:=range restored.Snapshot().Tasks{
+		if task.PlanNodeID==lease.PlanNodeID{
+			if task.State!=TableIncrementalTaskSucceeded||task.LeaseOwner!=""||task.LeaseToken!=0||task.LeaseExpiresAt!=nil{t.Fatalf("reconciled task=%#v",task)}
+		}
+	}
+	if err:=validateIncrementalRunSnapshot(restored.Snapshot());err!=nil{t.Fatalf("reconciled snapshot invalid: %v",err)}
+	if err:=restored.ApplyCommittedTaskExecutionResult(store,lease.PlanNodeID,"publish-output",now.Add(3*time.Second));err!=nil{t.Fatalf("reconciliation should be idempotent: %v",err)}
+}
+
+func TestApplyCommittedTaskResultRejectsUncommittedAndWrongOperation(t *testing.T) {
+	schedule:=incrementalTestSchedule()
+	run,err:=NewTableIncrementalExecutionRun("result-guard",schedule)
+	if err!=nil{t.Fatal(err)}
+	lease,ok,err:=run.ClaimReadyTaskWithLease("worker",time.Minute)
+	if err!=nil||!ok{t.Fatalf("claim=%#v ok=%v err=%v",lease,ok,err)}
+	store:=NewMemoryTableIncrementalTaskResultStore()
+	if _,_,err:=run.BeginTaskExecutionResult(store,lease,"operation-a",time.Now().UTC());err!=nil{t.Fatal(err)}
+	if err:=run.ApplyCommittedTaskExecutionResult(store,lease.PlanNodeID,"operation-a",time.Now().UTC());err==nil{t.Fatal("executing result must not complete scheduler task")}
+	if err:=run.ApplyCommittedTaskExecutionResult(store,lease.PlanNodeID,"operation-b",time.Now().UTC());err==nil{t.Fatal("different operation key must not be accepted")}
+}
