@@ -60,7 +60,7 @@ func closeTableIteratorOnce(inner *TableRowIterator, closed *bool, closeErr *err
 	if *closed { return *closeErr }
 	*closed = true
 	if inner != nil && *inner != nil {
-		*closeErr = (*inner).Close()
+		*closeErr = invokeTableIteratorClose(*inner)
 		// A closed wrapper must not retain the upstream iterator (and its
 		// potentially large buffers or callback environments).
 		*inner = nil
@@ -130,7 +130,7 @@ func (it *validatingTableIterator) Next(context *EvaluationContext) (Value, bool
 		}
 		var ok bool
 		var err error
-		row, ok, err = it.inner.Next(context)
+		row, ok, err = invokeTableIteratorNext(it.inner, context)
 		if err != nil || !ok {
 			if err != nil && isTransientEvaluationError(err) {
 				return Value{}, false, err
@@ -182,7 +182,7 @@ func (it *validatingTableIterator) Close() error {
 	it.pendingRow = Value{}
 	it.hasPendingRow = false
 	it.chargedContext = nil
-	if it.inner != nil { it.closeErr = it.inner.Close() }
+	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner) }
 	it.inner = nil
 	it.columns = nil
 	return it.closeErr
@@ -207,7 +207,7 @@ func (it *filterTableIterator) Next(context *EvaluationContext) (Value, bool, er
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
@@ -300,7 +300,7 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	}
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
@@ -417,7 +417,7 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
 				return Value{}, false, it.fail(err)
@@ -588,7 +588,7 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	}
 	for {
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
 				return Value{}, false, it.finish(err)
@@ -755,7 +755,7 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	} else {
 		var ok bool
 		var err error
-		row, ok, err = it.inner.Next(context)
+		row, ok, err = invokeTableIteratorNext(it.inner, context)
 		if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 		if !ok {
 			if closeErr := it.Close(); closeErr != nil {
@@ -1342,7 +1342,7 @@ func (it *distinctTableIterator) Next(context *EvaluationContext) (Value, bool, 
 	for {
 		if err := context.HostContext().Err(); err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil { if isTransientEvaluationError(err) { return Value{}, false, err }; return Value{}, false, it.finish(err) }
 			if !ok {
 				if closeErr := it.Close(); closeErr != nil {
@@ -1530,7 +1530,7 @@ func (it *projectDistinctTableIterator) Next(context *EvaluationContext) (Value,
 	for {
 		if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 		if !it.hasPendingRow {
-			row, ok, err := it.inner.Next(context)
+			row, ok, err := invokeTableIteratorNext(it.inner, context)
 			if err != nil {
 				if isTransientEvaluationError(err) { return Value{}, false, err }
 				return Value{}, false, it.fail(err)
@@ -1598,7 +1598,7 @@ func (it *projectDistinctTableIterator) Close() error {
 	it.distinct.stats = nil
 	it.distinct.nodeID = ""
 	it.stats = nil
-	if it.inner != nil { it.closeErr = it.inner.Close(); it.inner = nil }
+	if it.inner != nil { it.closeErr = invokeTableIteratorClose(it.inner); it.inner = nil }
 	return it.closeErr
 }
 
@@ -1673,7 +1673,7 @@ func (it *distinctTableIterator) Close() error {
 	it.stats = nil
 	it.nodeID = ""
 	if it.inner != nil {
-		it.closeErr = it.inner.Close()
+		it.closeErr = invokeTableIteratorClose(it.inner)
 		it.inner = nil
 	}
 	return it.closeErr
@@ -1685,3 +1685,30 @@ func tableColumnNames(columns []TableColumn) []string {
 	return names
 }
 
+
+
+// invokeTableIteratorNext contains panics raised by a source iterator and
+// converts them into ordinary errors. Wrappers then apply their normal
+// terminal/transient-error policy and run their existing Close path.
+func invokeTableIteratorNext(iterator TableRowIterator, context *EvaluationContext) (row Value, ok bool, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			row = Value{}
+			ok = false
+			err = fmt.Errorf("table iterator Next panicked: %v", recovered)
+		}
+	}()
+	return iterator.Next(context)
+}
+
+// invokeTableIteratorClose contains cleanup panics. Callers mark ownership
+// closed before invoking it, so even a panic cannot cause a second Close.
+func invokeTableIteratorClose(iterator TableRowIterator) (err error) {
+	if iterator == nil { return nil }
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("table iterator Close panicked: %v", recovered)
+		}
+	}()
+	return iterator.Close()
+}
