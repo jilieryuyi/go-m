@@ -9,7 +9,6 @@ import (
 func TestDependencyGraphDependentsOfUsesReverseEdges(t *testing.T) {
 	program := parseDependencyProgram(t, "section Main; A = B; B = C; C = 1; D = C;")
 	graph := BuildDependencyGraph(program, Resolve(program))
-	a := memberByName(t, program, "A")
 	b := memberByName(t, program, "B")
 	c := memberByName(t, program, "C")
 	d := memberByName(t, program, "D")
@@ -21,7 +20,6 @@ func TestDependencyGraphDependentsOfUsesReverseEdges(t *testing.T) {
 	if got := graph.DependentsOf(nil); len(got) != 0 {
 		t.Fatalf("DependentsOf(nil) = %#v; want empty", got)
 	}
-	_ = a
 }
 
 func TestDependencyGraphAffectedByChangesComputesTransitiveClosure(t *testing.T) {
