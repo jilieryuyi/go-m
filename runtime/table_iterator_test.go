@@ -2595,3 +2595,77 @@ func TestDistinctReservationTransferFailurePreservesOldOwner(t *testing.T) {
 		}
 	})
 }
+
+
+func TestDistinctIteratorPreservesRetainedIndexWhenContextTransferFails(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	iterator := &distinctTableIterator{inner: source, keyNames: []string{"id"}}
+
+	firstContext := NewEvaluationContext()
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	firstID, _ := first.Field("id")
+	if firstID.String() != "1" {
+		t.Fatalf("first row id=%s, want 1", firstID)
+	}
+	if len(iterator.seen) != 1 || iterator.resourceReservation == nil {
+		t.Fatalf("after first row: hash entries=%d reservation=%v, want one retained key", len(iterator.seen), iterator.resourceReservation)
+	}
+	oldReservation := iterator.resourceReservation
+	oldBytes := oldReservation.Bytes()
+	if oldBytes <= 0 {
+		t.Fatalf("retained reservation bytes=%d, want positive", oldBytes)
+	}
+
+	blockedContext := NewEvaluationContextWithLimits(nil, 10, oldBytes-1)
+	if _, ok, err := iterator.Next(blockedContext); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("Next with undersized context: ok=%t err=%v, want byte limit", ok, err)
+	}
+	if iterator.resourceReservation != oldReservation {
+		t.Fatal("failed context transfer replaced the active reservation")
+	}
+	if oldReservation.Context() != firstContext || oldReservation.Bytes() != oldBytes {
+		t.Fatalf("old reservation changed after failed transfer: context=%p bytes=%d, want original context and %d", oldReservation.Context(), oldReservation.Bytes(), oldBytes)
+	}
+	if len(iterator.seen) != 1 {
+		t.Fatalf("failed transfer changed hash index size=%d, want 1", len(iterator.seen))
+	}
+	if source.index != 1 {
+		t.Fatalf("source advanced during failed transfer: index=%d, want 1", source.index)
+	}
+
+	retryContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v, want second distinct row", ok, err)
+	}
+	secondID, _ := second.Field("id")
+	if secondID.String() != "2" {
+		t.Fatalf("second row id=%s, want 2", secondID)
+	}
+	if iterator.resourceReservation == oldReservation || iterator.resourceReservation.Context() != retryContext {
+		t.Fatal("successful retry did not transfer the live index reservation")
+	}
+	if oldReservation.Bytes() != 0 {
+		t.Fatalf("old reservation after retry=%d, want 0", oldReservation.Bytes())
+	}
+	if len(iterator.seen) != 2 || source.index != 2 {
+		t.Fatalf("after retry: hash entries=%d source index=%d, want 2 and 2", len(iterator.seen), source.index)
+	}
+
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.resourceReservation != nil || len(iterator.seen) != 0 {
+		t.Fatal("Close retained Distinct index state")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
