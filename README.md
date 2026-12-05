@@ -16,6 +16,7 @@ See:
 - [P43 — SCC adjacency construction and graph-shape benchmarks](docs/P43-SCC-ADJACENCY-PERFORMANCE.md)
 - [P44 — Versioned SCC condensation cache](docs/P44-VERSIONED-SCC-CACHE.md)
 - [P45 — SCC-priority propagation worklist](docs/P45-SCC-PRIORITY-WORKLIST.md)
+- [P46 — SCC DAG differential validation](docs/P46-SCC-DIFFERENTIAL-VALIDATION.md)
 - [Development plan](docs/DEVELOPMENT_PLAN.md)
 - [Development status](docs/DEVELOPMENT_STATUS.md)
 - [Development rules and delivery requirements](docs/DEVELOPMENT_RULES.md)
