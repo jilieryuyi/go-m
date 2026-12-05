@@ -1,26 +1,28 @@
 package semantic
 
 import (
-	"crypto/sha256"
+	"bytes"
 	"encoding/binary"
-	"encoding/hex"
-	"hash"
+	"io"
 )
 
 // writeTypeFingerprint writes an unambiguous structural encoding directly to
 // the hash. It deliberately avoids Type.String(), whose diagnostic formatting
 // allocates intermediate strings and recursively builds complete subtrees.
-func writeTypeFingerprint(dst hash.Hash, typ Type) {
+func writeTypeFingerprint(dst io.Writer, typ Type) {
 	writeTypeFingerprintValue(dst, typ, make(map[*Type]bool))
 }
 
-func typeFingerprint(typ Type) string {
-	hash := sha256.New()
-	writeTypeFingerprint(hash, typ)
-	return hex.EncodeToString(hash.Sum(nil))
+// typeFingerprint returns the canonical structural encoding used to order
+// bounds. The caller can hash these bytes directly after sorting, avoiding a
+// second traversal of every type graph.
+func typeFingerprint(typ Type) []byte {
+	var encoded bytes.Buffer
+	writeTypeFingerprint(&encoded, typ)
+	return encoded.Bytes()
 }
 
-func writeTypeFingerprintValue(dst hash.Hash, typ Type, active map[*Type]bool) {
+func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]bool) {
 	writeFingerprintUint(dst, uint64(typ.Kind))
 	writeFingerprintString(dst, typ.Name)
 	writeFingerprintBool(dst, typ.Open)
@@ -46,7 +48,7 @@ func writeTypeFingerprintValue(dst hash.Hash, typ Type, active map[*Type]bool) {
 	}
 }
 
-func writeFingerprintOptionalType(dst hash.Hash, typ *Type, active map[*Type]bool) {
+func writeFingerprintOptionalType(dst io.Writer, typ *Type, active map[*Type]bool) {
 	if typ == nil {
 		writeFingerprintBool(dst, false)
 		return
@@ -64,16 +66,16 @@ func writeFingerprintOptionalType(dst hash.Hash, typ *Type, active map[*Type]boo
 	delete(active, typ)
 }
 
-func writeFingerprintString(dst hash.Hash, value string) {
+func writeFingerprintString(dst io.Writer, value string) {
 	writeFingerprintUint(dst, uint64(len(value)))
 	_, _ = dst.Write([]byte(value))
 }
 
-func writeFingerprintTag(dst hash.Hash, value byte) {
+func writeFingerprintTag(dst io.Writer, value byte) {
 	_, _ = dst.Write([]byte{value})
 }
 
-func writeFingerprintBool(dst hash.Hash, value bool) {
+func writeFingerprintBool(dst io.Writer, value bool) {
 	if value {
 		_, _ = dst.Write([]byte{1})
 		return
@@ -81,7 +83,7 @@ func writeFingerprintBool(dst hash.Hash, value bool) {
 	_, _ = dst.Write([]byte{0})
 }
 
-func writeFingerprintUint(dst hash.Hash, value uint64) {
+func writeFingerprintUint(dst io.Writer, value uint64) {
 	var buffer [binary.MaxVarintLen64]byte
 	size := binary.PutUvarint(buffer[:], value)
 	_, _ = dst.Write(buffer[:size])
