@@ -35,6 +35,37 @@ func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T)
 		}
 		if value.Kind() != KindFunction {
 			t.Errorf("semantic builtin %q: runtime member kind = %v, want function", descriptor.Name, value.Kind())
+			continue
+		}
+		callable, ok := value.Function()
+		if !ok {
+			t.Errorf("semantic builtin %q: runtime callable metadata is missing", descriptor.Name)
+			continue
+		}
+		native, ok := callable.(*NativeFunction)
+		if !ok {
+			t.Errorf("semantic builtin %q: runtime callable type = %T, want *NativeFunction", descriptor.Name, callable)
+			continue
+		}
+		if descriptor.Signature == nil {
+			t.Errorf("semantic builtin %q: semantic signature is missing", descriptor.Name)
+			continue
+		}
+		runtimeSignature := native.FunctionType()
+		if runtimeSignature.Kind != semantic.TypeFunction {
+			t.Errorf("semantic builtin %q: runtime signature kind = %v, want function", descriptor.Name, runtimeSignature.Kind)
+			continue
+		}
+		if len(runtimeSignature.Parameters) != len(descriptor.Signature.Parameters) {
+			t.Errorf("semantic builtin %q: runtime parameter count = %d, semantic parameter count = %d", descriptor.Name, len(runtimeSignature.Parameters), len(descriptor.Signature.Parameters))
+			continue
+		}
+		for index, semanticParameter := range descriptor.Signature.Parameters {
+			runtimeParameter := runtimeSignature.Parameters[index]
+			if runtimeParameter.Optional != semanticParameter.Optional {
+				t.Errorf("semantic builtin %q parameter %d (%s): runtime optional=%t, semantic optional=%t",
+					descriptor.Name, index, semanticParameter.Name, runtimeParameter.Optional, semanticParameter.Optional)
+			}
 		}
 	}
 }
