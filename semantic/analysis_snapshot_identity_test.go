@@ -8,7 +8,8 @@ func TestAnalysisSnapshotPreservesSymbolIdentityWithinEachGeneration(t *testing.
 	if original == nil || original.Model == nil || original.Resolution == nil {
 		t.Fatal("analysis did not produce model and resolution")
 	}
-	member := original.Model.Sections["Provider"].Members[0]
+	section := original.Model.Sections["Provider"]
+	member := section.Members[0]
 	originalSymbol := original.Model.Shared["Base"][0]
 	if originalSymbol == nil {
 		t.Fatal("shared symbol missing from model index")
@@ -19,7 +20,7 @@ func TestAnalysisSnapshotPreservesSymbolIdentityWithinEachGeneration(t *testing.
 		modelSymbol := result.Model.Shared["Base"][0]
 		orderedSymbol := result.Model.OrderedShared[0]
 		globalSymbol := result.Resolution.Global.Symbols["Base"]
-		sectionSymbol := result.Resolution.Sections[member.Section].Symbols["Base"]
+		sectionSymbol := result.Resolution.Sections[section].Symbols["Base"]
 		declarationSymbol := result.Resolution.DeclarationSymbols[member]
 		if modelSymbol == nil || modelSymbol != orderedSymbol || modelSymbol != globalSymbol ||
 			modelSymbol != sectionSymbol || modelSymbol != declarationSymbol {
@@ -28,10 +29,17 @@ func TestAnalysisSnapshotPreservesSymbolIdentityWithinEachGeneration(t *testing.
 		if modelSymbol == wantDifferentFrom {
 			t.Fatal("snapshot reused a mutable symbol record from another generation")
 		}
+		foundSectionAccess := false
 		for _, binding := range result.Resolution.NodeBindings {
-			if binding != nil && binding.Kind == BindingSectionAccess && binding.Symbol != modelSymbol {
-				t.Fatal("section-access binding does not share canonical symbol identity")
+			if binding != nil && binding.Kind == BindingSectionAccess {
+				foundSectionAccess = true
+				if binding.Symbol != modelSymbol {
+					t.Fatal("section-access binding does not share canonical symbol identity")
+				}
 			}
+		}
+		if !foundSectionAccess {
+			t.Fatal("expected a section-access binding for Provider!Base")
 		}
 		if result.Model.Program != program {
 			t.Fatal("snapshot did not preserve canonical AST program identity")
