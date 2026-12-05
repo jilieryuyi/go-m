@@ -2532,3 +2532,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-717: introduced an explicit invalidation overlay in revision execution planning. Invalidated final nodes can no longer be accepted as reusable based solely on a cache hit; stale invalidation IDs are rejected, and unaffected cached dependencies remain reusable. Compatibility estimate remains approximately 38% (33–43%, low confidence); tests are not yet verified.
+
+
+- P7-718: added a direct adapter from revision impact analysis to cache-aware execution planning. It automatically applies global invalidation IDs against the impact's own endpoint subgraphs; integration coverage checks that a changed route invalidates a shared ancestor while an unchanged sibling route remains reusable and scheduling remains valid. Overall compatibility estimate remains ~38% (33–43%, low confidence); test status is unverified.
