@@ -701,3 +701,33 @@ func TestInvalidationMembersPropagatesPreviousClosureIntoCurrentGraph(t *testing
 		if got[index] != want[index] { t.Fatalf("members = %#v, want %#v", got, want) }
 	}
 }
+
+
+func TestPlanIncrementalAnalysisOptionsOmitPathsButPreserveSchedule(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = B; B = 1; C = A; D = 9;")
+	currentProgram := parseDependencyProgram(t, "section Main; A = B + 1; B = A; C = A; D = 9;")
+	previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+	current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+	diff := CompareDependencyGraphs(previous, current)
+	full := diff.PlanIncrementalAnalysis(previous, current)
+	light := diff.PlanIncrementalAnalysisWithOptions(previous, current, IncrementalAnalysisOptions{})
+	if len(full.InvalidationPaths) == 0 { t.Fatal("full plan should retain detailed paths for backward compatibility") }
+	if len(light.InvalidationPaths) != 0 { t.Fatalf("light plan unexpectedly contains %d paths", len(light.InvalidationPaths)) }
+	if len(full.AffectedMembers) != len(light.AffectedMembers) || len(full.Components) != len(light.Components) || len(full.CyclicComponents) != len(light.CyclicComponents) {
+		t.Fatalf("light plan changed scheduling shape: full=%#v light=%#v", full, light)
+	}
+	for i := range full.Components {
+		if len(full.Components[i]) != len(light.Components[i]) { t.Fatalf("component %d length differs", i) }
+		for j := range full.Components[i] { if full.Components[i][j] != light.Components[i][j] { t.Fatalf("component %d differs", i) } }
+	}
+	withPaths := diff.PlanIncrementalAnalysisWithOptions(previous, current, IncrementalAnalysisOptions{IncludeInvalidationPaths:true})
+	if len(withPaths.InvalidationPaths) != len(full.InvalidationPaths) { t.Fatalf("explicit path option got %d paths, legacy got %d", len(withPaths.InvalidationPaths), len(full.InvalidationPaths)) }
+}
+
+func TestPlanIncrementalAnalysisOptionsNilAndEmpty(t *testing.T) {
+	var diff DependencyGraphDiff
+	plan := diff.PlanIncrementalAnalysisWithOptions(nil, nil, IncrementalAnalysisOptions{})
+	if len(plan.AffectedMembers)+len(plan.Components)+len(plan.CyclicComponents)+len(plan.InvalidationPaths) != 0 {
+		t.Fatalf("empty lightweight plan = %#v", plan)
+	}
+}
