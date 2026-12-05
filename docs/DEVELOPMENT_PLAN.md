@@ -5581,3 +5581,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add reproducible allocation-reporting benchmarks for resolver and complete analysis snapshots at two source sizes.
 - Establish measurements before optimization; do not invent numbers when no runner is available.
 - Next: P10-58 benchmark dependency graph snapshot cloning and repeated snapshot generations; require all P10-52–P10-56 ownership invariants to remain intact during optimization.
+
+
+## P10-58 — Dependency graph and repeated-generation benchmarks
+
+- Benchmark dependency graph cloning and repeated analysis snapshot generations at 100 and 1,000 members.
+- Next: P10-59 document reproducible benchmark commands and a baseline capture format including Go version, platform, commit, ns/op, B/op, and allocs/op. Capture real results before optimization.
