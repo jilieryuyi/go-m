@@ -110,7 +110,6 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 				if !typeStatic { return fallback }
 				if declared.Kind != TypeUnknown { columnType = declared }
 			}
-			if _, duplicate := transformedNames[columnName]; duplicate { return fallback }
 			transformedNames[columnName] = struct{}{}
 			transforms = append(transforms, TableColumnTransform{Name: columnName, Type: columnType})
 		}
