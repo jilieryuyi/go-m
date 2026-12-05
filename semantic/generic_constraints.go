@@ -271,24 +271,32 @@ func canonicalGenericFingerprintBounds(bounds []Type, sources map[string]string)
 	if len(bounds) == 0 {
 		return nil
 	}
-	byEncoding := make(map[string]fingerprintedGenericBound, len(bounds))
+	// Use fixed-size digests as map keys instead of converting every encoded
+	// type into a second, equally large string allocation. Keep full encodings
+	// in collision buckets so structural identity never depends on hash
+	// collision resistance.
+	byDigest := make(map[[sha256.Size]byte][]int, len(bounds))
+	result := make([]fingerprintedGenericBound, 0, len(bounds))
 	for _, bound := range bounds {
 		encoding := encodeTypeFingerprint(bound)
-		key := string(encoding)
-		entry, exists := byEncoding[key]
-		if !exists {
-			entry = fingerprintedGenericBound{encoding: encoding}
+		digest := sha256.Sum256(encoding)
+		position := -1
+		for _, candidate := range byDigest[digest] {
+			if bytes.Equal(result[candidate].encoding, encoding) {
+				position = candidate
+				break
+			}
+		}
+		if position < 0 {
+			position = len(result)
+			result = append(result, fingerprintedGenericBound{encoding: encoding})
+			byDigest[digest] = append(byDigest[digest], position)
 		}
 		if len(sources) != 0 {
 			if source := sources[bound.String()]; source != "" {
-				entry.source = combineGenericBoundSources(entry.source, source)
+				result[position].source = combineGenericBoundSources(result[position].source, source)
 			}
 		}
-		byEncoding[key] = entry
-	}
-	result := make([]fingerprintedGenericBound, 0, len(byEncoding))
-	for _, entry := range byEncoding {
-		result = append(result, entry)
 	}
 	sort.Slice(result, func(i, j int) bool {
 		return bytes.Compare(result[i].encoding, result[j].encoding) < 0
