@@ -5614,3 +5614,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Cover add/remove/rename/dependency-rewire operations with mutually exclusive cache report categories.
 - Verify all incremental outputs against fresh full evaluation.
 - Next: P10-63 prove environment fingerprint changes reject otherwise structurally eligible cache values without leaking them into the destination session.
+
+
+## P10-63 — Host environment mutation cache isolation
+
+- Verify cache rejection after mutating the same host Environment lineage, not only swapping Environment objects.
+- Confirm zero cache merges, current-environment result equivalence, and parent snapshot stability.
+- Next: P10-64 audit atomicity between environment snapshot capture and fingerprinting under concurrent host binding mutation; add race-oriented coverage or tighten the boundary.
