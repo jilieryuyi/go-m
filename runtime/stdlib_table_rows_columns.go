@@ -123,6 +123,18 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	return Value{kind: KindList, list: columnLists}, nil
 }
 
+func reserveTableResultSlots(ctx *EvaluationContext, rows int64, operation string) error {
+	if rows <= 0 { return nil }
+	const slotBytes int64 = 24
+	if rows > int64(^uint64(0)>>1)/slotBytes {
+		return fmt.Errorf("%s result slot size overflow", operation)
+	}
+	if err := ctx.consumeBytes(rows * slotBytes); err != nil {
+		return fmt.Errorf("%s result slots: %w", operation, err)
+	}
+	return nil
+}
+
 func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	if len(args) == 0 || args[0].Kind() != KindList {
 		return Value{}, fmt.Errorf("Table.FromRows rows: %w", ErrTypeMismatch)
@@ -152,7 +164,10 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	}
 
 	width := -1
-	records := make([]Value, 0)
+	if err := reserveTableResultSlots(ctx, rowCount, "Table.FromRows"); err != nil {
+		return Value{}, err
+	}
+	records := make([]Value, 0, int(rowCount))
 	for rowIndex := int64(0); rowIndex < rowCount; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromRows row %d: %w", rowIndex, err) }
@@ -193,11 +208,6 @@ func tableFromRows(args []Value, ctx *EvaluationContext) (Value, error) {
 
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromRows"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
-		}
-		// Charge the retained slot in the table's outer row slice separately
-		// from the row record and its fields.
-		if err := ctx.consumeBytes(24); err != nil {
-			return Value{}, fmt.Errorf("Table.FromRows row %d result slot: %w", rowIndex, err)
 		}
 		fields := make([]RecordField, width)
 		for columnIndex, column := range columns {
@@ -308,16 +318,16 @@ func tableFromColumns(args []Value, ctx *EvaluationContext) (Value, error) {
 		}
 	}
 
-	rows := make([]Value, 0)
+	if err := reserveTableResultSlots(ctx, rowCount, "Table.FromColumns"); err != nil {
+		return Value{}, err
+	}
+	rows := make([]Value, 0, int(rowCount))
 	for rowIndex := int64(0); rowIndex < rowCount; rowIndex++ {
 		if ctx != nil {
 			if err := ctx.HostContext().Err(); err != nil { return Value{}, fmt.Errorf("Table.FromColumns row %d: %w", rowIndex, err) }
 		}
 		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.FromColumns"); err != nil {
 			return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
-		}
-		if err := ctx.consumeBytes(24); err != nil {
-			return Value{}, fmt.Errorf("Table.FromColumns row %d result slot: %w", rowIndex, err)
 		}
 		fields := make([]RecordField, len(columns))
 		fieldCount := 0
