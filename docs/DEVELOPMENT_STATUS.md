@@ -9959,3 +9959,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added conflict coverage proving failed SCC solves do not publish partial candidate substitutions.
 - Alias-only cycles remain unresolved unless concrete evidence enters the component; no arbitrary representative type is selected.
 - Exact-HEAD Go test execution remains unverified because GitHub Actions jobs fail before runner allocation.
+
+## P25 — Long-chain generic constraint convergence
+
+- Added a 1,536-edge subtype-chain regression that crosses the worklist compaction threshold.
+- Verifies lower-bound forward propagation and upper-bound reverse propagation across the long chain.
+- Checks values immediately before, at, and after the compaction boundary and at the terminal variable.
+- Exact-HEAD Go test execution remains unverified because GitHub Actions jobs fail before runner allocation.
