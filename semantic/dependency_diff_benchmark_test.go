@@ -9,7 +9,7 @@ import (
 )
 
 func BenchmarkCompareDependencyGraphs(b *testing.B) {
-	for _, members := range []int{100, 1000} {
+	for _, members := range []int{100, 250} {
 		var source strings.Builder
 		source.WriteString("section Bench;\n")
 		for index := 0; index < members; index++ {
