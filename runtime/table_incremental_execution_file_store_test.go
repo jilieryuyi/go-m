@@ -304,7 +304,7 @@ func TestIncrementalExecutionFileStoreInspectAndCleanupTemporaryFiles(t *testing
 	if err := os.WriteFile(lockPath, []byte(`{"version":1,"lockId":"diagnostic-lock","pid":123,"createdAt":"2026-12-05T00:00:00Z"}`), 0o600); err != nil { t.Fatal(err) }
 	inspection, err := store.InspectRecovery(run.Snapshot().RunID)
 	if err != nil { t.Fatal(err) }
-	if !inspection.LockPresent || !strings.Contains(inspection.LockContents, "pid=123") {
+	if !inspection.LockPresent || !strings.Contains(inspection.LockContents, `"pid":123`) {
 		t.Fatalf("lock inspection = %#v; want lock details", inspection)
 	}
 	if len(inspection.TemporaryFiles) != 2 {
