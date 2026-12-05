@@ -37,6 +37,10 @@ func (r *TableIncrementalExecutionRun) CommitTaskExecutionOperations(
 	if r == nil || store == nil || manifests == nil {
 		return nil, fmt.Errorf("execution run, result store, and manifest publisher are required")
 	}
+	// Hold a shared gate for the whole multi-record publication. Strict audits
+	// take the exclusive side, so they cannot observe a partial producer batch.
+	r.operationCommitGate.RLock()
+	defer r.operationCommitGate.RUnlock()
 	if len(operations) == 0 {
 		return nil, fmt.Errorf("at least one task operation is required")
 	}
