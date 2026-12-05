@@ -486,3 +486,16 @@ func TestGenericTypeVariableNamesCollectsNestedAndDistinctVariables(t *testing.T
   t.Fatalf("generic variables = %#v, want [T U]", got)
  }
 }
+
+func TestAppendEvidenceSourceDeduplicatesAndPreservesOrder(t *testing.T) {
+	var sources []string
+	sources = appendEvidenceSource(sources, "left")
+	sources = appendEvidenceSource(sources, "middle")
+	sources = appendEvidenceSource(sources, "left")
+	if len(sources) != 2 || sources[0] != "left" || sources[1] != "middle" {
+		t.Fatalf("evidence sources = %#v, want [left middle]", sources)
+	}
+	if got := appendEvidenceSource(sources, ""); len(got) != 2 {
+		t.Fatalf("empty source should be ignored, got %#v", got)
+	}
+}
