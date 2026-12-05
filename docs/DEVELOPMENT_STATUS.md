@@ -11211,3 +11211,13 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - DependencyGraph.Validate now rejects omitted, wrong, and extra reverse-index entries and mismatches in both directions between compact dependencies and occurrence-level edge targets.
 - Added regression coverage for missing occurrence edges.
 - CI execution remains unverified; no passing test result is claimed.
+
+
+## P10-22 / P10-23 — Incremental rebuild equivalence and diff integrity
+
+- Added a sequential source-edit suite that compares lightweight incremental worklists with independently derived old/current forward-scan invalidation closures.
+- Covered declaration addition/removal, value modification, dependency rewiring, cycle introduction, and cycle removal across independently parsed graph snapshots.
+- Added IncrementalPlanValidation.DiffMismatch; validation now recomputes the semantic graph diff from the supplied snapshots and rejects a forged or stale diff embedded in a plan.
+- Diff equivalence is based on stable declaration identities and semantic classifications, not AST pointer equality.
+- Added tests for forged diffs and equivalent diffs produced by independent parses.
+- CI execution remains unverified; no passing test result is claimed.
