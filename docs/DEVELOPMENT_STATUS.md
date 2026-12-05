@@ -11119,3 +11119,8 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added `BenchmarkIncrementalPlanModes` comparing light and full plans at 100 and 250 members. Benchmark execution is pending; no performance claim is made.
 
 - GitHub Actions runner allocation has repeatedly failed before job steps begin; code compilation and tests remain unverified.
+
+
+### Latest CI retry (2026-12-06)
+
+- The push workflow for the lightweight-plan changes was retried once. All five jobs again terminated before executing any step, with `runner_id=0` and zero steps. This remains an infrastructure/runner allocation failure; no Go test, build, race, fuzz, static-analysis, or benchmark result is available.
