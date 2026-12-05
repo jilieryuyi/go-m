@@ -19,7 +19,7 @@ type TableLineageCachedNodeLookup struct {
 // environment boundaries. A nil cache is rejected rather than silently
 // reporting every candidate as a miss.
 func TableLineageGraphRevisionCacheLookups(before,after TableLineageGraph,executionContext string,cache TableLineageResultCache) ([]TableLineageCachedNodeLookup,error) {
-	if cache==nil { return nil,fmt.Errorf("lineage result cache must not be nil") }
+	if isNilTableLineageResultCache(cache) { return nil,fmt.Errorf("lineage result cache must not be nil") }
 	if executionContext=="" { return nil,fmt.Errorf("execution context must not be empty") }
 	candidates,err:=TableLineageGraphRevisionReuseCandidates(before,after)
 	if err!=nil { return nil,fmt.Errorf("find revision reuse candidates: %w",err) }
