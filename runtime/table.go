@@ -1392,12 +1392,6 @@ func (t *Table) RenameColumns(renames [][2]string) (*Table, error) {
 func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][2]string) (*Table, error) {
 	if t == nil { return nil, fmt.Errorf("nil table") }
 	if context == nil { context = NewEvaluationContext() }
-	if t.iteratorFactory != nil {
-		materialized, snapshotReservation, err := t.materializeWithReservation(context, 0)
-		if err != nil { return nil, err }
-		defer snapshotReservation.Release()
-		return materialized.RenameColumnsWithContext(context, renames)
-	}
 	columns := t.Columns()
 	seenSources := make(map[string]struct{}, len(renames))
 	targets := make(map[string]struct{}, len(columns))
@@ -1417,6 +1411,45 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 	}
 	for i := range columns { if replacement, exists := renameMap[columns[i].Name]; exists { columns[i].Name = replacement } }
 	if err := context.HostContext().Err(); err != nil { return nil, err }
+	if t.iteratorFactory != nil {
+		result, err := NewLazyTable(columns, func() (TableRowIterator, error) {
+			inner, openErr := t.Iterate()
+			if openErr != nil { return nil, openErr }
+			return &transformTableIterator{
+				inner: inner,
+				label: "Table.RenameColumns",
+				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
+					fields, fieldErr := row.FieldsWithContext(rowContext)
+					if fieldErr != nil { return Value{}, fieldErr }
+					for i := range fields {
+						if replacement, exists := renameMap[fields[i].Name]; exists {
+							fields[i].Name = replacement
+						}
+					}
+					return RecordValue(fields...)
+				},
+			}, nil
+		})
+		if err != nil { return nil, err }
+		result.planOperation = "RenameColumns"
+		result.planDetails = fmt.Sprintf("renames=%v", renames)
+		result.planSources = []*Table{t}
+		result.columnLineage = make([]ColumnLineage, 0, len(columns))
+		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
+		for _, item := range t.columnLineage { lineageByOutput[item.OutputName] = item }
+		for i, column := range columns {
+			oldName := column.Name
+			for source, target := range renameMap { if target == column.Name { oldName = source; break } }
+			if item, exists := lineageByOutput[oldName]; exists {
+				item.OutputName = column.Name
+				result.columnLineage = append(result.columnLineage, item)
+			} else {
+				result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, oldName, t.planNode().Operation))
+			}
+			_ = i
+		}
+		return result, nil
+	}
 	if err := reserveTableProjectionWorkingSet(context, len(t.rows), len(columns), "RenameColumns"); err != nil { return nil, err }
 	rows := make([]Value, len(t.rows))
 	for i, row := range t.rows {
