@@ -934,3 +934,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-828 — Record shape and optional-field joins](docs/P7-828.md)
 - [P7-830 — Function branch joins with variance](docs/P7-830.md)
 - [P7-831 — Type-join invariant matrix](docs/P7-831.md)
+- [P7-829 — Optional field access after record joins](docs/P7-829.md)
