@@ -4238,3 +4238,8 @@ In the Filter → Project → Distinct composition, interrupt after a completed 
 ## P8-170 — Partial projection recovery in Project → Distinct
 
 Use lazy record fields to force a transient failure partway through Project. Retry under a different EvaluationContext and verify completed fields are not evaluated again, the projection cursor resumes at the failed field, the source is not reread, and retained resources are rebound and released correctly.
+
+
+## P8-171 — Repeated cancellation and resource transfer
+
+Exercise a fused Filter → Project → Distinct pipeline where cancellation occurs after a Filter decision and again after a Distinct comparer decision. Verify both decisions survive retries, a failed destination-context reservation leaves the original owner untouched, a later transfer succeeds, and EOF closes/releases exactly once.
