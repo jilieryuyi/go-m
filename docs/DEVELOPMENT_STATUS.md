@@ -8227,3 +8227,9 @@ P8-129 follow-up: preserved elapsed-time accounting for the final EOF-triggered 
 Added cross-wrapper regression coverage in `runtime/table_iterator_close_lifecycle_test.go`: all nine major wrapper families must preserve the upstream Close error cause, return the cached error on repeated Close, and invoke upstream Close exactly once. Added public-consumer regressions proving `Table.CountRows` and `Table.Materialize` surface source cleanup failures at EOF. The audit found existing close-once/error-joining behavior sufficient, so this batch adds contract tests without changing production behavior. See `docs/P8-130.md`.
 
 Validation remains pending: local gofmt, unit tests, race tests, and vet were not run. GitHub Actions continues to report failure without step details or readable logs.
+
+## P8-131 Join and Group iterator reference cleanup (2026-12-05)
+
+Closed Join iterators now release their source-table, key, output-schema, cursor, and diagnostic references along with build/index reservations. Blocking and local-streaming Group iterators now also release diagnostic collector/node references. Join and Group Next methods capture diagnostic collectors before work so final elapsed metrics remain recorded when terminal cleanup clears iterator fields. Regression tests cover retained-reference release, local Group EOF metrics, and Join terminal source/cleanup error composition with final timing. See `docs/P8-131.md`.
+
+The P8-130 lifecycle test import was corrected to include `errors` for its `errors.Is` assertions. Local gofmt, unit tests, race tests, and vet were not run; CI status remains to be checked.
