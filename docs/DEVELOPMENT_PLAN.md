@@ -4340,3 +4340,7 @@ The lifecycle follow-up test file was confirmed to start with a byte-for-byte co
 ## P8-193 follow-up — M-source JoinKind row-value assertions
 
 Strengthen the parsed-M `Table.Join` acceptance test to validate actual row values and order for Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti. Include synthesized null values and anti-join side-only schemas. This complements lower-level stream-join tests by covering M standard-library dispatch and observable result values.
+
+## P8-194 — M-source NestedJoin JoinKind conformance
+
+Add parser-to-runtime acceptance coverage for every JoinKind accepted by `Table.NestedJoin`. Assert observable row ordering, unmatched-left behavior, synthetic right-only rows, and nested table cardinality. Follow with type/schema and comparer edge-case audits; do not treat these fixtures as passing until exact-HEAD CI or local Go execution is available.
