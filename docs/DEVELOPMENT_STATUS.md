@@ -9309,3 +9309,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression with an early ordinary argument and an earlier nested callback parameter that both contribute evidence before a later nested callback shape failure. The test asserts the failed collection preserves pre-existing constraints and leaks neither new generic binding.
 - Implementation commit: `0e8bea1`; regression commit: `7056d3d`.
 - Verification remains pending: this session cannot run Go locally. GitHub Actions must be checked for the exact commits; prior failures have exposed no actionable step logs.
+
+## P7-809 — Nested function variance regression coverage (2026-12-05)
+
+- Added coverage for generic variables in callback parameter positions (contravariant upper bounds), callback return positions (covariant lower bounds), and nested callback parameters (double polarity reversal).
+- The upper-bound case checks that an existing numeric lower bound conflicts with a text upper bound and that both evidence paths are preserved.
+- This is regression coverage of the existing polarity traversal; no claim is made that all M function variance rules are now fully implemented.
+- Test commits: `fac0bf2`, `0821935`, `0995657`.
+- Verification remains pending: no local Go execution is available in this session.
