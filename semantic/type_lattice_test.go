@@ -50,3 +50,11 @@ func TestGreatestLowerBoundClosedAndOpenRecordIntersection(t *testing.T) {
 	if intersection.Kind != TypeRecord || intersection.Open || len(intersection.Fields) != 1 { t.Fatalf("unexpected closed/open intersection: %s", intersection.String()) }
 	if !IsAssignable(intersection, closed) || !IsAssignable(intersection, open) { t.Fatal("closed/open intersection must satisfy both operands") }
 }
+
+func TestGreatestLowerBoundClosedRecordsRequireExactFieldNames(t *testing.T) {
+	left := Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"id", Type:primitive("number")}}}
+	right := Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"name", Type:primitive("number")}}}
+	if got := GreatestLowerBound(left, right); got.Kind != TypeNever {
+		t.Fatalf("closed records with different field names must be disjoint, got %s", got.String())
+	}
+}
