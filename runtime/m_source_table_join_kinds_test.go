@@ -186,3 +186,20 @@ func TestMSourceTableJoinPreservesDuplicateKeyMultiplicityAndOrder(t *testing.T)
 		})
 	}
 }
+
+// P7-917: NestedJoin must retain duplicate matches in stable order, and
+// expansion must preserve unmatched left rows for a left-outer join.
+func TestMSourceTableNestedJoinPreservesDuplicateMatchesAndOrder(t *testing.T) {
+	source := `let
+		left = Table.FromRows({{1, "L1"}, {1, "L2"}, {2, "L3"}}, {"key", "leftValue"}),
+		right = Table.FromRows({{1, "R1"}, {1, "R2"}, {3, "R3"}}, {"otherKey", "rightValue"}),
+		nested = Table.NestedJoin(left, "key", right, "otherKey", "matches", JoinKind.LeftOuter),
+		expanded = Table.ExpandTableColumn(nested, "matches", {"rightValue"})
+	in
+		Table.ToRows(expanded)`
+	got := evalWithStandardLibrary(t, source).String()
+	want := `{{1, "L1", "R1"}, {1, "L1", "R2"}, {1, "L2", "R1"}, {1, "L2", "R2"}, {2, "L3", null}}`
+	if got != want {
+		t.Fatalf("NestedJoin + ExpandTableColumn result=%s, want %s", got, want)
+	}
+}
