@@ -9243,3 +9243,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - CI for the provenance code commit failed as workflow #8247; retry also failed. GitHub returned no job steps, log URL, or artifacts. No local Go test result is available.
 
 - CI for typed-diagnostic code commit `c6f2382`: workflow #8252 failed; the job again returned no step summaries, logs URL, or downloadable artifacts. The failed-job retry was requested; result not yet observable. Exact-HEAD tests remain unverified.
+
+
+## P7-803 — Detailed generic unification diagnostics (2026-12-05)
+
+- Added `unifyTypeVariablesDetailed`, returning an inspectable error while preserving the existing bool-returning `unifyTypeVariables` compatibility wrapper.
+- Added `GenericUnificationError` for constraint-collection and structural-unification failures, with `Unwrap` support.
+- Changed the internal candidate constraint-solving path to return errors rather than collapsing every solver failure to `false`; `GenericConstraintError` now reaches detailed callers unchanged.
+- Added tests for typed constraint-error propagation, atomic rollback, structural failure classification, and deterministic first-conflict selection by sorted generic variable name.
+- Exact-HEAD Go formatting/tests/race/vet and CI remain unverified; recent Actions jobs have failed without accessible step logs.
