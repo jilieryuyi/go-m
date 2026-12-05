@@ -5432,3 +5432,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Apply it consistently to incremental-plan diff collections, affected-member slices, nested SCC identities, and invalidation paths.
 - Extend regression tests to cover nil/empty distinctions and nested empty-container isolation.
 - P10-38: audit AST pointer ownership in graph/diff APIs, including edge-source references and source-AST retention; execute full and race-enabled suites in CI.
+
+## P10-38 — AST reference ownership across analysis clones
+
+- Expose `DependencyGraphDiff.Clone()` for callers retaining diffs independently of incremental plans.
+- Detach diff-owned slice storage while preserving nil/empty distinctions; retain previous/current AST declaration pointers by design.
+- Verify graph snapshot clones detach node/edge records and adjacency slices while preserving AST source/declaration pointer identity.
+- Document parser-owned AST lifetime, Go reachability, immutability requirements, and retirement by dropping obsolete graph/diff/plan references.
+- P10-39: audit semantic query return values and exported graph containers for borrowed-versus-detached ownership contracts; run unit, vet, race, and fuzz workflows on a live runner.
