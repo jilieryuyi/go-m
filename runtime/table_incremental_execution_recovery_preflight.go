@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 )
 
@@ -128,8 +129,14 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) PreflightRecovery() (Tabl
 			report.Issues = append(report.Issues, "journal changed during preflight audit")
 		}
 	}
+	if report.RejectedRecordCount > 0 {
+		report.Issues = append(report.Issues, "journal contains rejected operations requiring explicit policy review")
+	}
 	if report.ExecutingRecordCount+report.PendingRecordCount+report.RetryableRecordCount > 0 {
 		report.Issues = append(report.Issues, "journal contains non-committed operations requiring separate retry or ownership resolution")
+	}
+	if !reflect.DeepEqual(current, c.Run.Snapshot()) {
+		report.Issues = append(report.Issues, "scheduler state changed during preflight")
 	}
 	report.Ready = len(report.Issues) == 0
 	return report, nil
