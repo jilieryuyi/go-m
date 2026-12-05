@@ -98,6 +98,12 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 			if err != nil {
 				return Value{}, fmt.Errorf("List.Sort key selector item %d: %w", index, err)
 			}
+			// A host-backed selector can cancel the evaluation while it runs.
+			// Observe that cancellation before reading another source item or
+			// publishing a result for a single-item list.
+			if err := context.HostContext().Err(); err != nil {
+				return Value{}, fmt.Errorf("List.Sort key selector item %d: %w", index, err)
+			}
 		}
 		values = append(values, listRankedValue{item: item, key: key, index: index})
 		if int64(len(values)) > maxStandardListSize {
@@ -119,6 +125,12 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 			result, callErr := invokeMFunction(function, []Value{values[i].item, values[j].item}, context)
 			if callErr != nil {
 				compareErr = fmt.Errorf("List.Sort comparer items %d and %d: %w", values[i].index, values[j].index, callErr)
+				return false
+			}
+			// Match Table.Sort's cancellation boundary: a comparer may cancel
+			// its host context even when the current comparison succeeds.
+			if err := context.HostContext().Err(); err != nil {
+				compareErr = err
 				return false
 			}
 			number, ok := result.Number()
@@ -150,6 +162,11 @@ func listSortValue(list, criteria Value, context *EvaluationContext) (Value, err
 	})
 	if compareErr != nil {
 		return Value{}, fmt.Errorf("List.Sort: %w", compareErr)
+	}
+	// A canceled comparison may be the final comparator invocation (or sort
+	// may not invoke one for a zero/one-item list). Never publish after cancel.
+	if err := context.HostContext().Err(); err != nil {
+		return Value{}, fmt.Errorf("List.Sort: %w", err)
 	}
 	items := make([]Value, len(values))
 	for i, value := range values {
