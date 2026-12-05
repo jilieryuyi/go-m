@@ -164,6 +164,9 @@ func (r *TableIncrementalExecutionRun) Cancel() error {
 		state:=r.snapshot.Tasks[i].State
 		if state==TableIncrementalTaskPending||state==TableIncrementalTaskReady||state==TableIncrementalTaskRunning {
 			r.snapshot.Tasks[i].State=TableIncrementalTaskCancelled;r.snapshot.Tasks[i].FinishedAt=&now
+			r.snapshot.Tasks[i].LeaseOwner=""
+			r.snapshot.Tasks[i].LeaseToken=0
+			r.snapshot.Tasks[i].LeaseExpiresAt=nil
 		}
 	}
 	r.snapshot.State=TableIncrementalRunCancelled;r.snapshot.UpdatedAt=now
