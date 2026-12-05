@@ -9713,3 +9713,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a cache regression proving the equivalent set hits the stored inference result, while a change in provenance remains distinguishable.
 - Commit: `a4920bb` (implementation), `9c5b63e` (tests), plus documentation commits.
 - Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
+
+
+## P9-09 — Generic constraint merge and cached-solve equivalence (2026-12-05)
+
+- Added commutativity, associativity and idempotence regression tests for `GenericConstraintSet.Merge`, including provenance, lower/upper bounds and subtype relations.
+- Compared `Solve()` results and diagnostics for both associative merge groupings.
+- Added differential coverage for `SolveCached()` versus `Solve()` across relational propagation, upper-only unresolved variables and incompatible lower evidence.
+- Verified successful cached results are reused and failed solves are not cached.
+- Existing deep-copy coverage for recursive substitution graphs, concurrent coalescing, invalidation, FIFO behavior and panic cleanup remains in place.
+- Commit: `be3be57` (merge algebra tests), `1322706` (cached/uncached differential tests), plus documentation commits.
+- Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
