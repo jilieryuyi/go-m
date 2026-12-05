@@ -757,3 +757,47 @@ func TestRecordFromTableReleasesReservationsWhenIteratorCloseFails(t *testing.T)
 		t.Fatalf("close failure retained %d reservation bytes, want 0", got)
 	}
 }
+
+
+func TestRecordTableRoundTripPreservesOrderNullAndCaseDistinctNames(t *testing.T) {
+	original, err := RecordValue(
+		RecordField{Name: "A", Value: NullValue()},
+		RecordField{Name: "a", Value: NumberFromInt64(7)},
+		RecordField{Name: "tail", Value: TextValue("done")},
+	)
+	if err != nil { t.Fatal(err) }
+	tableValue, err := recordToTable([]Value{original}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, ok := tableValue.Table()
+	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	if got := table.ColumnNames(); len(got) != 2 || got[0] != "Name" || got[1] != "Value" {
+		t.Fatalf("Record.ToTable columns = %v", got)
+	}
+	ctx := NewEvaluationContext()
+	converted, err := recordFromTable([]Value{tableValue}, ctx)
+	if err != nil { t.Fatal(err) }
+	if got, want := converted.String(), original.String(); got != want {
+		t.Fatalf("round trip = %s, want %s", got, want)
+	}
+	fields, ok := converted.Record()
+	if !ok { t.Fatal("Record.FromTable result is not a record") }
+	if len(fields) != 3 || fields[0].Name != "A" || fields[1].Name != "a" || fields[2].Name != "tail" {
+		t.Fatalf("round-trip field order/names = %#v", fields)
+	}
+	if fields[0].Value.Kind() != KindNull { t.Fatalf("first value = %v, want null", fields[0].Value) }
+}
+
+func TestRecordTableRoundTripPreservesEmptyRecord(t *testing.T) {
+	original, err := RecordValue()
+	if err != nil { t.Fatal(err) }
+	tableValue, err := recordToTable([]Value{original}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, ok := tableValue.Table()
+	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	if got := table.ColumnNames(); len(got) != 2 || got[0] != "Name" || got[1] != "Value" {
+		t.Fatalf("empty Record.ToTable columns = %v", got)
+	}
+	converted, err := recordFromTable([]Value{tableValue}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if got := converted.String(); got != "[]" { t.Fatalf("empty round trip = %s, want []", got) }
+}
