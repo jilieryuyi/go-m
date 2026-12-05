@@ -68,7 +68,7 @@ func TestJoinOuterNullabilityIsIdempotentForAlreadyNullableColumns(t *testing.T)
 				}
 				synthesized := (name == "leftKey" || name == "leftPayload") && tc.leftSynthesized ||
 					(name == "rightKey" || name == "rightPayload") && tc.rightSynthesized
-				if column.Optional == synthesized {
+				if column.Optional != !synthesized {
 					t.Fatalf("%s Optional = %v; want %v", name, column.Optional, !synthesized)
 				}
 				if column.TypeName != nullableNumber.String() {
