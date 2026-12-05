@@ -19,6 +19,16 @@ const (
 	TableIncrementalTaskCancelled TableIncrementalTaskState = "cancelled"
 )
 
+// TableIncrementalTaskLease is a fencing credential for one task attempt.
+// LeaseToken is monotonically increased whenever ownership changes.
+type TableIncrementalTaskLease struct {
+	RunID string
+	PlanNodeID string
+	WorkerID string
+	Token uint64
+	ExpiresAt time.Time
+}
+
 type TableIncrementalRunState string
 
 const (
@@ -36,6 +46,9 @@ type TableIncrementalTaskStatus struct {
 	Error string `json:"error,omitempty"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	LeaseOwner string `json:"leaseOwner,omitempty"`
+	LeaseToken uint64 `json:"leaseToken,omitempty"`
+	LeaseExpiresAt *time.Time `json:"leaseExpiresAt,omitempty"`
 }
 
 type TableIncrementalExecutionRunSnapshot struct {
@@ -211,10 +224,142 @@ func (r *TableIncrementalExecutionRun) updateRunStateLocked() {
 	}
 }
 
+
+// ClaimReadyTaskWithLease atomically claims the lexically first ready task, or
+// reclaims the lexically first task whose previous lease has expired. The
+// returned token fences all later renew/complete operations by prior workers.
+func (r *TableIncrementalExecutionRun) ClaimReadyTaskWithLease(workerID string, duration time.Duration) (TableIncrementalTaskLease, bool, error) {
+	if r == nil {
+		return TableIncrementalTaskLease{}, false, fmt.Errorf("execution run is nil")
+	}
+	if workerID == "" {
+		return TableIncrementalTaskLease{}, false, fmt.Errorf("worker ID must not be empty")
+	}
+	if duration <= 0 {
+		return TableIncrementalTaskLease{}, false, fmt.Errorf("lease duration must be positive")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.snapshot.State == TableIncrementalRunCancelled || r.snapshot.State == TableIncrementalRunSucceeded || r.snapshot.State == TableIncrementalRunFailed {
+		return TableIncrementalTaskLease{}, false, nil
+	}
+	now := time.Now().UTC()
+	candidates := make([]string, 0)
+	for _, status := range r.snapshot.Tasks {
+		if status.State == TableIncrementalTaskReady ||
+			(status.State == TableIncrementalTaskRunning && status.LeaseExpiresAt != nil && !status.LeaseExpiresAt.After(now)) {
+			candidates = append(candidates, status.PlanNodeID)
+		}
+	}
+	sort.Strings(candidates)
+	if len(candidates) == 0 {
+		return TableIncrementalTaskLease{}, false, nil
+	}
+	id := candidates[0]
+	status := &r.snapshot.Tasks[r.taskIndex[id]]
+	if status.Attempt == int(^uint(0)>>1) {
+		return TableIncrementalTaskLease{}, false, fmt.Errorf("task %q attempt counter exhausted", id)
+	}
+	status.Attempt++
+	status.State = TableIncrementalTaskRunning
+	status.Error = ""
+	status.StartedAt = &now
+	status.FinishedAt = nil
+	status.LeaseOwner = workerID
+	status.LeaseToken = uint64(status.Attempt)
+	expires := now.Add(duration)
+	status.LeaseExpiresAt = &expires
+	r.snapshot.UpdatedAt = now
+	r.updateRunStateLocked()
+	return TableIncrementalTaskLease{RunID:r.snapshot.RunID, PlanNodeID:id, WorkerID:workerID, Token:status.LeaseToken, ExpiresAt:expires}, true, nil
+}
+
+// RenewTaskLease extends a lease only while its current fencing token is valid.
+func (r *TableIncrementalExecutionRun) RenewTaskLease(lease TableIncrementalTaskLease, duration time.Duration) (TableIncrementalTaskLease, error) {
+	if r == nil {
+		return TableIncrementalTaskLease{}, fmt.Errorf("execution run is nil")
+	}
+	if duration <= 0 {
+		return TableIncrementalTaskLease{}, fmt.Errorf("lease duration must be positive")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	status, err := r.validateTaskLeaseLocked(lease, time.Now().UTC())
+	if err != nil {
+		return TableIncrementalTaskLease{}, err
+	}
+	expires := time.Now().UTC().Add(duration)
+	status.LeaseExpiresAt = &expires
+	r.snapshot.UpdatedAt = time.Now().UTC()
+	lease.ExpiresAt = expires
+	return lease, nil
+}
+
+// CompleteTaskWithLease rejects expired or superseded workers. Downstream
+// systems must also validate the fencing token before accepting side effects.
+func (r *TableIncrementalExecutionRun) CompleteTaskWithLease(lease TableIncrementalTaskLease, taskErr error) error {
+	if r == nil {
+		return fmt.Errorf("execution run is nil")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	status, err := r.validateTaskLeaseLocked(lease, time.Now().UTC())
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	status.FinishedAt = &now
+	status.LeaseOwner = ""
+	status.LeaseExpiresAt = nil
+	if taskErr != nil {
+		status.State = TableIncrementalTaskFailed
+		status.Error = taskErr.Error()
+		r.skipDescendantsLocked(lease.PlanNodeID, now)
+	} else {
+		status.State = TableIncrementalTaskSucceeded
+		status.Error = ""
+	}
+	if r.snapshot.State != TableIncrementalRunCancelled {
+		if err := r.refreshReadyLocked(); err != nil {
+			return err
+		}
+	}
+	r.snapshot.UpdatedAt = now
+	r.updateRunStateLocked()
+	return nil
+}
+
+func (r *TableIncrementalExecutionRun) validateTaskLeaseLocked(lease TableIncrementalTaskLease, now time.Time) (*TableIncrementalTaskStatus, error) {
+	if lease.RunID == "" || lease.RunID != r.snapshot.RunID {
+		return nil, fmt.Errorf("task lease run ID mismatch")
+	}
+	index, ok := r.taskIndex[lease.PlanNodeID]
+	if !ok {
+		return nil, fmt.Errorf("unknown task %q", lease.PlanNodeID)
+	}
+	status := &r.snapshot.Tasks[index]
+	if status.State != TableIncrementalTaskRunning ||
+		status.LeaseOwner != lease.WorkerID ||
+		status.LeaseToken != lease.Token ||
+		status.LeaseExpiresAt == nil {
+		return nil, fmt.Errorf("%w: task %q lease has been superseded", ErrTableIncrementalTaskLeaseFenced, lease.PlanNodeID)
+	}
+	if !status.LeaseExpiresAt.After(now) {
+		return nil, fmt.Errorf("%w: task %q lease expired", ErrTableIncrementalTaskLeaseExpired, lease.PlanNodeID)
+	}
+	return status, nil
+}
+
+var (
+	ErrTableIncrementalTaskLeaseFenced = fmt.Errorf("incremental task lease fenced")
+	ErrTableIncrementalTaskLeaseExpired = fmt.Errorf("incremental task lease expired")
+)
+
 func cloneIncrementalTaskStatus(in TableIncrementalTaskStatus)TableIncrementalTaskStatus {
 	out:=in
 	if in.StartedAt!=nil{v:=*in.StartedAt;out.StartedAt=&v}
 	if in.FinishedAt!=nil{v:=*in.FinishedAt;out.FinishedAt=&v}
+	if in.LeaseExpiresAt!=nil{v:=*in.LeaseExpiresAt;out.LeaseExpiresAt=&v}
 	return out
 }
 func timePointer(v time.Time)*time.Time{return &v}
