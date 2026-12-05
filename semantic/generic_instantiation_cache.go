@@ -25,6 +25,7 @@ type GenericInstantiationCache struct {
 	entries map[string]Type
 	order []string
 	orderHead int
+	orderTombstones int
 	orderIndex map[string]int
 	capacity int
 	hits uint64
@@ -86,7 +87,7 @@ func (c *GenericInstantiationCache) Store(signature Type, substitution map[strin
 		c.orderIndex = make(map[string]int)
 	}
 	for len(c.entries) >= c.capacity {
-		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex)
+		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex)
 		if !ok {
 			break
 		}
@@ -108,7 +109,7 @@ func (c *GenericInstantiationCache) Delete(signature Type, substitution map[stri
 	key := genericInstantiationKey(signature, substitution)
 	c.mu.Lock()
 	delete(c.entries, key)
-	deleteGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex, key)
+	deleteGenericCacheFIFO(&c.order, &c.orderHead, &c.orderTombstones, c.orderIndex, key)
 	c.mu.Unlock()
 }
 
@@ -121,6 +122,7 @@ func (c *GenericInstantiationCache) Clear() {
 	c.entries = make(map[string]Type)
 	c.order = nil
 	c.orderHead = 0
+	c.orderTombstones = 0
 	c.orderIndex = make(map[string]int)
 	c.mu.Unlock()
 }
