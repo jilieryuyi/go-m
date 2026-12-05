@@ -393,3 +393,53 @@ func TestLazyRenameColumnsKeepsInputLazyAndRepeatable(t *testing.T) {
 		t.Fatalf("source opened %d times after two traversals; want 2", opens)
 	}
 }
+
+
+func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) {
+	row := mustRecord(t,
+		RecordField{Name: "id", Value: NumberFromInt64(7)},
+		RecordField{Name: "legacy", Value: TextValue("seven")},
+	)
+	source, err := NewTable([]TableColumn{{Name: "id"}, {Name: "legacy"}}, []Value{row})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lazy, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		return source.Iterate()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Two schema slots cost 96 bytes; the transform wrapper needs 64 bytes
+	// temporarily, leaving too little for the rebuilt two-field record.
+	first := NewEvaluationContextWithLimits(nil, 10, 96+64+71)
+	renamed, err := lazy.RenameColumnsWithContext(first, [][2]string{{"legacy", "current"}})
+	if err != nil {
+		t.Fatalf("construct RenameColumns: %v", err)
+	}
+	iterator, err := renamed.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(first); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("first Next = (ok=%t, err=%v), want transient byte-limit failure", ok, err)
+	}
+	if got := first.BytesConsumed(); got != 96 {
+		t.Fatalf("first context retained %d bytes after failed rename row; want schema-only 96", got)
+	}
+
+	retry := NewEvaluationContextWithLimits(nil, 10, 4096)
+	got, ok, err := iterator.Next(retry)
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok=%t, err=%v), want pending renamed row", ok, err)
+	}
+	value, found, fieldErr := got.FieldWithContext("current", retry)
+	if fieldErr != nil || !found || value.String() != "\\"seven\\"" {
+		t.Fatalf("retried renamed field = %v found=%t err=%v; want seven", value, found, fieldErr)
+	}
+	if _, ok, err := iterator.Next(retry); err != nil || ok {
+		t.Fatalf("post-retry Next = (ok=%t, err=%v), want clean exhaustion", ok, err)
+	}
+}
