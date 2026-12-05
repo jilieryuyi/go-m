@@ -5634,3 +5634,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify full and incremental sessions build graph indexes from their exact owned AST snapshot generation.
 - Document no concurrent caller-side AST mutation during snapshot construction.
 - Next: P10-66 stress incremental session creation while parent evaluation and caller environment mutation overlap; verify parent immutability and coherent child environment capture.
+
+
+## P10-66 — Concurrent session environment capture
+
+- Stress concurrent incremental child construction while a host binding transitions from declared/uninitialized to initialized.
+- Verify each child captures a coherent fingerprint/value generation and parent snapshots remain immutable.
+- Next: P10-67 add package/API documentation clarifying EvaluationSession immutability, AST/environment capture boundaries, and top-level versus per-member lazy evaluation.
