@@ -38,6 +38,21 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, list(s))),
 		},
 		{
+			Name: "List.Reverse", Category: "List",
+			Description: "Returns the elements of a list in reverse order.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
+		},
+		{
+			Name: "List.Buffer", Category: "List",
+			Description: "Buffers a list so it is evaluated once when consumed.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t))}, list(t))),
+		},
+		{
+			Name: "List.Distinct", Category: "List",
+			Description: "Returns a list with duplicate values removed.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("equationCriteria", AnyType())}, list(t))),
+		},
+		{
 			Name: "List.Combine", Category: "List",
 			Description: "Concatenates a list of lists into one list.",
 			Signature: typePointer(fn([]FunctionTypeParameter{param("lists", list(list(t)))}, list(t))),
@@ -224,5 +239,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v10", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v11", descriptors)
 }
