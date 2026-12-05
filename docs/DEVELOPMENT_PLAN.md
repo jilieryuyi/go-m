@@ -5091,3 +5091,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Treat user callback cancellation as an immediate terminal boundary during key extraction and comparator execution.
 - Next: verify CI and then consolidate shared scalar comparison behavior only after auditing current M compatibility rules and existing table/list tests.
+
+## P8-231 — Default scalar sort semantics
+
+- Consolidated List.Sort and Table.Sort default scalar ordering in `runtime/sort_compare.go`.
+- Next: verify CI, then extend comparison support only alongside explicit runtime representations for additional M scalar types (date/time/duration) and conformance tests.
