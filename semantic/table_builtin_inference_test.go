@@ -63,3 +63,27 @@ func TestTableBuiltinInferenceRejectsUnknownStaticColumn(t *testing.T) {
 		t.Fatalf("diagnostics = %#v, want one schema inference diagnostic", inferred.Diagnostics)
 	}
 }
+
+func TestTableBuiltinInferenceAcceptsRuntimeOptionalArguments(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.SelectColumns(Table.FromRecords({[ID = 1, Name = "Ada"]}), {"Name"}, 0)`)
+	want := "table<record{Name: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableAddColumnHonorsDeclaredColumnType(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.AddColumn(Table.FromRecords({[ID = 1]}), "Score", each [ID] + 10, type number)`)
+	want := "table<record{ID: number, Score: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableAddColumnRejectsIncompatibleDeclaredColumnType(t *testing.T) {
+	program, diagnostics := parser.Parse(`Table.AddColumn(Table.FromRecords({[ID = 1]}), "Score", each [ID] + 10, type text)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", diagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if inferred.Types[program.Expression].Kind != TypeUnknown {
+		t.Fatalf("incompatible declared type result = %s, want unknown", inferred.Types[program.Expression].String())
+	}
+	if len(inferred.Diagnostics) != 1 { t.Fatalf("diagnostics = %#v, want one type diagnostic", inferred.Diagnostics) }
+}
