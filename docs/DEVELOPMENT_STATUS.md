@@ -8004,3 +8004,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Extended the record defensive-copy regression and corrected snapshot list budget assertions for the P8-102 single-slot reservation model.
 - CI investigation: latest prior job metadata showed `runner_id: 0`, no steps, and a two-second lifetime; logs were unavailable (`BlobNotFound`). This indicates failure before a runner executed workflow steps, not a demonstrated Go test failure. Current commits still lack a successful CI result.
 - See `docs/P8-103.md`.
+
+## Latest continuation (2026-12-05, P8-104)
+
+- `Record.FromTable` now reserves retained field storage atomically before appending each field. The reservation covers conservative slice growth, record field/index overhead, and field-name bytes.
+- Finalization now transfers the locally owned field slice through `recordValueOwned`, avoiding a second complete field-slice copy while keeping public `RecordValue` defensive.
+- Added exact-budget and one-byte-short regressions: a one-character field requires 113 bytes; rejection consumes zero bytes. Iterator closure is checked on both paths.
+- Duplicate-name validation, streaming row consumption, and row-specific error context remain intact.
+- Exact-HEAD CI and local Go tests remain unconfirmed. Recent GitHub Actions jobs failed before runner startup (`runner_id` 0 and no steps), which is not evidence of a Go test failure.
+- See `docs/P8-104.md`.
