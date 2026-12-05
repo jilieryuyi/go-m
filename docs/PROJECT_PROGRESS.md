@@ -3136,3 +3136,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Formatting and Go tests have not been run in this session.
 
 - Follow-up hardening: both cache types now lazily initialize FIFO indexes where needed; regression coverage includes zero-value cache instances.
+
+
+## P7-846 — Coalesced generic inference cache misses (2026-12-05)
+
+- Added per-fingerprint in-flight coordination so concurrent generic inference cache misses share one solver execution.
+- Successful results are stored once using the precomputed fingerprint; failed results are shared with current waiters but are not cached.
+- Rechecked the cache under the flight mutex to close the miss-to-registration race.
+- Added cleanup for solver panics so waiters are released and later calls can retry; the leader's panic still propagates.
+- Added tests for concurrent coalescing, failure retry, panic cleanup, and cache recheck.
+- Formatting, full tests, and race tests have not been run in this session.
