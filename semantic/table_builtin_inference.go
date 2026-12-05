@@ -83,7 +83,6 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			aggregations = append(aggregations, TableGroupColumn{Name:columnName, Type:columnType})
 		}
 		result, err = GroupTableSchema(source, keys, aggregations)
-	switch name {
 	case "Table.SelectColumns", "Table.RemoveColumns":
 		columnArgument := byName["columns"]
 		if columnArgument == nil { return fallback }
