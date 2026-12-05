@@ -287,6 +287,9 @@ func collectBoundTypeDependencies(typ ast.TypeExpr, source *ast.SectionMember, r
 }
 
 func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember {
+	if graph == nil || len(graph.Nodes) == 0 {
+		return nil
+	}
 	index := 0
 	indices := make(map[*ast.SectionMember]int)
 	lowlink := make(map[*ast.SectionMember]int)
@@ -299,12 +302,22 @@ func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember 
 		indices[member], lowlink[member] = index, index
 		stack = append(stack, member)
 		onStack[member] = true
-		for _, dependency := range graph.Nodes[member].Dependencies {
-			if _, visited := indices[dependency]; !visited {
-				visit(dependency)
-				if lowlink[dependency] < lowlink[member] { lowlink[member] = lowlink[dependency] }
-			} else if onStack[dependency] && indices[dependency] < lowlink[member] {
-				lowlink[member] = indices[dependency]
+		node := graph.Nodes[member]
+		if node != nil {
+			for _, dependency := range node.Dependencies {
+				// Only traverse edges whose target is a valid node in this
+				// snapshot. Dangling and nil targets are ignored.
+				if dependency == nil || graph.Nodes[dependency] == nil {
+					continue
+				}
+				if _, visited := indices[dependency]; !visited {
+					visit(dependency)
+					if lowlink[dependency] < lowlink[member] {
+						lowlink[member] = lowlink[dependency]
+					}
+				} else if onStack[dependency] && indices[dependency] < lowlink[member] {
+					lowlink[member] = indices[dependency]
+				}
 			}
 		}
 		if lowlink[member] == indices[member] {
@@ -314,7 +327,9 @@ func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember 
 				stack = stack[:len(stack)-1]
 				onStack[last] = false
 				component = append(component, last)
-				if last == member { break }
+				if last == member {
+					break
+				}
 			}
 			sort.Slice(component, func(i, j int) bool {
 				return component[i].GetSpan().Start.Offset < component[j].GetSpan().Start.Offset
@@ -322,8 +337,13 @@ func stronglyConnectedComponents(graph *DependencyGraph) [][]*ast.SectionMember 
 			components = append(components, component)
 		}
 	}
-	for member := range graph.Nodes {
-		if _, visited := indices[member]; !visited { visit(member) }
+	for member, node := range graph.Nodes {
+		if member == nil || node == nil {
+			continue
+		}
+		if _, visited := indices[member]; !visited {
+			visit(member)
+		}
 	}
 	sort.Slice(components, func(i, j int) bool {
 		return components[i][0].GetSpan().Start.Offset < components[j][0].GetSpan().Start.Offset
