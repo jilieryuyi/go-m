@@ -30,6 +30,8 @@ func NewEvaluationSession(evaluator *Evaluator, program *ast.Program, environmen
 
 // NewEvaluationSessionWithMemberCache creates a new execution version and seeds
 // unchanged section members with previously validated immutable scalar values.
+// The caller must ensure relevant host bindings, builtin registries, and external
+// effect inputs are unchanged; the section dependency graph cannot fingerprint them.
 func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Program, environment *Environment, revision uint64, cache *MemberValueCache) (*EvaluationSession, error) {
 	if program == nil {
 		return nil, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
