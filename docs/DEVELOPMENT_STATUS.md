@@ -11539,3 +11539,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Latest inspected run: all five Go jobs have runner_id 0, empty runner names and steps; started_at equals creation time; smoke log is BlobNotFound; no artifacts.
 - Separate Netlify/Cursor check suites are queued with zero latest runs and are distinct from the Go workflow.
 - Root cause remains unconfirmed; no speculative Actions permission change made. No test pass claimed.
+
+
+## P9-74 — Collection signature graph validation and parameter-order correction
+
+- Extended signature type-graph validation from Table to both List and Table semantic builtins; added malformed graph cases for missing child nodes, empty names, duplicate fields/parameters, and invalid return metadata.
+- Removed the invalid assumption that optional parameters must be a trailing suffix. M callable binding validates omitted required parameters individually and supports named argument placement; a regression protects the accepted signature shape.
+- Code commit: e11a47cae226b27e229e708b0acfb67744cabe3c. Task note: docs/P9-74.md.
+- Actions run 47582576795 failed before runner allocation; all five jobs had runner_id 0 and no steps. No local Go toolchain run; no tests/gofmt/vet/race/fuzz pass claimed.
