@@ -459,6 +459,16 @@ func (g *DependencyGraph) MembersWithIdentity(identity MemberIdentity) []*ast.Se
 	return append([]*ast.SectionMember(nil), g.identityMembers[identity]...)
 }
 
+// IdentityCount returns the number of declarations matching identity without
+// allocating a detached member slice. Callers that only need uniqueness or
+// existence should prefer this over MembersWithIdentity.
+func (g *DependencyGraph) IdentityCount(identity MemberIdentity) int {
+	if g == nil || g.identityMembers == nil {
+		return 0
+	}
+	return len(g.identityMembers[identity])
+}
+
 // AffectedByIdentities resolves stable member identities in this graph and
 // returns their transitive reverse-dependency closure. This lets an editor
 // carry changed-member identities from an older parse into a newly built graph.
