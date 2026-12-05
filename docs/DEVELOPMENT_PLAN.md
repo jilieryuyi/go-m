@@ -4550,3 +4550,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Accept only full cleanup-before-begin or rejected-cleanup-after-begin; reject partial mutation.
 - Verify a subsequent publication under the new generation remains visible.
 - Validation status: regression committed; gofmt, full tests, race tests, vet, and exact-HEAD CI remain pending.
+
+
+## P7-736 — Cancellation-aware lineage revision coordinator
+
+- Implemented a per-execution-context revision lifecycle owner.
+- Superseding a revision cancels its context; publish/cleanup are serialized against cancellation and still protected by cache generation fencing.
+- Added lifecycle and isolation tests. Exact-HEAD CI validation pending.
