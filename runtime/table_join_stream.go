@@ -336,7 +336,11 @@ func (it *streamJoinIterator) loadLeft(ctx *EvaluationContext) (bool, error) {
 }
 
 func (it *streamJoinIterator) Next(ctx *EvaluationContext) (value Value, ok bool, resultErr error) {
-	if it.stats != nil { started := time.Now(); defer func() { it.stats.addOperatorElapsedAtNode("Join", it.nodeID, time.Since(started)) }() }
+	if stats := it.stats; stats != nil {
+		nodeID := it.nodeID
+		started := time.Now()
+		defer func() { stats.addOperatorElapsedAtNode("Join", nodeID, time.Since(started)) }()
+	}
 	if it.closed {
 		if it.terminalErr != nil { return Value{}, false, it.terminalErr }
 		return Value{}, false, nil
@@ -541,8 +545,12 @@ func (it *streamJoinIterator) Close() error {
 		it.closeErr = it.left.Close()
 		it.left = nil
 	}
-	// Release all retained build/probe references on close, including the
-	// materialized right table, hash buckets, match bitmap and current row.
+	// Release all retained build/probe references on close, including source
+	// tables, key/schema metadata, diagnostics and the materialized build side.
+	it.right = nil
+	it.leftKeys = nil
+	it.rightKeys = nil
+	it.leftColumns = nil
 	it.rightRows = nil
 	it.materializedRight = nil
 	if it.materializedRightReservation != nil {
@@ -562,6 +570,13 @@ func (it *streamJoinIterator) Close() error {
 	it.leftDone = false
 	it.matched = false
 	it.trackRight = false
+	it.stats = nil
+	it.nodeID = ""
+	it.index = 0
+	it.rightTailIndex = 0
+	it.candidateIndex = 0
+	it.outputReservedContext = nil
+	it.outputReservedBytes = 0
 	if it.indexReservation != nil {
 		it.indexReservation.Release()
 		it.indexReservation = nil
