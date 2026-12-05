@@ -32,6 +32,12 @@ func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 // unifyTypeVariablesDetailed applies generic constraints atomically and
 // returns inspectable diagnostics without publishing partial substitutions.
 func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type) error {
+	// The generic substitution map is a finite tree representation today.
+	// Reject recursive input graphs explicitly rather than allowing recursive
+	// structural descent to overflow the stack or publish partial bindings.
+	if typeGraphHasCycle(pattern) || typeGraphHasCycle(actual) {
+		return &GenericUnificationError{Stage: "recursive graph validation", Path: "recursive", Cause: fmt.Errorf("recursive types are not supported by generic unification")}
+	}
 	candidate := make(map[string]Type, len(variables))
 	for name, typ := range variables { candidate[name] = cloneType(typ) }
 	constraints := NewGenericConstraintSet()
@@ -183,41 +189,64 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 
 // genericTypeVariableNames collects distinct generic variables in a type tree.
 func genericTypeVariableNames(typ Type) []string {
- seen := make(map[string]bool)
- var names []string
- var visit func(Type)
- visit = func(current Type) {
-  if current.Kind == TypeVariable { if current.Name != "" && !seen[current.Name] { seen[current.Name] = true; names = append(names, current.Name) }; return }
-  if current.Item != nil { visit(*current.Item) }
-  if current.Row != nil { visit(*current.Row) }
-  if current.Return != nil { visit(*current.Return) }
-  for _, field := range current.Fields { visit(field.Type) }
-  for _, parameter := range current.Parameters { visit(parameter.Type) }
- }
- visit(typ)
- return names
+	seenNames := make(map[string]bool)
+	seenPointers := make(map[*Type]bool)
+	var names []string
+	var visitValue func(Type)
+	var visitPointer func(*Type)
+	visitPointer = func(current *Type) {
+		if current == nil || seenPointers[current] { return }
+		seenPointers[current] = true
+		visitValue(*current)
+	}
+	visitValue = func(current Type) {
+		if current.Kind == TypeVariable {
+			if current.Name != "" && !seenNames[current.Name] {
+				seenNames[current.Name] = true
+				names = append(names, current.Name)
+			}
+			return
+		}
+		visitPointer(current.Item)
+		visitPointer(current.Row)
+		visitPointer(current.Return)
+		for index := range current.Fields { visitValue(current.Fields[index].Type) }
+		for index := range current.Parameters { visitValue(current.Parameters[index].Type) }
+	}
+	visitValue(typ)
+	return names
 }
 // genericCallbackEvidenceVariableNames returns variables that can be
 // constrained by a callback's covariant result positions. Callback parameter
 // domains are contravariant and must not be treated as evidence.
 func genericCallbackEvidenceVariableNames(callback Type) []string {
 	if callback.Kind != TypeFunction || callback.Return == nil { return nil }
-	seen := make(map[string]bool)
+	seenNames := make(map[string]bool)
+	seenPointers := make(map[*Type]bool)
 	var names []string
-	var visit func(Type)
-	visit = func(current Type) {
+	var visitValue func(Type)
+	var visitPointer func(*Type)
+	visitPointer = func(current *Type) {
+		if current == nil || seenPointers[current] { return }
+		seenPointers[current] = true
+		visitValue(*current)
+	}
+	visitValue = func(current Type) {
 		if current.Kind == TypeVariable {
-			if current.Name != "" && !seen[current.Name] { seen[current.Name] = true; names = append(names, current.Name) }
+			if current.Name != "" && !seenNames[current.Name] {
+				seenNames[current.Name] = true
+				names = append(names, current.Name)
+			}
 			return
 		}
-		if current.Item != nil { visit(*current.Item) }
-		if current.Row != nil { visit(*current.Row) }
-		if current.Return != nil { visit(*current.Return) }
-		for _, field := range current.Fields { visit(field.Type) }
+		visitPointer(current.Item)
+		visitPointer(current.Row)
+		visitPointer(current.Return)
+		for index := range current.Fields { visitValue(current.Fields[index].Type) }
 		// Nested function parameter positions reverse variance and do not
 		// contribute callback result evidence.
 	}
-	visit(*callback.Return)
+	visitValue(*callback.Return)
 	return names
 }
 
@@ -225,7 +254,8 @@ func genericCallbackEvidenceVariableNames(callback Type) []string {
 // two concrete pieces of generic evidence disagree. An empty result means
 // the conflict is not attributable to a record field.
 func genericConstraintMismatchPath(left, right Type) string {
- return genericConstraintMismatchPathAt(left, right, "")
+	if typeGraphHasCycle(left) || typeGraphHasCycle(right) { return "recursive" }
+	return genericConstraintMismatchPathAt(left, right, "")
 }
 
 func genericConstraintMismatchPathAt(left, right Type, path string) string {
