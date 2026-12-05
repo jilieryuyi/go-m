@@ -238,7 +238,6 @@ func (s *GenericConstraintSet) Fingerprint() string {
 }
 
 
-// GenericInferenceCacheStats is a point-in-time snapshot of cache activity.
 // GenericInferenceCacheStats is a consistent snapshot of inference-cache
 // activity. Coalesced counts callers that joined an existing solve; SolveCalls
 // counts leader callbacks, and SolveErrors counts callback errors and panics.
