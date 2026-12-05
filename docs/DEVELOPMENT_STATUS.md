@@ -8834,3 +8834,6 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added tests for round-trip/reopen, create and increment, stale CAS, integrated checkpointing, checksum corruption, and fail-closed overwrite behavior.
 - Documented filesystem and side-effect limits: lock behavior depends on filesystem semantics; persisted metadata does not make external task side effects exactly-once.
 - Exact-HEAD CI, tests, race, vet, and formatting remain to be verified.
+
+
+- P7-746 CI follow-up: GitHub Actions run 7782 and subsequent runs fail immediately with `runner_id=0`, no executed steps, and unavailable job logs. This indicates the job did not reach a runner; it is not a test pass or a diagnosable source-level test failure. Go tests, race, vet, and formatting remain unverified.
