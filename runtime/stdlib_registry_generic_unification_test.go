@@ -39,12 +39,18 @@ func compareBuiltinTypeNode(expected, actual *semantic.Type, bindings map[string
 		if bound, ok := bindings[expected.Name]; ok {
 			return compareBuiltinTypeNode(&bound, actual, bindings, active)
 		}
+		if builtinTypeContainsVariable(actual, expected.Name, make(map[*semantic.Type]bool)) {
+			return true, false
+		}
 		bindings[expected.Name] = *actual
 		return true, true
 	}
 	if actual.Kind == semantic.TypeVariable {
 		if bound, ok := bindings[actual.Name]; ok {
 			return compareBuiltinTypeNode(expected, &bound, bindings, active)
+		}
+		if builtinTypeContainsVariable(expected, actual.Name, make(map[*semantic.Type]bool)) {
+			return true, false
 		}
 		bindings[actual.Name] = *expected
 		return true, true
@@ -129,5 +135,43 @@ func TestBuiltinTypeComparisonUsesConsistentGenericBindings(t *testing.T) {
 				t.Fatalf("comparison = (%t, %t), want (%t, %t)", comparable, matches, test.wantComparable, test.wantMatch)
 			}
 		})
+	}
+}
+
+
+// builtinTypeContainsVariable performs an occurs-check over a possibly
+// recursive type graph. The visited set prevents cycles from recursing forever.
+func builtinTypeContainsVariable(node *semantic.Type, name string, visited map[*semantic.Type]bool) bool {
+	if node == nil || visited[node] {
+		return false
+	}
+	visited[node] = true
+	if node.Kind == semantic.TypeVariable {
+		return node.Name == name
+	}
+	if builtinTypeContainsVariable(node.Item, name, visited) ||
+		builtinTypeContainsVariable(node.Row, name, visited) ||
+		builtinTypeContainsVariable(node.Return, name, visited) {
+		return true
+	}
+	for i := range node.Fields {
+		if builtinTypeContainsVariable(&node.Fields[i].Type, name, visited) {
+			return true
+		}
+	}
+	for i := range node.Parameters {
+		if builtinTypeContainsVariable(&node.Parameters[i].Type, name, visited) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestBuiltinTypeComparisonRejectsInfiniteGenericBindings(t *testing.T) {
+	variable := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	infinite := semantic.Type{Kind: semantic.TypeList, Item: &variable}
+	comparable, matches := compareBuiltinTypeWithBindings(variable, infinite)
+	if !comparable || matches {
+		t.Fatalf("infinite generic binding comparison = (%t, %t), want (true, false)", comparable, matches)
 	}
 }
