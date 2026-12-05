@@ -9734,3 +9734,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added an insertion-order regression that preserves bound-to-provenance association and checks stable conflict diagnostics.
 - Commit: `a5e02b0` (structural comparator), `2c65ce2` (ordering tests), `3e00a05` (provenance-correct test fixture), plus documentation commits.
 - Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
+
+
+## P9-11 — Structural identity for generic bounds (2026-12-05)
+
+- Lower and upper bound sets now deduplicate using canonical structural fingerprints rather than diagnostic strings.
+- Structurally equivalent function types with different formal parameter names retain one deterministic display representative.
+- Provenance paths are migrated and merged when a representative changes; subtype propagation applies the same canonical keys to source/target evidence and route metadata.
+- Added tests for lower/upper deduplication, insertion-order-independent representatives, merged provenance, and provenance surviving propagation into a downstream conflict.
+- Commit: `8cc6e86` (structural deduplication), `08e7cf8` (canonical provenance lookup), `7a07445` (representative and propagation handling), plus regression and documentation commits.
+- Exact-HEAD Go tests, gofmt, vet and race checks remain unverified because Actions jobs have not allocated a runner.
