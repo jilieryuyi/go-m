@@ -13,6 +13,7 @@ func popGenericCacheFIFO(order *[]string, head, tombstones *int, positions map[s
 			continue
 		}
 		delete(positions, key)
+		compactGenericCacheFIFO(order, head, tombstones, positions)
 		return key, true
 	}
 	compactGenericCacheFIFO(order, head, tombstones, positions)
