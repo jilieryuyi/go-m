@@ -10288,6 +10288,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P7-933 — Missing optional fields in NestedJoin keys
+
+- Added M-source coverage for Table.FromRecords normalizing an omitted join-key field with MissingField.UseNull.
+- Verifies normalized missing and explicitly NULL keys participate in the same nullable-key NestedJoin match, while non-NULL keys remain isolated.
+- Checks nested match counts against expanded output.
+- Runtime execution and exact-HEAD CI validation are pending; no test pass is claimed. See `runtime/m_source_nested_join_missing_optional_key_fields_test.go`.
+
 ## P7-932 — Nullable composite keys in multi-level NestedJoin
 
 - Added M-source coverage for composite keys with NULL components in distinct key positions.
