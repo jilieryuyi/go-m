@@ -4941,3 +4941,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Assert stable terminal errors across repeated Next and exactly-once upstream Close.
 - Runtime execution and exact-HEAD CI validation remain pending.
 - Next: audit nested/branching table adapters and add dual-failure coverage where ownership crosses iterator boundaries.
+
+## P8-208 — Nested ExpandTableColumn cleanup failure retention
+
+- Retain nested Close errors after nested iterator EOF and detachment.
+- Ensure later explicit Close replays nested and outer cleanup failures without closing either iterator twice.
+- Run focused and full runtime tests plus race validation when CI diagnostics are available.
+- Next: continue auditing nested adapters for ownership handoff and cleanup error retention.
