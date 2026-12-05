@@ -2982,3 +2982,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 
 - P7-820: bounded the generic inference cache with FIFO eviction (default capacity 256) and hit/miss/eviction snapshots. Added queue lifecycle and eviction regressions; exact-HEAD verification remains pending.
+
+
+- P7-821: integrated the inference cache through GenericConstraintSet.SolveCached. Successful substitutions are reused with copy isolation; failed solves remain uncached. Added hit/miss/failure/fallback regressions; verification remains pending.
