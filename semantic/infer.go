@@ -171,23 +171,50 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 			if positionalCount > len(fn.Parameters) {
 				in.addDiagnostic(fmt.Sprintf("function accepts at most %d positional arguments, got %d", len(fn.Parameters), positionalCount), n.GetSpan())
 			}
+			variables := make(map[string]Type)
+			actualTypes := make(map[*ast.Argument]Type, len(bindings))
+			boundArguments := make(map[*ast.Argument]struct{}, len(bindings))
+			// Infer ordinary arguments first. They establish generic variables
+			// used to type callback parameters in the second pass.
 			for _, binding := range bindings {
-				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) {
-					continue
-				}
+				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) { continue }
+				boundArguments[binding.argument] = struct{}{}
 				expected := fn.Parameters[binding.parameter].Type
+				if expected.Kind == TypeFunction { continue }
+				actual := in.infer(binding.argument.Value)
+				actualTypes[binding.argument] = actual
+				if !unifyTypeVariables(expected, actual, variables) && actual.Kind != TypeUnknown {
+					in.addDiagnostic("argument type "+actual.String()+" does not satisfy generic parameter type "+expected.String(), binding.argument.GetSpan())
+				}
+			}
+			// Callback arguments are inferred after substituting variables
+			// learned from data arguments (for example list<T> -> T=number).
+			for _, binding := range bindings {
+				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) { continue }
+				expected := substituteTypeVariables(fn.Parameters[binding.parameter].Type, variables)
+				if expected.Kind != TypeFunction { continue }
 				actual := in.inferArgument(binding.argument.Value, expected)
+				actualTypes[binding.argument] = actual
+				if !unifyTypeVariables(fn.Parameters[binding.parameter].Type, actual, variables) && actual.Kind != TypeUnknown {
+					in.addDiagnostic("callback type "+actual.String()+" does not satisfy generic parameter type "+fn.Parameters[binding.parameter].Type.String(), binding.argument.GetSpan())
+				}
+			}
+			// Validate every bound argument against the fully substituted
+			// parameter contract, after all callback return constraints exist.
+			for _, binding := range bindings {
+				if binding.argument == nil || binding.parameter < 0 || binding.parameter >= len(fn.Parameters) { continue }
+				actual, ok := actualTypes[binding.argument]
+				if !ok { actual = in.infer(binding.argument.Value) }
+				expected := substituteTypeVariables(fn.Parameters[binding.parameter].Type, variables)
 				if actual.Kind != TypeUnknown && expected.Kind != TypeUnknown && !IsAssignable(actual, expected) {
 					in.addDiagnostic("argument type "+actual.String()+" is not assignable to parameter type "+expected.String(), binding.argument.GetSpan())
 				}
 			}
-			boundArguments := make(map[*ast.Argument]struct{}, len(bindings))
-			for _, binding := range bindings { if binding.argument != nil { boundArguments[binding.argument] = struct{}{} } }
 			for _, argument := range n.Arguments {
 				if argument == nil { continue }
 				if _, checked := boundArguments[argument]; !checked { in.infer(argument.Value) }
 			}
-			if fn.Return != nil { typ = *fn.Return }
+			if fn.Return != nil { typ = substituteTypeVariables(*fn.Return, variables) }
 		} else {
 			for _, arg := range n.Arguments { if arg != nil { in.infer(arg.Value) } }
 		}
