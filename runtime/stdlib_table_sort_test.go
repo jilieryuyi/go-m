@@ -110,3 +110,19 @@ func TestStandardLibraryTableSortEmptyCriteriaPreservesTable(t *testing.T) {
 		t.Fatalf("Table.Sort with empty criteria = %s, want unchanged input %s", got, want)
 	}
 }
+
+
+func TestStandardLibraryTableSortRejectsExtraArguments(t *testing.T) {
+	table, err := TableFromRecords([]Value{mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tableSort([]Value{
+		TableValue(table),
+		ListValue(ListValue(TextValue("id"), NumberFromInt64(0))),
+		NullValue(),
+	}, NewEvaluationContext())
+	if err == nil {
+		t.Fatal("expected Table.Sort to reject an extra argument")
+	}
+}
