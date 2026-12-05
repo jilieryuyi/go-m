@@ -398,6 +398,10 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 	if in.resolution == nil { return UnknownType() }
 	binding := in.resolution.NodeBindings[node]
 	if binding == nil || binding.Symbol == nil { return UnknownType() }
+	if binding.Symbol.Kind == SymbolBuiltin {
+		if binding.Symbol.Builtin != nil && binding.Symbol.Builtin.Signature != nil { return cloneType(*binding.Symbol.Builtin.Signature) }
+		return UnknownType()
+	}
 	declaration := binding.Symbol.Declaration
 	if binding.Symbol.Kind == SymbolEach {
 		if contextual, ok := in.eachParameterTypes[declaration]; ok { return contextual }
@@ -417,10 +421,6 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 		if contextual, ok := in.eachParameterTypes[d]; ok { typ = contextual } else { typ = UnknownType() }
 	case *ast.SectionMember:
 		typ = in.infer(d.Value)
-	default:
-		if binding.Symbol.Builtin != nil && binding.Symbol.Builtin.Signature != nil {
-			typ = cloneType(*binding.Symbol.Builtin.Signature)
-		} else if binding.Symbol.Builtin != nil { typ = UnknownType() }
 	}
 	in.declarations[declaration] = typ
 	return typ
