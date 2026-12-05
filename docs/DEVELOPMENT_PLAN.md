@@ -4458,3 +4458,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - The projected plan records `SelectColumns` and its source table; selected columns inherit deep-cloned lineage, while columns without explicit lineage receive direct lineage.
 - Added `TestSelectColumnsWithContextKeepsLazyInputLazy`, asserting the source factory is not invoked during projection construction, the output remains lazy, nested lineage survives, and the projected row is correct.
 - Validation status: source changes and regression test committed; no local Go test runner was available. Recent GitHub Actions test jobs fail but expose no logs through the available interface, so CI cause remains undiagnosed.
+
+## P8-212 — Lazy SelectColumns zero-column parity
+
+- Align iterator-backed Table.SelectColumns with the eager contract for an empty projection: a non-empty table must fail rather than silently emit empty records.
+- Preserve laziness: do not open the source iterator while constructing the projection; defer the error until the first row is consumed.
+- Keep zero-column projection of an empty table valid, with an empty schema and no rows.
+- Add regression coverage for deferred failure, exactly-once source opening, and the empty-table case.
+- Validation status: implementation and regression test committed; exact-HEAD Go test and CI result still require confirmation.
