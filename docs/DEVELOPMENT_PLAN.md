@@ -4904,3 +4904,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep diagnostic semantics consistent with lower-bound conflict reporting.
 - Cover nested List/Record mismatches and evidence provenance.
 - Exact-HEAD Go validation remains pending.
+
+## P7-837 — Nested generic variable identity
+
+- Preserve type-variable identity recursively inside composite generic evidence.
+- Improve mismatch paths through List and Table nodes.
+- Cover distinct and identical nested variables plus combined structural paths.
+- Exact-HEAD Go validation remains pending.
