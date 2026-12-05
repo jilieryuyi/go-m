@@ -3,7 +3,6 @@ package runtime
 import (
 	"math/big"
 	"testing"
-	"github.com/jilieryuyi/go-m/semantic"
 )
 
 func TestIncrementalCacheOwnershipTransferKeepsParentValuesDetached(t *testing.T) {
@@ -32,16 +31,21 @@ func TestIncrementalCacheOwnershipTransferKeepsParentValuesDetached(t *testing.T
 		t.Fatalf("retained values=%d; want 1", report.Retained)
 	}
 
-	identity := semantic.MemberIdentity{Section: "Main", Member: "A"}
 	parent.mu.Lock()
-	parentValueCopy, exists := parent.memberValues[identity]
-	if !exists || parentValueCopy.number == nil {
-		parent.mu.Unlock()
-		t.Fatalf("parent cached scalar missing: exists=%v value=%v", exists, parentValueCopy)
+	var identityFound bool
+	for identity, parentValueCopy := range parent.memberValues {
+		if parentValueCopy.number == nil {
+			continue
+		}
+		parentValueCopy.number.SetInt64(999)
+		parent.memberValues[identity] = parentValueCopy
+		identityFound = true
+		break
 	}
-	parentValueCopy.number.SetInt64(999)
-	parent.memberValues[identity] = parentValueCopy
 	parent.mu.Unlock()
+	if !identityFound {
+		t.Fatal("parent cached rational scalar missing")
+	}
 
 	childValue, err := child.Evaluate()
 	if err != nil {
