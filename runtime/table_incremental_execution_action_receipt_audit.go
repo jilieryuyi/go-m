@@ -65,6 +65,25 @@ func (e *TableIncrementalExecutionRecoveryExecutor) AuditActionReceipts(
 		return report, fmt.Errorf("journal changed during receipt audit")
 	}
 
+	actionsByTask := make(map[string][]string)
+	for _, action := range plan.Actions {
+		actionsByTask[action.PlanNodeID] = append(actionsByTask[action.PlanNodeID], action.IdempotencyKey)
+	}
+	for taskID, keys := range actionsByTask {
+		manifest, err := c.CompletionManifests.LoadTaskCompletionManifest(plan.RunID, taskID)
+		if err != nil { return report, fmt.Errorf("load completion manifest for task %q: %w", taskID, err) }
+		if manifest.RunID != plan.RunID || manifest.PlanNodeID != taskID || len(manifest.OperationKeys) != len(keys) {
+			return report, fmt.Errorf("plan actions do not cover the complete manifest for task %q", taskID)
+		}
+		manifestKeys := make(map[string]struct{}, len(manifest.OperationKeys))
+		for _, key := range manifest.OperationKeys { manifestKeys[key] = struct{}{} }
+		for _, key := range keys {
+			if _, ok := manifestKeys[key]; !ok { return report, fmt.Errorf("plan action %q is absent from task %q manifest", key, taskID) }
+			delete(manifestKeys, key)
+		}
+		if len(manifestKeys) != 0 { return report, fmt.Errorf("plan omits operations from task %q manifest", taskID) }
+	}
+
 	seenTasks := make(map[string]struct{})
 	for _, action := range plan.Actions {
 		record, err := c.Results.Load(action.IdempotencyKey)
