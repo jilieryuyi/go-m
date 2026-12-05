@@ -11295,3 +11295,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added a five-version edit-session test covering value changes, declaration addition, dependency rewiring, and subsequent edits.
 - Every adjacent transition validates its own plan against the exact source pair; retained plans from earlier transitions must reject later target snapshots.
 - This covers plan lifecycle correctness across repeated rebuild/publication, not concurrent mutation or persistent cross-process versioning.
+
+
+## P10-45 — Analysis snapshot conformance and optional dependency pass
+
+- Added `AnalysisResult.Dependencies` as an optional graph field and `AnalyzeProgramWithDependencies`; default `AnalyzeProgram` remains graph-free.
+- Analysis snapshots clone the optional dependency graph while preserving its logical snapshot version and AST declaration identity.
+- Added a conformance matrix for nil/partial/full snapshots, nested lexical scopes, dependency-rich programs, duplicate declarations, and explicit builtin bindings.
+- CI execution is not yet verified; the latest known hosted workflow failed before executing job steps. No Go test pass is claimed.
