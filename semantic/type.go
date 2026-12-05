@@ -145,6 +145,16 @@ func TypeFromAST(source ast.TypeExpr) Type {
 
 func typePointer(value Type) *Type { return &value }
 
+// effectiveFunctionParameterType returns the complete argument domain of a
+// function parameter. M optional parameters implicitly include null even when
+// the underlying declared type is non-nullable.
+func effectiveFunctionParameterType(parameter FunctionTypeParameter) Type {
+	if parameter.Optional {
+		return NullableType(parameter.Type)
+	}
+	return parameter.Type
+}
+
 
 // SubstituteType replaces generic variables throughout a semantic type tree.
 // The operation is simultaneous: a replacement type is cloned as supplied
@@ -288,14 +298,8 @@ func functionAssignable(source, target Type) bool {
 		// M function-type conformance ignores formal parameter names.
 		// Names still matter when invoking a concrete function with named
 		// arguments, but they are not part of its compatibility signature.
-		targetParameterType := tp.Type
-		sourceParameterType := sp.Type
-		if tp.Optional {
-			targetParameterType = NullableType(targetParameterType)
-		}
-		if sp.Optional {
-			sourceParameterType = NullableType(sourceParameterType)
-		}
+		targetParameterType := effectiveFunctionParameterType(tp)
+		sourceParameterType := effectiveFunctionParameterType(sp)
 		if !functionParameterDomainAssignable(targetParameterType, sourceParameterType) { return false }
 	}
 	return functionReturnTypeAssignable(typeOrUnknown(source.Return), typeOrUnknown(target.Return))
@@ -358,7 +362,7 @@ func (t Type) String() string {
 		for _, parameter := range t.Parameters {
 			name := parameter.Name
 			if parameter.Optional { name = "optional " + name }
-			parts = append(parts, name + ": " + parameter.Type.String())
+			parts = append(parts, name + ": " + effectiveFunctionParameterType(parameter).String())
 		}
 		result := "unknown"
 		if t.Return != nil { result = t.Return.String() }
