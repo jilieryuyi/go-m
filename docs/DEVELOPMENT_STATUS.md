@@ -8821,3 +8821,6 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added a 24-writer regression proving exactly one writer wins for a shared expected version.
 - Durable adapters must enforce CAS in their own storage transaction. The memory store remains process-local.
 - Changes are committed; Go tests, race, vet, formatting, and CI remain unverified.
+
+
+- P7-745 validation follow-up: GitHub Actions workflow 7774 was triggered for the feature commit and failed. The job endpoint returned no step summaries and the log artifact was unavailable, so the failure cause could not be established. Do not treat tests, race, vet, or formatting as passed until a diagnostic run completes.
