@@ -4962,3 +4962,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify cancellation remains transient, the next attempt reopens the source, and retained byte reservations are released.
 - Next: cover cancellation during probe acquisition with cleanup failure and validate repeated cross-context retries.
 - Local runtime and exact-HEAD CI validation remain pending.
+
+## P8-211 — Probe-side cancellation retry
+
+- Verify a probe row fetched during a cancellation-triggering `Next` is retained for a fresh-context retry.
+- Ensure the source is not polled or reopened again for that row and is closed exactly once at EOF.
+- Next: exercise repeated context changes during lazy probe-key evaluation and pending output construction.
+- Local runtime and exact-HEAD CI validation remain pending.
