@@ -271,23 +271,102 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
 // compatible structural evidence is merged recursively. A fallback to any
 // caused by an actual conflict is rejected; explicit any remains valid.
 func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
+	left = normalizeGenericConstraintEvidence(left)
+	right = normalizeGenericConstraintEvidence(right)
 	if left.Kind == TypeUnknown { return cloneType(right), true }
 	if right.Kind == TypeUnknown { return cloneType(left), true }
 	if !genericConstraintEvidenceCompatible(left, right) {
 		return UnknownType(), false
 	}
-	return MergeTypes(left, right), true
+	return mergeCompatibleGenericConstraintEvidence(left, right), true
+}
+
+// normalizeGenericConstraintEvidence removes nullable wrappers that carry no
+// payload information. A nil nullable payload is treated like an unknown
+// annotation, not as a conflicting concrete type.
+func normalizeGenericConstraintEvidence(typ Type) Type {
+	if typ.Kind != TypeNullable { return typ }
+	if typ.Item == nil { return UnknownType() }
+	return NullableType(normalizeGenericConstraintEvidence(*typ.Item))
+}
+
+// mergeCompatibleGenericConstraintEvidence preserves the generic solver's
+// neutral-evidence rules recursively. MergeTypes is a general common-supertype
+// operation where unknown widens to any; generic evidence instead treats
+// unknown and never as neutral, including inside containers.
+func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
+	left = normalizeGenericConstraintEvidence(left)
+	right = normalizeGenericConstraintEvidence(right)
+	if left.Kind == TypeUnknown { return cloneType(right) }
+	if right.Kind == TypeUnknown { return cloneType(left) }
+	if left.Kind == TypeNever { return cloneType(right) }
+	if right.Kind == TypeNever { return cloneType(left) }
+	if left.Kind == TypeAny || right.Kind == TypeAny { return AnyType() }
+
+	if left.Kind == TypeNullable || right.Kind == TypeNullable || left.Kind == TypeNull || right.Kind == TypeNull {
+		leftNullable, rightNullable := left.Kind == TypeNullable, right.Kind == TypeNullable
+		if leftNullable { left = typeOrUnknown(left.Item) }
+		if rightNullable { right = typeOrUnknown(right.Item) }
+		if left.Kind == TypeNull && right.Kind == TypeNull { return Type{Kind: TypeNull} }
+		merged := mergeCompatibleGenericConstraintEvidence(left, right)
+		if leftNullable || rightNullable || left.Kind == TypeNull || right.Kind == TypeNull {
+			return NullableType(merged)
+		}
+		return merged
+	}
+
+	switch left.Kind {
+	case TypeList:
+		item := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Item), typeOrUnknown(right.Item))
+		return Type{Kind: TypeList, Item: typePointer(item)}
+	case TypeTable:
+		row := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Row), typeOrUnknown(right.Row))
+		return Type{Kind: TypeTable, Row: typePointer(row)}
+	case TypeRecord:
+		fields := make([]TypeField, 0, len(left.Fields)+len(right.Fields))
+		rightFields := make(map[string]TypeField, len(right.Fields))
+		leftNames := make(map[string]struct{}, len(left.Fields))
+		for _, field := range right.Fields { rightFields[field.Name] = field }
+		for _, field := range left.Fields {
+			leftNames[field.Name] = struct{}{}
+			if other, ok := rightFields[field.Name]; ok {
+				fields = append(fields, TypeField{Name:field.Name, Type:mergeCompatibleGenericConstraintEvidence(field.Type, other.Type), Optional:field.Optional || other.Optional})
+			} else {
+				fields = append(fields, TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:true})
+			}
+		}
+		for _, field := range right.Fields {
+			if _, exists := leftNames[field.Name]; !exists {
+				fields = append(fields, TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:true})
+			}
+		}
+		return Type{Kind:TypeRecord, Fields:fields, Open:left.Open || right.Open}
+	case TypeFunction:
+		merged := Type{Kind:TypeFunction}
+		for index := range left.Parameters {
+			lp, rp := left.Parameters[index], right.Parameters[index]
+			parameter, _ := intersectParameterDomains(effectiveFunctionParameterType(lp), effectiveFunctionParameterType(rp))
+			name := lp.Name
+			if name != rp.Name { name = "" }
+			merged.Parameters = append(merged.Parameters, FunctionTypeParameter{Name:name, Type:parameter, Optional:lp.Optional && rp.Optional})
+		}
+		result := mergeCompatibleGenericConstraintEvidence(typeOrUnknown(left.Return), typeOrUnknown(right.Return))
+		merged.Return = typePointer(result)
+		return merged
+	default:
+		return MergeTypes(left, right)
+	}
 }
 
 // genericConstraintEvidenceCompatible checks compatibility recursively before
-// MergeTypes widens incompatible nested positions to any. Explicit any and
-// unknown evidence remain permissive; concrete conflicts do not.
+// widening incompatible nested positions. Explicit any and unknown evidence
+// remain permissive; concrete conflicts do not.
 func genericConstraintEvidenceCompatible(left, right Type) bool {
+	left = normalizeGenericConstraintEvidence(left)
+	right = normalizeGenericConstraintEvidence(right)
 	if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny {
 		return true
 	}
-	// Never contributes no concrete values, so it cannot conflict with
-	// another piece of evidence for the same generic variable.
 	if left.Kind == TypeNever || right.Kind == TypeNever { return true }
 	if left.Kind == TypeNullable && left.Item != nil {
 		if right.Kind == TypeNull { return true }
@@ -298,24 +377,20 @@ func genericConstraintEvidenceCompatible(left, right Type) bool {
 		if left.Kind == TypeNull { return true }
 		right = *right.Item
 	}
-	if left.Kind == TypeNull || right.Kind == TypeNull { return left.Kind == right.Kind || left.Kind == TypeNull || right.Kind == TypeNull }
+	if left.Kind == TypeNull || right.Kind == TypeNull { return true }
 	if left.Kind != right.Kind { return false }
 	switch left.Kind {
 	case TypePrimitive, TypeVariable:
 		return left.Name == right.Name
 	case TypeList:
-		if left.Item == nil || right.Item == nil { return true }
-		return genericConstraintEvidenceCompatible(*left.Item, *right.Item)
+		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Item), typeOrUnknown(right.Item))
 	case TypeTable:
-		if left.Row == nil || right.Row == nil { return true }
-		return genericConstraintEvidenceCompatible(*left.Row, *right.Row)
+		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Row), typeOrUnknown(right.Row))
 	case TypeRecord:
 		rightFields := make(map[string]TypeField, len(right.Fields))
 		for _, field := range right.Fields { rightFields[field.Name] = field }
 		for _, field := range left.Fields {
-			if other, ok := rightFields[field.Name]; ok && !genericConstraintEvidenceCompatible(field.Type, other.Type) {
-				return false
-			}
+			if other, ok := rightFields[field.Name]; ok && !genericConstraintEvidenceCompatible(field.Type, other.Type) { return false }
 		}
 		return true
 	case TypeFunction:
