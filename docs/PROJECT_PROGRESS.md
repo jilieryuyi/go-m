@@ -3594,3 +3594,8 @@ A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List
 - Corrected two concrete semantic/runtime signature mismatches: removed unsupported `columnType` from Table.AddIndexColumn and declared runtime-supported optional `keyEqualityComparers` on Table.NestedJoin.
 - Bumped semantic registry revision to generic-v13 and added targeted parameter-name/optionality conformance tests.
 - Changes are committed; no local Go test execution is available, and the final commit's CI result is pending.
+
+
+## CI follow-up
+
+The final test commit triggered Actions run `47582804823`. All five jobs completed as failures with `runner_id=0`, empty runner names, and zero steps. This is a runner-allocation failure, not a Go compilation or test result. The root cause is not established. No Go test, gofmt, race, vet, or fuzz pass is claimed.
