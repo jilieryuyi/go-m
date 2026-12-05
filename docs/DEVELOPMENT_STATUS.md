@@ -9973,3 +9973,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verified concrete generic substitution and exact structural provenance path.
 - Added conflicting nested evidence coverage for mismatch-path reporting and preservation of both source paths.
 - Tests are committed; execution remains unverified while Actions jobs fail before runner allocation.
+
+## P27 — Type merge algebraic properties
+
+- Added finite property-style coverage for commutativity, idempotence, and associativity of `MergeTypes`.
+- Covered Never, Null, primitive, nullable, List, Record, Table, and Function shapes.
+- Excluded Any/Unknown because the current merge contract intentionally widens either to Any.
+- Test execution remains unverified due to Actions runner allocation failure.
