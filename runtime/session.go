@@ -32,6 +32,32 @@ func NewEvaluationSession(evaluator *Evaluator, program *ast.Program, environmen
 	return NewEvaluationSessionWithMemberCache(evaluator, program, environment, revision, nil)
 }
 
+var ErrNilPreviousSession = fmt.Errorf("incremental evaluation requires a previous session")
+
+// NewIncrementalEvaluationSession compares the previous and current programs,
+// filters the previous Session's completed scalar values through the semantic
+// invalidation closure, and creates the next immutable Session.
+func NewIncrementalEvaluationSession(previous *EvaluationSession, program *ast.Program, environment *Environment, revision uint64) (*EvaluationSession, semantic.DependencyGraphDiff, error) {
+	if previous == nil || previous.program == nil {
+		return nil, semantic.DependencyGraphDiff{}, ErrNilPreviousSession
+	}
+	if program == nil {
+		return nil, semantic.DependencyGraphDiff{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
+	}
+	if program.HasSyntaxErrors {
+		return nil, semantic.DependencyGraphDiff{}, ErrProgramHasSyntaxErrors
+	}
+	previousGraph := semantic.BuildDependencyGraph(previous.program, semantic.Resolve(previous.program))
+	currentGraph := semantic.BuildDependencyGraph(program, semantic.Resolve(program))
+	diff := semantic.CompareDependencyGraphs(previousGraph, currentGraph)
+	cache := previous.ExportCompletedMemberValues().RetainUnchanged(diff, previousGraph, currentGraph)
+	session, err := NewEvaluationSessionWithMemberCache(previous.evaluator, program, environment, revision, cache)
+	if err != nil {
+		return nil, diff, err
+	}
+	return session, diff, nil
+}
+
 // NewEvaluationSessionWithMemberCache creates a new execution version and seeds
 // unchanged section members with previously validated immutable scalar values.
 // The caller must ensure relevant host bindings, builtin registries, and external
