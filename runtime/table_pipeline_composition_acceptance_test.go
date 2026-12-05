@@ -385,3 +385,85 @@ func TestWindowFilterProjectPreservesSourceAndCloseErrorChain(t *testing.T) {
 		t.Fatalf("LastError=%q; want both causal messages", got.LastError)
 	}
 }
+
+
+// P7-912: public traversal counters count attempts, failures, and delivered
+// rows independently; operator counters advance only when a retained row is
+// committed through the corresponding operator after cancellation recovery.
+func TestWindowFilterProjectStatsCheckpointAcrossCancellation(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "keep", Value: LogicalValue(true)}),
+	}
+	host, cancel := context.WithCancel(context.Background())
+	sourceIterator := &pipelineCancelAtReadIterator{
+		rows: rows,
+		cancelAt: map[int]context.CancelFunc{1: cancel},
+	}
+	predicateCalls := 0
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "keep"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	window, err := source.SliceRowsLazy(0, -1)
+	if err != nil { t.Fatal(err) }
+	filtered, err := window.SelectRowsLazy(FunctionValue(&NativeFunction{
+		Name: "CountStatsPredicate",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			predicateCalls++
+			keep, found := args[0].Field("keep")
+			if !found { return Value{}, ErrTypeMismatch }
+			value, valid := keep.Logical()
+			if !valid { return Value{}, ErrTypeMismatch }
+			return LogicalValue(value), nil
+		},
+	}))
+	if err != nil { t.Fatal(err) }
+	projected, err := filtered.SelectColumnsLazy([]string{"id"})
+	if err != nil { t.Fatal(err) }
+	iterator, stats, err := projected.IterateWithStats()
+	if err != nil { t.Fatal(err) }
+
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled Next: ok=%t err=%v; want context.Canceled", ok, err)
+	}
+	afterCancel := stats.Snapshot()
+	if afterCancel.NextCalls != 1 || afterCancel.NextErrors != 1 || afterCancel.RowsReturned != 0 {
+		t.Fatalf("stats after cancellation=%#v; want calls=1 errors=1 rows=0", afterCancel)
+	}
+	if afterCancel.Operators["Window"].RowsOut != 0 ||
+		afterCancel.Operators["Filter"].PredicateEvaluations != 0 ||
+		afterCancel.Operators["Project"].RowsOut != 0 {
+		t.Fatalf("operator counters advanced before row commit: %#v", afterCancel.Operators)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("resumed Next: ok=%t err=%v", ok, err) }
+	id, found := row.Field("id")
+	if !found || id.String() != "1" { t.Fatalf("resumed id=%v found=%t; want 1", id, found) }
+	afterRow := stats.Snapshot()
+	if afterRow.NextCalls != 2 || afterRow.NextErrors != 1 || afterRow.RowsReturned != 1 {
+		t.Fatalf("stats after resumed row=%#v; want calls=2 errors=1 rows=1", afterRow)
+	}
+	if predicateCalls != 1 || afterRow.Operators["Window"].RowsIn != 1 ||
+		afterRow.Operators["Window"].RowsOut != 1 ||
+		afterRow.Operators["Filter"].RowsIn != 1 ||
+		afterRow.Operators["Filter"].RowsOut != 1 ||
+		afterRow.Operators["Filter"].PredicateEvaluations != 1 ||
+		afterRow.Operators["Project"].RowsIn != 1 ||
+		afterRow.Operators["Project"].RowsOut != 1 {
+		t.Fatalf("operator counters after resume=%#v predicateCalls=%d", afterRow.Operators, predicateCalls)
+	}
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v", ok, err)
+	}
+	final := stats.Snapshot()
+	if final.NextCalls != 3 || final.NextErrors != 1 || final.RowsReturned != 1 || !final.Closed {
+		t.Fatalf("final stats=%#v; want calls=3 errors=1 rows=1 closed", final)
+	}
+	if sourceIterator.index != 1 || sourceIterator.closeCalls != 1 || predicateCalls != 1 {
+		t.Fatalf("source/predicate lifecycle: reads=%d closes=%d predicates=%d; want 1/1/1",
+			sourceIterator.index, sourceIterator.closeCalls, predicateCalls)
+	}
+}
