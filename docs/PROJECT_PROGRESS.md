@@ -2529,3 +2529,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-716: strengthened incremental path semantics for partial branch replacement and normalized duplicate affected-output names. Regression tests assert sibling-route reuse, shared-ancestor invalidation, removed-node filtering, and one-time path accounting. Overall M compatibility estimate remains approximately 38% (33–43%, low confidence); no test pass or compatibility increase is claimed.
+
+
+- P7-717: introduced an explicit invalidation overlay in revision execution planning. Invalidated final nodes can no longer be accepted as reusable based solely on a cache hit; stale invalidation IDs are rejected, and unaffected cached dependencies remain reusable. Compatibility estimate remains approximately 38% (33–43%, low confidence); tests are not yet verified.
