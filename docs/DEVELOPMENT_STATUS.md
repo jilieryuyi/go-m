@@ -9165,3 +9165,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Function parameter domains are intentionally excluded from callback-result evidence paths because they are contravariant; this avoids attributing a result-inference conflict to a callback input annotation.
 - Added regression tests for nested covariant return paths and parameter-domain exclusion.
 - Verification: implementation and tests committed; exact-HEAD gofmt, unit tests, race detector, vet, and CI have not yet been verified. No passing test claim is made.
+
+
+## P7-796 — Nested callback variance regression coverage (2026-12-05)
+
+- Added regression coverage for mismatch paths propagated through multiple callback return layers, including a nested record field path such as `return.Next.return.Value`.
+- Added coverage ensuring nested callback parameter-domain differences do not produce covariant result-evidence paths.
+- Added coverage for a function return-presence mismatch, reported at the `return` path.
+- The current implementation already recursively follows function return positions while excluding parameter domains; this phase locks that behavior down at deeper nesting levels.
+- Exact-HEAD gofmt, semantic package tests, full test suite, race detector, vet, and CI remain unverified. No passing test claim is made.
