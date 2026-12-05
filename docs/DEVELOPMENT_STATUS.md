@@ -10191,3 +10191,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verified exact Window, Filter, and Project row counters, including skipped/rejected rows and predicate evaluations, as well as the public delivered-row count and iterator closure.
 - This protects both logical field visibility and observability when the runtime fuses filter/project execution.
 - Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-909.md`.
+
+## P7-910 — Composed pipeline early-close lifecycle
+
+- Added a regression for closing a Window → Filter → Project iterator after the source returns a row and cancels the active context.
+- The test verifies that the predicate is not invoked, pending state is abandoned safely, repeated Close is idempotent, and the upstream source closes exactly once.
+- Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-910.md`.
