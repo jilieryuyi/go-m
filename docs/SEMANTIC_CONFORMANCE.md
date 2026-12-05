@@ -197,3 +197,8 @@ SCC decomposition deduplicates forward and reverse adjacency through per-vertex 
 ## P44 — Relation graph cache contract
 
 The SCC condensation graph is derived exclusively from subtype relations and is cached against a relation version. Adding bound evidence does not alter graph topology. New relations invalidate the snapshot. Public graph results are detached copies; callers cannot mutate the internal cache through returned slices. The constraint set remains externally synchronized mutable state, not a concurrent-mutation-safe object.
+
+
+## P45 — Constraint propagation scheduling
+
+Propagation arcs are processed by a deterministic priority worklist ranked by bound direction and SCC condensation order. Lower-bound propagation follows the DAG forward; upper-bound propagation follows it backward. Cyclic components still use repeated local edge propagation until no bound or provenance improvement remains. Scheduling order must not alter inferred substitutions, conflict selection guarantees, or diagnostic provenance.
