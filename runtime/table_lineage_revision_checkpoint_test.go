@@ -265,3 +265,20 @@ func TestMemoryTableLineageRevisionCheckpointStoreAllowsCancellationBeforeCommit
 		t.Fatalf("cancelled -> committed error = %v, want transition error", err)
 	}
 }
+
+
+func TestMemoryTableLineageRevisionCheckpointStoreAllowsDirectCommit(t *testing.T) {
+	store := NewMemoryTableLineageRevisionCheckpointStore()
+	checkpoint := TableLineageRevisionCheckpoint{
+		ExecutionContext: "tenant-direct-commit",
+		Generation:       11,
+		State:            TableLineageRevisionCheckpointRunning,
+	}
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatal(err)
+	}
+	checkpoint.State = TableLineageRevisionCheckpointCommitted
+	if err := store.Save(checkpoint); err != nil {
+		t.Fatalf("running -> committed failed: %v", err)
+	}
+}
