@@ -315,6 +315,20 @@ func (s *EvaluationSession) AffectedDependencyComponents(changed ...semantic.Mem
 	return result
 }
 
+// AffectedDependencyComponentsForDiff projects a semantic graph diff onto
+// this session's current dependency-first SCC schedule. The previous session
+// supplies the old graph needed to preserve consumers of removed declarations.
+func (s *EvaluationSession) AffectedDependencyComponentsForDiff(previous *EvaluationSession, diff semantic.DependencyGraphDiff) [][]semantic.MemberIdentity {
+	if s == nil || s.dependencyGraph == nil {
+		return nil
+	}
+	var previousGraph *semantic.DependencyGraph
+	if previous != nil {
+		previousGraph = previous.dependencyGraph
+	}
+	return diff.AffectedComponents(previousGraph, s.dependencyGraph)
+}
+
 // DependencyComponents returns the session's immutable dependency schedule as
 // stable member identities. Each inner slice is one strongly connected
 // component; dependencies precede their consumers. The returned slices are
