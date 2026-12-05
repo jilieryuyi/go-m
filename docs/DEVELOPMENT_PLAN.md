@@ -5440,3 +5440,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify graph snapshot clones detach node/edge records and adjacency slices while preserving AST source/declaration pointer identity.
 - Document parser-owned AST lifetime, Go reachability, immutability requirements, and retirement by dropping obsolete graph/diff/plan references.
 - P10-39: audit semantic query return values and exported graph containers for borrowed-versus-detached ownership contracts; run unit, vet, race, and fuzz workflows on a live runner.
+
+## P10-39 — Detached semantic query results
+
+- Audit dependency graph query APIs for borrowed internal slices versus caller-owned results.
+- Fix `CyclicComponents` to detach both outer and inner component slices while preserving shared AST declaration pointers.
+- Add mutation-isolation regression coverage and document container ownership for dependency graph query results.
+- P10-40: audit semantic model and analysis outputs for exposed mutable maps/slices and cached type graph aliases; add detached accessors only where justified by concrete callers and tests.
