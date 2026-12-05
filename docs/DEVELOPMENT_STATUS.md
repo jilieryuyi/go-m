@@ -10769,3 +10769,7 @@ Extended the standard library registry to v3 with `Table.TransformColumnTypes`, 
 Added static inference for `Table.ExpandRecordColumn` and `Table.ExpandListColumn`. Record expansion replaces the nested record column at its position, preserving nested field type and optional metadata; list expansion projects its element type onto the retained column. Updated registry to v4 and completed the `Table.AddIndexColumn` optional `columnType` declaration/inference. Added source-level and direct schema tests. Tests have not yet been executed; verify the Actions run for the final commit.
 
 P9-39 follow-up: static column type inference now recognizes common M type constants (including numeric, text, logical, date/time, binary, and any types), not only `type ...` AST expressions. This is used by `Table.TransformColumnTypes`, `Table.AddIndexColumn`, and `Table.AddColumn` declared types.
+
+## P9-40 — Table join schema inference (2026-12-06)
+
+Added semantic inference and registry v5 signatures for `Table.NestedJoin` and `Table.Join`. Static text/list keys are validated; NestedJoin adds a nested right-table column, while Join merges row fields and coalesces same-named corresponding keys. Other name collisions are diagnosed. Dynamic keys and runtime join behavior remain outside this inference layer. Added source-level and direct schema tests. An earlier associated Actions run failed, and its logs were unavailable; latest follow-up run is pending/not yet visible. Do not claim validation success.
