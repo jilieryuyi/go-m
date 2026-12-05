@@ -334,9 +334,16 @@ func TestNestedJoinRejectsMultipleComparerLists(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	comparer := FunctionValue(&NativeFunction{
+		Name: "ValidDuplicateComparerList",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Contextual: func([]Value, *EvaluationContext) (Value, error) {
+			return NumberFromInt64(0), nil
+		},
+	})
 	_, err = left.NestedJoin(NewEvaluationContext(), right,
 		[]string{"id"}, []string{"key"}, "matches", JoinKindInner,
-		nil, nil,
+		[]Value{comparer}, []Value{comparer},
 	)
 	if err == nil {
 		t.Fatal("NestedJoin silently accepted multiple comparer lists; want argument error")
