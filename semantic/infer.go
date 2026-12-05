@@ -804,6 +804,8 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 			return Type{Kind: TypeTable, Row: typePointer(row)}, true
 		case TypeRecord:
 			return narrowerRecordParameterType(a, b)
+		case TypeFunction:
+			return narrowerFunctionValueType(a, b)
 		}
 	}
 	if IsAssignable(a, b) { return cloneType(a), true }
@@ -916,5 +918,33 @@ func narrowerRecordParameterType(a, b Type) (Type, bool) {
 			Name: right.Name, Type: cloneType(right.Type), Optional: right.Optional,
 		})
 	}
+	return result, true
+}
+
+
+// narrowerFunctionValueType computes a representable intersection of two
+// callable-value types. A value satisfying both contracts must accept the
+// union of their argument domains (parameter types are contravariant), while
+// its result must satisfy both return contracts (covariant intersection).
+func narrowerFunctionValueType(a, b Type) (Type, bool) {
+	if len(a.Parameters) != len(b.Parameters) { return Type{}, false }
+	result := Type{Kind: TypeFunction, Parameters: make([]FunctionTypeParameter, len(a.Parameters))}
+	for index, left := range a.Parameters {
+		right := b.Parameters[index]
+		if left.Name != right.Name { return Type{}, false }
+		parameter, ok := joinNestedBranchTypes(
+			effectiveFunctionParameterType(left),
+			effectiveFunctionParameterType(right),
+		)
+		if !ok { return Type{}, false }
+		result.Parameters[index] = FunctionTypeParameter{
+			Name: left.Name,
+			Type: parameter,
+			Optional: left.Optional || right.Optional,
+		}
+	}
+	returnType, ok := narrowerFunctionParameterType(typeOrUnknown(a.Return), typeOrUnknown(b.Return))
+	if !ok { return Type{}, false }
+	result.Return = typePointer(returnType)
 	return result, true
 }
