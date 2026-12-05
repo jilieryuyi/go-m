@@ -9233,3 +9233,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Variance traversal now labels root parameters, nested list/table items, record fields, callback parameters, and callback returns.
 - Added an end-to-end collector regression proving a lower/upper conflict reports `parameter.values.item` and `parameter.mapper.callback.item`.
 - Exact-HEAD formatting, unit tests, race detector, vet, and CI remain unverified. The preceding workflow run #8243 and its retry failed without retrievable job logs.
+
+
+## P7-802 — Typed generic constraint conflicts (2026-12-05)
+
+- Added `GenericConstraintError`, exposing the generic variable, both conflicting types, both structural source paths, and the violated constraint category.
+- `GenericConstraintSet.Solve` now returns this typed error for incompatible lower bounds and lower/upper-bound violations; callers can inspect it with `errors.As`.
+- Extended the collector-level regression to assert the concrete error type, type evidence, and both paths.
+- CI for the provenance code commit failed as workflow #8247; retry also failed. GitHub returned no job steps, log URL, or artifacts. No local Go test result is available.
