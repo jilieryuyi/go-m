@@ -8381,3 +8381,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The following distinct row is still emitted, proving source progress and fallback state remain consistent after recovery.
 - Close releases fallback values and the transferred reservation and closes the source exactly once.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-167 — Fused Project → Distinct cancellation recovery (2026-12-05)
+
+- Added a regression against the actual `projectDistinctTableIterator` wrapper with selected and unselected source columns.
+- A comparer confirms a projected duplicate and cancels the active context before commit. The fused iterator retains both the pending source/projection state and the completed Distinct decision.
+- Retrying under a fresh EvaluationContext transfers the Distinct reservation, commits the duplicate decision without repeating the comparer callback, and emits the next projected distinct row.
+- Assertions cover projection shape, source cursor, fallback index, reservation ownership, and exactly-once upstream Close.
+- Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
