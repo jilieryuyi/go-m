@@ -3474,3 +3474,7 @@ Integrated Table column schema transforms into M expression inference for static
 ## P9-38 (2026-12-06)
 
 Expanded Table schema inference with column type transformations, reordering, index column addition, and static MissingField policy behavior. Standard library registry advanced to v3. Dynamic expressions and runtime execution remain outside this batch. Added regression coverage; CI result pending.
+
+## P9-39 (2026-12-06)
+
+Added nested record/list table-column expansion inference and explicit index-column type support. Registry version v4. Added regression tests for ordering, optionality, collisions, and dynamic/static schema boundaries. CI result pending.
