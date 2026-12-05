@@ -5323,3 +5323,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate cached schedules preserve SCC units, not merely node coverage and topological ordering.
 - P10-20: add mutation-oriented tests for stale forward/reverse indexes and incremental invalidation closure.
 - P10-21: document snapshot immutability boundaries and expose actionable validation diagnostics.
+
+
+## P10-20 / P10-21 — Invalidation oracle and bidirectional edge integrity
+
+- Compare indexed and fallback invalidation closures with a forward-scan oracle across multi-root, cyclic, chain, and fan-out cases.
+- Validate reverse-index completeness and exact forward/reverse edge agreement.
+- P10-22: compare incremental graph-diff plans with independently rebuilt snapshots across deterministic edit transitions, including add/remove/rewire/cycle changes.
+- P10-23: improve structured validation diagnostics and document immutable graph snapshot requirements.
