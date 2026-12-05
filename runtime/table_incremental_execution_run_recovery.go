@@ -193,6 +193,8 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRun(now
 	if err := c.Run.Checkpoint(c.Checkpoints); err != nil {
 		return receipts, err
 	}
+	return receipts, nil
+}
 
 func applyCommittedTaskResultByKey(run *TableIncrementalExecutionRun, record TableIncrementalTaskExecutionResult, now time.Time) error {
 	if run == nil {
