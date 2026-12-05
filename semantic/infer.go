@@ -17,6 +17,36 @@ type TypeInference struct {
 	Diagnostics []Diagnostic
 }
 
+// TypeFor returns a detached semantic type for an expression. The AST
+// expression key retains pointer identity; the returned type graph is owned by
+// the caller and may be mutated independently.
+func (i *TypeInference) TypeFor(expression ast.Expr) (Type, bool) {
+	if i == nil { return Type{}, false }
+	typeValue, ok := i.Types[expression]
+	if !ok { return Type{}, false }
+	return CloneType(typeValue), true
+}
+
+// TypesSnapshot returns a detached map and detached type graph for every
+// expression. AST expression pointers remain canonical map keys.
+func (i *TypeInference) TypesSnapshot() map[ast.Expr]Type {
+	if i == nil { return nil }
+	result := make(map[ast.Expr]Type, len(i.Types))
+	for expression, typeValue := range i.Types {
+		result[expression] = CloneType(typeValue)
+	}
+	return result
+}
+
+// Snapshot returns an independently mutable inference result container.
+func (i *TypeInference) Snapshot() *TypeInference {
+	if i == nil { return nil }
+	return &TypeInference{
+		Types: i.TypesSnapshot(),
+		Diagnostics: cloneDiagnostics(i.Diagnostics),
+	}
+}
+
 // InferTypes infers types for expressions whose meaning is established by the
 // current AST and resolver. It does not execute M code or assume builtin
 // signatures that have not been supplied as declarations.
