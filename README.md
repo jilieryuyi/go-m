@@ -100,6 +100,7 @@ See:
 - [P9-03 — Function parameter conformance and optional nullability](docs/P9-03.md)
 - [P9-04 — Callback and function optionality consistency](docs/P9-04.md)
 - [P9-05 — Canonical effective domains for optional function parameters](docs/P9-05.md)
+- [P9-06 — Type merge algebraic properties](docs/P9-06.md)
 - [P8-14 — Section visibility and host-scope conformance](docs/P8-14.md)
 - [P8-15 — Section graph preflight and failure isolation](docs/P8-15.md)
 - [P8-16 — Section document conformance and CI repair](docs/P8-16.md)
