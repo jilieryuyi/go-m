@@ -5128,3 +5128,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validate List.Count and List.IsEmpty against empty, null-containing, finite generated, and unbounded generated lists.
 - Preserve the distinction between full cardinality demand (Count) and first-item short-circuiting (IsEmpty).
 - Next: run exact-HEAD tests; add cancellation/retry coverage and reconcile runtime/semantic/documented List inventories.
+
+
+## P9-57 — Runtime/semantic List API alignment
+
+- Implement runtime `List.NonNullCount` and `List.Buffer` to close the current semantic/runtime registration gap.
+- Keep non-null counting context-aware and buffering explicitly materializing.
+- Next: add cancellation/row-budget tests and a registry consistency audit so semantic declarations do not advertise unavailable runtime functions.
