@@ -1,7 +1,11 @@
 // Package semantic performs static semantic checks over parsed M programs.
 package semantic
 
-import "github.com/jilieryuyi/go-m/ast"
+import (
+	"reflect"
+
+	"github.com/jilieryuyi/go-m/ast"
+)
 
 // Diagnostic describes a semantic error and the source range that produced it.
 type DiagnosticSeverity uint8
@@ -172,7 +176,7 @@ func analyzeModel(model *SemanticModel) []Diagnostic {
 
 // visitExpr walks expression children and reports explicit section accesses.
 func visitExpr(expr ast.Expr, visit func(*ast.SectionAccessExpr)) {
-	if expr == nil {
+	if isNilSemanticNode(expr) {
 		return
 	}
 	switch node := expr.(type) {
@@ -252,6 +256,7 @@ func visitExpr(expr ast.Expr, visit func(*ast.SectionAccessExpr)) {
 }
 
 func visitType(typ ast.TypeExpr, visit func(*ast.SectionAccessExpr)) {
+	if isNilSemanticNode(typ) { return }
 	switch node := typ.(type) {
 	case *ast.TypeFromExpression:
 		visitExpr(node.Expression, visit)
@@ -390,4 +395,13 @@ func sharedRelated(symbols []*Symbol) []RelatedInformation {
 		})
 	}
 	return related
+}
+
+
+// isNilSemanticNode recognizes typed-nil AST pointers carried by interfaces.
+// A plain interface nil check is insufficient for parser recovery and
+// externally-constructed ASTs.
+func isNilSemanticNode(node any) bool {
+	value := reflect.ValueOf(node)
+	return value.IsValid() && value.Kind() == reflect.Ptr && value.IsNil()
 }
