@@ -2401,3 +2401,10 @@ Local Go validation remains unexecuted. Recent Actions jobs fail before runner a
 The lazy records-to-table adapter now rolls back the complete row-storage reservation when a selected field fails before row publication. This prevents transient failures from consuming budget for a row that was never retained. Successful field thunks stay memoized across retries. The compatibility estimate remains approximately **38%**; this is a resource-lifecycle correction, not a new language feature.
 
 Local formatting/tests/race/vet remain unexecuted, and current Actions jobs have no assigned runner.
+
+
+## P8-119 Record.FromTable reservation transaction (2026-12-05)
+
+`Record.FromTable` now releases accumulated output-storage reservations whenever conversion exits before publishing a record. The change covers malformed later rows, duplicate field names, lazy Value failures, and cancellation, while preserving exact preallocation for materialized tables and incremental reservation for lazy tables. This is a resource-lifecycle fix; the conservative compatibility estimate remains approximately **38%**.
+
+Local formatting/tests/race/vet remain unexecuted. Recent Actions jobs have no assigned runner and no steps.
