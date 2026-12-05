@@ -1182,3 +1182,56 @@ func TestRebuildDependencyGraphWithNilPreviousProducesInitialSnapshot(t *testing
 		t.Fatalf("initial diff = %#v; want one added A", diff)
 	}
 }
+
+
+func TestRebuildDependencyGraphMatchesIndependentFullBuildAcrossTransitions(t *testing.T) {
+	tests := []struct {
+		name string
+		previous string
+		current string
+	}{
+		{
+			name: "declaration add and remove",
+			previous: "section Main; A = 1; B = 2;",
+			current: "section Main; A = 1; C = 3;",
+		},
+		{
+			name: "dependency rewire",
+			previous: "section Main; A = B; B = 1; C = 2;",
+			current: "section Main; A = C; B = 1; C = 2;",
+		},
+		{
+			name: "cycle introduction",
+			previous: "section Main; A = 1; B = 2;",
+			current: "section Main; A = B; B = A;",
+		},
+		{
+			name: "cycle removal",
+			previous: "section Main; A = B; B = A;",
+			current: "section Main; A = 1; B = A;",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			previousProgram := parseDependencyProgram(t, test.previous)
+			previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+			currentProgram := parseDependencyProgram(t, test.current)
+			current, _, err := RebuildDependencyGraph(previous, currentProgram, Resolve(currentProgram))
+			if err != nil {
+				t.Fatalf("RebuildDependencyGraph() error = %v", err)
+			}
+
+			independentProgram := parseDependencyProgram(t, test.current)
+			independent := BuildDependencyGraph(independentProgram, Resolve(independentProgram))
+			if err := independent.Validate(); err != nil {
+				t.Fatalf("independent full build invalid: %v", err)
+			}
+			if diff := CompareDependencyGraphs(current, independent); len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged)+len(diff.Ambiguous)+len(diff.AddedEdges)+len(diff.RemovedEdges) != 0 {
+				t.Fatalf("rebuilt snapshot differs from independent full build: %#v", diff)
+			}
+			if err := previous.Validate(); err != nil {
+				t.Fatalf("previous snapshot changed during rebuild: %v", err)
+			}
+		})
+	}
+}
