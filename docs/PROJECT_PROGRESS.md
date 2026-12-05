@@ -2605,4 +2605,4 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - P7-742: added concurrent Begin, shared-cache multi-coordinator fencing, checkpoint save/cancel, and resume/begin stress tests (96/64 workers and 128 race iterations).
 
 
-- P7-743: integrated incremental DAG runs with lineage Revision identity, cancellation, generation-fenced commit, combined checkpoints, exact-generation recovery, and failed-run revision abort.
+- P7-743: integrated incremental DAG runs with lineage Revision identity, cancellation, generation-fenced commit, combined checkpoints, exact-generation recovery, failed-run revision abort, and a guard against uncoordinated restore.
