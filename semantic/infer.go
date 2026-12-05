@@ -227,7 +227,8 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 	case *ast.MetadataExpr:
 		typ = in.infer(n.Expression); in.infer(n.Metadata)
 	case *ast.EachExpr:
-		typ = in.infer(n.Expression)
+		body := in.infer(n.Expression)
+		typ = Type{Kind:TypeFunction, Parameters:[]FunctionTypeParameter{{Name:"_", Type:UnknownType()}}, Return:typePointer(body)}
 	case *ast.FieldAccessExpr:
 		target := in.infer(n.Target)
 		wasNullable := target.Kind == TypeNullable
