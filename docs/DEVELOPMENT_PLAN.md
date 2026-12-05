@@ -5047,3 +5047,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Supports multi-key sorting using `Order.Ascending` and `Order.Descending`; malformed criteria are rejected.
 - Existing runtime stable sorting, key caching, cancellation, and working-set accounting are reused.
 - Follow-up: validate broader M compatibility (null ordering, comparer semantics, culture-sensitive text ordering) against reference behavior; consider exposing custom comparer only after confirming its exact M signature. Run full Go tests and CI diagnostics.
+
+
+## P8-224 — End-to-end M table pipeline
+
+- Added M-source coverage for Join → Expand → Sort → Distinct → Group, including duplicate elimination and aggregation.
+- Keep the M Table.Sort signature aligned with the supported comparison-criteria form; do not add a nonstandard third comparer parameter without compatibility evidence.
+- Next: broaden Table.Sort semantic tests (nulls, mixed incomparable values, culture/text comparison), then continue M standard-library surface coverage and diagnose the failing CI workflow with actionable logs.
