@@ -1118,8 +1118,9 @@ func TestIncrementalSessionReturnsCacheRetentionReport(t *testing.T) {
 	if len(diff.Modified) != 1 || diff.Modified[0].Identity.Member != "B" {
 		t.Fatalf("modified diff = %#v; want B", diff.Modified)
 	}
-	if report.PreviousValues != 1 || report.Retained != 1 || report.Invalidated != 0 {
-		t.Fatalf("cache retention report = %+v; want one retained value", report)
+	if report.PreviousValues != 1 || report.Retained != 1 || report.Invalidated != 0 ||
+		!report.EnvironmentMatched || report.EnvironmentRejected != 0 {
+		t.Fatalf("cache retention report = %+v; want one retained value and matching environment", report)
 	}
 	if stats := next.Stats(); stats.ReusedMembers != 1 {
 		t.Fatalf("next session reused members = %d; want 1", stats.ReusedMembers)
