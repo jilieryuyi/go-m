@@ -618,3 +618,146 @@ func identityPathLess(left, right []MemberIdentity) bool {
 	}
 	return len(left) < len(right)
 }
+
+
+// IncrementalPlanValidation reports inconsistencies between a plan's
+// invalidation provenance, affected-member worklist, and SCC schedule.
+// Identity lists are sorted and unique. InvalidPaths retains the offending
+// path values for diagnostics.
+type IncrementalPlanValidation struct {
+	MissingInvalidationPaths []MemberIdentity
+	MissingSchedule []MemberIdentity
+	UnexpectedInvalidationPaths []MemberIdentity
+	DuplicateScheduled []MemberIdentity
+	Unverifiable []MemberIdentity
+	InvalidPaths []InvalidationPath
+}
+
+// Valid reports whether every verifiable affected member has provenance and
+// appears in the schedule, and whether all supplied paths are structurally
+// valid and consistent with the corresponding graph snapshot.
+func (validation IncrementalPlanValidation) Valid() bool {
+	return len(validation.MissingInvalidationPaths) == 0 &&
+		len(validation.MissingSchedule) == 0 &&
+		len(validation.UnexpectedInvalidationPaths) == 0 &&
+		len(validation.DuplicateScheduled) == 0 &&
+		len(validation.Unverifiable) == 0 &&
+		len(validation.InvalidPaths) == 0
+}
+
+// ValidateIncrementalAnalysisPlan checks a previously constructed plan
+// against the graph snapshots it describes. It does not mutate the plan or
+// either graph. Members without a unique stable identity are reported as
+// unverifiable rather than being matched by source position or pointer.
+func ValidateIncrementalAnalysisPlan(previous, current *DependencyGraph, plan IncrementalAnalysisPlan) IncrementalPlanValidation {
+	var validation IncrementalPlanValidation
+	affected := make(map[MemberIdentity]struct{}, len(plan.AffectedMembers))
+	for _, member := range plan.AffectedMembers {
+		identity, ok := current.IdentityOf(member)
+		if !ok || current.IdentityCount(identity) != 1 {
+			if ok { validation.Unverifiable = append(validation.Unverifiable, identity) }
+			continue
+		}
+		affected[identity] = struct{}{}
+	}
+	scheduled := make(map[MemberIdentity]struct{})
+	for _, component := range plan.Components {
+		for _, identity := range component {
+			if _, exists := scheduled[identity]; exists {
+				validation.DuplicateScheduled = append(validation.DuplicateScheduled, identity)
+			}
+			scheduled[identity] = struct{}{}
+		}
+	}
+	for identity := range affected {
+		if _, exists := scheduled[identity]; !exists {
+			validation.MissingSchedule = append(validation.MissingSchedule, identity)
+		}
+	}
+
+	changed := make(map[MemberIdentity]struct{})
+	for _, identity := range plan.Diff.ChangedIdentities() { changed[identity] = struct{}{} }
+	provenance := make(map[MemberIdentity]struct{})
+	for _, path := range plan.InvalidationPaths {
+		graph := (*DependencyGraph)(nil)
+		switch path.Snapshot {
+		case InvalidationPrevious:
+			graph = previous
+		case InvalidationCurrent:
+			graph = current
+		}
+		if !validInvalidationPath(graph, changed, path) {
+			validation.InvalidPaths = append(validation.InvalidPaths, cloneInvalidationPath(path))
+			continue
+		}
+		provenance[path.Affected] = struct{}{}
+		if current != nil && current.IdentityCount(path.Affected) == 1 {
+			if _, exists := affected[path.Affected]; !exists {
+				validation.UnexpectedInvalidationPaths = append(validation.UnexpectedInvalidationPaths, path.Affected)
+			}
+		}
+	}
+	for identity := range affected {
+		if _, exists := provenance[identity]; !exists {
+			validation.MissingInvalidationPaths = append(validation.MissingInvalidationPaths, identity)
+		}
+	}
+	sortIdentities(validation.MissingInvalidationPaths)
+	sortIdentities(validation.MissingSchedule)
+	sortIdentities(validation.UnexpectedInvalidationPaths)
+	sortIdentities(validation.DuplicateScheduled)
+	sortIdentities(validation.Unverifiable)
+	validation.MissingInvalidationPaths = uniqueSortedIdentities(validation.MissingInvalidationPaths)
+	validation.MissingSchedule = uniqueSortedIdentities(validation.MissingSchedule)
+	validation.UnexpectedInvalidationPaths = uniqueSortedIdentities(validation.UnexpectedInvalidationPaths)
+	validation.DuplicateScheduled = uniqueSortedIdentities(validation.DuplicateScheduled)
+	validation.Unverifiable = uniqueSortedIdentities(validation.Unverifiable)
+	sort.Slice(validation.InvalidPaths, func(i, j int) bool {
+		left, right := validation.InvalidPaths[i], validation.InvalidPaths[j]
+		if left.Snapshot != right.Snapshot { return left.Snapshot < right.Snapshot }
+		if left.Root != right.Root { return identityLess(left.Root, right.Root) }
+		if left.Affected != right.Affected { return identityLess(left.Affected, right.Affected) }
+		return identityPathLess(left.Path, right.Path)
+	})
+	return validation
+}
+
+func validInvalidationPath(graph *DependencyGraph, changed map[MemberIdentity]struct{}, path InvalidationPath) bool {
+	if graph == nil || len(path.Path) == 0 || path.Path[0] != path.Root || path.Path[len(path.Path)-1] != path.Affected {
+		return false
+	}
+	if _, exists := changed[path.Root]; !exists || graph.IdentityCount(path.Root) != 1 {
+		return false
+	}
+	seen := make(map[MemberIdentity]struct{}, len(path.Path))
+	for _, identity := range path.Path {
+		if graph.IdentityCount(identity) != 1 {
+			return false
+		}
+		if _, exists := seen[identity]; exists {
+			return false
+		}
+		seen[identity] = struct{}{}
+	}
+	for index := 0; index+1 < len(path.Path); index++ {
+		members := graph.MembersWithIdentity(path.Path[index])
+		if len(members) != 1 {
+			return false
+		}
+		found := false
+		for _, dependent := range graph.DependentsOf(members[0]) {
+			identity, ok := graph.IdentityOf(dependent)
+			if ok && identity == path.Path[index+1] {
+				found = true
+				break
+			}
+		}
+		if !found { return false }
+	}
+	return true
+}
+
+func cloneInvalidationPath(path InvalidationPath) InvalidationPath {
+	path.Path = append([]MemberIdentity(nil), path.Path...)
+	return path
+}
