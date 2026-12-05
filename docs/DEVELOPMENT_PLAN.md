@@ -4478,3 +4478,4 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Lazy RenameColumns now reserves schema budget before returning its projected table and reserves per-row output-field budget before rebuilding each record.
 - Reuses the existing retryable transform iterator so transient byte-budget failures retain the pending source row rather than dropping it.
 - Validation status: implementation and regression test committed; GitHub Actions job logs remain unavailable, so exact test outcome is not yet confirmed.
+- Follow-up regression: force a transient byte-budget failure while rebuilding a renamed row, assert temporary working-set bytes are released, then retry with a fresh evaluation context and verify the same pending row is returned without data loss.
