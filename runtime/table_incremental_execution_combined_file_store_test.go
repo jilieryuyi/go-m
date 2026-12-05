@@ -49,7 +49,7 @@ func TestCombinedFileStoreRoundTripAndCompareAndSwap(t *testing.T) {
 	if err := reopened.CompareAndSwapCheckpoint(loaded, 1); err != nil {
 		t.Fatal(err)
 	}
-	latest, found, err := reopened.LoadCheckpoint(checkpoint.Run.RunID)
+	latest, found, err := reopened.LoadCheckpoint(loaded.Run.RunID)
 	if err != nil || !found {
 		t.Fatalf("reopened LoadCheckpoint = found %v, err %v", found, err)
 	}
