@@ -8175,3 +8175,9 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 Added a fixed-seed generated regression corpus of 96 records to extend Record.ToTable / Record.FromTable coverage beyond the primitive corpus. It exercises multilingual and combining-character field names, case-distinct names, punctuation, embedded whitespace, emoji, and mixed null/logical/integer/text values. Assertions verify value representation, field count, field order, and exact field names. This is conformance-test depth, not a new language feature or a claim of full Unicode/M text compatibility.
 
 The test and task record are committed. Formatting, unit tests, race tests, and vet remain unexecuted locally. GitHub Actions run #6999 for exact HEAD completed with failure, but the job exposed no step details and its log artifact was unavailable; no source-level failure cause can be established. Exact-HEAD validation remains unresolved.
+
+## P8-123 nested composite Record/Table conversion coverage (2026-12-05)
+
+Added nested conversion regression tests for records containing records, lists, tables, and null values. The round-trip test checks nested kinds and data access, including iterating a nested table after the outer Record.ToTable / Record.FromTable conversion. A second test proves that an embedded generated list remains lazy through outer table construction, row retrieval, and nested value retrieval, and is evaluated only when its item is requested.
+
+No production API or semantics changed. See `docs/P8-123.md`. Local gofmt/tests/race/vet remain unexecuted; exact-HEAD CI is the acceptance gate.
