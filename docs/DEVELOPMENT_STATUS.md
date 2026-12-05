@@ -8615,3 +8615,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added an M-source pipeline regression for ExpandTableColumn → SelectColumns → TransformColumns.
 - Verifies the expanded field's declared type remains visible through projection and is replaced by the explicit transform output type, while row values remain correct.
 - These are committed regression tests; no local Go test execution is claimed. GitHub Actions continues to fail before exposing any runner steps (runner_id=0).
+
+
+## P7-712 — Multi-output schedule consistency and determinism
+
+- Added focused coverage for multiple output roots sharing a recomputed dependency and a reusable cached dependency.
+- Asserted exact stage grouping, per-output node membership, and reused-node reporting.
+- Added a storage-order invariance regression that reverses graph node and edge slices and requires an identical schedule.
+- This is scheduler conformance coverage; it does not increase the overall M compatibility estimate. Exact-HEAD Go test, race, and vet results remain unconfirmed.
