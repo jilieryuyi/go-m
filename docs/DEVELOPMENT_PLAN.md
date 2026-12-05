@@ -4948,3 +4948,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Ensure later explicit Close replays nested and outer cleanup failures without closing either iterator twice.
 - Run focused and full runtime tests plus race validation when CI diagnostics are available.
 - Next: continue auditing nested adapters for ownership handoff and cleanup error retention.
+
+## P8-209 — Join build/probe cleanup error aggregation
+
+- Cover simultaneous build-side read, build-side Close, and probe-side Close failures across Materialize → streaming Join.
+- Verify error identity, terminal replay, and exactly-once cleanup.
+- Continue with resource ownership tests for cancellation during build-side materialization and explicit Close after transient retry.
+- Runtime execution and exact-HEAD CI validation remain pending.
