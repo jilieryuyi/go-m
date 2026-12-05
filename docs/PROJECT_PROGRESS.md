@@ -2556,3 +2556,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-726: made revision coordinator lock acquisition cancellation-aware. Queued same-context runs now return promptly when their context is cancelled; acquisition checks cancellation both before waiting and immediately after taking the lock token. Added waiter-cancellation and pre-cancelled-context tests. CI/race-detector validation pending.
+
+
+- P7-727: removed non-transactional per-entry cache publication fallbacks. Both revision publication APIs now require the all-or-nothing batch-writer capability and share one publication helper. Legacy Get/Set/Delete-only caches remain source-compatible but receive an explicit capability error when asked to publish a revision. Added regression tests proving no partial writes occur on unsupported cache implementations. CI/race validation pending.
