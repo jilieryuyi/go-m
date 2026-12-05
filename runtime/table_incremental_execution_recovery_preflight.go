@@ -38,8 +38,6 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) PreflightRecovery() (Tabl
 	lister, ok := c.Results.(TableIncrementalTaskResultLister)
 	if !ok { return TableIncrementalExecutionRecoveryPreflight{}, fmt.Errorf("task result store does not support run enumeration") }
 
-	c.Run.operationCommitGate.Lock()
-	defer c.Run.operationCommitGate.Unlock()
 	current := c.Run.Snapshot()
 	report := TableIncrementalExecutionRecoveryPreflight{RunID:current.RunID, Ready:true}
 	checkpoint, err := c.Checkpoints.Load(current.RunID)
@@ -123,7 +121,10 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) PreflightRecovery() (Tabl
 	} else {
 		report.AuditDigest = audit.SnapshotDigest
 		report.JournalDigest = audit.JournalDigest
-		if audit.JournalRecordCount != len(records) {
+		beforeDigest, digestErr := tableIncrementalTaskJournalDigest(records)
+		if digestErr != nil {
+			report.Issues = append(report.Issues, "could not fingerprint preflight journal: "+digestErr.Error())
+		} else if audit.JournalRecordCount != len(records) || audit.JournalDigest != beforeDigest {
 			report.Issues = append(report.Issues, "journal changed during preflight audit")
 		}
 	}
