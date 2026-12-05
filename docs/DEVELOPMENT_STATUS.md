@@ -10696,3 +10696,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added deterministic property-style checks for antisymmetry, equality consistency, and transitivity across comparable Null, Logical, Number, and Text values.
 - The checks explicitly skip mixed non-null kinds because those comparisons are intentionally undefined.
 - CI logs for the preceding comparison commits remain unavailable (BlobNotFound); no test pass is claimed. See `docs/P8-233.md`.
+
+## P8-234 — List/Table sort conformance (2026-12-06)
+
+- Added M-source tests that feed equivalent Number+Null, Logical, and Text datasets through List.Sort and Table.Sort.
+- Both public operations are checked against the same expected scalar ordering.
+- CI remains unresolved because prior job-log downloads return BlobNotFound; see `docs/P8-234.md`.
