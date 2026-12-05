@@ -233,3 +233,16 @@ func TestTableBuiltinInferenceTransformRowsScalarResult(t *testing.T) {
 	want := "list<number>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
+
+
+func TestTableBuiltinInferenceTransformColumnsDefaultTransformation(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1, Name = "Ada", Active = true]}), {{"ID", each _ + 1}}, each _ & "")`)
+	want := "table<record{ID: number, Name: text, Active: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceTransformColumnsDefaultOnly(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1, Name = "Ada"]}), {}, each _ & "")`)
+	want := "table<record{ID: text, Name: text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
