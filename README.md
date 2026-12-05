@@ -869,3 +869,6 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-720 — Publish-before-cleanup revision lifecycle](docs/P7-720.md)
 
 - [P7-721 — Batch publication failure and cancellation safety](docs/P7-721.md)
+- [P7-729 — Cancellation-safe revision commit boundaries](docs/P7-729.md)
+- [P7-730 — Revision coordinator contention and recovery stress](docs/P7-730.md)
+- [P7-731 — Generation-fenced revision cache publication](docs/P7-731.md)
