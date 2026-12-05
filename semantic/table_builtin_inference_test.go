@@ -246,3 +246,26 @@ func TestTableBuiltinInferenceTransformColumnsDefaultOnly(t *testing.T) {
 	want := "table<record{ID: text, Name: text}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
+
+
+func TestTableBuiltinInferenceTransformColumnsMissingFieldIgnore(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1]}), {{"Missing", each _ & ""}}, null, MissingField.Ignore)`)
+	want := "table<record{ID: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceTransformColumnsMissingFieldUseNull(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1]}), {{"Missing", each _ & ""}}, null, MissingField.UseNull)`)
+	want := "table<record{ID: number, Missing: nullable text}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableBuiltinInferenceTransformColumnsMissingFieldError(t *testing.T) {
+	program, diagnostics := parser.Parse(`Table.TransformColumns(Table.FromRecords({[ID = 1]}), {{"Missing", each _ & ""}}, null, MissingField.Error)`)
+	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics: %#v", diagnostics) }
+	registry, err := StandardLibraryRegistry()
+	if err != nil { t.Fatal(err) }
+	inferred := InferTypes(program, ResolveWithRegistry(program, registry))
+	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("type = %s, want unknown", inferred.Types[program.Expression]) }
+	if len(inferred.Diagnostics) == 0 { t.Fatal("expected schema diagnostic") }
+}
