@@ -10589,3 +10589,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - P8-218 adds a multi-candidate semantic fallback regression: candidate 0 is rejected, cancellation occurs while evaluating candidate 1, and a healthy retry emits candidate 1 without re-reading the probe source; List generation canceled before cache publication is retried. See `docs/P8-218.md`.
 - P8-219 adds a Full Outer unmatched-right tail regression: cancellation during output construction retains left EOF and the pending row, then a healthy retry emits it exactly once. See `docs/P8-219.md`.
 - Local Go validation has not been run. GitHub Actions jobs are terminating immediately with empty step lists; this points to a runner/job initialization issue rather than an observed test assertion, but the precise cause is not established.
+
+
+## P8-220 — Three-stage M NestedJoin integration (2026-12-06)
+
+- Added a source-level M regression for three sequential NestedJoin operations (customers → orders → products → suppliers), followed by expansion, filtering, grouping, and materialization.
+- This extends coverage from isolated join semantics and two-stage pipelines to a deeper composed query executed through the parser, evaluator, and standard library.
+- See `docs/P8-220.md`.
+- Local Go validation was not run. GitHub Actions job-log retrieval returned BlobNotFound, so CI failure cause remains unresolved.
