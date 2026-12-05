@@ -1193,3 +1193,35 @@ func TestSubstituteKnownTypeVariablesPreservesUnboundVariablesThroughoutTypeTree
 		t.Fatalf("resolved = %s, want %s", resolved.String(), want)
 	}
 }
+
+func TestGenericEvidenceTreatsNeverAsNeutral(t *testing.T) {
+	variable:=Type{Kind:TypeVariable,Name:"T"}
+	variables:=make(map[string]Type)
+	if err:=unifyTypeVariablesDetailed(variable,NeverType(),variables); err!=nil {
+		t.Fatalf("binding T to never failed: %v",err)
+	}
+	if variables["T"].Kind!=TypeNever {
+		t.Fatalf("T after never evidence=%s,want never",variables["T"])
+	}
+	if err:=unifyTypeVariablesDetailed(variable,primitive("number"),variables); err!=nil {
+		t.Fatalf("combining never and number evidence failed: %v",err)
+	}
+	if variables["T"].String()!="number" {
+		t.Fatalf("T after concrete evidence=%s,want number",variables["T"])
+	}
+}
+
+func TestNestedGenericEvidenceTreatsNeverAsNeutral(t *testing.T) {
+	variable:=Type{Kind:TypeVariable,Name:"T"}
+	pattern:=Type{Kind:TypeList,Item:typePointer(variable)}
+	variables:=make(map[string]Type)
+	if err:=unifyTypeVariablesDetailed(pattern,Type{Kind:TypeList,Item:typePointer(NeverType())},variables);err!=nil {
+		t.Fatalf("list<never> evidence failed: %v",err)
+	}
+	if err:=unifyTypeVariablesDetailed(pattern,Type{Kind:TypeList,Item:typePointer(primitive("number"))},variables);err!=nil {
+		t.Fatalf("combining list evidence failed: %v",err)
+	}
+	if variables["T"].String()!="number" {
+		t.Fatalf("T after nested evidence=%s,want number",variables["T"])
+	}
+}
