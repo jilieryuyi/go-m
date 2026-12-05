@@ -499,3 +499,24 @@ func TestAppendEvidenceSourceDeduplicatesAndPreservesOrder(t *testing.T) {
 		t.Fatalf("empty source should be ignored, got %#v", got)
 	}
 }
+
+func TestGenericCallbackEvidenceNamesFollowCovariantResultsOnly(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	vVariable := Type{Kind: TypeVariable, Name: "V"}
+	wVariable := Type{Kind: TypeVariable, Name: "W"}
+	callback := Type{Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "input", Type: tVariable}},
+		Return: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+			{Name: "Value", Type: uVariable},
+			{Name: "Next", Type: Type{Kind: TypeFunction,
+				Parameters: []FunctionTypeParameter{{Name: "ignored", Type: vVariable}},
+				Return: typePointer(wVariable),
+			}},
+		}}),
+	}
+	got := genericCallbackEvidenceVariableNames(callback)
+	if len(got) != 2 || got[0] != "U" || got[1] != "W" {
+		t.Fatalf("callback result evidence variables = %#v, want [U W]", got)
+	}
+}
