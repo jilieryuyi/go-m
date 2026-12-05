@@ -206,11 +206,11 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		bounds := s.variables[name]
 		lower := make([]fingerprintedGenericBound, 0, len(bounds.lower))
 		for _, bound := range bounds.lower {
-			lower = append(lower, fingerprintedGenericBound{typ: bound, encoding: encodeTypeFingerprint(bound), sourceKey: bound.String()})
+			lower = append(lower, fingerprintedGenericBound{encoding: encodeTypeFingerprint(bound), sourceKey: bound.String()})
 		}
 		upper := make([]fingerprintedGenericBound, 0, len(bounds.upper))
 		for _, bound := range bounds.upper {
-			upper = append(upper, fingerprintedGenericBound{typ: bound, fingerprint: encodeTypeFingerprint(bound), sourceKey: bound.String()})
+			upper = append(upper, fingerprintedGenericBound{encoding: encodeTypeFingerprint(bound), sourceKey: bound.String()})
 		}
 		sort.Slice(lower, func(i, j int) bool { return bytes.Compare(lower[i].encoding, lower[j].encoding) < 0 })
 		sort.Slice(upper, func(i, j int) bool { return bytes.Compare(upper[i].encoding, upper[j].encoding) < 0 })
@@ -221,7 +221,7 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		}
 		write("upper")
 		for _, bound := range upper {
-			writeTypeFingerprint(hash, bound.typ)
+			_, _ = hash.Write(bound.encoding)
 			write(s.upperSources[name][bound.sourceKey])
 		}
 	}
@@ -239,7 +239,6 @@ func (s *GenericConstraintSet) Fingerprint() string {
 }
 
 type fingerprintedGenericBound struct {
-	typ Type
 	encoding []byte
 	sourceKey string
 }
