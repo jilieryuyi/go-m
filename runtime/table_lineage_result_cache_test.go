@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"sync"
+	"errors"
 	"testing"
 )
 
@@ -276,5 +277,72 @@ func TestInvalidateTableLineageGraphNodesRejectsTypedNilCache(t *testing.T) {
 	}
 	if _, err := InvalidateTableLineageGraphNodes(cache, graph, []string{"root"}, "ctx", "test"); err == nil {
 		t.Fatal("expected typed-nil cache to be rejected")
+	}
+}
+
+
+func TestMemoryTableLineageResultCacheRejectsSupersededRevisionPublication(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	oldGeneration, err := cache.BeginRevision("ctx")
+	if err != nil { t.Fatal(err) }
+	newGeneration, err := cache.BeginRevision("ctx")
+	if err != nil { t.Fatal(err) }
+	if newGeneration <= oldGeneration {
+		t.Fatalf("generation did not advance: old=%d new=%d", oldGeneration, newGeneration)
+	}
+	if err := cache.SetManyForRevision("ctx", newGeneration, []TableLineageCacheEntry{
+		{Key: "shared", Value: "new"},
+		{Key: "new-only", Value: "new-only"},
+	}); err != nil {
+		t.Fatalf("new generation publication failed: %v", err)
+	}
+	err = cache.SetManyForRevision("ctx", oldGeneration, []TableLineageCacheEntry{
+		{Key: "shared", Value: "old"},
+		{Key: "old-only", Value: "old-only"},
+	})
+	if !errors.Is(err, ErrTableLineageRevisionSuperseded) {
+		t.Fatalf("old publication error = %v, want superseded", err)
+	}
+	if value, ok := cache.Get("shared"); !ok || value != "new" {
+		t.Fatalf("older generation overwrote newer value: %v, %v", value, ok)
+	}
+	if _, ok := cache.Get("old-only"); ok {
+		t.Fatal("superseded batch partially published")
+	}
+	if value, ok := cache.Get("new-only"); !ok || value != "new-only" {
+		t.Fatalf("new batch value missing: %v, %v", value, ok)
+	}
+}
+
+func TestMemoryTableLineageResultCacheGenerationIsScopedByExecutionContext(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	first, err := cache.BeginRevision("ctx-a")
+	if err != nil { t.Fatal(err) }
+	other, err := cache.BeginRevision("ctx-b")
+	if err != nil { t.Fatal(err) }
+	if err := cache.SetManyForRevision("ctx-a", first, []TableLineageCacheEntry{{Key: "a", Value: 1}}); err != nil {
+		t.Fatalf("independent context A was fenced: %v", err)
+	}
+	if err := cache.SetManyForRevision("ctx-b", other, []TableLineageCacheEntry{{Key: "b", Value: 2}}); err != nil {
+		t.Fatalf("independent context B was fenced: %v", err)
+	}
+}
+
+func TestMemoryTableLineageResultCacheRejectsInvalidRevisionBatchWithoutMutation(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	generation, err := cache.BeginRevision("ctx")
+	if err != nil { t.Fatal(err) }
+	err = cache.SetManyForRevision("ctx", generation, []TableLineageCacheEntry{
+		{Key: "valid", Value: 1},
+		{Key: "", Value: 2},
+	})
+	if err == nil {
+		t.Fatal("expected invalid batch key error")
+	}
+	if stats := cache.Stats(); stats.Entries != 0 || stats.Writes != 0 {
+		t.Fatalf("invalid revision batch partially mutated cache: %#v", stats)
+	}
+	if err := cache.SetManyForRevision("ctx", generation, nil); err != nil {
+		t.Fatalf("valid empty batch should be accepted: %v", err)
 	}
 }
