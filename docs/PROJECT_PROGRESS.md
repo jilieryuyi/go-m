@@ -2587,3 +2587,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-738: cancellation now releases active coordinator slots; added context-key cancellation and identity fencing against stale revisions. Added tests for slot reuse, stale cancellation, and idempotence. CI validation pending.
+
+
+- P7-739: introduced atomic revision commit barrier for result publication plus obsolete-key cleanup. Added rollback-on-validation-failure and shared-cache generation-fence tests. Validation pending.
