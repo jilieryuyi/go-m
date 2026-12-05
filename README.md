@@ -1015,3 +1015,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-35 — Generic standard-library signatures for List and Table](docs/P9-35.md)
 
 - [P9-36 — Immutable Table schema transformations](docs/P9-36.md)
+
+- [P9-37 — Source-level Table schema inference](docs/P9-37.md)
