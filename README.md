@@ -1004,3 +1004,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-233 — Value.Compare ordering laws](docs/P8-233.md)
 - [P8-234 — List.Sort and Table.Sort ordering conformance](docs/P8-234.md)
 - [P8-235 — Unified three-way comparer validation](docs/P8-235.md)
+- [P8-236 — Sort comparer cancellation and stability](docs/P8-236.md)
