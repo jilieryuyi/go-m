@@ -48,7 +48,10 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 	}
 	programSnapshot := ast.CloneProgram(program)
 	environmentSnapshot := snapshotEnvironment(environment)
-	hostEnvironmentFingerprint := environment.Fingerprint()
+	hostEnvironmentFingerprint := "nil-environment"
+	if environment != nil {
+		hostEnvironmentFingerprint = environmentSnapshot.Fingerprint()
+	}
 	session := &EvaluationSession{
 		revision:    revision,
 		evaluator:   evaluator,
