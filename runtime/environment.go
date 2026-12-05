@@ -315,7 +315,27 @@ func snapshotEnvironment(source *Environment) *Environment {
 	if source == nil {
 		return NewEnvironment(nil)
 	}
-	parent := snapshotEnvironment(source.parent)
+
+	// A lexical environment is a chain of independently mutable scopes.
+	// Snapshotting each scope consistently is not enough: a parent may change
+	// after its copy is made but before a child copy is published. Compare the
+	// complete lineage fingerprint around the copy and retry if any scope
+	// changed during the operation. Revisions are monotonic, so equality proves
+	// that the copied chain corresponds to one stable observable version.
+	for {
+		before := source.Fingerprint()
+		snapshot := snapshotEnvironmentOnce(source)
+		if before == source.Fingerprint() {
+			return snapshot
+		}
+	}
+}
+
+func snapshotEnvironmentOnce(source *Environment) *Environment {
+	if source == nil {
+		return NewEnvironment(nil)
+	}
+	parent := snapshotEnvironmentOnce(source.parent)
 	snapshot := NewEnvironment(parent)
 	snapshot.identity = source.identity
 
