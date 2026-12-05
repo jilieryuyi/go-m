@@ -225,43 +225,76 @@ func (s *GenericConstraintSet) Fingerprint() string {
 }
 
 
-// GenericInferenceCache stores successful generic substitutions by constraint fingerprint.
-// Its methods are safe for concurrent use; constraint sets should not be mutated
-// concurrently with a cache operation.
-type GenericInferenceCache struct {
-	mu sync.RWMutex
-	entries map[string]map[string]Type
+// GenericInferenceCacheStats is a point-in-time snapshot of cache activity.
+type GenericInferenceCacheStats struct {
+	Hits uint64
+	Misses uint64
+	Evictions uint64
+	Entries int
+	Capacity int
 }
 
-// NewGenericInferenceCache creates an empty inference-result cache.
-func NewGenericInferenceCache() *GenericInferenceCache {
-	return &GenericInferenceCache{entries: make(map[string]map[string]Type)}
+// GenericInferenceCache stores successful generic substitutions by constraint fingerprint.
+// Its methods are safe for concurrent use; constraint sets should not be mutated
+// concurrently with a cache operation. Entries use FIFO eviction.
+type GenericInferenceCache struct {
+	mu sync.Mutex
+	entries map[string]map[string]Type
+	order []string
+	capacity int
+	hits uint64
+	misses uint64
+	evictions uint64
+}
+
+// NewGenericInferenceCache creates an empty cache. The default capacity is 256;
+// an optional positive argument overrides it. Non-positive values use the default.
+func NewGenericInferenceCache(maxEntries ...int) *GenericInferenceCache {
+	capacity := 256
+	if len(maxEntries) > 0 && maxEntries[0] > 0 { capacity = maxEntries[0] }
+	return &GenericInferenceCache{entries: make(map[string]map[string]Type), capacity: capacity}
 }
 
 // Get returns a detached cached substitution when the constraint fingerprint exists.
 func (c *GenericInferenceCache) Get(constraints *GenericConstraintSet) (map[string]Type, bool) {
 	if c == nil { return nil, false }
 	key := constraints.Fingerprint()
-	c.mu.RLock()
+	c.mu.Lock()
 	value, ok := c.entries[key]
 	if !ok {
-		c.mu.RUnlock()
+		c.misses++
+		c.mu.Unlock()
 		return nil, false
 	}
+	c.hits++
 	result := cloneGenericSubstitution(value)
-	c.mu.RUnlock()
+	c.mu.Unlock()
 	return result, true
 }
 
-// Store records a detached substitution for the supplied constraint state.
+// Store records a detached substitution and evicts the oldest entry when full.
 func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substitution map[string]Type) {
 	if c == nil { return }
 	key := constraints.Fingerprint()
 	value := cloneGenericSubstitution(substitution)
 	c.mu.Lock()
+	defer c.mu.Unlock()
 	if c.entries == nil { c.entries = make(map[string]map[string]Type) }
+	if _, exists := c.entries[key]; exists {
+		c.entries[key] = value
+		return
+	}
+	if c.capacity <= 0 { c.capacity = 256 }
+	for len(c.entries) >= c.capacity && len(c.order) > 0 {
+		oldest := c.order[0]
+		c.order = c.order[1:]
+		if _, exists := c.entries[oldest]; exists {
+			delete(c.entries, oldest)
+			c.evictions++
+		}
+	}
 	c.entries[key] = value
-	c.mu.Unlock()
+	c.order = append(c.order, key)
 }
 
 // Delete removes the entry associated with constraints.
@@ -270,23 +303,41 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	key := constraints.Fingerprint()
 	c.mu.Lock()
 	delete(c.entries, key)
+	for index, queued := range c.order {
+		if queued == key {
+			c.order = append(c.order[:index], c.order[index+1:]...)
+			break
+		}
+	}
 	c.mu.Unlock()
 }
 
-// Clear removes all cached inference results.
+// Clear removes all entries while retaining cumulative activity counters.
 func (c *GenericInferenceCache) Clear() {
 	if c == nil { return }
 	c.mu.Lock()
 	c.entries = make(map[string]map[string]Type)
+	c.order = nil
 	c.mu.Unlock()
 }
 
 // Len returns the number of cached inference results.
 func (c *GenericInferenceCache) Len() int {
 	if c == nil { return 0 }
-	c.mu.RLock()
-	defer c.mu.RUnlock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return len(c.entries)
+}
+
+// Stats returns a consistent snapshot of cache counters and current occupancy.
+func (c *GenericInferenceCache) Stats() GenericInferenceCacheStats {
+	if c == nil { return GenericInferenceCacheStats{} }
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return GenericInferenceCacheStats{
+		Hits: c.hits, Misses: c.misses, Evictions: c.evictions,
+		Entries: len(c.entries), Capacity: c.capacity,
+	}
 }
 
 func cloneGenericSubstitution(source map[string]Type) map[string]Type {
