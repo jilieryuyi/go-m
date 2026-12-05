@@ -346,3 +346,34 @@ func TestMemoryTableLineageResultCacheRejectsInvalidRevisionBatchWithoutMutation
 		t.Fatalf("valid empty batch should be accepted: %v", err)
 	}
 }
+
+
+// TestMemoryTableLineageResultCacheRevisionGenerationExhaustionDoesNotWrap
+// verifies that generation exhaustion is a hard boundary and leaves the
+// current fencing token unchanged.
+func TestMemoryTableLineageResultCacheRevisionGenerationExhaustionDoesNotWrap(t *testing.T) {
+	cache := NewMemoryTableLineageResultCache()
+	const context = "ctx"
+	const exhausted = ^uint64(0)
+	cache.revisionGenerations = map[string]uint64{context: exhausted}
+
+	generation, err := cache.BeginRevision(context)
+	if err == nil {
+		t.Fatal("expected generation exhaustion error")
+	}
+	if generation != 0 {
+		t.Fatalf("failed allocation returned generation %d", generation)
+	}
+	if got := cache.revisionGenerations[context]; got != exhausted {
+		t.Fatalf("generation changed after exhaustion: got %d, want %d", got, exhausted)
+	}
+
+	if err := cache.SetManyForRevision(context, exhausted, []TableLineageCacheEntry{
+		{Key: "current", Value: "still-current"},
+	}); err != nil {
+		t.Fatalf("exhausted current generation should remain usable: %v", err)
+	}
+	if value, ok := cache.Get("current"); !ok || value != "still-current" {
+		t.Fatalf("current generation publication lost: %v, %v", value, ok)
+	}
+}
