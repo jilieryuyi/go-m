@@ -59,3 +59,27 @@ func TestTableRowsWithContextChargesDetachedRowSlots(t *testing.T) {
 		t.Fatalf("row snapshot consumed %d bytes, want 24", got)
 	}
 }
+
+
+func TestTableSnapshotsUseExactBackingCapacity(t *testing.T) {
+	columns := []TableColumn{{Name:"a"}, {Name:"b"}, {Name:"c"}}
+	rows := []Value{
+		mustRecord(t, RecordField{Name:"a", Value:NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name:"b", Value:NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name:"c", Value:NumberFromInt64(3)}),
+	}
+	table, err := NewTable(columns, rows)
+	if err != nil { t.Fatal(err) }
+
+	columnSnapshot, err := table.ColumnsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if cap(columnSnapshot) != len(columnSnapshot) {
+		t.Fatalf("schema snapshot capacity = %d, length = %d; want exact capacity", cap(columnSnapshot), len(columnSnapshot))
+	}
+
+	rowSnapshot, err := table.RowsWithContext(NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	if cap(rowSnapshot) != len(rowSnapshot) {
+		t.Fatalf("row snapshot capacity = %d, length = %d; want exact capacity", cap(rowSnapshot), len(rowSnapshot))
+	}
+}
