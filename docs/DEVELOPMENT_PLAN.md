@@ -4934,3 +4934,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Assert exactly-once upstream cleanup.
 - Exact-HEAD runtime tests and CI validation are pending.
 - Next: broaden dual-failure coverage to Group and nested table adapters, then validate the complete lifecycle matrix.
+
+## P8-207 — Preserve dual failures in local streaming Group
+
+- Verify GroupLocalStreaming preserves both a source read failure and a distinct cleanup failure.
+- Assert stable terminal errors across repeated Next and exactly-once upstream Close.
+- Runtime execution and exact-HEAD CI validation remain pending.
+- Next: audit nested/branching table adapters and add dual-failure coverage where ownership crosses iterator boundaries.
