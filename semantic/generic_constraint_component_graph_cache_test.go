@@ -33,6 +33,11 @@ func TestRelationComponentGraphCacheInvalidatesOnlyOnRelationMutation(t *testing
 	if constraints.relationVersion != version || !constraints.componentGraphCached {
 		t.Fatal("adding bound unexpectedly invalidated relation graph cache")
 	}
+	if err := constraints.AddSubtypeRelation("A", "B"); err != nil { t.Fatal(err) }
+	if err := constraints.AddSubtypeRelation("A", "A"); err != nil { t.Fatal(err) }
+	if constraints.relationVersion != version || !constraints.componentGraphCached {
+		t.Fatal("duplicate or self relation unexpectedly invalidated relation graph cache")
+	}
 	if err := constraints.AddSubtypeRelation("B", "C"); err != nil { t.Fatal(err) }
 	if constraints.relationVersion != version+1 || constraints.componentGraphCached {
 		t.Fatal("new relation did not invalidate graph cache")
