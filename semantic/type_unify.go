@@ -68,6 +68,10 @@ func solveGenericSubstitutionConstraints(candidate map[string]Type, constraints 
 	for _, name := range names {
 		typ := candidate[name]
 		resolved := substituteKnownTypeVariables(typ, candidate)
+		// Cyclic structural bounds are not representable in the current
+		// finite-tree constraint store. Keep the graph-preserving binding;
+		// structural unification and occurs checks have already validated it.
+		if typeGraphHasCycle(resolved) { continue }
 		switch resolved.Kind {
 		case TypeUnknown:
 			// Preserve unresolved/cyclic aliases as-is; the occurs check and
