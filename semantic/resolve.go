@@ -99,6 +99,10 @@ type Resolution struct {
 	Sections   map[*ast.Section]*Scope
 	Bindings map[*ast.Identifier]*Symbol
 	NodeBindings map[ast.Node]*Binding
+	// DeclarationSymbols maps declaration AST nodes to their canonical symbols.
+	DeclarationSymbols map[ast.Node]*Symbol
+	// References maps declaration AST nodes to the identifier/access nodes bound to them.
+	References map[ast.Node][]ast.Node
 	Diagnostics []Diagnostic
 }
 
@@ -123,6 +127,8 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		Sections: make(map[*ast.Section]*Scope),
 		Bindings: make(map[*ast.Identifier]*Symbol),
 		NodeBindings: make(map[ast.Node]*Binding),
+		DeclarationSymbols: make(map[ast.Node]*Symbol),
+		References: make(map[ast.Node][]ast.Node),
 	}
 	if program == nil {
 		return result
@@ -141,19 +147,24 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 	// A name is entered into the global environment only when it has one
 	// shared definition. Ambiguous names are diagnosed at their use sites.
 	for _, symbol := range model.SharedSymbolsInOrder() {
-		if len(shared[symbol.Name]) == 1 { result.Global.Define(symbol) }
+		if len(shared[symbol.Name]) == 1 {
+			result.Global.Define(symbol)
+			result.registerDeclaration(symbol)
+		}
 	}
 	if registry != nil {
 		for _, descriptor := range registry.Descriptors() {
 			if _, hasShared := shared[descriptor.Name]; hasShared { continue }
 			copy := descriptor
-			result.Global.Define(&Symbol{Name: descriptor.Name, Kind: SymbolBuiltin, Builtin: &copy, BuiltinRegistryVersion: registry.Version()})
+			symbol := &Symbol{Name: descriptor.Name, Kind: SymbolBuiltin, Builtin: &copy, BuiltinRegistryVersion: registry.Version()}
+			if result.Global.Define(symbol) { result.registerDeclaration(symbol) }
 		}
 	}
 	for _, name := range legacyBuiltins {
 		if _, hasShared := shared[name]; hasShared { continue }
 		if _, exists := result.Global.Symbols[name]; !exists {
-			result.Global.Define(&Symbol{Name: name, Kind: SymbolBuiltin})
+			symbol := &Symbol{Name: name, Kind: SymbolBuiltin}
+			if result.Global.Define(symbol) { result.registerDeclaration(symbol) }
 		}
 	}
 
@@ -168,10 +179,11 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		result.Sections[section] = scope
 		for _, member := range model.MembersInOrder(section) {
 			if member == nil || member.Name == nil { continue }
-			scope.Define(&Symbol{
+			symbol := &Symbol{
 				Name: member.Name.Name, Kind: SymbolSectionMember,
 				Declaration: member, Section: section, Shared: member.Shared,
-			})
+			}
+			if scope.Define(symbol) { result.registerDeclaration(symbol) }
 		}
 	}
 	// Resolve expressions only after the complete section-scope graph exists.
@@ -198,8 +210,7 @@ func resolveIdentifier(identifier *ast.Identifier, scope *Scope, result *Resolut
 		return
 	}
 	if symbol, ok := scope.Lookup(identifier.Name); ok {
-		result.Bindings[identifier] = symbol
-		result.NodeBindings[identifier] = &Binding{Node: identifier, Symbol: symbol, Kind: BindingIdentifier, Scope: scope}
+	result.bindReference(identifier, symbol, BindingIdentifier, scope)
 		return
 	}
 	if definitions := shared[identifier.Name]; len(definitions) > 1 {
@@ -228,7 +239,7 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 			if binding != nil && binding.Name != nil {
 				symbol := &Symbol{Name: binding.Name.Name, Kind: SymbolLetBinding, Declaration: binding}
 				if child.Define(symbol) {
-					result.NodeBindings[binding] = &Binding{Node: binding, Symbol: symbol, Kind: BindingLetDeclaration, Scope: child}
+					result.bindDeclaration(binding, symbol, BindingLetDeclaration, child)
 				}
 			}
 		}
@@ -262,7 +273,7 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		child := &Scope{Parent: scope, Kind: ScopeEach, Symbols: map[string]*Symbol{
 			"_": {Name: "_", Kind: SymbolEach, Declaration: node},
 		}}
-		result.NodeBindings[node] = &Binding{Node: node, Symbol: child.Symbols["_"], Kind: BindingEach, Scope: child}
+		result.bindDeclaration(node, child.Symbols["_"], BindingEach, child)
 		resolveExpr(node.Expression, child, result, shared, sections)
 	case *ast.FunctionExpr:
 		child := &Scope{Parent: scope, Kind: ScopeFunction, Symbols: make(map[string]*Symbol)}
@@ -270,7 +281,7 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 			if parameter != nil && parameter.Name != nil {
 				symbol := &Symbol{Name: parameter.Name.Name, Kind: SymbolParameter, Declaration: parameter}
 				if child.Define(symbol) {
-					result.NodeBindings[parameter] = &Binding{Node: parameter, Symbol: symbol, Kind: BindingParameterDeclaration, Scope: child}
+					result.bindDeclaration(parameter, symbol, BindingParameterDeclaration, child)
 				}
 			}
 		}
@@ -304,14 +315,12 @@ func resolveExpr(expr ast.Expr, scope *Scope, result *Resolution, shared map[str
 		sectionName, ok := node.Section.(*ast.Identifier)
 		if !ok || sectionName == nil || node.Member == nil { return }
 		if sectionSymbol, exists := sections[sectionName.Name]; exists {
-			result.Bindings[sectionName] = sectionSymbol
-			result.NodeBindings[sectionName] = &Binding{Node: sectionName, Symbol: sectionSymbol, Kind: BindingIdentifier, Scope: scope}
+			result.bindReference(sectionName, sectionSymbol, BindingIdentifier, scope)
 			target := sectionSymbol.Section
 			if targetScope := result.Sections[target]; targetScope != nil {
 				if symbol, exists := targetScope.Symbols[node.Member.Name]; exists {
-					result.Bindings[node.Member] = symbol
-					result.NodeBindings[node.Member] = &Binding{Node: node.Member, Symbol: symbol, Kind: BindingIdentifier, Scope: scope}
-					result.NodeBindings[node] = &Binding{Node: node, Symbol: symbol, Kind: BindingSectionAccess, Scope: scope}
+					result.bindReference(node.Member, symbol, BindingIdentifier, scope)
+					result.bindReference(node, symbol, BindingSectionAccess, scope)
 					return
 				}
 			}
@@ -347,6 +356,54 @@ func resolveType(typ ast.TypeExpr, scope *Scope, result *Resolution, shared map[
 	}
 }
 
+
+
+// registerDeclaration records the canonical symbol associated with a declaration.
+func (r *Resolution) registerDeclaration(symbol *Symbol) {
+	if r == nil || symbol == nil || symbol.Declaration == nil { return }
+	if r.DeclarationSymbols == nil { r.DeclarationSymbols = make(map[ast.Node]*Symbol) }
+	r.DeclarationSymbols[symbol.Declaration] = symbol
+}
+
+// bindDeclaration records a declaration node without adding it to the reference index.
+func (r *Resolution) bindDeclaration(node ast.Node, symbol *Symbol, kind BindingKind, scope *Scope) {
+	if r == nil || node == nil || symbol == nil { return }
+	r.registerDeclaration(symbol)
+	if r.NodeBindings == nil { r.NodeBindings = make(map[ast.Node]*Binding) }
+	r.NodeBindings[node] = &Binding{Node: node, Symbol: symbol, Kind: kind, Scope: scope}
+}
+
+// bindReference records a reference and its reverse edge to the declaration.
+func (r *Resolution) bindReference(node ast.Node, symbol *Symbol, kind BindingKind, scope *Scope) {
+	if r == nil || node == nil || symbol == nil { return }
+	r.registerDeclaration(symbol)
+	if r.NodeBindings == nil { r.NodeBindings = make(map[ast.Node]*Binding) }
+	r.NodeBindings[node] = &Binding{Node: node, Symbol: symbol, Kind: kind, Scope: scope}
+	if identifier, ok := node.(*ast.Identifier); ok {
+		if r.Bindings == nil { r.Bindings = make(map[*ast.Identifier]*Symbol) }
+		r.Bindings[identifier] = symbol
+	}
+	if symbol.Declaration != nil {
+		if r.References == nil { r.References = make(map[ast.Node][]ast.Node) }
+		r.References[symbol.Declaration] = append(r.References[symbol.Declaration], node)
+	}
+}
+
+// SymbolFor returns the canonical symbol bound to an AST node.
+func (r *Resolution) SymbolFor(node ast.Node) (*Symbol, bool) {
+	if r == nil || node == nil { return nil, false }
+	if binding, ok := r.NodeBindings[node]; ok && binding != nil && binding.Symbol != nil {
+		return binding.Symbol, true
+	}
+	if declaration, ok := r.DeclarationSymbols[node]; ok && declaration != nil { return declaration, true }
+	return nil, false
+}
+
+// ReferencesTo returns a copy of the reference nodes bound to declaration.
+func (r *Resolution) ReferencesTo(declaration ast.Node) []ast.Node {
+	if r == nil || declaration == nil { return nil }
+	return append([]ast.Node(nil), r.References[declaration]...)
+}
 
 // AllDiagnostics returns model and resolver diagnostics in stable first-seen
 // order, removing duplicate findings reported by both semantic passes.
