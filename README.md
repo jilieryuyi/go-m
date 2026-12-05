@@ -916,3 +916,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-763 — Operation-level recovery manifests](docs/P7-763.md)
 
 - [P7-764 — Durable task completion manifest store](docs/P7-764.md)
+
+- [P7-765 — Producer-side multi-operation commit protocol](docs/P7-765.md)
