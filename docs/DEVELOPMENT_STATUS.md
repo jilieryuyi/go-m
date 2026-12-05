@@ -11436,3 +11436,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Asserts retained/invalidated/missing-current categories partition prior cache values and that unrelated rejection categories remain zero.
 - Compares every current member against a fresh full evaluation.
 - Test committed but unexecuted; no Go test/CI pass is claimed.
+
+
+## P10-63 — Host environment mutation cache isolation
+
+- Extended environment cache rejection to mutation of the same Environment object after parent values are cached.
+- Confirms structural eligibility of two values, zero cache merges, two environment rejections, child/full equivalence (A=11, B=12), and parent snapshot stability (A=2).
+- Regression test committed but unexecuted; no Go test/CI pass is claimed.
