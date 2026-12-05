@@ -91,7 +91,7 @@ func unifyCallbackTypeVariables(pattern, actual Type, variables map[string]Type)
 	for name, typ := range variables {
 		candidate[name] = cloneType(typ)
 	}
-	if pattern.Return != nil && !unifyTypeVariablesInto(*pattern.Return, *actual.Return, candidate) {
+	if pattern.Return != nil && !unifyCovariantTypeVariables(*pattern.Return, *actual.Return, candidate) {
 		return false
 	}
 	for name := range variables {
@@ -101,6 +101,73 @@ func unifyCallbackTypeVariables(pattern, actual Type, variables map[string]Type)
 		variables[name] = typ
 	}
 	return true
+}
+
+// unifyCovariantTypeVariables collects generic evidence only through
+// covariant result positions. Nested callbacks reverse variance again: their
+// parameter domains are checked later by callbackAssignable and must not bind
+// variables, while their return positions can contribute evidence.
+func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown {
+		return true
+	}
+	if pattern.Kind == TypeVariable {
+		return unifyTypeVariablesInto(pattern, actual, variables)
+	}
+	if pattern.Kind != actual.Kind {
+		if pattern.Kind == TypeNullable && pattern.Item != nil {
+			if actual.Kind == TypeNull {
+				return true
+			}
+			return unifyCovariantTypeVariables(*pattern.Item, actual, variables)
+		}
+		return false
+	}
+	switch pattern.Kind {
+	case TypeNullable, TypeList:
+		if pattern.Item == nil || actual.Item == nil {
+			return true
+		}
+		return unifyCovariantTypeVariables(*pattern.Item, *actual.Item, variables)
+	case TypeTable:
+		if pattern.Row == nil || actual.Row == nil {
+			return true
+		}
+		return unifyCovariantTypeVariables(*pattern.Row, *actual.Row, variables)
+	case TypeRecord:
+		actualFields := make(map[string]TypeField, len(actual.Fields))
+		for _, field := range actual.Fields {
+			actualFields[field.Name] = field
+		}
+		for _, field := range pattern.Fields {
+			other, ok := actualFields[field.Name]
+			if !ok {
+				if field.Optional {
+					continue
+				}
+				return false
+			}
+			if !unifyCovariantTypeVariables(field.Type, other.Type, variables) {
+				return false
+			}
+		}
+		return true
+	case TypeFunction:
+		if len(pattern.Parameters) != len(actual.Parameters) {
+			return false
+		}
+		if (pattern.Return == nil) != (actual.Return == nil) {
+			return false
+		}
+		if pattern.Return == nil {
+			return true
+		}
+		return unifyCovariantTypeVariables(*pattern.Return, *actual.Return, variables)
+	case TypePrimitive:
+		return pattern.Name == actual.Name
+	default:
+		return pattern.Kind == actual.Kind
+	}
 }
 
 // substituteTypeVariables returns a detached type tree with all known generic
