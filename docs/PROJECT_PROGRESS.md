@@ -3358,3 +3358,8 @@ Expanded streaming Join retry coverage across (1) cancellation on a later candid
 ## P8-220 follow-up (2026-12-06)
 
 Added a three-stage M-source NestedJoin integration regression with expansion, filtering, grouping, and final materialization. This improves confidence in feature composition but does not materially increase language-surface completion. Overall project estimate remains approximately 38% (low confidence).
+
+
+## P8-221 follow-up (2026-12-06)
+
+Added a mixed-join M-source composition test combining LeftOuter and Inner NestedJoin with expansion, filtering, and aggregation. This strengthens cross-feature integration coverage but is not a new language feature; overall completion estimate remains approximately 38% (low confidence).
