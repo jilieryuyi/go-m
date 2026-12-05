@@ -10,7 +10,7 @@ import (
 )
 
 // StandardLibraryVersion identifies the intrinsic module inventory and changes when its public surface expands.
-const StandardLibraryVersion = 77
+const StandardLibraryVersion = 78
 
 // StandardLibraryModuleNames returns the stable module installation order.
 func StandardLibraryModuleNames() []string {
@@ -441,6 +441,8 @@ func NewStandardLibrary() (map[string]Value, error) {
 			stdlibFunction("Replacer.ReplaceText", []string{"text", "old", "new"}, nil, func(a []Value, _ *EvaluationContext) (Value, error) { source, ok := a[0].Text(); if !ok { return Value{}, ErrTypeMismatch }; old, ok := a[1].Text(); if !ok { return Value{}, ErrTypeMismatch }; replacement, ok := a[2].Text(); if !ok { return Value{}, ErrTypeMismatch }; return TextValue(strings.ReplaceAll(source, old, replacement)), nil }),
 		},
 		"Table": {
+			&NativeFunction{Name: "Table.First", Parameters: []NativeParameter{{Name: "table"}, {Name: "defaultValue", Optional: true}}, PresenceAware: tableFirst},
+			&NativeFunction{Name: "Table.Last", Parameters: []NativeParameter{{Name: "table"}, {Name: "defaultValue", Optional: true}}, PresenceAware: tableLast},
 			stdlibFunction("Table.TransformRows", []string{"table", "transform"}, nil, tableTransformRows),
 			stdlibFunction("Table.InsertRows", []string{"table", "offset", "rows"}, nil, tableInsertRows),
 			stdlibFunction("Table.ReplaceRows", []string{"table", "offset", "count", "rows"}, nil, tableReplaceRows),
