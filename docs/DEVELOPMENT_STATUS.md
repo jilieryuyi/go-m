@@ -8792,3 +8792,12 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added 128 save/cancel races checking complete checkpoint persistence or clean cancellation.
 - Added 128 resume/begin races across coordinators checking that stale generations cannot publish regardless of linearization order.
 - Cross-coordinator cancellation remains intentionally local; the shared cache generation is the authoritative fence. CI validation pending.
+
+
+## P7-743 — Incremental execution and Revision integration (2026-12-05)
+
+- Added run-level Revision binding and persisted execution-context/generation identity.
+- Added CancelWithRevision and CommitRevision; cache commit is blocked until all DAG tasks succeed.
+- Added combined run + revision checkpoint contract, in-memory atomic reference store, and store-backed recovery.
+- Recovery validates schedule fingerprint and exact generation; stale generations are rejected rather than recreated.
+- Cross-store atomicity is not claimed: durable adapters must implement the combined store transaction or an idempotent recovery protocol. CI verification pending.
