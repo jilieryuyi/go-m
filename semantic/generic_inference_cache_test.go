@@ -3,6 +3,7 @@ package semantic
 import (
 	"errors"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -63,6 +64,32 @@ func TestGenericConstraintFingerprintCanonicalizesInsertionOrder(t *testing.T) {
 	}
 	if got, want := first.Fingerprint(), second.Fingerprint(); got != want {
 		t.Fatalf("insertion order changed fingerprint: %s != %s", got, want)
+	}
+}
+
+func TestCanonicalFingerprintBoundsMergeSourcesForEquivalentFunctionTypes(t *testing.T) {
+	first := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "left", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	second := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "right", Type: primitive("number")}},
+		Return: typePointer(primitive("text")),
+	}
+	if first.String() == second.String() {
+		t.Fatal("test requires distinct diagnostic spellings")
+	}
+	bounds := canonicalGenericFingerprintBounds([]Type{first, second}, map[string]string{
+		first.String():  "callsite.left",
+		second.String(): "callsite.right",
+	})
+	if len(bounds) != 1 {
+		t.Fatalf("equivalent function types produced %d canonical bounds, want 1", len(bounds))
+	}
+	if !strings.Contains(bounds[0].source, "callsite.left") || !strings.Contains(bounds[0].source, "callsite.right") {
+		t.Fatalf("canonical bound lost provenance sources: %q", bounds[0].source)
 	}
 }
 
