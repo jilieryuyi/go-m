@@ -367,3 +367,53 @@ func TestExpandThenRenamePreservesNestedSchemaAndValues(t *testing.T) {
 		}
 	}
 }
+
+
+func TestExpandRenameReorderPreservesNestedLineage(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "label", Type: textType},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType},
+	}, nil)
+	if err != nil { t.Fatal(err) }
+
+	expanded, err := source.ExpandTableColumn(NewEvaluationContext(), "nested",
+		[]string{"label"}, []string{"item_label"})
+	if err != nil { t.Fatal(err) }
+	renamed, err := expanded.RenameColumnsWithContext(NewEvaluationContext(),
+		[][2]string{{"item_label", "person_name"}})
+	if err != nil { t.Fatal(err) }
+	reordered, err := renamed.ReorderColumnsWithContext(NewEvaluationContext(),
+		[]string{"person_name", "id"})
+	if err != nil { t.Fatal(err) }
+
+	lineage := reordered.Plan().ColumnLineage
+	if len(lineage) != 2 { t.Fatalf("combined lineage = %#v", lineage) }
+	if lineage[0].OutputName != "person_name" || lineage[0].SourceName != "nested" ||
+		len(lineage[0].SourcePath) != 1 || lineage[0].SourcePath[0] != "label" {
+		t.Fatalf("renamed nested lineage = %#v", lineage[0])
+	}
+	graph, err := reordered.TraceColumnLineageGraph("person_name")
+	if err != nil { t.Fatalf("trace renamed nested column: %v", err) }
+	if err := graph.Validate(); err != nil { t.Fatalf("validate renamed nested graph: %v", err) }
+	found := false
+	for _, node := range graph.Nodes {
+		if node.Column == "person_name" && node.SourceName == "nested" &&
+			len(node.SourcePath) == 1 && node.SourcePath[0] == "label" {
+			found = true
+		}
+	}
+	if !found { t.Fatalf("renamed nested path missing from lineage graph: %#v", graph.Nodes) }
+
+	plan := reordered.Plan()
+	if plan.Operation != "ReorderColumns" || len(plan.Children) != 1 ||
+		plan.Children[0].Operation != "RenameColumns" ||
+		len(plan.Children[0].Children) != 1 ||
+		plan.Children[0].Children[0].Operation != "ExpandTableColumn" {
+		t.Fatalf("combined plan shape = %#v", plan)
+	}
+}
