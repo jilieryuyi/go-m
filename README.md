@@ -815,3 +815,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-137 — Partial iterator factory rollback](docs/P8-137.md)
 - [P8-138 — Preserve explicit Close failures in Table.Combine](docs/P8-138.md)
 - [P8-139 — Preserve explicit Close failures in streaming Join](docs/P8-139.md)
+- [P8-140 — Verify Table.Combine terminal and cleanup error aggregation](docs/P8-140.md)
