@@ -999,3 +999,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-228 — Table.Sort regression reconciliation](docs/P8-228.md)
 - [P8-229 — List.Sort criteria coverage](docs/P8-229.md)
 - [P8-230 — List.Sort callback cancellation](docs/P8-230.md)
+- [P8-231 — Shared List and Table sort ordering](docs/P8-231.md)
