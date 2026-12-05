@@ -27,12 +27,14 @@ func generatedLineageDAG(seed int64, nodeCount int) TableLineageGraph {
 			From: fmt.Sprintf("n%03d", i), To: fmt.Sprintf("n%03d", i-1),
 			SourceInputIndex: 0,
 		})
+		nextInputIndex := 1
 		for j := 0; j < i-1; j++ {
 			if rng.Intn(7) == 0 {
 				graph.Edges = append(graph.Edges, ColumnLineageGraphEdge{
 					From: fmt.Sprintf("n%03d", i), To: fmt.Sprintf("n%03d", j),
-					SourceInputIndex: j + 1,
+					SourceInputIndex: nextInputIndex,
 				})
+				nextInputIndex++
 			}
 		}
 	}
