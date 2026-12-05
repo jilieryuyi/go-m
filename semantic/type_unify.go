@@ -290,6 +290,9 @@ func mergeGenericConstraintTypes(left, right Type) (Type, bool) {
 func normalizeGenericConstraintEvidence(typ Type) Type {
 	if typ.Kind != TypeNullable { return typ }
 	if typ.Item == nil { return UnknownType() }
+	// Reuse NullableType's canonicalization instead of rebuilding the wrapper
+	// directly. Raw Type values can bypass the constructor and otherwise retain
+	// semantically redundant forms such as nullable<unknown> or nullable<never>.
 	return NullableType(normalizeGenericConstraintEvidence(*typ.Item))
 }
 
