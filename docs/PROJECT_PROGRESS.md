@@ -2600,3 +2600,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-741: added generation-validated checkpoint resume and store-backed recovery entry point, with stale/terminal rejection and recovery regression tests. Full evaluator continuation remains a host integration responsibility.
+
+
+- P7-742: added concurrent Begin, shared-cache multi-coordinator fencing, checkpoint save/cancel, and resume/begin stress tests (96/64 workers and 128 race iterations).
