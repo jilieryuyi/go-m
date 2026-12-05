@@ -3536,3 +3536,8 @@ Implemented runtime registrations for `List.NonNullCount` and `List.Buffer`, mat
 
 - Retrieve actionable diagnostics for failed GitHub Actions run 10015 (unit tests, static analysis/race, pinned Unicode validation, and fuzz jobs).
 - Fix failures before expanding the List API surface. Workflow log retrieval currently returns `BlobNotFound` through the available GitHub integration.
+
+
+## P9-58 correction (2026-12-06)
+
+A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List.NonNullCount` already had implementations in `runtime/stdlib_list_extra.go`. The P9-57 edit mistakenly added duplicate registrations in `runtime/stdlib.go` and unnecessarily advanced the public inventory version. Removed those duplicate registrations and restored `StandardLibraryVersion` to 79; the existing resource-aware implementations remain authoritative. Added byte-budget and cancellation tests for `List.Buffer` and cancellation tests for `List.NonNullCount`.
