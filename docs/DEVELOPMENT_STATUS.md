@@ -8426,3 +8426,24 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The test cancels once after Filter commits its keep decision, retries under a new context, then cancels again after Distinct computes a comparer decision.
 - It verifies the pending Filter decision and Distinct decision are not replayed, an undersized context cannot steal or release the retained reservation, a later context successfully takes ownership, the remaining row is returned, EOF releases resources, and the source closes exactly once.
 - Local Go formatting/tests/race/vet have not been run in this session; CI result is pending.
+
+
+## P8-172 — Composed partial projection recovery (2026-12-05)
+
+- Added a Filter → Project → Distinct regression that cancels during evaluation of the second projected field.
+- Verifies the upstream row and Filter decision are retained, the completed first field is not replayed, and retry resumes the interrupted field.
+- Corrected the expected TextValue representation to use a Go raw string literal.
+- Validation remains pending: recent Actions jobs expose no step summaries or downloadable logs; no local Go toolchain was run.
+
+## P8-173 — Comparer decision survives cancellation (2026-12-05)
+
+- Added a comparer-backed Distinct regression where user comparison code returns a duplicate decision and cancels the consumer before commit.
+- Verifies retry commits the retained decision without replaying the comparer, then emits the next unique row and reaches EOF.
+- Validation remains pending; Actions reports failed jobs without step details or logs.
+
+## P8-174 — Repeated cancellation during composed projection (2026-12-05)
+
+- Added a Filter → Project → Distinct regression that cancels from the lazy projected-field thunk on two consecutive consumer contexts.
+- Verifies source consumption, Filter predicate, and the completed first projected field are not replayed; the interrupted field is retried and eventually completes.
+- Verifies the completed row is emitted and EOF is clean.
+- Validation remains pending; Actions reports failed jobs without step details or logs.
