@@ -552,4 +552,14 @@ func TestInferTypesGenericRecordConflictReportsNestedFieldPath(t *testing.T) {
 	if !found {
 		t.Fatalf("expected nested field conflict diagnostic, got %#v", inferred.Diagnostics)
 	}
+	conflictCount := 0
+	for _, diagnostic := range inferred.Diagnostics {
+		if strings.Contains(diagnostic.Message, "does not satisfy generic parameter type") ||
+			strings.Contains(diagnostic.Message, "is not assignable to parameter type") {
+			conflictCount++
+		}
+	}
+	if conflictCount != 1 {
+		t.Fatalf("generic conflict should produce one primary diagnostic, got %d: %#v", conflictCount, inferred.Diagnostics)
+	}
 }
