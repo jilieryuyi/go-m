@@ -26,6 +26,7 @@ type expandTableColumnIterator struct {
 	nested TableRowIterator
 	closed bool
 	closeErr error
+	nestedCloseErr error
 	terminalErr error
 }
 
@@ -158,7 +159,11 @@ func (it *expandTableColumnIterator) closeNested() error {
 	if it.nested == nil { return nil }
 	nested := it.nested
 	it.nested = nil
-	return nested.Close()
+	if err := nested.Close(); err != nil {
+		it.nestedCloseErr = fmt.Errorf("nested iterator close: %w", err)
+		return err
+	}
+	return nil
 }
 
 func (it *expandTableColumnIterator) Close() error {
@@ -169,7 +174,12 @@ func (it *expandTableColumnIterator) Close() error {
 	it.pendingSourceRow = Value{}
 	it.hasPendingSourceRow = false
 	it.pendingOuter = Value{}
-	nestedErr := it.closeNested()
+	nestedErr := it.nestedCloseErr
+	if it.nested != nil {
+		if err := it.closeNested(); err != nil {
+			nestedErr = it.nestedCloseErr
+		}
+	}
 	var outerErr error
 	if it.outer != nil {
 		outer := it.outer
@@ -182,11 +192,11 @@ func (it *expandTableColumnIterator) Close() error {
 	it.column = ""
 	if nestedErr != nil && outerErr != nil {
 		it.closeErr = errors.Join(
-			fmt.Errorf("nested iterator close: %w", nestedErr),
+			nestedErr,
 			fmt.Errorf("outer iterator close: %w", outerErr),
 		)
 	} else if nestedErr != nil {
-		it.closeErr = fmt.Errorf("nested iterator close: %w", nestedErr)
+		it.closeErr = nestedErr
 	} else if outerErr != nil {
 		it.closeErr = fmt.Errorf("outer iterator close: %w", outerErr)
 	}
