@@ -9362,7 +9362,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Verification remains pending: the repository's Actions jobs have not exposed readable logs, and no local Go execution is available in this session.
 - Additional fixed-point regression: a compatible two-variable cycle with a propagated upper bound resolves both variables consistently (`28e3522`).
 
-## P7-506 — Compact consumed generic-constraint worklist
+## P7-815 — Compact consumed generic-constraint worklist
+
+- Added amortized worklist prefix compaction to the generic subtype-bound solver. Long propagation runs no longer retain every processed queue entry until the solve completes.
+- Preserved pending-arc order and the existing in-queue de-duplication invariant.
+- Added a 2,048-variable chain regression covering forward lower-bound and reverse upper-bound propagation through the compaction boundary.
+- Exact-HEAD formatting, unit tests, race, vet, and CI remain to be confirmed; no test pass is claimed.
 
 - Added amortized worklist prefix compaction to the generic subtype-bound solver. Long propagation runs no longer retain every processed queue entry until the solve completes.
 - Preserved pending-arc order and the existing in-queue de-duplication invariant.
