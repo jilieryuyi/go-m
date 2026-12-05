@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/ast"
 )
 
 func TestEvaluationSessionConcurrentIncrementalSnapshots(t *testing.T) {
