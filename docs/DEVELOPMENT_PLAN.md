@@ -4409,3 +4409,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve upstream column-lineage paths while updating output names; synthesize direct lineage only when the source has no recorded lineage.
 - Add a regression asserting no source iterator is opened during rename, the plan reports `RenameColumns`, and materialization yields renamed values with the original type annotation.
 - Remaining validation: run the complete Go test suite and inspect CI logs when GitHub exposes them; the Actions wrapper currently reports failed jobs but returns no downloadable log content.
+## P8-206 — Expand → Rename → Reorder lineage composition
+
+- Add an end-to-end plan regression for the three-operator sequence `ExpandTableColumn → RenameColumns → ReorderColumns`.
+- Assert that the expanded output keeps its original nested source column and nested field path after renaming and reordering.
+- Validate the traced lineage graph and assert the plan tree preserves all three operator nodes in order.
+- This specifically protects provenance propagation across a schema-only rename between a nested expansion and a downstream projection/order operation.
