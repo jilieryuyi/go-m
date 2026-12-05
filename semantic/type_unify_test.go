@@ -111,6 +111,41 @@ func TestCallbackAssignableAllowsMorePermissiveOptionalParameter(t *testing.T) {
 }
 
 
+func TestNestedCallbackConstraintCollectionUsesDirectionalOptionality(t *testing.T) {
+	variable := Type{Kind: TypeVariable, Name: "T"}
+	expectedCallback := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}},
+		Return: typePointer(variable),
+	}
+	actualCallback := Type{
+		Kind: TypeFunction,
+		Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("number"), Optional: true}},
+		Return: typePointer(primitive("text")),
+	}
+	expected := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "map", Type: expectedCallback}}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "map", Type: actualCallback}}}
+	constraints := NewGenericConstraintSet()
+	if !collectGenericBoundsAtPolarity(expected, actual, genericCovariant, constraints, "result") {
+		t.Fatal("nested callback with a more permissive optional parameter should be compatible")
+	}
+	solved, err := constraints.Solve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if solved["T"].String() != "text" {
+		t.Fatalf("nested callback return inferred T = %s, want text", solved["T"])
+	}
+
+	reversed := NewGenericConstraintSet()
+	if collectGenericBoundsAtPolarity(actual, expected, genericCovariant, reversed, "result") {
+		t.Fatal("a required callback must not satisfy a contract that permits omission")
+	}
+	if len(reversed.variables) != 0 {
+		t.Fatalf("incompatible nested callback leaked constraints: %#v", reversed.variables)
+	}
+}
+
 func TestUnifyCallbackTypeVariablesTraversesNestedCovariantResults(t *testing.T) {
 	tVariable := Type{Kind: TypeVariable, Name: "T"}
 	uVariable := Type{Kind: TypeVariable, Name: "U"}
