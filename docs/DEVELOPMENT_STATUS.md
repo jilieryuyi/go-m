@@ -8555,3 +8555,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Found that `runtime/table_expand_table_column_lifecycle_followup_test.go` begins with a byte-for-byte copy of the entire `runtime/table_expand_table_column_lifecycle_test.go`, duplicating package-level helper types and test function declarations.
 - Deleted the redundant original file and retained the follow-up file, which contains the full original coverage plus three additional EOF/read/close error aggregation tests.
 - This resolves the statically confirmed duplicate-declaration compile blocker. It is not a passing-test claim: exact-HEAD Go execution remains pending because prior Actions runs did not allocate a runner and no local toolchain run has been performed.
+
+## P8-193 — M-source JoinKind value conformance (2026-12-05)
+
+- Extended `runtime/m_source_table_join_kinds_test.go` beyond row counts and output schemas.
+- All six JoinKind variants now assert the actual left/right key values in output order, including synthesized nulls for outer joins and side-only schemas for anti joins.
+- This closes a semantic blind spot where a join could return the expected cardinality/schema while emitting incorrect or misordered rows.
+- Source-level review only; exact-HEAD tests remain unexecuted because the Actions runner diagnostics are still unavailable.
