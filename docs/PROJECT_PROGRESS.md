@@ -3549,3 +3549,10 @@ A source audit found that `List.Buffer`, `List.IsEmpty`, `List.Count`, and `List
 - The test builds the versioned semantic builtin registry and the runtime standard library, then verifies every semantic descriptor resolves to a runtime module member of `KindFunction`.
 - This closes the gap between static semantic declarations and executable runtime exports for the registry's current List/Table surface.
 - Validation remains subject to the GitHub Actions runner provisioning issue; no local Go execution is claimed.
+
+
+## P9-60 — runtime signature contract checks
+
+- Extended the semantic/runtime conformance test beyond symbol existence: each semantic descriptor must expose a signature, the runtime export must be a `*NativeFunction`, and its declared parameter count and optional-parameter flags must match the semantic signature.
+- The test intentionally checks contract metadata rather than trying to infer runtime parameter types from executable validators; validators are behavioral and are not equivalent to static semantic types.
+- GitHub Actions for this commit again terminated all four jobs before runner assignment (`runner_id=0`, no runner name, zero steps). Compilation and tests remain unverified.
