@@ -149,3 +149,26 @@ func TestDependencyGraphDiffAffectedComponentsNilAndEmpty(t *testing.T) {
 		t.Fatalf("empty diff schedule = %#v; want empty", got)
 	}
 }
+
+
+func TestDiffDependencyIdentitiesMergesSortedUniqueSets(t *testing.T) {
+	previous := []MemberIdentity{
+		{Section: "A", Member: "B"},
+		{Section: "A", Member: "B"},
+		{Section: "A", Member: "D"},
+		{Section: "B", Member: "A"},
+	}
+	current := []MemberIdentity{
+		{Section: "A", Member: "C"},
+		{Section: "A", Member: "C"},
+		{Section: "B", Member: "A"},
+		{Section: "B", Member: "Z"},
+	}
+	added, removed := diffDependencyIdentities(previous, current)
+	if len(added) != 2 || added[0] != (MemberIdentity{Section: "A", Member: "C"}) || added[1] != (MemberIdentity{Section: "B", Member: "Z"}) {
+		t.Fatalf("added = %#v; want A!C and B!Z", added)
+	}
+	if len(removed) != 2 || removed[0] != (MemberIdentity{Section: "A", Member: "B"}) || removed[1] != (MemberIdentity{Section: "A", Member: "D"}) {
+		t.Fatalf("removed = %#v; want A!B and A!D", removed)
+	}
+}
