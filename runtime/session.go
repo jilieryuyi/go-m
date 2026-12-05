@@ -49,7 +49,7 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 		evaluator:   evaluator,
 		program:     programSnapshot,
 		environment: environmentSnapshot,
-		memberValues: cache.snapshot(),
+		memberValues: cache.snapshot(environment),
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
 		if programSnapshot.Expression != nil {
