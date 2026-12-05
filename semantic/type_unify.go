@@ -112,11 +112,11 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 		if actual.Kind == TypeVariable {
 			if actual.Name == pattern.Name { return true }
 			if bound, exists := variables[actual.Name]; exists {
-				actual = substituteTypeVariables(bound, variables)
+				actual = substituteKnownTypeVariables(bound, variables)
 				if actual.Kind == TypeUnknown { return true }
 			} else {
 				if previous, alreadyBound := variables[pattern.Name]; alreadyBound {
-					previous = substituteTypeVariables(previous, variables)
+					previous = substituteKnownTypeVariables(previous, variables)
 					if previous.Kind == TypeUnknown { return true }
 					if typeContainsVariableThroughBindings(previous, actual.Name, variables, make(map[string]bool)) { return false }
 					variables[actual.Name] = cloneType(previous)
@@ -127,9 +127,9 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 			}
 		}
 		if typeContainsVariableThroughBindings(actual, pattern.Name, variables, make(map[string]bool)) { return false }
-		actual = substituteTypeVariables(actual, variables)
+		actual = substituteKnownTypeVariables(actual, variables)
 		if previous, exists := variables[pattern.Name]; exists {
-			previous = substituteTypeVariables(previous, variables)
+			previous = substituteKnownTypeVariables(previous, variables)
 			if previous.Kind == TypeUnknown { variables[pattern.Name] = cloneType(actual); return true }
 			if actual.Kind == TypeUnknown { return true }
 			merged, compatible := mergeGenericConstraintTypes(previous, actual)
