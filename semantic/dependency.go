@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"sort"
+	"strconv"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
@@ -29,7 +30,7 @@ type MemberIdentity struct {
 
 // String returns a human-readable representation of the identity.
 func (identity MemberIdentity) String() string {
-	return identity.Section + "!" + identity.Member
+	return strconv.Quote(identity.Section) + "!" + strconv.Quote(identity.Member)
 }
 
 // DependencyNode is one member and its outgoing dependency edges.
