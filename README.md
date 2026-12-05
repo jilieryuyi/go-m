@@ -991,3 +991,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-212 — Repeated Join cancellation checkpoints](docs/P8-212.md)
 
 - [P8-213 — Outer Join unmatched-row cancellation recovery](docs/P8-213.md)
+
+- [P8-214 — Full Outer Join match-state publication](docs/P8-214.md)
