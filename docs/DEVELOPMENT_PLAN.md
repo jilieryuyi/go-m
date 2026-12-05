@@ -4744,3 +4744,13 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Validation status: implementation and tests committed; execution of formatting, package/full tests, race detector, vet, and CI remains pending.
 
 - P7-797 design clarification: preserve generic evidence from declared parameters of the root function signature while excluding nested callback parameter domains; validate this distinction explicitly.
+
+
+## P7-798 — Generic bound and relation solver
+
+- Introduce explicit lower and upper bounds for generic variables.
+- Propagate bounds across subtype relations to a fixed point; lower bounds flow from subtype to supertype and upper bounds flow in reverse.
+- Merge compatible lower evidence and reject contradictions against any upper bound.
+- Keep upper-only variables unresolved; do not infer a concrete type from an upper bound alone.
+- Return detached substitutions without mutating collected constraints.
+- Validation status: solver and focused regression tests committed; exact-HEAD formatting, package/full tests, race detector, vet, and CI pending.
