@@ -3217,3 +3217,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added tests for insertion-order-independent canonical fingerprints and for sensitivity to every major identity dimension: lower bounds, upper bounds, variable names, subtype relations, and provenance paths.
 - Retained provenance in cache identity to preserve complete constraint-state separation.
 - Validation remains pending runner availability.
+
+
+## P9-28 — Fingerprint relation-order fast path
+
+- Fingerprinting now skips relation-slice copying and sorting when relations are already in canonical order; unsorted inputs retain the previous detached-copy sorting behavior.
+- Added a no-mutation regression and sorted/reverse benchmarks for 64, 256, and 1024 relations. Measurements are pending runner availability.
