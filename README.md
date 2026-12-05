@@ -973,3 +973,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-857 — Environment-aware cache inheritance diagnostics](docs/P7-857.md)
 - [P7-858 — Bounded multi-version member cache inheritance](docs/P7-858.md)
 - [P7-859 — Multi-ancestor cache merging and footprint metrics](docs/P7-859.md)
+
+- [P8-205 — Explicit-close error propagation through a composed table pipeline](docs/P8-205.md)
