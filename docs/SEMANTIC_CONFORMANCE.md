@@ -207,3 +207,8 @@ Propagation arcs are processed by a deterministic priority worklist ranked by bo
 ## P46 — SCC differential coverage
 
 The semantic solver has reference tests for generated cyclic graphs and now includes a multi-component diamond-shaped condensation graph. The reference checks lower/upper reachability, deterministic conflict selection, propagation routes, and provenance. This is test coverage, not a claim that the solver already executes SCCs as independent local fixed-point regions.
+
+
+## P47 — SCC-local propagation semantics
+
+Constraint propagation is now scheduled by SCC condensation order. Lower evidence moves forward through the DAG and upper evidence moves backward. Each component consumes finalized incoming cross-component evidence, then iterates its internal relations to a local fixed point before downstream components are processed. This is an implementation strategy only: inferred types, conflict selection, source provenance, and route diagnostics must remain equivalent to the independent full-scan reference behavior.
