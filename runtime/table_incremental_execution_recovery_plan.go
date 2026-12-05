@@ -33,9 +33,9 @@ type TableIncrementalExecutionRecoveryPlan struct {
 	Actions []TableIncrementalExecutionRecoveryAction
 }
 
-// BuildRecoveryPlan creates a deterministic plan. CreatedAt is supplied by
-// the caller and excluded from PlanID so retries can reproduce the same plan.
-func (c *TableIncrementalExecutionRecoveryCoordinator) BuildRecoveryPlan(now time.Time) (TableIncrementalExecutionRecoveryPlan, error) {
+// BuildRecoveryPlan creates a deterministic plan. CreatedAt is derived from the
+// durable checkpoint timestamp (or the run snapshot when absent), not wall time.
+func (c *TableIncrementalExecutionRecoveryCoordinator) BuildRecoveryPlan() (TableIncrementalExecutionRecoveryPlan, error) {
 	if c == nil || c.Run == nil {
 		return TableIncrementalExecutionRecoveryPlan{}, fmt.Errorf("recovery coordinator and run are required")
 	}
@@ -69,7 +69,6 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) BuildRecoveryPlan(now tim
 	if preflight.CheckpointUpdatedAt != "" {
 		if checkpointTime, parseErr := time.Parse(time.RFC3339Nano, preflight.CheckpointUpdatedAt); parseErr == nil { createdAt = checkpointTime }
 	}
-	_ = now // plan identity and timestamp are derived from durable state, not wall-clock retry time
 	plan := TableIncrementalExecutionRecoveryPlan{
 		Version:1, RunID:preflight.RunID, CreatedAt:createdAt,
 		CheckpointUpdatedAt:preflight.CheckpointUpdatedAt,
