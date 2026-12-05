@@ -5627,3 +5627,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Audit existing lineage fingerprint/copy/retry protocol and add concurrent multi-scope mutation coverage.
 - Next: P10-65 review consistency among program AST snapshot, dependency graph, resolver, and environment snapshot during session construction; ensure published session state belongs to one captured program generation.
+
+
+## P10-65 — Session program/graph generation consistency
+
+- Verify full and incremental sessions build graph indexes from their exact owned AST snapshot generation.
+- Document no concurrent caller-side AST mutation during snapshot construction.
+- Next: P10-66 stress incremental session creation while parent evaluation and caller environment mutation overlap; verify parent immutability and coherent child environment capture.
