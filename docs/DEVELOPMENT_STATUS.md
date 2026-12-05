@@ -8544,3 +8544,8 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Verifies the iterator retains the pending outer/nested rows for retry, while explicit Close clears both retained values and ownership flags.
 - Verifies nested and outer iterators are both closed exactly once, including repeated Close.
 - This is committed regression coverage; no local Go test execution is claimed. GitHub Actions diagnostics remain the outstanding exact-HEAD validation issue.
+
+### P8-192 validation note
+
+- The push workflow for HEAD `32abae6` completed as failed, but GitHub reports `runner_id=0`, an empty step list, and no job logs. This is an infrastructure/dispatch diagnostic gap, not evidence that the Go test suite failed or passed.
+- The new test and the full repository suite have not been executed locally in this environment; validation remains explicitly pending.
