@@ -631,6 +631,8 @@ type IncrementalPlanValidation struct {
 	DuplicateScheduled []MemberIdentity
 	Unverifiable []MemberIdentity
 	InvalidPaths []InvalidationPath
+	ScheduleMismatch bool
+	UnidentifiedMembers []*ast.SectionMember
 }
 
 // Valid reports whether every verifiable affected member has provenance and
@@ -642,7 +644,9 @@ func (validation IncrementalPlanValidation) Valid() bool {
 		len(validation.UnexpectedInvalidationPaths) == 0 &&
 		len(validation.DuplicateScheduled) == 0 &&
 		len(validation.Unverifiable) == 0 &&
-		len(validation.InvalidPaths) == 0
+		len(validation.InvalidPaths) == 0 &&
+		!validation.ScheduleMismatch &&
+		len(validation.UnidentifiedMembers) == 0
 }
 
 // ValidateIncrementalAnalysisPlan checks a previously constructed plan
@@ -654,8 +658,12 @@ func ValidateIncrementalAnalysisPlan(previous, current *DependencyGraph, plan In
 	affected := make(map[MemberIdentity]struct{}, len(plan.AffectedMembers))
 	for _, member := range plan.AffectedMembers {
 		identity, ok := current.IdentityOf(member)
-		if !ok || current.IdentityCount(identity) != 1 {
-			if ok { validation.Unverifiable = append(validation.Unverifiable, identity) }
+		if !ok {
+			validation.UnidentifiedMembers = append(validation.UnidentifiedMembers, member)
+			continue
+		}
+		if current.IdentityCount(identity) != 1 {
+			validation.Unverifiable = append(validation.Unverifiable, identity)
 			continue
 		}
 		affected[identity] = struct{}{}
@@ -673,6 +681,10 @@ func ValidateIncrementalAnalysisPlan(previous, current *DependencyGraph, plan In
 		if _, exists := scheduled[identity]; !exists {
 			validation.MissingSchedule = append(validation.MissingSchedule, identity)
 		}
+	}
+	expectedSchedule := plan.Diff.AffectedComponents(previous, current)
+	if !sameIdentityComponents(plan.Components, expectedSchedule) {
+		validation.ScheduleMismatch = true
 	}
 
 	changed := make(map[MemberIdentity]struct{})
@@ -760,4 +772,16 @@ func validInvalidationPath(graph *DependencyGraph, changed map[MemberIdentity]st
 func cloneInvalidationPath(path InvalidationPath) InvalidationPath {
 	path.Path = append([]MemberIdentity(nil), path.Path...)
 	return path
+}
+
+
+func sameIdentityComponents(left, right [][]MemberIdentity) bool {
+	if len(left) != len(right) { return false }
+	for index := range left {
+		if len(left[index]) != len(right[index]) { return false }
+		for member := range left[index] {
+			if left[index][member] != right[index][member] { return false }
+		}
+	}
+	return true
 }
