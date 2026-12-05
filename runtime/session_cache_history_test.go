@@ -38,10 +38,20 @@ func TestEvaluationSessionCacheHistoryReturnsDetachedNewestFirstFootprints(t *te
 	if history[0].Revision != 11 || history[1].Revision != 10 {
 		t.Fatalf("history revisions = (%d,%d); want newest-first (11,10)", history[0].Revision, history[1].Revision)
 	}
+	var wantEntries int
+	var wantBytes uint64
 	for index, entry := range history {
 		if entry.Entries == 0 || entry.EstimatedBytes == 0 {
 			t.Fatalf("history[%d] footprint = %+v; want nonzero entries and bytes", index, entry)
 		}
+		wantEntries += entry.Entries
+		wantBytes += entry.EstimatedBytes
+	}
+	stats := grandchild.Stats()
+	if stats.CacheHistoryVersions != len(history) || stats.CacheHistoryEntries != wantEntries || stats.CacheHistoryEstimatedBytes != wantBytes {
+		t.Fatalf("cached history stats = versions:%d entries:%d bytes:%d; want versions:%d entries:%d bytes:%d",
+			stats.CacheHistoryVersions, stats.CacheHistoryEntries, stats.CacheHistoryEstimatedBytes,
+			len(history), wantEntries, wantBytes)
 	}
 	history[0].Revision = 999
 	history[0].Entries = 999
