@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"bytes"
 	"errors"
 	"runtime"
 	"strings"
@@ -64,6 +65,29 @@ func TestGenericConstraintFingerprintCanonicalizesInsertionOrder(t *testing.T) {
 	}
 	if got, want := first.Fingerprint(), second.Fingerprint(); got != want {
 		t.Fatalf("insertion order changed fingerprint: %s != %s", got, want)
+	}
+}
+
+type fingerprintByteWriter struct {
+	data []byte
+}
+
+func (writer *fingerprintByteWriter) Write(value []byte) (int, error) {
+	writer.data = append(writer.data, value...)
+	return len(value), nil
+}
+
+func TestTypeFingerprintStringWriterMatchesByteWriter(t *testing.T) {
+	typ := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "customer_name", Type: primitive("text")},
+		{Name: "amount", Type: primitive("number"), Optional: true},
+	}}
+	var stringWriter bytes.Buffer
+	writeTypeFingerprint(&stringWriter, typ)
+	byteWriter := &fingerprintByteWriter{}
+	writeTypeFingerprint(byteWriter, typ)
+	if !bytes.Equal(stringWriter.Bytes(), byteWriter.data) {
+		t.Fatalf("StringWriter encoding differs from byte-writer encoding")
 	}
 }
 
