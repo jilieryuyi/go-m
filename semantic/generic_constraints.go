@@ -515,7 +515,13 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		}
 		for _, upper := range current.upper {
 			if !IsAssignable(candidate, upper) {
-				return nil, &GenericConstraintError{Variable: name, First: cloneType(candidate), Second: cloneType(upper), FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper), FirstPropagation: candidateRoute, SecondPropagation: genericConstraintRoute(upperRoutes, name, upper), Constraint: "lower bound is not assignable to upper bound"}
+				return nil, &GenericConstraintError{
+					Variable: name, First: cloneType(candidate), Second: cloneType(upper),
+					FirstPath: candidateSource, SecondPath: genericBoundSource(upperSources, name, upper),
+					FirstPropagation: candidateRoute, SecondPropagation: genericConstraintRoute(upperRoutes, name, upper),
+					Constraint: "lower bound is not assignable to upper bound",
+					MismatchPath: genericConstraintMismatchPath(candidate, upper),
+				}
 			}
 		}
 		result[name] = cloneType(candidate)
