@@ -735,3 +735,54 @@ func TestTableCombineNextPreservesExplicitCloseFailure(t *testing.T) {
 		t.Fatalf("source close calls = %d, want exactly once", sourceIterator.closeCalls)
 	}
 }
+
+
+type combineTerminalFailureIterator struct {
+	nextErr error
+	closeErr error
+	closeCalls int
+}
+
+func (it *combineTerminalFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
+	return Value{}, false, it.nextErr
+}
+
+func (it *combineTerminalFailureIterator) Close() error {
+	it.closeCalls++
+	return it.closeErr
+}
+
+func TestTableCombineTerminalAndCloseFailuresRemainDiscoverable(t *testing.T) {
+	nextFailure := errors.New("combine input execution failed")
+	closeFailure := errors.New("combine input cleanup failed")
+	sourceIterator := &combineTerminalFailureIterator{nextErr: nextFailure, closeErr: closeFailure}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil {
+		t.Fatalf("NewLazyTable: %v", err)
+	}
+	value, err := tableCombine([]Value{ListValue(TableValue(source))}, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("Table.Combine: %v", err)
+	}
+	combined, ok := value.Table()
+	if !ok {
+		t.Fatal("Table.Combine did not return a table")
+	}
+	iterator, err := combined.Iterate()
+	if err != nil {
+		t.Fatalf("Iterate: %v", err)
+	}
+	_, rowOK, firstErr := iterator.Next(NewEvaluationContext())
+	if rowOK || !errors.Is(firstErr, nextFailure) || !errors.Is(firstErr, closeFailure) {
+		t.Fatalf("Next() = (ok=%v, err=%v), want both execution and cleanup failures", rowOK, firstErr)
+	}
+	_, rowOK, replayErr := iterator.Next(NewEvaluationContext())
+	if rowOK || !errors.Is(replayErr, nextFailure) || !errors.Is(replayErr, closeFailure) {
+		t.Fatalf("repeated Next() = (ok=%v, err=%v), want both cached failures", rowOK, replayErr)
+	}
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source Close calls = %d, want exactly once", sourceIterator.closeCalls)
+	}
+}
