@@ -101,11 +101,10 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 	}
 	// Reserve all index, duplicate-detection, ordering, and output buffers
 	// together before constructing any of them.
-	if err := reserveRecordOperationStorage(context,
+	if err := reserveRecordOperationStorage(context, "Record.ReorderFields",
 		int64(len(fields)), 64,
 		int64(len(names)), 72,
-		int64(len(fields)+len(names)), 32,
-		"Record.ReorderFields"); err != nil {
+		int64(len(fields)+len(names)), 32); err != nil {
 		return Value{}, err
 	}
 	index := make(map[string]int, len(fields))
@@ -176,11 +175,10 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	// parsed, orderedOperations, byName, and the output thunk slice are
 	// independent retained allocations. Reserve their combined upper bound
 	// before creating the first map or closure.
-	if err := reserveRecordOperationStorage(context,
+	if err := reserveRecordOperationStorage(context, "Record.TransformFields",
 		int64(len(operations)), 112,
 		int64(len(fields)), 48,
-		int64(len(fields)+len(operations)), 96,
-		"Record.TransformFields"); err != nil {
+		int64(len(fields)+len(operations)), 96); err != nil {
 		return Value{}, err
 	}
 	parsed := make(map[string]Value, len(operations))
