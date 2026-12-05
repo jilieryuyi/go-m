@@ -760,8 +760,10 @@ func joinFunctionBranchTypes(a, b Type) (Type, bool) {
 func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	if a.Kind == TypeUnknown { return cloneType(b), true }
 	if b.Kind == TypeUnknown { return cloneType(a), true }
-	if a.Kind == TypeAny && b.Kind == TypeAny { return Type{Kind: TypeAny}, true }
-	if a.Kind == TypeAny || b.Kind == TypeAny { return Type{}, false }
+	// Any accepts every argument, so intersecting its parameter domain
+	// with a more specific domain yields that more specific domain.
+	if a.Kind == TypeAny { return cloneType(b), true }
+	if b.Kind == TypeAny { return cloneType(a), true }
 	if IsAssignable(a, b) { return cloneType(a), true }
 	if IsAssignable(b, a) { return cloneType(b), true }
 	return Type{}, false
