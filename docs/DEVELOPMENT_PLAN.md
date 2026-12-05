@@ -5516,3 +5516,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Assert corruption is detected without affecting the original analysis result.
 - Add a dedicated CI fuzz campaign.
 - Next: P10-49 strengthens diagnostic stream ownership and consistency checks.
+
+
+## P10-49 — Aggregate diagnostic stream ownership
+
+- Validate the top-level diagnostic aggregate against resolution and inference pass output.
+- Preserve distinct findings at distinct source spans and ensure snapshot detachment includes nested related information.
+- Keep partial results supported and validation read-only.
+- Next: P10-50 adds an explicit configurable semantic analysis pipeline without changing the graph-free default API.
