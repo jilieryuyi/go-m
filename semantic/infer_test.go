@@ -257,3 +257,21 @@ func TestInferTypesDuplicateRecordField(t *testing.T) {
 		t.Fatalf("diagnostics = %#v", inferred.Diagnostics)
 	}
 }
+
+
+func TestInferTypesEachExpressionAsFunction(t *testing.T) {
+	program, inferred := inferSource(t, "each _ + 1")
+	got := inferred.Types[program.Expression]
+	if got.Kind != TypeFunction || len(got.Parameters) != 1 || got.Parameters[0].Name != "_" || got.Return == nil || got.Return.String() != "number" {
+		t.Fatalf("each expression type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+func TestInferTypesEachExpressionInvocation(t *testing.T) {
+	program, inferred := inferSource(t, "(each _ + 1)(2)")
+	if got := inferred.Types[program.Expression]; got.String() != "number" {
+		t.Fatalf("each invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
+	}
+	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
