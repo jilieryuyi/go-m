@@ -685,3 +685,63 @@ func TestCollectGenericBoundsIsAtomicAcrossNestedCallbackFailure(t *testing.T) {
 		t.Fatalf("failed collection leaked partial bounds or damaged prior state: %#v", substitutions)
 	}
 }
+
+func TestCollectGenericBoundsPropagatesFunctionVariance(t *testing.T) {
+	tVar := Type{Kind: TypeVariable, Name: "T"}
+	makeSignature := func(callback Type) (Type, Type) {
+		return Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: callback}}},
+			Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "callback", Type: callback}}}
+	}
+
+	t.Run("callback parameter contributes upper bound", func(t *testing.T) {
+		patternCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: tVar}}}
+		actualCallback := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "value", Type: primitive("text")}}}
+		pattern, actual := makeSignature(patternCallback)
+		constraints := NewGenericConstraintSet()
+		if err := constraints.AddLowerBoundAt("T", primitive("number"), "seed"); err != nil { t.Fatal(err) }
+		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+			t.Fatal("compatible callback parameter shape should collect constraints")
+		}
+		_, err := constraints.Solve()
+		conflict, ok := err.(*GenericConstraintError)
+		if !ok || conflict.Constraint != "lower bound is not assignable to upper bound" {
+			t.Fatalf("expected lower/upper variance conflict, got %#v", err)
+		}
+		if conflict.FirstPath != "seed" || conflict.SecondPath != "parameter.callback.callback.value" {
+			t.Fatalf("unexpected variance evidence paths: %#v", conflict)
+		}
+	})
+
+	t.Run("callback return contributes lower bound", func(t *testing.T) {
+		patternCallback := Type{Kind: TypeFunction, Return: typePointer(tVar)}
+		actualCallback := Type{Kind: TypeFunction, Return: typePointer(primitive("number"))}
+		pattern, actual := makeSignature(patternCallback)
+		constraints := NewGenericConstraintSet()
+		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
+			t.Fatal("callback return should collect constraints")
+		}
+		substitutions, err := constraints.Solve()
+		if err != nil { t.Fatalf("Solve() error = %v", err) }
+		if substitutions["T"].String() != "number" {
+			t.Fatalf("callback return inferred T = %#v", substitutions["T"])
+		}
+	})
+
+	t.Run("nested callback parameter flips polarity twice", func(t *testing.T) {
+		innerPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: tVar}}}
+		innerActual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("number")}}}
+		outerPattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "inner", Type: innerPattern}}}
+		outerActual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{{Name: "inner", Type: innerActual}}}
+		pattern, actual := makeSignature(outerPattern)
+		actualSignature, _ := makeSignature(outerActual)
+		constraints := NewGenericConstraintSet()
+		if !collectFunctionSignatureGenericConstraints(pattern, actualSignature, constraints) {
+			t.Fatal("nested callback should collect constraints")
+		}
+		substitutions, err := constraints.Solve()
+		if err != nil { t.Fatalf("Solve() error = %v", err) }
+		if substitutions["T"].String() != "number" {
+			t.Fatalf("double-negated callback parameter inferred T = %#v", substitutions["T"])
+		}
+	})
+}
