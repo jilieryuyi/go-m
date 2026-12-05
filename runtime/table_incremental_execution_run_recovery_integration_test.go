@@ -48,3 +48,26 @@ func TestReconcileCommittedRunRepairsDependenciesAndCheckpointsOnce(t *testing.T
 		if !receipt.Sink.Duplicate { t.Fatalf("task %q was not deduplicated on replay", receipt.PlanNodeID) }
 	}
 }
+
+
+func TestReconcileCommittedRunRejectsMultipleResultsForOneTask(t *testing.T) {
+	now := time.Unix(700, 0).UTC()
+	run, err := NewTableIncrementalExecutionRun("run-ambiguous", incrementalTestSchedule())
+	if err != nil { t.Fatal(err) }
+	results := NewMemoryTableIncrementalTaskResultStore()
+	for _, key := range []string{"operation-a", "operation-b"} {
+		lease := TableIncrementalTaskLease{RunID: "run-ambiguous", PlanNodeID: "source", WorkerID: "worker", Token: 1, ExpiresAt: now.Add(time.Hour)}
+		if _, _, err := results.Begin(lease, key, now); err != nil { t.Fatal(err) }
+		if _, err := results.Commit(lease, key, []byte(key), now); err != nil { t.Fatal(err) }
+	}
+	sink := NewMemoryTableIncrementalTransactionalSink()
+	coordinator := &TableIncrementalExecutionRecoveryCoordinator{
+		Run: run, Results: results, Sink: sink, Checkpoints: NewTableIncrementalExecutionMemoryStore(),
+	}
+	if _, err := coordinator.ReconcileCommittedRun(now.Add(time.Second)); err == nil {
+		t.Fatal("expected ambiguous operation records to be rejected")
+	}
+	if _, ok := sink.Load("operation-a"); ok == nil {
+		t.Fatal("ambiguous recovery wrote to the sink before validation")
+	}
+}
