@@ -57,3 +57,60 @@ func TestGenericConstraintSetMergeNilContracts(t *testing.T) {
 	if err := receiver.Merge(nil); err != nil { t.Fatalf("Merge(nil) error = %v", err) }
 	if len(receiver.variables) != 1 { t.Fatalf("Merge(nil) changed receiver: %#v", receiver) }
 }
+
+
+func TestGenericConstraintSetMergeIsCommutativeAssociativeAndIdempotent(t *testing.T) {
+	build := func(index int) *GenericConstraintSet {
+		set := NewGenericConstraintSet()
+		switch index {
+		case 0:
+			_ = set.AddLowerBoundAt("T", primitive("number"), "arg.number")
+			_ = set.AddUpperBoundAt("T", AnyType(), "return.any")
+			_ = set.AddSubtypeRelation("T", "U")
+		case 1:
+			_ = set.AddLowerBoundAt("T", primitive("text"), "arg.text")
+			_ = set.AddUpperBoundAt("U", AnyType(), "callback.any")
+			_ = set.AddSubtypeRelation("U", "V")
+		case 2:
+			_ = set.AddLowerBoundAt("V", primitive("logical"), "nested.result")
+			_ = set.AddUpperBoundAt("T", AnyType(), "second.return")
+			_ = set.AddSubtypeRelation("V", "T")
+		}
+		return set
+	}
+	merge := func(left, right *GenericConstraintSet) *GenericConstraintSet {
+		result := left.Clone()
+		if err := result.Merge(right); err != nil { t.Fatalf("Merge() error = %v", err) }
+		return result
+	}
+	a, b, c := build(0), build(1), build(2)
+
+	ab, ba := merge(a, b), merge(b, a)
+	if ab.Fingerprint() != ba.Fingerprint() {
+		t.Fatalf("Merge is not commutative: %s != %s", ab.Fingerprint(), ba.Fingerprint())
+	}
+	aa := merge(a, a)
+	if aa.Fingerprint() != a.Fingerprint() {
+		t.Fatalf("Merge is not idempotent: %s != %s", aa.Fingerprint(), a.Fingerprint())
+	}
+	left := merge(merge(a, b), c)
+	right := merge(a, merge(b, c))
+	if left.Fingerprint() != right.Fingerprint() {
+		t.Fatalf("Merge is not associative: %s != %s", left.Fingerprint(), right.Fingerprint())
+	}
+	leftResult, leftErr := left.Solve()
+	rightResult, rightErr := right.Solve()
+	if (leftErr == nil) != (rightErr == nil) {
+		t.Fatalf("associative merge changed solve success: left=%v right=%v", leftErr, rightErr)
+	}
+	if leftErr != nil && leftErr.Error() != rightErr.Error() {
+		t.Fatalf("associative merge changed diagnostic:\nleft: %v\nright: %v", leftErr, rightErr)
+	}
+	if leftErr == nil {
+		for name, typ := range leftResult {
+			if other, ok := rightResult[name]; !ok || !IsAssignable(typ, other) || !IsAssignable(other, typ) {
+				t.Fatalf("associative merge changed %s: %s vs %s", name, typ, other)
+			}
+		}
+	}
+}
