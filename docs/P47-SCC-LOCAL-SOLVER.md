@@ -11,7 +11,7 @@ For lower evidence, components are visited in condensation-DAG topological order
 3. propagate only within that SCC until no bound, provenance, or preferred route improves;
 4. leave outgoing cross-component arcs for the destination component's turn.
 
-Each cross-component arc is therefore consumed once per bound polarity. Cyclic components still iterate locally, while acyclic singleton components do not need a global fixed-point revisit.
+Cross-component incoming arcs and internal arcs are indexed by destination/source SCC, avoiding a full edge scan for every component. Each cross-component arc is therefore consumed once per bound polarity. Cyclic components still iterate locally, while acyclic singleton components do not need a global fixed-point revisit.
 
 The transfer operation remains shared for local and cross-component edges. It preserves structural bound deduplication, provenance merging, canonical type representatives, and shortest-then-lexical route selection.
 
@@ -32,7 +32,7 @@ No test result is claimed until the Go test suite runs. Required commands:
 
 ```sh
 go test ./...
-go test ./semantic -run 'TestGenericConstraint(SolvePrioritizesLongSCCChains|SCCScheduleMatchesReferenceAcrossComponentDAG|BidirectionalWorklistMatchesGeneratedCyclicReferenceGraphs|GeneratedGraphDiagnosticsMatchShortestPathReference)'
+go test ./semantic -run 'TestGenericConstraint(SolveLongSCCChainsLocally|SCCScheduleMatchesReferenceAcrossComponentDAG|BidirectionalWorklistMatchesGeneratedCyclicReferenceGraphs|GeneratedGraphDiagnosticsMatchShortestPathReference)'
 go test ./semantic -run '^$' -bench 'BenchmarkGenericConstraintSolve(SCCDiamond)?$' -benchmem
 ```
 
