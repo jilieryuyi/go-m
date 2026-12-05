@@ -831,3 +831,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-147 — Multi-source iterator lifecycle matrix](docs/P8-147.md)
 
 - [P8-148 — Join terminal replay and Group close semantics](docs/P8-148.md)
+
+- [P8-149 — GroupIncremental cleanup error matrix](docs/P8-149.md)
