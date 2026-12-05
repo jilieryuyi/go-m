@@ -4876,3 +4876,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve identity through nullable wrappers.
 - Add direct regression coverage and correct stale join-helper comments.
 - Validation pending: exact-HEAD Go tests and CI must be confirmed.
+
+## P7-833 — Function parameter-domain intersection with Any
+
+- Correct function parameter-domain intersection so Any contributes no restriction and the narrower concrete or generic domain is preserved.
+- Test operand-order symmetry for Any with concrete, generic-variable, and Any types.
+- Keep return-type Any semantics separate from parameter-domain intersection semantics.
+- Exact-HEAD validation pending.
