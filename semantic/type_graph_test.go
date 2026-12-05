@@ -1,0 +1,60 @@
+package semantic
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestValidateAcyclicTypeAcceptsTreesAndSharedSubtrees(t *testing.T) {
+	shared := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	source := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "left", Type: Type{Kind: TypeNullable, Item: &shared}},
+		{Name: "right", Type: Type{Kind: TypeTable, Row: &shared}},
+	}}
+	if err := ValidateAcyclicType(source); err != nil {
+		t.Fatalf("shared acyclic subtree rejected: %v", err)
+	}
+}
+
+func TestValidateAcyclicTypeRejectsRecursivePointerGraph(t *testing.T) {
+	recursive := Type{Kind: TypeList}
+	recursive.Item = &recursive
+	err := ValidateAcyclicType(recursive)
+	if err == nil || !strings.Contains(err.Error(), "recursive semantic type") {
+		t.Fatalf("expected recursive type error, got %v", err)
+	}
+}
+
+func TestValidateAcyclicTypeReportsNestedPath(t *testing.T) {
+	recursive := Type{Kind: TypeRecord}
+	recursive.Row = &recursive
+	source := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "input", Type: Type{Kind: TypeTable, Row: &recursive}},
+	}}
+	err := ValidateAcyclicType(source)
+	if err == nil || !strings.Contains(err.Error(), "parameters[0](input)") {
+		t.Fatalf("expected nested path in error, got %v", err)
+	}
+}
+
+func TestSubstituteTypeCheckedRejectsCyclicSourceAndReplacement(t *testing.T) {
+	cyclic := Type{Kind: TypeList}
+	cyclic.Item = &cyclic
+	if _, err := SubstituteTypeChecked(cyclic, nil); err == nil {
+		t.Fatal("expected cyclic source to be rejected")
+	}
+	signature := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "T"})}
+	if _, err := SubstituteTypeChecked(signature, map[string]Type{"T": cyclic}); err == nil {
+		t.Fatal("expected cyclic replacement to be rejected")
+	}
+}
+
+func TestInstantiateGenericTypeCheckedMatchesOrdinaryInstantiation(t *testing.T) {
+	signature := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Type: Type{Kind: TypeVariable, Name: "T"}},
+	}, Return: typePointer(Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "T"})})}
+	got, err := InstantiateGenericTypeChecked(signature, map[string]Type{"T": primitive("number")})
+	if err != nil { t.Fatal(err) }
+	want := InstantiateGenericType(signature, map[string]Type{"T": primitive("number")})
+	if got.String() != want.String() { t.Fatalf("checked result %s differs from ordinary result %s", got.String(), want.String()) }
+}
