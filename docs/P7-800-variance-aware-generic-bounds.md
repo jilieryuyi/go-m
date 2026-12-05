@@ -43,3 +43,8 @@ Solver conflicts now return `*GenericConstraintError`, which exposes the variabl
 `unifyTypeVariablesDetailed` now returns errors instead of collapsing every failure to `false`. The original `unifyTypeVariables` remains as a compatibility wrapper. Constraint solver errors are returned unchanged so callers can use `errors.As` to inspect `GenericConstraintError`. Structural and constraint-collection failures use `GenericUnificationError`, which includes a stage and supports `Unwrap`. Candidate substitutions are still committed only after all checks succeed.
 
 Regression coverage verifies typed solver-error propagation, rollback of pre-existing bindings, structural failure classification, and deterministic conflict selection (lexicographically first generic variable).
+
+
+### Structural mismatch paths
+
+Structural unification errors now include the first known mismatch path. The path walker distinguishes root parameters and results, nested callback shape/results, list items, table rows, nullable items, record fields, and optionality. Nested callback parameter domains remain shape-only, consistent with the established rule that lambda-local parameter annotations do not infer generic variables.
