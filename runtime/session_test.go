@@ -890,3 +890,55 @@ func TestExpressionSessionHasNoDirectMemberDependents(t *testing.T) {
 		t.Fatalf("expression dependent snapshots = %#v; want nil", got)
 	}
 }
+
+
+func TestEvaluationSessionForwardAndReverseSnapshotsAreConsistentAndNonForcing(t *testing.T) {
+	program := parseSessionProgram(t, `section Main;
+		shared A = B + C;
+		shared B = D;
+		shared C = D;
+		shared D = 1;
+		shared E = A + C;`)
+	session, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dependencies := session.MemberDependencies()
+	dependents := session.MemberDependents()
+	forward := make(map[semantic.MemberIdentity]map[semantic.MemberIdentity]bool, len(dependencies))
+	reverse := make(map[semantic.MemberIdentity]map[semantic.MemberIdentity]bool, len(dependents))
+	for _, snapshot := range dependencies {
+		forward[snapshot.Identity] = make(map[semantic.MemberIdentity]bool, len(snapshot.Dependencies))
+		for _, dependency := range snapshot.Dependencies {
+			forward[snapshot.Identity][dependency] = true
+		}
+	}
+	for _, snapshot := range dependents {
+		reverse[snapshot.Identity] = make(map[semantic.MemberIdentity]bool, len(snapshot.Dependents))
+		for _, dependent := range snapshot.Dependents {
+			reverse[snapshot.Identity][dependent] = true
+		}
+	}
+	if len(forward) != len(reverse) {
+		t.Fatalf("forward snapshot members = %d; reverse = %d", len(forward), len(reverse))
+	}
+	for consumer, inputs := range forward {
+		for dependency := range inputs {
+			if !reverse[dependency][consumer] {
+				t.Fatalf("forward edge %s -> %s is missing from reverse snapshot", consumer, dependency)
+			}
+		}
+	}
+	for dependency, consumers := range reverse {
+		for consumer := range consumers {
+			if !forward[consumer][dependency] {
+				t.Fatalf("reverse edge %s <- %s is missing from forward snapshot", dependency, consumer)
+			}
+		}
+	}
+	for _, status := range session.MemberStatuses() {
+		if status.State != ThunkPending || status.Reused {
+			t.Fatalf("dependency inspection forced or reused %s: %+v", status.Identity, status)
+		}
+	}
+}
