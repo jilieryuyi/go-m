@@ -118,18 +118,21 @@ func ListValue(items ...Value) Value {
 
 // RecordValue constructs a record and rejects duplicate field names.
 func RecordValue(fields ...RecordField) (Value, error) {
-	seen := make(map[string]struct{}, len(fields))
-	copied := make([]RecordField, len(fields))
+	copied := append([]RecordField(nil), fields...)
+	return recordValueOwned(copied)
+}
+
+// recordValueOwned constructs a record from a field slice exclusively owned by
+// the caller. Unlike RecordValue, it transfers the slice without copying it.
+func recordValueOwned(fields []RecordField) (Value, error) {
 	indexByName := make(map[string]int, len(fields))
 	for index, field := range fields {
-		if _, exists := seen[field.Name]; exists {
+		if _, exists := indexByName[field.Name]; exists {
 			return Value{}, fmt.Errorf("duplicate record field %q", field.Name)
 		}
-		seen[field.Name] = struct{}{}
-		copied[index] = field
 		indexByName[field.Name] = index
 	}
-	return Value{kind: KindRecord, record: copied, recordIndex: indexByName}, nil
+	return Value{kind: KindRecord, record: fields, recordIndex: indexByName}, nil
 }
 
 func FunctionValue(function Callable) Value {
