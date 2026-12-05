@@ -1310,3 +1310,44 @@ func TestIncrementalSessionConcurrentChildrenDoNotShareMutableCacheState(t *test
 		t.Fatal("parent's exported cache was mutated by child sessions")
 	}
 }
+
+
+func TestIncrementalSessionMergesValuesFromMultipleAncestors(t *testing.T) {
+	environment := NewEnvironment(nil)
+	v1Program := parseSessionProgram(t, `section Main; shared A = 10; shared B = 1;`)
+	v1, err := NewEvaluationSession(nil, v1Program, environment, 1)
+	if err != nil { t.Fatal(err) }
+	value, err := v1.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil { t.Fatal(err) }
+
+	v2Program := parseSessionProgram(t, `section Main; shared A = 20; shared B = 2;`)
+	v2, _, _, err := NewIncrementalEvaluationSessionWithReport(v1, v2Program, environment, 2)
+	if err != nil { t.Fatal(err) }
+	value, err = v2.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := value.FieldWithContext("B", NewEvaluationContext()); err != nil { t.Fatal(err) }
+
+	v3Program := parseSessionProgram(t, `section Main; shared A = 10; shared B = 2;`)
+	v3, _, report, err := NewIncrementalEvaluationSessionWithReport(v2, v3Program, environment, 3)
+	if err != nil { t.Fatal(err) }
+	if report.Retained != 2 || report.CandidatesExamined != 2 {
+		t.Fatalf("merged retention report = %+v; want two values merged from two candidates", report)
+	}
+	if report.SourceRevision != 2 || report.InheritanceDepth != 0 {
+		t.Fatalf("primary cache source = revision %d depth %d; want nearest contributing revision 2 depth 0", report.SourceRevision, report.InheritanceDepth)
+	}
+	if got := v3.Stats().ReusedMembers; got != 2 {
+		t.Fatalf("v3 reused members = %d; want 2", got)
+	}
+}
+
+func TestMemberValueCacheStatsEstimateScalarPayload(t *testing.T) {
+	cache := NewMemberValueCache()
+	cache.Store(semantic.MemberIdentity{Section: "S", Member: "Flag"}, LogicalValue(true))
+	cache.Store(semantic.MemberIdentity{Section: "S", Member: "Label"}, TextValue("hello"))
+	stats := cache.Stats()
+	if stats.Entries != 2 || stats.EstimatedBytes == 0 {
+		t.Fatalf("cache stats = %+v; want two entries and nonzero estimated payload", stats)
+	}
+}
