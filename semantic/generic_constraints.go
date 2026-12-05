@@ -249,6 +249,7 @@ type GenericInferenceCacheStats struct {
 
 type genericInferenceFlight struct {
 	done chan struct{}
+	waiters int
 	result map[string]Type
 	err error
 }
@@ -695,6 +696,7 @@ func (c *GenericInferenceCache) solveCoalesced(key string, solve func() (map[str
 	c.mu.Lock()
 	if c.flights == nil { c.flights = make(map[string]*genericInferenceFlight) }
 	if flight, ok := c.flights[key]; ok {
+		flight.waiters++
 		c.mu.Unlock()
 		<-flight.done
 		return cloneGenericSubstitution(flight.result), flight.err
