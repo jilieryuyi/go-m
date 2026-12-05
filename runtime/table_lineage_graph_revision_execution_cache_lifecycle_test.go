@@ -186,3 +186,43 @@ func TestExecuteRevisionWithCacheCleanupRejectsTypedNilCache(t *testing.T) {
 		t.Fatal("evaluator must not run with a typed-nil cache")
 	}
 }
+
+
+func TestExecuteRevisionWithCacheCleanupCancellationDuringEvaluationPreservesSnapshot(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	cache := NewMemoryTableLineageResultCache()
+	oldKeys, err := TableLineageGraphNodeResultCacheKeys(before, []string{"root", "old-leaf"}, "ctx")
+	if err != nil { t.Fatal(err) }
+	for _, key := range oldKeys { cache.Set(key, "old-snapshot") }
+	plan, err := BuildTableLineageGraphRevisionExecutionPlan(before, after, "ctx", cache)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	calls := 0
+	_, cleanup, err := ExecuteTableLineageGraphRevisionWithCacheCleanup(
+		ctx, before, after, plan, "ctx", cache, 1,
+		func(context.Context, ColumnLineageGraphNode, map[string]any) (any, error) {
+			calls++
+			cancel()
+			return "late-success", nil
+		},
+		"revision_committed",
+	)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("error = %v, want context.Canceled", err)
+	}
+	if calls != 1 {
+		t.Fatalf("evaluator calls = %d, want 1", calls)
+	}
+	if cleanup.Requested != 0 || cleanup.Removed != 0 {
+		t.Fatalf("cleanup ran for cancelled execution: %#v", cleanup)
+	}
+	for _, key := range oldKeys {
+		if value, ok := cache.Get(key); !ok || value != "old-snapshot" {
+			t.Fatalf("old snapshot changed after cancellation: %v, %v", value, ok)
+		}
+	}
+	if stats := cache.Stats(); stats.Entries != len(oldKeys) {
+		t.Fatalf("cancelled execution published new entries: %#v", stats)
+	}
+}
