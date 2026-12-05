@@ -5086,3 +5086,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Establish regression coverage for every currently implemented List.Sort criteria form before changing shared comparison semantics.
 - Next: use the CI results to fix any parser/runtime mismatches, then consolidate default scalar comparison behavior only after its null/type semantics are confirmed against M behavior.
+
+## P8-230 — List.Sort cancellation safety
+
+- Treat user callback cancellation as an immediate terminal boundary during key extraction and comparator execution.
+- Next: verify CI and then consolidate shared scalar comparison behavior only after auditing current M compatibility rules and existing table/list tests.
