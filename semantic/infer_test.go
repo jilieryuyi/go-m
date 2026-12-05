@@ -1147,3 +1147,31 @@ func TestInferTypesDoesNotGuessNegatedAnyComplement(t *testing.T) {
 		t.Fatalf("else branch type = %s, want text", got.String())
 	}
 }
+
+// Conditional branch joins preserve nullability and do not let the permissive
+// Any assignment rule narrow an arbitrary value to null.
+func TestInferTypesConditionalNullabilityAndAnyJoins(t *testing.T) {
+	cases := []struct {
+		name string
+		source string
+		want string
+	}{
+		{name: "null then concrete", source: "if true then null else 1", want: "number?"},
+		{name: "concrete then null", source: "if true then 1 else null", want: "number?"},
+		{name: "nullable then null", source: "(value as nullable number) => if true then value else null", want: "number?"},
+		{name: "any then null", source: "(value as any) => if true then value else null", want: "any"},
+		{name: "null then any", source: "(value as any) => if true then null else value", want: "any"},
+		{name: "both null", source: "if true then null else null", want: "null"},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			program, inferred := inferSource(t, test.source)
+			if got := inferred.Types[program.Expression].String(); got != test.want {
+				t.Fatalf("inferred type = %s, want %s; diagnostics=%#v", got, test.want, inferred.Diagnostics)
+			}
+			if len(inferred.Diagnostics) != 0 {
+				t.Fatalf("unexpected diagnostics: %#v", inferred.Diagnostics)
+			}
+		})
+	}
+}
