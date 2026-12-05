@@ -70,3 +70,19 @@ func TestFileStorePersistsEmptyAuditSnapshot(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if len(loaded.Tasks) != 0 || loaded.CommittedOperationCount != 0 { t.Fatalf("loaded empty report = %#v", loaded) }
 }
+
+func TestFileStoreAuditSnapshotRejectsDifferentContentForExistingDigest(t *testing.T) {
+	coordinator, _, _, _ := prepareAuditFixture(t, "audit-digest-conflict", "one", "two")
+	report, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	if err := store.SaveAuditSnapshot(report); err != nil { t.Fatal(err) }
+	conflicting := cloneTaskCompletionAuditReport(report)
+	conflicting.Tasks[0].OperationKeys = append(conflicting.Tasks[0].OperationKeys, "zz-extra")
+	conflicting.Tasks[0].OperationCount++
+	conflicting.CommittedOperationCount++
+	if err := store.SaveAuditSnapshot(conflicting); err == nil || !strings.Contains(err.Error(), "different content") {
+		t.Fatalf("conflicting digest save error = %v", err)
+	}
+}
