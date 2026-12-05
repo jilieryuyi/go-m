@@ -194,16 +194,11 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 	})
 	candidates = append(candidates, previous.cacheHistory...)
 
-	var selectedCache *MemberValueCache
+	selectedCache := NewMemberValueCache()
+	selectedCache.bindEnvironmentFingerprint(environmentSnapshot.Fingerprint())
 	var selectedDiff semantic.DependencyGraphDiff
 	var selectedReport MemberValueCacheRetentionReport
-	var selectedDepth int
-	var selectedRevision uint64
 	var selectedCandidate bool
-	var candidatesExamined int
-	var firstEnvironmentMismatch *MemberValueCache
-	var firstMismatchDiff semantic.DependencyGraphDiff
-	var firstMismatchReport MemberValueCacheRetentionReport
 	var firstMismatchRevision uint64
 	var firstMismatchDepth int
 
@@ -211,54 +206,57 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 		if candidate.graph == nil || candidate.cache == nil {
 			continue
 		}
-		candidatesExamined++
+		selectedReport.CandidatesExamined++
 		candidateDiff := semantic.CompareDependencyGraphs(candidate.graph, currentGraph)
 		retained, report := candidate.cache.RetainUnchangedWithReport(candidateDiff, candidate.graph, currentGraph)
-		report.EnvironmentMatched = candidate.cache.MatchesEnvironment(environmentSnapshot)
-		if !report.EnvironmentMatched {
-			report.EnvironmentRejected = report.Retained
-			if firstEnvironmentMismatch == nil {
-				firstEnvironmentMismatch = retained
-				firstMismatchDiff = candidateDiff
-				firstMismatchReport = report
+		if !candidate.cache.MatchesEnvironment(environmentSnapshot) {
+			selectedReport.PreviousValues += report.PreviousValues
+			selectedReport.Invalidated += report.Invalidated
+			selectedReport.MissingCurrent += report.MissingCurrent
+			selectedReport.Ambiguous += report.Ambiguous
+			selectedReport.MissingPrevious += report.MissingPrevious
+			selectedReport.EnvironmentRejected += report.Retained
+			if firstMismatchRevision == 0 && report.Retained > 0 {
 				firstMismatchRevision = candidate.revision
 				firstMismatchDepth = index
+				if !selectedCandidate {
+					selectedDiff = candidateDiff
+				}
 			}
 			continue
 		}
-		if selectedCache == nil || report.Retained > selectedReport.Retained {
-			selectedCache = retained
-			selectedDiff = candidateDiff
-			selectedReport = report
-			selectedDepth = index
-			selectedRevision = candidate.revision
-			selectedCandidate = true
+
+		selectedReport.EnvironmentMatched = true
+		selectedReport.PreviousValues += report.PreviousValues
+		selectedReport.Invalidated += report.Invalidated
+		selectedReport.MissingCurrent += report.MissingCurrent
+		selectedReport.Ambiguous += report.Ambiguous
+		selectedReport.MissingPrevious += report.MissingPrevious
+		retained.mu.RLock()
+		for identity, value := range retained.values {
+			if _, exists := selectedCache.values[identity]; exists {
+				continue
+			}
+			if safe, ok := cloneReusableScalar(value); ok {
+				selectedCache.values[identity] = safe
+				selectedReport.Retained++
+				if !selectedCandidate {
+					selectedDiff = candidateDiff
+					selectedReport.SourceRevision = candidate.revision
+					selectedReport.InheritanceDepth = index
+					selectedCandidate = true
+				}
+			}
 		}
-		if report.Retained > 0 {
-			break // candidates are ordered newest to oldest
-		}
+		retained.mu.RUnlock()
 	}
-	if selectedCache == nil {
-		selectedCache = NewMemberValueCache()
-		if firstEnvironmentMismatch != nil {
-			selectedCache = firstEnvironmentMismatch
-			selectedDiff = firstMismatchDiff
-			selectedReport = firstMismatchReport
-			selectedRevision = firstMismatchRevision
-			selectedDepth = firstMismatchDepth
-			selectedCandidate = true
-		} else {
-			selectedDiff = semantic.CompareDependencyGraphs(previousGraph, currentGraph)
-		}
+	if !selectedCandidate && selectedReport.EnvironmentRejected > 0 {
+		selectedReport.SourceRevision = firstMismatchRevision
+		selectedReport.InheritanceDepth = firstMismatchDepth
+	} else if !selectedCandidate {
+		selectedDiff = semantic.CompareDependencyGraphs(previousGraph, currentGraph)
+		selectedReport.SourceRevision = previous.revision
 	}
-	selectedReport.InheritanceDepth = selectedDepth
-	selectedReport.SourceRevision = selectedRevision
-	selectedReport.CandidatesExamined = candidatesExamined
-	if !selectedCandidate {
-		selectedRevision = previous.revision
-		selectedDepth = 0
-	}
-	selectedReport.SourceRevision = selectedRevision
 
 	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environmentSnapshot, revision, selectedCache, currentGraph)
 	if err != nil {
