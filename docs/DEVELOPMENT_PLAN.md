@@ -4178,3 +4178,8 @@ Make all permanent streaming Join failures replayable after cleanup, close the p
 ## P8-149 — GroupIncremental cleanup matrix
 
 Verify reverse-order accumulator cleanup, source/accumulator cleanup-error aggregation, and exactly-once closure under multiple simultaneous failures. Follow with factory panic boundaries, accumulator identity assumptions, and reservation release under failing Close implementations.
+
+
+## P8-150 — Accumulator ownership and factory panic safety
+
+Make GroupIncremental reject typed-nil and reused pointer accumulators; convert factory panic into an ordinary error so already-owned instances are closed. Follow with a runtime-wide callback panic policy and reservation-release tests for failing Close callbacks.
