@@ -274,8 +274,8 @@ func TestInvalidateRemovedRevisionNodesCurrentGenerationCleansObsoleteEntries(t 
 		cache, before, after, "ctx", generation, "current-revision",
 	)
 	if err != nil { t.Fatal(err) }
-	if result.Requested != 1 || result.Removed != 1 {
-		t.Fatalf("cleanup result = %#v, want one removed old-leaf (root remains semantically shared)", result)
+	if result.Requested != 2 || result.Removed != 2 {
+		t.Fatalf("cleanup result = %#v, want both obsolete old-root and old-leaf fingerprints removed", result)
 	}
 }
 
