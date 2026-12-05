@@ -33,17 +33,17 @@ func TestTableIteratorWrappersCloseUpstreamExactlyOnce(t *testing.T) {
 		{
 			name: "fused filter",
 			build: func(source *countingTableIterator) TableRowIterator {
-				return &fusedFilterTableIterator{inner: source, predicates: []Value{TextValue("callback")}, indexes: []int{0}, pendingRow: TextValue("pending"), hasPendingRow: true}
+				return &fusedFilterTableIterator{inner: source, stats: newTableExecutionStats(), nodeIDs: map[string]string{"filter": "node"}, predicates: []Value{TextValue("callback")}, indexes: []int{0}, pendingRow: TextValue("pending"), hasPendingRow: true}
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*fusedFilterTableIterator)
-				return it.closed && it.inner == nil && len(it.predicates) == 0 && len(it.indexes) == 0 && !it.hasPendingRow
+				return it.closed && it.inner == nil && it.stats == nil && it.nodeIDs == nil && len(it.predicates) == 0 && len(it.indexes) == 0 && !it.hasPendingRow
 			},
 		},
 		{
 			name: "project filter",
 			build: func(source *countingTableIterator) TableRowIterator {
-				return &projectFilterTableIterator{inner: source, names: []string{"id"}, predicates: []Value{TextValue("callback")}, indexes: []int{0}, pendingRow: TextValue("pending"), hasPendingRow: true}
+				return &projectFilterTableIterator{inner: source, stats: newTableExecutionStats(), nodeIDs: map[string]string{"filter": "node"}, names: []string{"id"}, predicates: []Value{TextValue("callback")}, indexes: []int{0}, pendingRow: TextValue("pending"), hasPendingRow: true}
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*projectFilterTableIterator)
@@ -57,37 +57,37 @@ func TestTableIteratorWrappersCloseUpstreamExactlyOnce(t *testing.T) {
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*filterProjectTableIterator)
-				return it.closed && it.inner == nil && len(it.names) == 0 && len(it.outputNames) == 0 && len(it.predicates) == 0 && !it.hasPendingRow
+				return it.closed && it.inner == nil && it.stats == nil && it.nodeIDs == nil && len(it.names) == 0 && len(it.outputNames) == 0 && len(it.predicates) == 0 && !it.hasPendingRow
 			},
 		},
 		{
 			name: "transform",
 			build: func(source *countingTableIterator) TableRowIterator {
-				return &transformTableIterator{inner: source, transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil }, pendingRow: TextValue("pending"), hasPendingRow: true}
+				return &transformTableIterator{inner: source, stats: newTableExecutionStats(), transform: func(value Value, _ *EvaluationContext) (Value, error) { return value, nil }, pendingRow: TextValue("pending"), hasPendingRow: true}
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*transformTableIterator)
-				return it.closed && it.inner == nil && it.transform == nil && !it.hasPendingRow && !it.pendingRow.IsValid()
+				return it.closed && it.inner == nil && it.stats == nil && it.transform == nil && !it.hasPendingRow && !it.pendingRow.IsValid()
 			},
 		},
 		{
 			name: "distinct",
 			build: func(source *countingTableIterator) TableRowIterator {
-				return &distinctTableIterator{inner: source, keyNames: []string{"id"}, comparer: TextValue("comparer"), seen: map[string]struct{}{"x": {}}, pendingRow: TextValue("pending"), hasPendingRow: true}
+				return &distinctTableIterator{inner: source, stats: newTableExecutionStats(), nodeID: "distinct-node", keyNames: []string{"id"}, comparer: TextValue("comparer"), seen: map[string]struct{}{"x": {}}, pendingRow: TextValue("pending"), hasPendingRow: true}
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*distinctTableIterator)
-				return it.closed && it.inner == nil && len(it.keyNames) == 0 && it.comparer.Kind() == KindInvalid && it.seen == nil && it.fallback == nil && !it.hasPendingRow
+				return it.closed && it.inner == nil && it.stats == nil && it.nodeID == "" && len(it.keyNames) == 0 && it.comparer.Kind() == KindInvalid && it.seen == nil && it.fallback == nil && !it.hasPendingRow
 			},
 		},
 		{
 			name: "project distinct",
 			build: func(source *countingTableIterator) TableRowIterator {
-				return &projectDistinctTableIterator{inner: source, names: []string{"id"}, pendingRow: TextValue("pending"), hasPendingRow: true, distinct: distinctTableIterator{keyNames: []string{"id"}, comparer: TextValue("comparer"), seen: map[string]struct{}{"x": {}}}}
+				return &projectDistinctTableIterator{inner: source, stats: newTableExecutionStats(), names: []string{"id"}, pendingRow: TextValue("pending"), hasPendingRow: true, distinct: distinctTableIterator{stats: newTableExecutionStats(), nodeID: "distinct-node", keyNames: []string{"id"}, comparer: TextValue("comparer"), seen: map[string]struct{}{"x": {}}}}
 			},
 			isClosed: func(iterator TableRowIterator) bool {
 				it := iterator.(*projectDistinctTableIterator)
-				return it.closed && it.inner == nil && len(it.names) == 0 && !it.hasPendingRow && !it.pendingRow.IsValid() && it.distinct.closed && len(it.distinct.keyNames) == 0 && it.distinct.comparer.Kind() == KindInvalid && it.distinct.seen == nil
+				return it.closed && it.inner == nil && it.stats == nil && len(it.names) == 0 && !it.hasPendingRow && !it.pendingRow.IsValid() && it.distinct.closed && it.distinct.stats == nil && it.distinct.nodeID == "" && len(it.distinct.keyNames) == 0 && it.distinct.comparer.Kind() == KindInvalid && it.distinct.seen == nil
 			},
 		},
 		{
