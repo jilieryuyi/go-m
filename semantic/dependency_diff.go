@@ -163,7 +163,7 @@ type IncrementalAnalysisPlan struct {
 func (plan IncrementalAnalysisPlan) Clone() IncrementalAnalysisPlan {
 	clone := plan
 	clone.Diff = cloneDependencyGraphDiff(plan.Diff)
-	clone.AffectedMembers = append([]*ast.SectionMember(nil), plan.AffectedMembers...)
+	clone.AffectedMembers = cloneSlice(plan.AffectedMembers)
 	clone.Components = cloneIdentityComponents(plan.Components)
 	clone.CyclicComponents = cloneIdentityComponents(plan.CyclicComponents)
 	if plan.InvalidationPaths != nil {
@@ -181,7 +181,7 @@ func cloneIdentityComponents(components [][]MemberIdentity) [][]MemberIdentity {
 	}
 	clone := make([][]MemberIdentity, len(components))
 	for index, component := range components {
-		clone[index] = append([]MemberIdentity(nil), component...)
+		clone[index] = cloneSlice(component)
 	}
 	return clone
 }
@@ -191,15 +191,15 @@ func cloneIdentityComponents(components [][]MemberIdentity) [][]MemberIdentity {
 // only declarations that still exist in current can appear in AffectedMembers.
 func cloneDependencyGraphDiff(diff DependencyGraphDiff) DependencyGraphDiff {
 	cloneChanges := func(changes []MemberChange) []MemberChange {
-		return append([]MemberChange(nil), changes...)
+		return cloneSlice(changes)
 	}
 	diff.Added = cloneChanges(diff.Added)
 	diff.Removed = cloneChanges(diff.Removed)
 	diff.Modified = cloneChanges(diff.Modified)
 	diff.DependenciesChanged = cloneChanges(diff.DependenciesChanged)
-	diff.Ambiguous = append([]MemberIdentity(nil), diff.Ambiguous...)
-	diff.AddedEdges = append([]DependencyEdgeChange(nil), diff.AddedEdges...)
-	diff.RemovedEdges = append([]DependencyEdgeChange(nil), diff.RemovedEdges...)
+	diff.Ambiguous = cloneSlice(diff.Ambiguous)
+	diff.AddedEdges = cloneSlice(diff.AddedEdges)
+	diff.RemovedEdges = cloneSlice(diff.RemovedEdges)
 	return diff
 }
 
@@ -911,8 +911,20 @@ func validInvalidationPath(graph *DependencyGraph, changed map[MemberIdentity]st
 }
 
 func cloneInvalidationPath(path InvalidationPath) InvalidationPath {
-	path.Path = append([]MemberIdentity(nil), path.Path...)
+	path.Path = cloneSlice(path.Path)
 	return path
+}
+
+// cloneSlice copies a slice while preserving the distinction between nil and
+// non-nil empty slices. This keeps Clone methods value-faithful for callers
+// that use nil to represent an unspecified collection.
+func cloneSlice[T any](source []T) []T {
+	if source == nil {
+		return nil
+	}
+	clone := make([]T, len(source))
+	copy(clone, source)
+	return clone
 }
 
 
