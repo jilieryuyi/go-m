@@ -58,6 +58,13 @@ The repository now contains an implemented lexer, a substantial initial AST/pars
 
 ## Active work
 
+### P9-55 — List scalar builtin declarations
+
+- Added generic semantic signatures for List.Count, List.IsEmpty, and List.NonNullCount; added source-level result-type tests.
+- Registry advanced to v12. This does not claim runtime execution support.
+- Exact-HEAD gofmt/tests/race/vet/fuzz/CI are not yet verified.
+
+
 ### P9-54 — List shape-preserving builtin inference
 
 - Registered and specialized generic inference for List.Reverse, List.Buffer, and List.Distinct; added source-level regression cases.
