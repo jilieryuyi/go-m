@@ -9786,3 +9786,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - The regression also checks that both original provenance paths survive propagation through generated cycles.
 - Commit: 736046dcf4a5441107d2abb61e67eb165c10876b.
 - Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
+
+## P9-17 — Generated shortest-route diagnostics against an independent BFS oracle (2026-12-05)
+
+- Added a standalone breadth-first-search oracle for shortest subtype paths, with sorted adjacency for deterministic tie-breaking.
+- Added 40 deterministic generated strongly connected graphs with random shortcut edges and distinct lower/upper seeds.
+- For each graph, the test independently computes the earliest conflicting variable and both expected shortest routes, then checks the solver's variable, lower/upper routes, and original provenance.
+- Every generated case is solved twice, with relation insertion order reversed, to detect order-sensitive diagnostics as well as route-selection regressions.
+- Commit: 2381a42a27cbdc16d557be14a0f0453cb84d2b38.
+- Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
