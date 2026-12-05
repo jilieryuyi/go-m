@@ -40,7 +40,7 @@ func TestRunTableLineageGraphRevisionExecutesAndCachesCompleteRevision(t *testin
 	if calls.Load() != 2 || len(first.Plan.Recompute) != 2 || len(first.Plan.Reusable) != 0 {
 		t.Fatalf("unexpected initial run: calls=%d plan=%#v", calls.Load(), first.Plan)
 	}
-	if stats := cache.Stats(); stats.Entries != 2 || stats.Writes != 2 {
+	if stats := cache.base.Stats(); stats.Entries != 2 || stats.Writes != 2 {
 		t.Fatalf("initial cache stats = %#v", stats)
 	}
 
@@ -231,15 +231,18 @@ func TestRunTableLineageGraphRevisionPreventsLateOlderPublication(t *testing.T) 
 
 
 type batchOnlyRevisionCache struct {
-	*MemoryTableLineageResultCache
+	base *MemoryTableLineageResultCache
 }
 
+func (c *batchOnlyRevisionCache) Get(key string) (any, bool) { return c.base.Get(key) }
+func (c *batchOnlyRevisionCache) Set(key string, value any) { c.base.Set(key, value) }
+func (c *batchOnlyRevisionCache) Delete(key string) bool { return c.base.Delete(key) }
 func (c *batchOnlyRevisionCache) SetMany(entries []TableLineageCacheEntry) error {
-	return c.MemoryTableLineageResultCache.SetMany(entries)
+	return c.base.SetMany(entries)
 }
 
 func TestRunTableLineageGraphRevisionRequiresGenerationFencedCache(t *testing.T) {
-	cache := &batchOnlyRevisionCache{MemoryTableLineageResultCache: NewMemoryTableLineageResultCache()}
+	cache := &batchOnlyRevisionCache{base: NewMemoryTableLineageResultCache()}
 	called := false
 	graph := lineageRevisionRunnerFixture()
 	_, err := RunTableLineageGraphRevision(context.Background(), graph, graph, "ctx", cache, 1,
