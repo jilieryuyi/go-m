@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/semantic"
@@ -19,10 +20,12 @@ type expandListColumnIterator struct {
 	hasPendingItem bool
 	nullPending bool
 	closed bool
+	closeErr error
+	terminalErr error
 }
 
 func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	workingSet := newTableWorkingSet(ctx)
 	defer workingSet.Release()
 	for {
@@ -75,7 +78,17 @@ func (it *expandListColumnIterator) Next(ctx *EvaluationContext) (Value, bool, e
 			continue
 		}
 		row, ok, err := it.inner.Next(ctx)
-		if err != nil || !ok { return Value{}, ok, err }
+		if err != nil {
+			if isTransientEvaluationError(err) { return Value{}, false, err }
+			return Value{}, false, it.finish(err)
+		}
+		if !ok {
+			if closeErr := it.Close(); closeErr != nil {
+				it.terminalErr = closeErr
+				return Value{}, false, closeErr
+			}
+			return Value{}, false, nil
+		}
 		it.pendingRow = row
 		it.hasPendingRow = true
 	}
@@ -104,11 +117,25 @@ func (it *expandListColumnIterator) clearPending() {
 	it.nullPending = false
 }
 
+func (it *expandListColumnIterator) finish(err error) error {
+	closeErr := it.Close()
+	if closeErr != nil {
+		err = errors.Join(err, fmt.Errorf("Table.ExpandListColumn iterator close: %w", closeErr))
+	}
+	it.terminalErr = err
+	return err
+}
+
 func (it *expandListColumnIterator) Close() error {
-	if it.closed { return nil }
+	if it.closed { return it.closeErr }
 	it.closed = true
 	it.clearPending()
-	return it.inner.Close()
+	if it.inner != nil {
+		inner := it.inner
+		it.inner = nil
+		it.closeErr = inner.Close()
+	}
+	return it.closeErr
 }
 
 func tableExpandListColumn(args []Value, ctx *EvaluationContext) (Value, error) {
