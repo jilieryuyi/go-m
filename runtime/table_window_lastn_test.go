@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -204,4 +206,105 @@ func TestTableConditionWindowEagerCompatibilityAndPlan(t *testing.T) {
 	}
 	if _, err := source.FirstNRowsByCondition(nil, NumberFromInt64(1)); err == nil { t.Fatal("non-function predicate should fail") }
 	if _, err := (*Table)(nil).SkipRowsByCondition(nil, predicate); err == nil { t.Fatal("nil table should fail") }
+}
+
+
+type lastNCountingIterator struct {
+	rows []Value
+	index int
+	closeCalls int
+}
+
+func (it *lastNCountingIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	return row, true, nil
+}
+
+func (it *lastNCountingIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestTableLastNEnforcesRetainedBufferByteBudget(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	iterator := &lastNCountingIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return iterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	last, err := source.LastNRowsLazy(2)
+	if err != nil { t.Fatal(err) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 10, 23)
+	result, err := last.Iterate()
+	if err != nil { t.Fatal(err) }
+	_, _, err = result.Next(ctx)
+	if !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("LastN error = %v; want byte budget limit", err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("retained bytes after failed buffer reservation = %d; want 0", got)
+	}
+	if iterator.closeCalls != 1 {
+		t.Fatalf("source close calls = %d; want 1 after terminal budget error", iterator.closeCalls)
+	}
+}
+
+func TestTableLastNReleasesBufferBudgetAsRowsAreEmitted(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	source, err := NewTable([]TableColumn{{Name: "id"}}, rows)
+	if err != nil { t.Fatal(err) }
+	last, err := source.LastNRowsLazy(2)
+	if err != nil { t.Fatal(err) }
+	ctx := NewEvaluationContextWithLimits(nil, 10, 48)
+	iterator, err := last.Iterate()
+	if err != nil { t.Fatal(err) }
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("first Next = ok:%t err:%v", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 24 {
+		t.Fatalf("bytes after first emitted row = %d; want 24", got)
+	}
+	if _, ok, err := iterator.Next(ctx); err != nil || !ok {
+		t.Fatalf("second Next = ok:%t err:%v", ok, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes after draining buffer = %d; want 0", got)
+	}
+}
+
+func TestTableLastNChecksCancellationBeforeAdvancingHostIterator(t *testing.T) {
+	row := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	sourceIterator := &lastNCountingIterator{rows: []Value{row}}
+	source, err := NewLazyTable([]TableColumn{{Name: "id"}}, func() (TableRowIterator, error) {
+		return sourceIterator, nil
+	})
+	if err != nil { t.Fatal(err) }
+	last, err := source.LastNRowsLazy(1)
+	if err != nil { t.Fatal(err) }
+	iterator, err := last.Iterate()
+	if err != nil { t.Fatal(err) }
+
+	host, cancel := context.WithCancel(context.Background())
+	ctx := NewEvaluationContextWithContext(host)
+	cancel()
+	_, _, err = iterator.Next(ctx)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next error = %v; want context canceled", err)
+	}
+	if sourceIterator.index != 0 {
+		t.Fatalf("source advanced %d rows after cancellation; want 0", sourceIterator.index)
+	}
+	if sourceIterator.closeCalls != 0 {
+		t.Fatalf("source close calls = %d; transient cancellation must leave it open", sourceIterator.closeCalls)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if sourceIterator.closeCalls != 1 {
+		t.Fatalf("source close calls after explicit close = %d; want 1", sourceIterator.closeCalls)
+	}
 }
