@@ -11413,3 +11413,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Added `docs/SEMANTIC_SNAPSHOT_BENCHMARKS.md` with reproducible commands, environment metadata, result fields, interpretation, and optimization acceptance criteria.
 - Clarified that chained-generation benchmark snapshots the previous generation but does not retain every generation simultaneously.
 - No Go tests or benchmarks were run. Latest previously inspected Actions run for HEAD `6539684f` failed all five jobs, including runner smoke, without runner IDs or step records; the guide commit's run must be checked separately.
+
+
+## P10-60 — Incremental edit-batch differential coverage
+
+- Added a differential test that edits 1, 2, and 4 independent dependency chains and compares every incremental member value with a fresh full evaluation.
+- Added a 1,000-member benchmark (100 independent chains × 10 members) for edit batches of 1, 10, and 50 chains; reports allocations and reused/invalidated members per operation.
+- Code is committed but unexecuted. Actions still fails before exposing runner IDs, step records, or logs; no test/race/vet/fuzz/benchmark pass is claimed.
