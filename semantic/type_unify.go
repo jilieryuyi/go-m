@@ -32,14 +32,11 @@ func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 // unifyTypeVariablesDetailed applies generic constraints atomically and
 // returns inspectable diagnostics without publishing partial substitutions.
 func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type) error {
-	// The generic substitution map is a finite tree representation today.
-	// Reject recursive input graphs explicitly rather than allowing recursive
-	// structural descent to overflow the stack or publish partial bindings.
-	if typeGraphHasCycle(pattern) || typeGraphHasCycle(actual) {
-		return &GenericUnificationError{Stage: "recursive graph validation", Path: "recursive", Cause: fmt.Errorf("recursive types are not supported by generic unification")}
-	}
+	// Work on a detached candidate so structural or constraint failures
+	// never publish partial generic bindings. Graph-aware cloning preserves
+	// recursive and shared type nodes.
 	candidate := make(map[string]Type, len(variables))
-	for name, typ := range variables { candidate[name] = cloneType(typ) }
+	for name, typ := range variables { candidate[name] = cloneTypeGraph(typ) }
 	constraints := NewGenericConstraintSet()
 	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
 		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
@@ -49,7 +46,7 @@ func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type)
 			return &GenericUnificationError{Stage: "structural unification", Path: genericUnificationMismatchPath(pattern, actual), Cause: fmt.Errorf("function signature types are incompatible")}
 		}
 	} else if !unifyTypeVariablesInto(pattern, actual, candidate) {
-		return &GenericUnificationError{Stage: "structural unification", Path: genericUnificationMismatchPath(pattern, actual), Cause: fmt.Errorf("pattern %s is incompatible with actual %s", pattern.String(), actual.String())}
+		return &GenericUnificationError{Stage: "structural unification", Path: genericUnificationMismatchPath(pattern, actual), Cause: fmt.Errorf("pattern and actual types are structurally incompatible")}
 	}
 	if err := solveGenericSubstitutionConstraints(candidate, constraints); err != nil {
 		return err
@@ -119,71 +116,105 @@ func unifyNestedCallbackTypeVariables(pattern, actual Type, variables map[string
 }
 
 func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) bool {
-	if pattern.Kind == TypeVariable {
-		if pattern.Name == "" { return false }
-		if actual.Kind == TypeUnknown { return true }
-		if actual.Kind == TypeVariable {
-			if actual.Name == pattern.Name { return true }
-			if bound, exists := variables[actual.Name]; exists {
-				actual = substituteKnownTypeVariables(bound, variables)
-				if actual.Kind == TypeUnknown { return true }
-			} else {
-				if previous, alreadyBound := variables[pattern.Name]; alreadyBound {
-					previous = substituteKnownTypeVariables(previous, variables)
-					if previous.Kind == TypeUnknown { return true }
-					if typeContainsVariableThroughBindings(previous, actual.Name, variables, make(map[string]bool)) { return false }
-					variables[actual.Name] = cloneType(previous)
-					return true
-				}
-				variables[pattern.Name] = cloneType(actual)
+	return unifyTypeVariablesGraph(&pattern, &actual, variables, make(map[genericUnificationNodePair]bool))
+}
+
+type genericUnificationNodePair struct {
+	pattern *Type
+	actual *Type
+}
+
+// unifyTypeVariablesGraph performs coinductive structural unification. The
+// active node-pair set closes recursive edges while preserving ordinary
+// variable occurs checks and the existing callback variance policy.
+func unifyTypeVariablesGraph(pattern, actual *Type, variables map[string]Type, active map[genericUnificationNodePair]bool) bool {
+	if pattern == nil || actual == nil { return pattern == actual }
+	pair := genericUnificationNodePair{pattern: pattern, actual: actual}
+	if active[pair] { return true }
+	active[pair] = true
+	defer delete(active, pair)
+
+	p, a := *pattern, *actual
+	if p.Kind == TypeVariable {
+		if p.Name == "" { return false }
+		if a.Kind == TypeUnknown { return true }
+		if a.Kind == TypeVariable {
+			if a.Name == p.Name { return true }
+			if bound, exists := variables[a.Name]; exists {
+				actualBound := substituteKnownTypeVariables(bound, variables)
+				if actualBound.Kind == TypeUnknown { return true }
+				actualCopy := actualBound
+				return unifyTypeVariablesGraph(pattern, &actualCopy, variables, active)
+			}
+			if previous, alreadyBound := variables[p.Name]; alreadyBound {
+				previous = substituteKnownTypeVariables(previous, variables)
+				if previous.Kind == TypeUnknown { return true }
+				if typeContainsVariableThroughBindings(previous, a.Name, variables, make(map[string]bool)) { return false }
+				variables[a.Name] = cloneTypeGraph(previous)
 				return true
 			}
-		}
-		if typeContainsVariableThroughBindings(actual, pattern.Name, variables, make(map[string]bool)) { return false }
-		actual = substituteKnownTypeVariables(actual, variables)
-		if previous, exists := variables[pattern.Name]; exists {
-			previous = substituteKnownTypeVariables(previous, variables)
-			if previous.Kind == TypeUnknown { variables[pattern.Name] = cloneType(actual); return true }
-			if actual.Kind == TypeUnknown { return true }
-			merged, compatible := mergeGenericConstraintTypes(previous, actual)
-			if !compatible { return false }
-			variables[pattern.Name] = cloneType(merged)
+			variables[p.Name] = cloneTypeGraph(a)
 			return true
 		}
-		variables[pattern.Name] = cloneType(actual)
+		if typeContainsVariableThroughBindings(a, p.Name, variables, make(map[string]bool)) { return false }
+		resolved := substituteKnownTypeVariables(a, variables)
+		if previous, exists := variables[p.Name]; exists {
+			previous = substituteKnownTypeVariables(previous, variables)
+			if previous.Kind == TypeUnknown { variables[p.Name] = cloneTypeGraph(resolved); return true }
+			if resolved.Kind == TypeUnknown { return true }
+			merged, compatible := mergeGenericConstraintTypes(previous, resolved)
+			if !compatible { return false }
+			variables[p.Name] = cloneTypeGraph(merged)
+			return true
+		}
+		variables[p.Name] = cloneTypeGraph(resolved)
 		return true
 	}
-	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return true }
-	if pattern.Kind != actual.Kind {
-		if pattern.Kind == TypeNullable && pattern.Item != nil {
-			if actual.Kind == TypeNull { return true }
-			return unifyTypeVariablesInto(*pattern.Item, actual, variables)
+	if p.Kind == TypeUnknown || a.Kind == TypeUnknown { return true }
+	if p.Kind != a.Kind {
+		if p.Kind == TypeNullable && p.Item != nil {
+			if a.Kind == TypeNull { return true }
+			return unifyTypeVariablesGraph(p.Item, actual, variables, active)
 		}
 		return false
 	}
-	switch pattern.Kind {
+	switch p.Kind {
 	case TypeNullable, TypeList:
-		if pattern.Item == nil || actual.Item == nil { return true }
-		return unifyTypeVariablesInto(*pattern.Item, *actual.Item, variables)
+		if p.Item == nil || a.Item == nil { return true }
+		return unifyTypeVariablesGraph(p.Item, a.Item, variables, active)
 	case TypeTable:
-		if pattern.Row == nil || actual.Row == nil { return true }
-		return unifyTypeVariablesInto(*pattern.Row, *actual.Row, variables)
+		if p.Row == nil || a.Row == nil { return true }
+		return unifyTypeVariablesGraph(p.Row, a.Row, variables, active)
 	case TypeRecord:
-		actualFields := make(map[string]TypeField, len(actual.Fields))
-		for _, field := range actual.Fields { actualFields[field.Name] = field }
-		if !recordUnificationShapeCompatible(pattern, actual, actualFields) { return false }
-		for _, field := range pattern.Fields {
-			other, ok := actualFields[field.Name]
-			if !ok { continue }
-			if !unifyTypeVariablesInto(field.Type, other.Type, variables) { return false }
+		actualFields := make(map[string]TypeField, len(a.Fields))
+		actualIndexes := make(map[string]int, len(a.Fields))
+		for index := range a.Fields {
+			actualFields[a.Fields[index].Name] = a.Fields[index]
+			actualIndexes[a.Fields[index].Name] = index
+		}
+		if !recordUnificationShapeCompatible(p, a, actualFields) { return false }
+		for index := range p.Fields {
+			field := &p.Fields[index]
+			otherIndex, exists := actualIndexes[field.Name]
+			if !exists { continue }
+			if !unifyTypeVariablesGraph(&field.Type, &a.Fields[otherIndex].Type, variables, active) { return false }
 		}
 		return true
 	case TypeFunction:
-		return unifyNestedCallbackTypeVariables(pattern, actual, variables)
+		if len(p.Parameters) != len(a.Parameters) { return false }
+		for index := range p.Parameters {
+			if p.Parameters[index].Optional && !a.Parameters[index].Optional { return false }
+		}
+		if (p.Return == nil) != (a.Return == nil) { return false }
+		for index := range p.Parameters {
+			if !unifyTypeVariablesGraph(&p.Parameters[index].Type, &a.Parameters[index].Type, variables, active) { return false }
+		}
+		if p.Return != nil { return unifyTypeVariablesGraph(p.Return, a.Return, variables, active) }
+		return true
 	case TypePrimitive:
-		return pattern.Name == actual.Name
+		return p.Name == a.Name
 	default:
-		return pattern.Kind == actual.Kind
+		return p.Kind == a.Kind
 	}
 }
 
