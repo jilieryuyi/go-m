@@ -221,10 +221,10 @@ func TestTableToColumnsReservesOuterColumnsBeforeRows(t *testing.T) {
 	if !errors.Is(err, ErrEvaluationByteLimit) {
 		t.Fatalf("error = %v, want byte limit before first row", err)
 	}
-	// The two output column slots reserve 112 bytes. The row's 112-byte
-	// temporary/output storage is then rejected atomically.
-	if got := ctx.BytesConsumed(); got != 112 {
-		t.Fatalf("bytes consumed = %d, want 112 for outer columns", got)
+	// Materialized output reserves the outer column slices and exact
+	// per-column backing capacities together, before allocating either.
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("bytes consumed = %d, want 0 for rejected atomic reservation", got)
 	}
 }
 
@@ -284,3 +284,23 @@ func TestListOutputReservationRejectsArithmeticOverflow(t *testing.T) {
 	}
 }
 
+
+
+func TestTableToColumnsReservesExactMaterializedCapacity(t *testing.T) {
+	input := evalWithStandardLibrary(t, `Table.FromRows({{1, "a"}}, {"id", "name"})`)
+	env := NewEnvironment(nil)
+	if err := InstallStandardLibrary(env); err != nil { t.Fatal(err) }
+	if err := env.Define("input", input); err != nil { t.Fatal(err) }
+	program, diagnostics := parser.Parse("Table.ToColumns(input)")
+	if len(diagnostics) != 0 { t.Fatalf("parse: %v", diagnostics) }
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 224)
+	value, err := NewEvaluator().EvaluateWithContext(program.Expression, env, ctx)
+	if err != nil { t.Fatalf("exact-budget conversion: %v", err) }
+	if got := ctx.BytesConsumed(); got != 224 {
+		t.Fatalf("bytes consumed = %d, want 224", got)
+	}
+	if got, want := value.String(), `{{1}, {"a"}}`; got != want {
+		t.Fatalf("Table.ToColumns = %s, want %s", got, want)
+	}
+}
