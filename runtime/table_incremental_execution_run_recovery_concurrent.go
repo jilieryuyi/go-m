@@ -74,26 +74,41 @@ func (c *TableIncrementalExecutionRecoveryCoordinator) ReconcileCommittedRunConc
 		sortTaskExecutionResults(wave)
 		type applied struct { record TableIncrementalTaskExecutionResult; receipt TableIncrementalSinkReceipt; err error }
 		results := make([]applied, len(wave))
-		sem := make(chan struct{}, maxConcurrency)
+		workerCount := maxConcurrency
+		if workerCount > len(wave) { workerCount = len(wave) }
+		jobs := make(chan int)
 		var wg sync.WaitGroup
-		for i, record := range wave {
-			if err := ctx.Err(); err != nil { break }
+		for worker := 0; worker < workerCount; worker++ {
 			wg.Add(1)
-			go func(i int, record TableIncrementalTaskExecutionResult) {
+			go func() {
 				defer wg.Done()
-				select {
-				case sem <- struct{}{}:
-				case <-ctx.Done(): results[i] = applied{record:record, err:ctx.Err()}; return
+				for i := range jobs {
+					record := wave[i]
+					receipt, applyErr := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
+					if applyErr == nil && (receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result)) {
+						applyErr = fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
+					}
+					results[i] = applied{record:record, receipt:receipt, err:applyErr}
 				}
-				defer func(){ <-sem }()
-				receipt, applyErr := c.Sink.Apply(record.IdempotencyKey, record.FencingToken, record.Result)
-				if applyErr == nil && (receipt.IdempotencyKey != record.IdempotencyKey || receipt.FencingToken < record.FencingToken || receipt.PayloadHash != sinkPayloadHash(record.Result)) {
-					applyErr = fmt.Errorf("sink returned a receipt inconsistent with committed task result %q", record.IdempotencyKey)
-				}
-				results[i] = applied{record:record, receipt:receipt, err:applyErr}
-			}(i, record)
+			}()
 		}
+		submitted := 0
+		for i := range wave {
+			if err := ctx.Err(); err != nil { break }
+			select {
+			case jobs <- i:
+				submitted++
+			case <-ctx.Done():
+				break
+			}
+			if ctx.Err() != nil { break }
+		}
+		close(jobs)
 		wg.Wait()
+		if submitted != len(wave) {
+			if err := ctx.Err(); err != nil { return receipts, err }
+			return receipts, fmt.Errorf("recovery wave submitted %d of %d tasks", submitted, len(wave))
+		}
 		if err := ctx.Err(); err != nil { return receipts, err }
 		for _, result := range results {
 			if result.err != nil { return receipts, result.err }
