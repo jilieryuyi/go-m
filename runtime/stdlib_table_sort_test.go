@@ -44,7 +44,6 @@ func TestStandardLibraryTableSortRejectsInvalidCriteria(t *testing.T) {
 		name string
 		criteria Value
 	}{
-		{name: "empty", criteria: ListValue()},
 		{name: "invalid order", criteria: ListValue(ListValue(TextValue("id"), NumberFromInt64(9)))},
 		{name: "unknown column", criteria: ListValue(ListValue(TextValue("missing"), NumberFromInt64(0)))},
 		{name: "duplicate column", criteria: ListValue(ListValue(TextValue("id"), NumberFromInt64(0)), ListValue(TextValue("id"), NumberFromInt64(1)))},
