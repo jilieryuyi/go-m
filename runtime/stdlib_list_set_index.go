@@ -77,14 +77,24 @@ func (set *listValueSet) contains(value Value, context *EvaluationContext, curso
 // Scalar estimates include map bookkeeping and key bytes; composite values
 // are already snapshotted by callers, so only their retained slot is charged.
 func (set *listValueSet) addWithContext(value Value, context *EvaluationContext, operation string) error {
+	cursor := 0
+	return set.addWithContextCursor(value, context, operation, &cursor)
+}
+
+// addWithContextCursor exposes the structural duplicate-comparison cursor so
+// resumable builders can continue at the first comparison that did not finish.
+func (set *listValueSet) addWithContextCursor(value Value, context *EvaluationContext, operation string, cursor *int) error {
 	if context == nil {
 		context = NewEvaluationContext()
+	}
+	if cursor == nil {
+		local := 0
+		cursor = &local
 	}
 
 	// Index insertion is idempotent. Membership inputs can contain repeated
 	// values, so retained storage must be charged only for a new entry.
-	cursor := 0
-	found, err := set.contains(value, context, &cursor)
+	found, err := set.contains(value, context, cursor)
 	if err != nil {
 		return fmt.Errorf("%s index duplicate check: %w", operation, err)
 	}
