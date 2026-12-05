@@ -29,6 +29,45 @@ type EvaluationSession struct {
 	evaluationFailures        atomic.Uint64
 }
 
+// MemberEvaluationStatus is a detached snapshot of one section member's
+// lazy evaluation lifecycle. Reused is true when the value was seeded from a
+// compatible prior-session cache and therefore has no member thunk to force.
+type MemberEvaluationStatus struct {
+	Identity semantic.MemberIdentity
+	State    ThunkStatus
+	Reused   bool
+}
+
+// MemberStatuses returns members in dependency-first SCC order. It is a
+// non-forcing snapshot: pending members remain pending and no thunk is run.
+func (s *EvaluationSession) MemberStatuses() []MemberEvaluationStatus {
+	if s == nil || s.dependencyGraph == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	components := s.dependencyGraph.DependencyOrder()
+	statuses := make([]MemberEvaluationStatus, 0, len(s.dependencyGraph.Nodes))
+	for _, component := range components {
+		for _, member := range component {
+			identity, ok := s.dependencyGraph.IdentityOf(member)
+			if !ok {
+				continue
+			}
+			if _, reused := s.memberValues[identity]; reused {
+				statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: ThunkCompleted, Reused: true})
+				continue
+			}
+			thunk := s.memberThunks[identity]
+			if thunk == nil {
+				continue
+			}
+			statuses = append(statuses, MemberEvaluationStatus{Identity: identity, State: thunk.Status()})
+		}
+	}
+	return statuses
+}
+
 // EvaluationSessionStats is a point-in-time, read-only view of session reuse
 // and evaluation activity. CompletedMembers counts successfully completed
 // scalar member values; it never forces pending members.
