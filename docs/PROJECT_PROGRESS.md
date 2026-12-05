@@ -3458,3 +3458,7 @@ This exposes the existing generic constraint solver as a usable semantic API; it
 ## P9-34 (2026-12-06)
 
 Added source-level generic higher-order invocation conformance tests for reverse-order named arguments, callbacks stored in `let` bindings, and registry signature immutability across repeated inference. This extends coverage of the existing parser/resolver/type-inference pipeline, without claiming new runtime features. Validation remains pending.
+
+## P9-35 (2026-12-06)
+
+Added a versioned generic standard-library registry for selected higher-order List and row-oriented Table functions. Source-level tests cover List.Transform, List.Select, List.Accumulate and signature shape/defensive-copy behavior for Table operations. Column-level table schema evolution and complete M builtin coverage remain unimplemented. Validation is pending.
