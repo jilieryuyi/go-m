@@ -10007,3 +10007,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added relation-insertion-order equivalence coverage for cyclic solves and diagnostics.
 - Concrete cyclic bound graphs remain rejected; this milestone does not claim coinductive generic-bound solving.
 - Tests and design documentation are committed; exact-HEAD execution remains pending.
+
+
+## P41 — SCC decomposition reference verification (2026-12-05)
+
+- Added deterministic randomized SCC tests checked against an independent transitive-closure reachability oracle.
+- Verified condensation-DAG edges, duplicate-edge elimination, topological ordering, and insertion-order stability.
+- The solver continues to use its existing provenance-aware arc worklist; SCC-based scheduling is not yet enabled.
+- Exact-HEAD Go test execution remains pending due to GitHub Actions runner-allocation failures.
