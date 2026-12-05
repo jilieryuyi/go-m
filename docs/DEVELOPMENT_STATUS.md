@@ -10138,3 +10138,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Returned component/member slices are detached. An empty or unknown-only change set produces no plan.
 - Added tests covering a changed member in a cyclic A/B SCC, its downstream consumer C, duplicate/unknown identities, independent D→E closure, ordering, and detached results.
 - This API is planning-only: it reports the precise affected SCC set but does not eagerly execute it or alter the existing demand-driven evaluator.
+
+## P56 — Direct member dependency snapshots (2026-12-05)
+
+- Added EvaluationSession.MemberDependencies(), a detached view of each concrete member declaration and its direct section-member inputs.
+- Snapshots follow dependency-first SCC order; each member's direct inputs preserve dependency discovery order and do not include transitive dependencies.
+- Duplicate declaration identities remain separate snapshot entries because the API describes concrete declarations, not a name-keyed map.
+- Added coverage for explicit cross-section references, mixed direct inputs, dependency-free members, and caller mutation isolation.
+- The API is non-forcing and provides stable input metadata for host-side dependency versioning; it does not itself hash values or change cache validity rules.
