@@ -229,3 +229,91 @@ func TestExpandTableColumnLineageRetainsNestedFieldPath(t *testing.T) {
 		if err := graph.Validate(); err != nil { t.Fatalf("graph for %q invalid: %v", want.name, err) }
 	}
 }
+
+
+func TestExpandThenReorderPreservesNestedFieldSchemaAndValues(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "label", Type: textType},
+		{Name: "rank", Type: numberType, Optional: true},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	nested, err := NewTable([]TableColumn{
+		{Name: "label", TypeName: textType.String(), Type: &textType},
+		{Name: "rank", TypeName: numberType.String(), Type: &numberType, Optional: true},
+	}, []Value{
+		mustRecord(t, RecordField{Name: "label", Value: TextValue("Ada")}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number"},
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(1)},
+			RecordField{Name: "nested", Value: TableValue(nested)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"),
+		ListValue(TextValue("label"), TextValue("rank")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expanded, ok := expandedValue.Table()
+	if !ok {
+		t.Fatalf("expanded kind = %v", expandedValue.Kind())
+	}
+	reorderedValue, err := tableReorderColumns([]Value{
+		expandedValue, ListValue(TextValue("rank"), TextValue("id"), TextValue("label")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reordered, ok := reorderedValue.Table()
+	if !ok {
+		t.Fatalf("reordered kind = %v", reorderedValue.Kind())
+	}
+
+	columns := reordered.Columns()
+	if len(columns) != 3 {
+		t.Fatalf("reordered columns = %#v", columns)
+	}
+	if columns[0].Name != "rank" || columns[0].Type == nil ||
+		columns[0].Type.String() != "number" || columns[0].TypeName != "number" ||
+		!columns[0].Optional {
+		t.Fatalf("rank schema after Expand → Reorder = %#v", columns[0])
+	}
+	if columns[1].Name != "id" || columns[1].Optional {
+		t.Fatalf("id schema after Expand → Reorder = %#v", columns[1])
+	}
+	if columns[2].Name != "label" || columns[2].Type == nil ||
+		columns[2].Type.String() != "text" || columns[2].Optional {
+		t.Fatalf("label schema after Expand → Reorder = %#v", columns[2])
+	}
+
+	materialized, err := reordered.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if materialized.RowCount() != 1 {
+		t.Fatalf("row count = %d, want 1", materialized.RowCount())
+	}
+	for name, want := range map[string]string{"rank": "null", "id": "1", "label": "\"Ada\""} {
+		value, found, fieldErr := materialized.rows[0].FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !found || value.String() != want {
+			t.Fatalf("field %q = %v found=%t err=%v; want %s", name, value, found, fieldErr, want)
+		}
+	}
+	if expanded.Plan().Operation != "ExpandTableColumn" || reordered.Plan().Operation != "ReorderColumns" {
+		t.Fatalf("plan operations = %q then %q", expanded.Plan().Operation, reordered.Plan().Operation)
+	}
+}
