@@ -1282,3 +1282,28 @@ func TestIncrementalAnalysisPlanRejectsStaleSnapshots(t *testing.T) {
 		t.Fatal("plan should reject missing previous snapshot")
 	}
 }
+
+
+func TestIncrementalAnalysisPlanCanValidateTargetWithoutPreviousGraph(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newProgram := parseDependencyProgram(t, "section Main; A = 2;")
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	plan := diff.PlanIncrementalAnalysisWithOptions(oldGraph, newGraph, IncrementalAnalysisOptions{})
+
+	if err := plan.ValidateCurrentSnapshot(newGraph); err != nil {
+		t.Fatalf("target snapshot should be accepted: %v", err)
+	}
+	if err := plan.ValidateCurrentSnapshot(newGraph.CloneSnapshot()); err != nil {
+		t.Fatalf("clone of target snapshot should be accepted: %v", err)
+	}
+	otherProgram := parseDependencyProgram(t, "section Main; A = 2;")
+	otherGraph := BuildDependencyGraph(otherProgram, Resolve(otherProgram))
+	if err := plan.ValidateCurrentSnapshot(otherGraph); err == nil {
+		t.Fatal("independent equivalent target snapshot should be rejected")
+	}
+	if err := plan.ValidateCurrentSnapshot(nil); err == nil {
+		t.Fatal("nil target snapshot should be rejected")
+	}
+}
