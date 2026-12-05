@@ -169,23 +169,31 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	if err != nil { return Value{}, err }
 	operations, err := args[1].ListWithContext(context)
 	if err != nil { return Value{}, err }
-	if len(operations) == 2 && operations[0].Kind() == KindText && operations[1].Kind() == KindFunction {
-		operations = []Value{ListValue(operations...)}
-	}
+	// The two-element shorthand is the same single operation without
+	// materializing an intermediate []Value/ListValue wrapper.
+	shorthand := len(operations) == 2 && operations[0].Kind() == KindText && operations[1].Kind() == KindFunction
+	operationCount := len(operations)
+	if shorthand { operationCount = 1 }
 	// parsed, orderedOperations, byName, and the output thunk slice are
 	// independent retained allocations. Reserve their combined upper bound
 	// before creating the first map or closure.
 	if err := reserveRecordOperationStorage(context, "Record.TransformFields",
-		int64(len(operations)), 112,
+		int64(operationCount), 112,
 		int64(len(fields)), 48,
-		int64(len(fields)+len(operations)), 96); err != nil {
+		int64(len(fields)+operationCount), 96); err != nil {
 		return Value{}, err
 	}
-	parsed := make(map[string]Value, len(operations))
-	orderedOperations := make([]recordTransformOperation, 0, len(operations))
-	for i, operation := range operations {
-		items, itemErr := operation.ListWithContext(context)
-		if itemErr != nil || len(items) != 2 { return Value{}, fmt.Errorf("Record.TransformFields operation %d must contain {fieldName, transformation}", i) }
+	parsed := make(map[string]Value, operationCount)
+	orderedOperations := make([]recordTransformOperation, 0, operationCount)
+	for i := 0; i < operationCount; i++ {
+		var items []Value
+		if shorthand {
+			items = operations
+		} else {
+			var itemErr error
+			items, itemErr = operations[i].ListWithContext(context)
+			if itemErr != nil || len(items) != 2 { return Value{}, fmt.Errorf("Record.TransformFields operation %d must contain {fieldName, transformation}", i) }
+		}
 		name, ok := items[0].Text()
 		if !ok { return Value{}, fmt.Errorf("Record.TransformFields operation %d field name must be text", i) }
 		if _, exists := parsed[name]; exists { return Value{}, fmt.Errorf("Record.TransformFields: field %q has multiple operations", name) }
