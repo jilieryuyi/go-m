@@ -9286,3 +9286,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing `GenericUnificationError` structural mismatch paths remain unchanged.
 - Source commit: `c3f51d0`.
 - Verification remains pending: exact-HEAD gofmt, semantic/full tests, race detector, and vet have not been run in this session. The latest Actions run #8282 failed with a metadata-only job response (no steps or logs), so it does not establish a source-level failure or a passing test result.
+
+## P7-806 — End-to-end callback conflict path regression (2026-12-05)
+
+- Added an analyzer-level regression where an ordinary argument binds a generic variable and a callback return supplies incompatible evidence for that same variable.
+- The test asserts that the diagnostic identifies the callback parameter and return position as `parameter.mapper.callback.return`, rather than exposing only a low-level unqualified path.
+- Test commit: `680bc1f`.
+- Verification remains pending: this session has not executed Go locally. GitHub Actions results must be checked for the exact commit before treating the regression as passing.
