@@ -10242,3 +10242,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a left-outer NestedJoin regression with duplicate keys on both sides.
 - Expanded the nested match table and asserted full Cartesian multiplicity, stable ordering, and NULL preservation for an unmatched left row.
 - Acceptance remains pending exact-HEAD CI and local execution. See `docs/P7-917.md`.
+
+## P7-918 — Duplicate-key JOIN semantics across all JoinKind values
+
+- Added a six-way duplicate-key regression for Inner, LeftOuter, RightOuter, FullOuter, LeftAnti, and RightAnti.
+- Compared complete row output to cover many-to-many cardinality, deterministic ordering, NULL padding, and anti-join projection.
+- Acceptance remains pending exact-HEAD execution and CI. See `docs/P7-918.md`.
