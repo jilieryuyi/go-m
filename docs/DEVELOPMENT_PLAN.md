@@ -4514,3 +4514,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - The test traces every output field through the Join node and the upstream Rename nodes, verifies the original physical source field, checks left/right child indexes, validates the complete table graph, and checks dependency-matrix source identity.
 - Existing Join metadata already records explicit `ColumnLineageSource.InputIndex`; this change verifies that multi-input identity survives upstream single-input transformations rather than introducing a parallel lineage representation.
 - Validation status: code and regression committed; CI result is checked separately. No local test execution is claimed.
+## P8-220 — NestedJoin / ExpandTableColumn field-scoped lineage
+
+- Fixed recursive lineage traversal so an ExpandTableColumn selector is carried into the NestedJoin multi-source mapping. An expanded output now follows only the matching nested right-side field instead of inheriting every field in the nested table.
+- Made graph vertex identity selector-aware. Multiple expanded outputs that traverse the same NestedJoin node through different nested field paths now retain independent source edges and cannot suppress one another through node de-duplication.
+- Added an end-to-end NestedJoin → ExpandTableColumn (two selected fields) → RenameColumns regression. It verifies each output reaches only its corresponding original right-side field, preserves the right input index and nested source path, validates the graph, and checks the full dependency matrix.
+- Validation status: implementation and regression committed; Actions status is checked separately. No local test execution is claimed.
