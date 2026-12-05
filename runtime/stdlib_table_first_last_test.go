@@ -3,6 +3,8 @@ package runtime
 import (
 	"strings"
 	"testing"
+
+	"github.com/jilieryuyi/go-m/parser"
 )
 
 func TestStandardLibraryTableFirstAndLast(t *testing.T) {
@@ -37,25 +39,44 @@ func TestStandardLibraryTableFirstAndLastRejectEmptyWithoutDefault(t *testing.T)
 }
 
 func TestTableFirstStopsAfterFirstRow(t *testing.T) {
+	first, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)})
+	if err != nil { t.Fatal(err) }
+	second, err := RecordValue(RecordField{Name: "id", Value: NumberFromInt64(2)})
+	if err != nil { t.Fatal(err) }
 	rowsRead := 0
 	table, err := NewLazyTable([]TableColumn{{Name: "id", TypeName: "number"}}, func() (TableRowIterator, error) {
-		return &sliceTableIterator{rows: []Value{
-			MustRecordValue(RecordField{Name: "id", Value: NumberFromInt64(1)}),
-			MustRecordValue(RecordField{Name: "id", Value: NumberFromInt64(2)}),
-		}, onNext: func() { rowsRead++ }}, nil
+		return &countingFirstIterator{rows: []Value{first, second}, reads: &rowsRead}, nil
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	result, err := tableFirst([]Value{TableValue(table), NullValue()}, []bool{true, false}, NewEvaluationContext())
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	id, found := result.Field("id")
-	if !found || id.String() != "1" {
-		t.Fatalf("first row id = %v, found=%t", id, found)
-	}
-	if rowsRead != 1 {
-		t.Fatalf("rows read = %d; want exactly 1", rowsRead)
-	}
+	if !found || id.String() != "1" { t.Fatalf("first row id = %v, found=%t", id, found) }
+	if rowsRead != 1 { t.Fatalf("rows read = %d; want exactly 1", rowsRead) }
 }
+
+func evaluateStandardLibrarySource(t *testing.T, source string) (Value, error) {
+	t.Helper()
+	program, diagnostics := parser.Parse(source)
+	if len(diagnostics) != 0 { t.Fatalf("parse %q: %v", source, diagnostics) }
+	environment := NewEnvironment(nil)
+	if err := InstallStandardLibrary(environment); err != nil { t.Fatal(err) }
+	return NewEvaluator().Evaluate(program.Expression, environment)
+}
+
+type countingFirstIterator struct {
+	rows []Value
+	index int
+	reads *int
+}
+
+func (it *countingFirstIterator) Next(context *EvaluationContext) (Value, bool, error) {
+	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	*it.reads++
+	return row, true, nil
+}
+
+func (it *countingFirstIterator) Close() error { return nil }
