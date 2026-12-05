@@ -12,7 +12,7 @@ The semantic dependency graph now indexes each named section member by:
 
 `MemberIdentity{Section: <decoded section name>, Member: <decoded member name>}`
 
-Names remain case-sensitive, consistent with M identifier resolution. Section qualification prevents same-named members in different sections from colliding.
+Names remain case-sensitive, consistent with M identifier resolution. Section qualification prevents same-named members in different sections from colliding. The `String()` form quotes both names independently, so punctuation inside quoted M identifiers cannot create delimiter collisions.
 
 ## APIs
 
