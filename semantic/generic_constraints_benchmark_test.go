@@ -47,6 +47,19 @@ func benchmarkGenericConstraintCycles(size int) *GenericConstraintSet {
 	return constraints
 }
 
+func benchmarkGenericConstraintFanout(size int) *GenericConstraintSet {
+	constraints := NewGenericConstraintSet()
+	_ = constraints.AddLowerBoundAt("F000000", primitive("number"), "benchmark.input")
+	for index := 0; index < size; index++ {
+		from := fmt.Sprintf("F%06d", index)
+		for _, offset := range []int{1, 3, 7, 13} {
+			to := fmt.Sprintf("F%06d", (index+offset)%size)
+			_ = constraints.AddSubtypeRelation(from, to)
+		}
+	}
+	return constraints
+}
+
 func BenchmarkGenericConstraintSolve(b *testing.B) {
 	cases := []struct {
 		name string
@@ -59,6 +72,8 @@ func BenchmarkGenericConstraintSolve(b *testing.B) {
 		{name: "layered/256", build: func() *GenericConstraintSet { return benchmarkGenericConstraintLayered(256) }},
 		{name: "cycle/64", build: func() *GenericConstraintSet { return benchmarkGenericConstraintCycles(64) }},
 		{name: "cycle/512", build: func() *GenericConstraintSet { return benchmarkGenericConstraintCycles(512) }},
+		{name: "fanout/256", build: func() *GenericConstraintSet { return benchmarkGenericConstraintFanout(256) }},
+		{name: "fanout/2048", build: func() *GenericConstraintSet { return benchmarkGenericConstraintFanout(2048) }},
 	}
 	for _, benchmark := range cases {
 		b.Run(benchmark.name, func(b *testing.B) {
