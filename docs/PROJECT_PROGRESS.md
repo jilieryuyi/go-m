@@ -2597,3 +2597,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - P7-740: added revision-bound checkpoint snapshots, store interface/in-memory store, defensive metadata copies, deterministic listing, and terminal-state validation. Added checkpoint lifecycle tests; CI validation pending.
 
 - P7-740 hardening: monotonic checkpoint lifecycle transitions and terminal-state protection added with regression tests.
+
+
+- P7-741: added generation-validated checkpoint resume and store-backed recovery entry point, with stale/terminal rejection and recovery regression tests. Full evaluator continuation remains a host integration responsibility.
