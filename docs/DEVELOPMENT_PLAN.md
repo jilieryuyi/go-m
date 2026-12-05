@@ -4393,3 +4393,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify optional nested fields absent from physical rows are materialized as null while their Optional schema marker remains intact.
 - Assert output field order, row values, and lazy plan operation identities.
 - Next: add rename coverage using the repository's actual RenameColumns implementation, then extend to multi-level nested projections and Table.Schema source-level assertions.
+
+## P8-204 — Expanded schema through rename
+
+- Add a regression that expands a nested table and renames the resulting fields using the public Table rename operation.
+- Assert primitive type annotations and Optional metadata survive the rename, including an optional field absent from the physical nested row.
+- Verify renamed values preserve the source values and optional absence becomes null.
+- Note: the current eager Table.RenameColumnsWithContext path materializes lazy inputs; do not assert a lazy plan identity for this path until the operator is implemented as a lazy table transform.
