@@ -246,7 +246,12 @@ func RestoreTableIncrementalExecutionRunWithRevision(
 		checkpoint.Run.RevisionGeneration != checkpoint.Revision.Generation {
 		return nil, fmt.Errorf("run and revision checkpoint identities do not match")
 	}
-	run, err := RestoreTableIncrementalExecutionRun(checkpoint.Run, schedule, options)
+	runSnapshot := cloneIncrementalRunSnapshot(checkpoint.Run)
+	// The public legacy restore path deliberately rejects revision-bound snapshots.
+	// Identity has already been checked above; BindRevision restores it below.
+	runSnapshot.RevisionExecutionContext = ""
+	runSnapshot.RevisionGeneration = 0
+	run, err := RestoreTableIncrementalExecutionRun(runSnapshot, schedule, options)
 	if err != nil {
 		return nil, err
 	}
