@@ -5408,3 +5408,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Retain plans across a sequence of successive source snapshots.
 - Verify each plan accepts its originating snapshot pair and rejects every later target snapshot.
 - P10-35: assess snapshot publication helpers and lifecycle ownership; avoid implying thread-safe publication or persistent IDs without a dedicated design.
+
+## P10-35 — Dependency snapshot lifecycle ownership
+
+- Define ownership and lifetime boundaries for parsed ASTs, graph-owned containers, cloned snapshots, incremental plans, and process-local snapshot versions.
+- Document the caller-side candidate-build, validation, plan, publication, and retirement sequence.
+- Keep publication synchronization at the application layer; do not introduce an atomic store or imply concurrent mutation safety without a concrete consumer contract.
+- Explicitly state that versions are process-local snapshot identities, not persistent IDs, and that plans may retain AST pointers.
+- P10-36: inspect real edit-session consumers before introducing a publication abstraction; specify reader acquisition, writer serialization, cancellation, rollback, and old-snapshot retirement first.
