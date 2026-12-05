@@ -1,3 +1,14 @@
+package runtime
+
+import "fmt"
+
+// listSetFilterValue streams the first input for Intersect and Difference.
+// Remaining inputs are indexed once because membership in every later list
+// must be known before a first-input item can be emitted.
+func listSetFilterValue(first Value, remaining []Value, context *EvaluationContext, operation string) (Value, error) {
+	if context == nil {
+		context = NewEvaluationContext()
+	}
 	builders := make([]listSetMembershipBuilder, len(remaining))
 	for listIndex, list := range remaining {
 		if list.Kind() != KindList {
@@ -11,14 +22,12 @@
 	}
 	membership := make([]listValueSet, len(builders))
 	for listIndex := range builders {
-		for {
-			done, buildErr := builders[listIndex].advance(context, operation, listIndex+1)
-			if buildErr != nil {
-				return Value{}, buildErr
-			}
-			if done {
-				break
-			}
+		done, err := builders[listIndex].advance(context, operation, listIndex+1)
+		if err != nil {
+			return Value{}, err
+		}
+		if !done {
+			return Value{}, fmt.Errorf("List.%s input %d: membership index did not complete", operation, listIndex+1)
 		}
 		membership[listIndex] = builders[listIndex].set
 	}
