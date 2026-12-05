@@ -2939,3 +2939,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - The invocation result type is produced by substituting all resolved variables. Unresolved variables become `unknown`, avoiding unsound widening to `any`.
 - Added regression tests for generic `Transform` signatures with `each` and ordinary lambda callbacks, generic return-variable inference, conflicting callback parameter constraints, nested structural unification, and unresolved variables.
 - Verification remains pending. GitHub Actions failures have no usable step logs; no test pass is claimed.
+
+
+## P7-782 — Generic constraint safety and atomicity (2026-12-05)
+
+- Made structural generic unification transactional: failed matches discard every tentative variable binding and preserve the caller's existing substitution map.
+- Repeated constraints now require compatible concrete types; an `any` observation widens the variable to `any`, while distinct concrete primitive constraints conflict.
+- Uninstantiated type variables are no longer assignment wildcards. They are assignable only to the same variable; callers must instantiate generic signatures before ordinary assignment checks.
+- Generic callback unification ignores lambda-local parameter names while retaining positional type and optionality constraints. This allows `(value) => ...` to satisfy a host callback contract whose descriptive parameter is named `item`.
+- Added tests for rollback after a late structural mismatch, variable assignability boundaries, and callback-local parameter naming.
+- Verification remains pending: Actions continues to fail without exposing step logs; local Go formatting/tests are unavailable in this workflow.
