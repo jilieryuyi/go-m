@@ -177,26 +177,9 @@ func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T)
 			t.Errorf("semantic builtin %q: runtime parameter count = %d, semantic parameter count = %d", descriptor.Name, len(runtimeSignature.Parameters), len(descriptor.Signature.Parameters))
 			continue
 		}
-		for index, semanticParameter := range descriptor.Signature.Parameters {
-			runtimeParameter := runtimeSignature.Parameters[index]
-			if runtimeParameter.Name != semanticParameter.Name {
-				t.Errorf("semantic builtin %q parameter %d: runtime name=%q, semantic name=%q",
-					descriptor.Name, index, runtimeParameter.Name, semanticParameter.Name)
-			}
-			if runtimeParameter.Optional != semanticParameter.Optional {
-				t.Errorf("semantic builtin %q parameter %d (%s): runtime optional=%t, semantic optional=%t",
-					descriptor.Name, index, semanticParameter.Name, runtimeParameter.Optional, semanticParameter.Optional)
-			}
-			if comparable, matches := compareDeclaredBuiltinType(semanticParameter.Type, runtimeParameter.Type); comparable && !matches {
-				t.Errorf("semantic builtin %q parameter %d (%s): runtime type=%s, semantic type=%s",
-					descriptor.Name, index, semanticParameter.Name, runtimeParameter.Type.String(), semanticParameter.Type.String())
-			}
-		}
-		if descriptor.Signature.Return != nil && runtimeSignature.Return != nil {
-			if comparable, matches := compareDeclaredBuiltinType(*descriptor.Signature.Return, *runtimeSignature.Return); comparable && !matches {
-				t.Errorf("semantic builtin %q: runtime return type=%s, semantic return type=%s",
-					descriptor.Name, runtimeSignature.Return.String(), descriptor.Signature.Return.String())
-			}
+		if comparable, matches := compareBuiltinTypeWithBindings(*descriptor.Signature, runtimeSignature); comparable && !matches {
+			t.Errorf("semantic builtin %q: runtime signature=%s, semantic signature=%s",
+				descriptor.Name, runtimeSignature.String(), descriptor.Signature.String())
 		}
 	}
 }
