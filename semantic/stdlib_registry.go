@@ -38,6 +38,36 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, list(s))),
 		},
 		{
+			Name: "List.Combine", Category: "List",
+			Description: "Concatenates a list of lists into one list.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("lists", list(list(t)))}, list(t))),
+		},
+		{
+			Name: "List.Zip", Category: "List",
+			Description: "Combines corresponding elements from multiple lists into rows.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("lists", list(list(t)))}, list(list(t)))),
+		},
+		{
+			Name: "List.FirstN", Category: "List",
+			Description: "Returns the first elements of a list.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("countOrCondition", AnyType())}, list(t))),
+		},
+		{
+			Name: "List.LastN", Category: "List",
+			Description: "Returns the last elements of a list.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("countOrCondition", AnyType())}, list(t))),
+		},
+		{
+			Name: "List.Skip", Category: "List",
+			Description: "Skips the requested number of elements from the start of a list.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), optionalParam("count", primitive("number"))}, list(t))),
+		},
+		{
+			Name: "List.RemoveItems", Category: "List",
+			Description: "Removes values from a list using a second list of values.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("list", list(t)), param("values", list(t))}, list(t))),
+		},
+		{
 			Name: "List.Select", Category: "List",
 			Description: "Filters list elements using a logical predicate.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
@@ -194,5 +224,5 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			}, table(t))),
 		},
 	}
-	return NewBuiltinRegistry("go-m-standard-library-generic-v9", descriptors)
+	return NewBuiltinRegistry("go-m-standard-library-generic-v10", descriptors)
 }
