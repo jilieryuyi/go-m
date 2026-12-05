@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestGenericConstraintSolvePrioritizesLongSCCChains(t *testing.T) {
+func TestGenericConstraintSolveLongSCCChainsLocally(t *testing.T) {
 	const componentCount = 32
 	constraints := NewGenericConstraintSet()
 	// Insert relations in reverse component order to ensure scheduling is
