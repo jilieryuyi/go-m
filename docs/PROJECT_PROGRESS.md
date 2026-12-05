@@ -2496,3 +2496,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-165: covered comparer-backed Distinct fallback-index retention across a failed context transfer, successful retry, duplicate detection after migration, and EOF cleanup.
+
+
+- P8-166: covered comparer cancellation after a duplicate decision, context migration on retry, no repeated comparer callback, continued distinct output, and exact cleanup.
