@@ -2764,3 +2764,89 @@ func TestDistinctFallbackIndexSurvivesContextTransferFailureAndRetry(t *testing.
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+func TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	comparisons := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CancelAfterFallbackEquality",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			comparisons++
+			left, leftOK := args[0].Field("id")
+			right, rightOK := args[1].Field("id")
+			if !leftOK || !rightOK {
+				return Value{}, errors.New("fallback comparer received a value without id")
+			}
+			if comparisons == 1 {
+				cancel()
+				return LogicalValue(left.String() == right.String()), nil
+			}
+			return LogicalValue(false), nil
+		},
+	})
+	iterator := &distinctTableIterator{inner: source, comparer: comparer}
+
+	firstContext := NewEvaluationContext()
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	firstID, _ := first.Field("id")
+	if firstID.String() != "1" {
+		t.Fatalf("first row id=%s, want 1", firstID)
+	}
+	oldReservation := iterator.resourceReservation
+	if oldReservation == nil || len(iterator.fallback) != 1 {
+		t.Fatal("first row did not establish retained fallback state")
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelContext)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled duplicate comparison: ok=%t err=%v, want context.Canceled", ok, err)
+	}
+	if comparisons != 1 || !iterator.hasPendingDecision || !iterator.pendingDuplicate {
+		t.Fatalf("pending comparer decision: calls=%d pending=%t duplicate=%t, want 1/true/true", comparisons, iterator.hasPendingDecision, iterator.pendingDuplicate)
+	}
+	if iterator.fallbackCursor != 1 || source.index != 2 {
+		t.Fatalf("after comparer cancellation: fallback cursor=%d source=%d, want 1 and 2", iterator.fallbackCursor, source.index)
+	}
+
+	retryContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v, want third distinct row", ok, err)
+	}
+	secondID, _ := second.Field("id")
+	if secondID.String() != "2" {
+		t.Fatalf("retry row id=%s, want 2", secondID)
+	}
+	if comparisons != 2 {
+		t.Fatalf("comparer calls after retry=%d, want 2 (cancelled decision must not repeat)", comparisons)
+	}
+	if oldReservation.Bytes() != 0 {
+		t.Fatalf("old reservation after context transfer=%d, want 0", oldReservation.Bytes())
+	}
+	if iterator.resourceReservation == nil || iterator.resourceReservation.Context() != retryContext {
+		t.Fatal("retained fallback reservation was not transferred to retry context")
+	}
+	if len(iterator.fallback) != 2 || source.index != 3 {
+		t.Fatalf("after retry: fallback=%d source=%d, want 2 and 3", len(iterator.fallback), source.index)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.resourceReservation != nil || iterator.fallback != nil {
+		t.Fatal("Close retained fallback state or reservation")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
