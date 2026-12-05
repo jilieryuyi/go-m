@@ -26,6 +26,7 @@ type EvaluationSession struct {
 	memberThunks              map[semantic.MemberIdentity]*Thunk
 	dependencyGraph           *semantic.DependencyGraph
 	cacheHistory              []memberValueCacheVersion
+	cacheHistoryLimit         int
 	evaluationCalls           atomic.Uint64
 	evaluationFailures        atomic.Uint64
 }
@@ -40,6 +41,13 @@ type memberValueCacheVersion struct {
 }
 
 const maxMemberValueCacheHistory = 8
+
+// EvaluationSessionOptions controls bounded state retained by an incremental
+// evaluation session. A zero MaxCacheHistoryVersions disables ancestor history;
+// negative values are rejected. The default for existing constructors is 8.
+type EvaluationSessionOptions struct {
+	MaxCacheHistoryVersions int
+}
 
 // EvaluationStatus reports the lifecycle state of the session's top-level
 // memoized evaluation. It is a non-forcing snapshot: querying status never
@@ -171,6 +179,20 @@ func NewIncrementalEvaluationSession(previous *EvaluationSession, program *ast.P
 // member values were eligible for inheritance. Environment fingerprint
 // validation is still performed when the destination session snapshots cache.
 func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, program *ast.Program, environment *Environment, revision uint64) (*EvaluationSession, semantic.DependencyGraphDiff, MemberValueCacheRetentionReport, error) {
+	limit := maxMemberValueCacheHistory
+	if previous != nil {
+		limit = previous.cacheHistoryLimit
+	}
+	return NewIncrementalEvaluationSessionWithOptions(previous, program, environment, revision, EvaluationSessionOptions{MaxCacheHistoryVersions: limit})
+}
+
+// NewIncrementalEvaluationSessionWithOptions creates an incremental session
+// with an explicit ancestor-cache history bound. The option is inherited by
+// descendants created through the legacy constructors.
+func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, program *ast.Program, environment *Environment, revision uint64, options EvaluationSessionOptions) (*EvaluationSession, semantic.DependencyGraphDiff, MemberValueCacheRetentionReport, error) {
+	if options.MaxCacheHistoryVersions < 0 {
+		return nil, semantic.DependencyGraphDiff{}, MemberValueCacheRetentionReport{}, fmt.Errorf("maximum cache history versions cannot be negative: %d", options.MaxCacheHistoryVersions)
+	}
 	if previous == nil || previous.program == nil {
 		return nil, semantic.DependencyGraphDiff{}, MemberValueCacheRetentionReport{}, ErrNilPreviousSession
 	}
@@ -276,21 +298,25 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 	if err != nil {
 		return nil, selectedDiff, selectedReport, err
 	}
-	// Keep a bounded, detached chain. The just-consumed immediate parent is
-	// first, followed by its ancestors; no session retains an unbounded history.
-	history := make([]memberValueCacheVersion, 0, maxMemberValueCacheHistory)
-	history = append(history, memberValueCacheVersion{
-		revision: previous.revision,
-		graph:    previousGraph,
-		cache:    previous.ExportCompletedMemberValues(),
-	})
-	for _, ancestor := range previous.cacheHistory {
-		if len(history) == maxMemberValueCacheHistory {
-			break
+	// Keep a bounded, detached chain. A zero limit deliberately disables
+	// ancestor history while preserving immediate-parent cache inheritance.
+	limit := options.MaxCacheHistoryVersions
+	session.cacheHistoryLimit = limit
+	if limit > 0 {
+		history := make([]memberValueCacheVersion, 0, limit)
+		history = append(history, memberValueCacheVersion{
+			revision: previous.revision,
+			graph:    previousGraph,
+			cache:    previous.ExportCompletedMemberValues(),
+		})
+		for _, ancestor := range previous.cacheHistory {
+			if len(history) == limit {
+				break
+			}
+			history = append(history, ancestor)
 		}
-		history = append(history, ancestor)
+		session.cacheHistory = history
 	}
-	session.cacheHistory = history
 	return session, selectedDiff, selectedReport, nil
 }
 
@@ -326,6 +352,7 @@ func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast
 		memberValues: cache.snapshot(hostEnvironmentFingerprint),
 		memberThunks: make(map[semantic.MemberIdentity]*Thunk),
 		dependencyGraph: dependencyGraph,
+		cacheHistoryLimit: maxMemberValueCacheHistory,
 	}
 	if len(programSnapshot.Sections) != 0 && session.dependencyGraph == nil {
 		session.dependencyGraph = semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
