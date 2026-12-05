@@ -167,6 +167,10 @@ func validateSemanticBuiltinTypeShape(value semantic.Type, path string, active m
 		return validateSemanticBuiltinTypeShape(*child, childPath, active)
 	}
 	switch value.Kind {
+	case semantic.TypePrimitive, semantic.TypeVariable:
+		if value.Name == "" {
+			return fmt.Errorf("%s has an empty type name", path)
+		}
 	case semantic.TypeNullable, semantic.TypeList:
 		return check(value.Item, path+".item")
 	case semantic.TypeTable:
@@ -213,20 +217,19 @@ func validateSemanticBuiltinTypeShape(value semantic.Type, path string, active m
 	return nil
 }
 
-// Table builtin signatures feed row-shape inference, so malformed nested
-// declarations must fail at registry conformance time rather than during query
-// analysis.
-func TestTableBuiltinSignaturesHaveWellFormedTypeGraphs(t *testing.T) {
+// List and Table builtin signatures participate in collection and row-shape
+// inference. Both registries must have structurally complete type graphs.
+func TestCollectionBuiltinSignaturesHaveWellFormedTypeGraphs(t *testing.T) {
 	registry, err := semantic.StandardLibraryRegistry()
 	if err != nil {
 		t.Fatalf("build semantic standard-library registry: %v", err)
 	}
-	tableDescriptors := 0
+	counts := map[string]int{"List": 0, "Table": 0}
 	for _, descriptor := range registry.Descriptors() {
-		if descriptor.Category != "Table" {
+		if _, wanted := counts[descriptor.Category]; !wanted {
 			continue
 		}
-		tableDescriptors++
+		counts[descriptor.Category]++
 		if descriptor.Signature == nil {
 			t.Errorf("%s has no signature", descriptor.Name)
 			continue
@@ -239,8 +242,37 @@ func TestTableBuiltinSignaturesHaveWellFormedTypeGraphs(t *testing.T) {
 			t.Errorf("%s has malformed signature: %v", descriptor.Name, err)
 		}
 	}
-	if tableDescriptors == 0 {
-		t.Fatal("semantic standard-library registry contains no Table descriptors")
+	for category, count := range counts {
+		if count == 0 {
+			t.Errorf("semantic standard-library registry contains no %s descriptors", category)
+		}
+	}
+}
+
+func TestSemanticBuiltinTypeShapeRejectsMalformedGraphs(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	tests := []struct {
+		name string
+		typ semantic.Type
+	}{
+		{"missing list item", semantic.Type{Kind: semantic.TypeList}},
+		{"missing nullable item", semantic.Type{Kind: semantic.TypeNullable}},
+		{"missing table row", semantic.Type{Kind: semantic.TypeTable}},
+		{"missing function return", semantic.Type{Kind: semantic.TypeFunction}},
+		{"unnamed primitive", semantic.Type{Kind: semantic.TypePrimitive}},
+		{"unnamed variable", semantic.Type{Kind: semantic.TypeVariable}},
+		{"empty record field", semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Type: number}}}},
+		{"duplicate record field", semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{{Name: "x", Type: number}, {Name: "x", Type: number}}}},
+		{"empty function parameter", semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Type: number}}, Return: &number}},
+		{"duplicate function parameter", semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "x", Type: number}, {Name: "x", Type: number}}, Return: &number}},
+		{"required parameter after optional", semantic.Type{Kind: semantic.TypeFunction, Parameters: []semantic.FunctionTypeParameter{{Name: "optional", Type: number, Optional: true}, {Name: "required", Type: number}}, Return: &number}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := validateSemanticBuiltinTypeShape(test.typ, "test", make(map[*semantic.Type]bool)); err == nil {
+				t.Fatal("expected malformed type graph to be rejected")
+			}
+		})
 	}
 }
 
