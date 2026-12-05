@@ -1344,3 +1344,27 @@ func TestIncrementalAnalysisPlansBecomeStaleAcrossEditSession(t *testing.T) {
 		t.Fatalf("retained plans = %d; want %d", len(retained), len(sources)-1)
 	}
 }
+
+func TestDependencyGraphCyclicComponentsReturnsDetachedGroups(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = A; C = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	first := graph.CyclicComponents()
+	if len(first) != 1 || len(first[0]) != 2 {
+		t.Fatalf("cycles = %#v; want one two-member cycle", first)
+	}
+
+	first[0][0] = nil
+	first[0] = append(first[0], memberByName(t, program, "C"))
+	second := graph.CyclicComponents()
+	if len(second) != 1 || len(second[0]) != 2 {
+		t.Fatalf("mutating returned cycles changed subsequent result: %#v", second)
+	}
+	for _, member := range second[0] {
+		if member == nil || member.Name.Name == "C" {
+			t.Fatalf("mutating returned cycle changed graph component membership: %#v", second)
+		}
+	}
+	if len(graph.Components) != 2 || len(graph.Components[0]) != 2 {
+		t.Fatalf("mutating returned cycle changed graph's component cache: %#v", graph.Components)
+	}
+}
