@@ -9795,3 +9795,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Every generated case is solved twice, with relation insertion order reversed, to detect order-sensitive diagnostics as well as route-selection regressions.
 - Initial test commit: 2381a42a27cbdc16d557be14a0f0453cb84d2b38; import corrections and formatting follow-ups: be34717, d1c77eb, 51a9cde, 81e9cd0.
 - Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
+
+## P9-18 — High-fan-out propagation benchmarks (2026-12-05)
+
+- Reviewed the existing solver benchmark suite before adding coverage; it already includes long chains, layered graphs, cycles, recursive type fingerprinting, and whole-constraint fingerprinting.
+- Added deterministic high-fan-out cyclic graph fixtures with four outgoing subtype edges per variable, at 256 and 2,048 variables.
+- Registered both graph sizes in the existing BenchmarkGenericConstraintSolve suite, preserving its allocation reporting and keeping graph construction outside the timed Solve loop.
+- This adds a workload aimed at adjacency expansion and worklist de-duplication without changing solver semantics.
+- Commit: c7c8c3c7e2ad1fa2ce4842356d97200bba6a990f.
+- Benchmark measurements and exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until executed by a runner.
