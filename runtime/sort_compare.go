@@ -91,3 +91,26 @@ func compareListRankedValues(left, right listRankedValue, operation string) (int
 	}
 	return comparison, nil
 }
+
+// comparisonResultSign validates a custom three-way comparer result. The
+// runtime contract is deliberately strict: only the integer values -1, 0,
+// and 1 are accepted, rather than silently normalizing arbitrary numbers.
+func comparisonResultSign(value Value, operation string) (int, error) {
+	number, ok := value.Number()
+	if !ok {
+		return 0, fmt.Errorf("%s comparer must return an integer -1, 0, or 1: %w", operation, ErrTypeMismatch)
+	}
+	if !number.IsInt() {
+		return 0, fmt.Errorf("%s comparer must return an integer -1, 0, or 1", operation)
+	}
+	switch number.RatString() {
+	case "-1":
+		return -1, nil
+	case "0":
+		return 0, nil
+	case "1":
+		return 1, nil
+	default:
+		return 0, fmt.Errorf("%s comparer must return -1, 0, or 1; got %s", operation, number.RatString())
+	}
+}
