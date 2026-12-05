@@ -296,3 +296,65 @@ func TestWindowIteratorChecksCancellationBeforeEverySourceRead(t *testing.T) {
 		})
 	}
 }
+
+
+type windowCancelAfterReadIterator struct {
+	rows []Value
+	index int
+	cancel context.CancelFunc
+	closeCalls int
+}
+
+func (it *windowCancelAfterReadIterator) Next(_ *EvaluationContext) (Value, bool, error) {
+	if it.index >= len(it.rows) { return Value{}, false, nil }
+	row := it.rows[it.index]
+	it.index++
+	if it.index == 1 && it.cancel != nil { it.cancel() }
+	return row, true, nil
+}
+
+func (it *windowCancelAfterReadIterator) Close() error {
+	it.closeCalls++
+	return nil
+}
+
+func TestWindowIteratorPreservesSkipProgressWhenCancellationOccursMidSkip(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(3)}),
+	}
+	host, cancel := context.WithCancel(context.Background())
+	source := &windowCancelAfterReadIterator{rows: rows, cancel: cancel}
+	iterator := &windowTableIterator{inner: source, skip: 2}
+
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next during skip = (ok:%t, err:%v); want context.Canceled", ok, err)
+	}
+	if source.index != 1 {
+		t.Fatalf("source reads before cancellation = %d; want 1", source.index)
+	}
+	if iterator.skip != 1 {
+		t.Fatalf("remaining skip after cancellation = %d; want 1", iterator.skip)
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("source close calls = %d; transient cancellation must leave it open", source.closeCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok:%t, err:%v)", ok, err)
+	}
+	id, _ := row.Field("id")
+	if id.String() != "3" {
+		t.Fatalf("retry row id = %s; want 3", id)
+	}
+	if source.index != 3 {
+		t.Fatalf("source reads after retry = %d; want 3", source.index)
+	}
+	if err := iterator.Close(); err != nil { t.Fatal(err) }
+	if source.closeCalls != 1 {
+		t.Fatalf("source close calls after retry = %d; want 1", source.closeCalls)
+	}
+}
