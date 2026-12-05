@@ -1023,3 +1023,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-39 — Nested table column expansion](docs/P9-39.md)
 
 - P9-39 also recognizes common M type constants (for example `Int64.Type` and `Text.Type`) in static column type transformations.
+
+- [P9-40 — Table join schema inference](docs/P9-40.md)
