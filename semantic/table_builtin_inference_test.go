@@ -145,3 +145,15 @@ func TestTableBuiltinInferenceRejectsExpansionOfWrongColumnKind(t *testing.T) {
 	if inferred.Types[program.Expression].Kind != TypeUnknown { t.Fatalf("type = %s, want unknown", inferred.Types[program.Expression]) }
 	if len(inferred.Diagnostics) == 0 { t.Fatal("expected schema diagnostic") }
 }
+
+func TestTableBuiltinInferenceUsesMTypeConstants(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.TransformColumnTypes(Table.FromRecords({[ID = 1, Name = "Ada"]}), {{"Name", Int64.Type}})`)
+	want := "table<record{ID: number, Name: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
+
+func TestTableAddIndexColumnHonorsMTypeConstant(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.AddIndexColumn(Table.FromRecords({[ID = 1]}), "Index", 0, 1, Int64.Type)`)
+	want := "table<record{ID: number, Index: number}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
