@@ -4572,3 +4572,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add context-key cancellation and stale-revision identity fencing.
 - Test slot reuse, stale cancellation isolation, and repeated cancellation.
 - Validation status: committed; exact-HEAD CI and Go checks pending.
+
+
+## P7-739 — Atomic incremental commit
+
+- Provide one generation-fenced transaction for publishing result batches and removing obsolete keys.
+- Close/release a revision only after successful commit; preserve it on validation failure.
+- Keep the transaction capability optional for third-party cache compatibility.
+- Validation status: committed; exact-HEAD Actions and Go checks pending.
