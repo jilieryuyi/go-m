@@ -2622,3 +2622,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-754 latest validation: workflow run #7865 failed before exposing any job steps or logs; the cause is unknown. No test pass is claimed.
+
+
+## P7-755 — Cursor pagination for task result journals (2026-12-05)
+
+- Added optional cursor paging for memory and file result stores, ordered by idempotency key.
+- Added bounded page sizes, versioned URL-safe cursors bound to run ID and a content-derived scan generation, detached page results, and explicit stale-scan detection.
+- Added pagination, cross-run cursor, malformed cursor, bounds, and between-page mutation tests.
+- Current file paging rescans/sorts all records for every page; a persistent index is a follow-up optimization. The snapshot token detects changes but is not distributed snapshot isolation.
+- Exact-HEAD validation remains pending; no test pass is claimed.
