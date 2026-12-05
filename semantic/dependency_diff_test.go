@@ -941,3 +941,38 @@ func TestIncrementalPlansMatchIndependentClosureAcrossEditSequence(t *testing.T)
 		}
 	}
 }
+
+func TestDependencyGraphDiffCloneDetachesSlicesAndSharesASTReferences(t *testing.T) {
+	previousProgram := parseDependencyProgram(t, "section Main; A = 1;")
+	currentProgram := parseDependencyProgram(t, "section Main; A = 2;")
+	previousMember := memberByName(t, previousProgram, "A")
+	currentMember := memberByName(t, currentProgram, "A")
+	diff := DependencyGraphDiff{
+		Modified: []MemberChange{{
+			Identity: MemberIdentity{Section: "Main", Member: "A"},
+			Kind: MemberModified,
+			Previous: previousMember,
+			Current: currentMember,
+		}},
+		Ambiguous: []MemberIdentity{},
+		AddedEdges: nil,
+	}
+	clone := diff.Clone()
+	if len(clone.Modified) != 1 {
+		t.Fatalf("cloned modified changes = %#v", clone.Modified)
+	}
+	if clone.Modified[0].Previous != previousMember || clone.Modified[0].Current != currentMember {
+		t.Fatal("clone must retain source AST declaration references")
+	}
+	if clone.Ambiguous == nil || clone.AddedEdges != nil {
+		t.Fatal("clone did not preserve nil/empty slice distinctions")
+	}
+	clone.Modified[0].Identity.Member = "changed"
+	if diff.Modified[0].Identity.Member != "A" {
+		t.Fatal("mutating clone changed original diff slice")
+	}
+	clone.Modified = append(clone.Modified, MemberChange{Identity: MemberIdentity{Member: "B"}})
+	if len(diff.Modified) != 1 {
+		t.Fatal("appending to clone changed original diff")
+	}
+}
