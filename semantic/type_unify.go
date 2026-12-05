@@ -75,10 +75,12 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 		if len(pattern.Parameters) != len(actual.Parameters) { return false }
 		for index := range pattern.Parameters {
 			if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
-			if !unifyTypeVariablesInto(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
 		}
+		// A function nested inside an argument type is still a callback
+		// boundary: its parameter domains are contravariant and must not
+		// contribute covariant generic evidence. The return position does.
 		if (pattern.Return == nil) != (actual.Return == nil) { return false }
-		if pattern.Return != nil { return unifyTypeVariablesInto(*pattern.Return, *actual.Return, variables) }
+		if pattern.Return != nil { return unifyCovariantTypeVariables(*pattern.Return, *actual.Return, variables) }
 		return true
 	case TypePrimitive:
 		return pattern.Name == actual.Name
