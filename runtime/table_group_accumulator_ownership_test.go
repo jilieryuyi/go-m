@@ -1,0 +1,61 @@
+package runtime
+
+import (
+	"errors"
+	"strings"
+	"testing"
+)
+
+type ownershipTrackingAccumulator struct {
+	closeCalls int
+	addCalls int
+	closeErr error
+}
+func (a *ownershipTrackingAccumulator) Add(Value,*EvaluationContext) error {
+	a.addCalls++
+	return nil
+}
+func (a *ownershipTrackingAccumulator) Result(*EvaluationContext)(Value,error) {
+	return NumberFromInt64(a.addCalls),nil
+}
+func (a *ownershipTrackingAccumulator) Close() error {
+	a.closeCalls++
+	return a.closeErr
+}
+
+func TestGroupIncrementalFactoryPanicClosesPreviouslyCreatedAccumulators(t *testing.T) {
+	row:=mustRecord(t,RecordField{Name:"key",Value:TextValue("x")})
+	source,err:=TableFromRecords([]Value{row})
+	if err!=nil { t.Fatal(err) }
+	closeErr:=errors.New("first accumulator close failed")
+	first:=&ownershipTrackingAccumulator{closeErr:closeErr}
+	result,gotErr:=source.GroupIncremental(NewEvaluationContext(),[]string{"key"},[]IncrementalTableAggregation{
+		{Name:"first",NewAccumulator:func()TableAccumulator{return first}},
+		{Name:"second",NewAccumulator:func()TableAccumulator{panic("factory exploded")}},
+	},GroupKindGlobal)
+	if result!=nil { t.Fatalf("result=%#v, want nil after factory panic",result) }
+	if gotErr==nil||!strings.Contains(gotErr.Error(),"factory panicked: factory exploded") {
+		t.Fatalf("error=%v, want converted factory panic",gotErr)
+	}
+	if !errors.Is(gotErr,closeErr) { t.Fatalf("error=%v, want first accumulator cleanup error too",gotErr) }
+	if first.closeCalls!=1 { t.Fatalf("first accumulator Close calls=%d, want 1",first.closeCalls) }
+}
+
+func TestGroupIncrementalRejectsReusedAccumulatorPointerAcrossGroups(t *testing.T) {
+	source,err:=TableFromRecords([]Value{
+		mustRecord(t,RecordField{Name:"key",Value:TextValue("a")}),
+		mustRecord(t,RecordField{Name:"key",Value:TextValue("b")}),
+	})
+	if err!=nil { t.Fatal(err) }
+	shared:=&ownershipTrackingAccumulator{}
+	result,gotErr:=source.GroupIncremental(NewEvaluationContext(),[]string{"key"},[]IncrementalTableAggregation{{
+		Name:"count",
+		NewAccumulator:func()TableAccumulator{return shared},
+	}},GroupKindGlobal)
+	if result!=nil { t.Fatalf("result=%#v, want nil after ownership alias rejection",result) }
+	if gotErr==nil||!strings.Contains(gotErr.Error(),"reused an accumulator instance") {
+		t.Fatalf("error=%v, want reused-instance error",gotErr)
+	}
+	if shared.addCalls!=1 { t.Fatalf("shared accumulator Add calls=%d, want only first group's row",shared.addCalls) }
+	if shared.closeCalls!=1 { t.Fatalf("shared accumulator Close calls=%d, want exactly once",shared.closeCalls) }
+}
