@@ -34,7 +34,7 @@ func unifyTypeVariablesDetailed(pattern, actual Type, variables map[string]Type)
 	constraints := NewGenericConstraintSet()
 	if pattern.Kind == TypeFunction && actual.Kind == TypeFunction {
 		if !collectFunctionSignatureGenericConstraints(pattern, actual, constraints) {
-			return &GenericUnificationError{Stage: "constraint collection", Cause: fmt.Errorf("function signature shape or optionality mismatch")}
+			return &GenericUnificationError{Stage: "constraint collection", Path: genericUnificationMismatchPath(pattern, actual), Cause: fmt.Errorf("function signature shape or optionality mismatch")}
 		}
 		if !unifyFunctionSignatureTypeVariables(pattern, actual, candidate) {
 			return &GenericUnificationError{Stage: "structural unification", Path: genericUnificationMismatchPath(pattern, actual), Cause: fmt.Errorf("function signature types are incompatible")}
