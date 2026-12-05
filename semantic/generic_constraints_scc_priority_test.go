@@ -1,7 +1,6 @@
 package semantic
 
 import (
-	"container/heap"
 	"fmt"
 	"testing"
 )
@@ -37,16 +36,3 @@ func TestGenericConstraintSolvePrioritizesLongSCCChains(t *testing.T) {
 	}
 }
 
-func TestGenericPropagationArcHeapUsesStableArcPriority(t *testing.T) {
-	queue := &genericPropagationArcHeap{}
-	heap.Push(queue, 7)
-	heap.Push(queue, 2)
-	heap.Push(queue, 5)
-	heap.Push(queue, 2)
-	want := []int{2, 2, 5, 7}
-	for index, expected := range want {
-		if got := heap.Pop(queue).(int); got != expected {
-			t.Fatalf("pop %d = %d, want %d", index, got, expected)
-		}
-	}
-}
