@@ -86,7 +86,14 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		if nameArgument == nil { return fallback }
 		columnName, static := staticText(nameArgument.Value)
 		if !static { return fallback }
-		result, err = AddTableIndexColumn(source, columnName)
+		columnType := primitive("number")
+		if typeArgument := byName["columnType"]; typeArgument != nil {
+			typeValue, ok := unwrapParenthesized(typeArgument.Value).(*ast.TypeValueExpr)
+			if !ok || typeValue == nil { return fallback }
+			columnType = TypeFromAST(typeValue.Type)
+			if columnType.Kind == TypeUnknown { return fallback }
+		}
+		result, err = AddTableIndexColumnWithType(source, columnName, columnType)
 	case "Table.AddColumn":
 		nameArgument := byName["newColumnName"]
 		generatorArgument := byName["columnGenerator"]
