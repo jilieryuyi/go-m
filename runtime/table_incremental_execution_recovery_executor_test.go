@@ -50,7 +50,7 @@ func TestRecoveryExecutorRecoversSinkCommitBeforeReceiptCrash(t *testing.T) {
 	// duplicate application, after which the missing receipt is durably stored.
 	report,err:=executor.Execute(plan,now.Add(time.Second))
 	if err!=nil { t.Fatal(err) }
-	if report.AppliedOperations==0 || !report.CheckpointSaved { t.Fatalf("unexpected retry report: %#v",report) }
+	if report.ReplayedOperations == 0 || !report.CheckpointSaved { t.Fatalf("unexpected retry report: %#v",report) }
 }
 
 func TestRecoveryExecutorRejectsMissingOrCorruptSinkEvidenceForExistingReceipt(t *testing.T) {
