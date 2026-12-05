@@ -2428,3 +2428,5 @@ Validation is pending. The container could not resolve github.com for a local ch
 
 
 P8-142 follow-up: permanent failures from list-field evaluation, list iteration, row expansion, and working-set admission now pass through the same failure boundary: transient context errors remain retryable, while permanent failures close the owned source and retain cleanup causes. This closes the non-outer-Next failure paths in the adapter.
+
+- P8-143: extended iterator ownership and terminal cleanup to `Table.ExpandTableColumn`, covering outer/nested sources, EOF, permanent failures, cleanup error aggregation, transient retry, and reference release. This is targeted Table Runtime hardening; do not inflate the overall project estimate until full tests and compatibility suites pass.
