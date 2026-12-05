@@ -1082,8 +1082,8 @@ func TestInferTypesHandlesTypedNilExpressionNodes(t *testing.T) {
 func TestInferTypesNarrowsAnyParameterInPositiveIsBranch(t *testing.T) {
 	program, inferred := inferSource(t, "(value as any) => if value is text then value else 0")
 	function := inferred.Types[program.Expression]
-	if function.Kind != TypeFunction || function.Return == nil || function.Return.Kind != TypeAny {
-		t.Fatalf("function type = %s, want return any from text/number branches", function.String())
+	if function.Kind != TypeFunction || function.Return == nil || function.Return.Kind != TypeUnknown {
+		t.Fatalf("function type = %s, want unknown return for incompatible branches", function.String())
 	}
 	if len(inferred.Diagnostics) != 0 {
 		t.Fatalf("unexpected diagnostics: %#v", inferred.Diagnostics)
@@ -1093,8 +1093,8 @@ func TestInferTypesNarrowsAnyParameterInPositiveIsBranch(t *testing.T) {
 func TestInferTypesNarrowsAnyParameterWithinThenBranch(t *testing.T) {
 	program, inferred := inferSource(t, "(value as any) => if value is text then value & \"!\" else 0")
 	function := inferred.Types[program.Expression]
-	if function.Kind != TypeFunction || function.Return == nil || function.Return.String() != "any" {
-		t.Fatalf("function type = %s, want any return", function.String())
+	if function.Kind != TypeFunction || function.Return == nil || function.Return.Kind != TypeUnknown {
+		t.Fatalf("function type = %s, want unknown return for incompatible branches", function.String())
 	}
 	conditional := program.Expression.(*ast.FunctionExpr).Body.(*ast.IfExpr)
 	if got := inferred.Types[conditional.Then]; got.String() != "text" {
