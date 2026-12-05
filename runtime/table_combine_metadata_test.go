@@ -71,7 +71,12 @@ func TestTableCombineComposesSameOutputColumnAcrossRenamedInputs(t *testing.T) {
 	for name, found := range wantLeaves {
 		if !found { t.Fatalf("combined lineage did not reach original input column %q: %#v", name, graph.Nodes) }
 	}
-	if graph.Edges[0].SourceInputIndex != 0 || graph.Edges[2].SourceInputIndex != 1 {
+	rootID := graph.Nodes[0].ID
+	combineInputs := map[int]bool{}
+	for _, edge := range graph.Edges {
+		if edge.From == rootID { combineInputs[edge.SourceInputIndex] = true }
+	}
+	if !combineInputs[0] || !combineInputs[1] {
 		t.Fatalf("Combine did not retain both explicit input indexes: %#v", graph.Edges)
 	}
 	if err := graph.Validate(); err != nil { t.Fatalf("combined lineage graph invalid: %v", err) }
