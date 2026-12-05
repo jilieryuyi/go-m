@@ -230,3 +230,51 @@ func TestExecuteRevisionWithCacheCleanupCancellationDuringEvaluationPreservesSna
 		t.Fatalf("cancelled execution published new entries: %#v", stats)
 	}
 }
+
+
+func TestInvalidateRemovedRevisionNodesRejectsStaleCleanupGeneration(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	cache := NewMemoryTableLineageResultCache()
+	oldKeys, err := TableLineageGraphNodeResultCacheKeys(before, []string{"root", "old-leaf"}, "ctx")
+	if err != nil { t.Fatal(err) }
+	for _, key := range oldKeys { cache.Set(key, "old-snapshot") }
+
+	oldGeneration, err := cache.BeginRevision("ctx")
+	if err != nil { t.Fatal(err) }
+	newGeneration, err := cache.BeginRevision("ctx")
+	if err != nil { t.Fatal(err) }
+	if newGeneration <= oldGeneration { t.Fatalf("generation did not advance: %d -> %d", oldGeneration, newGeneration) }
+
+	_, err = InvalidateRemovedTableLineageGraphRevisionNodesForRevision(
+		cache, before, after, "ctx", oldGeneration, "late-old-cleanup",
+	)
+	if !errors.Is(err, ErrTableLineageRevisionSuperseded) {
+		t.Fatalf("stale cleanup error = %v, want superseded", err)
+	}
+	for _, key := range oldKeys {
+		if value, ok := cache.Get(key); !ok || value != "old-snapshot" {
+			t.Fatalf("stale cleanup deleted prior snapshot key: %v, %v", value, ok)
+		}
+	}
+	if stats := cache.Stats(); stats.Deletes != 0 || stats.Invalidations != 0 {
+		t.Fatalf("stale cleanup mutated cache counters: %#v", stats)
+	}
+}
+
+func TestInvalidateRemovedRevisionNodesCurrentGenerationCleansObsoleteEntries(t *testing.T) {
+	before, after := revisionCacheLifecycleGraphs()
+	cache := NewMemoryTableLineageResultCache()
+	oldKeys, err := TableLineageGraphNodeResultCacheKeys(before, []string{"root", "old-leaf"}, "ctx")
+	if err != nil { t.Fatal(err) }
+	for _, key := range oldKeys { cache.Set(key, "old-snapshot") }
+	generation, err := cache.BeginRevision("ctx")
+	if err != nil { t.Fatal(err) }
+
+	result, err := InvalidateRemovedTableLineageGraphRevisionNodesForRevision(
+		cache, before, after, "ctx", generation, "current-revision",
+	)
+	if err != nil { t.Fatal(err) }
+	if result.Requested != 1 || result.Removed != 1 {
+		t.Fatalf("cleanup result = %#v, want one removed old-leaf (root remains semantically shared)", result)
+	}
+}
