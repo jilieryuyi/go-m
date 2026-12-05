@@ -81,6 +81,24 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 		column, static := staticText(columnArgument.Value)
 		if !static { return fallback }
 		result, err = ExpandTableListColumn(source, column)
+	case "Table.NestedJoin", "Table.Join":
+		leftKeyArgument, rightKeyArgument := byName["key1"], byName["key2"]
+		rightTableArgument := byName["table2"]
+		if leftKeyArgument == nil || rightKeyArgument == nil || rightTableArgument == nil { return fallback }
+		leftKeys, leftStatic := staticTextOrList(leftKeyArgument.Value)
+		rightKeys, rightStatic := staticTextOrList(rightKeyArgument.Value)
+		if !leftStatic || !rightStatic { return fallback }
+		rightTable, exists := actualTypes[rightTableArgument]
+		if !exists { rightTable = in.infer(rightTableArgument.Value) }
+		if name == "Table.NestedJoin" {
+			newColumnArgument := byName["newColumnName"]
+			if newColumnArgument == nil { return fallback }
+			newColumn, static := staticText(newColumnArgument.Value)
+			if !static { return fallback }
+			result, err = NestedJoinTableSchemas(source, rightTable, leftKeys, rightKeys, newColumn)
+		} else {
+			result, err = JoinTableSchemas(source, rightTable, leftKeys, rightKeys)
+		}
 	case "Table.AddIndexColumn":
 		nameArgument := byName["newColumnName"]
 		if nameArgument == nil { return fallback }
@@ -196,4 +214,9 @@ func staticMissingFieldPolicy(argument *ast.Argument) string {
 	value, ok := staticIdentifier(argument.Value)
 	if !ok { return "" }
 	return value
+}
+
+func staticTextOrList(expression ast.Expr) ([]string, bool) {
+	if value, ok := staticText(expression); ok { return []string{value}, true }
+	return staticTextList(expression)
 }
