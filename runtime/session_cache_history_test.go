@@ -70,3 +70,88 @@ func TestEvaluationSessionCacheHistoryNilReceiver(t *testing.T) {
 		t.Fatalf("nil session history = %#v; want nil", got)
 	}
 }
+
+func TestEvaluationSessionCacheHistoryZeroLimitKeepsDirectParentReuseOnly(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	parent, err := NewEvaluationSession(nil, program, environment, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := parent.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("force parent A: found=%v err=%v", found, err)
+	}
+
+	child, _, report, err := NewIncrementalEvaluationSessionWithOptions(parent, program, environment, 21, EvaluationSessionOptions{
+		MaxCacheHistoryVersions: 0,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Retained == 0 {
+		t.Fatalf("direct parent cache retained %d values; want reusable value", report.Retained)
+	}
+	if got := child.Stats().ReusedMembers; got != 1 {
+		t.Fatalf("child reused members = %d; want 1", got)
+	}
+	if got := child.CacheHistory(); len(got) != 0 {
+		t.Fatalf("zero-limit child history = %+v; want empty", got)
+	}
+	if child.cacheHistoryLimit != 0 {
+		t.Fatalf("child history limit = %d; want 0", child.cacheHistoryLimit)
+	}
+
+	// The zero-history policy propagates through the legacy constructor and
+	// must not accidentally reintroduce an ancestor chain.
+	grandchild, _, _, err := NewIncrementalEvaluationSessionWithReport(child, program, environment, 22)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := grandchild.CacheHistory(); len(got) != 0 {
+		t.Fatalf("zero-limit grandchild history = %+v; want empty", got)
+	}
+	if got := grandchild.cacheHistoryLimit; got != 0 {
+		t.Fatalf("grandchild history limit = %d; want 0", got)
+	}
+}
+
+func TestEvaluationSessionCacheHistoryBoundEvictsOldestAncestors(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10;`)
+	parent, err := NewEvaluationSession(nil, program, environment, 30)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := parent.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("force parent A: found=%v err=%v", found, err)
+	}
+	options := EvaluationSessionOptions{MaxCacheHistoryVersions: 1}
+	child, _, _, err := NewIncrementalEvaluationSessionWithOptions(parent, program, environment, 31, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grandchild, _, _, err := NewIncrementalEvaluationSessionWithOptions(child, program, environment, 32, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history := grandchild.CacheHistory()
+	if len(history) != 1 || history[0].Revision != 31 {
+		t.Fatalf("bounded history = %+v; want only direct parent revision 31", history)
+	}
+	stats := grandchild.Stats()
+	if stats.CacheHistoryEvictedVersions != 1 {
+		t.Fatalf("evicted versions = %d; want 1", stats.CacheHistoryEvictedVersions)
+	}
+	if stats.CacheHistoryEntries == 0 || stats.CacheHistoryEstimatedBytes == 0 {
+		t.Fatalf("retained history footprint = entries:%d bytes:%d; want nonzero",
+			stats.CacheHistoryEntries, stats.CacheHistoryEstimatedBytes)
+	}
+}
