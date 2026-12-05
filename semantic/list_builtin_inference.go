@@ -16,7 +16,7 @@ func (in *typeInferencer) specializeListBuiltinInvocation(
 	fallback Type,
 ) Type {
 	name, identifier := builtinInvocationName(invocation)
-	if name != "List.Transform" && name != "List.Select" && name != "List.Accumulate" && name != "List.TransformMany" && name != "List.Combine" && name != "List.Zip" && name != "List.FirstN" && name != "List.LastN" && name != "List.Skip" && name != "List.RemoveItems" {
+	if name != "List.Transform" && name != "List.Select" && name != "List.Accumulate" && name != "List.TransformMany" && name != "List.Combine" && name != "List.Zip" && name != "List.FirstN" && name != "List.LastN" && name != "List.Skip" && name != "List.RemoveItems" && name != "List.Reverse" && name != "List.Buffer" && name != "List.Distinct" {
 		return fallback
 	}
 	if in.resolution == nil {
