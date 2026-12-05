@@ -721,3 +721,39 @@ func TestRecordFromTableReleasesUnpublishedReservationsOnLazyValueFailure(t *tes
 		t.Fatalf("lazy Value failure retained %d budget bytes, want 0", got)
 	}
 }
+
+
+type recordFromTableCloseFailureIterator struct {
+	row Value
+	yielded bool
+	closeErr error
+}
+
+func (it *recordFromTableCloseFailureIterator) Next(*EvaluationContext) (Value, bool, error) {
+	if it.yielded { return Value{}, false, nil }
+	it.yielded = true
+	return it.row, true, nil
+}
+
+func (it *recordFromTableCloseFailureIterator) Close() error { return it.closeErr }
+
+func TestRecordFromTableReleasesReservationsWhenIteratorCloseFails(t *testing.T) {
+	row, err := RecordValue(
+		RecordField{Name: "Name", Value: TextValue("answer")},
+		RecordField{Name: "Value", Value: NumberFromInt64(42)},
+	)
+	if err != nil { t.Fatal(err) }
+	closeErr := errors.New("source close failed")
+	table := &Table{
+		columns: []TableColumn{{Name: "Name"}, {Name: "Value"}},
+		iteratorFactory: func() (TableRowIterator, error) {
+			return &recordFromTableCloseFailureIterator{row: row, closeErr: closeErr}, nil
+		},
+	}
+	ctx := NewEvaluationContextWithLimits(nil, 100, 1<<20)
+	_, err = recordFromTable([]Value{TableValue(table)}, ctx)
+	if !errors.Is(err, closeErr) { t.Fatalf("conversion error = %v, want close error", err) }
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("close failure retained %d reservation bytes, want 0", got)
+	}
+}
