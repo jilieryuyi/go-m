@@ -1053,6 +1053,14 @@ func BenchmarkIncrementalPlanVsFullGraphRebuild(b *testing.B) {
 						_ = diff.PlanIncrementalAnalysisWithOptions(oldGraph, newGraph, IncrementalAnalysisOptions{})
 					}
 				})
+				b.Run("incremental-plan-with-paths", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for i := 0; i < b.N; i++ {
+						diff := CompareDependencyGraphs(oldGraph, newGraph)
+						_ = diff.PlanIncrementalAnalysis(oldGraph, newGraph)
+					}
+				})
 				b.Run("full-graph-rebuild", func(b *testing.B) {
 					b.ReportAllocs()
 					b.ResetTimer()
