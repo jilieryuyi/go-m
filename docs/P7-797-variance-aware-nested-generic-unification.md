@@ -2,14 +2,15 @@
 
 ## Problem
 
-The general generic unifier recursively processed function parameter domains in the same direction as record/list fields. That allowed a generic variable appearing in a nested callback parameter to be bound from a contravariant position, even though the callback-specific inference path intentionally collects evidence only from callback results.
+Generic function signatures and callback values occupy different inference contexts. Declared parameters of a root generic function signature must provide ordinary argument evidence (for example, list<T> can infer T). A function value nested inside one of those parameter types is a callback: its parameter domains must not provide covariant evidence, while its return positions may.
 
 ## Change
 
-Function-type unification now validates arity, optionality, and return presence, but does not collect generic evidence from callback parameter domains. It recursively unifies the return position through the covariant evidence unifier. This applies even when the callback is nested inside a record or list argument type.
+The root unifier now distinguishes a function signature from a nested callback type. Root signature parameter types continue to participate in inference, and nested function types encountered within records, lists, or parameter types are handled as callbacks. Nested callbacks validate arity, optionality, and return presence without binding variables from their parameter domains; their return positions are recursively unified through the covariant evidence path.
 
 ## Regression coverage
 
+- Existing root-signature inference retains data-parameter evidence while inferring callback result variables.
 - A generic variable appearing only in a nested callback parameter remains unresolved.
 - A generic variable in a nested callback return is inferred from the actual callback result.
 
