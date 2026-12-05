@@ -69,3 +69,6 @@ A resolution snapshot clones the scope graph and preserves its parent topology, 
 ## Snapshot performance measurement
 
 The semantic package includes allocation-reporting benchmarks for resolver-only and complete analysis snapshots at 100 and 1,000 member declarations. Fixtures are parsed and analyzed before the timed loop so the measurements isolate snapshot creation. No baseline numbers are published until a Go runner executes the benchmarks on a recorded revision.
+
+
+The benchmark suite also covers dependency graph cloning and repeated analysis snapshot generations. To establish a comparable baseline, record the exact commit, Go version, GOOS/GOARCH, and the standard benchmark columns (`ns/op`, `B/op`, `allocs/op`). Results should only be compared across runs with matching environment metadata.
