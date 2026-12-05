@@ -9224,3 +9224,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regressions for a callback parameter upper-bound conflict and a compatible permissive upper bound. Exact-HEAD formatting, semantic/full tests, race detector, vet, and CI remain pending.
 
 - CI for P7-800 HEAD `09a8afc`: workflow #8243 failed; its `test` job exposed neither step summaries nor a log URL. Retrying the failed job also failed with no step/log metadata. A local clone/test attempt could not start because the execution environment could not resolve github.com; no test-pass claim is made.
+
+
+## P7-801 — Structural provenance for generic bound diagnostics (2026-12-05)
+
+- Added `AddLowerBoundAt` and `AddUpperBoundAt` while preserving the existing bound APIs.
+- Generic lower/upper bounds now retain structural origins. Solver conflict messages identify both the lower- and upper-bound paths.
+- Variance traversal now labels root parameters, nested list/table items, record fields, callback parameters, and callback returns.
+- Added an end-to-end collector regression proving a lower/upper conflict reports `parameter.values.item` and `parameter.mapper.callback.item`.
+- Exact-HEAD formatting, unit tests, race detector, vet, and CI remain unverified. The preceding workflow run #8243 and its retry failed without retrievable job logs.
