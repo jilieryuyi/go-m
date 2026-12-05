@@ -8,13 +8,15 @@ func TestMSourceTableJoinSupportsEveryJoinKind(t *testing.T) {
 		kind string
 		wantRows int
 		wantColumns []string
+		wantLeft []string
+		wantRight []string
 	}{
-		{name: "inner", kind: "JoinKind.Inner", wantRows: 1, wantColumns: []string{"leftKey", "rightKey"}},
-		{name: "left outer", kind: "JoinKind.LeftOuter", wantRows: 2, wantColumns: []string{"leftKey", "rightKey"}},
-		{name: "right outer", kind: "JoinKind.RightOuter", wantRows: 2, wantColumns: []string{"leftKey", "rightKey"}},
-		{name: "full outer", kind: "JoinKind.FullOuter", wantRows: 3, wantColumns: []string{"leftKey", "rightKey"}},
-		{name: "left anti", kind: "JoinKind.LeftAnti", wantRows: 1, wantColumns: []string{"leftKey"}},
-		{name: "right anti", kind: "JoinKind.RightAnti", wantRows: 1, wantColumns: []string{"rightKey"}},
+		{name: "inner", kind: "JoinKind.Inner", wantRows: 1, wantColumns: []string{"leftKey", "rightKey"}, wantLeft: []string{"2"}, wantRight: []string{"2"}},
+		{name: "left outer", kind: "JoinKind.LeftOuter", wantRows: 2, wantColumns: []string{"leftKey", "rightKey"}, wantLeft: []string{"1", "2"}, wantRight: []string{"<null>", "2"}},
+		{name: "right outer", kind: "JoinKind.RightOuter", wantRows: 2, wantColumns: []string{"leftKey", "rightKey"}, wantLeft: []string{"2", "<null>"}, wantRight: []string{"2", "3"}},
+		{name: "full outer", kind: "JoinKind.FullOuter", wantRows: 3, wantColumns: []string{"leftKey", "rightKey"}, wantLeft: []string{"1", "2", "<null>"}, wantRight: []string{"<null>", "2", "3"}},
+		{name: "left anti", kind: "JoinKind.LeftAnti", wantRows: 1, wantColumns: []string{"leftKey"}, wantLeft: []string{"1"}},
+		{name: "right anti", kind: "JoinKind.RightAnti", wantRows: 1, wantColumns: []string{"rightKey"}, wantRight: []string{"3"}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -40,6 +42,45 @@ func TestMSourceTableJoinSupportsEveryJoinKind(t *testing.T) {
 			for i := range gotColumns {
 				if gotColumns[i] != test.wantColumns[i] {
 					t.Fatalf("columns=%v, want %v", gotColumns, test.wantColumns)
+				}
+			}
+
+			readSide := func(row Value, name string) string {
+				field, found, err := row.FieldWithContext(name, NewEvaluationContext())
+				if err != nil {
+					t.Fatalf("read %s: %v", name, err)
+				}
+				if !found {
+					return "<missing>"
+				}
+				if field.Kind() == KindNull {
+					return "<null>"
+				}
+				return field.String()
+			}
+			var gotLeft, gotRight []string
+			for _, row := range result.rows {
+				if len(test.wantColumns) == 2 || test.wantColumns[0] == "leftKey" {
+					gotLeft = append(gotLeft, readSide(row, "leftKey"))
+				}
+				if len(test.wantColumns) == 2 || test.wantColumns[0] == "rightKey" {
+					gotRight = append(gotRight, readSide(row, "rightKey"))
+				}
+			}
+			if len(gotLeft) != len(test.wantLeft) {
+				t.Fatalf("left values=%v, want %v", gotLeft, test.wantLeft)
+			}
+			for i := range gotLeft {
+				if gotLeft[i] != test.wantLeft[i] {
+					t.Fatalf("left values=%v, want %v", gotLeft, test.wantLeft)
+				}
+			}
+			if len(gotRight) != len(test.wantRight) {
+				t.Fatalf("right values=%v, want %v", gotRight, test.wantRight)
+			}
+			for i := range gotRight {
+				if gotRight[i] != test.wantRight[i] {
+					t.Fatalf("right values=%v, want %v", gotRight, test.wantRight)
 				}
 			}
 		})
