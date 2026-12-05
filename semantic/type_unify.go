@@ -67,6 +67,42 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	}
 }
 
+
+// unifyCallbackTypeVariables learns generic variables from a callback's return
+// type only. Callback parameter domains are checked separately by
+// callbackAssignable after ordinary arguments have established the generic
+// substitutions. Treating callback parameters as invariant unification inputs
+// incorrectly rejects safe contravariant callbacks and can infer T from a
+// lambda-local annotation instead of the data argument.
+func unifyCallbackTypeVariables(pattern, actual Type, variables map[string]Type) bool {
+	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown {
+		return true
+	}
+	if pattern.Kind != TypeFunction || actual.Kind != TypeFunction {
+		return false
+	}
+	if len(pattern.Parameters) != len(actual.Parameters) {
+		return false
+	}
+	if (pattern.Return == nil) != (actual.Return == nil) {
+		return false
+	}
+	candidate := make(map[string]Type, len(variables))
+	for name, typ := range variables {
+		candidate[name] = cloneType(typ)
+	}
+	if pattern.Return != nil && !unifyTypeVariablesInto(*pattern.Return, *actual.Return, candidate) {
+		return false
+	}
+	for name := range variables {
+		delete(variables, name)
+	}
+	for name, typ := range candidate {
+		variables[name] = typ
+	}
+	return true
+}
+
 // substituteTypeVariables returns a detached type tree with all known generic
 // variables replaced. Unresolved variables become unknown, not any: lack of
 // evidence must not silently widen a contract to arbitrary values.
