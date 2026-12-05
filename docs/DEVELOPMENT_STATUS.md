@@ -8321,3 +8321,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Reused pointer-backed accumulator instances are rejected across groups/aggregations, preventing state aliasing and duplicate Close.
 - Public lifecycle comments and regression tests updated.
 - Local formatting and Go test/race/vet validation remain pending.
+
+
+## P8-151 — Cleanup panic isolation and reservation release (2026-12-05)
+
+- Accumulator Close panics are converted to cleanup errors; remaining accumulators are still closed.
+- Regression tests verify reservation release after Close error, factory panic, and Close panic.
+- Tests verify exactly-once cleanup for all registered accumulator instances.
+- Local formatting and Go test/race/vet validation remain pending.
