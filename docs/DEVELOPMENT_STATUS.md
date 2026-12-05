@@ -8631,3 +8631,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Checked unique scheduling, dependency-before-consumer stage order, independent per-root reachability traversal, and identical output under reversed node/edge storage order.
 - Added sparse and dense multi-output schedule benchmarks with allocation reporting.
 - These additions strengthen scheduler property coverage only. No M language compatibility percentage increase is claimed; exact-HEAD Go test, race, vet, and benchmark results remain unconfirmed.
+
+
+## P7-714 — Single-pass multi-output schedule materialization
+
+- Removed the post-scheduling output-by-stage cross product. As each topological node is emitted, append it directly to the schedules of outputs that reach it.
+- Output membership is still derived by the existing root reachability traversal; this changes only result materialization, not dependency discovery or cache semantics.
+- Preserved graph-root output order and stage order within each output. Existing fixed/generated tests cover exact output membership and deterministic storage-order behavior.
+- Added a complexity note: final materialization changes from O(outputs × recompute nodes) membership probes to O(total node/output memberships) appends.
+- Exact-HEAD tests, race, vet, and benchmark remain unverified; the observed GitHub Actions job had no steps.
