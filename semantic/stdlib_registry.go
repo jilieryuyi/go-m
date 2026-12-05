@@ -1,0 +1,73 @@
+package semantic
+
+// StandardLibraryRegistry returns a versioned, conservative set of generic
+// signatures for higher-order List and row-preserving Table intrinsics that
+// are implemented by this repository's runtime. It is intentionally not a
+// complete declaration of the Power Query M standard library.
+func StandardLibraryRegistry() (*BuiltinRegistry, error) {
+	variable := func(name string) Type { return Type{Kind: TypeVariable, Name: name} }
+	list := func(item Type) Type { return Type{Kind: TypeList, Item: typePointer(item)} }
+	table := func(row Type) Type { return Type{Kind: TypeTable, Row: typePointer(row)} }
+	fn := func(parameters []FunctionTypeParameter, result Type) Type {
+		return Type{Kind: TypeFunction, Parameters: parameters, Return: typePointer(result)}
+	}
+	param := func(name string, typ Type) FunctionTypeParameter {
+		return FunctionTypeParameter{Name: name, Type: typ}
+	}
+
+	t, u, s := variable("T"), variable("U"), variable("S")
+	descriptors := []BuiltinDescriptor{
+		{
+			Name: "List.Transform", Category: "List",
+			Description: "Maps each list element through a transformation function.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("list", list(t)),
+				param("transform", fn([]FunctionTypeParameter{param("value", t)}, u)),
+			}, list(u))),
+		},
+		{
+			Name: "List.Select", Category: "List",
+			Description: "Filters list elements using a logical predicate.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("list", list(t)),
+				param("selection", fn([]FunctionTypeParameter{param("value", t)}, primitive("logical"))),
+			}, list(t))),
+		},
+		{
+			Name: "List.Accumulate", Category: "List",
+			Description: "Folds a list from a seed value using an accumulator function.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("list", list(t)),
+				param("seed", s),
+				param("accumulator", fn([]FunctionTypeParameter{param("state", s), param("current", t)}, s)),
+			}, s)),
+		},
+		{
+			Name: "Table.SelectRows", Category: "Table",
+			Description: "Filters table rows while preserving the input row type.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)),
+				param("condition", fn([]FunctionTypeParameter{param("row", t)}, primitive("logical"))),
+			}, table(t))),
+		},
+		{
+			Name: "Table.TransformRows", Category: "Table",
+			Description: "Transforms each table row into a list element.",
+			Signature: typePointer(fn([]FunctionTypeParameter{
+				param("table", table(t)),
+				param("transform", fn([]FunctionTypeParameter{param("row", t)}, u)),
+			}, list(u))),
+		},
+		{
+			Name: "Table.ToRecords", Category: "Table",
+			Description: "Converts a table into a list of records with the same row type.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("table", table(t))}, list(t))),
+		},
+		{
+			Name: "Table.FromRecords", Category: "Table",
+			Description: "Constructs a table from records sharing a common row type.",
+			Signature: typePointer(fn([]FunctionTypeParameter{param("records", list(t))}, table(t))),
+		},
+	}
+	return NewBuiltinRegistry("go-m-standard-library-generic-v1", descriptors)
+}
