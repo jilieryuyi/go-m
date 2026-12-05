@@ -10808,3 +10808,5 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Existing columns continue through normal callback/declared-type inference; duplicate transform names remain rejected.
 - Wired the fourth `Table.TransformColumns` argument into the specialization and added end-to-end inference tests for all three policies.
 - Validation is pending; no test-pass claim is made until CI or a local test run confirms the exact commit.
+
+- Follow-up correctness guard: a non-static `missingField` expression now keeps the generic fallback instead of being misinterpreted as the default `MissingField.Error` policy.
