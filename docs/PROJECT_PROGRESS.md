@@ -2487,3 +2487,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-162: added Distinct retained-byte reservation transfer coverage across EvaluationContexts, including zero-byte rebind, old reservation release, same-context idempotence, and repeated state release. Validation pending.
+
+
+- P8-163: added Distinct reservation migration failure coverage: insufficient destination budget preserves the old owner and balance, retry transfers successfully, and Close releases the correct reservation after either failed or successful migration. Validation pending.
