@@ -4153,3 +4153,8 @@ Unify the outer and nested iterator ownership contract in `Table.ExpandTableColu
 ## P8-144 — Combine / TransformColumns terminal lifecycle
 
 Unify cleanup for sequential multi-source Combine and resumable per-cell TransformColumns. Permanent working-set failures must terminate and close owned iterators; transient budget/cancellation failures must preserve resumable cursor state. EOF and explicit Close must share idempotent cleanup, replay cleanup failures, and release retained references. Acceptance requires lifecycle regressions plus exact-HEAD formatting, unit, race, vet, fuzz, and compatibility validation.
+
+
+## P8-145 — TransformRows terminal-state contract
+
+Make the lazy TransformRows generator cache permanent open/read/transform/cleanup failures, distinguish successful EOF from failure, and never reopen after exhaustion. Preserve transient cancellation and evaluation-budget retry. Acceptance includes replay, exactly-once Close, read-plus-close aggregation, and repeat EOF tests.
