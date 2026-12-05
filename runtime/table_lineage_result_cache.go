@@ -57,6 +57,7 @@ type TableLineageResultCacheBatchWriter interface {
 type TableLineageResultCacheRevisionWriter interface {
 	BeginRevision(executionContext string) (uint64, error)
 	SetManyForRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry) error
+	DeleteManyForRevision(executionContext string, generation uint64, keys []string, reason string) (TableLineageCacheInvalidation, error)
 }
 
 // ErrTableLineageRevisionSuperseded indicates that a newer revision has already
@@ -173,6 +174,44 @@ func (c *MemoryTableLineageResultCache) SetManyForRevision(executionContext stri
 		c.setLocked(entry.Key, entry.Value)
 	}
 	return nil
+}
+
+// DeleteManyForRevision removes obsolete keys only while generation remains
+// current. The generation check and complete deletion share one lock, so a
+// newer revision cannot begin between validation and cleanup mutation.
+func (c *MemoryTableLineageResultCache) DeleteManyForRevision(executionContext string, generation uint64, keys []string, reason string) (TableLineageCacheInvalidation, error) {
+	result := TableLineageCacheInvalidation{Reason: reason, Requested: len(keys)}
+	if c == nil {
+		return result, fmt.Errorf("lineage result cache must not be nil")
+	}
+	if executionContext == "" || generation == 0 {
+		return result, fmt.Errorf("execution context and non-zero revision generation are required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.revisionGenerations[executionContext] != generation {
+		return result, ErrTableLineageRevisionSuperseded
+	}
+	seen := make(map[string]struct{}, len(keys))
+	for _, key := range keys {
+		if key == "" {
+			continue
+		}
+		if _, duplicate := seen[key]; duplicate {
+			continue
+		}
+		seen[key] = struct{}{}
+		if element, ok := c.values[key]; ok {
+			delete(c.values, key)
+			c.lru.Remove(element)
+			c.deletes++
+			result.Removed++
+		}
+	}
+	if result.Removed > 0 {
+		c.invalidations++
+	}
+	return result, nil
 }
 
 // SetMany validates the complete batch before mutation, then publishes it
