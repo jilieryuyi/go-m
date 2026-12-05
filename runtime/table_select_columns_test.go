@@ -322,3 +322,74 @@ func TestLazySelectColumnsRejectsZeroColumnsOnlyWhenRowsExist(t *testing.T) {
 		t.Fatalf("empty projection schema/rows = %d/%d; want 0/0", len(materialized.Columns()), materialized.RowCount())
 	}
 }
+
+
+func TestLazyRenameColumnsKeepsInputLazyAndRepeatable(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	source, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: "number", Type: &number},
+		{Name: "legacy", TypeName: "number", Type: &number, Optional: true},
+	}, []Value{
+		mustRecord(t,
+			RecordField{Name: "id", Value: NumberFromInt64(7)},
+			RecordField{Name: "legacy", Value: NumberFromInt64(70)},
+		),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opens := 0
+	lazy, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		opens++
+		return source.Iterate()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	renamed, err := lazy.RenameColumnsWithContext(NewEvaluationContext(), [][2]string{{"legacy", "current"}})
+	if err != nil {
+		t.Fatalf("rename lazy table: %v", err)
+	}
+	if opens != 0 {
+		t.Fatalf("source opened during rename construction %d times; want 0", opens)
+	}
+	if renamed.Plan().Operation != "RenameColumns" {
+		t.Fatalf("plan operation = %q; want RenameColumns", renamed.Plan().Operation)
+	}
+	columns := renamed.Columns()
+	if len(columns) != 2 || columns[1].Name != "current" || columns[1].Type == nil ||
+		columns[1].Type.String() != "number" || !columns[1].Optional {
+		t.Fatalf("renamed schema = %#v; want current:number optional", columns)
+	}
+
+	for pass := 0; pass < 2; pass++ {
+		iterator, err := renamed.Iterate()
+		if err != nil {
+			t.Fatalf("pass %d open iterator: %v", pass, err)
+		}
+		row, ok, err := iterator.Next(NewEvaluationContext())
+		if err != nil || !ok {
+			_ = iterator.Close()
+			t.Fatalf("pass %d first row = (ok=%t, err=%v)", pass, ok, err)
+		}
+		for name, want := range map[string]string{"id": "7", "current": "70"} {
+			value, found, fieldErr := row.FieldWithContext(name, NewEvaluationContext())
+			if fieldErr != nil || !found || value.String() != want {
+				_ = iterator.Close()
+				t.Fatalf("pass %d field %q = %v found=%t err=%v; want %s", pass, name, value, found, fieldErr, want)
+			}
+		}
+		if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+			_ = iterator.Close()
+			t.Fatalf("pass %d exhaustion = (ok=%t, err=%v)", pass, ok, err)
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatalf("pass %d close: %v", pass, err)
+		}
+	}
+	if opens != 2 {
+		t.Fatalf("source opened %d times after two traversals; want 2", opens)
+	}
+}
