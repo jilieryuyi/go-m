@@ -69,6 +69,26 @@ func reserveRecordThunkStorage(context *EvaluationContext, count, bytesPerField 
 	return nil
 }
 
+// reserveRecordOperationStorage atomically reserves several count/size pairs.
+// Each pair is (element count, conservative bytes per retained element).
+func reserveRecordOperationStorage(context *EvaluationContext, operation string, pairs ...int64) error {
+	if context == nil { context = NewEvaluationContext() }
+	const maxInt64 = int64(^uint64(0) >> 1)
+	var total int64
+	for i := 0; i+1 < len(pairs); i += 2 {
+		count, size := pairs[i], pairs[i+1]
+		if count < 0 || size < 0 || (size != 0 && count > maxInt64/size) {
+			return fmt.Errorf("%s size overflow", operation)
+		}
+		amount := count * size
+		if total > maxInt64-amount { return fmt.Errorf("%s size overflow", operation) }
+		total += amount
+	}
+	if len(pairs)%2 != 0 { return fmt.Errorf("%s invalid reservation", operation) }
+	if err := context.consumeBytes(total); err != nil { return fmt.Errorf("%s: %w", operation, err) }
+	return nil
+}
+
 func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error) {
 	fields, err := recordFieldThunks(args[0], context)
 	if err != nil { return Value{}, err }
@@ -78,6 +98,15 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 	if len(args) > 2 && args[2].Kind() != KindNull {
 		policy, err = missingFieldPolicy(args[2])
 		if err != nil { return Value{}, err }
+	}
+	// Reserve all index, duplicate-detection, ordering, and output buffers
+	// together before constructing any of them.
+	if err := reserveRecordOperationStorage(context,
+		int64(len(fields)), 64,
+		int64(len(names)), 72,
+		int64(len(fields)+len(names)), 32,
+		"Record.ReorderFields"); err != nil {
+		return Value{}, err
 	}
 	index := make(map[string]int, len(fields))
 	for i, field := range fields { index[field.Name] = i }
@@ -106,7 +135,8 @@ func reorderRecordFields(args []Value, context *EvaluationContext) (Value, error
 			positions[j], positions[j-1] = positions[j-1], positions[j]
 		}
 	}
-	out := append([]LazyRecordField(nil), fields...)
+	out := make([]LazyRecordField, len(fields), len(fields)+len(ordered))
+	copy(out, fields)
 	for i, position := range positions {
 		if position < len(out) { out[position] = ordered[i] } else { out = append(out, ordered[i]) }
 	}
@@ -142,6 +172,16 @@ func transformRecordFields(args []Value, context *EvaluationContext) (Value, err
 	if err != nil { return Value{}, err }
 	if len(operations) == 2 && operations[0].Kind() == KindText && operations[1].Kind() == KindFunction {
 		operations = []Value{ListValue(operations...)}
+	}
+	// parsed, orderedOperations, byName, and the output thunk slice are
+	// independent retained allocations. Reserve their combined upper bound
+	// before creating the first map or closure.
+	if err := reserveRecordOperationStorage(context,
+		int64(len(operations)), 112,
+		int64(len(fields)), 48,
+		int64(len(fields)+len(operations)), 96,
+		"Record.TransformFields"); err != nil {
+		return Value{}, err
 	}
 	parsed := make(map[string]Value, len(operations))
 	orderedOperations := make([]recordTransformOperation, 0, len(operations))
