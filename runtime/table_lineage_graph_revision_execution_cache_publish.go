@@ -1,0 +1,76 @@
+package runtime
+
+import (
+	"fmt"
+	"sort"
+)
+
+// CacheTableLineageGraphExecutionResult publishes recomputed values only after
+// an execution has completed successfully. Reusable values are already cached
+// and are not written again. A batch-capable cache receives the complete set
+// through SetMany so readers cannot observe a partially published revision.
+func CacheTableLineageGraphExecutionResult(cache TableLineageResultCache, plan TableLineageGraphRevisionExecutionPlan, result TableLineageGraphExecutionResult) error {
+	if cache == nil {
+		return fmt.Errorf("lineage result cache must not be nil")
+	}
+	if plan.ExecutionContext == "" {
+		return fmt.Errorf("execution plan context must not be empty")
+	}
+
+	entries := make([]TableLineageCacheEntry, 0, len(plan.Recompute))
+	seen := make(map[string]struct{}, len(plan.Recompute)+len(plan.Reusable))
+	for _, reusable := range plan.Reusable {
+		if reusable.AfterNodeID == "" {
+			return fmt.Errorf("execution plan contains an empty reusable node ID")
+		}
+		if _, duplicate := seen[reusable.AfterNodeID]; duplicate {
+			return fmt.Errorf("execution plan contains duplicate node %q", reusable.AfterNodeID)
+		}
+		seen[reusable.AfterNodeID] = struct{}{}
+		if !reusable.Hit {
+			return fmt.Errorf("reusable node %q has no cache hit", reusable.AfterNodeID)
+		}
+		key, err := TableLineageResultCacheKey(reusable.Fingerprint, plan.ExecutionContext)
+		if err != nil {
+			return fmt.Errorf("build reusable cache key for node %q: %w", reusable.AfterNodeID, err)
+		}
+		if reusable.CacheKey != key {
+			return fmt.Errorf("reusable node %q has an inconsistent cache key", reusable.AfterNodeID)
+		}
+	}
+
+	decisions := append([]TableLineageNodeExecutionDecision(nil), plan.Recompute...)
+	sort.Slice(decisions, func(i, j int) bool { return decisions[i].NodeID < decisions[j].NodeID })
+	for _, decision := range decisions {
+		if decision.NodeID == "" {
+			return fmt.Errorf("execution plan contains an empty recompute node ID")
+		}
+		if _, duplicate := seen[decision.NodeID]; duplicate {
+			return fmt.Errorf("execution plan contains duplicate node %q", decision.NodeID)
+		}
+		seen[decision.NodeID] = struct{}{}
+		value, ok := result.Values[decision.NodeID]
+		if !ok {
+			return fmt.Errorf("execution result is missing recomputed node %q", decision.NodeID)
+		}
+		key, err := TableLineageResultCacheKey(decision.Fingerprint, plan.ExecutionContext)
+		if err != nil {
+			return fmt.Errorf("build recompute cache key for node %q: %w", decision.NodeID, err)
+		}
+		if decision.CacheKey != "" && decision.CacheKey != key {
+			return fmt.Errorf("recompute node %q has an inconsistent cache key", decision.NodeID)
+		}
+		entries = append(entries, TableLineageCacheEntry{Key: key, Value: value})
+	}
+
+	if batch, ok := cache.(TableLineageResultCacheBatchWriter); ok {
+		if err := batch.SetMany(entries); err != nil {
+			return fmt.Errorf("publish lineage result cache batch: %w", err)
+		}
+		return nil
+	}
+	for _, entry := range entries {
+		cache.Set(entry.Key, entry.Value)
+	}
+	return nil
+}
