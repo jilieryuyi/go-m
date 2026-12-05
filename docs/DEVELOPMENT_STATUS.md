@@ -10197,3 +10197,16 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression for closing a Window → Filter → Project iterator after the source returns a row and cancels the active context.
 - The test verifies that the predicate is not invoked, pending state is abandoned safely, repeated Close is idempotent, and the upstream source closes exactly once.
 - Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-910.md`.
+
+## P7-911 — Composed pipeline error causality
+
+- Added a permanent source-read failure with a simultaneous upstream Close failure to the Window → Filter → Project acceptance suite.
+- Verified that both causes remain discoverable, terminal Next results are cached, source reads and Close are not replayed, and traversal statistics retain both failure diagnostics.
+- Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-911.md`.
+
+## P7-912 — Statistics checkpoints across cancellation
+
+- Added a cancellation/retry regression using IterateWithStats over Window → Filter → Project.
+- Verified public NextCalls/NextErrors/RowsReturned at cancellation, successful retry, and EOF boundaries.
+- Verified operator counters do not advance before the pending source row is committed, and each operator and predicate counts the resumed row exactly once.
+- Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-912.md`.
