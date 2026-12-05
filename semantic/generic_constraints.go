@@ -87,12 +87,17 @@ func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path str
 	if lower.Kind == TypeVariable { return fmt.Errorf("lower bound for %q must be concrete, got type variable %q", name, lower.Name) }
 	if s.variables == nil { s.variables = make(map[string]genericVariableBounds) }
 	bounds := s.variables[name]
+	previousKey := genericBoundKey(bounds.lower, lower)
 	bounds.lower = appendUniqueGenericTypes(bounds.lower, lower)
 	s.variables[name] = bounds
 	if path != "" {
 		if s.lowerSources == nil { s.lowerSources = make(map[string]map[string]string) }
 		if s.lowerSources[name] == nil { s.lowerSources[name] = make(map[string]string) }
 		key := genericBoundKey(s.variables[name].lower, lower)
+		if previousKey != key {
+			s.lowerSources[name][key] = combineGenericBoundSources(s.lowerSources[name][key], s.lowerSources[name][previousKey])
+			delete(s.lowerSources[name], previousKey)
+		}
 		s.lowerSources[name][key] = combineGenericBoundSources(s.lowerSources[name][key], path)
 	}
 	return nil
@@ -112,12 +117,17 @@ func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path str
 	if upper.Kind == TypeVariable { return fmt.Errorf("upper bound for %q must be concrete, got type variable %q", name, upper.Name) }
 	if s.variables == nil { s.variables = make(map[string]genericVariableBounds) }
 	bounds := s.variables[name]
+	previousKey := genericBoundKey(bounds.upper, upper)
 	bounds.upper = appendUniqueGenericTypes(bounds.upper, upper)
 	s.variables[name] = bounds
 	if path != "" {
 		if s.upperSources == nil { s.upperSources = make(map[string]map[string]string) }
 		if s.upperSources[name] == nil { s.upperSources[name] = make(map[string]string) }
 		key := genericBoundKey(s.variables[name].upper, upper)
+		if previousKey != key {
+			s.upperSources[name][key] = combineGenericBoundSources(s.upperSources[name][key], s.upperSources[name][previousKey])
+			delete(s.upperSources[name], previousKey)
+		}
 		s.upperSources[name][key] = combineGenericBoundSources(s.upperSources[name][key], path)
 	}
 	return nil
@@ -502,33 +512,44 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		values := source.lower
 		if arc.upper { values = source.upper }
 		for _, bound := range values {
-			var next []Type
-			var added bool
-			if arc.upper {
-				next, added = appendUniqueGenericType(target.upper, bound)
-			} else {
-				next, added = appendUniqueGenericType(target.lower, bound)
-			}
-			if added {
-				if arc.upper { target.upper = next } else { target.lower = next }
-				changed = true
-			}
 			sourceValues := source.lower
 			targetValues := target.lower
 			if arc.upper {
 				sourceValues = source.upper
 				targetValues = target.upper
 			}
-			sourceKey := genericBoundKey(sourceValues, bound)
+			oldTargetKey := genericBoundKey(targetValues, bound)
+			var next []Type
+			var added bool
+			if arc.upper {
+				next, added = appendUniqueGenericType(target.upper, bound)
+				if added { target.upper = next }
+				targetValues = target.upper
+			} else {
+				next, added = appendUniqueGenericType(target.lower, bound)
+				if added { target.lower = next }
+				targetValues = target.lower
+			}
 			targetKey := genericBoundKey(targetValues, bound)
+			if added { changed = true }
+			if oldTargetKey != targetKey {
+				targetOrigins[targetKey] = combineGenericBoundSources(targetOrigins[targetKey], targetOrigins[oldTargetKey])
+				delete(targetOrigins, oldTargetKey)
+				if oldRoute := targetRoutes[arc.target][oldTargetKey]; oldRoute != "" {
+					if betterGenericConstraintRoute(oldRoute, targetRoutes[arc.target][targetKey]) {
+						targetRoutes[arc.target][targetKey] = oldRoute
+					}
+					delete(targetRoutes[arc.target], oldTargetKey)
+				}
+				changed = true
+			}
+			sourceKey := genericBoundKey(sourceValues, bound)
 			if merged := combineGenericBoundSources(targetOrigins[targetKey], sourceOrigins[sourceKey]); merged != targetOrigins[targetKey] {
 				targetOrigins[targetKey] = merged
 				changed = true
 			}
 			route := sourceRoutes[arc.source][sourceKey]
-			if route == "" {
-				route = arc.source
-			}
+			if route == "" { route = arc.source }
 			route = route + " -> " + arc.target
 			if betterGenericConstraintRoute(route, targetRoutes[arc.target][targetKey]) {
 				targetRoutes[arc.target][targetKey] = route
@@ -688,10 +709,16 @@ func appendUniqueGenericTypes(source []Type, candidate Type) []Type {
 
 func appendUniqueGenericType(source []Type, candidate Type) ([]Type, bool) {
 	encoding := encodeTypeFingerprint(candidate)
-	for _, existing := range source {
-		if bytes.Equal(encodeTypeFingerprint(existing), encoding) {
-			return source, false
+	for index, existing := range source {
+		if !bytes.Equal(encodeTypeFingerprint(existing), encoding) { continue }
+		// Keep one deterministic display representative for structurally
+		// equivalent types, independent of which spelling arrived first.
+		if candidate.String() < existing.String() {
+			result := append([]Type(nil), source...)
+			result[index] = cloneType(candidate)
+			return result, true
 		}
+		return source, false
 	}
 	return append(source, cloneType(candidate)), true
 }
