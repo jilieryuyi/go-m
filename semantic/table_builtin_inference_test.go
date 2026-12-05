@@ -312,3 +312,10 @@ func TestTableTransformColumnsDefaultCallbackUsesEachColumnType(t *testing.T) {
 	}
 	if !found { t.Fatalf("diagnostics = %#v, want callback diagnostics for numeric ID column", inferred.Diagnostics) }
 }
+
+
+func TestTableGroupAggregationCallbackUsesGroupedTableType(t *testing.T) {
+	got := inferWithStandardLibrary(t, `Table.Group(Table.FromRecords({[Category = "A", Amount = 10]}), {"Category"}, {{"Rows", each Table.SelectRows(_, each [Amount] > 0)}})`)
+	want := "table<record{Category: text, Rows: table<record{Category: text, Amount: number}>}>"
+	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
+}
