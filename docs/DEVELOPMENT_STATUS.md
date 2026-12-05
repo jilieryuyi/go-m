@@ -9872,3 +9872,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Miss accounting now increments for each caller that observes an absent entry, including callers that join an existing flight. Extended the concurrent coalescing regression to assert all 24 callers are counted as misses while only one solver callback runs.
 - Commits: cache path `5413316`, accounting regression `89d25be`.
 - Tests and benchmarks have not been executed locally. GitHub Actions continues to fail before runner allocation; no runtime or performance claim is made.
+
+
+## P9-26 — Clone cached substitutions outside the cache mutex (2026-12-05)
+
+- Updated both the public cache-hit lookup and the `SolveCached` coalesced hit path to capture the immutable published substitution under lock, release the mutex, and then deep-clone the captured value. Cache entries are replaced rather than mutated in place, so the captured map remains stable while cloning.
+- This narrows the critical section for cache hits, especially when substitutions contain large nested record/function/list type graphs. Caller isolation is preserved: every returned substitution remains detached from the stored entry.
+- Added `BenchmarkGenericInferenceCacheParallelHotKeyLargeType`, which exercises concurrent cache hits while cloning a 256-field record substitution; existing cache mutation-isolation and concurrent-access tests cover correctness.
+- Commits: implementation `1bf5f1f`, large-type benchmark `05d9210`.
+- Tests and benchmark measurements have not been executed in this environment. Actions failures still occur before runner allocation, so no passing-test or measured-speedup claim is made.
