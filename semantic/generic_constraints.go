@@ -1010,6 +1010,29 @@ func (c *GenericInferenceCache) storeFingerprintLocked(key string, value map[str
 // positions retain it. Structural mismatches are left to the normal unifier,
 // which owns record shape and type compatibility diagnostics.
 func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string) bool {
+	return collectGenericBoundsAtPolarityGraph(pattern, actual, polarity, constraints, path, make(map[genericConstraintNodePair]bool))
+}
+
+type genericConstraintNodePair struct {
+	pattern *Type
+	actual *Type
+	polarity genericConstraintPolarity
+}
+
+// collectGenericBoundsAtPolarityPointer memoizes a pair only while it is on
+// the active traversal path. This is a coinductive graph walk: revisiting the
+// same pair closes a recursive edge, while shared acyclic subgraphs may still
+// contribute evidence at each distinct structural path.
+func collectGenericBoundsAtPolarityPointer(pattern, actual *Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool) bool {
+	if pattern == nil || actual == nil { return true }
+	pair := genericConstraintNodePair{pattern: pattern, actual: actual, polarity: polarity}
+	if active[pair] { return true }
+	active[pair] = true
+	defer delete(active, pair)
+	return collectGenericBoundsAtPolarityGraph(*pattern, *actual, polarity, constraints, path, active)
+}
+
+func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericConstraintPolarity, constraints *GenericConstraintSet, path string, active map[genericConstraintNodePair]bool) bool {
 	if pattern.Kind == TypeUnknown || actual.Kind == TypeUnknown { return true }
 	if pattern.Kind == TypeVariable {
 		if pattern.Name == "" { return false }
@@ -1020,7 +1043,6 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 			}
 			return constraints.AddSubtypeRelation(pattern.Name, actual.Name) == nil
 		}
-		if actual.Kind == TypeUnknown { return true }
 		if polarity == genericCovariant {
 			return constraints.AddLowerBoundAt(pattern.Name, actual, path) == nil
 		}
@@ -1029,52 +1051,53 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 	if pattern.Kind != actual.Kind {
 		if pattern.Kind == TypeNullable && pattern.Item != nil {
 			if actual.Kind == TypeNull { return true }
-			return collectGenericBoundsAtPolarity(*pattern.Item, actual, polarity, constraints, path+".item")
+			return collectGenericBoundsAtPolarityPointer(pattern.Item, &actual, polarity, constraints, path+".item", active)
 		}
 		return true
 	}
 	switch pattern.Kind {
 	case TypeNullable, TypeList:
-		if pattern.Item == nil || actual.Item == nil { return true }
-		return collectGenericBoundsAtPolarity(*pattern.Item, *actual.Item, polarity, constraints, path+".item")
+		return collectGenericBoundsAtPolarityPointer(pattern.Item, actual.Item, polarity, constraints, path+".item", active)
 	case TypeTable:
-		if pattern.Row == nil || actual.Row == nil { return true }
-		return collectGenericBoundsAtPolarity(*pattern.Row, *actual.Row, polarity, constraints, path+".row")
+		return collectGenericBoundsAtPolarityPointer(pattern.Row, actual.Row, polarity, constraints, path+".row", active)
 	case TypeRecord:
-		actualFields := make(map[string]TypeField, len(actual.Fields))
-		for _, field := range actual.Fields { actualFields[field.Name] = field }
-		// Keep constraint collection aligned with the canonical structural
-		// record matcher (including open/closed and extra-field rules).
-		if !recordUnificationShapeCompatible(pattern, actual, actualFields) { return false }
-		for _, field := range pattern.Fields {
-			other, exists := actualFields[field.Name]
-			if !exists { continue } // only an optional pattern field can be absent
-			if !collectGenericBoundsAtPolarity(field.Type, other.Type, polarity, constraints, path+".field."+field.Name) { return false }
+		actualFields := make(map[string]int, len(actual.Fields))
+		for index := range actual.Fields { actualFields[actual.Fields[index].Name] = index }
+		actualFieldPointers := make(map[string]*TypeField, len(actual.Fields))
+		for index := range actual.Fields { actualFieldPointers[actual.Fields[index].Name] = &actual.Fields[index] }
+		if !recordUnificationShapeCompatible(pattern, actual, func() map[string]TypeField {
+			fields := make(map[string]TypeField, len(actual.Fields))
+			for index := range actual.Fields { fields[actual.Fields[index].Name] = actual.Fields[index] }
+			return fields
+		}()) { return false }
+		for index := range pattern.Fields {
+			field := &pattern.Fields[index]
+			otherIndex, exists := actualFields[field.Name]
+			if !exists { continue }
+			other := &actual.Fields[otherIndex]
+			_ = actualFieldPointers
+			if !collectGenericBoundsAtPolarityPointer(&field.Type, &other.Type, polarity, constraints, path+".field."+field.Name, active) { return false }
 		}
 		return true
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) || (pattern.Return == nil) != (actual.Return == nil) { return true }
-		// A callback implementation may accept more calls than the
-		// expected contract. It must accept omission whenever the contract
-		// permits omission, but it may also make a required parameter optional.
 		for index := range pattern.Parameters {
-			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional {
-				return false
-			}
+			if pattern.Parameters[index].Optional && !actual.Parameters[index].Optional { return false }
 		}
 		next := -polarity
 		for index := range pattern.Parameters {
-			if !collectGenericBoundsAtPolarity(effectiveFunctionParameterType(pattern.Parameters[index]), effectiveFunctionParameterType(actual.Parameters[index]), next, constraints, path+".callback."+pattern.Parameters[index].Name) { return false }
+			left := effectiveFunctionParameterType(pattern.Parameters[index])
+			right := effectiveFunctionParameterType(actual.Parameters[index])
+			if !collectGenericBoundsAtPolarityGraph(left, right, next, constraints, path+".callback."+pattern.Parameters[index].Name, active) { return false }
 		}
 		if pattern.Return != nil {
-			return collectGenericBoundsAtPolarity(*pattern.Return, *actual.Return, polarity, constraints, path+".return")
+			return collectGenericBoundsAtPolarityPointer(pattern.Return, actual.Return, polarity, constraints, path+".return", active)
 		}
 		return true
 	default:
 		return true
 	}
 }
-
 // combineGenericBoundSources merges provenance paths into a stable,
 // duplicate-free representation. It is used during graph propagation as well
 // as after lower-bound merging, so cycles cannot grow the provenance forever.
