@@ -617,3 +617,42 @@ func TestRecordFromTableReservesFieldBeforeForcingLazyValue(t *testing.T) {
 		t.Fatalf("converted field = %v found=%v err=%v", value, found, fieldErr)
 	}
 }
+
+
+func TestRecordToTableReservesRowBeforeForcingLazyField(t *testing.T) {
+	var calls int
+	record := lazyRecordValue([]LazyRecordField{{
+		Name: "answer",
+		Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			calls++
+			return NumberFromInt64(42), nil
+		}),
+	}})
+	result, err := recordToTable([]Value{record}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	table, ok := result.Table()
+	if !ok { t.Fatal("Record.ToTable did not return a table") }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	limited := NewEvaluationContextWithLimits(nil, 10, 175)
+	if _, more, err := iterator.Next(limited); !errors.Is(err, ErrEvaluationByteLimit) || more {
+		t.Fatalf("under-budget Next = more %v, err %v; want byte limit", more, err)
+	}
+	if calls != 0 {
+		t.Fatalf("lazy field evaluated %d times after row reservation failure, want 0", calls)
+	}
+	if got := limited.BytesConsumed(); got != 0 {
+		t.Fatalf("rejected row reservation consumed %d bytes, want 0", got)
+	}
+
+	allowed := NewEvaluationContextWithLimits(nil, 10, 176)
+	row, more, err := iterator.Next(allowed)
+	if err != nil || !more { t.Fatalf("exact-budget retry: more=%v err=%v", more, err) }
+	if calls != 1 { t.Fatalf("lazy field evaluated %d times, want 1", calls) }
+	value, found, fieldErr := row.FieldWithContext("Value", NewEvaluationContext())
+	if fieldErr != nil || !found || value.String() != "42" {
+		t.Fatalf("row Value = %v found=%v err=%v", value, found, fieldErr)
+	}
+}
