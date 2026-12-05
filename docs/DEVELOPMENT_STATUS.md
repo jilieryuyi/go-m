@@ -11083,3 +11083,14 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added `BenchmarkInvalidationPaths` for 100/250-member chains under sparse/dense changed-root distributions.
 - Added a regression test for manual graphs without reverse indexes.
 - Benchmark and Go test execution remain pending; no measured speedup is claimed. Full provenance output is still proportional to the number and length of returned paths.
+
+
+## P10-03 / P10-04 / P10-05 — Shared invalidation closure and compact provenance (2026-12-06)
+
+- Added `DependencyGraphDiff.InvalidationMembers(previous, current)`, a summary API returning the sorted union of invalidated identities across both snapshots without allocating per-root path records.
+- The summary uses multi-source BFS, visiting each member at most once per graph snapshot.
+- Detailed invalidation provenance now stores predecessor indices in the BFS queue and reconstructs each path only when emitting it, reducing queue memory from retained full paths to one predecessor record per visited member.
+- Centralized deterministic reverse-adjacency preparation and retained fallback behavior for manually assembled graphs.
+- Added tests comparing summary closure with detailed path closure, deterministic ordering, cycle safety, and missing reverse-index fallback.
+- Added summary-closure benchmarks at 100, 250, and 1,000 members under sparse and dense change distributions.
+- Benchmark and Go test execution remain pending; no measured speedup is claimed.
