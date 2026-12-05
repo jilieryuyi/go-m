@@ -1037,3 +1037,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-76 — Additional List and Table signature drift corrections](docs/P9-76.md)
 
 - [P9-79 — Preserve incremental evaluation in List.Distinct](docs/P9-77.md)
+
+- [P9-84 — Defer List.Distinct resource charges until demand](docs/P9-84.md)
