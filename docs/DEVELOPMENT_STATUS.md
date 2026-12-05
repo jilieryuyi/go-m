@@ -8418,3 +8418,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The test verifies the first field remains committed, the projection cursor and pending row survive the transient error, and retry under a different EvaluationContext resumes at the failed field rather than re-evaluating the first field or re-reading the source.
 - It also checks retained reservation ownership migration, exact lazy-field evaluation counts, source cursor stability, and cleanup.
 - Local gofmt, unit tests, race detector, and vet remain unexecuted; CI confirmation is pending.
+
+
+## P8-171 — Repeated cancellation across Filter → Project → Distinct (2026-12-05)
+
+- Added `TestFilterProjectDistinctRecoversAcrossRepeatedCancellationAndTransfers`.
+- The test cancels once after Filter commits its keep decision, retries under a new context, then cancels again after Distinct computes a comparer decision.
+- It verifies the pending Filter decision and Distinct decision are not replayed, an undersized context cannot steal or release the retained reservation, a later context successfully takes ownership, the remaining row is returned, EOF releases resources, and the source closes exactly once.
+- Local Go formatting/tests/race/vet have not been run in this session; CI result is pending.
