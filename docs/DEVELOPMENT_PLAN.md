@@ -5068,3 +5068,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add M-source regression coverage for unchanged row order.
 - Next: validate null ordering and comparer behavior against the M specification/reference behavior; do not infer culture or null semantics from Go ordering alone.
 - Run focused tests, race, vet, and exact-HEAD CI when a usable runner is available.
+
+## P8-227 — Table.Sort signature boundary
+
+- Enforce the documented two-argument M-facing Table.Sort signature.
+- Add regression coverage for unsupported extra arguments.
+- Next: audit comparison semantics against the M specification and reference implementation, especially null ordering, type ordering, and culture-sensitive text comparison. Keep the Go runtime comparer API distinct from the M standard-library signature.
+- Run focused tests, race, vet, and exact-HEAD CI when a usable runner is available.
