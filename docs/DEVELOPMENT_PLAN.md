@@ -5111,3 +5111,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Added M-source conformance coverage for List.Sort and Table.Sort across Number+Null, Logical, and Text inputs.
 - Next: get a valid CI execution and inspect any actual test failures before extending scalar type support.
+
+## P8-235 — Custom comparer result contract
+
+- Centralized validation so List.Sort and Table.SortBy require exact integer -1/0/1 results.
+- Next: verify current commits through a usable CI run; then review comparer consistency requirements (antisymmetry/transitivity) and whether to expose additional comparer APIs at the M level.
