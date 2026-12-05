@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/token"
@@ -46,6 +47,12 @@ func (i *TypeInference) AllDiagnostics(resolution *Resolution) []Diagnostic {
 		out = append(out, d)
 	}
 	return out
+}
+
+func appendEvidenceSource(sources []string, source string) []string {
+	if source == "" { return sources }
+	for _, existing := range sources { if existing == source { return sources } }
+	return append(sources, source)
 }
 
 type typeInferencer struct {
@@ -172,7 +179,7 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				in.addDiagnostic(fmt.Sprintf("function accepts at most %d positional arguments, got %d", len(fn.Parameters), positionalCount), n.GetSpan())
 			}
 			variables := make(map[string]Type)
-			genericEvidenceSources := make(map[string]string)
+			genericEvidenceSources := make(map[string][]string)
 			actualTypes := make(map[*ast.Argument]Type, len(bindings))
 			boundArguments := make(map[*ast.Argument]struct{}, len(bindings))
 			// Infer ordinary arguments first. They establish generic variables
@@ -192,17 +199,15 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 						}
 					}
 					for _, name := range genericTypeVariableNames(expected) {
-						if source := genericEvidenceSources[name]; source != "" {
-							message += "; conflicts with earlier evidence from parameter "+source
+						if sources := genericEvidenceSources[name]; len(sources) != 0 {
+							message += "; conflicts with earlier evidence from parameters "+strings.Join(sources, ", ")
 							break
 						}
 					}
 					in.addDiagnostic(message, binding.argument.GetSpan())
 				} else if actual.Kind != TypeUnknown {
 					for _, name := range genericTypeVariableNames(expected) {
-						if genericEvidenceSources[name] == "" {
-							genericEvidenceSources[name] = fn.Parameters[binding.parameter].Name
-						}
+						genericEvidenceSources[name] = appendEvidenceSource(genericEvidenceSources[name], fn.Parameters[binding.parameter].Name)
 					}
 				}
 			}
@@ -223,17 +228,15 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 						}
 					}
 					for _, name := range genericTypeVariableNames(fn.Parameters[binding.parameter].Type) {
-						if source := genericEvidenceSources[name]; source != "" {
-							message += "; conflicts with earlier evidence from parameter "+source
+						if sources := genericEvidenceSources[name]; len(sources) != 0 {
+							message += "; conflicts with earlier evidence from parameters "+strings.Join(sources, ", ")
 							break
 						}
 					}
 					in.addDiagnostic(message, binding.argument.GetSpan())
 				} else if actual.Kind != TypeUnknown {
 					for _, name := range genericTypeVariableNames(fn.Parameters[binding.parameter].Type) {
-						if genericEvidenceSources[name] == "" {
-							genericEvidenceSources[name] = fn.Parameters[binding.parameter].Name
-						}
+						genericEvidenceSources[name] = appendEvidenceSource(genericEvidenceSources[name], fn.Parameters[binding.parameter].Name)
 					}
 				}
 			}
