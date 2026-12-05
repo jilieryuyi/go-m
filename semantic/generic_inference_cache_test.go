@@ -276,7 +276,7 @@ func TestGenericInferenceCacheCoalescesConcurrentSolves(t *testing.T) {
 		t.Fatalf("cache Len() = %d, want 1", got)
 	}
 	stats := cache.Stats()
-	if stats.Coalesced != workers-1 || stats.SolveCalls != 1 || stats.SolveErrors != 0 {
+	if stats.Coalesced != workers-1 || stats.SolveCalls != 1 || stats.SolveErrors != 0 || stats.Misses != workers {
 		t.Fatalf("unexpected coalescing statistics: %+v", stats)
 	}
 }
