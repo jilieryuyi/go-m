@@ -446,3 +446,48 @@ func TestGenericTableEvidenceMergeIsCanonicalAndOrderIndependent(t *testing.T) {
 		t.Fatalf("table row did not preserve open/optional widening: %s", ab)
 	}
 }
+
+
+func TestGenericConstraintEvidenceCanonicalizesRawNullableWrappers(t *testing.T) {
+	number := primitive("number")
+	tests := []struct {
+		name string
+		payload Type
+		normalized string
+		merged string
+	}{
+		{name: "nullable unknown", payload: UnknownType(), normalized: "unknown", merged: "number"},
+		{name: "nullable any", payload: AnyType(), normalized: "any", merged: "any"},
+		{name: "nullable never", payload: NeverType(), normalized: "null", merged: "number?"},
+		{name: "nullable null", payload: Type{Kind: TypeNull}, normalized: "null", merged: "number?"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			raw := Type{Kind: TypeNullable, Item: typePointer(test.payload)}
+			if got := normalizeGenericConstraintEvidence(raw).String(); got != test.normalized {
+				t.Fatalf("normalized evidence=%s, want %s", got, test.normalized)
+			}
+			merged, ok := mergeGenericConstraintTypes(raw, number)
+			if !ok {
+				t.Fatal("canonical nullable evidence unexpectedly conflicted")
+			}
+			if got := merged.String(); got != test.merged {
+				t.Fatalf("merged evidence=%s, want %s", got, test.merged)
+			}
+		})
+	}
+}
+
+func TestGenericConstraintEvidenceCanonicalizesNestedRawNullableWrappers(t *testing.T) {
+	raw := Type{Kind: TypeList, Item: typePointer(Type{
+		Kind: TypeNullable, Item: typePointer(UnknownType()),
+	})}
+	concrete := Type{Kind: TypeList, Item: typePointer(primitive("number"))}
+	merged, ok := mergeGenericConstraintTypes(raw, concrete)
+	if !ok {
+		t.Fatal("nested nullable unknown evidence unexpectedly conflicted")
+	}
+	if got, want := merged.String(), "list<number>"; got != want {
+		t.Fatalf("merged nested evidence=%s, want %s", got, want)
+	}
+}
