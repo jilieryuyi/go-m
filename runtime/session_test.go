@@ -310,3 +310,65 @@ func TestMemberValueCacheRequiresEnvironmentBinding(t *testing.T) {
 		t.Fatalf("unbound cache should be rejected: %v, %v, %v", got, found, err)
 	}
 }
+
+
+func TestEvaluationSessionExportsOnlyCompletedScalarMembers(t *testing.T) {
+	environment := NewEnvironment(nil)
+	program := parseSessionProgram(t, `section Main; shared A = 10; shared B = 20;`)
+	session, err := NewEvaluationSession(nil, program, environment, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := session.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil || !found {
+		t.Fatalf("force A: found=%v err=%v", found, err)
+	}
+	cache := session.ExportCompletedMemberValues()
+	if got, ok := cache.Lookup(semantic.MemberIdentity{Section: "Main", Member: "A"}); !ok || got.String() != "10" {
+		t.Fatalf("exported A = %v, %v; want 10", got, ok)
+	}
+	if _, ok := cache.Lookup(semantic.MemberIdentity{Section: "Main", Member: "B"}); ok {
+		t.Fatal("pending B must not be forced or exported")
+	}
+}
+
+func TestExportedMemberCacheFeedsNextSessionAfterGraphDiff(t *testing.T) {
+	environment := NewEnvironment(nil)
+	oldProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 20;`)
+	newProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 30;`)
+	oldSession, err := NewEvaluationSession(nil, oldProgram, environment, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldValue, err := oldSession.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := oldValue.FieldWithContext("A", NewEvaluationContext()); err != nil {
+		t.Fatal(err)
+	}
+	cache := oldSession.ExportCompletedMemberValues()
+	oldGraph := semantic.BuildDependencyGraph(oldProgram, semantic.Resolve(oldProgram))
+	newGraph := semantic.BuildDependencyGraph(newProgram, semantic.Resolve(newProgram))
+	cache = cache.RetainUnchanged(semantic.CompareDependencyGraphs(oldGraph, newGraph), oldGraph, newGraph)
+
+	newSession, err := NewEvaluationSessionWithMemberCache(nil, newProgram, environment, 2, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newValue, err := newSession.Evaluate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, found, err := newValue.FieldWithContext("A", NewEvaluationContext())
+	if err != nil || !found || got.String() != "10" {
+		t.Fatalf("reused A = %v, %v, %v; want 10", got, found, err)
+	}
+	got, found, err = newValue.FieldWithContext("B", NewEvaluationContext())
+	if err != nil || !found || got.String() != "30" {
+		t.Fatalf("recomputed B = %v, %v, %v; want 30", got, found, err)
+	}
+}
