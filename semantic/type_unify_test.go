@@ -984,3 +984,30 @@ func TestGenericConstraintErrorOmitsMismatchPathForPrimitiveConflict(t *testing.
 		t.Fatalf("primitive mismatch path = %q, want empty", constraintErr.MismatchPath)
 	}
 }
+
+func TestGenericConstraintErrorReportsNestedUpperBoundMismatchPath(t *testing.T) {
+	lower := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Meta", Type: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Count", Type: primitive("number")}}}},
+	}})}
+	upper := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Meta", Type: Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Count", Type: primitive("text")}}}},
+	}})}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBoundAt("T", lower, "argument.value"); err != nil { t.Fatal(err) }
+	if err := constraints.AddUpperBoundAt("T", upper, "parameter.callback"); err != nil { t.Fatal(err) }
+
+	_, err := constraints.Solve()
+	var constraintErr *GenericConstraintError
+	if !errors.As(err, &constraintErr) {
+		t.Fatalf("error = %T (%v), want *GenericConstraintError", err, err)
+	}
+	if constraintErr.Constraint != "lower bound is not assignable to upper bound" {
+		t.Fatalf("constraint = %q", constraintErr.Constraint)
+	}
+	if constraintErr.MismatchPath != "Meta.Count" {
+		t.Fatalf("mismatch path = %q, want Meta.Count", constraintErr.MismatchPath)
+	}
+	if constraintErr.FirstPath != "argument.value" || constraintErr.SecondPath != "parameter.callback" {
+		t.Fatalf("evidence paths = %q / %q", constraintErr.FirstPath, constraintErr.SecondPath)
+	}
+}
