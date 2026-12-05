@@ -20,6 +20,8 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 	var iterator TableRowIterator
 	var closed bool
 	var closeErr error
+	var terminalErr error
+	transform := args[1]
 	var pendingRow *Value
 	pendingRowCharged := false
 
@@ -39,7 +41,9 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			return closeErr
 		}
 		closed = true
-		closeErr = iterator.Close()
+		current := iterator
+		iterator = nil
+		closeErr = current.Close()
 		return closeErr
 	}
 
@@ -47,11 +51,17 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 		if callCtx == nil {
 			callCtx = NewEvaluationContext()
 		}
+		if terminalErr != nil {
+			return Value{}, false, terminalErr
+		}
 		if err := callCtx.HostContext().Err(); err != nil {
 			return Value{}, false, err
 		}
 		if err := openIterator(); err != nil {
-			return Value{}, false, fmt.Errorf("Table.TransformRows open: %w", err)
+			wrapped := fmt.Errorf("Table.TransformRows open: %w", err)
+			if isTransientEvaluationError(err) { return Value{}, false, wrapped }
+			terminalErr = wrapped
+			return Value{}, false, terminalErr
 		}
 
 		if pendingRow == nil {
@@ -61,11 +71,13 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 				if isTransientEvaluationError(nextErr) {
 					return Value{}, false, wrapped
 				}
-				return Value{}, false, errors.Join(wrapped, closeIterator())
+				terminalErr = errors.Join(wrapped, closeIterator())
+				return Value{}, false, terminalErr
 			}
 			if !ok {
 				if err := closeIterator(); err != nil {
-					return Value{}, false, fmt.Errorf("Table.TransformRows close: %w", err)
+					terminalErr = fmt.Errorf("Table.TransformRows close: %w", err)
+					return Value{}, false, terminalErr
 				}
 				return Value{}, false, nil
 			}
@@ -78,11 +90,12 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 					return Value{}, false, err
 				}
 				pendingRow = nil
-				return Value{}, false, errors.Join(fmt.Errorf("Table.TransformRows row %d budget: %w", index, err), closeIterator())
+				terminalErr = errors.Join(fmt.Errorf("Table.TransformRows row %d budget: %w", index, err), closeIterator())
+				return Value{}, false, terminalErr
 			}
 			pendingRowCharged = true
 		}
-		result, transformErr := invokeMFunction(args[1], []Value{*pendingRow}, callCtx)
+		result, transformErr := invokeMFunction(transform, []Value{*pendingRow}, callCtx)
 		if transformErr != nil {
 			wrapped := fmt.Errorf("Table.TransformRows row %d transformation: %w", index, transformErr)
 			if isTransientEvaluationError(transformErr) {
@@ -90,7 +103,8 @@ func tableTransformRows(args []Value, ctx *EvaluationContext) (Value, error) {
 			}
 			pendingRow = nil
 			pendingRowCharged = false
-			return Value{}, false, errors.Join(wrapped, closeIterator())
+			terminalErr = errors.Join(wrapped, closeIterator())
+			return Value{}, false, terminalErr
 		}
 		pendingRow = nil
 		pendingRowCharged = false
