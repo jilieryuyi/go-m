@@ -9832,3 +9832,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added differential tests against a test-only copy of the previous implementation, covering duplicates, ordering, empty components, whitespace, and compound provenance. Added allocation-reporting benchmarks for same-single, two-single, and compound cases against the reference implementation.
 - No provenance format or public API changes. Benchmark measurements and exact-HEAD test execution remain unverified. Actions run #8762 and the documentation-only follow-up run #8763 report failed test jobs but expose no steps or downloadable job logs, so the failure cause is unknown.
 - Commits: implementation 662c252, differential tests 8dc387a, benchmarks 0f99f16.
+
+
+## P9-22 — Linear merge for canonical provenance lists (2026-12-05)
+
+- Extended the provenance merge fast paths to already-canonical sorted source lists. The merge now walks both lists in order, emits each path once, and avoids the temporary map, split slices, and sort used by the normalization fallback.
+- Kept the general normalization path for non-canonical inputs, including unsorted paths, duplicate paths, whitespace variants, empty components, and malformed separators.
+- Added regression coverage for overlapping/disjoint lists, single-path/list combinations, unspecified inputs, malformed canonical forms, and deterministic set output.
+- No provenance format or exported API change. This is a targeted optimization; runtime benefit is not claimed until benchmarks execute.
+- Commits: implementation c655f1a, malformed-token validation ff7c246, regression tests 7327c08.
+- Exact-HEAD gofmt, Go tests, race, vet, and benchmark measurements remain unverified. The latest Actions run is queued; prior runs failed before allocating a runner (runner_id=0, no job steps), so they do not establish a source-level test failure.
