@@ -4508,3 +4508,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added an end-to-end Table.Combine regression where two independent inputs rename different physical fields (left_id, right_id) to the same output name (key). The resulting lineage graph must branch to both original source columns, retain input indexes 0 and 1, validate successfully, and expose both terminal references in the dependency matrix.
 - This batch intentionally strengthens executable evidence before changing established multi-input lineage structures; no speculative schema change was made to Join/Combine metadata.
 - Validation status: regression committed; exact test execution is pending. Prior Actions failures remain unresolved because job logs are unavailable.
+## P8-219 — Join lineage composition across renamed inputs
+
+- Added an end-to-end standard-library regression for a flat inner Join whose left and right inputs independently rename their physical join keys before joining.
+- The test traces every output field through the Join node and the upstream Rename nodes, verifies the original physical source field, checks left/right child indexes, validates the complete table graph, and checks dependency-matrix source identity.
+- Existing Join metadata already records explicit `ColumnLineageSource.InputIndex`; this change verifies that multi-input identity survives upstream single-input transformations rather than introducing a parallel lineage representation.
+- Validation status: code and regression committed; CI result is checked separately. No local test execution is claimed.
