@@ -10841,3 +10841,12 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Extracted a callback-context constructor that can express both input and return types.
 - Added source-level tests for AddColumn field arithmetic, AddColumn logical-condition type errors, and SelectRows unknown-field diagnostics.
 - Static semantic inference only; runtime behavior is unchanged. Exact-HEAD formatting/tests/race/vet/CI remain unverified until a usable workflow result is available.
+
+## P9-51 — List higher-order callback contextual inference (2026-12-06)
+
+- Added a dedicated List builtin specialization pass after generic invocation inference.
+- `List.Transform` re-infers its mapper with the source list element type and uses the callback return type for `list<U>`.
+- `List.Select` re-infers its predicate with the element type and a logical return contract, preserving the source list type.
+- `List.Accumulate` binds the two explicit callback parameters to the seed/state type and list element type, constrains the callback result to the seed type, and diagnoses incompatible result types.
+- Added source-level tests for record-field access in Transform, unknown record fields in Select, non-logical Select predicates, numeric Accumulate, and incompatible accumulator results.
+- This is static inference only. `List.TransformMany`, additional List callbacks, exact-HEAD gofmt/tests/race/vet/fuzz, and GitHub Actions validation remain outstanding; do not treat commits as passing test evidence.
