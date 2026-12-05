@@ -8578,3 +8578,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added a regression test using two empty comparer lists; this previously fell through as a successful default-comparer join.
 - Existing M-source tests already cover comparer function type, arity, comparator return domain, and composite keys. This change closes the lower-level variadic API ambiguity.
 - Static review only; Actions still has no actionable step logs, and no local Go test execution is claimed.
+
+## P8-196 — Join NULL-key conformance regression (2026-12-05)
+
+- Added an M-source regression covering both `Table.Join` and `Table.NestedJoin` with NULL join keys.
+- The test asserts that NULL matches NULL, while a separate non-NULL key does not create an accidental match; both flat and nested/expanded paths must produce the same result.
+- This locks down the scalar hash-key path's NULL behavior against the semantic equality fallback.
+- Static review only. CI run diagnostics still do not expose actionable step logs; no local Go test execution is claimed.
