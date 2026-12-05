@@ -1,4 +1,4 @@
-package runtime
+\t"sync"\npackage runtime
 
 import (
 	"errors"
@@ -326,5 +326,51 @@ func TestSnapshotEnvironmentPreservesUninitializedParentBinding(t *testing.T) {
 	}
 	if got, err := snapshotEnvironment(child).Get("pending"); err != nil || got.String() != "7" {
 		t.Fatalf("new snapshot lookup = %v, %v; want 7", got, err)
+	}
+}
+
+
+func TestSnapshotEnvironmentConcurrentWithParentInitialization(t *testing.T) {
+	parent := NewEnvironment(nil)
+	if err := parent.Declare("ready"); err != nil {
+		t.Fatal(err)
+	}
+	child := parent.Child()
+
+	start := make(chan struct{})
+	errs := make(chan error, 1)
+	const readers = 16
+	var workers sync.WaitGroup
+	workers.Add(readers)
+	for i := 0; i < readers; i++ {
+		go func() {
+			defer workers.Done()
+			<-start
+			for attempt := 0; attempt < 100; attempt++ {
+				snapshot := snapshotEnvironment(child)
+				value, err := snapshot.Get("ready")
+				if err == nil {
+					if value.String() != "1" {
+						select { case errs <- fmt.Errorf("snapshot value = %v; want 1", value): default: }
+						return
+					}
+					continue
+				}
+				if !errors.Is(err, ErrUninitializedBinding) {
+					select { case errs <- fmt.Errorf("snapshot lookup error = %w", err): default: }
+					return
+				}
+			}
+		}()
+	}
+	close(start)
+	if err := parent.Initialize("ready", NumberFromInt64(1)); err != nil {
+		t.Fatal(err)
+	}
+	workers.Wait()
+	select {
+	case err := <-errs:
+		t.Fatal(err)
+	default:
 	}
 }
