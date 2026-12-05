@@ -483,3 +483,84 @@ func TestRecordsTableIteratorUsesAtomicExactRowRecordBudget(t *testing.T) {
 	if !found || value.String() != "23" { t.Fatalf("row id = %v found=%t, want 23", value, found) }
 	if forced != 1 { t.Fatalf("source field forced %d times, want exactly once", forced) }
 }
+
+
+func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnTransientFieldFailure(t *testing.T) {
+	var firstCalls, secondCalls int
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			firstCalls++
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			secondCalls++
+			if secondCalls == 1 { return Value{}, ErrEvaluationByteLimit }
+			return NumberFromInt64(2), nil
+		})},
+	})
+	table, err := TableFromRecordsValueWithOptions(
+		ListValue(record), []string{"first", "second"}, true,
+		missingFieldError, NewEvaluationContext(),
+	)
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	// Row storage: wrapper 64 + two slots (48) + two field/index entries
+	// (224) + copied field names (11) = 347 bytes.
+	firstContext := NewEvaluationContextWithLimits(nil, 100, 347)
+	if _, more, err := iterator.Next(firstContext); !errors.Is(err, ErrEvaluationByteLimit) || more {
+		t.Fatalf("first Next = more %v, err %v; want transient field budget error", more, err)
+	}
+	if got := firstContext.BytesConsumed(); got != 0 {
+		t.Fatalf("unpublished row retained %d budget bytes after failure, want 0", got)
+	}
+	if firstCalls != 1 || secondCalls != 1 {
+		t.Fatalf("field calls after failed row: first=%d second=%d, want 1, 1", firstCalls, secondCalls)
+	}
+
+	retryContext := NewEvaluationContextWithLimits(nil, 100, 347)
+	row, more, err := iterator.Next(retryContext)
+	if err != nil || !more { t.Fatalf("retry Next = more %v, err %v", more, err) }
+	if got := retryContext.BytesConsumed(); got != 347 {
+		t.Fatalf("successful row consumed %d bytes, want 347", got)
+	}
+	for name, want := range map[string]string{"first": "1", "second": "2"} {
+		value, found, fieldErr := row.FieldWithContext(name, NewEvaluationContext())
+		if fieldErr != nil || !found || value.String() != want {
+			t.Errorf("row field %q = %v found=%v err=%v, want %s", name, value, found, fieldErr, want)
+		}
+	}
+	if firstCalls != 1 || secondCalls != 2 {
+		t.Fatalf("field calls after retry: first=%d second=%d, want 1, 2", firstCalls, secondCalls)
+	}
+}
+
+func TestRecordsTableIteratorReleasesUnpublishedRowBudgetOnPermanentFieldFailure(t *testing.T) {
+	fieldErr := errors.New("permanent second field failure")
+	record := lazyRecordValue([]LazyRecordField{
+		{Name: "first", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return NumberFromInt64(1), nil
+		})},
+		{Name: "second", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
+			return Value{}, fieldErr
+		})},
+	})
+	table, err := TableFromRecordsValueWithOptions(
+		ListValue(record), []string{"first", "second"}, true,
+		missingFieldError, NewEvaluationContext(),
+	)
+	if err != nil { t.Fatal(err) }
+	iterator, err := table.Iterate()
+	if err != nil { t.Fatal(err) }
+	defer iterator.Close()
+
+	ctx := NewEvaluationContextWithLimits(nil, 100, 347)
+	if _, more, err := iterator.Next(ctx); more || !errors.Is(err, fieldErr) {
+		t.Fatalf("Next = more %v, err %v; want permanent field error", more, err)
+	}
+	if got := ctx.BytesConsumed(); got != 0 {
+		t.Fatalf("unpublished row retained %d budget bytes after permanent failure, want 0", got)
+	}
+}
