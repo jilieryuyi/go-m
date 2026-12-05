@@ -590,13 +590,18 @@ func orderedInvalidationDependents(graph *DependencyGraph) map[*ast.SectionMembe
 		for dependency, dependents := range graph.reverseDependencies { ordered[dependency] = append([]*ast.SectionMember(nil), dependents...) }
 	} else {
 		for consumer, node := range graph.Nodes {
-			if node == nil { continue }
+			if consumer == nil || node == nil { continue }
 			for _, dependency := range node.Dependencies {
 				if dependency != nil { ordered[dependency] = append(ordered[dependency], consumer) }
 			}
 		}
 	}
 	for dependency, dependents := range ordered {
+		nonNil := dependents[:0]
+		for _, dependent := range dependents {
+			if dependent != nil { nonNil = append(nonNil, dependent) }
+		}
+		dependents = nonNil
 		sort.Slice(dependents, func(i, j int) bool {
 			left, leftOK := graph.IdentityOf(dependents[i])
 			right, rightOK := graph.IdentityOf(dependents[j])
