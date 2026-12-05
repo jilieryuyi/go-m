@@ -858,3 +858,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-715 — Added and removed output path lifecycle](docs/P7-715.md)
 
 - [P7-716 — Incremental route retention and affected-output normalization](docs/P7-716.md)
+
+- [P7-717 — Explicit invalidation overrides cache reuse](docs/P7-717.md)
