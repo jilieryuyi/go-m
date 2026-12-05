@@ -3424,3 +3424,7 @@ Added M-level cross-operation conformance tests for List.Sort and Table.Sort ove
 ## P8-235 (2026-12-06)
 
 Unified custom three-way comparer result validation across List.Sort and Table.SortBy. Fixed the Table.SortBy behavior that previously accepted arbitrary numeric magnitudes/fractions and silently reduced them to a sign. Added boundary tests for invalid values. Validation remains pending usable CI logs.
+
+## P8-236 (2026-12-06)
+
+Extended Table.SortBy boundary coverage for comparer-triggered cancellation and stable tie behavior. Confirmed Date/Time/DateTime/Duration are not yet represented in the current runtime Kind enum, so their comparison support remains dependent on future value-model work. CI validation remains unresolved.
