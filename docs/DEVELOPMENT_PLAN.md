@@ -4714,3 +4714,14 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep preflight read-only and fail closed through Ready=false plus structured Issues.
 - Validation status: implementation and regression tests committed; exact-HEAD Go checks pending.
 
+
+
+## P7-773 — Deterministic recovery plan and durable publication
+
+- Build a plan only after successful read-only preflight and a second strict audit.
+- Bind the plan to checkpoint timestamp, audit digest, complete journal digest/count, and sorted committed-operation actions.
+- Persist immutable plans using checksummed, bounded, atomic file publication.
+- Reject corrupted, mutated, unsorted, or identity-mismatched plans on load.
+- Next: revalidate plan against current preflight immediately before executing any sink action, then persist per-action receipts for crash-safe continuation.
+- Validation status: implementation and regression tests committed; exact-HEAD Go checks pending.
+
