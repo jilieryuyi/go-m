@@ -2422,3 +2422,6 @@ Local formatting/tests/race/vet remain unexecuted. Recent Actions jobs have no r
 Added a fixed-seed generated regression corpus of 128 records, including empty records and mixed null/logical/integer/text values, to test Record.ToTable / Record.FromTable round-trip preservation without adding dependencies. This improves regression depth rather than expanding the language feature inventory; the conservative completion estimate remains approximately **38%**.
 
 Validation is pending. The container could not resolve github.com for a local checkout, and recent Actions jobs have no runner assignment or executed steps.
+
+
+- P8-142 follow-up: `Table.ExpandListColumn` now follows the owned-iterator cleanup contract for explicit Close, EOF, and permanent read failure; transient context errors remain retryable. This is lifecycle hardening within the existing Table/query-engine workstream and does not justify increasing the whole-project estimate. Whole-project baseline remains approximately 38% (plausible range 33–43%, low confidence); exact-HEAD validation is still outstanding.
