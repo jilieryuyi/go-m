@@ -61,12 +61,26 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 	if ctx == nil { ctx = NewEvaluationContext() }
 	table, _ := args[0].Table()
 	columns := table.Columns()
-	// Reserve the retained outer column-list slots before allocating the
-	// per-column slice headers.
-	if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns output columns"); err != nil {
+	// A plain materialized table has an exact row count. Reserve both the
+	// outer column-list slots and all retained cell slots atomically, then
+	// allocate exact-capacity inner slices. This avoids append's geometric
+	// capacity growth allocating more backing storage than the budget covers.
+	materialized := table.iteratorFactory == nil &&
+		table.distinctSource == nil && table.filterSource == nil &&
+		table.projectionSource == nil && table.renameSource == nil && table.windowSource == nil
+	if materialized {
+		if err := reserveTableConversionBytes(ctx, int64(len(table.rows))+1, int64(len(columns)), "Table.ToColumns output"); err != nil {
+			return Value{}, err
+		}
+	} else if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns output columns"); err != nil {
 		return Value{}, err
 	}
 	values := make([][]Value, len(columns))
+	if materialized {
+		for i := range values {
+			values[i] = make([]Value, 0, len(table.rows))
+		}
+	}
 	iterator, err := table.Iterate()
 	if err != nil { return Value{}, err }
 	defer func() {
@@ -82,7 +96,11 @@ func tableToColumns(args []Value, ctx *EvaluationContext) (result Value, resultE
 		row, ok, nextErr := iterator.Next(ctx)
 		if nextErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d: %w", rowIndex, nextErr) }
 		if !ok { break }
-		if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns"); err != nil { return Value{}, fmt.Errorf("row %d: %w", rowIndex, err) }
+		if !materialized {
+			if err := reserveTableConversionBytes(ctx, 1, int64(len(columns)), "Table.ToColumns"); err != nil {
+				return Value{}, fmt.Errorf("row %d: %w", rowIndex, err)
+			}
+		}
 		for i, column := range columns {
 			value, found, fieldErr := row.FieldWithContext(column.Name, ctx)
 			if fieldErr != nil { return Value{}, fmt.Errorf("Table.ToColumns row %d column %q: %w", rowIndex, column.Name, fieldErr) }
