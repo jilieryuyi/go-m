@@ -175,6 +175,7 @@ func TestNullableTypeCanonicalizesTopTypesAndNestedWrappers(t *testing.T) {
 		{name: "any", input: AnyType(), want: "any"},
 		{name: "unknown", input: UnknownType(), want: "unknown"},
 		{name: "null", input: Type{Kind: TypeNull}, want: "null"},
+		{name: "never", input: NeverType(), want: "null"},
 		{name: "number", input: number, want: "number?"},
 		{name: "already nullable", input: NullableType(number), want: "number?"},
 		{name: "nested nullable", input: Type{Kind: TypeNullable, Item: typePointer(NullableType(number))}, want: "number?"},
