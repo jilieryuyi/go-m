@@ -8504,3 +8504,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Added `runtime/m_source_group_aggregation_cancel_retry_test.go`: parses and executes Table.Group with a contextual M aggregation callback that cancels after returning its first value; checks retained aggregation, no replay, subsequent groups, EOF, and exactly-once source cleanup.
 - Added `runtime/m_source_try_lazy_table_error_test.go`: raises a structured Error.Record from a deferred Table.AddColumn generator, forces it via Table.ToRecords under M try, and verifies HasError, Message, Detail, and cleanup.
 - Local Go validation was not run. GitHub Actions failures still expose no useful step logs or artifacts.
+
+
+## P8-186–P8-187 — M try cancellation and Join integration (2026-12-05)
+
+- Fixed `runtime/evaluator.go`: M `try` now propagates host `context.Canceled` and `context.DeadlineExceeded` instead of converting execution-control signals into ordinary M error records.
+- Added `runtime/evaluator_try_cancellation_test.go` for cancellation/deadline propagation and a regression assertion that structured M errors remain catchable.
+- Added `runtime/m_source_join_try_cancellation_test.go`: parses `try Table.Join(...)`, cancels during lazy left-key evaluation, and checks cancellation propagation, no key replay, and exactly-once source cleanup.
+- `Table.Join` retains its existing materializing contract; `JoinLazy` remains the incremental API.
+- No local Go toolchain validation was run. Actions failures still provide no actionable job logs or test artifacts.
