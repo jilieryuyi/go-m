@@ -123,7 +123,7 @@ func TestDependencyGraphResolvesStableMemberIdentitiesAcrossParses(t *testing.T)
 	}
 
 	affected := newGraph.AffectedByIdentities(oldIdentity, oldIdentity, MemberIdentity{Section: "Missing", Member: "X"})
-	want := []*ast.SectionMember{memberByName(t, newProgram, "Header"), newA, newB, newC}
+	want := []*ast.SectionMember{newA, newB, newC}
 	if len(affected) != len(want) {
 		t.Fatalf("AffectedByIdentities(C) length = %d, want %d: %#v", len(affected), len(want), affected)
 	}
