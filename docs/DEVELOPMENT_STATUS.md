@@ -8980,3 +8980,11 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 
 
 - P7-758 CI observation: Go workflow run #7898 failed without exposed job steps or a retrievable job log URL. Root cause unknown. A follow-up fix changed per-task goroutine fan-out to a fixed-size worker pool; exact-HEAD tests/race/vet/gofmt remain unverified.
+
+
+## P7-759 — Durable progress checkpoints (2026-12-05)
+
+- Added opt-in `ReconcileCommittedRunConcurrentWithOptions` with `CheckpointEachWave` while preserving the existing concurrent recovery API and its single-final-checkpoint default.
+- Each fully validated DAG wave now transitions scheduler state and persists a checkpoint before dependent waves start. A partial wave is never checkpointed.
+- Crash window remains explicitly at-least-once: sink writes before a wave checkpoint may replay, so idempotent sink deduplication is required.
+- Added checkpoint-count/final-state tests and zero-worker validation. Exact-HEAD Go tests/race/vet/gofmt/CI remain unverified.
