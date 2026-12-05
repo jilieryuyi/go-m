@@ -5096,3 +5096,8 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 
 - Consolidated List.Sort and Table.Sort default scalar ordering in `runtime/sort_compare.go`.
 - Next: verify CI, then extend comparison support only alongside explicit runtime representations for additional M scalar types (date/time/duration) and conformance tests.
+
+## P8-232 — Value comparison API
+
+- Added a public Value.Compare method backed by the shared List.Sort/Table.Sort scalar comparator.
+- Next: validate CI and add comparison conformance/property tests (antisymmetry, equality consistency, transitivity) before widening supported M scalar kinds.
