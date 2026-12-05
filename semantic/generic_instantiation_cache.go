@@ -82,6 +82,9 @@ func (c *GenericInstantiationCache) Store(signature Type, substitution map[strin
 	if c.capacity <= 0 {
 		c.capacity = 256
 	}
+	if c.orderIndex == nil {
+		c.orderIndex = make(map[string]int)
+	}
 	for len(c.entries) >= c.capacity {
 		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead, c.orderIndex)
 		if !ok {
