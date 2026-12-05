@@ -316,3 +316,50 @@ func TestTableSortRejectsHeterogeneousKeysAndDuplicateCriteria(t *testing.T) {
 		t.Fatal("expected duplicate sort criterion error")
 	}
 }
+
+
+func TestRenameColumnsKeepsLazyTableLazy(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "name", Value: TextValue("Ada")}),
+		mustRecord(t, RecordField{Name: "name", Value: TextValue("Grace")}),
+	}
+	factoryCalls := 0
+	source, err := NewLazyTable([]TableColumn{
+		{Name: "name", TypeName: textType.String(), Type: &textType},
+	}, func() (TableRowIterator, error) {
+		factoryCalls++
+		return &sliceTableIterator{rows: rows}, nil
+	})
+	if err != nil { t.Fatal(err) }
+
+	renamed, err := source.RenameColumnsWithContext(NewEvaluationContext(), [][2]string{{"name", "person"}})
+	if err != nil { t.Fatal(err) }
+	if factoryCalls != 0 {
+		t.Fatalf("rename opened source iterator %d times before consumption", factoryCalls)
+	}
+	if renamed.Plan().Operation != "RenameColumns" {
+		t.Fatalf("rename plan operation = %q", renamed.Plan().Operation)
+	}
+	columns := renamed.Columns()
+	if len(columns) != 1 || columns[0].Name != "person" ||
+		columns[0].Type == nil || columns[0].Type.String() != "text" {
+		t.Fatalf("renamed schema = %#v", columns)
+	}
+
+	materialized, err := renamed.Materialize(NewEvaluationContext(), 0)
+	if err != nil { t.Fatal(err) }
+	if factoryCalls != 1 {
+		t.Fatalf("source iterator factory calls = %d, want 1", factoryCalls)
+	}
+	if materialized.RowCount() != 2 { t.Fatalf("materialized rows = %d", materialized.RowCount()) }
+	for i, want := range []string{"Ada", "Grace"} {
+		value, found := materialized.rows[i].Field("person")
+		if !found || value.String() != "\""+want+"\"" {
+			t.Fatalf("row %d renamed value = %v found=%t, want %q", i, value, found, want)
+		}
+		if _, oldFound := materialized.rows[i].Field("name"); oldFound {
+			t.Fatalf("row %d retained old field name", i)
+		}
+	}
+}
