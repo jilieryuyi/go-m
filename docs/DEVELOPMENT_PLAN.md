@@ -5054,3 +5054,9 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added M-source coverage for Join → Expand → Sort → Distinct → Group, including duplicate elimination and aggregation.
 - Keep the M Table.Sort signature aligned with the supported comparison-criteria form; do not add a nonstandard third comparer parameter without compatibility evidence.
 - Next: broaden Table.Sort semantic tests (nulls, mixed incomparable values, culture/text comparison), then continue M standard-library surface coverage and diagnose the failing CI workflow with actionable logs.
+
+
+## P8-225 — Table.Sort semantic coverage
+
+- Added M-source text-sort and mixed-incomparable-value regression cases.
+- Next: inspect null ordering and comparer semantics against the M specification, add tests only where the runtime behavior is grounded; continue diagnosing CI failures with actual job logs.
