@@ -9062,3 +9062,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
 
 - Extended regression coverage to reopen file-backed result/manifest stores and to prove unsealed multi-operation recovery fails closed until the producer retries and publishes the manifest.
+
+
+## P7-766 — Strict committed-run recovery consistency audit (2026-12-05)
+
+- Added `AuditCommittedRun`, a read-only audit over run-scoped task-result journals and completion manifests.
+- Validates run/task identity, valid result states, positive fencing tokens, non-empty unique idempotency keys, manifest identity, exact operation count, and exact sorted key equality.
+- Strict audit requires a completion manifest even for single-operation tasks; normal recovery retains its legacy single-operation compatibility behavior.
+- Returns deterministic per-task operation counts and sorted keys. Does not call the sink, mutate scheduler state, or checkpoint.
+- Added regression tests for valid reports, no side effects, missing single-operation manifests, and missing/extra manifest keys.
+- Audit is a point-in-time observation and does not acquire a run-wide producer freeze; callers should use it on quiescent runs.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
