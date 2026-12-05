@@ -1035,3 +1035,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P9-75 — Table.AddIndexColumn and Table.NestedJoin signature alignment](docs/P9-75.md)
 
 - [P9-76 — Additional List and Table signature drift corrections](docs/P9-76.md)
+
+- [P9-77 — Preserve incremental evaluation in List.Distinct](docs/P9-77.md)
