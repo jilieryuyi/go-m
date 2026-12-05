@@ -1,6 +1,9 @@
 package semantic
 
-import "fmt"
+import (
+	"fmt"
+	"sort"
+)
 
 // GenericUnificationError classifies a structural generic-unification failure.
 // Constraint solver errors are preserved directly for errors.As inspection.
@@ -340,6 +343,10 @@ func mergeCompatibleGenericConstraintEvidence(left, right Type) Type {
 				fields = append(fields, TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:true})
 			}
 		}
+		// Record field order is not semantically significant. Canonicalize it
+		// so evidence merging is commutative and produces stable cache keys,
+		// diagnostics, and inferred signatures regardless of input order.
+		sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
 		return Type{Kind:TypeRecord, Fields:fields, Open:left.Open || right.Open}
 	case TypeFunction:
 		merged := Type{Kind:TypeFunction}
