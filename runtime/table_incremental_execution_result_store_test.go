@@ -24,6 +24,9 @@ func TestMemoryTaskResultStoreCommitReplayAndFencing(t *testing.T) {
 	if err!=nil||replay||record.State!=TableIncrementalTaskResultExecuting { t.Fatalf("begin=%#v replay=%v err=%v",record,replay,err) }
 	committed,err:=store.Commit(first,"stable-key",[]byte("result-v1"),now.Add(time.Second))
 	if err!=nil||committed.State!=TableIncrementalTaskResultCommitted { t.Fatalf("commit=%#v err=%v",committed,err) }
+	if _,err:=store.Commit(first,"stable-key",[]byte("result-v1"),now.Add(time.Second));!errors.Is(err,ErrTableIncrementalTaskResultAlreadyCommitted){
+		t.Fatalf("duplicate commit error=%v, want already committed",err)
+	}
 	retry:=resultTestLease("worker-b",2,now.Add(2*time.Second))
 	replayed,replay,err:=store.Begin(retry,"stable-key",now.Add(2*time.Second))
 	if err!=nil||!replay||!bytes.Equal(replayed.Result,[]byte("result-v1")) { t.Fatalf("replay=%#v replayFlag=%v err=%v",replayed,replay,err) }
