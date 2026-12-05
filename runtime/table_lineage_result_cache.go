@@ -50,6 +50,19 @@ type TableLineageResultCacheBatchWriter interface {
 	SetMany(entries []TableLineageCacheEntry) error
 }
 
+// TableLineageResultCacheRevisionWriter adds per-execution-context generation
+// fencing to atomic publication. A generation is allocated before evaluation;
+// only the newest allocated generation may publish. This prevents an older,
+// slower revision from overwriting results produced by a newer run.
+type TableLineageResultCacheRevisionWriter interface {
+	BeginRevision(executionContext string) (uint64, error)
+	SetManyForRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry) error
+}
+
+// ErrTableLineageRevisionSuperseded indicates that a newer revision has already
+// started for the same execution context, so this revision may not publish.
+var ErrTableLineageRevisionSuperseded = fmt.Errorf("lineage revision was superseded by a newer generation")
+
 // TableLineageResultCacheStats is a point-in-time snapshot of cache operations.
 type TableLineageResultCacheStats struct {
 	Entries uint64 `json:"entries"`
@@ -82,6 +95,7 @@ type MemoryTableLineageResultCache struct {
 	values map[string]*list.Element
 	lru *list.List
 	maxEntries int
+	revisionGenerations map[string]uint64
 	hits,misses,writes,deletes,evictions,invalidations uint64
 }
 
@@ -111,6 +125,54 @@ func (c *MemoryTableLineageResultCache) Set(key string,value any) {
 	if c==nil || key=="" { return }
 	c.mu.Lock(); defer c.mu.Unlock()
 	c.setLocked(key, value)
+}
+
+// BeginRevision allocates a monotonically increasing generation for one
+// execution context. Starting a newer run immediately fences off publication
+// from every older run, even if the older evaluator finishes later.
+func (c *MemoryTableLineageResultCache) BeginRevision(executionContext string) (uint64, error) {
+	if c == nil {
+		return 0, fmt.Errorf("lineage result cache must not be nil")
+	}
+	if executionContext == "" {
+		return 0, fmt.Errorf("execution context must not be empty")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.revisionGenerations == nil {
+		c.revisionGenerations = make(map[string]uint64)
+	}
+	if c.revisionGenerations[executionContext] == ^uint64(0) {
+		return 0, fmt.Errorf("lineage revision generation exhausted for context %q", executionContext)
+	}
+	c.revisionGenerations[executionContext]++
+	return c.revisionGenerations[executionContext], nil
+}
+
+// SetManyForRevision atomically publishes entries only if generation is still
+// current. The generation check and complete batch mutation share one lock,
+// making the check-and-publish operation linearizable against BeginRevision.
+func (c *MemoryTableLineageResultCache) SetManyForRevision(executionContext string, generation uint64, entries []TableLineageCacheEntry) error {
+	if c == nil {
+		return fmt.Errorf("lineage result cache must not be nil")
+	}
+	if executionContext == "" || generation == 0 {
+		return fmt.Errorf("execution context and non-zero revision generation are required")
+	}
+	for i, entry := range entries {
+		if entry.Key == "" {
+			return fmt.Errorf("cache batch entry %d has an empty key", i)
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.revisionGenerations[executionContext] != generation {
+		return ErrTableLineageRevisionSuperseded
+	}
+	for _, entry := range entries {
+		c.setLocked(entry.Key, entry.Value)
+	}
+	return nil
 }
 
 // SetMany validates the complete batch before mutation, then publishes it
