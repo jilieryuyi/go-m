@@ -5676,3 +5676,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added a benchmark harness for cache report validation across increasing ancestor candidate counts.
 - Measure before making performance claims; validator is intended to remain linear in candidate count.
 - Next: P10-72 validate candidate-count metadata and distinguish direct-cache reports from session-aggregate reports without rejecting empty candidates or duplicate ancestor observations.
+
+
+## P10-72 — Cache report candidate metadata validation
+
+- Validate candidate count/depth and environment metadata in addition to category/merge reconciliation.
+- Preserve valid empty candidate records and duplicate observations across ancestors.
+- Next: P10-73 add fuzz coverage for valid cache reports and generated counter/metadata corruption.
