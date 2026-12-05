@@ -44,15 +44,26 @@ func validateTypePointerAt(pointer *Type, path string, active map[*Type]bool) er
 // SubstituteTypeChecked validates the source and every replacement before
 // recursively substituting. It returns an error instead of recursing forever
 // when a caller supplies a cyclic semantic type graph.
-func SubstituteTypeChecked(source Type, substitution map[string]Type) (Type, error) {
-	if err := ValidateAcyclicType(source); err != nil { return Type{}, err }
+func validateGenericInstantiationInputs(source Type, substitution map[string]Type) error {
+	if err := ValidateAcyclicType(source); err != nil {
+		return err
+	}
 	names := make([]string, 0, len(substitution))
-	for name := range substitution { names = append(names, name) }
+	for name := range substitution {
+		names = append(names, name)
+	}
 	sort.Strings(names)
 	for _, name := range names {
 		if err := ValidateAcyclicType(substitution[name]); err != nil {
-			return Type{}, fmt.Errorf("invalid replacement for %s: %w", name, err)
+			return fmt.Errorf("invalid replacement for %s: %w", name, err)
 		}
+	}
+	return nil
+}
+
+func SubstituteTypeChecked(source Type, substitution map[string]Type) (Type, error) {
+	if err := validateGenericInstantiationInputs(source, substitution); err != nil {
+		return Type{}, err
 	}
 	return SubstituteType(source, substitution), nil
 }
