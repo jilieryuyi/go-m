@@ -2572,3 +2572,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-733: added a regression for per-context lineage revision generation exhaustion. A generation at `math.MaxUint64` cannot wrap, failed allocation preserves the current token, and already-current work can still publish. This hardens an extreme concurrency boundary; it does not change the overall M compatibility estimate. Formatting, Go tests, race detection, vet, and exact-HEAD CI remain unverified.
+
+
+- P7-734: added a regression for generation-fenced cache cleanup. Stale revisions must not delete entries published by newer runs; current-generation cleanup remains deduplicated and accurately counted. This strengthens incremental execution safety without changing M compatibility coverage. Tests and CI have not been executed/verified in this session.
