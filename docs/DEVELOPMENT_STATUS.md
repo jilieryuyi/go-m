@@ -8013,3 +8013,12 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Duplicate-name validation, streaming row consumption, and row-specific error context remain intact.
 - Exact-HEAD CI and local Go tests remain unconfirmed. Recent GitHub Actions jobs failed before runner startup (`runner_id` 0 and no steps), which is not evidence of a Go test failure.
 - See `docs/P8-104.md`.
+
+## Latest continuation (2026-12-05, P8-105)
+
+- `Table.RowsWithContext` now allocates an exact-length row slice with `make` + `copy`, matching its slot-based byte reservation instead of relying on append growth capacity.
+- `cloneTableColumns` now uses an exact-length schema slice while retaining deep copies of semantic column types.
+- Added `TestTableSnapshotsUseExactBackingCapacity`; existing tests still cover budget thresholds and detached-snapshot semantics.
+- Snapshot budget values and public defensive-copy behavior are unchanged.
+- Local Go tests have not been executed in this editing environment. Earlier GitHub Actions failures occurred before runner startup (`runner_id` 0, empty steps); exact-HEAD CI remains unconfirmed.
+- See `docs/P8-105.md`.
