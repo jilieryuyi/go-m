@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // EvaluationSession is an immutable execution version of one M program.
@@ -17,12 +18,19 @@ type EvaluationSession struct {
 	program     *ast.Program
 	environment *Environment
 	result      *Thunk
+	memberValues map[semantic.MemberIdentity]Value
 }
 
 // NewEvaluationSession creates an isolated execution version. The program
 // and visible host bindings are snapshotted before the session is published.
 // A nil evaluator selects the standard evaluator.
 func NewEvaluationSession(evaluator *Evaluator, program *ast.Program, environment *Environment, revision uint64) (*EvaluationSession, error) {
+	return NewEvaluationSessionWithMemberCache(evaluator, program, environment, revision, nil)
+}
+
+// NewEvaluationSessionWithMemberCache creates a new execution version and seeds
+// unchanged section members with previously validated immutable scalar values.
+func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Program, environment *Environment, revision uint64, cache *MemberValueCache) (*EvaluationSession, error) {
 	if program == nil {
 		return nil, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
 	}
@@ -39,6 +47,7 @@ func NewEvaluationSession(evaluator *Evaluator, program *ast.Program, environmen
 		evaluator:   evaluator,
 		program:     programSnapshot,
 		environment: environmentSnapshot,
+		memberValues: cache.snapshot(),
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
 		if programSnapshot.Expression != nil {
@@ -47,7 +56,7 @@ func NewEvaluationSession(evaluator *Evaluator, program *ast.Program, environmen
 			}
 			return evaluator.EvaluateWithContext(programSnapshot.Expression, environmentSnapshot, context)
 		}
-		return evaluator.EvaluateProgram(programSnapshot, environmentSnapshot)
+		return evaluator.evaluateProgramWithMemberValues(programSnapshot, environmentSnapshot, session.memberValues)
 	})
 	return session, nil
 }
