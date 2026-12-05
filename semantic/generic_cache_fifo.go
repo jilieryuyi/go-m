@@ -2,40 +2,39 @@ package semantic
 
 // popGenericCacheFIFO advances a FIFO queue using a head index. Deleted
 // entries are tombstones and are skipped without shifting the remaining keys.
-func popGenericCacheFIFO(order *[]string, head *int, positions map[string]int) (string, bool) {
+func popGenericCacheFIFO(order *[]string, head, tombstones *int, positions map[string]int) (string, bool) {
 	for *head < len(*order) {
 		index := *head
 		key := (*order)[index]
 		(*order)[index] = ""
 		*head++
 		if key == "" {
+			*tombstones--
 			continue
 		}
 		delete(positions, key)
 		return key, true
 	}
-	compactGenericCacheFIFO(order, head, positions)
+	compactGenericCacheFIFO(order, head, tombstones, positions)
 	return "", false
 }
 
 // deleteGenericCacheFIFO marks an entry as deleted in O(1) time.
-func deleteGenericCacheFIFO(order *[]string, head *int, positions map[string]int, key string) {
+func deleteGenericCacheFIFO(order *[]string, head, tombstones *int, positions map[string]int, key string) {
 	index, ok := positions[key]
 	if !ok {
 		return
 	}
 	(*order)[index] = ""
 	delete(positions, key)
-	compactGenericCacheFIFO(order, head, positions)
+	*tombstones++
+	compactGenericCacheFIFO(order, head, tombstones, positions)
 }
 
-// compactGenericCacheFIFO bounds retained queue storage and refreshes indexes
-// after enough entries have been consumed.
-func compactGenericCacheFIFO(order *[]string, head *int, positions map[string]int) {
-	if *head == 0 {
-		return
-	}
-	if *head < 64 && *head*2 < len(*order) {
+// compactGenericCacheFIFO bounds retained queue storage after a substantial
+// consumed prefix or tombstone population has accumulated.
+func compactGenericCacheFIFO(order *[]string, head, tombstones *int, positions map[string]int) {
+	if *head == 0 && (*tombstones < 64 || *tombstones*2 < len(*order)) {
 		return
 	}
 	old := (*order)[*head:]
@@ -52,4 +51,5 @@ func compactGenericCacheFIFO(order *[]string, head *int, positions map[string]in
 	}
 	*order = kept
 	*head = 0
+	*tombstones = 0
 }
