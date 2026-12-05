@@ -317,3 +317,59 @@ func TestExpandThenReorderPreservesNestedFieldSchemaAndValues(t *testing.T) {
 		t.Fatalf("plan operations = %q then %q", expanded.Plan().Operation, reordered.Plan().Operation)
 	}
 }
+
+
+func TestExpandThenRenamePreservesNestedSchemaAndValues(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "label", Type: textType},
+		{Name: "rank", Type: numberType, Optional: true},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+	nested, err := NewTable([]TableColumn{
+		{Name: "label", TypeName: textType.String(), Type: &textType},
+		{Name: "rank", TypeName: numberType.String(), Type: &numberType, Optional: true},
+	}, []Value{mustRecord(t, RecordField{Name: "label", Value: TextValue("Ada")})})
+	if err != nil { t.Fatal(err) }
+	source, err := NewTable([]TableColumn{
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType},
+	}, []Value{mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)})})
+	if err != nil { t.Fatal(err) }
+
+	expandedValue, err := tableExpandTableColumn([]Value{
+		TableValue(source), TextValue("nested"),
+		ListValue(TextValue("label"), TextValue("rank")),
+	}, NewEvaluationContext())
+	if err != nil { t.Fatal(err) }
+	expanded, _ := expandedValue.Table()
+	renamed, err := expanded.RenameColumnsWithContext(NewEvaluationContext(), [][2]string{
+		{"label", "person_name"}, {"rank", "priority"},
+	})
+	if err != nil { t.Fatal(err) }
+
+	columns := renamed.Columns()
+	if len(columns) != 2 { t.Fatalf("renamed columns = %#v", columns) }
+	if columns[0].Name != "person_name" || columns[0].Type == nil ||
+		columns[0].Type.String() != "text" || columns[0].Optional {
+		t.Fatalf("renamed label schema = %#v", columns[0])
+	}
+	if columns[1].Name != "priority" || columns[1].Type == nil ||
+		columns[1].Type.String() != "number" || !columns[1].Optional {
+		t.Fatalf("renamed optional schema = %#v", columns[1])
+	}
+	if renamed.Plan().Operation != "RenameColumns" {
+		t.Fatalf("rename plan = %q", renamed.Plan().Operation)
+	}
+	if len(renamed.Plan().ColumnLineage) != 2 {
+		t.Fatalf("rename lineage = %#v", renamed.Plan().ColumnLineage)
+	}
+	for _, pair := range []struct{name, want string}{
+		{"person_name", "\"Ada\""}, {"priority", "null"},
+	} {
+		value, found, fieldErr := renamed.rows[0].FieldWithContext(pair.name, NewEvaluationContext())
+		if fieldErr != nil || !found || value.String() != pair.want {
+			t.Fatalf("renamed field %q = %v found=%t err=%v; want %s", pair.name, value, found, fieldErr, pair.want)
+		}
+	}
+}
