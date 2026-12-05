@@ -1421,6 +1421,12 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 				transform: func(row Value, rowContext *EvaluationContext) (Value, error) {
 					fields, fieldErr := row.FieldsWithContext(rowContext)
 					if fieldErr != nil { return Value{}, fieldErr }
+					// Renaming rebuilds the record value. Charge the retained
+					// output fields just as projection operators do, so a lazy
+					// rename cannot bypass the evaluation byte budget.
+					if fieldErr := reserveLazyProjectionRow(rowContext, len(fields), "Table.RenameColumns"); fieldErr != nil {
+						return Value{}, fieldErr
+					}
 					for i := range fields {
 						if replacement, exists := renameMap[fields[i].Name]; exists {
 							fields[i].Name = replacement
