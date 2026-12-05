@@ -47,6 +47,12 @@ func TestNeverTypeIsIdentityForBranchJoin(t *testing.T) {
 	if got:=inferencer.commonType(number,NeverType(),ast.Span{});got.String()!="number" {
 		t.Fatalf("reverse common branch type=%s,want number",got)
 	}
+	if got:=inferencer.commonType(NeverType(),UnknownType(),ast.Span{});got.Kind!=TypeNever {
+		t.Fatalf("never/unknown common type=%s,want never",got)
+	}
+	if got:=inferencer.commonType(UnknownType(),NeverType(),ast.Span{});got.Kind!=TypeNever {
+		t.Fatalf("unknown/never common type=%s,want never",got)
+	}
 }
 
 func TestNeverTypeFlowsThroughContainerJoins(t *testing.T) {
