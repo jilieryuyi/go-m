@@ -1,5 +1,7 @@
 package semantic
 
+import "sort"
+
 // MergeTypes returns a conservative common supertype for values of left and
 // right. It preserves structural information where possible and widens
 // incompatible shapes to any. The operation is intended for schema inference
@@ -56,6 +58,9 @@ func MergeTypes(left, right Type) Type {
 		for _, field := range right.Fields {
 			if _, exists := leftNames[field.Name]; !exists { fields = append(fields, TypeField{Name: field.Name, Type: field.Type, Optional: true}) }
 		}
+		// Canonical field ordering keeps equivalent schema merges stable when
+		// input rows arrive in a different column order.
+		sort.Slice(fields, func(i, j int) bool { return fields[i].Name < fields[j].Name })
 		return Type{Kind: TypeRecord, Fields: fields, Open: left.Open || right.Open}
 	case TypeTable:
 		if left.Row == nil || right.Row == nil { return AnyType() }
