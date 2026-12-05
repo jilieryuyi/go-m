@@ -232,11 +232,14 @@ func (s *GenericConstraintSet) Fingerprint() string {
 			write(bound.source)
 		}
 	}
-	relations := append([]GenericTypeRelation(nil), s.relations...)
-	sort.Slice(relations, func(i, j int) bool {
-		if relations[i].Sub != relations[j].Sub { return relations[i].Sub < relations[j].Sub }
-		return relations[i].Super < relations[j].Super
-	})
+	relations := s.relations
+	if !genericConstraintRelationsSorted(relations) {
+		relations = append([]GenericTypeRelation(nil), relations...)
+		sort.Slice(relations, func(i, j int) bool {
+			if relations[i].Sub != relations[j].Sub { return relations[i].Sub < relations[j].Sub }
+			return relations[i].Super < relations[j].Super
+		})
+	}
 	write("relations")
 	writeFingerprintUint(hash, uint64(len(relations)))
 	for _, relation := range relations {
@@ -244,6 +247,16 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		write(relation.Super)
 	}
 	return hex.EncodeToString(hash.Sum(nil))
+}
+
+func genericConstraintRelationsSorted(relations []GenericTypeRelation) bool {
+	for index := 1; index < len(relations); index++ {
+		previous, current := relations[index-1], relations[index]
+		if previous.Sub > current.Sub || (previous.Sub == current.Sub && previous.Super > current.Super) {
+			return false
+		}
+	}
+	return true
 }
 
 type fingerprintedGenericBound struct {
