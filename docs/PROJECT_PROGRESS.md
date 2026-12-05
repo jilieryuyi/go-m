@@ -2466,3 +2466,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-155: audited direct Table iterator consumers; Materialize, CountRows, and Table.ToRecords now use shared panic-safe Next/Close boundaries. The records adapter detaches its iterator even when Close panics. Added an exactly-once cleanup regression. Concurrent Next/Close remains outside the documented iterator contract.
+
+
+- P8-156: documented the single-consumer iterator contract and concurrent factory-invocation requirement. Added a two-traversal regression proving each Lazy Table traversal has an independent cursor and Close lifecycle; closing one does not affect the other.
