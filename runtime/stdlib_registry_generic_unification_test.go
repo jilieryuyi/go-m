@@ -87,7 +87,19 @@ func compareBuiltinTypeTerms(left, right builtinTypeTerm, bindings map[builtinTy
 		}
 		rightFields := make(map[string]*semantic.TypeField, len(right.node.Fields))
 		for i := range right.node.Fields {
-			rightFields[right.node.Fields[i].Name] = &right.node.Fields[i]
+			field := &right.node.Fields[i]
+			if _, duplicate := rightFields[field.Name]; duplicate {
+				return true, false
+			}
+			rightFields[field.Name] = field
+		}
+		leftNames := make(map[string]struct{}, len(left.node.Fields))
+		for i := range left.node.Fields {
+			name := left.node.Fields[i].Name
+			if _, duplicate := leftNames[name]; duplicate {
+				return true, false
+			}
+			leftNames[name] = struct{}{}
 		}
 		comparable, matches := false, true
 		for i := range left.node.Fields {
@@ -421,5 +433,32 @@ func TestBuiltinTypeComparisonRejectsCyclicGenericAliasSubstitutions(t *testing.
 	comparable, matches := compareBuiltinTypeWithBindings(left, right)
 	if !comparable || matches {
 		t.Fatalf("cyclic generic alias substitution = (%t, %t), want (true, false)", comparable, false)
+	}
+}
+
+
+func TestBuiltinTypeComparisonRejectsDuplicateRecordFields(t *testing.T) {
+	number := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	left := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "x", Type: number},
+		{Name: "x", Type: number},
+	}}
+	right := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "x", Type: number},
+		{Name: "y", Type: number},
+	}}
+	comparable, matches := compareBuiltinTypeWithBindings(left, right)
+	if !comparable || matches {
+		t.Fatalf("duplicate record fields = (%t, %t), want (true, false)", comparable, false)
+	}
+
+	duplicateRight := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "x", Type: number},
+		{Name: "x", Type: textType},
+	}}
+	comparable, matches = compareBuiltinTypeWithBindings(left, duplicateRight)
+	if !comparable || matches {
+		t.Fatalf("duplicate fields on both sides = (%t, %t), want (true, false)", comparable, false)
 	}
 }
