@@ -3262,3 +3262,8 @@ Added an independent graph-theory oracle for SCC decomposition and condensation-
 ## P42 follow-up (2026-12-05)
 
 The solver now uses SCC condensation topological order to prioritize lower-bound propagation and reverse topological order for upper-bound propagation, while retaining local worklist fixed-point processing inside cyclic components. This is an architectural scheduling improvement, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence) pending executable test evidence and broader runtime implementation.
+
+
+## P43 follow-up (2026-12-05)
+
+Optimized SCC adjacency deduplication from repeated list scans to set membership and added graph-shape benchmarks for chains, stars, and cycles. This is an internal performance improvement; overall project completion remains approximately 38% (33–43%, low confidence) until executable validation and broader language/runtime work progress.
