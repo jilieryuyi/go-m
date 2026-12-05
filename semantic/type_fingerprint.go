@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"sort"
 )
 
 // writeTypeFingerprint streams an unambiguous structural encoding to a writer.
@@ -32,7 +33,14 @@ func writeTypeFingerprintValue(dst io.Writer, typ Type, active map[*Type]bool) {
 	writeFingerprintOptionalType(dst, typ.Return, active)
 
 	writeFingerprintUint(dst, uint64(len(typ.Fields)))
-	for index := range typ.Fields {
+	// Record field declaration order does not affect structural compatibility.
+	// Encode fields in name order so equivalent record shapes share cache keys.
+	fieldOrder := make([]int, len(typ.Fields))
+	for index := range fieldOrder { fieldOrder[index] = index }
+	sort.SliceStable(fieldOrder, func(i, j int) bool {
+		return typ.Fields[fieldOrder[i]].Name < typ.Fields[fieldOrder[j]].Name
+	})
+	for _, index := range fieldOrder {
 		field := &typ.Fields[index]
 		writeFingerprintString(dst, field.Name)
 		writeFingerprintBool(dst, field.Optional)
