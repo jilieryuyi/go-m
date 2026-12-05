@@ -1,0 +1,67 @@
+package runtime
+
+import "fmt"
+
+// Validate checks the internal accounting invariants of a cache-retention
+// report. Candidate counts describe each ancestor independently and may repeat
+// the same logical member across candidates. Aggregate Retained is the number
+// actually merged, not the sum of candidate structural eligibility.
+func (report MemberValueCacheRetentionReport) Validate() error {
+	if len(report.CandidateReports) == 0 {
+		observed := report.Retained + report.Invalidated + report.MissingCurrent +
+			report.Ambiguous + report.MissingPrevious
+		if observed > report.PreviousValues {
+			return fmt.Errorf("cache report categories total %d exceeds previous values %d", observed, report.PreviousValues)
+		}
+		if report.EnvironmentRejected > 0 {
+			return fmt.Errorf("cache report without candidates has %d environment rejections", report.EnvironmentRejected)
+		}
+		return nil
+	}
+
+	var previous, invalidated, missingCurrent, ambiguous, missingPrevious int
+	var merged, environmentRejected int
+	for index, candidate := range report.CandidateReports {
+		categories := candidate.Retained + candidate.Invalidated + candidate.MissingCurrent +
+			candidate.Ambiguous + candidate.MissingPrevious
+		if categories != candidate.PreviousValues {
+			return fmt.Errorf("candidate %d categories total %d; previous values %d", index, categories, candidate.PreviousValues)
+		}
+		if candidate.Merged > candidate.Retained {
+			return fmt.Errorf("candidate %d merged %d values but only %d are structurally eligible", index, candidate.Merged, candidate.Retained)
+		}
+		if candidate.EnvironmentRejected > candidate.Retained {
+			return fmt.Errorf("candidate %d rejected %d values but only %d are structurally eligible", index, candidate.EnvironmentRejected, candidate.Retained)
+		}
+		if candidate.Merged > 0 && !candidate.EnvironmentMatched {
+			return fmt.Errorf("candidate %d merged values without a matching environment", index)
+		}
+		if candidate.EnvironmentRejected > 0 && candidate.EnvironmentMatched {
+			return fmt.Errorf("candidate %d both matched and rejected its environment", index)
+		}
+		if candidate.Merged > 0 && candidate.EnvironmentRejected > 0 {
+			return fmt.Errorf("candidate %d both merged and environment-rejected values", index)
+		}
+		previous += candidate.PreviousValues
+		invalidated += candidate.Invalidated
+		missingCurrent += candidate.MissingCurrent
+		ambiguous += candidate.Ambiguous
+		missingPrevious += candidate.MissingPrevious
+		merged += candidate.Merged
+		environmentRejected += candidate.EnvironmentRejected
+	}
+	if report.PreviousValues != previous {
+		return fmt.Errorf("aggregate previous values %d; candidate total %d", report.PreviousValues, previous)
+	}
+	if report.Invalidated != invalidated || report.MissingCurrent != missingCurrent ||
+		report.Ambiguous != ambiguous || report.MissingPrevious != missingPrevious {
+		return fmt.Errorf("aggregate invalidation/missing categories disagree with candidate totals")
+	}
+	if report.Retained != merged {
+		return fmt.Errorf("aggregate retained/merged values %d; candidate merged total %d", report.Retained, merged)
+	}
+	if report.EnvironmentRejected != environmentRejected {
+		return fmt.Errorf("aggregate environment rejections %d; candidate total %d", report.EnvironmentRejected, environmentRejected)
+	}
+	return nil
+}
