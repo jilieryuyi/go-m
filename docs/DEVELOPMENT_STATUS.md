@@ -11288,3 +11288,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added `IncrementalAnalysisPlan.ValidateCurrentSnapshot` for queued plans whose consumer retains only the target graph.
 - `ValidateSnapshots` now composes previous-snapshot provenance validation with target-snapshot validation.
 - Tests accept the target and its snapshot clone, and reject a separately rebuilt equivalent target and nil input.
+
+
+## P10-34 — Multi-edit session regression
+
+- Added a five-version edit-session test covering value changes, declaration addition, dependency rewiring, and subsequent edits.
+- Every adjacent transition validates its own plan against the exact source pair; retained plans from earlier transitions must reject later target snapshots.
+- This covers plan lifecycle correctness across repeated rebuild/publication, not concurrent mutation or persistent cross-process versioning.
