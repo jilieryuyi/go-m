@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -236,4 +237,23 @@ func validTableLineageRevisionCheckpointTransition(previous, next TableLineageRe
 	default:
 		return false
 	}
+}
+
+
+// ResumeCheckpoint loads a checkpoint and asks the coordinator to adopt its
+// generation. A missing checkpoint is reported as a normal lookup miss; stale
+// and terminal checkpoints are rejected by Resume.
+func (c *TableLineageRevisionCoordinator) ResumeCheckpoint(parent context.Context, store TableLineageRevisionCheckpointStore, executionContext string, generation uint64) (*TableLineageRevision, bool, error) {
+	if store == nil {
+		return nil, false, fmt.Errorf("revision checkpoint store must not be nil")
+	}
+	checkpoint, ok, err := store.Load(executionContext, generation)
+	if err != nil || !ok {
+		return nil, ok, err
+	}
+	revision, err := c.Resume(parent, checkpoint)
+	if err != nil {
+		return nil, true, err
+	}
+	return revision, true, nil
 }
