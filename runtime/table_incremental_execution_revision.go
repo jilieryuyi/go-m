@@ -1,0 +1,244 @@
+package runtime
+
+import (
+	"context"
+	"fmt"
+	"sync"
+)
+
+// TableIncrementalExecutionCheckpoint is one atomic persistence unit joining
+// the scheduler snapshot with the exact lineage revision that owns its writes.
+type TableIncrementalExecutionCheckpoint struct {
+	Run      TableIncrementalExecutionRunSnapshot
+	Revision TableLineageRevisionCheckpoint
+}
+
+// TableIncrementalExecutionCheckpointStore persists a run and its revision
+// identity together. Save must be atomic for a RunID.
+type TableIncrementalExecutionCheckpointStore interface {
+	SaveCheckpoint(TableIncrementalExecutionCheckpoint) error
+	LoadCheckpoint(runID string) (TableIncrementalExecutionCheckpoint, bool, error)
+}
+
+// MemoryTableIncrementalExecutionCheckpointStore is a process-local reference
+// implementation of the combined checkpoint contract.
+type MemoryTableIncrementalExecutionCheckpointStore struct {
+	mu sync.RWMutex
+	items map[string]TableIncrementalExecutionCheckpoint
+}
+
+func NewMemoryTableIncrementalExecutionCheckpointStore() *MemoryTableIncrementalExecutionCheckpointStore {
+	return &MemoryTableIncrementalExecutionCheckpointStore{items: make(map[string]TableIncrementalExecutionCheckpoint)}
+}
+
+func (s *MemoryTableIncrementalExecutionCheckpointStore) SaveCheckpoint(checkpoint TableIncrementalExecutionCheckpoint) error {
+	if s == nil {
+		return fmt.Errorf("incremental execution checkpoint store must not be nil")
+	}
+	if checkpoint.Run.RunID == "" {
+		return fmt.Errorf("incremental execution checkpoint run ID must not be empty")
+	}
+	if err := validateIncrementalRunSnapshot(checkpoint.Run); err != nil {
+		return err
+	}
+	if checkpoint.Run.RevisionExecutionContext != checkpoint.Revision.ExecutionContext ||
+		checkpoint.Run.RevisionGeneration != checkpoint.Revision.Generation {
+		return fmt.Errorf("run and revision checkpoint identities do not match")
+	}
+	if err := validateTableLineageRevisionCheckpoint(checkpoint.Revision); err != nil {
+		return err
+	}
+	copy := cloneTableIncrementalExecutionCheckpoint(checkpoint)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.items == nil {
+		s.items = make(map[string]TableIncrementalExecutionCheckpoint)
+	}
+	s.items[checkpoint.Run.RunID] = copy
+	return nil
+}
+
+func (s *MemoryTableIncrementalExecutionCheckpointStore) LoadCheckpoint(runID string) (TableIncrementalExecutionCheckpoint, bool, error) {
+	if s == nil {
+		return TableIncrementalExecutionCheckpoint{}, false, fmt.Errorf("incremental execution checkpoint store must not be nil")
+	}
+	if runID == "" {
+		return TableIncrementalExecutionCheckpoint{}, false, fmt.Errorf("run ID must not be empty")
+	}
+	s.mu.RLock()
+	checkpoint, ok := s.items[runID]
+	s.mu.RUnlock()
+	if !ok {
+		return TableIncrementalExecutionCheckpoint{}, false, nil
+	}
+	return cloneTableIncrementalExecutionCheckpoint(checkpoint), true, nil
+}
+
+func cloneTableIncrementalExecutionCheckpoint(in TableIncrementalExecutionCheckpoint) TableIncrementalExecutionCheckpoint {
+	return TableIncrementalExecutionCheckpoint{
+		Run: cloneIncrementalRunSnapshot(in.Run),
+		Revision: cloneTableLineageRevisionCheckpoint(in.Revision),
+	}
+}
+
+// BindRevision attaches one live revision to this run. The identity is copied
+// into the run snapshot so ordinary run persistence cannot lose the generation.
+func (r *TableIncrementalExecutionRun) BindRevision(revision *TableLineageRevision) error {
+	if r == nil || revision == nil {
+		return fmt.Errorf("execution run and lineage revision are required")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.revision != nil {
+		if r.revision == revision {
+			return nil
+		}
+		return fmt.Errorf("execution run is already bound to a lineage revision")
+	}
+	if r.snapshot.RevisionExecutionContext != "" &&
+		(r.snapshot.RevisionExecutionContext != revision.ExecutionContext() ||
+			r.snapshot.RevisionGeneration != revision.Generation()) {
+		return fmt.Errorf("lineage revision does not match restored run identity")
+	}
+	r.revision = revision
+	r.snapshot.RevisionExecutionContext = revision.ExecutionContext()
+	r.snapshot.RevisionGeneration = revision.Generation()
+	r.snapshot.UpdatedAt = timeNowUTC()
+	return nil
+}
+
+// BoundRevision returns the current in-process revision binding, if any.
+func (r *TableIncrementalExecutionRun) BoundRevision() (*TableLineageRevision, bool) {
+	if r == nil {
+		return nil, false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.revision, r.revision != nil
+}
+
+// CancelWithRevision cancels the scheduler first, then fences all subsequent
+// cache writes through the bound revision. A late worker completion is rejected
+// by the scheduler's existing terminal-state check.
+func (r *TableIncrementalExecutionRun) CancelWithRevision() error {
+	if r == nil {
+		return fmt.Errorf("execution run is nil")
+	}
+	if err := r.Cancel(); err != nil {
+		return err
+	}
+	r.mu.Lock()
+	revision := r.revision
+	r.mu.Unlock()
+	if revision != nil {
+		revision.Cancel()
+	}
+	return nil
+}
+
+// CommitRevision is the only successful completion path that publishes this
+// run's cache batch. It requires every scheduled task to have succeeded and
+// delegates the generation-fenced publish/invalidate transaction to Revision.
+func (r *TableIncrementalExecutionRun) CommitRevision(entries []TableLineageCacheEntry, obsoleteKeys []string, reason string) (TableLineageCacheInvalidation, error) {
+	result := TableLineageCacheInvalidation{Reason: reason, Requested: len(obsoleteKeys)}
+	if r == nil {
+		return result, fmt.Errorf("execution run is nil")
+	}
+	r.mu.Lock()
+	if r.snapshot.State != TableIncrementalRunSucceeded {
+		state := r.snapshot.State
+		r.mu.Unlock()
+		return result, fmt.Errorf("execution run must be succeeded before revision commit; state is %q", state)
+	}
+	revision := r.revision
+	if revision == nil ||
+		r.snapshot.RevisionExecutionContext != revision.ExecutionContext() ||
+		r.snapshot.RevisionGeneration != revision.Generation() {
+		r.mu.Unlock()
+		return result, fmt.Errorf("execution run has no matching lineage revision binding")
+	}
+	r.mu.Unlock()
+	return revision.Commit(entries, obsoleteKeys, reason)
+}
+
+// CheckpointWithRevision writes scheduler and revision state as one checkpoint
+// object. The store must implement atomic SaveCheckpoint; using separate stores
+// cannot provide cross-store crash atomicity.
+func (r *TableIncrementalExecutionRun) CheckpointWithRevision(store TableIncrementalExecutionCheckpointStore, state TableLineageRevisionCheckpointState, metadata map[string]string) error {
+	if r == nil || store == nil {
+		return fmt.Errorf("execution run and combined checkpoint store are required")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	revision := r.revision
+	if revision == nil ||
+		r.snapshot.RevisionExecutionContext != revision.ExecutionContext() ||
+		r.snapshot.RevisionGeneration != revision.Generation() {
+		return fmt.Errorf("execution run has no matching lineage revision binding")
+	}
+	revisionCheckpoint, err := revision.Checkpoint(state, metadata)
+	if err != nil {
+		return err
+	}
+	checkpoint := TableIncrementalExecutionCheckpoint{
+		Run: cloneIncrementalRunSnapshot(r.snapshot),
+		Revision: revisionCheckpoint,
+	}
+	return store.SaveCheckpoint(checkpoint)
+}
+
+// RestoreTableIncrementalExecutionRunWithRevision validates the scheduler
+// snapshot first, then adopts the exact cache generation from the revision
+// checkpoint. It never allocates a replacement generation during recovery.
+func RestoreTableIncrementalExecutionRunWithRevision(
+	parent context.Context,
+	checkpoint TableIncrementalExecutionCheckpoint,
+	schedule TableIncrementalExecutionSchedule,
+	coordinator *TableLineageRevisionCoordinator,
+	options TableIncrementalExecutionRecoveryOptions,
+) (*TableIncrementalExecutionRun, error) {
+	if checkpoint.Run.RevisionExecutionContext == "" || checkpoint.Run.RevisionGeneration == 0 {
+		return nil, fmt.Errorf("run checkpoint has no lineage revision identity")
+	}
+	if checkpoint.Run.RevisionExecutionContext != checkpoint.Revision.ExecutionContext ||
+		checkpoint.Run.RevisionGeneration != checkpoint.Revision.Generation {
+		return nil, fmt.Errorf("run and revision checkpoint identities do not match")
+	}
+	run, err := RestoreTableIncrementalExecutionRun(checkpoint.Run, schedule, options)
+	if err != nil {
+		return nil, err
+	}
+	revision, err := coordinator.Resume(parent, checkpoint.Revision)
+	if err != nil {
+		return nil, err
+	}
+	if err := run.BindRevision(revision); err != nil {
+		revision.Cancel()
+		return nil, err
+	}
+	return run, nil
+}
+
+// RestoreTableIncrementalExecutionRunFromStore loads a combined checkpoint and
+// returns found=false for an ordinary missing-run lookup.
+func RestoreTableIncrementalExecutionRunFromStore(
+	parent context.Context,
+	store TableIncrementalExecutionCheckpointStore,
+	runID string,
+	schedule TableIncrementalExecutionSchedule,
+	coordinator *TableLineageRevisionCoordinator,
+	options TableIncrementalExecutionRecoveryOptions,
+) (*TableIncrementalExecutionRun, bool, error) {
+	if store == nil {
+		return nil, false, fmt.Errorf("incremental execution checkpoint store must not be nil")
+	}
+	checkpoint, found, err := store.LoadCheckpoint(runID)
+	if err != nil || !found {
+		return nil, found, err
+	}
+	run, err := RestoreTableIncrementalExecutionRunWithRevision(parent, checkpoint, schedule, coordinator, options)
+	if err != nil {
+		return nil, true, err
+	}
+	return run, true, nil
+}
