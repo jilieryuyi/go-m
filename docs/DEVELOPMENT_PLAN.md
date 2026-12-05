@@ -5003,3 +5003,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Exercise EOF cleanup for all six join kinds.
 - Assert exactly-once probe read/close and stable repeated EOF behavior.
 - Next: broaden retry/cancellation coverage to semantic fallback candidate comparisons and run the complete Go validation matrix on an exact HEAD.
+
+
+## P8-217 — Semantic fallback comparison retry
+
+- Cover cancellation during List-valued composite-key equality in the non-scalar hash fallback.
+- Assert transactional candidate cursor behavior and retry without duplicate source production.
+- Next: extend the same invariant to multiple fallback candidates and Full Outer unmatched-right tail publication; resolve exact-HEAD CI and run full Go validation.
