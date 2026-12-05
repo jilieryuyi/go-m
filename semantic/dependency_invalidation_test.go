@@ -190,3 +190,86 @@ func TestDependencyGraphStableIdentityRetainsDuplicateDeclarations(t *testing.T)
 		t.Fatalf("AffectedByIdentities(Main!A) = %d declarations, want 2", len(affected))
 	}
 }
+
+
+func buildDependencyGraphFromSource(t *testing.T, source string) *DependencyGraph {
+	t.Helper()
+	program := parseDependencyProgram(t, source)
+	return BuildDependencyGraph(program, Resolve(program))
+}
+
+func TestCompareDependencyGraphsClassifiesStructuralAndDependencyChanges(t *testing.T) {
+	oldGraph := buildDependencyGraphFromSource(t, "section Main; A = B; B = 1; Keep = 9;")
+	newGraph := buildDependencyGraphFromSource(t, "section Main; Header = 0; A = C; B = 1; C = 2; Keep = 9;")
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+
+	if len(diff.Added) != 2 || diff.Added[0].Identity != (MemberIdentity{Section: "Main", Member: "C"}) ||
+		diff.Added[1].Identity != (MemberIdentity{Section: "Main", Member: "Header"}) {
+		t.Fatalf("Added = %#v; want C and Header in identity order", diff.Added)
+	}
+	if len(diff.Modified) != 1 || diff.Modified[0].Identity.Member != "A" {
+		t.Fatalf("Modified = %#v; want A", diff.Modified)
+	}
+	if len(diff.DependenciesChanged) != 1 || diff.DependenciesChanged[0].Identity.Member != "A" {
+		t.Fatalf("DependenciesChanged = %#v; want A", diff.DependenciesChanged)
+	}
+	if len(diff.Removed) != 0 || len(diff.Ambiguous) != 0 {
+		t.Fatalf("unexpected Removed/Ambiguous: %#v / %#v", diff.Removed, diff.Ambiguous)
+	}
+	affected := diff.AffectedMembers(oldGraph, newGraph)
+	want := []string{"A", "B", "C"}
+	if len(affected) != len(want) {
+		t.Fatalf("AffectedMembers = %#v; want A, B, C", affected)
+	}
+	for index, name := range want {
+		if affected[index].Name.Name != name {
+			t.Fatalf("AffectedMembers[%d] = %s, want %s", index, affected[index].Name.Name, name)
+		}
+	}
+}
+
+func TestCompareDependencyGraphsIgnoresSourceOffsetShifts(t *testing.T) {
+	oldGraph := buildDependencyGraphFromSource(t, "section Main; A = 1; B = A + 2;")
+	newGraph := buildDependencyGraphFromSource(t, "section Main; Header = 0; A = 1; B = A + 2;")
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	if len(diff.Added) != 1 || diff.Added[0].Identity.Member != "Header" {
+		t.Fatalf("Added = %#v; want Header only", diff.Added)
+	}
+	if len(diff.Modified) != 0 || len(diff.DependenciesChanged) != 0 || len(diff.Removed) != 0 {
+		t.Fatalf("source offset shift caused false changes: %#v", diff)
+	}
+}
+
+func TestCompareDependencyGraphsPreservesConsumersOfRemovedMembers(t *testing.T) {
+	oldGraph := buildDependencyGraphFromSource(t, "section Main; A = B + 1; B = 41; C = 9;")
+	newGraph := buildDependencyGraphFromSource(t, "section Main; A = B + 1; C = 9;")
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	if len(diff.Removed) != 1 || diff.Removed[0].Identity.Member != "B" {
+		t.Fatalf("Removed = %#v; want B", diff.Removed)
+	}
+	affected := diff.AffectedMembers(oldGraph, newGraph)
+	if len(affected) != 1 || affected[0].Name.Name != "A" {
+		t.Fatalf("AffectedMembers after removing B = %#v; want current A", affected)
+	}
+}
+
+func TestCompareDependencyGraphsMarksDuplicateIdentitiesAmbiguous(t *testing.T) {
+	oldGraph := buildDependencyGraphFromSource(t, "section Main; A = 1; A = 2;")
+	newGraph := buildDependencyGraphFromSource(t, "section Main; A = 1;")
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	if len(diff.Ambiguous) != 1 || diff.Ambiguous[0] != (MemberIdentity{Section: "Main", Member: "A"}) {
+		t.Fatalf("Ambiguous = %#v; want Main!A", diff.Ambiguous)
+	}
+	if len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged) != 0 {
+		t.Fatalf("ambiguous identity was automatically classified: %#v", diff)
+	}
+}
+
+func TestCompareDependencyGraphsDetectsAttributesAndSharedChanges(t *testing.T) {
+	oldGraph := buildDependencyGraphFromSource(t, "section Main; A = 1;")
+	newGraph := buildDependencyGraphFromSource(t, "section Main; shared A = 1;")
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	if len(diff.Modified) != 1 || diff.Modified[0].Identity.Member != "A" {
+		t.Fatalf("Shared modifier change not detected: %#v", diff.Modified)
+	}
+}
