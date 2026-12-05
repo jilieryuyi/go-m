@@ -3174,3 +3174,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Constraint fingerprints now encode each bound once, sort by canonical bytes, and feed those same bytes into the final SHA-256 hash. This removes per-bound digest/hex allocations and the second recursive type traversal.
 - Added deterministic shared-subtree encoding coverage and clarified benchmark labels.
 - Formatting, full tests, race tests, and benchmarks have not been run in this session.
+
+
+## P9-22 — Canonical provenance-list merge (2026-12-05)
+
+- Added a linear two-way merge for canonical, sorted provenance lists, deduplicating overlaps without a temporary map or split/sort pass.
+- Retained the existing normalization fallback for non-canonical diagnostic inputs.
+- Added regression cases for overlap, disjoint lists, single/list merging, unspecified values, malformed ordering, duplicate entries, whitespace, and separators.
+- Implementation and tests are committed; performance and test results remain pending a usable CI runner.
