@@ -124,6 +124,33 @@ func TestBuiltinTypeComparatorExercisesNestedShapes(t *testing.T) {
 	}
 }
 
+func TestBuiltinConformanceRejectsArityNamesAndOptionalityDrift(t *testing.T) {
+	primitive := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	function := func(parameters ...semantic.FunctionTypeParameter) semantic.Type {
+		result := semantic.Type{Kind: semantic.TypeFunction, Parameters: parameters, Return: &primitive}
+		return result
+	}
+	required := semantic.FunctionTypeParameter{Name: "value", Type: primitive}
+	optional := semantic.FunctionTypeParameter{Name: "value", Type: primitive, Optional: true}
+	otherName := semantic.FunctionTypeParameter{Name: "item", Type: primitive}
+	tests := []struct {
+		name string
+		expected, actual semantic.Type
+	}{
+		{"parameter arity", function(required), function(required, optional)},
+		{"parameter name", function(required), function(otherName)},
+		{"optional parameter", function(required), function(optional)},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			comparable, matches := compareBuiltinTypeWithBindings(test.expected, test.actual)
+			if !comparable || matches {
+				t.Fatalf("comparison = (%t, %t), want (true, false)", comparable, matches)
+			}
+		})
+	}
+}
+
 func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T) {
 	registry, err := semantic.StandardLibraryRegistry()
 	if err != nil {
@@ -166,6 +193,13 @@ func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T)
 		}
 		if descriptor.Signature == nil {
 			t.Errorf("semantic builtin %q: semantic signature is missing", descriptor.Name)
+			continue
+		}
+		if descriptor.Category != moduleName {
+			t.Errorf("semantic builtin %q: category = %q, runtime module = %q", descriptor.Name, descriptor.Category, moduleName)
+		}
+		if err := native.validateSignature(); err != nil {
+			t.Errorf("semantic builtin %q: invalid runtime signature: %v", descriptor.Name, err)
 			continue
 		}
 		runtimeSignature := native.FunctionType()
