@@ -1403,3 +1403,87 @@ shared Third = 3;
 		}
 	}
 }
+
+
+func TestIncrementalSessionEditRevertRespectsAncestorHistoryEviction(t *testing.T) {
+	t.Run("reuses compatible value before eviction", func(t *testing.T) {
+		environment := NewEnvironment(nil)
+		options := EvaluationSessionOptions{MaxCacheHistoryVersions: 3}
+		original := parseSessionProgram(t, `section Main; shared A = 10;`)
+		session, err := NewEvaluationSession(nil, original, environment, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := session.Evaluate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil || !found {
+			t.Fatalf("force original A: found=%v err=%v", found, err)
+		}
+
+		for revision, literal := range map[uint64]string{2: "20", 3: "30"} {
+			edited := parseSessionProgram(t, fmt.Sprintf(`section Main; shared A = %s;`, literal))
+			session, _, _, err = NewIncrementalEvaluationSessionWithOptions(session, edited, environment, revision, options)
+			if err != nil {
+				t.Fatalf("create revision %d: %v", revision, err)
+			}
+		}
+
+		reverted := parseSessionProgram(t, `section Main; shared A = 10;`)
+		restored, _, report, err := NewIncrementalEvaluationSessionWithOptions(session, reverted, environment, 4, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.SourceRevision != 1 || report.InheritanceDepth != 2 || report.Retained != 1 {
+			t.Fatalf("revert inheritance report = %+v; want revision 1 at depth 2 with one retained value", report)
+		}
+		if got := restored.Stats().ReusedMembers; got != 1 {
+			t.Fatalf("restored reused members = %d; want 1", got)
+		}
+		if got := len(restored.CacheHistory()); got > options.MaxCacheHistoryVersions {
+			t.Fatalf("restored history length = %d; limit %d", got, options.MaxCacheHistoryVersions)
+		}
+	})
+
+	t.Run("does not reuse value after eviction", func(t *testing.T) {
+		environment := NewEnvironment(nil)
+		options := EvaluationSessionOptions{MaxCacheHistoryVersions: 2}
+		original := parseSessionProgram(t, `section Main; shared A = 10;`)
+		session, err := NewEvaluationSession(nil, original, environment, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		value, err := session.Evaluate()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, found, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil || !found {
+			t.Fatalf("force original A: found=%v err=%v", found, err)
+		}
+
+		for revision, literal := range map[uint64]string{2: "20", 3: "30", 4: "40"} {
+			edited := parseSessionProgram(t, fmt.Sprintf(`section Main; shared A = %s;`, literal))
+			session, _, _, err = NewIncrementalEvaluationSessionWithOptions(session, edited, environment, revision, options)
+			if err != nil {
+				t.Fatalf("create revision %d: %v", revision, err)
+			}
+			if got := len(session.CacheHistory()); got > options.MaxCacheHistoryVersions {
+				t.Fatalf("revision %d history length = %d; limit %d", revision, got, options.MaxCacheHistoryVersions)
+			}
+		}
+
+		reverted := parseSessionProgram(t, `section Main; shared A = 10;`)
+		restored, _, report, err := NewIncrementalEvaluationSessionWithOptions(session, reverted, environment, 5, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if report.Retained != 0 || restored.Stats().ReusedMembers != 0 {
+			t.Fatalf("revert after eviction unexpectedly reused a value: report=%+v stats=%+v",
+				report, restored.Stats())
+		}
+		if got := len(restored.CacheHistory()); got != options.MaxCacheHistoryVersions {
+			t.Fatalf("restored history length = %d; want limit %d", got, options.MaxCacheHistoryVersions)
+		}
+	})
+}
