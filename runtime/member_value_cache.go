@@ -94,6 +94,8 @@ type MemberValueCacheRetentionReport struct {
 	MissingCurrent int
 	Ambiguous      int
 	MissingPrevious int
+	EnvironmentMatched bool
+	EnvironmentRejected int
 }
 
 // RetainUnchanged creates a cache containing only values whose identities still
