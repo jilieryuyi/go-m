@@ -103,6 +103,30 @@ func genericTypeVariableNames(typ Type) []string {
  visit(typ)
  return names
 }
+// genericCallbackEvidenceVariableNames returns variables that can be
+// constrained by a callback's covariant result positions. Callback parameter
+// domains are contravariant and must not be treated as evidence.
+func genericCallbackEvidenceVariableNames(callback Type) []string {
+	if callback.Kind != TypeFunction || callback.Return == nil { return nil }
+	seen := make(map[string]bool)
+	var names []string
+	var visit func(Type)
+	visit = func(current Type) {
+		if current.Kind == TypeVariable {
+			if current.Name != "" && !seen[current.Name] { seen[current.Name] = true; names = append(names, current.Name) }
+			return
+		}
+		if current.Item != nil { visit(*current.Item) }
+		if current.Row != nil { visit(*current.Row) }
+		if current.Return != nil { visit(*current.Return) }
+		for _, field := range current.Fields { visit(field.Type) }
+		// Nested function parameter positions reverse variance and do not
+		// contribute callback result evidence.
+	}
+	visit(*callback.Return)
+	return names
+}
+
 // genericConstraintMismatchPath reports the first structural location at which
 // two concrete pieces of generic evidence disagree. An empty result means
 // the conflict is not attributable to a record field.
