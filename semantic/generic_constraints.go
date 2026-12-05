@@ -242,10 +242,10 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 					// Long propagation chains should not retain every processed
 					// queue slot when only a small frontier remains pending.
 					if cursor > 1024 && cursor*2 >= len(queue) {
-						remaining := copy(queue, queue[cursor:])
+						remaining := copy(queue, queue[cursor+1:])
 						queue = queue[:remaining]
 						// The loop increments cursor after this arc finishes; use -1
-						// so the first retained pending entry is not skipped.
+						// so the first retained pending entry is processed at index zero.
 						cursor = -1
 					}
 					queue = append(queue, nextArc)
