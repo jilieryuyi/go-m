@@ -266,3 +266,15 @@ func TestTableLineageResultCacheKeyUsesUnambiguousLengthEncoding(t *testing.T) {
 	if third == fourth { t.Fatalf("embedded NUL bytes produced the same key: %q", third) }
 	if first == third || second == fourth { t.Fatal("literal escape text and NUL bytes must encode differently") }
 }
+
+
+func TestInvalidateTableLineageGraphNodesRejectsTypedNilCache(t *testing.T) {
+	var cache *MemoryTableLineageResultCache
+	graph := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "out", NodeID: "root"}},
+		Nodes: []ColumnLineageGraphNode{{ID: "root", PlanNodeID: "p", Operation: "Source", Column: "out", Terminal: true}},
+	}
+	if _, err := InvalidateTableLineageGraphNodes(cache, graph, []string{"root"}, "ctx", "test"); err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+}
