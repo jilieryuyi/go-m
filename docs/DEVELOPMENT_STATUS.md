@@ -8693,3 +8693,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Defined `TableLineageResultCacheBatchWriter.SetMany` as an all-or-nothing contract: errors must leave both new and pre-existing values unchanged.
 - Clarified that per-batch atomicity does not imply whole-lifecycle serialization for competing revisions; same-context callers must currently coordinate externally.
 - Tests are committed but not executed in this environment.
+
+
+## P7-733 — Lineage revision generation exhaustion (2026-12-05)
+
+- Added a regression for the maximum `uint64` generation boundary in `MemoryTableLineageResultCache`.
+- Verified that `BeginRevision` rejects a further allocation without wrapping, returning a generation, or changing the current token.
+- Verified that the existing maximum-generation token remains valid for its guarded publication operation.
+- This is a defensive concurrency-boundary regression; it does not increase M language compatibility. No local Go test, race, vet, or formatting command was run in this session. Exact-HEAD CI remains unverified.
