@@ -5,11 +5,6 @@ import (
 	"path/filepath"
 )
 
-type TableIncrementalTaskCompletionManifestReadWriter interface {
-	TableIncrementalTaskCompletionManifestStore
-	TableIncrementalTaskCompletionManifestPublisher
-}
-
 // acquireTaskOperationRunFileBarrier coordinates producer batches and audits
 // across processes when both durable stores share one directory. It deliberately
 // reuses the execution file store's O_EXCL lock protocol and stale-lock policy.
