@@ -9109,3 +9109,16 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - No automatic stale-lock stealing or PID/age-based liveness inference is implemented. Operators must independently verify process state before manual stale-lock removal.
 - Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
 
+
+
+## P7-770 — Durable immutable audit snapshot history (2026-12-05)
+
+- Added `SaveAuditSnapshot`, `LoadAuditSnapshot`, and `ListAuditSnapshots` to the file-backed execution store.
+- Audit reports are stored as versioned JSON envelopes under a path derived from hashed RunID and validated report digest; caller-controlled identifiers are not used as raw path components.
+- Writes are serialized by the existing run lock and use a private temporary file, file sync, atomic rename, and directory sync.
+- Repeated identical saves are idempotent; a digest collision with different serialized report content is rejected.
+- Loads validate envelope version/checksum, report identity, sorted unique task IDs and operation keys, and total operation count. Returned reports are detached copies.
+- The envelope checksum verifies persisted report bytes; semantic SnapshotDigest still identifies the journal/report input from the original audit and cannot be independently recomputed from the report alone because journal records are not embedded.
+- Added round-trip, idempotence, list, detached-copy, malformed identity, and corruption tests.
+- Exact-HEAD gofmt, unit tests, race detector, vet, and CI remain unverified; no passing result is claimed.
+
