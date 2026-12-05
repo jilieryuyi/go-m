@@ -8947,3 +8947,12 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 
 
 - P7-755 CI observation: workflow runs #7870–#7872 concluded as failed, but GitHub exposed no job steps/log URL and the job-log endpoint returned BlobNotFound. Cause unknown; exact-HEAD test/race/vet/gofmt status remains unverified.
+
+
+## P7-756 — Bounded, cancellable task-result scans (2026-12-05)
+
+- Added callback-driven `ScanTableIncrementalTaskResults` over the optional pager, yielding detached records without accumulating the complete run journal.
+- Pins and validates the first page's SnapshotID, verifies RunID and strict key ordering, and rejects oversized pages, empty snapshot IDs, and repeated cursors.
+- Supports context cancellation before each page and visitor call, plus immediate visitor-error propagation.
+- Returns a scan summary with snapshot ID, page count, and record count. This bounds consumer memory but does not create a transactional/distributed snapshot; writers should be fenced for exhaustive scans.
+- Added streaming, ordering, cancellation, early-stop, and argument-validation tests. Exact-HEAD tests/race/vet/gofmt/CI remain unverified.
