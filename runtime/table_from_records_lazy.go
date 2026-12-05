@@ -74,7 +74,7 @@ func (it *recordsTableIterator) Next(context *EvaluationContext) (Value, bool, e
 		return Value{}, false, fmt.Errorf("Table.FromRecords item %d allocation: %w", it.index, err)
 	}
 	fields := make([]RecordField, len(it.columns))
-	for _, column := range it.columns {
+	for columnIndex, column := range it.columns {
 		value, found, fieldErr := record.FieldWithContext(column.Name, context)
 		if fieldErr != nil {
 			return it.fail(fmt.Errorf("Table.FromRecords item %d field %q: %w", it.index, column.Name, fieldErr))
