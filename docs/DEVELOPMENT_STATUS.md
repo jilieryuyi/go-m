@@ -10130,3 +10130,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Cached scalar values from a compatible prior session are reported as completed and Reused=true; changed members remain pending until demanded.
 - Added tests for non-forcing pending snapshots, successful dependency evaluation, permanent member failure, and incremental reuse versus recomputation.
 - This is an observation API over the existing lazy member thunks; it does not change evaluation order, cycle semantics, or introduce eager scheduling.
+
+## P55 — Affected SCC recomputation plans (2026-12-05)
+
+- Added EvaluationSession.AffectedDependencyComponents(changed...), resolving stable member identities through the session-owned graph and selecting their transitive reverse-dependency closure.
+- The returned plan preserves dependency-first order and includes an entire SCC whenever any member is affected; duplicate and unknown identities are harmless.
+- Returned component/member slices are detached. An empty or unknown-only change set produces no plan.
+- Added tests covering a changed member in a cyclic A/B SCC, its downstream consumer C, duplicate/unknown identities, independent D→E closure, ordering, and detached results.
+- This API is planning-only: it reports the precise affected SCC set but does not eagerly execute it or alter the existing demand-driven evaluator.
