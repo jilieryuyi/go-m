@@ -2457,3 +2457,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-152: isolated GroupIncremental accumulator Add, Result, and RetainedBytes callback panics; added regressions verifying owned accumulators close exactly once and temporary working-set reservations return to zero. Exact-HEAD validation pending.
+
+
+- P8-153: added panic boundaries for upstream TableRowIterator.Next and Close callbacks, routed iterator wrappers through the boundaries, and added lazy-source regressions for panic conversion and exactly-once close. Exact-HEAD validation pending.
