@@ -15,9 +15,24 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	if pattern.Kind == TypeVariable {
 		if pattern.Name == "" { return false }
 		if actual.Kind == TypeUnknown { return true }
-		if actual.Kind == TypeVariable { return actual.Name == pattern.Name }
+		if actual.Kind == TypeVariable {
+			if actual.Name == pattern.Name { return true }
+			if bound, exists := variables[actual.Name]; exists {
+				actual = substituteTypeVariables(bound, variables)
+				if actual.Kind == TypeUnknown { return true }
+			} else {
+				if _, alreadyBound := variables[pattern.Name]; alreadyBound {
+					// An unresolved alias contributes no new concrete evidence.
+					return true
+				}
+				variables[pattern.Name] = cloneType(actual)
+				return true
+			}
+		}
+		actual = substituteTypeVariables(actual, variables)
 		if typeContainsVariable(actual, pattern.Name) { return false }
 		if previous, exists := variables[pattern.Name]; exists {
+			previous = substituteTypeVariables(previous, variables)
 			if previous.Kind == TypeUnknown { variables[pattern.Name] = cloneType(actual); return true }
 			if actual.Kind == TypeUnknown { return true }
 			if previous.Kind == TypeAny || actual.Kind == TypeAny { variables[pattern.Name] = AnyType(); return true }
@@ -53,8 +68,6 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) { return false }
 		for index := range pattern.Parameters {
-			// Callback-local parameter names are chosen by the lambda author;
-			// only their positional type and optionality constrain inference.
 			if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
 			if !unifyTypeVariablesInto(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
 		}
@@ -67,7 +80,6 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 		return pattern.Kind == actual.Kind
 	}
 }
-
 
 // typeContainsVariable reports whether a type tree refers to the named
 // generic variable. Binding T to a structure containing T would create an
@@ -191,19 +203,28 @@ func unifyCovariantTypeVariables(pattern, actual Type, variables map[string]Type
 }
 
 // substituteTypeVariables returns a detached type tree with all known generic
-// variables replaced. Unresolved variables become unknown, not any: lack of
-// evidence must not silently widen a contract to arbitrary values.
+// variables replaced. Alias chains are resolved transitively; unresolved or
+// cyclic aliases become unknown rather than recursing indefinitely.
 func substituteTypeVariables(source Type, variables map[string]Type) Type {
+	return substituteTypeVariablesSeen(source, variables, make(map[string]bool))
+}
+
+func substituteTypeVariablesSeen(source Type, variables map[string]Type, active map[string]bool) Type {
 	if source.Kind == TypeVariable {
-		if value, ok := variables[source.Name]; ok { return cloneType(value) }
-		return UnknownType()
+		if active[source.Name] { return UnknownType() }
+		value, ok := variables[source.Name]
+		if !ok { return UnknownType() }
+		active[source.Name] = true
+		resolved := substituteTypeVariablesSeen(value, variables, active)
+		delete(active, source.Name)
+		return resolved
 	}
 	result := cloneType(source)
-	if result.Item != nil { item := substituteTypeVariables(*result.Item, variables); result.Item = &item }
-	if result.Row != nil { row := substituteTypeVariables(*result.Row, variables); result.Row = &row }
-	if result.Return != nil { returned := substituteTypeVariables(*result.Return, variables); result.Return = &returned }
-	for index := range result.Fields { result.Fields[index].Type = substituteTypeVariables(result.Fields[index].Type, variables) }
-	for index := range result.Parameters { result.Parameters[index].Type = substituteTypeVariables(result.Parameters[index].Type, variables) }
+	if result.Item != nil { item := substituteTypeVariablesSeen(*result.Item, variables, active); result.Item = &item }
+	if result.Row != nil { row := substituteTypeVariablesSeen(*result.Row, variables, active); result.Row = &row }
+	if result.Return != nil { returned := substituteTypeVariablesSeen(*result.Return, variables, active); result.Return = &returned }
+	for index := range result.Fields { result.Fields[index].Type = substituteTypeVariablesSeen(result.Fields[index].Type, variables, active) }
+	for index := range result.Parameters { result.Parameters[index].Type = substituteTypeVariablesSeen(result.Parameters[index].Type, variables, active) }
 	return result
 }
 
