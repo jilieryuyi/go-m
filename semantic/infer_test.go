@@ -5,6 +5,7 @@ import (
 
 	"github.com/jilieryuyi/go-m/ast"
 	"github.com/jilieryuyi/go-m/parser"
+	"github.com/jilieryuyi/go-m/token"
 )
 
 func inferSource(t *testing.T, source string) (*ast.Program, *TypeInference) {
@@ -274,4 +275,19 @@ func TestInferTypesEachExpressionInvocation(t *testing.T) {
 		t.Fatalf("each invocation type = %s; diagnostics=%#v", got.String(), inferred.Diagnostics)
 	}
 	if len(inferred.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", inferred.Diagnostics) }
+}
+
+
+func TestInferTypesTableItemAccessReturnsRowType(t *testing.T) {
+	target := &ast.Identifier{Name:"rows"}
+	index := &ast.Literal{Kind:token.Number, Value:"0"}
+	expression := &ast.ItemAccessExpr{Target:target, Item:index}
+	row := Type{Kind:TypeRecord, Fields:[]TypeField{{Name:"Value", Type:primitive("number")}}}
+	result := &TypeInference{Types:map[ast.Expr]Type{target:{Kind:TypeTable, Row:typePointer(row)}}}
+	in := typeInferencer{result:result, active:make(map[ast.Node]bool), declarations:make(map[ast.Node]Type)}
+	got := in.infer(expression)
+	if got.Kind != TypeRecord || len(got.Fields) != 1 || got.Fields[0].Name != "Value" || got.Fields[0].Type.String() != "number" {
+		t.Fatalf("table item type = %s", got.String())
+	}
+	if len(result.Diagnostics) != 0 { t.Fatalf("diagnostics = %#v", result.Diagnostics) }
 }
