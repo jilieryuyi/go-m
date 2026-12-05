@@ -151,6 +151,10 @@ func TestEvaluationSessionForwardsExpressionContextAndRetriesBudgetFailure(t *te
 }
 
 
+type memberCacheTestCallable struct{}
+
+func (memberCacheTestCallable) Call([]Value) Value { return NullValue() }
+
 func TestMemberValueCacheAcceptsOnlyDetachedScalarValues(t *testing.T) {
 	cache := NewMemberValueCache()
 	identity := semantic.MemberIdentity{Section: "Main", Member: "N"}
@@ -164,7 +168,7 @@ func TestMemberValueCacheAcceptsOnlyDetachedScalarValues(t *testing.T) {
 	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "List"}, ListValue(NumberFromInt64(1))); !errors.Is(err, ErrValueNotReusable) {
 		t.Fatalf("list cache error = %v, want ErrValueNotReusable", err)
 	}
-	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "Function"}, FunctionValue(testCallable{})); !errors.Is(err, ErrValueNotReusable) {
+	if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: "Function"}, FunctionValue(memberCacheTestCallable{})); !errors.Is(err, ErrValueNotReusable) {
 		t.Fatalf("function cache error = %v, want ErrValueNotReusable", err)
 	}
 }
