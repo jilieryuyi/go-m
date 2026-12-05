@@ -1,10 +1,13 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
 )
+
+var ErrTableLineageRevisionCheckpointTransition = errors.New("invalid lineage revision checkpoint state transition")
 
 // TableLineageRevisionCheckpointState describes the durable lifecycle phase
 // recorded for one revision.
@@ -63,7 +66,11 @@ func (s *MemoryTableLineageRevisionCheckpointStore) Save(checkpoint TableLineage
 	if s.checkpoints == nil {
 		s.checkpoints = make(map[string]TableLineageRevisionCheckpoint)
 	}
-	s.checkpoints[tableLineageRevisionCheckpointKey(checkpoint.ExecutionContext, checkpoint.Generation)] = copy
+	key := tableLineageRevisionCheckpointKey(checkpoint.ExecutionContext, checkpoint.Generation)
+	if previous, exists := s.checkpoints[key]; exists && !validTableLineageRevisionCheckpointTransition(previous.State, checkpoint.State) {
+		return fmt.Errorf("%w: %s -> %s", ErrTableLineageRevisionCheckpointTransition, previous.State, checkpoint.State)
+	}
+	s.checkpoints[key] = copy
 	return nil
 }
 
@@ -193,4 +200,22 @@ func (r *TableLineageRevision) SaveCheckpoint(store TableLineageRevisionCheckpoi
 		return err
 	}
 	return store.Save(checkpoint)
+}
+
+
+// validTableLineageRevisionCheckpointTransition permits idempotent updates,
+// forward progress, and cancellation before commit. Terminal states cannot
+// transition to a different state.
+func validTableLineageRevisionCheckpointTransition(previous, next TableLineageRevisionCheckpointState) bool {
+	if previous == next {
+		return true
+	}
+	switch previous {
+	case TableLineageRevisionCheckpointRunning:
+		return next == TableLineageRevisionCheckpointPrepared || next == TableLineageRevisionCheckpointCancelled
+	case TableLineageRevisionCheckpointPrepared:
+		return next == TableLineageRevisionCheckpointCommitted || next == TableLineageRevisionCheckpointCancelled
+	default:
+		return false
+	}
 }
