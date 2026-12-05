@@ -1,8 +1,11 @@
 package semantic
 
-import "testing"
+import (
+	"sort"
+	"testing"
 
 	"github.com/jilieryuyi/go-m/ast"
+)
 
 func TestCompareDependencyGraphsReportsPreciseDirectEdgeChanges(t *testing.T) {
 	previousProgram := parseDependencyProgram(t, `section Main;
