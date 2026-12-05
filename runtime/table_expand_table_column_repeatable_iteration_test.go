@@ -27,7 +27,7 @@ func TestExpandTableColumnReopensOuterAndNestedSourcesForEachTraversal(t *testin
 
 	outer, err := NewLazyTable([]TableColumn{{Name: "id"}, {Name: "matches"}}, func() (TableRowIterator, error) {
 		outerOpens++
-		return &multiSourceLifecycleIterator{
+		return &p8193CountingRowsIterator{
 			rows: []Value{mustRecord(t,
 				RecordField{Name: "id", Value: NumberFromInt64(7)},
 				RecordField{Name: "matches", Value: TableValue(nested)},
