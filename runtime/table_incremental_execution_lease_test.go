@@ -19,7 +19,7 @@ func TestIncrementalExecutionTaskLeaseFencesExpiredWorker(t *testing.T) {
 		t.Fatalf("invalid first lease: %#v", first)
 	}
 
-	renewed, err := run.RenewTaskLease(first, time.Second)
+	renewed, err := run.RenewTaskLease(first, 40*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,4 +81,33 @@ func TestIncrementalExecutionTaskLeaseRequiresValidArguments(t *testing.T) {
 	if _, ok, err := run.ClaimReadyTaskWithLease("worker", 0); err == nil || ok {
 		t.Fatal("non-positive lease duration should be rejected")
 	}
+}
+
+func TestIncrementalExecutionTaskLeaseSnapshotRecoveryClearsOldOwner(t *testing.T) {
+	schedule := incrementalTestSchedule()
+	run, err := NewTableIncrementalExecutionRun("lease-recovery", schedule)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lease, ok, err := run.ClaimReadyTaskWithLease("worker-before-restart", time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("claim = %#v, %v, %v", lease, ok, err)
+	}
+	snapshot := run.Snapshot()
+	if err := validateIncrementalRunSnapshot(snapshot); err != nil {
+		t.Fatalf("leased snapshot is invalid: %v", err)
+	}
+	restored, err := RestoreTableIncrementalExecutionRun(snapshot, schedule, TableIncrementalExecutionRecoveryOptions{RecoverRunningTasks:true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range restored.Snapshot().Tasks {
+		if task.PlanNodeID == lease.PlanNodeID {
+			if task.State != TableIncrementalTaskReady || task.LeaseOwner != "" || task.LeaseToken != 0 || task.LeaseExpiresAt != nil {
+				t.Fatalf("recovered task retained old lease: %#v", task)
+			}
+			return
+		}
+	}
+	t.Fatalf("restored task %q not found", lease.PlanNodeID)
 }
