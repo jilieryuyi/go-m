@@ -154,7 +154,13 @@ func BenchmarkBuildTableLineageGraphRevisionExecutionScheduleGeneratedMultiOutpu
 				// Add every remaining lower-index dependency. The chain already
 				// exists, so these edges increase fan-in without introducing cycles.
 				for i := 1; i < 96; i++ {
-					nextInput := 1
+					nodeID := fmt.Sprintf("shared-%03d", i)
+					nextInput := 0
+					for _, edge := range graph.Edges {
+						if edge.From == nodeID {
+							nextInput++
+						}
+					}
 					for dependency := 0; dependency < i-1; dependency++ {
 						alreadyPresent := false
 						for _, edge := range graph.Edges {
