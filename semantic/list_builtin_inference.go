@@ -16,7 +16,7 @@ func (in *typeInferencer) specializeListBuiltinInvocation(
 	fallback Type,
 ) Type {
 	name, identifier := builtinInvocationName(invocation)
-	if name != "List.Transform" && name != "List.Select" && name != "List.Accumulate" && name != "List.TransformMany" {
+	if name != "List.Transform" && name != "List.Select" && name != "List.Accumulate" && name != "List.TransformMany" && name != "List.Combine" && name != "List.Zip" && name != "List.FirstN" && name != "List.LastN" && name != "List.Skip" && name != "List.RemoveItems" {
 		return fallback
 	}
 	if in.resolution == nil {
@@ -33,6 +33,45 @@ func (in *typeInferencer) specializeListBuiltinInvocation(
 			byName[parameters[argument.parameter].Name] = argument.argument
 		}
 	}
+	if name == "List.Combine" {
+		listsArgument := byName["lists"]
+		if listsArgument == nil { return fallback }
+		items, static := staticListItems(listsArgument.Value)
+		if !static { return fallback }
+		itemType := NeverType()
+		for _, item := range items {
+			list := in.infer(item)
+			if list.Kind != TypeList || list.Item == nil { return fallback }
+			itemType = in.commonType(itemType, *list.Item, item.GetSpan())
+		}
+		if len(items) == 0 { itemType = UnknownType() }
+		return Type{Kind: TypeList, Item: typePointer(itemType)}
+	}
+	if name == "List.Zip" {
+		listsArgument := byName["lists"]
+		if listsArgument == nil { return fallback }
+		listsType, ok := actualTypes[listsArgument]
+		if !ok { listsType = in.infer(listsArgument.Value) }
+		if listsType.Kind == TypeList && listsType.Item != nil && listsType.Item.Kind == TypeList && listsType.Item.Item != nil {
+			return cloneType(listsType)
+		}
+		items, static := staticListItems(listsArgument.Value)
+		if !static { return fallback }
+		for _, item := range items {
+			candidate := in.infer(item)
+			if candidate.Kind != TypeList { return fallback }
+		}
+		return cloneType(listsType)
+	}
+	if name == "List.FirstN" || name == "List.LastN" || name == "List.Skip" || name == "List.RemoveItems" {
+		listArgument := byName["list"]
+		if listArgument == nil { return fallback }
+		listType, ok := actualTypes[listArgument]
+		if !ok { listType = in.infer(listArgument.Value) }
+		if listType.Kind == TypeList { return cloneType(listType) }
+		return fallback
+	}
+
 	listArgument := byName["list"]
 	if listArgument == nil {
 		return fallback
