@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 )
 
 func TestBuildRecoveryPlanIsDeterministicAndContainsCommittedActions(t *testing.T) {
