@@ -10463,3 +10463,9 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Injects distinct upstream Next and Close failures directly into GroupLocalStreaming.
 - Asserts both causes remain discoverable with errors.Is, terminal failures remain stable across repeated Next, and source cleanup occurs exactly once.
 - Runtime execution and exact-HEAD CI validation remain pending; no local test pass is claimed. See `docs/P8-207.md`.
+
+### P8-207 CI observation
+
+- GitHub Actions Go workflow run #9614 for the P8-207 test commit completed with failure across four jobs (Unicode validation, fuzz campaigns, static/race, and unit tests).
+- Job metadata did not expose runner steps; no actionable job log was available in this run inspection. The available evidence does not establish whether compilation or tests executed.
+- Exact-HEAD validation remains unverified; do not treat this as either a passing run or a confirmed source-level test failure.
