@@ -577,16 +577,31 @@ func invalidationPathsForGraph(graph *DependencyGraph, roots []MemberIdentity, s
 	// This removes repeated sorting and DependentsOf slice copies from the
 	// root-by-root BFS while preserving shortest-path tie breaking.
 	orderedDependents := make(map[*ast.SectionMember][]*ast.SectionMember, len(graph.reverseDependencies))
-	for dependency, dependents := range graph.reverseDependencies {
-		ordered := append([]*ast.SectionMember(nil), dependents...)
-		sort.Slice(ordered, func(i, j int) bool {
-			left, leftOK := graph.IdentityOf(ordered[i])
-			right, rightOK := graph.IdentityOf(ordered[j])
+	if graph.reverseDependencies != nil {
+		for dependency, dependents := range graph.reverseDependencies {
+			orderedDependents[dependency] = append([]*ast.SectionMember(nil), dependents...)
+		}
+	} else {
+		// Preserve support for manually assembled graphs that do not carry the
+		// reverse index populated by BuildDependencyGraphFromModel.
+		for consumer, node := range graph.Nodes {
+			if node == nil { continue }
+			for _, dependency := range node.Dependencies {
+				if dependency != nil {
+					orderedDependents[dependency] = append(orderedDependents[dependency], consumer)
+				}
+			}
+		}
+	}
+	for dependency, dependents := range orderedDependents {
+		sort.Slice(dependents, func(i, j int) bool {
+			left, leftOK := graph.IdentityOf(dependents[i])
+			right, rightOK := graph.IdentityOf(dependents[j])
 			if leftOK != rightOK { return leftOK }
 			if leftOK && left != right { return identityLess(left, right) }
-			return ordered[i].GetSpan().Start.Offset < ordered[j].GetSpan().Start.Offset
+			return dependents[i].GetSpan().Start.Offset < dependents[j].GetSpan().Start.Offset
 		})
-		orderedDependents[dependency] = ordered
+		orderedDependents[dependency] = dependents
 	}
 	var result []InvalidationPath
 	for _, root := range roots {
