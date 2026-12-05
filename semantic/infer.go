@@ -393,6 +393,10 @@ func (in *typeInferencer) typeOfBinding(node ast.Node) Type {
 	binding := in.resolution.NodeBindings[node]
 	if binding == nil || binding.Symbol == nil { return UnknownType() }
 	declaration := binding.Symbol.Declaration
+	if binding.Symbol.Kind == SymbolEach {
+		if contextual, ok := in.eachParameterTypes[declaration]; ok { return contextual }
+		return UnknownType()
+	}
 	if typ, ok := in.declarations[declaration]; ok { return typ }
 	if in.active[declaration] { return UnknownType() }
 	in.active[declaration] = true
