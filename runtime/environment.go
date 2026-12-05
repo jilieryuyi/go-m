@@ -36,11 +36,11 @@ type binding struct {
 // treated as immutable; mutable objects captured by Callable implementations
 // remain the callable's responsibility.
 type Environment struct {
-	identity uint64
-	revision atomic.Uint64
-	mu      sync.RWMutex
-	parent  *Environment
-	bindings map[string]*binding
+	identity  uint64
+	revision  atomic.Uint64
+	mu        sync.RWMutex
+	parent    *Environment
+	bindings  map[string]*binding
 }
 
 // NewEnvironment creates a scope whose parent may be nil.
