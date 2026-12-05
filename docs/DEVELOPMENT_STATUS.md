@@ -11186,3 +11186,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - `computeDependencyOrder` validates cached SCC partition membership before using it; stale partitions are rebuilt from current valid graph nodes.
 - Added regression tests for stale cached schedules after node removal and malformed schedule coverage.
 - Validation is still unverified because GitHub Actions has not reached job steps; no passing test result is claimed.
+
+
+## P10-17 / P10-18 — Snapshot fidelity and graph validation
+
+- Expanded snapshot tests to verify nil versus non-nil empty slices/maps remain distinguishable and graph-owned collections remain detached.
+- Added `DependencyGraph.Validate()` to check node records, dependency adjacency, occurrence edges, reverse indexes, identity indexes, SCC coverage, and dependency schedule coverage/order.
+- Added regression cases for valid graphs, malformed graph structures, invalid schedules, and snapshot fidelity.
+- Validation status: CI has not yet demonstrated successful execution; no passing result is claimed.
