@@ -30,6 +30,11 @@ func TestEvaluationSessionCacheHistoryReturnsDetachedNewestFirstFootprints(t *te
 	if len(history) != 2 {
 		t.Fatalf("history length = %d; want 2", len(history))
 	}
+	inheritance := grandchild.CacheInheritanceStats()
+	if inheritance.DirectParentValues != history[0].Entries {
+		t.Fatalf("direct-parent merged values=%d; newest history entries=%d; want same snapshot footprint",
+			inheritance.DirectParentValues, history[0].Entries)
+	}
 	if history[0].Revision != 11 || history[1].Revision != 10 {
 		t.Fatalf("history revisions = (%d,%d); want newest-first (11,10)", history[0].Revision, history[1].Revision)
 	}
