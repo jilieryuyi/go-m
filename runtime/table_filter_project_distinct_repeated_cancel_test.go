@@ -11,6 +11,7 @@ import (
 // completed projection fields and the already-filtered source row.
 func TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation(t *testing.T) {
 	idCalls, tagCalls, predicateCalls, consumed := 0, 0, 0, 0
+	var cancelCurrent context.CancelFunc
 	row := lazyRecordValue([]LazyRecordField{
 		{Name: "id", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			idCalls++
@@ -18,6 +19,7 @@ func TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation(t *tes
 		})},
 		{Name: "tag", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
 			tagCalls++
+			if cancelCurrent != nil { cancelCurrent() }
 			return TextValue("recovered"), nil
 		})},
 		{Name: "keep", Thunk: NewThunk(func(*EvaluationContext) (Value, error) {
@@ -48,15 +50,16 @@ func TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation(t *tes
 
 	for attempt := 1; attempt <= 2; attempt++ {
 		host, cancel := context.WithCancel(context.Background())
-		cancel()
+		cancelCurrent = cancel
 		_, ok, nextErr := iterator.Next(NewEvaluationContextWithContext(host))
-		if ok || !errors.Is(nextErr, context.Canceled) {
-			t.Fatalf("pre-canceled attempt %d: ok=%t err=%v, want cancellation", attempt, ok, nextErr)
-		}
+		cancelCurrent = nil
 		cancel()
+		if ok || !errors.Is(nextErr, context.Canceled) {
+			t.Fatalf("attempt %d: ok=%t err=%v, want cancellation during projected field", attempt, ok, nextErr)
+		}
 	}
-	if idCalls != 0 || tagCalls != 0 || predicateCalls != 0 || consumed != 0 {
-		t.Fatalf("pre-canceled contexts performed work: id=%d tag=%d predicate=%d consumed=%d",
+	if idCalls != 1 || tagCalls != 2 || predicateCalls != 1 || consumed != 1 {
+		t.Fatalf("after repeated cancellation: id=%d tag=%d predicate=%d consumed=%d, want 1,2,1,1",
 			idCalls, tagCalls, predicateCalls, consumed)
 	}
 
@@ -67,8 +70,8 @@ func TestFilterProjectDistinctResumesAcrossRepeatedProjectionCancellation(t *tes
 	if !foundID || id.String() != "174" || !foundTag || tag.String() != `"recovered"` {
 		t.Fatalf("row fields: id=%v found=%t tag=%v found=%t", id, foundID, tag, foundTag)
 	}
-	if idCalls != 1 || tagCalls != 1 || predicateCalls != 1 || consumed != 1 {
-		t.Fatalf("healthy retry counts: id=%d tag=%d predicate=%d consumed=%d, want 1,1,1,1",
+	if idCalls != 1 || tagCalls != 3 || predicateCalls != 1 || consumed != 1 {
+		t.Fatalf("healthy retry counts: id=%d tag=%d predicate=%d consumed=%d, want 1,3,1,1",
 			idCalls, tagCalls, predicateCalls, consumed)
 	}
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
