@@ -236,3 +236,89 @@ func TestSubstituteTypeVariablesStopsAliasCycles(t *testing.T) {
 		t.Fatalf("cyclic alias resolved to %s, want unknown", resolved.String())
 	}
 }
+
+
+func TestUnifyTypeVariablesHonorsClosedRecordShape(t *testing.T) {
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "A", Type: primitive("number")}}}
+	extraField := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "A", Type: primitive("number")},
+		{Name: "B", Type: primitive("text")},
+	}}
+	if unifyTypeVariables(pattern, extraField, map[string]Type{}) {
+		t.Fatal("closed record constraint must reject undeclared fields")
+	}
+	openActual := cloneType(pattern)
+	openActual.Open = true
+	if unifyTypeVariables(pattern, openActual, map[string]Type{}) {
+		t.Fatal("closed record constraint must reject an open actual record")
+	}
+}
+
+func TestUnifyTypeVariablesAllowsExtraFieldsForOpenRecord(t *testing.T) {
+	pattern := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "A", Type: primitive("number")}}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "A", Type: primitive("number")},
+		{Name: "B", Type: primitive("text")},
+	}}
+	if !unifyTypeVariables(pattern, actual, map[string]Type{}) {
+		t.Fatal("open record constraint should accept additional fields")
+	}
+}
+
+func TestUnifyTypeVariablesChecksOptionalRecordFields(t *testing.T) {
+	requiredPattern := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "A", Type: primitive("number")}}}
+	optionalActual := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "A", Type: primitive("number"), Optional: true}}}
+	if unifyTypeVariables(requiredPattern, optionalActual, map[string]Type{}) {
+		t.Fatal("required field must not be satisfied by an optional actual field")
+	}
+	optionalPattern := Type{Kind: TypeRecord, Open: true, Fields: []TypeField{{Name: "A", Type: primitive("number"), Optional: true}}}
+	if !unifyTypeVariables(optionalPattern, Type{Kind: TypeRecord, Open: true}, map[string]Type{}) {
+		t.Fatal("missing optional field should be accepted")
+	}
+}
+
+func TestUnifyTableRowHonorsRecordOpenness(t *testing.T) {
+	row := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: Type{Kind: TypeVariable, Name: "T"}}}}
+	pattern := Type{Kind: TypeTable, Row: typePointer(Type{Kind: TypeRecord, Fields: row.Fields})}
+	actualRow := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: primitive("number")},
+		{Name: "Extra", Type: primitive("text")},
+	}}
+	actual := Type{Kind: TypeTable, Row: typePointer(actualRow)}
+	if unifyTypeVariables(pattern, actual, map[string]Type{}) {
+		t.Fatal("closed table row must reject additional columns")
+	}
+	openRow := cloneType(*pattern.Row)
+	openRow.Open = true
+	pattern.Row = typePointer(openRow)
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(pattern, actual, variables) {
+		t.Fatal("open table row should accept additional columns")
+	}
+	if variables["T"].String() != "number" {
+		t.Fatalf("T = %v, want number", variables["T"])
+	}
+}
+
+func TestUnifyCallbackCovariantRecordHonorsShape(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	patternResult := Type{Kind: TypeRecord, Fields: []TypeField{{Name: "Value", Type: tVariable}}}
+	actualResult := Type{Kind: TypeRecord, Fields: []TypeField{
+		{Name: "Value", Type: primitive("number")},
+		{Name: "Extra", Type: primitive("text")},
+	}}
+	pattern := Type{Kind: TypeFunction, Return: typePointer(patternResult)}
+	actual := Type{Kind: TypeFunction, Return: typePointer(actualResult)}
+	if unifyCallbackTypeVariables(pattern, actual, map[string]Type{}) {
+		t.Fatal("closed callback result record must reject additional fields")
+	}
+	patternResult.Open = true
+	pattern.Return = typePointer(patternResult)
+	variables := make(map[string]Type)
+	if !unifyCallbackTypeVariables(pattern, actual, variables) {
+		t.Fatal("open callback result record should accept additional fields")
+	}
+	if variables["T"].String() != "number" {
+		t.Fatalf("T = %v, want number", variables["T"])
+	}
+}
