@@ -81,6 +81,7 @@ func (s *GenericConstraintSet) AddLowerBound(name string, lower Type) error {
 func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path string) error {
 	if s == nil { return fmt.Errorf("nil generic constraint set") }
 	if err := validateGenericConstraintName(name); err != nil { return err }
+	if err := ValidateAcyclicType(lower); err != nil { return fmt.Errorf("invalid lower bound for %s: %w", name, err) }
 	if lower.Kind == TypeUnknown { return nil }
 	if lower.Kind == TypeVariable { return fmt.Errorf("lower bound for %q must be concrete, got type variable %q", name, lower.Name) }
 	if s.variables == nil { s.variables = make(map[string]genericVariableBounds) }
@@ -104,6 +105,7 @@ func (s *GenericConstraintSet) AddUpperBound(name string, upper Type) error {
 func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path string) error {
 	if s == nil { return fmt.Errorf("nil generic constraint set") }
 	if err := validateGenericConstraintName(name); err != nil { return err }
+	if err := ValidateAcyclicType(upper); err != nil { return fmt.Errorf("invalid upper bound for %s: %w", name, err) }
 	if upper.Kind == TypeUnknown { return nil }
 	if upper.Kind == TypeVariable { return fmt.Errorf("upper bound for %q must be concrete, got type variable %q", name, upper.Name) }
 	if s.variables == nil { s.variables = make(map[string]genericVariableBounds) }
@@ -354,7 +356,7 @@ func (c *GenericInferenceCache) Stats() GenericInferenceCacheStats {
 func cloneGenericSubstitution(source map[string]Type) map[string]Type {
 	if source == nil { return nil }
 	result := make(map[string]Type, len(source))
-	for name, typ := range source { result[name] = cloneType(typ) }
+	for name, typ := range source { result[name] = cloneTypeGraph(typ) }
 	return result
 }
 
