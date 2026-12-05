@@ -8097,3 +8097,13 @@ Added `runtime/table_lineage_graph_patch_batch_benchmark_test.go` with topology 
 - Added exact-budget success coverage at 224 bytes and verified a one-byte-short combined reservation consumes no budget.
 - Local Go formatting/tests/race/vet remain unexecuted; exact-HEAD CI still requires runner startup.
 - See `docs/P8-112.md`.
+
+
+## Additional continuation (2026-12-05, P8-113/P8-114)
+
+- `Record.FromTable` now detects plain materialized inputs, reserves the known field storage before allocating exact-capacity field and duplicate-name containers, and charges data-dependent field-name bytes as they are resolved. Lazy/operator-backed tables retain incremental field reservations.
+- Added exact-budget regression coverage for materialized `Record.FromTable`; existing lazy iterator/close tests remain in place.
+- `Table.FromList` now reserves default CSV splitter scratch (temporary string slice, Value slots, text bytes and fixed overhead) before invoking the splitter. The comma-count bound safely overestimates quoted commas.
+- Added under-budget/exact-scratch regression coverage and updated incremental budget expectations.
+- See `docs/P8-113.md` and `docs/P8-114.md`.
+- Local Go validation remains unexecuted; CI runner startup remains unavailable.
