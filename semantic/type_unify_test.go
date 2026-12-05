@@ -583,3 +583,54 @@ func TestGenericConstraintMismatchPathReportsMissingFunctionReturn(t *testing.T)
 		t.Fatalf("missing return mismatch path = %q, want %q", got, want)
 	}
 }
+
+
+func TestUnifyTypeVariablesDoesNotInferFromNestedCallbackParameter(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Transform",
+		Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "input", Type: tVariable}},
+			Return: typePointer(primitive("logical")),
+		},
+	}}}
+	actual := Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Transform",
+		Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("number")}},
+			Return: typePointer(primitive("logical")),
+		},
+	}}}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(pattern, actual, variables) {
+		t.Fatal("nested callback shape should unify without parameter evidence")
+	}
+	if _, exists := variables["T"]; exists {
+		t.Fatalf("contravariant callback parameter unexpectedly inferred T=%s", variables["T"].String())
+	}
+}
+
+func TestUnifyTypeVariablesInfersFromNestedCallbackReturn(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Transform",
+		Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("number")}},
+			Return: typePointer(tVariable),
+		},
+	}}})}
+	actual := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeRecord, Fields: []TypeField{{
+		Name: "Transform",
+		Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "input", Type: primitive("text")}},
+			Return: typePointer(primitive("logical")),
+		},
+	}}})}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(pattern, actual, variables) {
+		t.Fatal("nested callback return should provide generic evidence")
+	}
+	if got, want := variables["T"].String(), "logical"; got != want {
+		t.Fatalf("T = %s, want %s", got, want)
+	}
+}
