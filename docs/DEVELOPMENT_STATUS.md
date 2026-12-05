@@ -10184,3 +10184,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a repeated-cancellation regression test for the full lazy `Window → Filter → Project` path.
 - Cancellation is injected after two distinct upstream reads. The test verifies that each row remains checkpointed across interruption, predicate evaluation is not duplicated, output order is stable, and source open/close counts remain exactly one.
 - Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-908.md`.
+
+## P7-909 — Window → Filter → Project statistics
+
+- Added a regression for the composed Window → Filter → Project plan where the filter reads a source field that the final projection removes.
+- Verified exact Window, Filter, and Project row counters, including skipped/rejected rows and predicate evaluations, as well as the public delivered-row count and iterator closure.
+- This protects both logical field visibility and observability when the runtime fuses filter/project execution.
+- Acceptance remains pending exact-HEAD CI and local test execution. See `docs/P7-909.md`.
