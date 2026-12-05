@@ -24,8 +24,18 @@ func TestRecoveryPreflightValidatesCheckpointJournalAndManifestWithoutSideEffect
 		t.Fatalf("committed journal unexpectedly marked unresolved: %s", key)
 	}
 	if lease.PlanNodeID != before.Tasks[0].PlanNodeID { t.Fatal("fixture task identity mismatch") }
-	if _, err := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink).Load(report.RunID); err == nil {
-		t.Fatal("preflight unexpectedly called sink")
+	sink := coordinator.Sink.(*MemoryTableIncrementalTransactionalSink)
+	for _, task := range before.Tasks {
+		if task.PlanNodeID != lease.PlanNodeID { continue }
+		for _, operation := range report.AuditDigest {
+			_ = operation
+		}
+	}
+	for _, operationKey := range report.UnresolvedOperationKeys {
+		if _, _, err := sink.Load(operationKey); err == nil { t.Fatalf("preflight unexpectedly wrote sink key %s", operationKey) }
+	}
+	for _, task := range reportAuditOperationKeysForTest(t, coordinator) {
+		if _, _, err := sink.Load(task); err == nil { t.Fatalf("preflight unexpectedly wrote sink key %s", task) }
 	}
 }
 
@@ -55,4 +65,13 @@ func TestRecoveryPreflightBlocksUnresolvedJournalOperations(t *testing.T) {
 	if report.Ready || report.ExecutingRecordCount != 1 || len(report.UnresolvedOperationKeys) != 1 {
 		t.Fatalf("unresolved operation was not blocked: %#v", report)
 	}
+}
+
+func reportAuditOperationKeysForTest(t *testing.T, coordinator *TableIncrementalExecutionRecoveryCoordinator) []string {
+	t.Helper()
+	audit, err := coordinator.AuditCommittedRun()
+	if err != nil { t.Fatal(err) }
+	keys := make([]string, 0)
+	for _, task := range audit.Tasks { keys = append(keys, task.OperationKeys...) }
+	return keys
 }
