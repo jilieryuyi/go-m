@@ -7,6 +7,30 @@ import (
 	"github.com/jilieryuyi/go-m/semantic"
 )
 
+
+// compareDeclaredBuiltinType checks only concrete, non-generic declarations.
+// Unknown runtime metadata and semantic type variables are intentionally
+// treated as uncovered metadata rather than guessed from executable validators.
+func compareDeclaredBuiltinType(expected, actual semantic.Type) (comparable bool, matches bool) {
+	if expected.Kind == semantic.TypeUnknown || expected.Kind == semantic.TypeVariable ||
+		actual.Kind == semantic.TypeUnknown || actual.Kind == semantic.TypeVariable {
+		return false, true
+	}
+	if expected.Kind != actual.Kind {
+		return true, false
+	}
+	switch expected.Kind {
+	case semantic.TypePrimitive:
+		return true, expected.Name == actual.Name
+	case semantic.TypeAny, semantic.TypeNull, semantic.TypeNever:
+		return true, true
+	default:
+		// Composite and polymorphic types require structural generic unification;
+		// defer those comparisons until the registry has explicit type variables.
+		return false, true
+	}
+}
+
 func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T) {
 	registry, err := semantic.StandardLibraryRegistry()
 	if err != nil {
@@ -69,6 +93,16 @@ func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T)
 			if runtimeParameter.Optional != semanticParameter.Optional {
 				t.Errorf("semantic builtin %q parameter %d (%s): runtime optional=%t, semantic optional=%t",
 					descriptor.Name, index, semanticParameter.Name, runtimeParameter.Optional, semanticParameter.Optional)
+			}
+			if comparable, matches := compareDeclaredBuiltinType(semanticParameter.Type, runtimeParameter.Type); comparable && !matches {
+				t.Errorf("semantic builtin %q parameter %d (%s): runtime type=%s, semantic type=%s",
+					descriptor.Name, index, semanticParameter.Name, runtimeParameter.Type.String(), semanticParameter.Type.String())
+			}
+		}
+		if descriptor.Signature.Return != nil && runtimeSignature.Return != nil {
+			if comparable, matches := compareDeclaredBuiltinType(*descriptor.Signature.Return, *runtimeSignature.Return); comparable && !matches {
+				t.Errorf("semantic builtin %q: runtime return type=%s, semantic return type=%s",
+					descriptor.Name, runtimeSignature.Return.String(), descriptor.Signature.Return.String())
 			}
 		}
 	}
