@@ -284,6 +284,80 @@ func TestSemanticBuiltinTypeShapeAllowsRequiredParameterAfterOptional(t *testing
 	}
 }
 
+func TestTableSignatureOptionalParametersMatchRuntimeContracts(t *testing.T) {
+	registry, err := semantic.StandardLibraryRegistry()
+	if err != nil {
+		t.Fatalf("build semantic standard-library registry: %v", err)
+	}
+	modules, err := NewStandardLibrary()
+	if err != nil {
+		t.Fatalf("build runtime standard library: %v", err)
+	}
+	cases := []struct {
+		name string
+		parameters []struct {
+			name string
+			optional bool
+		}
+	}{
+		{
+			name: "Table.AddIndexColumn",
+			parameters: []struct { name string; optional bool }{
+				{"table", false}, {"newColumnName", false}, {"initialValue", true}, {"increment", true},
+			},
+		},
+		{
+			name: "Table.NestedJoin",
+			parameters: []struct { name string; optional bool }{
+				{"table1", false}, {"key1", false}, {"table2", false}, {"key2", false},
+				{"newColumnName", false}, {"joinKind", true}, {"keyEqualityComparers", true},
+			},
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			descriptor, ok := registry.Lookup(test.name)
+			if !ok || descriptor.Signature == nil {
+				t.Fatalf("semantic descriptor %q is missing", test.name)
+			}
+			moduleName, memberName, _ := strings.Cut(test.name, ".")
+			module, ok := modules[moduleName]
+			if !ok {
+				t.Fatalf("runtime module %q is missing", moduleName)
+			}
+			value, ok := module.Field(memberName)
+			if !ok {
+				t.Fatalf("runtime builtin %q is missing", test.name)
+			}
+			callable, ok := value.Function()
+			if !ok {
+				t.Fatalf("runtime builtin %q is not callable", test.name)
+			}
+			native, ok := callable.(*NativeFunction)
+			if !ok {
+				t.Fatalf("runtime builtin %q has type %T, want *NativeFunction", test.name, callable)
+			}
+			actual := native.FunctionType()
+			if len(actual.Parameters) != len(test.parameters) {
+				t.Fatalf("runtime parameter count = %d, want %d", len(actual.Parameters), len(test.parameters))
+			}
+			if len(descriptor.Signature.Parameters) != len(test.parameters) {
+				t.Fatalf("semantic parameter count = %d, want %d", len(descriptor.Signature.Parameters), len(test.parameters))
+			}
+			for index, want := range test.parameters {
+				for source, got := range map[string]semantic.FunctionTypeParameter{
+					"runtime": actual.Parameters[index],
+					"semantic": descriptor.Signature.Parameters[index],
+				} {
+					if got.Name != want.name || got.Optional != want.optional {
+						t.Errorf("%s parameter %d = (%q, optional=%t), want (%q, optional=%t)", source, index, got.Name, got.Optional, want.name, want.optional)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestSemanticStandardLibraryBuiltinsHaveRuntimeImplementations(t *testing.T) {
 	registry, err := semantic.StandardLibraryRegistry()
 	if err != nil {
