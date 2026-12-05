@@ -9459,3 +9459,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - These tests complement the existing lazy-record formatting checks across `%v`, `%s`, `%q`, `%+v`, and `%#v`; formatting must not force lazy M error fields or expose their internal thunk representation.
 - Commit: `21d03bb801d25c2f408c21671f2dce20ded71a64`.
 - Exact-HEAD CI has not yet been observed for this commit. The tests are added but are not reported as passing until the matching workflow completes.
+
+## P3 generic type instantiation cache acceptance follow-up (2026-12-05)
+
+- Added positive-path coverage for `InstantiateGenericTypeCachedChecked`: the first valid call populates the cache, a repeated call is a hit, and callers receive detached result trees so mutating one returned type cannot corrupt the cached value.
+- Added a cyclic-signature rejection test proving validation happens before cache lookup/accounting or insertion; invalid graphs leave entries, hits, and misses unchanged.
+- These tests complement the existing cyclic replacement rejection and shared-subtree acceptance cases. They validate the checked API boundary, not full M generic type compatibility.
+- Commit: `e77b9565e157cdc3b8c4baa705faf651c64f21c3`.
+- Exact-HEAD CI has not yet been observed; no test pass is claimed.
