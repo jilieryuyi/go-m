@@ -648,3 +648,35 @@ func TestInvalidationPathsManualGraphWithoutReverseIndex(t *testing.T) {
 		t.Fatalf("manual graph fallback omitted A -> B -> C path: %#v", paths)
 	}
 }
+
+
+func TestInvalidationMembersMatchPathClosureAndAreDeterministic(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = 1; B = A; C = B; D = A; E = 9;")
+	newProgram := parseDependencyProgram(t, "section Main; A = 2; B = A; C = B; D = A; E = 9;")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	diff := CompareDependencyGraphs(oldGraph, newGraph)
+	members := diff.InvalidationMembers(oldGraph, newGraph)
+	paths := diff.InvalidationPaths(oldGraph, newGraph)
+	fromPaths := make(map[MemberIdentity]struct{})
+	for _, path := range paths { fromPaths[path.Affected] = struct{}{} }
+	if len(members) != len(fromPaths) { t.Fatalf("summary has %d members, path closure has %d", len(members), len(fromPaths)) }
+	for index, identity := range members {
+		if _, exists := fromPaths[identity]; !exists { t.Fatalf("summary contains %v absent from path closure", identity) }
+		if index > 0 && !identityLess(members[index-1], identity) { t.Fatalf("summary is not strictly sorted: %#v", members) }
+	}
+	again := diff.InvalidationMembers(oldGraph, newGraph)
+	for index := range members { if members[index] != again[index] { t.Fatalf("nondeterministic result at %d", index) } }
+}
+
+func TestInvalidationMembersHandlesCyclesAndManualGraphs(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = A; C = A;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	manual := *graph
+	manual.reverseDependencies = nil
+	diff := DependencyGraphDiff{Modified: []MemberChange{{Identity: MemberIdentity{Section: "Main", Member: "A"}}}}
+	got := invalidationMembersForGraph(&manual, diff.ChangedIdentities())
+	want := []MemberIdentity{{Section: "Main", Member: "A"}, {Section: "Main", Member: "B"}, {Section: "Main", Member: "C"}}
+	if len(got) != len(want) { t.Fatalf("members = %#v, want %#v", got, want) }
+	for index := range want { if got[index] != want[index] { t.Fatalf("members = %#v, want %#v", got, want) } }
+}
