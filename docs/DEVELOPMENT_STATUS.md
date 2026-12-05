@@ -8304,3 +8304,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - GroupLazy replays explicit output-iterator close failures through subsequent Next calls.
 - Added focused regression tests for Join terminal replay/EOF and GroupLazy close replay/reference release.
 - Local formatting and Go tests remain unexecuted; CI must be assessed on exact HEAD.
+
+
+## P8-149 — GroupIncremental cleanup matrix (2026-12-05)
+
+- Audited accumulator ownership and deferred cleanup order in GroupIncremental.
+- Added combined source plus multiple accumulator Close failure coverage; every cleanup cause must remain discoverable and partial results are rejected.
+- Added coverage that one accumulator Close failure does not stop cleanup of remaining accumulators.
+- Tests committed; local Go formatting/tests/race/vet remain unexecuted.
