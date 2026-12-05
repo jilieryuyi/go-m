@@ -11163,3 +11163,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - `CyclicComponents` now rejects empty and malformed component records, including components containing nil or absent members.
 - Added regression tests for incomplete graph traversal, valid cycles with dangling edges, dependency-order construction, and malformed component data.
 - Exact-HEAD execution remains unverified; the repository's recent Actions jobs have failed before step execution due to runner assignment/provisioning. No Go test pass is claimed.
+
+
+## P10-13 — Reverse-index integrity during invalidation
+
+- `AffectedByChanges` now filters nil, dangling, and stale reverse-index entries before enqueueing them, preventing invalid members from entering the closure or reaching source-order sorting.
+- Added regression coverage for nil, absent, and duplicate reverse-index candidates while preserving deterministic valid-member results.
+- Exact-HEAD execution remains unverified because GitHub Actions jobs continue failing before steps execute; no test pass is claimed.
