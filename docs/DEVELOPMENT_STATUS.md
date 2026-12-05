@@ -9193,3 +9193,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - P7-797 follow-up correction: separated root generic function-signature unification from nested callback unification. Root signature parameters still contribute ordinary data-argument evidence (including list<T>); function types nested within those parameter types use callback variance and do not infer from callback parameter domains. Existing root-signature regression coverage is retained. This correction supersedes the overly broad interpretation in the initial implementation note.
 
 - CI follow-up for root-signature preservation correction `e310ac9`: workflow run #8222 completed with a failed `test` job, but the job response again contains no steps or log URL. The failure remains unattributable from available CI metadata; no test-pass claim is made.
+
+
+## P7-798 — Generic lower/upper bounds and subtype propagation (2026-12-05)
+
+- Added a standalone generic constraint set with lower bounds (`L <: T`), upper bounds (`T <: U`), and variable subtype relations (`T <: U`).
+- The solver propagates lower bounds from subtype to supertype and upper bounds in the reverse direction until reaching a deduplicated fixed point, including cyclic relation graphs.
+- Lower evidence is merged with the existing structural generic evidence merger; incompatible lower evidence and lower/upper contradictions are reported as errors.
+- Variables with upper bounds only remain unresolved rather than being incorrectly inferred as the upper bound.
+- Solve returns detached substitutions and does not mutate stored evidence. Added tests for success, conflicting lower/upper bounds, relation propagation, unresolved variables, invalid names, and detached results.
+- Verification: implementation and tests committed; exact-HEAD gofmt, semantic package tests, full suite, race detector, vet, and CI are pending.
