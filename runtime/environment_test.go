@@ -409,7 +409,6 @@ func TestSnapshotEnvironmentConcurrentAcrossMultipleScopesIsGenerationConsistent
 	}()
 
 	close(start)
-	snapshots := 0
 	checkSnapshot := func(snapshot *Environment) {
 		t.Helper()
 		if snapshot == nil || snapshot.parent == nil {
@@ -426,10 +425,6 @@ func TestSnapshotEnvironmentConcurrentAcrossMultipleScopesIsGenerationConsistent
 		select {
 		case <-done:
 			checkSnapshot(snapshotEnvironment(child))
-			snapshots++
-			if snapshots == 0 {
-				t.Fatal("no snapshots were checked")
-			}
 			select {
 			case err := <-errs:
 				t.Fatal(err)
@@ -438,7 +433,6 @@ func TestSnapshotEnvironmentConcurrentAcrossMultipleScopesIsGenerationConsistent
 			return
 		default:
 			checkSnapshot(snapshotEnvironment(child))
-			snapshots++
 		}
 	}
 }
