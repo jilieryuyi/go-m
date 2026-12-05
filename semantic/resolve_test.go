@@ -176,7 +176,7 @@ func TestResolutionSnapshotDetachesIndexesAndPreservesBindingIdentity(t *testing
 		if binding == nil { continue }
 		if binding.Node != node { t.Fatal("binding node identity changed") }
 		if binding.Symbol != nil && binding.Scope != nil {
-			if binding.Scope.Symbols[binding.Symbol.Name] != binding.Symbol {
+			if func() bool { symbol, ok := binding.Scope.Lookup(binding.Symbol.Name); return !ok || symbol != binding.Symbol }() {
 				t.Fatalf("binding symbol %q is not canonical within snapshot scope", binding.Symbol.Name)
 			}
 		}
