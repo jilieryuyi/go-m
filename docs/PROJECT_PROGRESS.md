@@ -3055,5 +3055,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 ## P7-834 — Nullable joins for generic type variables (2026-12-05)
 
 - Fixed `T + null = T?` in both operand orders.
-- Added nested List and Record regression coverage and assignability assertions.
+- Added nested List, Record, Table, and Function-return regression coverage and assignability assertions.
 - Exact-HEAD test execution remains unconfirmed.
