@@ -2734,3 +2734,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Whole-project compatibility estimate remains approximately 38% (33–43%, low confidence). This infrastructure improvement does not materially change M language specification coverage.
 - Exact-HEAD Go validation and CI remain pending.
 
+
+
+
+## P7-765 — Producer-side multi-operation commit protocol (2026-12-05)
+
+- Added an ordered producer API that commits operation journal records before publishing the immutable completion manifest.
+- Retry reuses committed records without replacing original payload bytes; a failed publication does not mark the task successful.
+- Added tests for publication failure/retry, duplicate identities, empty inputs, and manifest key equality.
+- Crash consistency remains explicit: journal and manifest are separate files, so recovery fails closed on unsealed multi-operation tasks.
+- Whole-project M compatibility estimate remains approximately 38% (33–43%, low confidence); this infrastructure work does not materially increase language-specification coverage.
+- Exact-HEAD Go validation and CI remain pending.
