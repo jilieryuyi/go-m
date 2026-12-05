@@ -17,6 +17,7 @@ type ListIterator struct {
 	index     int64
 	dynamic   bool
 	exhausted bool
+	closed    bool
 }
 
 // NewListIterator creates an iterator over a list. It does not evaluate elements.
@@ -56,13 +57,12 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	// Cancellation takes precedence over both cached exhaustion and a
-	// known-length EOF. This keeps the iterator's consumer contract stable:
-	// every operation observes the active context before returning a result.
+	// Cancellation takes precedence over closed/exhausted state. This keeps the
+	// iterator's consumer contract stable: every operation observes its context.
 	if err := context.HostContext().Err(); err != nil {
 		return Value{}, false, err
 	}
-	if it.exhausted || (!it.dynamic && it.index >= it.length) {
+	if it.closed || it.exhausted || (!it.dynamic && it.index >= it.length) {
 		return Value{}, false, nil
 	}
 	value, err := it.list.ListItem(context, it.index)
@@ -70,8 +70,6 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	// adding source/index context. Treat wrapped and unwrapped sentinels alike:
 	// exhaustion is not a permanent evaluation failure.
 	if errors.Is(err, ErrListIndexOutOfRange) && it.dynamic {
-		// EOF is terminal for a dynamic list. Remember it locally so repeated
-		// Next calls do not re-enter the generator/cache lookup path.
 		it.exhausted = true
 		return Value{}, false, nil
 	}
@@ -87,9 +85,23 @@ func (it *ListIterator) NextWithContext(context *EvaluationContext) (Value, bool
 	return value, true, nil
 }
 
+// Close releases the iterator's references to its list and construction
+// context. It is idempotent; closing one cursor does not close the shared list
+// generator or affect independent iterators over the same Value.
+func (it *ListIterator) Close() error {
+	if it == nil || it.closed {
+		return nil
+	}
+	it.closed = true
+	it.exhausted = true
+	it.list = Value{}
+	it.context = nil
+	return nil
+}
+
 // Remaining reports the number of items not yet requested.
 func (it *ListIterator) Remaining() int64 {
-	if it == nil {
+	if it == nil || it.closed {
 		return 0
 	}
 	if it.dynamic {
