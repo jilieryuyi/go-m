@@ -5690,3 +5690,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Fuzz candidate count/depth, aggregate counters, candidate partitions, merge counts, and environment outcome flags.
 - Integrate the runtime report fuzz campaign into CI.
 - Next: P10-74 test zero-value and empty-candidate reports, including all-empty ancestor chains and aggregate environment flags.
+
+
+## P10-74 — Empty cache report and ancestor-chain conformance
+
+- Verify zero-value, empty direct, and all-empty ancestor report forms are accepted.
+- Preserve the distinction between empty-candidate fingerprint match and aggregate environment acceptance when there are no values.
+- Next: P10-75 inspect the updated Actions workflow and latest runner/job state after adding the runtime cache-report fuzz campaign.
