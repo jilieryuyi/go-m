@@ -142,7 +142,7 @@ func TestDependencyGraphStableIdentityIsSectionScopedAndDetached(t *testing.T) {
 	graph := BuildDependencyGraph(program, Resolve(program))
 	one := MemberIdentity{Section: "One", Member: "A"}
 	two := MemberIdentity{Section: "Two", Member: "A"}
-	if one.String() != "One!A" || two.String() != "Two!A" {
+	if one.String() != "\"One\"!\"A\"" || two.String() != "\"Two\"!\"A\"" {
 		t.Fatalf("identity strings = %q and %q", one.String(), two.String())
 	}
 	first := graph.MembersWithIdentity(one)
@@ -271,5 +271,17 @@ func TestCompareDependencyGraphsDetectsAttributesAndSharedChanges(t *testing.T) 
 	diff := CompareDependencyGraphs(oldGraph, newGraph)
 	if len(diff.Modified) != 1 || diff.Modified[0].Identity.Member != "A" {
 		t.Fatalf("Shared modifier change not detected: %#v", diff.Modified)
+	}
+}
+
+
+func TestMemberIdentityStringEscapesDelimiterCollisions(t *testing.T) {
+	left := MemberIdentity{Section: "A!B", Member: "C"}
+	right := MemberIdentity{Section: "A", Member: "B!C"}
+	if left == right {
+		t.Fatal("test identities must differ")
+	}
+	if left.String() == right.String() {
+		t.Fatalf("identity strings collide: %q", left.String())
 	}
 }
