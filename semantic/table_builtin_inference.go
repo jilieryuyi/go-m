@@ -83,6 +83,28 @@ func (in *typeInferencer) specializeTableBuiltinInvocation(
 			aggregations = append(aggregations, TableGroupColumn{Name:columnName, Type:columnType})
 		}
 		result, err = GroupTableSchema(source, keys, aggregations)
+	case "Table.TransformColumns":
+		operationsArgument := byName["transformOperations"]
+		if operationsArgument == nil { return fallback }
+		items, static := staticListItems(operationsArgument.Value)
+		if !static { return fallback }
+		transforms := make([]TableColumnTransform, 0, len(items))
+		for _, item := range items {
+			parts, valid := staticListItems(item)
+			if !valid || (len(parts) != 2 && len(parts) != 3) { return fallback }
+			columnName, nameStatic := staticText(parts[0])
+			if !nameStatic { return fallback }
+			callback := in.infer(parts[1])
+			if callback.Kind != TypeFunction || callback.Return == nil { return fallback }
+			columnType := cloneType(*callback.Return)
+			if len(parts) == 3 {
+				declared, typeStatic := staticMType(parts[2])
+				if !typeStatic { return fallback }
+				if declared.Kind != TypeUnknown { columnType = declared }
+			}
+			transforms = append(transforms, TableColumnTransform{Name: columnName, Type: columnType})
+		}
+		result, err = TransformTableColumnSchemas(source, transforms)
 	case "Table.SelectColumns", "Table.RemoveColumns":
 		columnArgument := byName["columns"]
 		if columnArgument == nil { return fallback }
