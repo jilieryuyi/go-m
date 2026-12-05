@@ -10,15 +10,20 @@ type builtinTypePair struct {
 	left, right *semantic.Type
 }
 
+type builtinTypeVariableKey struct {
+	side byte
+	name string
+}
+
 // compareBuiltinTypeWithBindings compares one complete type graph while
 // sharing generic-variable bindings across every nested occurrence.
 func compareBuiltinTypeWithBindings(expected, actual semantic.Type) (bool, bool) {
-	bindings := make(map[string]semantic.Type)
+	bindings := make(map[builtinTypeVariableKey]semantic.Type)
 	active := make(map[builtinTypePair]bool)
 	return compareBuiltinTypeNode(&expected, &actual, bindings, active)
 }
 
-func compareBuiltinTypeNode(expected, actual *semantic.Type, bindings map[string]semantic.Type, active map[builtinTypePair]bool) (bool, bool) {
+func compareBuiltinTypeNode(expected, actual *semantic.Type, bindings map[builtinTypeVariableKey]semantic.Type, active map[builtinTypePair]bool) (bool, bool) {
 	if expected == nil || actual == nil {
 		return true, expected == nil && actual == nil
 	}
@@ -36,23 +41,23 @@ func compareBuiltinTypeNode(expected, actual *semantic.Type, bindings map[string
 		if actual.Kind == semantic.TypeVariable && expected.Name == actual.Name {
 			return false, true
 		}
-		if bound, ok := bindings[expected.Name]; ok {
+		if bound, ok := bindings[builtinTypeVariableKey{side: 0, name: expected.Name}]; ok {
 			return compareBuiltinTypeNode(&bound, actual, bindings, active)
 		}
 		if builtinTypeContainsVariable(actual, expected.Name, make(map[*semantic.Type]bool)) {
 			return true, false
 		}
-		bindings[expected.Name] = *actual
+		bindings[builtinTypeVariableKey{side: 0, name: expected.Name}] = *actual
 		return true, true
 	}
 	if actual.Kind == semantic.TypeVariable {
-		if bound, ok := bindings[actual.Name]; ok {
+		if bound, ok := bindings[builtinTypeVariableKey{side: 1, name: actual.Name}]; ok {
 			return compareBuiltinTypeNode(expected, &bound, bindings, active)
 		}
 		if builtinTypeContainsVariable(expected, actual.Name, make(map[*semantic.Type]bool)) {
 			return true, false
 		}
-		bindings[actual.Name] = *expected
+		bindings[builtinTypeVariableKey{side: 1, name: actual.Name}] = *expected
 		return true, true
 	}
 	if expected.Kind != actual.Kind {
@@ -173,5 +178,32 @@ func TestBuiltinTypeComparisonRejectsInfiniteGenericBindings(t *testing.T) {
 	comparable, matches := compareBuiltinTypeWithBindings(variable, infinite)
 	if !comparable || matches {
 		t.Fatalf("infinite generic binding comparison = (%t, %t), want (true, false)", comparable, matches)
+	}
+}
+
+
+func TestBuiltinTypeComparisonKeepsGenericNamespacesSeparate(t *testing.T) {
+	primitive := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	leftT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	leftU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
+	rightT := semantic.Type{Kind: semantic.TypeVariable, Name: "T"}
+	rightU := semantic.Type{Kind: semantic.TypeVariable, Name: "U"}
+	left := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{
+			{Name:"a", Type:leftT},
+			{Name:"b", Type:leftU},
+		},
+		Return: &leftT,
+	}
+	right := semantic.Type{Kind: semantic.TypeFunction,
+		Parameters: []semantic.FunctionTypeParameter{
+			{Name:"a", Type:rightU},
+			{Name:"b", Type:primitive},
+		},
+		Return: &rightU,
+	}
+	comparable, matches := compareBuiltinTypeWithBindings(left, right)
+	if !comparable || !matches {
+		t.Fatalf("side-qualified generic comparison = (%t, %t), want (true, true)", comparable, matches)
 	}
 }
