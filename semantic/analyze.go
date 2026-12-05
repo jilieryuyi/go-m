@@ -429,6 +429,9 @@ type AnalysisResult struct {
 	Model      *SemanticModel
 	Resolution *Resolution
 	Inference  *TypeInference
+	// Dependencies is optional because constructing the member dependency graph
+	// is a separate analysis pass with its own snapshot lifecycle.
+	Dependencies *DependencyGraph
 	Diagnostics []Diagnostic
 }
 
@@ -451,6 +454,7 @@ func (a *AnalysisResult) Snapshot() *AnalysisResult {
 		Model: model,
 		Resolution: resolution,
 		Inference: a.Inference.Snapshot(),
+		Dependencies: a.Dependencies.CloneSnapshot(),
 		Diagnostics: cloneDiagnostics(a.Diagnostics),
 	}
 }
@@ -466,5 +470,19 @@ func AnalyzeProgram(program *ast.Program, registry *BuiltinRegistry) *AnalysisRe
 		result.Model = resolution.Model
 	}
 	result.Diagnostics = inference.AllDiagnostics(resolution)
+	return result
+}
+
+
+// AnalyzeProgramWithDependencies runs the standard semantic passes and also
+// builds a validated member dependency graph. AnalyzeProgram intentionally
+// remains graph-free so callers that only need diagnostics and inferred types
+// do not pay the graph construction cost.
+func AnalyzeProgramWithDependencies(program *ast.Program, registry *BuiltinRegistry) *AnalysisResult {
+	result := AnalyzeProgram(program, registry)
+	if result == nil {
+		return nil
+	}
+	result.Dependencies = BuildDependencyGraph(program, result.Resolution)
 	return result
 }
