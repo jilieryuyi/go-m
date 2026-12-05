@@ -8678,3 +8678,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Retains cache entries for regenerated concrete IDs and any semantic dependency still reachable in the final snapshot; purges obsolete fingerprints for changed nodes even when their concrete IDs remain stable.
 - Uses batch deletion where available and a compatible per-key fallback otherwise. Snapshot/context validation completes before mutation.
 - Added cleanup tests for changed/removed nodes, retained shared semantics, regenerated IDs, and invalid inputs. Test status remains unverified.
+
+
+## P7-720 — Publish-before-cleanup revision lifecycle
+
+- Added `ExecuteTableLineageGraphRevisionWithCacheCleanup`: validate snapshots, execute and publish the final revision, then purge obsolete semantic cache entries.
+- Evaluation failure/cancellation does not publish partial results or delete old-snapshot entries. Successful publication is the gate for cleanup.
+- Added tests for success ordering, failure preservation, and validation before evaluator/cache mutation. Tests are committed but not yet executed.
