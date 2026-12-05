@@ -10751,3 +10751,7 @@ Added source-level inference regressions for named generic arguments supplied ou
 ## P9-35 — Generic List/Table standard-library signatures (2026-12-06)
 
 Added `semantic.StandardLibraryRegistry`, a versioned conservative signature subset for List.Transform, List.Select, List.Accumulate, Table.SelectRows, Table.TransformRows, Table.ToRecords, and Table.FromRecords. Signatures carry generic element/state/row types through callbacks and return values. This is a semantic declaration inventory, not a complete standard library or schema-evolution model. Regression tests were added; exact-HEAD execution and CI remain unverified.
+
+## P9-36 — Immutable Table schema transformations (2026-12-06)
+
+Added semantic primitives for selecting, removing, renaming, and adding columns to a known `table<record<...>>` shape. Operations preserve field order/type/optionality as specified, return detached graphs, and reject invalid changes atomically. This is not yet wired to AST invocation inference or runtime table execution. Regression tests were added; exact-HEAD validation remains unverified.
