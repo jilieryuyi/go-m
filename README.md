@@ -876,3 +876,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 
 - [P7-733 — Lineage revision generation exhaustion](docs/P7-733.md)
 - [P7-734 — Generation-fenced obsolete cache cleanup regression](docs/P7-734.md)
+
+- [P7-735 — Revision begin/cleanup linearizability regression](docs/P7-735.md)
