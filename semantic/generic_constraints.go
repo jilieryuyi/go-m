@@ -92,7 +92,8 @@ func (s *GenericConstraintSet) AddLowerBoundAt(name string, lower Type, path str
 	if path != "" {
 		if s.lowerSources == nil { s.lowerSources = make(map[string]map[string]string) }
 		if s.lowerSources[name] == nil { s.lowerSources[name] = make(map[string]string) }
-		s.lowerSources[name][lower.String()] = combineGenericBoundSources(s.lowerSources[name][lower.String()], path)
+		key := genericBoundKey(s.variables[name].lower, lower)
+		s.lowerSources[name][key] = combineGenericBoundSources(s.lowerSources[name][key], path)
 	}
 	return nil
 }
@@ -116,7 +117,8 @@ func (s *GenericConstraintSet) AddUpperBoundAt(name string, upper Type, path str
 	if path != "" {
 		if s.upperSources == nil { s.upperSources = make(map[string]map[string]string) }
 		if s.upperSources[name] == nil { s.upperSources[name] = make(map[string]string) }
-		s.upperSources[name][upper.String()] = combineGenericBoundSources(s.upperSources[name][upper.String()], path)
+		key := genericBoundKey(s.variables[name].upper, upper)
+		s.upperSources[name][key] = combineGenericBoundSources(s.upperSources[name][key], path)
 	}
 	return nil
 }
@@ -511,18 +513,25 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				if arc.upper { target.upper = next } else { target.lower = next }
 				changed = true
 			}
-			key := bound.String()
-			if merged := combineGenericBoundSources(targetOrigins[key], sourceOrigins[key]); merged != targetOrigins[key] {
-				targetOrigins[key] = merged
+			sourceValues := source.lower
+			targetValues := target.lower
+			if arc.upper {
+				sourceValues = source.upper
+				targetValues = target.upper
+			}
+			sourceKey := genericBoundKey(sourceValues, bound)
+			targetKey := genericBoundKey(targetValues, bound)
+			if merged := combineGenericBoundSources(targetOrigins[targetKey], sourceOrigins[sourceKey]); merged != targetOrigins[targetKey] {
+				targetOrigins[targetKey] = merged
 				changed = true
 			}
-			route := sourceRoutes[arc.source][key]
+			route := sourceRoutes[arc.source][sourceKey]
 			if route == "" {
 				route = arc.source
 			}
 			route = route + " -> " + arc.target
-			if betterGenericConstraintRoute(route, targetRoutes[arc.target][key]) {
-				targetRoutes[arc.target][key] = route
+			if betterGenericConstraintRoute(route, targetRoutes[arc.target][targetKey]) {
+				targetRoutes[arc.target][targetKey] = route
 				changed = true
 			}
 		}
@@ -599,17 +608,25 @@ func initialGenericConstraintRoutes(bounds map[string]genericVariableBounds, upp
 		if len(values) == 0 { continue }
 		routes[name] = make(map[string]string, len(values))
 		for _, bound := range values {
-			routes[name][bound.String()] = name
+			routes[name][genericBoundKey(values, bound)] = name
 		}
 	}
 	return routes
 }
 
 func genericConstraintRoute(routes map[string]map[string]string, name string, typ Type) string {
-	if routes == nil || routes[name] == nil || routes[name][typ.String()] == "" {
+	if routes == nil || routes[name] == nil {
 		return name
 	}
-	return routes[name][typ.String()]
+	if route := routes[name][typ.String()]; route != "" {
+		return route
+	}
+	for key, route := range routes[name] {
+		if route != "" && genericConstraintFingerprintKeyMatches(key, typ) {
+			return route
+		}
+	}
+	return name
 }
 
 // betterGenericConstraintRoute prefers fewer graph hops, then lexical order.
@@ -635,7 +652,28 @@ func cloneGenericConstraintSources(source map[string]map[string]string) map[stri
 func genericBoundSource(sources map[string]map[string]string, name string, typ Type) string {
 	if sources == nil || sources[name] == nil { return "unspecified" }
 	if path := sources[name][typ.String()]; path != "" { return path }
+	var combined string
+	for key, path := range sources[name] {
+		if path != "" && genericConstraintFingerprintKeyMatches(key, typ) {
+			combined = combineGenericBoundSources(combined, path)
+		}
+	}
+	if combined != "" { return combined }
 	return "unspecified"
+}
+
+func genericConstraintFingerprintKeyMatches(key string, typ Type) bool {
+	return key == typ.String()
+}
+
+func genericBoundKey(bounds []Type, candidate Type) string {
+	encoding := encodeTypeFingerprint(candidate)
+	for _, existing := range bounds {
+		if bytes.Equal(encodeTypeFingerprint(existing), encoding) {
+			return existing.String()
+		}
+	}
+	return candidate.String()
 }
 
 func validateGenericConstraintName(name string) error {
@@ -668,9 +706,11 @@ func appendUniqueGenericTypes(source []Type, candidate Type) []Type {
 }
 
 func appendUniqueGenericType(source []Type, candidate Type) ([]Type, bool) {
-	key := candidate.String()
+	encoding := encodeTypeFingerprint(candidate)
 	for _, existing := range source {
-		if existing.String() == key { return source, false }
+		if bytes.Equal(encodeTypeFingerprint(existing), encoding) {
+			return source, false
+		}
 	}
 	return append(source, cloneType(candidate)), true
 }
