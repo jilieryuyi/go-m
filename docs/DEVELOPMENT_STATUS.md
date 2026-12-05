@@ -9916,3 +9916,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression for equivalent function signatures and provenance merging. Existing provenance/no-provenance and relation-order benchmarks continue to cover surrounding paths.
 - Commits: implementation b2868c5; regression 9beb961.
 - Test/benchmark execution remains pending: hosted Actions jobs fail before runner allocation.
+
+
+## P9-31 — Use StringWriter for structural type encoding (2026-12-05)
+
+- writeFingerprintString now detects io.StringWriter and writes strings directly when supported (notably bytes.Buffer used by encodeTypeFingerprint), avoiding an intermediate []byte conversion. Writers that only implement io.Writer retain the original byte-write fallback; the encoded byte stream is unchanged.
+- Added a regression comparing bytes.Buffer/StringWriter output with a writer that only implements Write. Existing BenchmarkTypeFingerprint measures nested type encoding at depths 4, 16, and 64.
+- Commits: implementation 017e84d; regression fa17b2f.
+- Tests and benchmark measurements remain pending because hosted Actions jobs fail before runner allocation.
