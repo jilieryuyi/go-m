@@ -154,6 +154,18 @@ func genericConstraintMismatchPathAt(left, right Type, path string) string {
    if path != "" { next = path + "." + field.Name }
    if mismatch := genericConstraintMismatchPathAt(field.Type, other.Type, next); mismatch != "" { return mismatch }
   }
+ case TypeFunction:
+  // Function parameter domains are contravariant and are not part of the
+  // callback-result evidence path. Only the return position is covariant.
+  if (left.Return == nil) != (right.Return == nil) {
+   if path == "" { return "return" }
+   return path + ".return"
+  }
+  if left.Return != nil {
+   next := "return"
+   if path != "" { next = path + ".return" }
+   return genericConstraintMismatchPathAt(*left.Return, *right.Return, next)
+  }
  case TypePrimitive:
   if left.Name != right.Name { return path }
  }
