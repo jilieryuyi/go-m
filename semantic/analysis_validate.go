@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"fmt"
+	"reflect"
 
 	"github.com/jilieryuyi/go-m/ast"
 )
@@ -72,6 +73,12 @@ func (a *AnalysisResult) Validate() error {
 			if isNilSemanticNode(expression) {
 				return fmt.Errorf("type inference contains a typed-nil expression key")
 			}
+		}
+	}
+	if a.Resolution != nil && a.Inference != nil {
+		expected := a.Inference.AllDiagnostics(a.Resolution)
+		if !reflect.DeepEqual(a.Diagnostics, expected) {
+			return fmt.Errorf("analysis diagnostic stream does not match the deduplicated pass diagnostics")
 		}
 	}
 	if a.Dependencies != nil {
