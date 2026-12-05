@@ -9419,3 +9419,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Preserved copy isolation and concurrency safety; Delete and Clear maintain queue/index consistency, with Clear retaining cumulative counters.
 - Added regressions for eviction order, statistics, lifecycle operations, and default capacity.
 - Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
+
+
+## P7-821 — Cached generic constraint solving
+
+- Added GenericConstraintSet.SolveCached to connect the bounded inference cache to the solver.
+- Successful substitutions are cached and defensively copied; cache hits skip recomputation. Failed solves are not cached, preserving current diagnostics.
+- Added regressions for miss/hit behavior, mutation isolation, repeated failures, and nil-cache fallback.
+- Exact-HEAD formatting, tests, race, vet, and CI remain unverified; no passing result is claimed.
