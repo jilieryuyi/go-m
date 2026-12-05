@@ -41,9 +41,31 @@ func (e *TableIncrementalExecutionRecoveryExecutor) Execute(plan TableIncrementa
 	}
 	if now.IsZero() { return report, fmt.Errorf("recovery execution time must not be zero") }
 
+	// Serialize recovery attempts sharing this run before validating the plan.
+	c.Run.recoveryExecutionGate.Lock()
+	defer c.Run.recoveryExecutionGate.Unlock()
+
 	// This is deliberately performed before any sink or receipt-store mutation.
 	if _, err := c.ValidateRecoveryPlan(plan); err != nil {
 		return report, fmt.Errorf("recovery plan validation failed: %w", err)
+	}
+
+	// Block in-process producer commit batches, then take the cooperating-file
+	// barrier and verify that the journal still matches the audited plan. This
+	// closes the validation-to-first-write race for both memory and file stores.
+	c.Run.operationCommitGate.Lock()
+	defer c.Run.operationCommitGate.Unlock()
+	unlockFileBarrier, err := acquireTaskOperationRunFileBarrier(c.Results, c.CompletionManifests, plan.RunID)
+	if err != nil { return report, fmt.Errorf("acquire recovery execution file barrier: %w", err) }
+	defer unlockFileBarrier()
+	lister, ok := c.Results.(TableIncrementalTaskResultLister)
+	if !ok { return report, fmt.Errorf("task result store does not support run enumeration") }
+	currentRecords, err := lister.ListByRun(plan.RunID)
+	if err != nil { return report, fmt.Errorf("re-read journal under recovery barrier: %w", err) }
+	currentDigest, err := tableIncrementalTaskJournalDigest(currentRecords)
+	if err != nil { return report, err }
+	if len(currentRecords) != plan.JournalRecordCount || currentDigest != plan.JournalDigest {
+		return report, fmt.Errorf("recovery plan became stale before execution side effects")
 	}
 
 	byTask := make(map[string][]TableIncrementalExecutionRecoveryAction)
