@@ -40,7 +40,10 @@ func greatestLowerBoundAcyclic(left, right Type) Type {
 		leftInner, leftNullable := unwrapNullable(left)
 		rightInner, rightNullable := unwrapNullable(right)
 		inner := greatestLowerBoundAcyclic(leftInner, rightInner)
-		if inner.Kind == TypeNever { return NeverType() }
+		if inner.Kind == TypeNever {
+			if leftNullable && rightNullable { return Type{Kind:TypeNull} }
+			return NeverType()
+		}
 		if leftNullable && rightNullable { return NullableType(inner) }
 		return inner
 	}
@@ -97,8 +100,9 @@ func greatestLowerBoundRecords(left, right Type) Type {
 			continue
 		}
 		fieldType := greatestLowerBoundAcyclic(lf.Type, rf.Type)
-		if fieldType.Kind == TypeNever { return NeverType() }
-		fields = append(fields, TypeField{Name:name, Type:fieldType, Optional:lf.Optional && rf.Optional})
+		optional := lf.Optional && rf.Optional
+		if fieldType.Kind == TypeNever && !optional { return NeverType() }
+		fields = append(fields, TypeField{Name:name, Type:fieldType, Optional:optional})
 	}
 	for name, rf := range rightByName {
 		if _, exists := leftByName[name]; !exists { fields = append(fields, rf) }
