@@ -52,10 +52,11 @@ func NewIncrementalEvaluationSession(previous *EvaluationSession, program *ast.P
 	if previousGraph == nil {
 		previousGraph = semantic.BuildDependencyGraph(previous.program, semantic.Resolve(previous.program))
 	}
-	currentGraph := semantic.BuildDependencyGraph(program, semantic.Resolve(program))
+	programSnapshot := ast.CloneProgram(program)
+	currentGraph := semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
 	diff := semantic.CompareDependencyGraphs(previousGraph, currentGraph)
 	cache := previous.ExportCompletedMemberValues().RetainUnchanged(diff, previousGraph, currentGraph)
-	session, err := NewEvaluationSessionWithMemberCache(previous.evaluator, program, environment, revision, cache)
+	session, err := newEvaluationSessionFromSnapshot(previous.evaluator, programSnapshot, environment, revision, cache, currentGraph)
 	if err != nil {
 		return nil, diff, err
 	}
@@ -76,7 +77,10 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 	if evaluator == nil {
 		evaluator = NewEvaluator()
 	}
-	programSnapshot := ast.CloneProgram(program)
+	return newEvaluationSessionFromSnapshot(evaluator, ast.CloneProgram(program), environment, revision, cache, nil)
+}
+
+func newEvaluationSessionFromSnapshot(evaluator *Evaluator, programSnapshot *ast.Program, environment *Environment, revision uint64, cache *MemberValueCache, dependencyGraph *semantic.DependencyGraph) (*EvaluationSession, error) {
 	environmentSnapshot := snapshotEnvironment(environment)
 	hostEnvironmentFingerprint := "nil-environment"
 	if environment != nil {
@@ -90,8 +94,9 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 		hostEnvironmentFingerprint: hostEnvironmentFingerprint,
 		memberValues: cache.snapshot(hostEnvironmentFingerprint),
 		memberThunks: make(map[semantic.MemberIdentity]*Thunk),
+		dependencyGraph: dependencyGraph,
 	}
-	if len(programSnapshot.Sections) != 0 {
+	if len(programSnapshot.Sections) != 0 && session.dependencyGraph == nil {
 		session.dependencyGraph = semantic.BuildDependencyGraph(programSnapshot, semantic.Resolve(programSnapshot))
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
