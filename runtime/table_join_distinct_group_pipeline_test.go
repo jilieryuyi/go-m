@@ -193,7 +193,7 @@ func TestJoinDistinctGroupFilterProjectPipelineSharesBudgetAndProjectsOutput(t *
 }
 
 
-func TestJoinDistinctGroupPipelineCloseBeforeFirstNextClosesOnlyOpenedSources(t *testing.T) {
+func TestJoinDistinctGroupPipelineCloseBeforeFirstNextDoesNotAcquireSources(t *testing.T) {
 	leftOpens, rightOpens, leftCloses, rightCloses := 0, 0, 0, 0
 	left, right := joinDistinctGroupPipelineTables(t, &leftOpens, &rightOpens, &leftCloses, &rightCloses)
 	pipeline := buildJoinDistinctGroupFilterPipeline(t, left, right, FunctionValue(&NativeFunction{
