@@ -492,3 +492,99 @@ func TestGenericConstraintSCCScheduleMatchesReferenceAcrossComponentDAG(t *testi
 		}
 	}
 }
+
+
+func TestGenericConstraintSCCLocalSolverMatchesGeneratedCondensationDAGReference(t *testing.T) {
+	const componentCount = 9
+	const componentWidth = 3
+	const size = componentCount * componentWidth
+	for seed := int64(401); seed <= 460; seed++ {
+		random := rand.New(rand.NewSource(seed))
+		relations := make([]GenericTypeRelation, 0, size*2)
+		// Every component is a directed cycle. Cross-component edges only
+		// point forward, so the intended SCC partition is preserved and the
+		// condensation graph is a generated DAG rather than one large SCC.
+		for component := 0; component < componentCount; component++ {
+			start := component * componentWidth
+			for offset := 0; offset < componentWidth; offset++ {
+				from := start + offset
+				to := start + (offset+1)%componentWidth
+				relations = append(relations, GenericTypeRelation{
+					Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+				})
+			}
+		}
+		for fromComponent := 0; fromComponent < componentCount; fromComponent++ {
+			for toComponent := fromComponent + 1; toComponent < componentCount; toComponent++ {
+				for fromOffset := 0; fromOffset < componentWidth; fromOffset++ {
+					for toOffset := 0; toOffset < componentWidth; toOffset++ {
+						if random.Intn(13) != 0 { continue }
+						from := fromComponent*componentWidth + fromOffset
+						to := toComponent*componentWidth + toOffset
+						relations = append(relations, GenericTypeRelation{
+							Sub: fmt.Sprintf("V%03d", from), Super: fmt.Sprintf("V%03d", to),
+						})
+					}
+				}
+			}
+		}
+
+		lowerIndex := random.Intn(size)
+		upperIndex := random.Intn(size)
+		lowerSeed := fmt.Sprintf("V%03d", lowerIndex)
+		upperSeed := fmt.Sprintf("V%03d", upperIndex)
+		lowerReachable, upperReachable := referenceGenericConstraintFixedPoint(size, relations, lowerSeed, upperSeed)
+		expectedConflict := ""
+		for index := 0; index < size; index++ {
+			name := fmt.Sprintf("V%03d", index)
+			if lowerReachable[name] && upperReachable[name] {
+				expectedConflict = name
+				break
+			}
+		}
+		wantLowerRoute, wantUpperRoute := "", ""
+		if expectedConflict != "" {
+			wantLowerRoute = referenceGenericConstraintShortestRoute(size, relations, lowerSeed, expectedConflict)
+			wantUpperRoute = referenceGenericConstraintShortestRoute(size, relations, expectedConflict, upperSeed)
+		}
+
+		for _, reverse := range []bool{false, true} {
+			constraints := NewGenericConstraintSet()
+			for index := range relations {
+				relation := relations[index]
+				if reverse { relation = relations[len(relations)-1-index] }
+				if err := constraints.AddSubtypeRelation(relation.Sub, relation.Super); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := constraints.AddLowerBoundAt(lowerSeed, primitive("number"), "generated.scc.lower"); err != nil {
+				t.Fatal(err)
+			}
+			if err := constraints.AddUpperBoundAt(upperSeed, primitive("text"), "generated.scc.upper"); err != nil {
+				t.Fatal(err)
+			}
+			_, err := constraints.Solve()
+			var constraintErr *GenericConstraintError
+			if expectedConflict == "" {
+				if err != nil {
+					t.Fatalf("seed %d reverse=%t: Solve() error = %v, want no conflict", seed, reverse, err)
+				}
+				continue
+			}
+			if !errors.As(err, &constraintErr) {
+				t.Fatalf("seed %d reverse=%t: Solve() error = %v, want conflict at %s", seed, reverse, err, expectedConflict)
+			}
+			if constraintErr.Variable != expectedConflict {
+				t.Fatalf("seed %d reverse=%t: conflict variable = %s, want %s", seed, reverse, constraintErr.Variable, expectedConflict)
+			}
+			if constraintErr.FirstPropagation != wantLowerRoute || constraintErr.SecondPropagation != wantUpperRoute {
+				t.Fatalf("seed %d reverse=%t: routes = (%q, %q), want (%q, %q)",
+					seed, reverse, constraintErr.FirstPropagation, constraintErr.SecondPropagation, wantLowerRoute, wantUpperRoute)
+			}
+			if constraintErr.FirstPath != "generated.scc.lower" || constraintErr.SecondPath != "generated.scc.upper" {
+				t.Fatalf("seed %d reverse=%t: provenance = (%q, %q), want generated SCC sources",
+					seed, reverse, constraintErr.FirstPath, constraintErr.SecondPath)
+			}
+		}
+	}
+}
