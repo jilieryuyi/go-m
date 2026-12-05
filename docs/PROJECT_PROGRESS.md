@@ -3082,3 +3082,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Generic aliases inside composite types now retain unbound variable identity until later evidence resolves them.
 - Added transitive substitution and unresolved-variable regression coverage across composite type nodes.
 - Exact-HEAD validation remains unconfirmed.
+
+
+## P7-840 — Checked substitution graph validation boundaries (2026-12-05)
+
+- Added regressions proving checked substitution validates unused replacement entries, rejects nested cyclic pointer graphs with a structural path, and accepts shared acyclic replacement subtrees.
+- Verified through test assertions that repeated substitution sites receive detached copies rather than shared mutable replacement storage.
+- Clarified the boundary between pointer-graph validation and simultaneous generic substitution in `docs/P7-840.md`.
+- Exact-HEAD gofmt, unit tests, vet, race, and fuzz validation remain unconfirmed. Recent GitHub Actions failures expose no runner steps or logs, so no test failure cause is established.
+- Overall project estimate remains approximately 38% (33–43%, low confidence); this batch strengthens checked generic-instantiation safety rather than broad M compatibility.
