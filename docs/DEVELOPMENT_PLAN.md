@@ -4742,3 +4742,5 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Continue collecting evidence from covariant callback return positions.
 - Validate with focused nested-shape regressions and exact-HEAD Go test/race/vet runs.
 - Validation status: implementation and tests committed; execution of formatting, package/full tests, race detector, vet, and CI remains pending.
+
+- P7-797 design clarification: preserve generic evidence from declared parameters of the root function signature while excluding nested callback parameter domains; validate this distinction explicitly.
