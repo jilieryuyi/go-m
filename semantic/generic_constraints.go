@@ -201,6 +201,7 @@ func (s *GenericConstraintSet) Fingerprint() string {
 	for name := range s.variables { names = append(names, name) }
 	sort.Strings(names)
 	write("variables")
+	writeFingerprintUint(hash, uint64(len(names)))
 	for _, name := range names {
 		write(name)
 		bounds := s.variables[name]
@@ -215,11 +216,13 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		sort.Slice(lower, func(i, j int) bool { return bytes.Compare(lower[i].encoding, lower[j].encoding) < 0 })
 		sort.Slice(upper, func(i, j int) bool { return bytes.Compare(upper[i].encoding, upper[j].encoding) < 0 })
 		write("lower")
+		writeFingerprintUint(hash, uint64(len(lower)))
 		for _, bound := range lower {
 			_, _ = hash.Write(bound.encoding)
 			write(s.lowerSources[name][bound.sourceKey])
 		}
 		write("upper")
+		writeFingerprintUint(hash, uint64(len(upper)))
 		for _, bound := range upper {
 			_, _ = hash.Write(bound.encoding)
 			write(s.upperSources[name][bound.sourceKey])
@@ -231,6 +234,7 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		return relations[i].Super < relations[j].Super
 	})
 	write("relations")
+	writeFingerprintUint(hash, uint64(len(relations)))
 	for _, relation := range relations {
 		write(relation.Sub)
 		write(relation.Super)
