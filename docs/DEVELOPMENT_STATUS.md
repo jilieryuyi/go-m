@@ -10826,3 +10826,10 @@ Added a dedicated semantic specialization for `Table.TransformRows`. When its tr
 - Non-null defaultTransformation callbacks are inferred separately for each untouched source column, with that column's type bound to `_`.
 - Added a regression test proving the default callback is re-evaluated under each column's type context.
 - Validation remains pending; GitHub Actions log download currently returns BlobNotFound, so failures cannot be attributed without usable logs.
+
+## P9-49 — Table.Group aggregation callback context (2026-12-06)
+
+- `Table.Group` aggregation callbacks now receive a contextual `table<record<...>>` input type derived from the source table schema.
+- This enables nested callbacks such as `each Table.SelectRows(_, each [Amount] > 0)` to infer both the grouped table argument and its row fields.
+- Added an end-to-end schema inference test for a grouped table-valued aggregation.
+- This remains static inference; no M expression is executed.
