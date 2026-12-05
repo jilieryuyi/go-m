@@ -3117,3 +3117,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a regression test that stores and retrieves a recursive value, checks cycle preservation, and verifies mutation isolation.
 - The checked instantiation entry point still rejects cyclic signature/replacement graphs; unchecked substitution remains intended for valid acyclic types.
 - Exact-HEAD formatting and Go tests have not been run in this session.
+
+
+## P7-844 — Inference cache graph safety (2026-12-05)
+
+- Generic inference cache substitutions now use graph-aware detached copies, preserving cycles/shared subgraphs and isolating cache state from caller mutation.
+- Lower and upper bounds are checked for acyclic type graphs before insertion, preventing unsafe recursive values from reaching fingerprint/solve traversals.
+- Added regression coverage for recursive substitution cache copies and cyclic bound rejection.
+- Formatting and Go tests have not been run in this session.
