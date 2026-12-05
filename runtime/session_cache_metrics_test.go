@@ -58,31 +58,18 @@ func TestEvaluationSessionStatsReportZeroLimitEvictions(t *testing.T) {
 	}
 }
 
-
 func TestEvaluationSessionStatsClassifyRejectedCacheValues(t *testing.T) {
 	environment := NewEnvironment(nil)
-	if err := environment.Define("Host", NumberFromInt64(1)); err != nil {
-		t.Fatal(err)
-	}
+	if err := environment.Define("Host", NumberFromInt64(1)); err != nil { t.Fatal(err) }
 	program := parseSessionProgram(t, `section Main; shared A = 10;`)
 	parent, err := NewEvaluationSession(nil, program, environment, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	value, err := parent.Evaluate()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil {
-		t.Fatal(err)
-	}
-	if err := environment.Define("Later", NumberFromInt64(2)); err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
+	if _, _, err := value.FieldWithContext("A", NewEvaluationContext()); err != nil { t.Fatal(err) }
+	if err := environment.Define("Later", NumberFromInt64(2)); err != nil { t.Fatal(err) }
 	child, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, program, environment, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	stats := child.Stats()
 	if stats.CacheCandidatesExamined != 1 || stats.CacheEligibleValues != 1 ||
 		stats.CacheEnvironmentRejected != 1 || stats.CacheReusedValues != 0 {
@@ -94,26 +81,61 @@ func TestEvaluationSessionStatsClassifyDependencyInvalidation(t *testing.T) {
 	environment := NewEnvironment(nil)
 	parentProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = A + 1;`)
 	parent, err := NewEvaluationSession(nil, parentProgram, environment, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	value, err := parent.Evaluate()
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	for _, name := range []string{"A", "B"} {
-		if _, _, err := value.FieldWithContext(name, NewEvaluationContext()); err != nil {
-			t.Fatal(err)
-		}
+		if _, _, err := value.FieldWithContext(name, NewEvaluationContext()); err != nil { t.Fatal(err) }
 	}
 	changedProgram := parseSessionProgram(t, `section Main; shared A = 20; shared B = A + 1;`)
 	child, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, changedProgram, environment, 2)
-	if err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
 	stats := child.Stats()
 	if stats.CacheCandidatesExamined != 1 || stats.CacheInvalidatedValues != 2 ||
 		stats.CacheReusedValues != 0 {
 		t.Fatalf("dependency invalidation stats = %+v; want 1 candidate, 2 invalidated, 0 reused", stats)
+	}
+}
+
+func TestEvaluationSessionStatsExposeReuseAndCompletionRates(t *testing.T) {
+	environment := NewEnvironment(nil)
+	parentProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 20;`)
+	parent, err := NewEvaluationSession(nil, parentProgram, environment, 1)
+	if err != nil { t.Fatal(err) }
+	parentValue, err := parent.Evaluate()
+	if err != nil { t.Fatal(err) }
+	for _, name := range []string{"A", "B"} {
+		if _, _, err := parentValue.FieldWithContext(name, NewEvaluationContext()); err != nil { t.Fatal(err) }
+	}
+
+	childProgram := parseSessionProgram(t, `section Main; shared A = 10; shared B = 30;`)
+	child, _, _, err := NewIncrementalEvaluationSessionWithReport(parent, childProgram, environment, 2)
+	if err != nil { t.Fatal(err) }
+	before := child.Stats()
+	if before.TotalMembers != 2 || before.ReusedMembers != 1 || before.CompletedMembers != 1 {
+		t.Fatalf("pre-evaluation counts = %+v; want 2 total, 1 reused, 1 completed", before)
+	}
+	if before.CacheReuseRate != 0.5 || before.MemberCompletionRate != 0.5 {
+		t.Fatalf("pre-evaluation rates = reuse:%v completion:%v; want 0.5/0.5",
+			before.CacheReuseRate, before.MemberCompletionRate)
+	}
+
+	childValue, err := child.Evaluate()
+	if err != nil { t.Fatal(err) }
+	if _, _, err := childValue.FieldWithContext("B", NewEvaluationContext()); err != nil { t.Fatal(err) }
+	after := child.Stats()
+	if after.CacheReuseRate != 0.5 || after.MemberCompletionRate != 1 {
+		t.Fatalf("post-evaluation rates = reuse:%v completion:%v; want 0.5/1",
+			after.CacheReuseRate, after.MemberCompletionRate)
+	}
+}
+
+func TestEvaluationSessionStatsRatesAreZeroWithoutMembers(t *testing.T) {
+	program := parseSessionProgram(t, `1 + 2`)
+	session, err := NewEvaluationSession(nil, program, NewEnvironment(nil), 1)
+	if err != nil { t.Fatal(err) }
+	stats := session.Stats()
+	if stats.TotalMembers != 0 || stats.CacheReuseRate != 0 || stats.MemberCompletionRate != 0 {
+		t.Fatalf("expression-only session rates = %+v; want zero member rates", stats)
 	}
 }
