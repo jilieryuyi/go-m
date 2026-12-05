@@ -4193,3 +4193,8 @@ Isolate accumulator Close panics so cleanup continues in reverse ownership order
 ## P8-161 — Filter → Project rejected-decision cancellation boundary
 
 Add a direct regression for the Filter → Project fused path when a predicate returns false and cancels the caller context. The retry must commit the retained rejection, continue to the next source row, invoke each later predicate exactly once, and project only surviving rows. Assert callback counts, source advancement, output fields, and exactly-once Close. Continue with the Filter/Project/Distinct fused combinations and cross-context retained-byte reservation transfer tests.
+
+
+## P8-162 — Distinct reservation transfer failure paths
+
+Extend the successful cross-context reservation regression with a destination-budget failure case. A failed transfer must leave the old reservation and its balance untouched; a later retry after destination capacity is available must transfer exactly once. Also verify Close after failed transfer, idempotent cleanup, and balance release under the owning context.
