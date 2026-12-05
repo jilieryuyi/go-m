@@ -66,7 +66,8 @@ func TestRandomizedFusedFilterProjectDistinctMatchesComposedReference(t *testing
 				keep, _ := keepValue.Logical()
 				if !keep { continue }
 				idValue, _ := row.Field("id")
-				id, _ := idValue.Number().Int64()
+				number, _ := idValue.Number()
+				id := number.Num().Int64()
 				if !seen[id] {
 					seen[id] = true
 					want = append(want, idValue.String())
