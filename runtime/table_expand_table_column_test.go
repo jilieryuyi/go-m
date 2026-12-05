@@ -433,7 +433,7 @@ func TestEagerSelectAndRenamePreserveNestedLineage(t *testing.T) {
 	expanded, err := source.ExpandTableColumn(NewEvaluationContext(), "nested",
 		[]string{"label"}, []string{"item_label"})
 	if err != nil { t.Fatal(err) }
-	eager, err := expanded.Materialize(NewEvaluationContext())
+	eager, err := expanded.Materialize(NewEvaluationContext(), 0)
 	if err != nil { t.Fatal(err) }
 	renamed, err := eager.RenameColumnsWithContext(NewEvaluationContext(),
 		[][2]string{{"item_label", "person_name"}})
