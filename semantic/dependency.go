@@ -2,6 +2,7 @@ package semantic
 
 import (
 	"container/heap"
+	"fmt"
 	"sort"
 	"strconv"
 
@@ -21,6 +22,141 @@ type DependencyGraph struct {
 	identityMembers     map[MemberIdentity][]*ast.SectionMember
 	memberIdentities     map[*ast.SectionMember]MemberIdentity
 	dependencyOrder      [][]*ast.SectionMember
+}
+
+// Validate checks the structural integrity of the dependency graph and any
+// materialized indexes or schedules. A nil receiver is considered an empty
+// graph. AST declarations and edge source nodes remain externally owned.
+func (g *DependencyGraph) Validate() error {
+	if g == nil {
+		return nil
+	}
+	valid := make(map[*ast.SectionMember]struct{}, len(g.Nodes))
+	for member, node := range g.Nodes {
+		if member == nil {
+			return fmt.Errorf("dependency graph contains a nil node key")
+		}
+		if node == nil {
+			return fmt.Errorf("dependency graph node %q has a nil record", memberIdentityLabel(g, member))
+		}
+		valid[member] = struct{}{}
+	}
+	for member, node := range g.Nodes {
+		if node == nil {
+			continue
+		}
+		seen := make(map[*ast.SectionMember]struct{}, len(node.Dependencies))
+		for _, dependency := range node.Dependencies {
+			if dependency == nil {
+				return fmt.Errorf("dependency graph node %q has a nil dependency", memberIdentityLabel(g, member))
+			}
+			if _, exists := valid[dependency]; !exists {
+				return fmt.Errorf("dependency graph node %q references a member outside the graph", memberIdentityLabel(g, member))
+			}
+			if _, exists := seen[dependency]; exists {
+				return fmt.Errorf("dependency graph node %q repeats a dependency", memberIdentityLabel(g, member))
+			}
+			seen[dependency] = struct{}{}
+		}
+		for edgeIndex, edge := range node.Edges {
+			if edge.To == nil {
+				return fmt.Errorf("dependency graph node %q edge %d has a nil target", memberIdentityLabel(g, member), edgeIndex)
+			}
+			if _, exists := valid[edge.To]; !exists {
+				return fmt.Errorf("dependency graph node %q edge %d targets a member outside the graph", memberIdentityLabel(g, member), edgeIndex)
+			}
+			if edge.From == nil {
+				return fmt.Errorf("dependency graph node %q edge %d has a nil source", memberIdentityLabel(g, member), edgeIndex)
+			}
+		}
+	}
+	if g.reverseDependencies != nil {
+		expected := buildReverseDependencyIndex(g)
+		if len(expected) != len(g.reverseDependencies) {
+			return fmt.Errorf("reverse dependency index has %d keys; expected %d", len(g.reverseDependencies), len(expected))
+		}
+		for dependency, want := range expected {
+			got, exists := g.reverseDependencies[dependency]
+			if !exists || len(got) != len(want) {
+				return fmt.Errorf("reverse dependency index entry is missing or has incorrect length")
+			}
+			for index := range want {
+				if got[index] != want[index] {
+					return fmt.Errorf("reverse dependency index entry is inconsistent")
+				}
+			}
+		}
+	}
+	if g.identityMembers != nil {
+		for identity, members := range g.identityMembers {
+			seen := make(map[*ast.SectionMember]struct{}, len(members))
+			for _, member := range members {
+				if member == nil {
+					return fmt.Errorf("identity index %s contains a nil member", identity)
+				}
+				if _, exists := valid[member]; !exists {
+					return fmt.Errorf("identity index %s contains a member outside the graph", identity)
+				}
+				if _, exists := seen[member]; exists {
+					return fmt.Errorf("identity index %s contains a duplicate member", identity)
+				}
+				seen[member] = struct{}{}
+				if g.memberIdentities != nil {
+					if actual, exists := g.memberIdentities[member]; !exists || actual != identity {
+						return fmt.Errorf("identity indexes disagree for member in %s", identity)
+					}
+				}
+			}
+		}
+	}
+	if g.memberIdentities != nil {
+		for member, identity := range g.memberIdentities {
+			if _, exists := valid[member]; !exists {
+				return fmt.Errorf("reverse identity index contains a member outside the graph")
+			}
+			if g.identityMembers != nil {
+				found := false
+				for _, candidate := range g.identityMembers[identity] {
+					if candidate == member {
+						found = true
+						break
+					}
+				}
+				if !found {
+					return fmt.Errorf("reverse identity index has no matching forward entry")
+				}
+			}
+		}
+	}
+	if g.Components != nil && !dependencyComponentsCoverGraph(g, g.Components) {
+		return fmt.Errorf("strongly connected component partition does not cover graph nodes exactly once")
+	}
+	if g.dependencyOrder != nil {
+		if !dependencyScheduleCoversGraph(g, g.dependencyOrder) {
+			return fmt.Errorf("dependency schedule does not cover graph nodes exactly once")
+		}
+		position := make(map[*ast.SectionMember]int, len(valid))
+		for componentIndex, component := range g.dependencyOrder {
+			for _, member := range component {
+				position[member] = componentIndex
+			}
+		}
+		for consumer, node := range g.Nodes {
+			for _, dependency := range node.Dependencies {
+				if position[dependency] > position[consumer] {
+					return fmt.Errorf("dependency schedule places a consumer before its dependency")
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func memberIdentityLabel(graph *DependencyGraph, member *ast.SectionMember) string {
+	if identity, ok := graph.memberIdentities[member]; ok {
+		return identity.String()
+	}
+	return "<unknown>"
 }
 
 // CloneSnapshot returns an independent snapshot of the graph's topology and
