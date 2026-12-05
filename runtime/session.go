@@ -352,10 +352,14 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 	session.cacheHistoryLimit = limit
 	session.cacheInheritanceReport = selectedReport
 	allHistory := make([]memberValueCacheVersion, 0, 1+len(previous.cacheHistory))
+	// Reuse the detached direct-parent snapshot already captured for candidate
+	// selection above. Exporting it again would clone every completed scalar a
+	// second time, and could observe a later lazy-completion state if the parent
+	// is being forced concurrently.
 	allHistory = append(allHistory, memberValueCacheVersion{
 		revision: previous.revision,
 		graph:    previousGraph,
-		cache:    previous.ExportCompletedMemberValues(),
+		cache:    candidates[0].cache,
 	})
 	allHistory = append(allHistory, previous.cacheHistory...)
 	keep := limit
