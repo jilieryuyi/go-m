@@ -5,6 +5,7 @@ import (
 	"reflect"
 
 	"github.com/jilieryuyi/go-m/ast"
+	"github.com/jilieryuyi/go-m/semantic"
 )
 
 // SectionEnvironment is an evaluated M section. Members contains every member
@@ -73,7 +74,7 @@ func (e *Evaluator) evaluateProgram(program *ast.Program, environment *Environme
 
 // evaluateProgramWithMemberValues initializes a section document with optional
 // precomputed immutable member values. Seeded values replace member thunks.
-func (e *Evaluator) evaluateProgramWithMemberValues(program *ast.Program, environment *Environment, cached map[MemberIdentity]Value) (Value, Value, Value, error) {
+func (e *Evaluator) evaluateProgramWithMemberValues(program *ast.Program, environment *Environment, cached map[semantic.MemberIdentity]Value) (Value, Value, Value, error) {
 	if program == nil {
 		return Value{}, Value{}, Value{}, fmt.Errorf("%w: nil M program", ErrProgramHasNoExpression)
 	}
@@ -297,7 +298,7 @@ func (e *Evaluator) evaluateSectionSnapshotWithMemberValues(declaration *ast.Sec
 	}
 	for _, member := range declaration.Members {
 		name := member.Name.Name
-		identity := MemberIdentity{Section: declaration.Name.Name, Member: name}
+		identity := semantic.MemberIdentity{Section: declaration.Name.Name, Member: name}
 		if value, exists := cached[identity]; exists {
 			if err := scope.Initialize(name, value); err != nil {
 				return nil, err
