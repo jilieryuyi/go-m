@@ -274,3 +274,28 @@ func TestExpandTableColumnReplaysSingleNestedCloseError(t *testing.T) {
 		t.Fatalf("close counts nested=%d outer=%d; want 1 each", nested.closed, outer.closed)
 	}
 }
+
+
+func TestExpandTableColumnNextPreservesExplicitCloseFailures(t *testing.T) {
+	nestedCloseErr := errors.New("nested explicit close failed")
+	outerCloseErr := errors.New("outer explicit close failed")
+	nested := &expandTableErrorIterator{closeErr: nestedCloseErr}
+	outer := &expandTableErrorIterator{closeErr: outerCloseErr}
+	iterator := &expandTableColumnIterator{outer: outer, nested: nested}
+
+	closeErr := iterator.Close()
+	if !errors.Is(closeErr, nestedCloseErr) || !errors.Is(closeErr, outerCloseErr) {
+		t.Fatalf("Close() = %v, want both nested and outer failures", closeErr)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok ||
+		!errors.Is(nextErr, nestedCloseErr) || !errors.Is(nextErr, outerCloseErr) {
+		t.Fatalf("Next() after Close = (ok=%v, err=%v), want both cached close failures", ok, nextErr)
+	}
+	if _, ok, nextErr := iterator.Next(NewEvaluationContext()); ok ||
+		!errors.Is(nextErr, nestedCloseErr) || !errors.Is(nextErr, outerCloseErr) {
+		t.Fatalf("repeated Next() after Close = (ok=%v, err=%v), want both cached close failures", ok, nextErr)
+	}
+	if nested.closed != 1 || outer.closed != 1 {
+		t.Fatalf("close counts nested=%d outer=%d, want exactly once each", nested.closed, outer.closed)
+	}
+}
