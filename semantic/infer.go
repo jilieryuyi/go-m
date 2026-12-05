@@ -639,6 +639,11 @@ func (in *typeInferencer) commonType(a, b Type, span ast.Span) Type {
 	if a.Kind == TypeUnknown { return b }
 	if b.Kind == TypeUnknown { return a }
 
+	// Never contributes no values to a branch join and is therefore the
+	// identity element of the common-type (join) operation.
+	if a.Kind == TypeNever { return cloneType(b) }
+	if b.Kind == TypeNever { return cloneType(a) }
+
 	// Any is the top type for branch joins. IsAssignable intentionally treats
 	// Any permissively, so check it before directional assignment.
 	if a.Kind == TypeAny || b.Kind == TypeAny {
@@ -760,6 +765,7 @@ func joinFunctionBranchTypes(a, b Type) (Type, bool) {
 func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	if a.Kind == TypeUnknown { return cloneType(b), true }
 	if b.Kind == TypeUnknown { return cloneType(a), true }
+	if a.Kind == TypeNever || b.Kind == TypeNever { return NeverType(), true }
 
 	// Null is a singleton domain, including when intersected with Any.
 	if a.Kind == TypeNull {
@@ -768,7 +774,7 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	}
 	if b.Kind == TypeNull {
 		if a.Kind == TypeAny || a.Kind == TypeNullable { return Type{Kind: TypeNull}, true }
-		return Type{}, false
+		return NeverType(), true
 	}
 
 	// Any is the top value domain; its intersection with a concrete domain
@@ -810,12 +816,15 @@ func narrowerFunctionParameterType(a, b Type) (Type, bool) {
 	}
 	if IsAssignable(a, b) { return cloneType(a), true }
 	if IsAssignable(b, a) { return cloneType(b), true }
-	return Type{}, false
+	return NeverType(), true
 }
 
 func joinNestedBranchTypes(a, b Type) (Type, bool) {
 	if a.Kind == TypeUnknown { return cloneType(b), true }
 	if b.Kind == TypeUnknown { return cloneType(a), true }
+
+	if a.Kind == TypeNever { return cloneType(b), true }
+	if b.Kind == TypeNever { return cloneType(a), true }
 	if a.Kind == TypeAny || b.Kind == TypeAny { return Type{Kind: TypeAny}, true }
 	if a.Kind == TypeNull {
 		if b.Kind == TypeNull { return Type{Kind: TypeNull}, true }
