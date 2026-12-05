@@ -3428,3 +3428,8 @@ Unified custom three-way comparer result validation across List.Sort and Table.S
 ## P8-236 (2026-12-06)
 
 Extended Table.SortBy boundary coverage for comparer-triggered cancellation and stable tie behavior. Confirmed Date/Time/DateTime/Duration are not yet represented in the current runtime Kind enum, so their comparison support remains dependent on future value-model work. CI validation remains unresolved.
+
+
+## P9-32 — Generic evidence propagation and constraint-set algebra (2026-12-06)
+
+Added semantic conformance tests for generic evidence flowing through nullable table-row fields, nested callback parameter/return positions, and list-valued function returns. The suite also checks structural provenance, atomic rollback after nested record-shape failure, Merge associativity/commutativity/idempotence, failed-Merge atomicity, and deep Clone isolation. This batch strengthens verification of existing inference mechanisms; it does not claim complete expression-level type inference or justify increasing the whole-project estimate (approximately 38%, low confidence). Exact-HEAD formatting, tests, race, vet, and CI remain unverified.
