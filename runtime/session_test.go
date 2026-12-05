@@ -1422,7 +1422,8 @@ func TestIncrementalSessionEditRevertRespectsAncestorHistoryEviction(t *testing.
 			t.Fatalf("force original A: found=%v err=%v", found, err)
 		}
 
-		for revision, literal := range map[uint64]string{2: "20", 3: "30"} {
+		for _, edit := range []struct { revision uint64; literal string }{{2, "20"}, {3, "30"}} {
+			revision, literal := edit.revision, edit.literal
 			edited := parseSessionProgram(t, fmt.Sprintf(`section Main; shared A = %s;`, literal))
 			session, _, _, err = NewIncrementalEvaluationSessionWithOptions(session, edited, environment, revision, options)
 			if err != nil {
@@ -1462,7 +1463,8 @@ func TestIncrementalSessionEditRevertRespectsAncestorHistoryEviction(t *testing.
 			t.Fatalf("force original A: found=%v err=%v", found, err)
 		}
 
-		for revision, literal := range map[uint64]string{2: "20", 3: "30", 4: "40"} {
+		for _, edit := range []struct { revision uint64; literal string }{{2, "20"}, {3, "30"}, {4, "40"}} {
+			revision, literal := edit.revision, edit.literal
 			edited := parseSessionProgram(t, fmt.Sprintf(`section Main; shared A = %s;`, literal))
 			session, _, _, err = NewIncrementalEvaluationSessionWithOptions(session, edited, environment, revision, options)
 			if err != nil {
