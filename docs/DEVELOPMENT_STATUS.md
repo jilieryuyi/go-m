@@ -9609,3 +9609,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added table-driven tests for concrete, generic-variable, and Any domains in both operand orders.
 - Commits: `94afa06efe5754fd61987afd09ef64c26fa9398c`, `dca4dbf70e3263e458832045b023de6b5e1ce186`.
 - The previous Actions run failed without exposed steps/logs. Exact-HEAD validation remains pending.
+
+## P7-834 — Nullable joins for generic type variables (2026-12-05)
+
+- Fixed recursive branch joining so a generic variable paired with `null` becomes nullable rather than being rejected as an unresolved variable/concrete pair.
+- Operand order is symmetric: `T + null` and `null + T` both yield `T?`.
+- Added nested List and Record regressions, including source-to-result assignability assertions.
+- Commits: `83ed164dafa94837cd9a386a3561480f131e45b6`, `5af3ba39c2fa001259bfb4a531f275d6c529f74c`.
+- Exact-HEAD validation remains unconfirmed; recent Actions jobs expose no runner steps/logs.
