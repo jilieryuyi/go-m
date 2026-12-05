@@ -4976,3 +4976,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify the third healthy retry emits retained output without repeating lazy thunks or upstream reads.
 - Next: broaden cancellation checkpoint coverage to candidate comparison and outer-join unmatched-row synthesis, then validate with runtime and race suites.
 - Local runtime and exact-HEAD CI validation remain pending.
+
+## P8-213 — Outer Join unmatched-row recovery
+
+- Cover left-outer unmatched output and right-outer tail output interrupted by context cancellation.
+- Verify retry publishes the retained row exactly once and preserves null-side fields and tail cursor state.
+- Next: extend the same matrix to Full Outer joins, matched-right bitmap commits, and candidate-comparison cancellation; run focused runtime/race suites when CI logs are available.
+- Do not treat missing runner step metadata as a passing test result.
