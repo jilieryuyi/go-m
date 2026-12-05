@@ -10,8 +10,38 @@ func unifyTypeVariables(pattern, actual Type, variables map[string]Type) bool {
 	} else if !unifyTypeVariablesInto(pattern, actual, candidate) {
 		return false
 	}
+	if !solveGenericSubstitutionConstraints(candidate) {
+		return false
+	}
 	for name := range variables { delete(variables, name) }
 	for name, typ := range candidate { variables[name] = typ }
+	return true
+}
+
+// solveGenericSubstitutionConstraints routes concrete generic evidence through
+// the bound solver before publishing a unification result. Alias bindings are
+// represented as equality (two subtype edges), allowing evidence discovered
+// for either variable to resolve the other without choosing an arbitrary type.
+func solveGenericSubstitutionConstraints(candidate map[string]Type) bool {
+	constraints := NewGenericConstraintSet()
+	for name, typ := range candidate {
+		resolved := substituteTypeVariables(typ, candidate)
+		switch resolved.Kind {
+		case TypeUnknown:
+			// Preserve unresolved/cyclic aliases as-is; the occurs check and
+			// alias resolver own their diagnostics and safety.
+			continue
+		case TypeVariable:
+			if resolved.Name == "" { return false }
+			if err := constraints.AddSubtypeRelation(name, resolved.Name); err != nil { return false }
+			if err := constraints.AddSubtypeRelation(resolved.Name, name); err != nil { return false }
+		default:
+			if err := constraints.AddLowerBound(name, resolved); err != nil { return false }
+		}
+	}
+	solved, err := constraints.Solve()
+	if err != nil { return false }
+	for name, typ := range solved { candidate[name] = cloneType(typ) }
 	return true
 }
 
