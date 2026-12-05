@@ -12,6 +12,10 @@ import (
 type DependencyGraph struct {
 	Nodes      map[*ast.SectionMember]*DependencyNode
 	Components [][]*ast.SectionMember
+
+	// reverseDependencies maps each dependency to its direct consumers. The
+	// slices are source-ordered and built once with the graph.
+	reverseDependencies map[*ast.SectionMember][]*ast.SectionMember
 }
 
 // DependencyNode is one member and its outgoing dependency edges.
@@ -106,6 +110,7 @@ func BuildDependencyGraphFromModel(model *SemanticModel, resolution *Resolution)
 		})
 		graph.Nodes[source].Dependencies = dependencies
 	}
+	graph.reverseDependencies = buildReverseDependencyIndex(graph)
 	graph.Components = stronglyConnectedComponents(graph)
 	return graph
 }
@@ -322,14 +327,40 @@ func visitTypeEdges(typ ast.TypeExpr, visit func(ast.Expr)) {
 }
 
 
+// buildReverseDependencyIndex constructs the reverse adjacency lists in one
+// pass over the deduplicated forward edges.
+func buildReverseDependencyIndex(graph *DependencyGraph) map[*ast.SectionMember][]*ast.SectionMember {
+	reverse := make(map[*ast.SectionMember][]*ast.SectionMember, len(graph.Nodes))
+	for consumer, node := range graph.Nodes {
+		if consumer == nil || node == nil {
+			continue
+		}
+		for _, dependency := range node.Dependencies {
+			if dependency != nil {
+				reverse[dependency] = append(reverse[dependency], consumer)
+			}
+		}
+	}
+	for dependency := range reverse {
+		sort.Slice(reverse[dependency], func(i, j int) bool {
+			return reverse[dependency][i].GetSpan().Start.Offset < reverse[dependency][j].GetSpan().Start.Offset
+		})
+	}
+	return reverse
+}
+
 // DependentsOf returns the members whose evaluation directly depends on the
-// supplied member. Dependency edges point from a consumer to its dependency,
-// so this query deliberately walks the reverse direction. The result is
-// ordered by source position and contains no duplicates.
+// supplied member. The returned slice is detached from the graph's index.
 func (g *DependencyGraph) DependentsOf(member *ast.SectionMember) []*ast.SectionMember {
 	if g == nil || member == nil {
 		return nil
 	}
+	if g.reverseDependencies != nil {
+		return append([]*ast.SectionMember(nil), g.reverseDependencies[member]...)
+	}
+
+	// Preserve behavior for manually assembled DependencyGraph values that
+	// predate or intentionally omit the reverse index.
 	var dependents []*ast.SectionMember
 	for candidate, node := range g.Nodes {
 		if candidate == nil || node == nil {
