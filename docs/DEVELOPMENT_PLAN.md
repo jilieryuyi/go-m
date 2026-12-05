@@ -4649,3 +4649,13 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Add regression coverage for valid sets, missing manifests, key-set divergence, and side-effect freedom.
 - Validation status: implementation and tests committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
 
+
+
+## P7-767 — Run-scoped producer/audit barrier
+
+- Coordinate the producer's full operation journal + manifest publication batch with strict run audits.
+- Use a shared producer gate and exclusive audit gate on the same in-memory run controller.
+- Add synchronization regression coverage proving audits wait for active batches.
+- Document that the guarantee is in-process only and requires a single shared run object plus producer API usage; cross-process locking and direct-store mutation remain outside this phase.
+- Validation status: implementation and regression test committed; exact-HEAD formatting, unit, race, vet, and CI checks pending.
+
