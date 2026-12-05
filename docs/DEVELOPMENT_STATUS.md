@@ -8781,3 +8781,5 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Running/prepared checkpoints can resume; committed/cancelled checkpoints are rejected. Stale generation and unsupported cache capability fail explicitly.
 - Recovery restores revision ownership/fencing only; evaluator stack and opaque metadata interpretation remain host responsibilities. Durable adapters must persist generation fences across process restarts.
 - Added tests for valid resume, stale rejection, terminal rejection, store lookup, and missing checkpoints. CI validation pending.
+
+- P7-741 recovery hardening: resume rejects cancelled parent contexts, safely replaces a same-generation slot whose parent was cancelled, and remains idempotent for an already-live matching revision.
