@@ -908,3 +908,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-759 — Durable progress checkpoints for concurrent recovery](docs/P7-759.md)
 
 - [P7-760 — Fault injection for concurrent recovery](docs/P7-760.md)
+
+- [P7-761 — Persistent per-run task-result index](docs/P7-761.md)
