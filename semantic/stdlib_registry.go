@@ -84,6 +84,7 @@ func StandardLibraryRegistry() (*BuiltinRegistry, error) {
 			Description: "Removes a set of columns while preserving the remaining row field types.",
 			Signature: typePointer(fn([]FunctionTypeParameter{
 				param("table", table(t)), param("columns", list(primitive("text"))),
+				optionalParam("missingField", AnyType()),
 			}, table(t))),
 		},
 		{
