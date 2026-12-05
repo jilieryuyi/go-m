@@ -203,19 +203,19 @@ func BenchmarkIncrementalSessionCacheHistoryPolicies(b *testing.B) {
 func benchmarkDependencyShapeProgram(b *testing.B, members int, shape string, rootValue int) *ast.Program {
 	b.Helper()
 	var source strings.Builder
-	source.WriteString("section DependencyShape;\\n")
+	source.WriteString("section DependencyShape;\n")
 	for i := 0; i < members; i++ {
 		switch {
 		case i == 0:
-			fmt.Fprintf(&source, "shared N0 = %d;\\n", rootValue)
+			fmt.Fprintf(&source, "shared N0 = %d;\n", rootValue)
 		case shape == "independent":
-			fmt.Fprintf(&source, "shared N%d = %d;\\n", i, i+1)
+			fmt.Fprintf(&source, "shared N%d = %d;\n", i, i+1)
 		case shape == "chain":
-			fmt.Fprintf(&source, "shared N%d = N%d + 1;\\n", i, i-1)
+			fmt.Fprintf(&source, "shared N%d = N%d + 1;\n", i, i-1)
 		case shape == "fanout":
-			fmt.Fprintf(&source, "shared N%d = N0 + %d;\\n", i, i)
+			fmt.Fprintf(&source, "shared N%d = N0 + %d;\n", i, i)
 		case shape == "shared-dag":
-			fmt.Fprintf(&source, "shared N%d = N%d + N%d;\\n", i, i-1, i/2)
+			fmt.Fprintf(&source, "shared N%d = N%d + N%d;\n", i, i-1, i/2)
 		default:
 			b.Fatalf("unknown dependency shape %q", shape)
 		}
