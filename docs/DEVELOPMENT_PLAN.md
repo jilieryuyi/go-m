@@ -5205,3 +5205,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Preserve provenance alongside the affected-member worklist and dependency-first SCC schedule.
 - Add plan-level tests proving transitive path availability and detached result data.
 - Next: validate that every scheduled member has a corresponding changed-root path and identify any unresolved/ambiguous members explicitly.
+
+
+## P9-88 / P9-90 — Incremental plan consistency validation
+
+- Implement a validator that cross-checks affected worklists, SCC schedules, and old/current invalidation paths.
+- Diagnose missing provenance, missing scheduling, stale/unexpected provenance, duplicate schedule entries, ambiguous identities, and invalid dependency hops.
+- Preserve SCC atomicity: scheduling additional members of an affected SCC is valid.
+- Next: benchmark validation and provenance generation on deep chains, wide fan-out, and dense cyclic graphs; optimize repeated graph lookups if measurements justify it.
