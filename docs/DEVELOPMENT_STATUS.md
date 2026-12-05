@@ -8726,3 +8726,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Explicit cancellation and parent cancellation prevent subsequent publication/cleanup; separate execution contexts remain independent.
 - Typed-nil cache inputs are rejected. Uses only the Go standard library; this is an additive runtime API and does not claim broader M compatibility.
 - Tests cover supersession, explicit and parent cancellation, context isolation, and typed-nil construction. Exact-HEAD CI validation remains to be checked.
+
+
+## P7-737 — Explicit revision completion and active-slot release (2026-12-05)
+
+- Added idempotent `TableLineageRevision.Finish()` and `ErrTableLineageRevisionClosed`.
+- Finish serializes with revision starts and cache operations, closes the capability, cancels its derived context, and releases its coordinator slot only if it is still the active revision.
+- Publish and Cleanup reject completed revisions. Tests cover idempotence, slot reuse, closed-operation rejection, and finishing a superseded revision without affecting the newer one.
+- Exact-HEAD formatting, unit, race, vet, and Actions validation remains pending.
