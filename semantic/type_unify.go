@@ -87,6 +87,22 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	}
 }
 
+// genericTypeVariableNames collects distinct generic variables in a type tree.
+func genericTypeVariableNames(typ Type) []string {
+ seen := make(map[string]bool)
+ var names []string
+ var visit func(Type)
+ visit = func(current Type) {
+  if current.Kind == TypeVariable { if current.Name != "" && !seen[current.Name] { seen[current.Name] = true; names = append(names, current.Name) }; return }
+  if current.Item != nil { visit(*current.Item) }
+  if current.Row != nil { visit(*current.Row) }
+  if current.Return != nil { visit(*current.Return) }
+  for _, field := range current.Fields { visit(field.Type) }
+  for _, parameter := range current.Parameters { visit(parameter.Type) }
+ }
+ visit(typ)
+ return names
+}
 // genericConstraintMismatchPath reports the first structural location at which
 // two concrete pieces of generic evidence disagree. An empty result means
 // the conflict is not attributable to a record field.
