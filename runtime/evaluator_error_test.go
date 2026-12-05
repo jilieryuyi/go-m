@@ -296,3 +296,22 @@ func TestEvaluateProgramRejectsProgramWithoutExpression(t *testing.T) {
 		t.Fatalf("EvaluateProgram error = %v, want ErrProgramHasNoExpression", err)
 	}
 }
+
+func TestMErrorNilReceiverFormattingIsStable(t *testing.T) {
+	var merr *MError
+	if got := merr.Error(); got != "M error" {
+		t.Fatalf("nil MError.Error() = %q, want %q", got, "M error")
+	}
+	if got := merr.GoString(); got != "M error" {
+		t.Fatalf("nil MError.GoString() = %q, want %q", got, "M error")
+	}
+}
+
+func TestMErrorRemainsDiscoverableThroughWrappedGoErrors(t *testing.T) {
+	merr := &MError{Record: ErrorValue("wrapped", TextValue("reason"))}
+	wrapped := fmt.Errorf("host boundary: %w", merr)
+	var got *MError
+	if !errors.As(wrapped, &got) || got != merr {
+		t.Fatalf("errors.As(%v) = %p, want original MError %p", wrapped, got, merr)
+	}
+}
