@@ -27,9 +27,12 @@ type TableAccumulatorMemory interface {
 
 // TableAccumulatorCloser is an optional lifecycle contract for accumulators
 // that own resources beyond ordinary Go-managed values. GroupIncremental
-// invokes Close exactly once for each accumulator instance it creates, after
+// invokes Close exactly once for each accepted accumulator instance, after
 // result extraction or on any earlier exit. Implementations should make Close
 // idempotent and release only resources owned by that accumulator.
+ // Pointer-backed factories must return a fresh, non-nil instance for every
+// group and aggregation. Reusing a pointer instance is rejected to prevent
+// cross-group state sharing and duplicate Close calls.
 type TableAccumulatorCloser interface {
 	Close() error
 }
