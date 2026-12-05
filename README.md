@@ -806,3 +806,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-108 — Budget Record.HasFields and Record.FromList](docs/P8-108.md)
 
 - [P8-109 — Budget Record.ToTable row materialization](docs/P8-109.md)
+
+- [P8-132 — Lazy Group permanent initialization failure cleanup](docs/P8-132.md)
