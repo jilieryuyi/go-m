@@ -8709,3 +8709,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Asserted stale cleanup returns `ErrTableLineageRevisionSuperseded`, reports zero removals, and leaves overlapping newer values plus unrelated entries unchanged.
 - Verified current-generation cleanup still deduplicates requested keys, reports accurate removal counts, and preserves unrequested entries.
 - No M language compatibility behavior changed. Formatting, Go tests, race detection, vet, and exact-HEAD CI remain unverified in this session.
+
+
+## P7-735 — Revision begin/cleanup linearizability regression (2026-12-05)
+
+- Added a 128-iteration concurrent regression racing `BeginRevision` against `DeleteManyForRevision` for the prior generation.
+- The test accepts only the two legal serialized outcomes: cleanup completes before the new generation is allocated, or cleanup is fenced with zero removals.
+- After the race, the new generation publishes a value and the test verifies it remains visible.
+- This validates the intended mutex-protected linearization boundary; it does not change M language compatibility. Formatting, unit tests, race detector, vet, and exact-HEAD CI have not been run in this session.
