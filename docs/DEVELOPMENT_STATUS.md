@@ -11303,3 +11303,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Analysis snapshots clone the optional dependency graph while preserving its logical snapshot version and AST declaration identity.
 - Added a conformance matrix for nil/partial/full snapshots, nested lexical scopes, dependency-rich programs, duplicate declarations, and explicit builtin bindings.
 - CI execution is not yet verified; the latest known hosted workflow failed before executing job steps. No Go test pass is claimed.
+
+
+## P10-46 — Cross-pass analysis-result validation
+
+- Added `AnalysisResult.Validate() error` as a read-only consistency check across model, resolution, inference, and optional dependency graph passes.
+- Checks model/resolution snapshot identity, node-binding and lexical-scope symbol identity, compatibility identifier bindings, declaration-symbol mappings, typed-nil inference keys, and dependency graph integrity.
+- Empty and partial results remain supported; absent passes are skipped. Validation does not repair or mutate any pass.
+- Added regression tests for valid partial/full snapshots and corrupted cross-pass relationships. CI execution remains pending; no Go test pass is claimed.
