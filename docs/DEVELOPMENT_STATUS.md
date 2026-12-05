@@ -11239,3 +11239,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Source parsing is outside timed sections; both paths report allocations.
 - This benchmark does not measure expression evaluation or end-to-end editor latency. No performance conclusion is claimed until repeated benchmark runs are available.
 - CI/benchmark execution remains unverified because the hosted jobs have not provided a usable Go runner.
+
+
+## P10-27 — Dependency snapshot lifecycle
+
+- Documented graph-owned versus AST-owned data: graph containers, node records, adjacency slices, indexes, SCCs, and schedules are copied/owned; AST declaration and edge-source pointers remain shared.
+- Clarified that `CloneSnapshot` isolates graph-owned containers but is not an AST deep clone or a topology-edit workspace.
+- Clarified `Validate` is diagnostic, not an index repair operation. In-place topology edits require rebuilding from the current AST/resolution before indexed queries.
+- Added tests for intentional AST pointer sharing and stale derived-index detection after topology edits.
+- CI execution remains unverified; no passing test result is claimed.
