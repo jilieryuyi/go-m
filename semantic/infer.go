@@ -690,14 +690,36 @@ func joinStructuralBranchTypes(a, b Type) (Type, bool) {
 		if !ok { return Type{}, false }
 		return Type{Kind: TypeTable, Row: typePointer(joined)}, true
 	case TypeRecord:
-		if a.Open != b.Open || len(a.Fields) != len(b.Fields) { return Type{}, false }
-		joined := Type{Kind: TypeRecord, Open: a.Open, Fields: make([]TypeField, len(a.Fields))}
-		for index, left := range a.Fields {
-			right := b.Fields[index]
-			if left.Name != right.Name || left.Optional != right.Optional { return Type{}, false }
+		// A branch result must describe fields guaranteed by neither branch
+		// alone. Keep the stable left-hand field order, append right-only fields,
+		// and mark fields absent from either branch optional. Different field
+		// sets require an open result so both closed inputs remain assignable.
+		joined := Type{Kind: TypeRecord, Open: a.Open || b.Open}
+		rightFields := make(map[string]TypeField, len(b.Fields))
+		for _, field := range b.Fields {
+			if _, exists := rightFields[field.Name]; !exists {
+				rightFields[field.Name] = field
+			}
+		}
+		leftNames := make(map[string]struct{}, len(a.Fields))
+		for _, left := range a.Fields {
+			leftNames[left.Name] = struct{}{}
+			right, exists := rightFields[left.Name]
+			if !exists {
+				joined.Open = true
+				joined.Fields = append(joined.Fields, TypeField{Name: left.Name, Type: cloneType(left.Type), Optional: true})
+				continue
+			}
 			fieldType, ok := joinNestedBranchTypes(left.Type, right.Type)
 			if !ok { return Type{}, false }
-			joined.Fields[index] = TypeField{Name: left.Name, Type: fieldType, Optional: left.Optional}
+			joined.Fields = append(joined.Fields, TypeField{
+				Name: left.Name, Type: fieldType, Optional: left.Optional || right.Optional,
+			})
+		}
+		for _, right := range b.Fields {
+			if _, exists := leftNames[right.Name]; exists { continue }
+			joined.Open = true
+			joined.Fields = append(joined.Fields, TypeField{Name: right.Name, Type: cloneType(right.Type), Optional: true})
 		}
 		return joined, true
 	default:
