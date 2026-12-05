@@ -187,6 +187,7 @@ func (c *TableLineageRevisionCoordinator) Cancel(executionContext string) bool {
 	}
 	revision.mu.Lock()
 	revision.cancel()
+	revision.terminalState = TableLineageRevisionCheckpointCancelled
 	revision.mu.Unlock()
 	delete(c.active, executionContext)
 	return true
@@ -204,6 +205,7 @@ func (c *TableLineageRevisionCoordinator) cancelRevision(revision *TableLineageR
 		return false
 	}
 	revision.cancel()
+	revision.terminalState = TableLineageRevisionCheckpointCancelled
 	if c.active[revision.executionContext] == revision {
 		delete(c.active, revision.executionContext)
 	}
@@ -213,6 +215,7 @@ func (c *TableLineageRevisionCoordinator) cancelRevision(revision *TableLineageR
 func (r *TableLineageRevision) cancelRevision() {
 	r.mu.Lock()
 	r.cancel()
+	r.terminalState = TableLineageRevisionCheckpointCancelled
 	r.mu.Unlock()
 }
 
@@ -278,6 +281,7 @@ func (r *TableLineageRevision) Finish() error {
 		return nil
 	}
 	r.closed = true
+	r.terminalState = TableLineageRevisionCheckpointCommitted
 	r.cancel()
 	if r.coordinator.active[r.executionContext] == r {
 		delete(r.coordinator.active, r.executionContext)
