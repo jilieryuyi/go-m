@@ -273,3 +273,22 @@ func (t Type) String() string {
 		return fmt.Sprintf("type(%d)", t.Kind)
 	}
 }
+
+
+// cloneType returns an independent copy of a semantic type tree. It is used
+// at registry boundaries so callers cannot mutate registered signatures.
+func cloneType(source Type) Type {
+	result := source
+	if source.Item != nil { item := cloneType(*source.Item); result.Item = &item }
+	if source.Row != nil { row := cloneType(*source.Row); result.Row = &row }
+	if source.Return != nil { returned := cloneType(*source.Return); result.Return = &returned }
+	if source.Fields != nil {
+		result.Fields = make([]TypeField, len(source.Fields))
+		for index, field := range source.Fields { result.Fields[index] = TypeField{Name:field.Name, Type:cloneType(field.Type), Optional:field.Optional} }
+	}
+	if source.Parameters != nil {
+		result.Parameters = make([]FunctionTypeParameter, len(source.Parameters))
+		for index, parameter := range source.Parameters { result.Parameters[index] = FunctionTypeParameter{Name:parameter.Name, Type:cloneType(parameter.Type), Optional:parameter.Optional} }
+	}
+	return result
+}
