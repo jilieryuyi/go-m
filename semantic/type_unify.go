@@ -318,7 +318,7 @@ func genericConstraintEvidenceCompatible(left, right Type) bool {
 	case TypeFunction:
 		if len(left.Parameters) != len(right.Parameters) { return false }
 		for index := range left.Parameters {
-			if _, ok := intersectParameterDomains(left.Parameters[index].Type, right.Parameters[index].Type); !ok { return false }
+			if _, ok := intersectParameterDomains(effectiveFunctionParameterType(left.Parameters[index]), effectiveFunctionParameterType(right.Parameters[index])); !ok { return false }
 		}
 		return genericConstraintEvidenceCompatible(typeOrUnknown(left.Return), typeOrUnknown(right.Return))
 	default:
