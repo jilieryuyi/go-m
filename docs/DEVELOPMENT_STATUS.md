@@ -10288,6 +10288,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Existing two-empty-input coverage remains responsible for detailed structural type, Nullable, Optional, and materialization schema assertions.
 - Runtime execution and CI validation are pending. See `docs/P7-924.md`.
 
+## P7-932 — Nullable composite keys in multi-level NestedJoin
+
+- Added M-source coverage for composite keys with NULL components in distinct key positions.
+- Added a two-level NestedJoin pipeline with composite nullable keys, subsequent metadata association, and expansion of both nested tables.
+- Asserts ordered final rows and verifies positional distinction of NULL key components.
+- Runtime execution and exact-HEAD CI validation are pending; no test pass is claimed. See `runtime/m_source_nested_join_nullable_composite_keys_test.go`.
+
 ## P7-931 — Multi-level NestedJoin schema propagation
 
 - Added a direct Runtime API test that constructs two independent NestedJoin columns, expands the first, verifies the second nested table's declared row schema remains intact, then expands the second.
