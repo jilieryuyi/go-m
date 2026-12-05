@@ -126,14 +126,14 @@ func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, pr
 	return result
 }
 
-func (c *MemberValueCache) snapshot(environment *Environment) map[semantic.MemberIdentity]Value {
+func (c *MemberValueCache) snapshot(environmentFingerprint string) map[semantic.MemberIdentity]Value {
 	result := make(map[semantic.MemberIdentity]Value)
 	if c == nil {
 		return result
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	if c.environmentFingerprint == "" || c.environmentFingerprint != environment.Fingerprint() {
+	if c.environmentFingerprint == "" || c.environmentFingerprint != environmentFingerprint {
 		return result
 	}
 	for identity, value := range c.values {
