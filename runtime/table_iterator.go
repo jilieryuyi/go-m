@@ -293,7 +293,11 @@ func (it *fusedFilterTableIterator) Next(context *EvaluationContext) (Value, boo
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil { context = NewEvaluationContext() }
-	if it.stats != nil { started := time.Now(); defer func() { it.addElapsed("Filter", time.Since(started)) }() }
+	if stats := it.stats; stats != nil {
+		nodeIDs := it.nodeIDs
+		started := time.Now()
+		defer func() { stats.addOperatorElapsedAtNode("Filter", nodeIDs["Filter"], time.Since(started)) }()
+	}
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
@@ -402,12 +406,13 @@ func (it *projectFilterTableIterator) Next(context *EvaluationContext) (Value, b
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil { context = NewEvaluationContext() }
-	if it.stats != nil {
+	if stats := it.stats; stats != nil {
+		nodeIDs := it.nodeIDs
 		started := time.Now()
 		defer func() {
 			elapsed := time.Since(started)
-			it.addElapsed("Project", elapsed)
-			it.addElapsed("Filter", elapsed)
+			stats.addOperatorElapsedAtNode("Project", nodeIDs["Project"], elapsed)
+			stats.addOperatorElapsedAtNode("Filter", nodeIDs["Filter"], elapsed)
 		}()
 	}
 	for {
@@ -572,14 +577,15 @@ func (it *filterProjectTableIterator) Next(context *EvaluationContext) (Value, b
 	if context == nil {
 		context = NewEvaluationContext()
 	}
-	started := time.Now()
-	defer func() {
-		if it.stats != nil {
+	if stats := it.stats; stats != nil {
+		nodeIDs := it.nodeIDs
+		started := time.Now()
+		defer func() {
 			elapsed := time.Since(started)
-			it.addElapsed("Filter", elapsed)
-			it.addElapsed("Project", elapsed)
-		}
-	}()
+			stats.addOperatorElapsedAtNode("Filter", nodeIDs["Filter"], elapsed)
+			stats.addOperatorElapsedAtNode("Project", nodeIDs["Project"], elapsed)
+		}()
+	}
 	for {
 		if !it.hasPendingRow {
 			row, ok, err := it.inner.Next(context)
@@ -739,9 +745,9 @@ func (it *transformTableIterator) Next(context *EvaluationContext) (Value, bool,
 	if err := context.HostContext().Err(); err != nil { return Value{}, false, err }
 	if it.closed { return Value{}, false, tableIteratorClosedError(it.terminalErr, it.closeErr) }
 	if context == nil { context = NewEvaluationContext() }
-	if it.stats != nil && it.label == "Table.SelectColumns" {
+	if stats := it.stats; stats != nil && it.label == "Table.SelectColumns" {
 		started := time.Now()
-		defer func() { it.stats.addOperatorElapsed("Project", time.Since(started)) }()
+		defer func() { stats.addOperatorElapsed("Project", time.Since(started)) }()
 	}
 	var row Value
 	if it.hasPendingRow {
