@@ -3368,3 +3368,8 @@ Added a mixed-join M-source composition test combining LeftOuter and Inner Neste
 ## P8-222 follow-up (2026-12-06)
 
 Added runtime-level Join → SortBy → Distinct composition coverage, including duplicate multiplicity and stable tie ordering. This is integration coverage, not a new language feature. M-level `Table.Sort` exposure remains unconfirmed and should be tracked separately. Overall completion estimate remains approximately 38% (low confidence).
+
+
+## P8-223 follow-up (2026-12-06)
+
+Added the M-facing `Table.Sort` standard-library function with multi-column ascending/descending criteria, backed by the existing stable, budget-aware runtime sorter. This is a concrete M surface capability, but it does not yet include custom M comparer support. Overall completion estimate remains approximately 38%-39% (low confidence); the estimate should be recalibrated against the full feature inventory rather than commit count.
