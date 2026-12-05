@@ -145,13 +145,13 @@ func BenchmarkIncrementalSessionCacheHistoryPolicies(b *testing.B) {
 		if len(diagnostics) != 0 {
 			b.Fatalf("parse base benchmark program: %v", diagnostics)
 		}
-		variants := make([]*ast.Program, 16)
-		for i := range variants {
+		lineagePrograms := make([]*ast.Program, 8)
+		for i := range lineagePrograms {
 			program, diagnostics := parser.Parse(baseSource(i + 1))
 			if len(diagnostics) != 0 {
-				b.Fatalf("parse variant %d: %v", i, diagnostics)
+				b.Fatalf("parse lineage revision %d: %v", i+1, diagnostics)
 			}
-			variants[i] = program
+			lineagePrograms[i] = program
 		}
 
 		for _, limit := range []int{0, 1, 4, 8} {
@@ -162,14 +162,26 @@ func BenchmarkIncrementalSessionCacheHistoryPolicies(b *testing.B) {
 					b.Fatal(err)
 				}
 				forceBenchmarkMembers(b, parent, members)
+				// Build a fixed eight-revision lineage outside the timed region.
+				// Only Value0 changes, so rolling back to the base can recover
+				// that scalar only when the selected history reaches revision 1.
+				for i, program := range lineagePrograms {
+					parent, _, _, err = NewIncrementalEvaluationSessionWithOptions(
+						parent, program, environment, uint64(i+2),
+						EvaluationSessionOptions{MaxCacheHistoryVersions: 8},
+					)
+					if err != nil {
+						b.Fatalf("build lineage revision %d: %v", i+2, err)
+					}
+					forceBenchmarkMembers(b, parent, members)
+				}
 
 				var reusedTotal, invalidatedTotal int
 				b.ReportAllocs()
 				b.ResetTimer()
 				for i := 0; i < b.N; i++ {
-					program := variants[i%len(variants)]
 					child, _, _, err := NewIncrementalEvaluationSessionWithOptions(
-						parent, program, environment, uint64(i+2),
+						parent, baseProgram, environment, uint64(i+10),
 						EvaluationSessionOptions{MaxCacheHistoryVersions: limit},
 					)
 					if err != nil {
