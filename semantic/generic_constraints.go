@@ -305,7 +305,13 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 		for _, field := range actual.Fields { actualFields[field.Name] = field }
 		for _, field := range pattern.Fields {
 			other, exists := actualFields[field.Name]
-			if !exists { continue }
+			if !exists {
+				if !field.Optional { return false }
+				continue
+			}
+			// A required pattern field cannot be satisfied by an optional
+			// actual field: the value may be absent at runtime.
+			if !field.Optional && other.Optional { return false }
 			if !collectGenericBoundsAtPolarity(field.Type, other.Type, polarity, constraints, path+".field."+field.Name) { return false }
 		}
 		return true
