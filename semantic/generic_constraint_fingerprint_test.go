@@ -255,11 +255,11 @@ func TestGenericConstraintFingerprintIgnoresRecordFieldDeclarationOrder(t *testi
 	right := NewGenericConstraintSet()
 	leftRecord := Type{Kind: TypeRecord, Fields: []TypeField{
 		{Name: "zeta", Type: primitive("number"), Optional: true},
-		{Name: "alpha", Type: primitive("text"), Optional: true},
+		{Name: "alpha", Type: primitive("text")},
 	}}
 	rightRecord := Type{Kind: TypeRecord, Fields: []TypeField{
-		{Name: "alpha", Type: primitive("text"), Optional: true},
-		{Name: "zeta", Type: primitive("number")},
+		{Name: "alpha", Type: primitive("text")},
+		{Name: "zeta", Type: primitive("number"), Optional: true},
 	}}
 	if err := left.AddLowerBoundAt("T", leftRecord, "argument.record"); err != nil { t.Fatal(err) }
 	if err := right.AddLowerBoundAt("T", rightRecord, "argument.record"); err != nil { t.Fatal(err) }
