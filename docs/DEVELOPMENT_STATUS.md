@@ -9769,3 +9769,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - It constructs the same relation graph in forward and reverse insertion order and requires identical conflict diagnostics, covering propagation polarity and relation-order determinism together.
 - Commit: 69c60b8623846ac62653e536a197c91df11ec927.
 - Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
+
+## P9-15 — Cyclic bidirectional propagation and shortest-route stability (2026-12-05)
+
+- Added a cyclic subtype graph with a shortcut edge, lower evidence at A, and upper evidence at C.
+- The regression forces both polarities to circulate through a strongly connected component before meeting at A, and checks that propagation terminates without allowing a longer cyclic route to replace the shortest explanation.
+- Reversing relation insertion order must preserve the conflict variable, shortest propagation routes, and original provenance paths.
+- Commit: 1a994e243fd6d7498f6f4281e55c39c8b598df9f.
+- Exact-HEAD Go tests, gofmt, vet, race checks and CI remain unverified until a runner result is available.
