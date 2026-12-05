@@ -10088,3 +10088,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added deterministic transitive invalidation-closure coverage across a dependency chain, including duplicate and nil change inputs.
 - These tests strengthen the semantic contract used by incremental section-member cache retention; they do not claim that runtime evaluation is fully incremental.
 - Implementation code was already present; this milestone adds executable regression specifications. Exact-HEAD test execution remains pending a functioning GitHub Actions runner.
+
+## P50 — Dependency-first SCC scheduling order (2026-12-05)
+
+- Added DependencyGraph.DependencyOrder, which condenses mutually reachable members into SCC groups and topologically orders groups dependency-first.
+- Cyclic components remain intact as scheduling units; the API does not misclassify lazy dependency cycles as eager evaluation errors.
+- Simultaneously ready components are selected in deterministic source order, and returned component slices are detached from the graph.
+- Added coverage for a mutual cycle, downstream consumers, an isolated member, and repeat-call determinism.
+- This provides a scheduling primitive for future incremental evaluation; the runtime does not yet execute all section members through this order.
+- Exact-HEAD test execution remains pending GitHub Actions runner availability.
