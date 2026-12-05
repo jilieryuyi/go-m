@@ -149,19 +149,31 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	stats.ReusedMembers = len(s.memberValues)
-	stats.CompletedMembers = len(s.memberValues)
 	if s.dependencyGraph != nil {
 		stats.TotalMembers = len(s.dependencyGraph.Nodes)
 		stats.DependencyComponents = len(s.dependencyGraph.DependencyOrder())
-	}
-	for identity, thunk := range s.memberThunks {
-		if _, reused := s.memberValues[identity]; reused {
-			continue
+		for _, member := range s.dependencyGraph.Nodes {
+			identity, ok := s.dependencyGraph.IdentityOf(member)
+			if !ok {
+				continue
+			}
+			if _, reused := s.memberValues[identity]; reused {
+				stats.ReusedMembers++
+				stats.CompletedMembers++
+				continue
+			}
+			if thunk := s.memberThunks[identity]; thunk != nil {
+				if _, completed := thunk.CompletedValue(); completed {
+					stats.CompletedMembers++
+				}
+			}
 		}
-		if _, ok := thunk.CompletedValue(); ok {
-			stats.CompletedMembers++
-		}
+	} else {
+		// Expression-only sessions have no dependency graph or section members.
+		// Preserve defensive accounting if a future caller supplies a cache
+		// without a graph, but do not report a non-zero completion rate.
+		stats.ReusedMembers = len(s.memberValues)
+		stats.CompletedMembers = len(s.memberValues)
 	}
 	stats.CacheCandidatesExamined = s.cacheInheritanceReport.CandidatesExamined
 	stats.CacheReusedValues = s.cacheInheritanceReport.Retained
