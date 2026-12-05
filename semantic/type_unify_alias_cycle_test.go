@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestSubstituteKnownTypeVariablesTerminatesAndPreservesCyclicAliasIdentity(t *testing.T) {
 	tVariable := Type{Kind: TypeVariable, Name: "T"}
@@ -61,4 +64,31 @@ func TestSubstituteKnownTypeVariablesReturnsDetachedCompositeTypes(t *testing.T)
 	if source.Item.Name != "U" {
 		t.Fatalf("substitution mutated source type: %#v", source)
 	}
+}
+func TestSolveGenericSubstitutionConstraintsPropagatesEvidenceAcrossAliasSCC(t *testing.T) {
+    candidate := map[string]Type{
+        "A": {Kind: TypeVariable, Name: "B"},
+        "B": {Kind: TypeVariable, Name: "A"},
+    }
+    constraints := NewGenericConstraintSet()
+    if err := constraints.AddLowerBoundAt("B", primitive("number"), "call.argument"); err != nil { t.Fatal(err) }
+    if err := solveGenericSubstitutionConstraints(candidate, constraints); err != nil { t.Fatal(err) }
+    for _, name := range []string{"A", "B"} {
+        if got := candidate[name].String(); got != "number" { t.Fatalf("%s = %s, want number", name, got) }
+    }
+}
+
+func TestSolveGenericSubstitutionConstraintsKeepsAliasSCCAtomicOnConflict(t *testing.T) {
+    candidate := map[string]Type{
+        "A": {Kind: TypeVariable, Name: "B"},
+        "B": {Kind: TypeVariable, Name: "A"},
+    }
+    before := cloneGenericSubstitution(candidate)
+    constraints := NewGenericConstraintSet()
+    if err := constraints.AddLowerBound("A", primitive("number")); err != nil { t.Fatal(err) }
+    if err := constraints.AddLowerBound("B", primitive("text")); err != nil { t.Fatal(err) }
+    if err := solveGenericSubstitutionConstraints(candidate, constraints); err == nil {
+        t.Fatal("expected conflicting evidence in alias SCC")
+    }
+    if !reflect.DeepEqual(candidate, before) { t.Fatalf("failed solve partially published aliases: %#v", candidate) }
 }
