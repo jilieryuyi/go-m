@@ -8870,3 +8870,16 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Added tests for competing file-store instances, token advancement, stale lease rejection, corrupt record fail-closed behavior, shared-store scheduler competition, renewal, and idempotency-key stability.
 - Deployment limits: file locking is for cooperating processes and supported local filesystem semantics, not distributed consensus or arbitrary network filesystems. Downstream side-effect sinks must atomically enforce fencing/idempotency; exactly-once external effects are not claimed.
 - GitHub Actions and local Go test/race/vet/gofmt validation remain unverified because recent CI jobs fail before runner steps execute.
+
+
+## P7-750 — Durable task result journal and crash-window recovery (2026-12-05)
+
+- Added `TableIncrementalTaskResultStore` with in-memory and checksummed atomic-file implementations.
+- Added execution-result states and fencing-aware Begin/Commit/MarkRetryable transitions. Committed records are immutable; stale tokens, different owners at the same token, expired leases, and idempotency-key rebinding are rejected.
+- File journal records use per-idempotency-key lock serialization, restrictive permissions, atomic replacement, fsync, and corruption/size validation.
+- Added run helpers to derive the stable operation key and begin/commit opaque result payloads.
+- Added `ApplyCommittedTaskExecutionResult` to repair the crash window between durable result commit and scheduler success checkpoint. Reconciliation verifies run/task/operation identity and is idempotent.
+- Running-task checkpoint recovery now clears prior lease owner/token/expiry when returning tasks to Ready.
+- Tests cover commit/replay, duplicate commit, retryable takeover, stale fencing, expired leases, file persistence/reopen, concurrent begin, corruption, key rebinding, and crash-window reconciliation.
+- The result journal cannot make arbitrary external side effects atomic. Downstream sinks must enforce the same idempotency key or fencing token transactionally. File locking is for cooperating processes and supported local filesystem semantics, not distributed consensus.
+- Exact-HEAD Go tests, race, vet, and gofmt remain unverified because recent GitHub Actions jobs failed before runner steps executed.
