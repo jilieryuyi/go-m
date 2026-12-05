@@ -2373,3 +2373,10 @@ Local Go validation remains unexecuted in this work session. GitHub Actions must
 `Record.FromTable` now uses exact known capacity for plain materialized sources, with field storage reserved before allocation and field-name bytes charged as data is resolved. Lazy sources remain streaming. `Table.FromList` now accounts for default splitter scratch before creating temporary split buffers. These are runtime allocation-accounting improvements, not new M language compatibility features; the conservative overall compatibility estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence).
 
 Local Go validation has not been run in this session. CI runner startup must be restored before treating Actions as a test result.
+
+
+## P8-115 resource-accounting continuation (2026-12-05)
+
+`Table.FromRows` and `Table.FromColumns` now allocate exact-capacity retained row slices after atomically reserving their known outer row slots. Per-row record/value storage remains incremental. These changes harden memory-budget behavior; they do not add new language features, so the conservative compatibility estimate remains approximately **38%** (weighted capability arithmetic approximately 41%, low confidence).
+
+Local Go validation has not been run in this session. GitHub Actions runner startup needs repair before its results can validate source changes.
