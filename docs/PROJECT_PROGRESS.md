@@ -2517,3 +2517,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-712: added multi-output scheduler regressions for shared recompute dependencies, shared cached dependencies, exact per-output schedules, and deterministic results under reversed graph storage order. This improves evidence for the incremental lineage execution subsystem, not the language-compatibility score. Overall project estimate remains approximately 38% (33–43%, low confidence) pending broader specification conformance and exact-HEAD validation.
+
+
+- P7-713: added seeded multi-output DAG property coverage (24 shared nodes, four roots, five seeds), independently checked per-output reachability and topological constraints, and added sparse/dense scheduler benchmarks. Overall estimate remains approximately 38% (33–43%, low confidence); scheduler test breadth is not a substitute for full M specification conformance or exact-HEAD validation.
