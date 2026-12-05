@@ -280,3 +280,75 @@ func TestGenericConstraintEvidenceStillRejectsNestedConcreteConflicts(t *testing
 		t.Fatal("nested concrete list conflict was accepted")
 	}
 }
+
+
+func TestGenericRecordEvidenceMergeIsCanonicalAndOrderIndependent(t *testing.T) {
+	record := func(fields ...TypeField) Type {
+		return Type{Kind: TypeRecord, Fields: fields}
+	}
+	a := record(TypeField{Name: "z", Type: primitive("number")})
+	b := record(TypeField{Name: "a", Type: primitive("text")})
+	c := record(TypeField{Name: "m", Type: primitive("logical")})
+
+	merge := func(left, right Type) Type {
+		t.Helper()
+		got, ok := mergeGenericConstraintTypes(left, right)
+		if !ok {
+			t.Fatalf("mergeGenericConstraintTypes(%s, %s) unexpectedly conflicted", left, right)
+		}
+		return got
+	}
+
+	ab, ba := merge(a, b), merge(b, a)
+	if ab.String() != ba.String() {
+		t.Fatalf("record evidence merge is not commutative: a+b=%s, b+a=%s", ab, ba)
+	}
+	if got := merge(a, a).String(); got != a.String() {
+		t.Fatalf("record evidence merge is not idempotent: a+a=%s, want %s", got, a)
+	}
+
+	leftAssociated := merge(merge(a, b), c)
+	rightAssociated := merge(a, merge(b, c))
+	if leftAssociated.String() != rightAssociated.String() {
+		t.Fatalf("record evidence merge is not associative: (a+b)+c=%s, a+(b+c)=%s", leftAssociated, rightAssociated)
+	}
+
+	if len(leftAssociated.Fields) != 3 {
+		t.Fatalf("merged record has %d fields, want 3", len(leftAssociated.Fields))
+	}
+	for index, name := range []string{"a", "m", "z"} {
+		field := leftAssociated.Fields[index]
+		if field.Name != name {
+			t.Fatalf("field[%d]=%q, want canonical field %q", index, field.Name, name)
+		}
+		if !field.Optional {
+			t.Errorf("field %q should be optional because it is absent from some evidence", name)
+		}
+	}
+	if !leftAssociated.Open {
+		t.Fatal("merged record should be open after combining disjoint closed shapes")
+	}
+}
+
+func TestGenericRecordEvidenceMergeCanonicalizesNestedStructures(t *testing.T) {
+	record := func(name string, typ Type) Type {
+		return Type{Kind: TypeRecord, Fields: []TypeField{{Name: name, Type: typ}}}
+	}
+	list := func(item Type) Type {
+		return Type{Kind: TypeList, Item: typePointer(item)}
+	}
+	left := list(record("z", primitive("number")))
+	right := list(record("a", primitive("text")))
+
+	forward, ok := mergeGenericConstraintTypes(left, right)
+	if !ok {
+		t.Fatal("nested record evidence unexpectedly conflicted")
+	}
+	reverse, ok := mergeGenericConstraintTypes(right, left)
+	if !ok {
+		t.Fatal("reverse nested record evidence unexpectedly conflicted")
+	}
+	if forward.String() != reverse.String() {
+		t.Fatalf("nested merge depends on evidence order: %s vs %s", forward, reverse)
+	}
+}
