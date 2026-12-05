@@ -436,7 +436,7 @@ func TestLazyRenameColumnsRetriesPendingRowAfterByteBudgetFailure(t *testing.T) 
 		t.Fatalf("retry Next = (ok=%t, err=%v), want pending renamed row", ok, err)
 	}
 	value, found, fieldErr := got.FieldWithContext("current", retry)
-	if fieldErr != nil || !found || value.String() != "\\"seven\\"" {
+	if fieldErr != nil || !found || value.String() != TextValue("seven").String() {
 		t.Fatalf("retried renamed field = %v found=%t err=%v; want seven", value, found, fieldErr)
 	}
 	if _, ok, err := iterator.Next(retry); err != nil || ok {
