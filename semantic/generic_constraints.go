@@ -533,8 +533,16 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		return arcs[i].target < arcs[j].target
 	})
 	outgoing := make(map[string][]int, len(bounds))
+	incomingCross := make([][]int, len(componentGraph.Components))
+	internalArcs := make([][]int, len(componentGraph.Components))
 	for index, arc := range arcs {
 		outgoing[arc.source] = append(outgoing[arc.source], index)
+		sourceComponent, targetComponent := componentOf[arc.source], componentOf[arc.target]
+		if sourceComponent == targetComponent {
+			internalArcs[sourceComponent] = append(internalArcs[sourceComponent], index)
+		} else {
+			incomingCross[targetComponent] = append(incomingCross[targetComponent], index)
+		}
 	}
 
 	// applyArc transfers all evidence and its provenance/route metadata over
@@ -613,11 +621,10 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 		for _, componentIndex := range componentOrder {
 			// First consume incoming arcs from already-finalized components.
 			// These arcs are visited exactly once for this polarity.
-			for arcIndex, arc := range arcs {
-				if arc.upper != upper || componentOf[arc.target] != componentIndex || componentOf[arc.source] == componentIndex {
-					continue
+			for _, arcIndex := range incomingCross[componentIndex] {
+				if arcs[arcIndex].upper == upper {
+					applyArc(arcIndex)
 				}
-				applyArc(arcIndex)
 			}
 
 			// Then solve this SCC locally. No outgoing cross-SCC arc is
@@ -633,10 +640,9 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				inQueue[arcIndex] = true
 				queue = append(queue, arcIndex)
 			}
-			for arcIndex, arc := range arcs {
-				if arc.upper != upper || componentOf[arc.source] != componentIndex || componentOf[arc.target] != componentIndex {
-					continue
-				}
+			for _, arcIndex := range internalArcs[componentIndex] {
+				arc := arcs[arcIndex]
+				if arc.upper != upper { continue }
 				source := bounds[arc.source]
 				hasEvidence := len(source.lower) != 0
 				if upper { hasEvidence = len(source.upper) != 0 }
