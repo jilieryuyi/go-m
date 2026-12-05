@@ -301,7 +301,7 @@ func TestIncrementalExecutionFileStoreInspectAndCleanupTemporaryFiles(t *testing
 		if err := os.Chtimes(path, old, old); err != nil { t.Fatal(err) }
 	}
 	lockPath := store.snapshotPath(run.Snapshot().RunID) + ".lock"
-	if err := os.WriteFile(lockPath, []byte("pid=123\ncreated=unknown\n"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(lockPath, []byte(`{"version":1,"lockId":"diagnostic-lock","pid":123,"createdAt":"2026-12-05T00:00:00Z"}`), 0o600); err != nil { t.Fatal(err) }
 	inspection, err := store.InspectRecovery(run.Snapshot().RunID)
 	if err != nil { t.Fatal(err) }
 	if !inspection.LockPresent || !strings.Contains(inspection.LockContents, "pid=123") {
@@ -366,5 +366,30 @@ func TestIncrementalExecutionFileStoreCleanupIsolatedByRunID(t *testing.T) {
 	}
 	if _, err := os.Stat(secondTemp); err != nil {
 		t.Fatalf("cleanup for first run removed second run's temp file: %v", err)
+	}
+}
+
+func TestIncrementalExecutionFileStoreLockMetadataAndOwnershipGuard(t *testing.T) {
+	store, err := NewTableIncrementalExecutionFileStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	unlock, err := store.acquireRunLock("lock-owner")
+	if err != nil { t.Fatal(err) }
+	info, err := store.InspectRunLock("lock-owner")
+	if err != nil { t.Fatal(err) }
+	if info.Version != 1 || info.LockID == "" || info.PID != os.Getpid() || info.CreatedAt.IsZero() {
+		t.Fatalf("invalid lock metadata: %#v", info)
+	}
+	lockPath := store.snapshotPath("lock-owner") + ".lock"
+	replacement := []byte(`{"version":1,"lockId":"replacement-owner","pid":999,"createdAt":"2026-12-05T00:00:00Z"}`)
+	if err := os.WriteFile(lockPath, replacement, 0o600); err != nil { t.Fatal(err) }
+	unlock()
+	current, err := store.InspectRunLock("lock-owner")
+	if err != nil { t.Fatalf("replacement lock was removed by old owner: %v", err) }
+	if current.LockID != "replacement-owner" {
+		t.Fatalf("lock owner changed unexpectedly: %#v", current)
+	}
+	if err := os.Remove(lockPath); err != nil { t.Fatal(err) }
+	if _, err := store.InspectRunLock("lock-owner"); !os.IsNotExist(err) {
+		t.Fatalf("expected absent lock, got %v", err)
 	}
 }
