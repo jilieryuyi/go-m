@@ -2520,3 +2520,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P7-713: added seeded multi-output DAG property coverage (24 shared nodes, four roots, five seeds), independently checked per-output reachability and topological constraints, and added sparse/dense scheduler benchmarks. Overall estimate remains approximately 38% (33–43%, low confidence); scheduler test breadth is not a substitute for full M specification conformance or exact-HEAD validation.
+
+
+- P7-714: optimized multi-output schedule materialization to append each topological node directly to its reachable outputs, avoiding a full stages × outputs membership scan. The reachability algorithm and execution semantics are unchanged. Project estimate remains approximately 38% (33–43%, low confidence); no test/benchmark pass or compatibility increase is claimed.
