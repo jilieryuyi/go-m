@@ -236,8 +236,16 @@ func (in *typeInferencer) infer(expr ast.Expr) Type {
 				callbackUnifyErr := unifyCallbackTypeVariablesDetailed(fn.Parameters[binding.parameter].Type, actual, variables)
 				if callbackUnifyErr != nil && actual.Kind != TypeUnknown {
 					message := "callback type "+actual.String()+" does not satisfy generic parameter type "+fn.Parameters[binding.parameter].Type.String()
-					if diagnostic, ok := callbackUnifyErr.(*GenericUnificationError); ok && diagnostic.Path != "" {
-						message += "; mismatch at parameter."+fn.Parameters[binding.parameter].Name+"."+diagnostic.Path
+					switch diagnostic := callbackUnifyErr.(type) {
+					case *GenericUnificationError:
+						if diagnostic.Path != "" {
+							message += "; mismatch at parameter."+fn.Parameters[binding.parameter].Name+"."+diagnostic.Path
+						}
+					case *GenericConstraintError:
+						message += "; generic "+diagnostic.Variable+" "+diagnostic.Constraint
+						if diagnostic.FirstPath != "" && diagnostic.SecondPath != "" {
+							message += " (conflicting evidence at "+diagnostic.FirstPath+" and "+diagnostic.SecondPath+")"
+						}
 					}
 					expectedCallback := substituteTypeVariables(fn.Parameters[binding.parameter].Type, variables)
 					if expectedCallback.Return != nil && actual.Return != nil {
