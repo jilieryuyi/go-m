@@ -58,7 +58,7 @@ func NewEvaluationSessionWithMemberCache(evaluator *Evaluator, program *ast.Prog
 		program:     programSnapshot,
 		environment: environmentSnapshot,
 		hostEnvironmentFingerprint: hostEnvironmentFingerprint,
-		memberValues: cache.snapshot(environment),
+		memberValues: cache.snapshot(hostEnvironmentFingerprint),
 		memberThunks: make(map[semantic.MemberIdentity]*Thunk),
 	}
 	session.result = NewThunk(func(context *EvaluationContext) (Value, error) {
