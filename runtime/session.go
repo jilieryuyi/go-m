@@ -212,7 +212,15 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 		selectedReport.CandidatesExamined++
 		candidateDiff := semantic.CompareDependencyGraphs(candidate.graph, currentGraph)
 		retained, report := candidate.cache.RetainUnchangedWithReport(candidateDiff, candidate.graph, currentGraph)
+		candidateReport := MemberValueCacheCandidateReport{
+			Revision: candidate.revision, Depth: index,
+			PreviousValues: report.PreviousValues, Retained: report.Retained,
+			Invalidated: report.Invalidated, MissingCurrent: report.MissingCurrent,
+			Ambiguous: report.Ambiguous, MissingPrevious: report.MissingPrevious,
+		}
 		if !candidate.cache.MatchesEnvironment(environmentSnapshot) {
+			candidateReport.EnvironmentRejected = report.Retained
+			selectedReport.CandidateReports = append(selectedReport.CandidateReports, candidateReport)
 			selectedReport.PreviousValues += report.PreviousValues
 			selectedReport.Invalidated += report.Invalidated
 			selectedReport.MissingCurrent += report.MissingCurrent
@@ -229,6 +237,7 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 			continue
 		}
 
+		candidateReport.EnvironmentMatched = true
 		selectedReport.EnvironmentMatched = true
 		selectedReport.PreviousValues += report.PreviousValues
 		selectedReport.Invalidated += report.Invalidated
@@ -243,6 +252,7 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 			if safe, ok := cloneReusableScalar(value); ok {
 				selectedCache.values[identity] = safe
 				selectedReport.Retained++
+				candidateReport.Merged++
 				if !selectedCandidate {
 					selectedDiff = candidateDiff
 					selectedReport.SourceRevision = candidate.revision
@@ -252,6 +262,7 @@ func NewIncrementalEvaluationSessionWithReport(previous *EvaluationSession, prog
 			}
 		}
 		retained.mu.RUnlock()
+		selectedReport.CandidateReports = append(selectedReport.CandidateReports, candidateReport)
 	}
 	if !selectedCandidate && selectedReport.EnvironmentRejected > 0 {
 		selectedReport.SourceRevision = firstMismatchRevision
