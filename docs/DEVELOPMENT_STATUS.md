@@ -8245,3 +8245,13 @@ The P8-130 lifecycle test import was corrected to include `errors` for its `erro
 
 
 P8-142 follow-up: permanent failures from list-field evaluation, list iteration, row expansion, and working-set admission now pass through the same failure boundary: transient context errors remain retryable, while permanent failures close the owned source and retain cleanup causes. This closes the non-outer-Next failure paths in the adapter.
+
+## P8-143 — ExpandTableColumn terminal lifecycle (2026-12-05)
+
+- Added terminal cleanup for permanent nested and outer source read failures; read and close causes are preserved.
+- Normal outer EOF now closes the outer source and replays a close failure on subsequent Next calls.
+- Nested EOF closes the nested source; nested cleanup failure terminates and closes the outer source too.
+- Permanent row conversion, field evaluation, and working-set failures pass through the terminal failure boundary; transient errors remain retryable.
+- Explicit Close detaches the outer iterator and clears retained schema metadata.
+- Added outer EOF-close and outer read-plus-close regression tests. Existing P8-143 lifecycle tests cover nested cleanup, close replay, and transient retry.
+- Validation remains pending: no local Go toolchain was available; GitHub Actions runner allocation currently fails before any job step (`runner_id=0`, `steps=0`).
