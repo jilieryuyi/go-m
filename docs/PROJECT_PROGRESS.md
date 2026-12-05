@@ -2815,3 +2815,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - This strengthens execution recovery observability and does not materially change M language feature compatibility; estimate remains approximately 38% (33–43%, low confidence).
 - Exact-HEAD formatting, unit, race, vet, and CI checks remain pending.
 
+
+
+## P7-772 — Read-only cross-store recovery preflight (2026-12-05)
+
+- Added a cross-store recovery preflight covering scheduler state, durable checkpoint, task journal, and completion manifests.
+- Added checkpoint identity validation, journal-state classification, unresolved-operation diagnostics, and committed-task recovery classification.
+- Added journal digest comparison around strict audit to identify changes during preflight.
+- The API is observational and does not call the sink or mutate scheduler/checkpoint state.
+- This advances execution/recovery infrastructure, not M language feature coverage; compatibility estimate remains approximately 38% (33–43%, low confidence).
+- Exact-HEAD formatting, unit, race, vet, and CI checks remain pending.
+
