@@ -286,6 +286,9 @@ func genericConstraintEvidenceCompatible(left, right Type) bool {
 	if left.Kind == TypeUnknown || right.Kind == TypeUnknown || left.Kind == TypeAny || right.Kind == TypeAny {
 		return true
 	}
+	// Never contributes no concrete values, so it cannot conflict with
+	// another piece of evidence for the same generic variable.
+	if left.Kind == TypeNever || right.Kind == TypeNever { return true }
 	if left.Kind == TypeNullable && left.Item != nil {
 		if right.Kind == TypeNull { return true }
 		if right.Kind == TypeNullable && right.Item != nil { right = *right.Item }
