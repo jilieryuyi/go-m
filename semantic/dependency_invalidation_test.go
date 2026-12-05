@@ -70,3 +70,35 @@ func TestDependencyGraphAffectedByChangesTerminatesAcrossCycles(t *testing.T) {
 		}
 	}
 }
+
+func TestDependencyGraphReverseIndexReturnsDetachedSlice(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = C; B = C; C = 1;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	c := memberByName(t, program, "C")
+
+	first := graph.DependentsOf(c)
+	if len(first) != 2 {
+		t.Fatalf("DependentsOf(C) length = %d, want 2", len(first))
+	}
+	first[0] = nil
+	second := graph.DependentsOf(c)
+	if second[0] == nil || second[1] == nil {
+		t.Fatal("mutating returned dependents changed the graph's reverse index")
+	}
+}
+
+func TestDependencyGraphDependentsOfSupportsManuallyBuiltGraphs(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = 1;")
+	a := memberByName(t, program, "A")
+	b := memberByName(t, program, "B")
+	graph := &DependencyGraph{
+		Nodes: map[*ast.SectionMember]*DependencyNode{
+			a: {Member: a, Dependencies: []*ast.SectionMember{b}},
+			b: {Member: b},
+		},
+	}
+	got := graph.DependentsOf(b)
+	if len(got) != 1 || got[0] != a {
+		t.Fatalf("DependentsOf(B) = %#v; want [A]", got)
+	}
+}
