@@ -223,7 +223,7 @@ func BenchmarkCombineGenericBoundSources(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for iteration:=0; iteration<b.N; iteration++ {
-				_ = referenceCombineGenericBoundSources(benchmark.first,benchmark.second)
+				_ = referenceNormalizeBoundSources(benchmark.first,benchmark.second)
 			}
 		})
 	}
