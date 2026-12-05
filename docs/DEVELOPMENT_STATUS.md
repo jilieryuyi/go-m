@@ -11248,3 +11248,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Clarified `Validate` is diagnostic, not an index repair operation. In-place topology edits require rebuilding from the current AST/resolution before indexed queries.
 - Added tests for intentional AST pointer sharing and stale derived-index detection after topology edits.
 - CI execution remains unverified; no passing test result is claimed.
+
+
+## P10-28 — Derived-index refresh boundaries
+
+- Added a regression test proving `DependencyOrder` can refresh topology-derived SCC/schedule caches without repairing the independent reverse-dependency index.
+- `Validate` continues to reject the stale reverse index, preventing schedule refresh from being mistaken for full snapshot repair.
+- Documented the distinction and retained full graph rebuild as the supported edit boundary.
+- CI execution remains unverified; no passing test result is claimed.
