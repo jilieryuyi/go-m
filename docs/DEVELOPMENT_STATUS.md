@@ -9641,3 +9641,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression tests for `list<T>` versus `list<U>`, repeated `list<T>`, and Table → Record → List paths.
 - Commits: `ef50ab356c1157ee2c93b544b6d1df76ea47bd22`, `c4269790b06857a35ef318df376691f1a5b9dfc4`.
 - Exact-HEAD Go validation remains unconfirmed.
+
+## P7-838 — Preserve unresolved variables during nested substitution (2026-12-05)
+
+- Added identity-preserving substitution for generic unification and constraint solving, resolving known aliases without replacing unbound nested variables with unknown.
+- Generic unification now retains T = list<U> until evidence for U is available; later evidence can resolve it to list<number>.
+- Added regression tests for transitive nested aliases, unresolved alias preservation, and recursive substitution through Table/Record/List/Function structures.
+- Commits: 5b654b4cf62f8a6a453879318aad8160ae7b8679, 640fda2ed60077158c0265f80dedcf66a80a7cea, b561fcf0c3980aaa63116bb8c1c4729cf7fbc20e.
+- Exact-HEAD validation remains unconfirmed.
