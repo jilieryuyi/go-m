@@ -4348,3 +4348,9 @@ Add parser-to-runtime acceptance coverage for every JoinKind accepted by `Table.
 ## P8-195 — NestedJoin comparer argument boundary
 
 Reject ambiguous multiple variadic comparer-list arguments rather than silently using only the first. Preserve the existing M-source validation matrix for comparer function kind, per-key arity, return values restricted to -1/0/1, and composite keys. Continue with null-key and error/cancellation propagation cases.
+
+## P8-196 — Join NULL-key semantics
+
+- Preserve M equality behavior for NULL join keys consistently across flat `Table.Join` and nested `Table.NestedJoin`.
+- Extend conformance coverage to custom comparers, composite keys containing NULL, and equality-fallback values.
+- Continue auditing comparer error/cancellation propagation and nested output schema metadata.
