@@ -135,6 +135,10 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 	}
 
 	shared := model.Shared
+	sharedByDeclaration := make(map[ast.Node]*Symbol, len(model.OrderedShared))
+	for _, symbol := range model.SharedSymbolsInOrder() {
+		if symbol != nil && symbol.Declaration != nil { sharedByDeclaration[symbol.Declaration] = symbol }
+	}
 	sectionSymbols := make(map[string]*Symbol, len(model.Sections))
 	for _, section := range model.SectionsInOrder() {
 		if section == nil || section.Name == nil { continue }
@@ -179,9 +183,12 @@ func resolve(program *ast.Program, registry *BuiltinRegistry, legacyBuiltins []s
 		result.Sections[section] = scope
 		for _, member := range model.MembersInOrder(section) {
 			if member == nil || member.Name == nil { continue }
-			symbol := &Symbol{
-				Name: member.Name.Name, Kind: SymbolSectionMember,
-				Declaration: member, Section: section, Shared: member.Shared,
+			symbol := sharedByDeclaration[member]
+			if symbol == nil {
+				symbol = &Symbol{
+					Name: member.Name.Name, Kind: SymbolSectionMember,
+					Declaration: member, Section: section, Shared: member.Shared,
+				}
 			}
 			if scope.Define(symbol) { result.registerDeclaration(symbol) }
 		}
