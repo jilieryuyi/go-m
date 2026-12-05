@@ -5032,3 +5032,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Exercise LeftOuter followed by Inner NestedJoin in a single M source expression.
 - Verify unmatched intermediate keys are removed by the subsequent Inner join and do not corrupt downstream grouping.
 - Next: add M-source Sort/Distinct/Join composition, then diagnose CI job initialization failures and obtain a full local or hosted Go validation run.
+
+
+## P8-222 — Join / SortBy / Distinct
+
+- Added direct runtime API coverage for Join, stable multi-key SortBy, and Distinct composition.
+- Confirmed the distinction between the Go runtime API and the M standard-library surface: do not assume `Table.Sort` exists until a binding and source-level test are implemented.
+- Next: audit the table standard-library surface, implement the missing M-facing sort binding if consistent with compatibility goals, then add source-level tests for Sort/Distinct/Join composition. Continue CI diagnosis separately.
