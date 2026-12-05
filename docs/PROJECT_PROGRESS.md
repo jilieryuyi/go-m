@@ -3091,3 +3091,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Clarified the boundary between pointer-graph validation and simultaneous generic substitution in `docs/P7-840.md`.
 - Exact-HEAD gofmt, unit tests, vet, race, and fuzz validation remain unconfirmed. Recent GitHub Actions failures expose no runner steps or logs, so no test failure cause is established.
 - Overall project estimate remains approximately 38% (33–43%, low confidence); this batch strengthens checked generic-instantiation safety rather than broad M compatibility.
+
+
+## P7-841 — Deterministic generic constraint solving (2026-12-05)
+
+- Normalized detached lower/upper bound ordering in `Fingerprint`, so equivalent bound sets no longer produce different cache keys solely because evidence arrived in a different order.
+- Normalized detached working evidence in `Solve`, stabilizing merge order and conflict diagnostics without mutating the caller's constraint set.
+- Added regression tests for insertion-order-independent fingerprints and byte-for-byte stable conflict diagnostics, including provenance.
+- Exact-HEAD gofmt and Go tests remain unconfirmed; no test pass is claimed until a runner executes the workflow.
