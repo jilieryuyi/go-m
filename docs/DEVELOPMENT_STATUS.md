@@ -8934,3 +8934,13 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 
 
 - P7-754 latest CI check: workflow run #7865 failed with no executed steps or logs. This does not identify a source-level failure and does not validate the code. Exact-HEAD tests, race, vet, and formatting remain unverified.
+
+
+## P7-755 — Cursor pagination for task result journals (2026-12-05)
+
+- Added optional `TableIncrementalTaskResultPager` and `ListByRunPage` implementations for memory and file-backed journals.
+- Pages are deterministic by idempotency key, bounded to 1–1,000 records, and return a versioned cursor bound to RunID and a content-derived scan generation.
+- A journal mutation between pages invalidates the cursor with `ErrTableIncrementalTaskResultScanChanged`; malformed, cross-run, and invalid-position cursors are rejected.
+- Page records are detached copies. The current file implementation still scans/sorts the full run journal on each page (O(N) per page); this is a bounded page API, not yet an indexed scan.
+- Snapshot hashes detect between-page changes but do not provide distributed snapshot isolation. Fence/quiesce writers for exhaustive scans.
+- Tests cover memory/file paging, ordering, page boundaries, cursor validation, bounds, and mutation detection. Exact-HEAD tests/race/vet/gofmt/CI remain unverified.
