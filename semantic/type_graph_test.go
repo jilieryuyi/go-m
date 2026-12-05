@@ -58,3 +58,16 @@ func TestInstantiateGenericTypeCheckedMatchesOrdinaryInstantiation(t *testing.T)
 	want := InstantiateGenericType(signature, map[string]Type{"T": primitive("number")})
 	if got.String() != want.String() { t.Fatalf("checked result %s differs from ordinary result %s", got.String(), want.String()) }
 }
+
+func TestInstantiateGenericTypeCachedCheckedRejectsCycles(t *testing.T) {
+	cyclic := Type{Kind: TypeList}
+	cyclic.Item = &cyclic
+	signature := Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "T"})}
+	cache := NewGenericInstantiationCache()
+	if _, err := InstantiateGenericTypeCachedChecked(signature, map[string]Type{"T": cyclic}, cache); err == nil {
+		t.Fatal("expected cyclic replacement to be rejected")
+	}
+	if cache.Len() != 0 {
+		t.Fatal("invalid recursive type was inserted into cache")
+	}
+}
