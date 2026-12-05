@@ -11281,3 +11281,10 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Tests cover clone identity, equivalent-but-distinct rebuilds, correct-pair acceptance, and stale-pair rejection.
 - Versions are process-local and are not persistence IDs or content hashes. Callers must explicitly validate before applying a stored plan.
 - Exact-HEAD Go test execution remains pending CI diagnostics.
+
+
+## P10-33 — Target snapshot validation
+
+- Added `IncrementalAnalysisPlan.ValidateCurrentSnapshot` for queued plans whose consumer retains only the target graph.
+- `ValidateSnapshots` now composes previous-snapshot provenance validation with target-snapshot validation.
+- Tests accept the target and its snapshot clone, and reject a separately rebuilt equivalent target and nil input.
