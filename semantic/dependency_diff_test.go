@@ -331,3 +331,39 @@ func TestPlanIncrementalAnalysisDetachesDiffSlices(t *testing.T) {
 		t.Fatal("mutating plan diff slices changed the original diff")
 	}
 }
+
+
+func TestDependencyGraphDiffChangedIdentitiesIsSortedUniqueAndDetached(t *testing.T) {
+	a := MemberIdentity{Section: "A", Member: "A"}
+	b := MemberIdentity{Section: "A", Member: "B"}
+	c := MemberIdentity{Section: "B", Member: "C"}
+	diff := DependencyGraphDiff{
+		Added: []MemberChange{{Identity: c}, {Identity: a}},
+		Removed: []MemberChange{{Identity: b}},
+		Modified: []MemberChange{{Identity: a}},
+		DependenciesChanged: []MemberChange{{Identity: c}},
+		Ambiguous: []MemberIdentity{{Section: "Z", Member: "Duplicate"}},
+		AddedEdges: []DependencyEdgeChange{{Consumer: a, Dependency: b}},
+	}
+	got := diff.ChangedIdentities()
+	want := []MemberIdentity{a, b, c}
+	if len(got) != len(want) {
+		t.Fatalf("changed identities = %#v, want %#v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("changed identities[%d] = %s, want %s", i, got[i], want[i])
+		}
+	}
+	got[0].Member = "mutated"
+	again := diff.ChangedIdentities()
+	if again[0] != a {
+		t.Fatalf("returned identities alias internal state: %#v", again)
+	}
+}
+
+func TestDependencyGraphDiffChangedIdentitiesEmpty(t *testing.T) {
+	if got := (DependencyGraphDiff{}).ChangedIdentities(); len(got) != 0 {
+		t.Fatalf("empty diff identities = %#v, want empty", got)
+	}
+}
