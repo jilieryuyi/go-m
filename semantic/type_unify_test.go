@@ -1225,3 +1225,42 @@ func TestNestedGenericEvidenceTreatsNeverAsNeutral(t *testing.T) {
 		t.Fatalf("T after nested evidence=%s,want number",variables["T"])
 	}
 }
+
+func TestGenericEvidenceMergesBottomInsideNestedCallableAndRecordTypes(t *testing.T) {
+	number:=primitive("number")
+	makeCallback:=func(result Type) Type {
+		return Type{Kind:TypeFunction,
+			Parameters:[]FunctionTypeParameter{{Name:"value",Type:number}},
+			Return:typePointer(result),
+		}
+	}
+	left:=Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"items",Type:Type{Kind:TypeList,Item:typePointer(NeverType())}},
+		{Name:"lookup",Type:makeCallback(NeverType())},
+	}}
+	right:=Type{Kind:TypeRecord,Fields:[]TypeField{
+		{Name:"items",Type:Type{Kind:TypeList,Item:typePointer(number)}},
+		{Name:"lookup",Type:makeCallback(number)},
+	}}
+	merged,ok:=mergeGenericConstraintTypes(left,right)
+	if !ok { t.Fatal("bottom nested evidence should be compatible with concrete evidence") }
+	items,exists:=findTypeField(merged.Fields,"items")
+	if !exists || items.Type.String()!="list<number>" {
+		t.Fatalf("merged items=%v,want list<number>",items.Type)
+	}
+	lookup,exists:=findTypeField(merged.Fields,"lookup")
+	if !exists || lookup.Type.Return==nil || lookup.Type.Return.String()!="number" {
+		t.Fatalf("merged callback=%v,want callback returning number",lookup.Type)
+	}
+}
+
+func TestGenericConstraintSolverKeepsNeverWithinUpperBound(t *testing.T) {
+	constraints:=NewGenericConstraintSet()
+	if err:=constraints.AddLowerBoundAt("T",NeverType(),"unreachable.branch");err!=nil { t.Fatal(err) }
+	if err:=constraints.AddUpperBoundAt("T",primitive("number"),"number.contract");err!=nil { t.Fatal(err) }
+	solved,err:=constraints.Solve()
+	if err!=nil { t.Fatalf("never should satisfy every upper bound: %v",err) }
+	if solved["T"].Kind!=TypeNever {
+		t.Fatalf("solved T=%s,want never",solved["T"])
+	}
+}
