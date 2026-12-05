@@ -10950,3 +10950,12 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Unknown and generic-variable subtrees remain explicitly unverified; concrete sibling/descendant declarations are still compared.
 - Added focused comparator tests for nested list, nullable, table-row, record-optional, nested-function, and generic-deferred cases.
 - GitHub Actions runner provisioning remains blocked; no test pass is claimed.
+
+
+## P9-76 — Canonical section symbol bindings (2026-12-06)
+
+- Changed semantic resolution to build every Section scope before resolving any member expression, making forward section references independent of source order.
+- Explicit `Section!Member` access now reuses the exact `*Symbol` stored in the target Section scope instead of allocating a parallel symbol object.
+- The member identifier binding and section-access node binding now share that canonical symbol identity.
+- Added regression tests for forward references and pointer identity across binding records and scope indexes.
+- Implementation and tests are committed; GitHub Actions continues to fail before runner allocation (`runner_id=0`, no steps). No passing test or race/vet claim is made.
