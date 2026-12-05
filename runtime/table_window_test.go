@@ -358,3 +358,46 @@ func TestWindowIteratorPreservesSkipProgressWhenCancellationOccursMidSkip(t *tes
 		t.Fatalf("source close calls after retry = %d; want 1", source.closeCalls)
 	}
 }
+
+func TestWindowIteratorPreservesOutputRowWhenHostCancelsDuringRead(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	host, cancel := context.WithCancel(context.Background())
+	source := &windowCancelAfterReadIterator{rows: rows, cancel: cancel}
+	iterator := &windowTableIterator{inner: source}
+
+	_, ok, err := iterator.Next(NewEvaluationContextWithContext(host))
+	if ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("Next during output read = (ok:%t, err:%v); want context.Canceled", ok, err)
+	}
+	if source.index != 1 || !iterator.hasPendingRow || iterator.closed {
+		t.Fatalf("state after cancellation: reads=%d pending=%t closed=%t; want 1/true/false", source.index, iterator.hasPendingRow, iterator.closed)
+	}
+	id, exists := iterator.pendingRow.Field("id")
+	if !exists || id.String() != "1" {
+		t.Fatalf("pending row id = %v, exists=%t; want 1", id, exists)
+	}
+	if source.closeCalls != 0 {
+		t.Fatalf("source close calls = %d; transient cancellation must leave it open", source.closeCalls)
+	}
+
+	row, ok, err := iterator.Next(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("retry Next = (ok:%t, err:%v); want retained row", ok, err)
+	}
+	gotID, exists := row.Field("id")
+	if !exists || gotID.String() != "1" {
+		t.Fatalf("retry row id = %v, exists=%t; want 1", gotID, exists)
+	}
+	if source.index != 1 || iterator.hasPendingRow {
+		t.Fatalf("retry reread source or retained stale row: reads=%d pending=%t", source.index, iterator.hasPendingRow)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source close calls = %d; want 1", source.closeCalls)
+	}
+}
