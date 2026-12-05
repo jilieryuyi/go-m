@@ -8242,3 +8242,6 @@ The P8-130 lifecycle test import was corrected to include `errors` for its `erro
 - Permanent upstream read failures now trigger cleanup and preserve both causes with `errors.Join`; transient context-scoped failures remain retryable.
 - Added direct regression tests for explicit Close, EOF close failure, read-plus-close aggregation, exactly-once cleanup, and transient retry boundaries.
 - Validation: local `gofmt`, `go test ./...`, `go test -race ./...`, and `go vet ./...` were not run in this session. Do not infer a pass from commits; exact-HEAD CI remains required.
+
+
+P8-142 follow-up: permanent failures from list-field evaluation, list iteration, row expansion, and working-set admission now pass through the same failure boundary: transient context errors remain retryable, while permanent failures close the owned source and retain cleanup causes. This closes the non-outer-Next failure paths in the adapter.
