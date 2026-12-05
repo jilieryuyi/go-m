@@ -11509,3 +11509,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Empty candidates remain supported; duplicate logical identities across ancestor snapshots remain allowed.
 - Added corruption cases for candidate count, depth, and aggregate environment-match metadata.
 - Code/tests committed but unexecuted; no Go test/CI pass is claimed.
+
+
+## P10-73 — Cache report validation fuzzing
+
+- Added `FuzzMemberValueCacheRetentionReportValidation` with a valid multi-candidate report and twelve counter/metadata corruption modes.
+- Added a dedicated one-minute runtime fuzz campaign to GitHub Actions and included it in the fuzz diagnostic artifact.
+- Fuzz target/workflow committed but unexecuted; no fuzz pass is claimed.
