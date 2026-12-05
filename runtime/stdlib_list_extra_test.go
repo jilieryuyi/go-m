@@ -435,3 +435,62 @@ func TestListIsDistinctChargesRetainedIndexBeforeInsertion(t *testing.T) {
 		t.Fatalf("charged bytes after rejected index insertion = %d, want 0", got)
 	}
 }
+
+
+func TestListDistinctDefersLazyElementsAndAdvancesIncrementally(t *testing.T) {
+	calls := make([]int, 3)
+	values := []int64{1, 1, 2}
+	thunks := make([]*Thunk, len(values))
+	for index := range values {
+		index := index
+		thunks[index] = NewThunk(func(*EvaluationContext) (Value, error) {
+			calls[index]++
+			return NumberFromInt64(values[index]), nil
+		})
+	}
+	source := Value{kind: KindList, lazyList: thunks}
+	result, err := listDistinctValue(source, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("List.Distinct: %v", err)
+	}
+	if result.listGenerator == nil {
+		t.Fatal("List.Distinct should preserve deferred evaluation with a generated result")
+	}
+	if calls[0]+calls[1]+calls[2] != 0 {
+		t.Fatalf("List.Distinct forced source elements during construction: calls=%v", calls)
+	}
+
+	iterator, err := NewListIterator(result, NewEvaluationContext())
+	if err != nil {
+		t.Fatalf("create result iterator: %v", err)
+	}
+	first, ok, err := iterator.NextWithContext(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("first result: ok=%t err=%v", ok, err)
+	}
+	if got := first.String(); got != "1" {
+		t.Fatalf("first distinct value = %s, want 1", got)
+	}
+	if calls[0] != 1 || calls[1] != 0 || calls[2] != 0 {
+		t.Fatalf("first result forced unexpected source elements: calls=%v", calls)
+	}
+
+	second, ok, err := iterator.NextWithContext(NewEvaluationContext())
+	if err != nil || !ok {
+		t.Fatalf("second result: ok=%t err=%v", ok, err)
+	}
+	if got := second.String(); got != "2" {
+		t.Fatalf("second distinct value = %s, want 2", got)
+	}
+	if calls[0] != 1 || calls[1] != 1 || calls[2] != 1 {
+		t.Fatalf("second result should skip one duplicate then force next value: calls=%v", calls)
+	}
+
+	if _, ok, err := iterator.NextWithContext(NewEvaluationContext()); err != nil || ok {
+		t.Fatalf("EOF: ok=%t err=%v, want clean EOF", ok, err)
+	}
+	if calls[0] != 1 || calls[1] != 1 || calls[2] != 1 {
+		t.Fatalf("EOF repeated source evaluation: calls=%v", calls)
+	}
+}
+
