@@ -90,3 +90,5 @@ jobs:
         run: go test ./parser -run=^$ -fuzz=FuzzParserDoesNotPanic -fuzztime=1m
       - name: Incremental runtime equivalence fuzz campaign
         run: go test ./runtime -run=^$ -fuzz=FuzzIncrementalSessionsMatchFullEvaluation -fuzztime=1m
+      - name: Incremental dependency graph fuzz campaign
+        run: go test ./runtime -run=^$ -fuzz=FuzzIncrementalSessionsMatchFullEvaluationAcrossGraphs -fuzztime=1m
