@@ -400,7 +400,7 @@ func TestInferTypesGenericFunctionCallbackBindsReturnVariable(t *testing.T) {
 }
 
 func TestInferTypesGenericTransformRejectsIncompatibleCallback(t *testing.T) {
-	program, diagnostics := parser.Parse("Transform({1, 2}, (value) => \"wrong\")")
+	program, diagnostics := parser.Parse("Transform({1, 2}, (value as text) => value)")
 	if len(diagnostics) != 0 { t.Fatalf("parse diagnostics = %v", diagnostics) }
 	variableT := Type{Kind:TypeVariable, Name:"T"}
 	variableU := Type{Kind:TypeVariable, Name:"U"}
