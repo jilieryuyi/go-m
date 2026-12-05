@@ -261,3 +261,58 @@ func TestSelectRenameTransformCombinePreservesNullableOptionalSchema(t *testing.
 		}
 	}
 }
+
+
+func TestLazySelectColumnsRejectsZeroColumnsOnlyWhenRowsExist(t *testing.T) {
+	source, err := NewTable([]TableColumn{{Name: "id"}}, []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	opens := 0
+	lazy, err := NewLazyTable(source.Columns(), func() (TableRowIterator, error) {
+		opens++
+		return source.Iterate()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	selected, err := lazy.SelectColumnsWithContext(NewEvaluationContext(), nil)
+	if err != nil {
+		t.Fatalf("construct lazy zero-column projection: %v", err)
+	}
+	if opens != 0 {
+		t.Fatalf("source opened during projection construction %d times; want 0", opens)
+	}
+
+	iterator, err := selected.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer iterator.Close()
+	if _, ok, err := iterator.Next(NewEvaluationContext()); err == nil || ok {
+		t.Fatalf("first Next = (ok=%t, err=%v), want zero-column projection error", ok, err)
+	}
+	if opens != 1 {
+		t.Fatalf("source opened %d times; want exactly once", opens)
+	}
+
+	empty, err := NewTable([]TableColumn{{Name: "id"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	emptyProjection, err := empty.SelectColumnsWithContext(NewEvaluationContext(), nil)
+	if err != nil {
+		t.Fatalf("zero-column projection of empty table: %v", err)
+	}
+	materialized, err := emptyProjection.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatalf("materialize empty zero-column projection: %v", err)
+	}
+	if materialized.RowCount() != 0 || len(materialized.Columns()) != 0 {
+		t.Fatalf("empty projection schema/rows = %d/%d; want 0/0", len(materialized.Columns()), materialized.RowCount())
+	}
+}
