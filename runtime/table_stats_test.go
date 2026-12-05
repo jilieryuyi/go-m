@@ -689,7 +689,8 @@ func TestTableIterateWithStatsCapturesWindowFilterProjectCounters(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	row, ok, err := iterator.Next(NewEvaluationContext())
 	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
-	if len(row.Fields()) != 1 { t.Fatalf("projected fields=%d, want only id", len(row.Fields())) }
+	fields, fieldsOK := row.Fields()
+	if !fieldsOK || len(fields) != 1 { t.Fatalf("projected fields=%d valid=%t, want only id", len(fields), fieldsOK) }
 	id, found := row.Field("id")
 	if !found || id.String() != "2" { t.Fatalf("projected id=%v found=%t, want 2", id, found) }
 	if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
