@@ -169,5 +169,19 @@ func BenchmarkGenericBoundLookup(b *testing.B) {
 				_ = index.key(candidate)
 			}
 		})
+		b.Run(fmt.Sprintf("append-linear/%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				_, _ = appendUniqueGenericType(bounds, candidate)
+			}
+		})
+		b.Run(fmt.Sprintf("append-indexed/%d", count), func(b *testing.B) {
+			b.ReportAllocs()
+			b.ResetTimer()
+			for iteration := 0; iteration < b.N; iteration++ {
+				_, _ = appendUniqueGenericTypeIndexed(bounds, candidate, index)
+			}
+		})
 	}
 }
