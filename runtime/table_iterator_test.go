@@ -3068,3 +3068,117 @@ func TestFilterProjectDistinctPipelineRecoversAcrossCancellationAndContextTransf
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+func TestFilterProjectDistinctTransferFailurePreservesPipelineAndStats(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(0)}, RecordField{Name: "label", Value: TextValue("reject")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("first")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "label", Value: TextValue("duplicate")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "label", Value: TextValue("last")}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	stats := newTableExecutionStats()
+	filterCalls := 0
+	predicate := FunctionValue(&NativeFunction{
+		Name: "TransferFailureKeepPositive",
+		Parameters: []NativeParameter{{Name: "row"}},
+		Implementation: func(args []Value) (Value, error) {
+			filterCalls++
+			id, found := args[0].Field("id")
+			if !found { return Value{}, errors.New("filter row missing id") }
+			return LogicalValue(id.String() != "0"), nil
+		},
+	})
+	filterProject := &filterProjectTableIterator{
+		inner: source, predicates: []Value{predicate}, indexes: []int{0},
+		names: []string{"id", "label"}, stats: stats,
+	}
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	comparisons := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "TransferFailureComparer",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			comparisons++
+			left, leftOK := args[0].Field("id")
+			right, rightOK := args[1].Field("id")
+			if !leftOK || !rightOK { return Value{}, errors.New("comparer row missing id") }
+			if comparisons == 1 {
+				cancel()
+				return LogicalValue(left.String() == right.String()), nil
+			}
+			return LogicalValue(false), nil
+		},
+	})
+	pipeline := &projectDistinctTableIterator{
+		inner: filterProject, names: []string{"id"}, stats: stats,
+		distinct: distinctTableIterator{comparer: comparer, stats: stats},
+	}
+	first, ok, err := pipeline.Next(NewEvaluationContext())
+	if err != nil || !ok { t.Fatalf("first Next: ok=%t err=%v", ok, err) }
+	if id, _ := first.Field("id"); id.String() != "1" { t.Fatalf("first id=%s, want 1", id) }
+	oldReservation := pipeline.distinct.resourceReservation
+	if oldReservation == nil || oldReservation.Bytes() <= 0 { t.Fatal("missing retained fallback reservation") }
+
+	if _, ok, err := pipeline.Next(NewEvaluationContextWithContext(cancelContext)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled duplicate: ok=%t err=%v", ok, err)
+	}
+	if !pipeline.hasPendingRow || !pipeline.hasProjected || !pipeline.distinct.hasPendingDecision {
+		t.Fatal("cancellation did not retain fused pending state")
+	}
+	before := stats.Snapshot()
+	filterCallsBefore, comparisonsBefore, sourceBefore := filterCalls, comparisons, source.index
+	fallbackBefore, pendingCursorBefore := len(pipeline.distinct.fallback), pipeline.distinct.fallbackCursor
+
+	blocked := NewEvaluationContextWithLimits(nil, 10, oldReservation.Bytes()-1)
+	if _, ok, err := pipeline.Next(blocked); ok || !errors.Is(err, ErrEvaluationByteLimit) {
+		t.Fatalf("undersized destination context: ok=%t err=%v, want byte limit", ok, err)
+	}
+	after := stats.Snapshot()
+	if pipeline.distinct.resourceReservation != oldReservation || oldReservation.Context() == blocked {
+		t.Fatal("failed transfer changed reservation owner")
+	}
+	if oldReservation.Bytes() <= 0 || len(pipeline.distinct.fallback) != fallbackBefore ||
+		pipeline.distinct.fallbackCursor != pendingCursorBefore || !pipeline.hasPendingRow ||
+		!pipeline.hasProjected || !pipeline.distinct.hasPendingDecision {
+		t.Fatal("failed transfer mutated pending pipeline or fallback state")
+	}
+	if filterCalls != filterCallsBefore || comparisons != comparisonsBefore || source.index != sourceBefore {
+		t.Fatalf("failed transfer replayed work: filter=%d comparer=%d source=%d", filterCalls, comparisons, source.index)
+	}
+	for _, operation := range []string{"Filter", "Project", "Distinct"} {
+		got, want := after.Operators[operation], before.Operators[operation]
+		got.ElapsedNanoseconds, want.ElapsedNanoseconds = 0, 0
+		if got != want {
+			t.Fatalf("%s counters changed on rejected context transfer: before=%+v after=%+v", operation, want, got)
+		}
+	}
+
+	retryContext := NewEvaluationContext()
+	last, ok, err := pipeline.Next(retryContext)
+	if err != nil || !ok { t.Fatalf("retry Next: ok=%t err=%v", ok, err) }
+	if id, _ := last.Field("id"); id.String() != "2" { t.Fatalf("retry id=%s, want 2", id) }
+	if filterCalls != 4 || comparisons != 2 || source.index != 4 {
+		t.Fatalf("retry work counts: filter=%d comparer=%d source=%d, want 4, 2, 4", filterCalls, comparisons, source.index)
+	}
+	if oldReservation.Bytes() != 0 || pipeline.distinct.resourceReservation == nil ||
+		pipeline.distinct.resourceReservation.Context() != retryContext {
+		t.Fatal("successful retry did not atomically transfer retained reservation")
+	}
+	if _, ok, err := pipeline.Next(retryContext); err != nil || ok { t.Fatalf("EOF: ok=%t err=%v", ok, err) }
+	finalStats := stats.Snapshot()
+	filterStats, projectStats := finalStats.Operators["Filter"], finalStats.Operators["Project"]
+	if filterStats.RowsIn != 4 || filterStats.RowsRejected != 1 || filterStats.PredicateEvaluations != 4 {
+		t.Fatalf("Filter counters=%+v, want rowsIn=4 rejected=1 predicateEvaluations=4", filterStats)
+	}
+	if projectStats.RowsIn != 6 || projectStats.RowsOut != 6 {
+		t.Fatalf("Project counters=%+v, want fused-stage rowsIn=6 rowsOut=6", projectStats)
+	}
+	if pipeline.distinct.resourceReservation != nil || pipeline.distinct.fallback != nil {
+		t.Fatal("EOF retained Distinct resources")
+	}
+	if err := pipeline.Close(); err != nil { t.Fatalf("Close: %v", err) }
+	if source.closeCalls != 1 { t.Fatalf("source Close calls=%d, want 1", source.closeCalls) }
+}
