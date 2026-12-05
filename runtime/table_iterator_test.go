@@ -2460,3 +2460,67 @@ func TestFilterProjectCancellationAfterRejectedPredicateDoesNotRepeatDecision(t 
 		t.Fatalf("source Close calls=%d, want 1", source.closeCalls)
 	}
 }
+
+
+func TestDistinctReservationTransfersCompleteBalanceBetweenContexts(t *testing.T) {
+	firstContext := NewEvaluationContext()
+	secondContext := NewEvaluationContext()
+	iterator := &distinctTableIterator{}
+
+	const retainedBytes int64 = 256
+	if err := iterator.reserveResource(firstContext, tableResourceDistinctHashIndex, retainedBytes); err != nil {
+		t.Fatalf("reserve in first context: %v", err)
+	}
+	reservation := iterator.resourceReservation
+	if reservation == nil {
+		t.Fatal("first reservation is nil")
+	}
+	if got := reservation.Bytes(); got != retainedBytes {
+		t.Fatalf("first reservation bytes=%d, want %d", got, retainedBytes)
+	}
+	if reservation.Context() != firstContext {
+		t.Fatal("reservation is not owned by first context")
+	}
+
+	// A zero-byte reservation still has to transfer the complete retained
+	// balance before the iterator can continue under a different context.
+	if err := iterator.reserveResource(secondContext, tableResourceDistinctHashIndex, 0); err != nil {
+		t.Fatalf("transfer to second context: %v", err)
+	}
+	if iterator.resourceReservation == reservation {
+		t.Fatal("transfer reused the old reservation instead of rebinding it")
+	}
+	if got := iterator.resourceReservation.Bytes(); got != retainedBytes {
+		t.Fatalf("transferred reservation bytes=%d, want %d", got, retainedBytes)
+	}
+	if iterator.resourceReservation.Context() != secondContext {
+		t.Fatal("transferred reservation is not owned by second context")
+	}
+	if got := reservation.Bytes(); got != 0 {
+		t.Fatalf("old reservation bytes after transfer=%d, want 0", got)
+	}
+
+	// Rebinding repeatedly to the same context must not duplicate the balance.
+	current := iterator.resourceReservation
+	if err := iterator.reserveResource(secondContext, tableResourceDistinctHashIndex, 0); err != nil {
+		t.Fatalf("same-context rebind: %v", err)
+	}
+	if iterator.resourceReservation != current {
+		t.Fatal("same-context rebind unexpectedly replaced reservation")
+	}
+	if got := current.Bytes(); got != retainedBytes {
+		t.Fatalf("same-context rebind bytes=%d, want %d", got, retainedBytes)
+	}
+
+	iterator.releaseState()
+	if iterator.resourceReservation != nil {
+		t.Fatal("releaseState retained the reservation")
+	}
+	if got := current.Bytes(); got != 0 {
+		t.Fatalf("reservation bytes after releaseState=%d, want 0", got)
+	}
+	iterator.releaseState()
+	if got := current.Bytes(); got != 0 {
+		t.Fatalf("reservation bytes after repeated releaseState=%d, want 0", got)
+	}
+}
