@@ -2850,3 +2850,99 @@ func TestDistinctFallbackPendingComparerDecisionSurvivesContextTransfer(t *testi
 		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
 	}
 }
+
+
+func TestProjectDistinctPendingFallbackDecisionSurvivesCancellationAndContextTransfer(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "ignored", Value: StringValue("a")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}, RecordField{Name: "ignored", Value: StringValue("b")}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}, RecordField{Name: "ignored", Value: StringValue("c")}),
+	}
+	source := &lifecycleTestIterator{rows: rows}
+	cancelContext, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	comparisons := 0
+	comparer := FunctionValue(&NativeFunction{
+		Name: "CancelProjectedDuplicate",
+		Parameters: []NativeParameter{{Name: "left"}, {Name: "right"}},
+		Implementation: func(args []Value) (Value, error) {
+			comparisons++
+			left, leftOK := args[0].Field("id")
+			right, rightOK := args[1].Field("id")
+			if !leftOK || !rightOK {
+				return Value{}, errors.New("projected comparer received a value without id")
+			}
+			if comparisons == 1 {
+				cancel()
+				return LogicalValue(left.String() == right.String()), nil
+			}
+			return LogicalValue(false), nil
+		},
+	})
+	iterator := &projectDistinctTableIterator{
+		inner: source,
+		names: []string{"id"},
+		distinct: distinctTableIterator{comparer: comparer},
+	}
+
+	firstContext := NewEvaluationContext()
+	first, ok, err := iterator.Next(firstContext)
+	if err != nil || !ok {
+		t.Fatalf("first Next: ok=%t err=%v", ok, err)
+	}
+	firstID, _ := first.Field("id")
+	if firstID.String() != "1" {
+		t.Fatalf("first projected id=%s, want 1", firstID)
+	}
+	if _, found := first.Field("ignored"); found {
+		t.Fatal("Project → Distinct emitted an unselected field")
+	}
+	oldReservation := iterator.distinct.resourceReservation
+	if oldReservation == nil || len(iterator.distinct.fallback) != 1 {
+		t.Fatal("first projected row did not establish retained fallback state")
+	}
+
+	if _, ok, err := iterator.Next(NewEvaluationContextWithContext(cancelContext)); ok || !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled projected duplicate: ok=%t err=%v, want context.Canceled", ok, err)
+	}
+	if !iterator.hasPendingRow || !iterator.hasProjected || !iterator.distinct.hasPendingDecision || !iterator.distinct.pendingDuplicate {
+		t.Fatal("fused iterator did not preserve projected row and completed duplicate decision")
+	}
+	if comparisons != 1 || source.index != 2 {
+		t.Fatalf("after cancellation: comparer calls=%d source=%d, want 1 and 2", comparisons, source.index)
+	}
+
+	retryContext := NewEvaluationContext()
+	second, ok, err := iterator.Next(retryContext)
+	if err != nil || !ok {
+		t.Fatalf("retry Next: ok=%t err=%v, want next projected distinct row", ok, err)
+	}
+	secondID, _ := second.Field("id")
+	if secondID.String() != "2" {
+		t.Fatalf("retry projected id=%s, want 2", secondID)
+	}
+	if _, found := second.Field("ignored"); found {
+		t.Fatal("retry projection emitted an unselected field")
+	}
+	if comparisons != 2 {
+		t.Fatalf("comparer calls after retry=%d, want 2 (pending duplicate must not repeat)", comparisons)
+	}
+	if oldReservation.Bytes() != 0 {
+		t.Fatalf("old reservation after retry=%d, want 0", oldReservation.Bytes())
+	}
+	if iterator.distinct.resourceReservation == nil || iterator.distinct.resourceReservation.Context() != retryContext {
+		t.Fatal("fused distinct reservation was not transferred to retry context")
+	}
+	if len(iterator.distinct.fallback) != 2 || source.index != 3 {
+		t.Fatalf("after retry: fallback=%d source=%d, want 2 and 3", len(iterator.distinct.fallback), source.index)
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatalf("Close: %v", err)
+	}
+	if iterator.distinct.resourceReservation != nil || iterator.distinct.fallback != nil {
+		t.Fatal("Close retained fused Distinct resources")
+	}
+	if source.closeCalls != 1 {
+		t.Fatalf("source Close calls=%d, want exactly 1", source.closeCalls)
+	}
+}
