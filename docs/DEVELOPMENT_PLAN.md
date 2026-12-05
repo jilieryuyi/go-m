@@ -5416,3 +5416,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep publication synchronization at the application layer; do not introduce an atomic store or imply concurrent mutation safety without a concrete consumer contract.
 - Explicitly state that versions are process-local snapshot identities, not persistent IDs, and that plans may retain AST pointers.
 - P10-36: inspect real edit-session consumers before introducing a publication abstraction; specify reader acquisition, writer serialization, cancellation, rollback, and old-snapshot retirement first.
+
+## P10-36 — Incremental plan container cloning
+
+- Add `IncrementalAnalysisPlan.Clone()` to detach diff slices, affected-member slices, nested SCC identity schedules, and invalidation-path slices.
+- Preserve source/target snapshot versions so clones remain bound to the same logical snapshot pair.
+- Keep AST declaration pointers shared and document the AST lifetime/read-only requirement explicitly.
+- Add regression coverage for mutation isolation across every plan-owned container.
+- P10-37: audit other long-lived analysis values for shallow-copy hazards; execute the full suite and race-enabled semantic tests in CI before claiming validation.
