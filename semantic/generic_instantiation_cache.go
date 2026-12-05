@@ -224,35 +224,12 @@ func cloneTypeGraphValue(source Type, pointers map[*Type]*Type) Type {
 }
 
 func writeTypeKey(builder *strings.Builder, typ Type) {
-	writeTypeKeyWithActive(builder, typ, make(map[*Type]bool))
-}
-
-// writeTypeKeyWithActive encodes recursive type graphs without following a
-// pointer cycle forever. Only active ancestors are marked: shared acyclic
-// subtrees retain the same structural encoding as independently copied ones.
-func writeTypeKeyWithActive(builder *strings.Builder, typ Type, active map[*Type]bool) {
-	fmt.Fprintf(builder, "K%d;", typ.Kind)
-	write := func(value string) {
-		fmt.Fprintf(builder, "%d:", len(value))
-		builder.WriteString(value)
-	}
-	write(typ.Name)
-	if typ.Open { builder.WriteByte('1') } else { builder.WriteByte('0') }
-	writeOptionalTypeKeyWithActive(builder, typ.Item, active)
-	writeOptionalTypeKeyWithActive(builder, typ.Row, active)
-	writeOptionalTypeKeyWithActive(builder, typ.Return, active)
-	fmt.Fprintf(builder, "F%d;", len(typ.Fields))
-	for _, field := range typ.Fields {
-		write(field.Name)
-		if field.Optional { builder.WriteByte('1') } else { builder.WriteByte('0') }
-		writeTypeKeyWithActive(builder, field.Type, active)
-	}
-	fmt.Fprintf(builder, "P%d;", len(typ.Parameters))
-	for _, parameter := range typ.Parameters {
-		write(parameter.Name)
-		if parameter.Optional { builder.WriteByte('1') } else { builder.WriteByte('0') }
-		writeTypeKeyWithActive(builder, parameter.Type, active)
-	}
+    // Keep cache identity aligned with semantic type identity: record field
+    // declaration order and formal function parameter names are non-semantic.
+    // The structural encoder is length-delimited and cycle-safe.
+    encoded := encodeTypeFingerprint(typ)
+    fmt.Fprintf(builder, "%d:", len(encoded))
+    builder.Write(encoded)
 }
 
 func writeOptionalTypeKeyWithActive(builder *strings.Builder, typ *Type, active map[*Type]bool) {
