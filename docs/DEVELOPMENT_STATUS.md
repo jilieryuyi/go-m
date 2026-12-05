@@ -8701,3 +8701,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - Verified that `BeginRevision` rejects a further allocation without wrapping, returning a generation, or changing the current token.
 - Verified that the existing maximum-generation token remains valid for its guarded publication operation.
 - This is a defensive concurrency-boundary regression; it does not increase M language compatibility. No local Go test, race, vet, or formatting command was run in this session. Exact-HEAD CI remains unverified.
+
+
+## P7-734 — Generation-fenced obsolete cache cleanup regression (2026-12-05)
+
+- Added coverage proving that an older revision cannot delete cache entries after a newer generation has started in the same execution context.
+- Asserted stale cleanup returns `ErrTableLineageRevisionSuperseded`, reports zero removals, and leaves overlapping newer values plus unrelated entries unchanged.
+- Verified current-generation cleanup still deduplicates requested keys, reports accurate removal counts, and preserves unrequested entries.
+- No M language compatibility behavior changed. Formatting, Go tests, race detection, vet, and exact-HEAD CI remain unverified in this session.
