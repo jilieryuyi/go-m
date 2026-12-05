@@ -3641,3 +3641,8 @@ List.Intersect and List.Difference now defer outer-list evaluation until the con
 ## P9-88 (2026-12-06)
 
 Implemented resumable membership-index preparation for List.Intersect and List.Difference. Successful index entries and the pending item survive transient budget failures; retry continues without rebuilding the prefix. Added builder-level and end-to-end retry tests. Exact-HEAD validation is still pending due to GitHub Actions jobs failing before visible execution steps. Next: cover empty/singleton inputs, duplicate/composite values, and structural comparison retries.
+
+
+## P9-89 (2026-12-06)
+
+Added end-to-end M source coverage for empty and singleton outer lists, duplicate values, empty first lists, and empty membership lists across List.Intersect and List.Difference. Next: structural List/Record comparison retry tests and equality-path audit. CI validation remains unavailable because GitHub Actions jobs fail without exposing execution steps.
