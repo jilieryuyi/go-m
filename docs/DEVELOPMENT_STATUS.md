@@ -9174,3 +9174,5 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added coverage for a function return-presence mismatch, reported at the `return` path.
 - The current implementation already recursively follows function return positions while excluding parameter domains; this phase locks that behavior down at deeper nesting levels.
 - Exact-HEAD gofmt, semantic package tests, full test suite, race detector, vet, and CI remain unverified. No passing test claim is made.
+
+- CI follow-up: the push workflow for the earlier P7-796 commit created a failed job but exposed no job steps; downloading its log returned 404 (missing log blob). This is an infrastructure/runner-level failure signal, not evidence that the Go tests passed or failed. A new workflow should be checked for the formatted test commit.
