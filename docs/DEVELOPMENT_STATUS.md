@@ -10565,3 +10565,12 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Probe cleanup failures are returned and replayed as terminal errors; idempotent Close prevents duplicate source cleanup.
 - Existing regression coverage in `runtime/table_join_terminal_replay_followup_test.go` covers successful EOF close, exactly-once cleanup, and close-error replay. See `docs/P8-215.md`.
 - Formatting, unit tests, race tests, vet, and exact-HEAD CI have not been run in this session; validation remains unverified.
+
+
+## P8-216 — Join EOF cleanup matrix (2026-12-06)
+
+- Added a table-driven regression covering Inner, Left Outer, Right Outer, Full Outer, Left Anti, and Right Anti.
+- Explicitly exercises both non-tracking EOF and right-tail tracking EOF paths.
+- Asserts exactly one probe read and exactly one Close across repeated Next calls after EOF.
+- See `docs/P8-216.md`.
+- No Go formatting or tests were run locally. Latest GitHub Actions jobs reported failure without step details; exact-HEAD validation remains unverified.
