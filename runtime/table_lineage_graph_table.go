@@ -88,6 +88,10 @@ func (t *Table) TraceTableLineageGraphWithOptions(options LineageTraceOptions) (
 		if depth > options.MaxDepth { return "", fmt.Errorf("lineage trace exceeded maximum depth %d", options.MaxDepth) }
 		if !containsPlanColumn(node.OutputColumns, column) { return "", fmt.Errorf("column %q is absent from plan node %s (%s)", column, node.ID, node.Operation) }
 		id := node.ID + "::" + column
+		// The same nested-table column may be traversed through different
+		// expanded field selectors. Keep those path-specific vertices distinct
+		// so one selected field cannot suppress another field's source edges.
+		if len(requestedPath) > 0 { id += "::path::" + fmt.Sprintf("%q", requestedPath) }
 		if _, exists := nodeIndexes[id]; exists { return id, nil }
 		if len(result.Nodes) >= options.MaxNodes { return "", fmt.Errorf("lineage trace exceeded maximum node count %d", options.MaxNodes) }
 		nodeIndexes[id] = len(result.Nodes)
