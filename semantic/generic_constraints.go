@@ -153,16 +153,18 @@ func (s *GenericConstraintSet) Solve() (map[string]Type, error) {
 				next, added := appendUniqueGenericType(super.lower, lower)
 				if added { super.lower = next; changed = true }
 				key := lower.String()
-				if superLowerSources[key] == "" && subLowerSources[key] != "" {
-					superLowerSources[key] = subLowerSources[key]
+				if merged := combineGenericBoundSources(superLowerSources[key], subLowerSources[key]); merged != superLowerSources[key] {
+					superLowerSources[key] = merged
+					changed = true
 				}
 			}
 			for _, upper := range super.upper {
 				next, added := appendUniqueGenericType(sub.upper, upper)
 				if added { sub.upper = next; changed = true }
 				key := upper.String()
-				if subUpperSources[key] == "" && superUpperSources[key] != "" {
-					subUpperSources[key] = superUpperSources[key]
+				if merged := combineGenericBoundSources(subUpperSources[key], superUpperSources[key]); merged != subUpperSources[key] {
+					subUpperSources[key] = merged
+					changed = true
 				}
 			}
 			bounds[relation.Sub] = sub
@@ -369,11 +371,21 @@ func collectGenericBoundsAtPolarity(pattern, actual Type, polarity genericConstr
 	}
 }
 
- // combineGenericBoundSources retains the origins of every lower-bound item
- // that contributed to a merged candidate. Looking up the merged type itself
- // is insufficient because its structural form may not equal any input type.
- func combineGenericBoundSources(first, second string) string {
-	if first == "" || first == "unspecified" { return second }
-	if second == "" || second == "unspecified" || first == second { return first }
-	return first + "; " + second
- }
+// combineGenericBoundSources merges provenance paths into a stable,
+// duplicate-free representation. It is used during graph propagation as well
+// as after lower-bound merging, so cycles cannot grow the provenance forever.
+func combineGenericBoundSources(first, second string) string {
+	paths := make(map[string]struct{})
+	for _, source := range []string{first, second} {
+		for _, path := range strings.Split(source, ";") {
+			path = strings.TrimSpace(path)
+			if path == "" || path == "unspecified" { continue }
+			paths[path] = struct{}{}
+		}
+	}
+	if len(paths) == 0 { return "unspecified" }
+	ordered := make([]string, 0, len(paths))
+	for path := range paths { ordered = append(ordered, path) }
+	sort.Strings(ordered)
+	return strings.Join(ordered, "; ")
+}
