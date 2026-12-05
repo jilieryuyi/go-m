@@ -4233,3 +4233,8 @@ Exercise the composed `filterProjectTableIterator` → `projectDistinctTableIter
 ## P8-169 — Failed context-transfer atomicity and pipeline accounting
 
 In the Filter → Project → Distinct composition, interrupt after a completed duplicate decision, attempt migration to a destination context with insufficient byte budget, and verify no ownership, pending-state, source-cursor, callback, fallback-index, or operator-counter mutation. Then retry with sufficient budget and assert exact callback and Filter/Project accounting plus cleanup.
+
+
+## P8-170 — Partial projection recovery in Project → Distinct
+
+Use lazy record fields to force a transient failure partway through Project. Retry under a different EvaluationContext and verify completed fields are not evaluated again, the projection cursor resumes at the failed field, the source is not reread, and retained resources are rebound and released correctly.
