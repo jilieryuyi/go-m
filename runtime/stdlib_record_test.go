@@ -779,8 +779,8 @@ func TestRecordTableRoundTripPreservesOrderNullAndCaseDistinctNames(t *testing.T
 	if got, want := converted.String(), original.String(); got != want {
 		t.Fatalf("round trip = %s, want %s", got, want)
 	}
-	fields, ok := converted.Record()
-	if !ok { t.Fatal("Record.FromTable result is not a record") }
+	fields := converted.record
+	if converted.Kind() != KindRecord { t.Fatal("Record.FromTable result is not a record") }
 	if len(fields) != 3 || fields[0].Name != "A" || fields[1].Name != "a" || fields[2].Name != "tail" {
 		t.Fatalf("round-trip field order/names = %#v", fields)
 	}
