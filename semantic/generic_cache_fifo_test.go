@@ -94,3 +94,31 @@ func fmtGenericCacheTestKey(index int) string {
 	}
 	return "k" + string(buffer)
 }
+
+
+func TestGenericCachesSupportZeroValueFIFOIndexes(t *testing.T) {
+	instantiation := &GenericInstantiationCache{}
+	signature := Type{Kind: TypeVariable, Name: "T"}
+	instantiation.Store(signature, nil, primitive("number"))
+	if _, ok := instantiation.Get(signature, nil); !ok {
+		t.Fatal("zero-value instantiation cache did not return stored entry")
+	}
+	instantiation.Delete(signature, nil)
+	if len(instantiation.entries) != 0 {
+		t.Fatalf("zero-value instantiation cache retained %d entries", len(instantiation.entries))
+	}
+
+	inference := &GenericInferenceCache{}
+	constraints := NewGenericConstraintSet()
+	if err := constraints.AddLowerBound("T", primitive("number")); err != nil {
+		t.Fatal(err)
+	}
+	inference.Store(constraints, map[string]Type{"T": primitive("number")})
+	if _, ok := inference.Get(constraints); !ok {
+		t.Fatal("zero-value inference cache did not return stored entry")
+	}
+	inference.Delete(constraints)
+	if len(inference.entries) != 0 {
+		t.Fatalf("zero-value inference cache retained %d entries", len(inference.entries))
+	}
+}
