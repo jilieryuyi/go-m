@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"errors"
+	"math/rand"
 	"strings"
 	"testing"
 
@@ -489,3 +490,109 @@ func TestStandardLibraryNestedJoinComparerAllJoinKinds(t *testing.T) {
 		}
 	}
 }
+
+// P7-922: compare the production hash join with a deliberately simple
+// nested-loop oracle over deterministic randomized composite-key inputs.
+func TestTableJoinCompositeKeysMatchDeterministicNestedLoopOracle(t *testing.T) {
+	type key struct {
+		first  int
+		second int
+	}
+	type expectedPair struct {
+		left  int
+		right int
+	}
+	rng := rand.New(rand.NewSource(0x7a11ce))
+	keyValue := func(n int) Value {
+		if n == -1 {
+			return NullValue()
+		}
+		return NumberFromInt64(int64(n))
+	}
+	sameKey := func(a, b key) bool { return a == b }
+	readIndex := func(t *testing.T, row Value, field string) int {
+		t.Helper()
+		value, found, err := row.FieldWithContext(field, NewEvaluationContext())
+		if err != nil || !found {
+			t.Fatalf("read %q: found=%v err=%v", field, found, err)
+		}
+		if value.Kind() == KindNull {
+			return -1
+		}
+		number, ok := value.Number()
+		if !ok {
+			t.Fatalf("%q has kind %v, want number/null", field, value.Kind())
+		}
+		f, err := number.Float64()
+		if err != nil {
+			t.Fatalf("convert %q: %v", field, err)
+		}
+		return int(f)
+	}
+
+	for trial := 0; trial < 80; trial++ {
+		leftCount, rightCount := rng.Intn(9), rng.Intn(9)
+		leftKeys := make([]key, leftCount)
+		rightKeys := make([]key, rightCount)
+		leftRows := make([]Value, leftCount)
+		rightRows := make([]Value, rightCount)
+		for i := range leftRows {
+			leftKeys[i] = key{first: rng.Intn(4) - 1, second: rng.Intn(4) - 1}
+			leftRows[i] = mustRecord(t,
+				RecordField{Name: "a", Value: keyValue(leftKeys[i].first)},
+				RecordField{Name: "b", Value: keyValue(leftKeys[i].second)},
+				RecordField{Name: "leftIndex", Value: NumberFromInt64(int64(i))},
+			)
+		}
+		for i := range rightRows {
+			rightKeys[i] = key{first: rng.Intn(4) - 1, second: rng.Intn(4) - 1}
+			rightRows[i] = mustRecord(t,
+				RecordField{Name: "x", Value: keyValue(rightKeys[i].first)},
+				RecordField{Name: "y", Value: keyValue(rightKeys[i].second)},
+				RecordField{Name: "rightIndex", Value: NumberFromInt64(int64(i))},
+			)
+		}
+		left, err := TableFromRecords(leftRows)
+		if err != nil { t.Fatalf("trial %d left table: %v", trial, err) }
+		right, err := TableFromRecords(rightRows)
+		if err != nil { t.Fatalf("trial %d right table: %v", trial, err) }
+
+		var want []expectedPair
+		matchedRight := make([]bool, rightCount)
+		for li, lk := range leftKeys {
+			matched := false
+			for ri, rk := range rightKeys {
+				if !sameKey(lk, rk) { continue }
+				matched = true
+				matchedRight[ri] = true
+				want = append(want, expectedPair{left: li, right: ri})
+			}
+			if !matched {
+				want = append(want, expectedPair{left: li, right: -1})
+			}
+		}
+		for ri, matched := range matchedRight {
+			if !matched {
+				want = append(want, expectedPair{left: -1, right: ri})
+			}
+		}
+
+		got, err := left.Join(NewEvaluationContext(), right,
+			[]string{"a", "b"}, []string{"x", "y"}, JoinKindFullOuter)
+		if err != nil { t.Fatalf("trial %d full outer join: %v", trial, err) }
+		if got.RowCount() != len(want) {
+			t.Fatalf("trial %d row count=%d, oracle=%d (left=%v right=%v)",
+				trial, got.RowCount(), len(want), leftKeys, rightKeys)
+		}
+		for rowIndex, pair := range want {
+			row := got.rows[rowIndex]
+			leftIndex := readIndex(t, row, "leftIndex")
+			rightIndex := readIndex(t, row, "rightIndex")
+			if leftIndex != pair.left || rightIndex != pair.right {
+				t.Fatalf("trial %d row %d pair=(%d,%d), oracle=(%d,%d); left=%v right=%v",
+					trial, rowIndex, leftIndex, rightIndex, pair.left, pair.right, leftKeys, rightKeys)
+			}
+		}
+	}
+}
+
