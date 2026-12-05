@@ -29,7 +29,7 @@ type TableLineageRevision struct {
 // NewTableLineageRevisionCoordinator creates a coordinator over a cache that
 // supports generation-fenced publication and cleanup.
 func NewTableLineageRevisionCoordinator(cache TableLineageResultCacheRevisionWriter) (*TableLineageRevisionCoordinator, error) {
-	if cache == nil {
+	if isNilTableLineageResultCache(cache) {
 		return nil, fmt.Errorf("lineage revision cache must not be nil")
 	}
 	return &TableLineageRevisionCoordinator{
