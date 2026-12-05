@@ -250,3 +250,92 @@ func BenchmarkDependencyGraphDependencyOrder(b *testing.B) {
 		})
 	}
 }
+
+
+func TestDependencyGraphForwardAndReverseAdjacencyAreExactMirrors(t *testing.T) {
+	program := parseDependencyProgram(t, `section Main;
+		A = B + C + B;
+		B = D;
+		C = D;
+		D = 1;
+		E = A + C;`)
+	graph := BuildDependencyGraph(program, Resolve(program))
+
+	// Compare edge multiplicities rather than only membership: the adjacency
+	// representation is deduplicated even when an expression references a
+	// declaration multiple times.
+	for consumer, node := range graph.Nodes {
+		seen := make(map[*ast.SectionMember]bool, len(node.Dependencies))
+		for _, dependency := range node.Dependencies {
+			if dependency == nil {
+				t.Fatalf("consumer %s has a nil forward dependency", consumer.Name.Name)
+			}
+			if seen[dependency] {
+				t.Fatalf("consumer %s repeats dependency %s in adjacency", consumer.Name.Name, dependency.Name.Name)
+			}
+			seen[dependency] = true
+			count := 0
+			for _, dependent := range graph.DependentsOf(dependency) {
+				if dependent == consumer {
+					count++
+				}
+			}
+			if count != 1 {
+				t.Fatalf("edge %s -> %s occurs %d times in reverse adjacency; want exactly once", consumer.Name.Name, dependency.Name.Name, count)
+			}
+		}
+	}
+
+	for dependency := range graph.Nodes {
+		dependents := graph.DependentsOf(dependency)
+		for index, consumer := range dependents {
+			if consumer == nil {
+				t.Fatalf("dependency %s has nil reverse consumer", dependency.Name.Name)
+			}
+			if index > 0 && dependents[index-1].GetSpan().Start.Offset > consumer.GetSpan().Start.Offset {
+				t.Fatalf("reverse consumers of %s are not in source order", dependency.Name.Name)
+			}
+			node := graph.Nodes[consumer]
+			found := false
+			for _, forward := range node.Dependencies {
+				if forward == dependency {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("reverse edge %s <- %s has no matching forward edge", dependency.Name.Name, consumer.Name.Name)
+			}
+		}
+	}
+}
+
+func TestDependencyGraphManualAdjacencyFallbackMatchesIndexedClosure(t *testing.T) {
+	program := parseDependencyProgram(t, "section Main; A = B; B = C; C = 1; D = A;")
+	built := BuildDependencyGraph(program, Resolve(program))
+	a, b, c, d := memberByName(t, program, "A"), memberByName(t, program, "B"), memberByName(t, program, "C"), memberByName(t, program, "D")
+
+	manual := &DependencyGraph{Nodes: built.Nodes, Components: built.Components}
+	for _, member := range []*ast.SectionMember{a, b, c, d} {
+		indexed := built.DependentsOf(member)
+		fallback := manual.DependentsOf(member)
+		if len(indexed) != len(fallback) {
+			t.Fatalf("%s fallback dependents = %#v; indexed = %#v", member.Name.Name, fallback, indexed)
+		}
+		for index := range indexed {
+			if indexed[index] != fallback[index] {
+				t.Fatalf("%s fallback dependent[%d] = %s; indexed = %s", member.Name.Name, index, fallback[index].Name.Name, indexed[index].Name.Name)
+			}
+		}
+	}
+	indexedClosure := built.AffectedByChanges(c)
+	fallbackClosure := manual.AffectedByChanges(c)
+	if len(indexedClosure) != len(fallbackClosure) {
+		t.Fatalf("fallback closure length = %d; indexed = %d", len(fallbackClosure), len(indexedClosure))
+	}
+	for index := range indexedClosure {
+		if indexedClosure[index] != fallbackClosure[index] {
+			t.Fatalf("fallback closure[%d] = %s; indexed = %s", index, fallbackClosure[index].Name.Name, indexedClosure[index].Name.Name)
+		}
+	}
+}
