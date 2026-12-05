@@ -268,3 +268,41 @@ func TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators(t *testi
 		t.Fatalf("repeated Close changed counts nested=%d outer=%d", nestedIterator.closed, outerIterator.closed)
 	}
 }
+
+func TestExpandedFieldTypeSurvivesSelectAndTransformColumns(t *testing.T) {
+	value := evalWithStandardLibrary(t, `Table.TransformColumns(
+		Table.SelectColumns(
+			Table.ExpandTableColumn(
+				Table.FromRecords({
+					[id = 1, nested = Table.FromRecords({[value = 7]})]
+				}),
+				"nested",
+				{"value"}
+			),
+			{"id", "value"}
+		),
+		{{"value", each _, type number}}
+	)`)
+	table, ok := value.Table()
+	if !ok {
+		t.Fatalf("result kind=%s; want table", value.Kind())
+	}
+	columns := table.Columns()
+	if len(columns) != 2 || columns[0].Name != "id" || columns[1].Name != "value" {
+		t.Fatalf("pipeline columns=%#v; want id, value", columns)
+	}
+	if columns[1].Type == nil || columns[1].Type.String() != "number" || columns[1].TypeName != "number" || columns[1].Optional {
+		t.Fatalf("transformed expanded column=%#v; want required number", columns[1])
+	}
+	materialized, err := table.Materialize(NewEvaluationContext(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if materialized.RowCount() != 1 {
+		t.Fatalf("pipeline rows=%d; want 1", materialized.RowCount())
+	}
+	cell, found, err := materialized.Rows()[0].FieldWithContext("value", NewEvaluationContext())
+	if err != nil || !found || cell.String() != "7" {
+		t.Fatalf("transformed value=%v found=%v err=%v; want 7", cell, found, err)
+	}
+}
