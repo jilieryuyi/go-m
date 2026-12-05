@@ -18,3 +18,10 @@
 ## Validation
 
 Code, focused tests, and documentation are committed to main. GitHub Actions has not reached executable job steps because runner provisioning fails; Go test, race, and vet results remain unverified.
+
+## Incremental invalidation
+
+- Added `AffectedMembersByKind`, which computes a transitive dependent closure while following only edges that match the requested value/type dependency kinds.
+- The traversal applies the filter at every hop, so unrelated branches are excluded rather than included and filtered only at the end.
+- A zero kind mask returns no result; the existing `AffectedMembers` API continues to include all dependency kinds.
+- Added tests for value-only, type-only, combined, and empty invalidation masks.
