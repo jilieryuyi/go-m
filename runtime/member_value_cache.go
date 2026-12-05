@@ -15,10 +15,22 @@ var ErrValueNotReusable = errors.New("runtime value is not safe for cross-sessio
 type MemberValueCache struct {
 	mu     sync.RWMutex
 	values map[semantic.MemberIdentity]Value
+	environmentFingerprint string
 }
 
 func NewMemberValueCache() *MemberValueCache {
 	return &MemberValueCache{values: make(map[semantic.MemberIdentity]Value)}
+}
+
+// BindEnvironment records the host lexical environment that produced the cached
+// values. Session construction rejects the cache after any binding mutation or
+// when presented with a different environment lineage.
+func (c *MemberValueCache) BindEnvironment(environment *Environment) *MemberValueCache {
+	if c == nil { return nil }
+	c.mu.Lock()
+	c.environmentFingerprint = environment.Fingerprint()
+	c.mu.Unlock()
+	return c
 }
 
 // Store accepts only immutable scalar values. Composite and executable values
@@ -79,6 +91,7 @@ func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, pr
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	result.environmentFingerprint = c.environmentFingerprint
 	for identity, value := range c.values {
 		if _, invalid := affected[identity]; invalid {
 			continue
@@ -97,13 +110,16 @@ func (c *MemberValueCache) RetainUnchanged(diff semantic.DependencyGraphDiff, pr
 	return result
 }
 
-func (c *MemberValueCache) snapshot() map[semantic.MemberIdentity]Value {
+func (c *MemberValueCache) snapshot(environment *Environment) map[semantic.MemberIdentity]Value {
 	result := make(map[semantic.MemberIdentity]Value)
 	if c == nil {
 		return result
 	}
 	c.mu.RLock()
 	defer c.mu.RUnlock()
+	if c.environmentFingerprint == "" || c.environmentFingerprint != environment.Fingerprint() {
+		return result
+	}
 	for identity, value := range c.values {
 		if safe, ok := cloneReusableScalar(value); ok {
 			result[identity] = safe
