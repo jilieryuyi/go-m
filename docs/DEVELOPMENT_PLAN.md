@@ -4491,4 +4491,4 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Routed standard-library `Table.SelectColumns`, `Table.ReorderColumns`, and `Table.RenameColumns` through the shared iterator.
 - Routed the public `Table.RenameColumnsWithContext` lazy path through the same helper, removing its separate budget/record-construction implementation.
 - Kept operator-specific field selection, missing-field handling, rename mapping, plan metadata, and column lineage in their respective operators.
-- Validation status: code refactor committed. Exact Go test execution remains unverified because Actions jobs have continued to fail and their logs are not exposed through the available GitHub interface.
+- Validation status: code refactor committed. Exact Go test execution remains unverified because Actions jobs have continued to fail and their logs are not exposed through the available GitHub interface.- Follow-up test correction: fixed the Lazy RenameColumns retry assertion to compare against `TextValue("seven").String()`; the earlier escaped literal expected a different representation and could itself fail despite correct row recovery.
