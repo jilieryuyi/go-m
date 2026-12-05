@@ -912,3 +912,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-761 — Persistent per-run task-result index](docs/P7-761.md)
 
 - [P7-762 — Task-result index consistency audit](docs/P7-762.md)
+
+- [P7-763 — Operation-level recovery manifests](docs/P7-763.md)
