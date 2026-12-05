@@ -11350,3 +11350,11 @@ Inspection of the rerun (attempt 2) showed all jobs completed as failures within
 - Added integration coverage for public parsing, options-based semantic analysis, dependency graph construction, validation, retained snapshots, and revalidation.
 - The test checks cross-pass model identity, dependency graph container isolation, and snapshot mutation isolation.
 - Hosted Actions jobs currently fail without runner IDs or log URLs; execution evidence is unavailable. No Go test pass is claimed.
+
+
+## P10-52 — Diagnostic snapshot API and semantic ownership contract
+
+- Added `AnalysisResult.DiagnosticsSnapshot()` to detach aggregate diagnostics and nested related-information slices without copying every analysis pass.
+- Added regression coverage for primary and nested mutation isolation, including nil receivers.
+- Added `docs/SEMANTIC_ANALYSIS_API.md` covering entry points, lifecycle, AST identity, snapshot ownership, concurrency, and compatibility boundaries.
+- Retried workflow run 47578967896; all five jobs failed again, including runner smoke, with no runner IDs or step records. Job log retrieval returns 404 BlobNotFound. Root cause remains unconfirmed; no Go test/vet/race/Unicode/fuzz pass is claimed.
