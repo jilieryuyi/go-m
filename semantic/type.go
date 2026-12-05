@@ -126,8 +126,14 @@ func typePointer(value Type) *Type { return &value }
 // location accepting target type. Unknown types are permissive to avoid
 // cascading errors before inference is available.
 func IsAssignable(source, target Type) bool {
-	if source.Kind == TypeUnknown || target.Kind == TypeUnknown || source.Kind == TypeVariable || target.Kind == TypeVariable || target.Kind == TypeAny || source.Kind == TypeAny {
+	if source.Kind == TypeUnknown || target.Kind == TypeUnknown || target.Kind == TypeAny || source.Kind == TypeAny {
 		return true
+	}
+	// A type variable is not a wildcard. It is compatible only with the
+	// same variable; generic signatures must be instantiated before ordinary
+	// assignment checks are performed.
+	if source.Kind == TypeVariable || target.Kind == TypeVariable {
+		return source.Kind == TypeVariable && target.Kind == TypeVariable && source.Name == target.Name
 	}
 	if source.Kind == TypeNull {
 		return target.Kind == TypeNull || target.Kind == TypeNullable
