@@ -936,3 +936,4 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-831 — Type-join invariant matrix](docs/P7-831.md)
 - [P7-829 — Optional field access after record joins](docs/P7-829.md)
 - [P7-832 — Generic variable identity in branch joins](docs/P7-832.md)
+- [P7-833 — Function parameter-domain intersection with Any](docs/P7-833.md)
