@@ -210,3 +210,61 @@ func TestExpandTableColumnStillRejectsMissingRequiredNestedColumn(t *testing.T) 
 		t.Fatal("expected missing required nested column error")
 	}
 }
+
+func TestExpandTableColumnMissingRequiredNestedFieldClosesBothIterators(t *testing.T) {
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	rowType := semantic.Type{Kind: semantic.TypeRecord, Fields: []semantic.TypeField{
+		{Name: "required", Type: textType},
+	}}
+	nestedType := semantic.Type{Kind: semantic.TypeTable, Row: &rowType}
+
+	// The physical nested row intentionally omits a field that its declared
+	// schema marks as required. Expansion must fail and release both cursors.
+	nestedIterator := &expandTableSingleRowIterator{
+		row: mustRecord(t, RecordField{Name: "other", Value: TextValue("wrong")}),
+	}
+	nested, err := NewLazyTable([]TableColumn{
+		{Name: "required", TypeName: textType.String(), Type: &textType},
+	}, func() (TableRowIterator, error) {
+		return nestedIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outerIterator := &expandTableSingleRowIterator{
+		row: mustRecord(t, RecordField{Name: "nested", Value: TableValue(nested)}),
+	}
+	outer, err := NewLazyTable([]TableColumn{
+		{Name: "nested", TypeName: nestedType.String(), Type: &nestedType},
+	}, func() (TableRowIterator, error) {
+		return outerIterator, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	value, err := tableExpandTableColumn([]Value{
+		TableValue(outer), TextValue("nested"), ListValue(TextValue("required")),
+	}, NewEvaluationContext())
+	if err != nil {
+		t.Fatal(err)
+	}
+	expanded, _ := value.Table()
+	iterator, err := expanded.Iterate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ok, err := iterator.Next(NewEvaluationContext())
+	if ok || err == nil || !strings.Contains(err.Error(), `nested row is missing field "required"`) {
+		t.Fatalf("Next() = (ok=%v, err=%v); want missing required nested field error", ok, err)
+	}
+	if nestedIterator.closed != 1 || outerIterator.closed != 1 {
+		t.Fatalf("iterator close counts nested=%d outer=%d; want exactly once each", nestedIterator.closed, outerIterator.closed)
+	}
+	if closeErr := iterator.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	if nestedIterator.closed != 1 || outerIterator.closed != 1 {
+		t.Fatalf("repeated Close changed counts nested=%d outer=%d", nestedIterator.closed, outerIterator.closed)
+	}
+}
