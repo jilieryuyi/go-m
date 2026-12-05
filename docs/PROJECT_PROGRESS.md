@@ -2472,3 +2472,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-157: added concurrent factory-open coverage for nested SelectRowsLazy -> TransformColumnsLazy traversals. Fixed a remaining direct iterator Close call in Table.CountRows by routing it through the panic-safe boundary; added Close-panic regression coverage. Shared user callbacks must remain concurrency-safe when used across concurrent traversals.
+
+
+- P8-158: added regression coverage for caller-context cancellation before source access and row-budget exhaustion after a row is fetched. Both cases verify retry with a fresh EvaluationContext preserves the row and does not advance the upstream iterator twice. See `docs/P8-158.md`.
