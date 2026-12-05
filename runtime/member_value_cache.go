@@ -13,8 +13,8 @@ var ErrValueNotReusable = errors.New("runtime value is not safe for cross-sessio
 // MemberValueCache stores only values whose representation cannot retain an
 // evaluation environment, thunk, closure, or mutable container.
 type MemberValueCache struct {
-	mu     sync.RWMutex
-	values map[semantic.MemberIdentity]Value
+	mu                     sync.RWMutex
+	values                 map[semantic.MemberIdentity]Value
 	environmentFingerprint string
 }
 
