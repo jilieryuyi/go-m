@@ -8757,3 +8757,12 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 Parent-context cancellation is externally controlled and is observed at operation boundaries. It is not claimed to serialize with an operation that has already passed its cancellation check; cache transactions remain atomic and generation-fenced. Explicit revision cancellation, supersession, Finish, and Commit use coordinator/revision lock ordering.
 
 - Additional P7-739 hardening: a cache key cannot be simultaneously published and invalidated by the same transaction; conflict rejection is tested to leave both cache and revision state unchanged.
+
+
+## P7-740 — Revision-bound checkpoints (2026-12-05)
+
+- Added revision checkpoint identity/state model and a checkpoint-store interface with an in-memory implementation.
+- Added deterministic listing, generation-scoped deletion, and defensive metadata copying.
+- Added revision-bound snapshot and save APIs; terminal checkpoint state is checked against the actual revision lifecycle.
+- Documented that checkpoint persistence and cache commit are not one cross-resource atomic transaction; durable adapters must provide coordination or idempotent recovery.
+- Added tests for identity binding, validation, copy isolation, ordering, deletion, and terminal-state consistency. Validation pending.
