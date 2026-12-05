@@ -51,7 +51,8 @@ func validateActionReceipt(r TableIncrementalExecutionActionReceipt) error {
 		return fmt.Errorf("recovery action receipt identity is invalid")
 	}
 	if r.Sink.IdempotencyKey != r.IdempotencyKey ||
-		r.Sink.PayloadHash != r.PayloadHash || r.Sink.FencingToken == 0 {
+		r.Sink.PayloadHash != r.PayloadHash || r.Sink.FencingToken == 0 ||
+		r.Sink.Applied == r.Sink.Duplicate {
 		return fmt.Errorf("recovery action receipt does not match sink receipt")
 	}
 	return nil
