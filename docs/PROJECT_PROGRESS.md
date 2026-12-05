@@ -2408,3 +2408,10 @@ Local formatting/tests/race/vet remain unexecuted, and current Actions jobs have
 `Record.FromTable` now releases accumulated output-storage reservations whenever conversion exits before publishing a record. The change covers malformed later rows, duplicate field names, lazy Value failures, and cancellation, while preserving exact preallocation for materialized tables and incremental reservation for lazy tables. This is a resource-lifecycle fix; the conservative compatibility estimate remains approximately **38%**.
 
 Local formatting/tests/race/vet remain unexecuted. Recent Actions jobs have no assigned runner and no steps.
+
+
+## P8-120 Record/Table round-trip semantics (2026-12-05)
+
+Round-trip regression coverage now checks stable field order, null preservation, case-sensitive duplicate identity, and empty-record schema behavior. A cleanup-order defect in the previous reservation transaction was also corrected: iterator Close errors now roll back the not-returned record reservation. This is a semantic/resource correctness increment; the conservative project completion estimate remains approximately **38%**.
+
+Local formatting/tests/race/vet remain unexecuted. Recent Actions jobs have no runner assignment and no executed steps.
