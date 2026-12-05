@@ -186,14 +186,10 @@ func (it *lastNTableIterator) Next(context *EvaluationContext) (Value, bool, err
 	row := it.rows[index]
 	it.rows[index] = Value{}
 	it.emit++
-	if it.context != nil && it.retainedBytes >= 24 {
-		it.context.releaseBytes(24)
-		it.retainedBytes -= 24
-	}
 	if it.emit == len(it.rows) {
-		clear(it.rows)
-		it.rows = nil
-		it.retainedBytes = 0
+		// The backing array remains allocated until the final row is emitted,
+		// so release its reservation only when the complete buffer is dropped.
+		it.releaseRows()
 	}
 	return row, true, nil
 }
