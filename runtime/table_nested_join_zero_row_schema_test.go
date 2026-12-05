@@ -342,3 +342,59 @@ func TestNestedJoinRejectsMultipleComparerLists(t *testing.T) {
 		t.Fatal("NestedJoin silently accepted multiple comparer lists; want argument error")
 	}
 }
+
+func TestNestedJoinExpandPreservesOptionalAndNullableRightFieldTypes(t *testing.T) {
+	numberType := semantic.Type{Kind: semantic.TypePrimitive, Name: "number"}
+	textType := semantic.Type{Kind: semantic.TypePrimitive, Name: "text"}
+	nullableText := semantic.Type{Kind: semantic.TypeNullable, Item: &textType}
+
+	leftRow := mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)})
+	left, err := NewTable([]TableColumn{
+		{Name: "id", TypeName: numberType.String(), Type: &numberType},
+	}, []Value{leftRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The optional field is deliberately absent from the physical row. The
+	// schema, rather than the first observed row, is authoritative.
+	rightRow := mustRecord(t, RecordField{Name: "key", Value: NumberFromInt64(1)})
+	right, err := NewTable([]TableColumn{
+		{Name: "key", TypeName: numberType.String(), Type: &numberType},
+		{Name: "requiredNullable", TypeName: nullableText.String(), Type: &nullableText},
+		{Name: "optionalText", TypeName: textType.String(), Type: &textType, Optional: true},
+	}, []Value{rightRow})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	joined, err := left.NestedJoin(NewEvaluationContext(), right,
+		[]string{"id"}, []string{"key"}, "matches", JoinKindInner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expanded, err := joined.ExpandTableColumn(NewEvaluationContext(), "matches",
+		[]string{"requiredNullable", "optionalText"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	columns := expanded.Columns()
+	if len(columns) != 3 {
+		t.Fatalf("expanded columns = %#v; want id and two nested fields", columns)
+	}
+	if columns[1].Type == nil || columns[1].Type.String() != nullableText.String() || columns[1].Optional {
+		t.Fatalf("required nullable output column = %#v; want required nullable text", columns[1])
+	}
+	if columns[2].Type == nil || columns[2].Type.String() != textType.String() || !columns[2].Optional {
+		t.Fatalf("optional output column = %#v; want optional text", columns[2])
+	}
+
+	row := expanded.Rows()[0]
+	if value, found, err := row.FieldWithContext("requiredNullable", NewEvaluationContext()); err != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("required nullable value=%v found=%v err=%v; want present NULL", value, found, err)
+	}
+	if value, found, err := row.FieldWithContext("optionalText", NewEvaluationContext()); err != nil || !found || value.Kind() != KindNull {
+		t.Fatalf("optional value=%v found=%v err=%v; want synthesized NULL", value, found, err)
+	}
+}
