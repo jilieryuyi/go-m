@@ -753,3 +753,55 @@ func TestGenericConstraintSetConvergesAcrossCyclicSubtypeRelations(t *testing.T)
 		}
 	}
 }
+
+
+func TestUnifyTypeVariablesChecksContravariantNestedCallbackBounds(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(tVariable)}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "item", Type: tVariable}},
+			Return: typePointer(uVariable),
+		}},
+	}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "item", Type: primitive("text")}},
+			Return: typePointer(primitive("text")),
+		}},
+	}}
+	variables := map[string]Type{"Existing": primitive("logical")}
+	if unifyTypeVariables(pattern, actual, variables) {
+		t.Fatal("number lower bound for T must conflict with text upper bound from callback parameter")
+	}
+	if len(variables) != 1 || variables["Existing"].String() != "logical" {
+		t.Fatalf("failed variance constraint must not publish partial bindings: %#v", variables)
+	}
+}
+
+func TestUnifyTypeVariablesAcceptsCallbackParameterWhenLowerBoundFits(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	pattern := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(tVariable)}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "item", Type: tVariable}},
+			Return: typePointer(primitive("text")),
+		}},
+	}}
+	actual := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "values", Type: Type{Kind: TypeList, Item: typePointer(primitive("number"))}},
+		{Name: "mapper", Type: Type{Kind: TypeFunction,
+			Parameters: []FunctionTypeParameter{{Name: "item", Type: AnyType()}},
+			Return: typePointer(primitive("text")),
+		}},
+	}}
+	variables := make(map[string]Type)
+	if !unifyTypeVariables(pattern, actual, variables) {
+		t.Fatal("number lower bound should satisfy the permissive any upper bound")
+	}
+	if got := variables["T"].String(); got != "number" {
+		t.Fatalf("T = %s, want number", got)
+	}
+}
