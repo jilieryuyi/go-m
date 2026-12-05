@@ -1,6 +1,7 @@
 package semantic
 
 import (
+	"container/heap"
 	"sort"
 	"strconv"
 
@@ -522,32 +523,54 @@ func (g *DependencyGraph) DependencyOrder() [][]*ast.SectionMember {
 			indegree[consumerComponent]++
 		}
 	}
-	componentOffset := func(index int) int {
-		if len(components[index]) == 0 || components[index][0] == nil {
-			return int(^uint(0) >> 1)
+	offsets := make([]int, len(components))
+	for index, component := range components {
+		offsets[index] = int(^uint(0) >> 1)
+		if len(component) != 0 && component[0] != nil {
+			offsets[index] = component[0].GetSpan().Start.Offset
 		}
-		return components[index][0].GetSpan().Start.Offset
 	}
-	ready := make([]int, 0, len(components))
+	ready := &dependencyComponentQueue{offsets: offsets}
 	for index, degree := range indegree {
 		if degree == 0 {
-			ready = append(ready, index)
+			heap.Push(ready, index)
 		}
 	}
 	order := make([][]*ast.SectionMember, 0, len(components))
-	for len(ready) != 0 {
-		sort.Slice(ready, func(i, j int) bool {
-			return componentOffset(ready[i]) < componentOffset(ready[j])
-		})
-		current := ready[0]
-		ready = ready[1:]
+	for ready.Len() != 0 {
+		current := heap.Pop(ready).(int)
 		order = append(order, append([]*ast.SectionMember(nil), components[current]...))
 		for _, dependent := range outgoing[current] {
 			indegree[dependent]--
 			if indegree[dependent] == 0 {
-				ready = append(ready, dependent)
+				heap.Push(ready, dependent)
 			}
 		}
 	}
 	return order
 }
+
+// dependencyComponentQueue is a min-heap ordered by each SCC's first source
+// position, with component index as a deterministic tie-breaker.
+type dependencyComponentQueue struct {
+	indices []int
+	offsets []int
+}
+
+func (q dependencyComponentQueue) Len() int { return len(q.indices) }
+func (q dependencyComponentQueue) Less(i, j int) bool {
+	left, right := q.indices[i], q.indices[j]
+	if q.offsets[left] != q.offsets[right] {
+		return q.offsets[left] < q.offsets[right]
+	}
+	return left < right
+}
+func (q dependencyComponentQueue) Swap(i, j int) { q.indices[i], q.indices[j] = q.indices[j], q.indices[i] }
+func (q *dependencyComponentQueue) Push(value any) { q.indices = append(q.indices, value.(int)) }
+func (q *dependencyComponentQueue) Pop() any {
+	last := len(q.indices) - 1
+	value := q.indices[last]
+	q.indices = q.indices[:last]
+	return value
+}
+
