@@ -405,3 +405,29 @@ func isNilSemanticNode(node any) bool {
 	value := reflect.ValueOf(node)
 	return value.IsValid() && value.Kind() == reflect.Ptr && value.IsNil()
 }
+
+// AnalysisResult is the unified output of model indexing, name resolution,
+// and conservative static type inference.
+type AnalysisResult struct {
+	Model      *SemanticModel
+	Resolution *Resolution
+	Inference  *TypeInference
+	Diagnostics []Diagnostic
+}
+
+// AnalyzeProgram runs the semantic passes in dependency order and returns one
+// deduplicated diagnostic stream. Builtins are explicit so callers control the
+// language/library version used during analysis.
+func AnalyzeProgram(program *ast.Program, registry *BuiltinRegistry) *AnalysisResult {
+	resolution := ResolveWithRegistry(program, registry)
+	inference := InferTypes(program, resolution)
+	result := &AnalysisResult{
+		Resolution: resolution,
+		Inference: inference,
+	}
+	if resolution != nil {
+		result.Model = resolution.Model
+	}
+	result.Diagnostics = inference.AllDiagnostics(resolution)
+	return result
+}
