@@ -28,11 +28,22 @@ func BenchmarkGenericConstraintSCCGraph(b *testing.B) {
 				case "cycle":
 					constraints = benchmarkGenericConstraintCycles(size)
 				}
-				b.ReportAllocs()
-				b.ResetTimer()
-				for iteration := 0; iteration < b.N; iteration++ {
-					_ = constraints.RelationComponentGraph()
-				}
+				b.Run("cached", func(b *testing.B) {
+					b.ReportAllocs()
+					_ = constraints.relationComponentGraph()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						_ = constraints.RelationComponentGraph()
+					}
+				})
+				b.Run("rebuild", func(b *testing.B) {
+					b.ReportAllocs()
+					b.ResetTimer()
+					for iteration := 0; iteration < b.N; iteration++ {
+						constraints.componentGraphCached = false
+						_ = constraints.relationComponentGraph()
+					}
+				})
 			})
 		}
 	}
