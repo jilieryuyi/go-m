@@ -9011,6 +9011,6 @@ The earlier P7-754 code snapshot's Go workflow run #7854 failed before exposing 
 ## P7-761 — Persistent per-run task-result index (2026-12-05)
 
 - Added a versioned, checksummed sidecar index per RunID and index-first publication for new task-result keys.
-- File-store run enumeration now reads only indexed records; missing/corrupt indexes rebuild from the authoritative journal. Corrupt journal entries still fail closed.
+- File-store run enumeration now reads only indexed records; missing/corrupt indexes rebuild from the authoritative journal. Corrupt journal entries still fail closed. Added explicit `RebuildRunIndex(runID)`; a valid dangling index fails closed until an operator-directed rebuild.
 - Index is derived metadata. Rebuild is O(total journal files); steady-state enumeration scales with records for the requested run. A crash between index and record publication leaves a detectable dangling key, not a silent omission.
 - Exact-HEAD Go tests/race/vet/gofmt/CI remain to be verified.
