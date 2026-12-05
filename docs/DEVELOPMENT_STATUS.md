@@ -11576,3 +11576,8 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Confirmed incremental session construction validates its aggregate report before publishing the destination session.
 - Direct RetainUnchangedWithReport preserves its existing return signature; callers can opt into report.Validate(). Legacy RetainUnchanged remains a convenience API that discards diagnostics.
 - No other session-level report publication path identified. Audit/documentation only; no test pass claimed.
+
+
+## CI follow-up
+
+The final test commit triggered Actions run `47582804823`. All five jobs completed as failures with `runner_id=0`, empty runner names, and zero steps. This is a runner-allocation failure, not a Go compilation or test result. The root cause is not established. No Go test, gofmt, race, vet, or fuzz pass is claimed.
