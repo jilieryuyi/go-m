@@ -5213,3 +5213,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Diagnose missing provenance, missing scheduling, stale/unexpected provenance, duplicate schedule entries, ambiguous identities, and invalid dependency hops.
 - Preserve SCC atomicity: scheduling additional members of an affected SCC is valid.
 - Next: benchmark validation and provenance generation on deep chains, wide fan-out, and dense cyclic graphs; optimize repeated graph lookups if measurements justify it.
+
+
+### P9-88 / P9-90 validation hardening
+
+- Verify the exact dependency-first SCC schedule, not only whether affected identities appear somewhere in it.
+- Report affected AST members without stable identities separately from duplicate/ambiguous identities.
+- Preserve the distinction between invalid graph paths, missing provenance, and provenance omitted from the worklist.
