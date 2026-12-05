@@ -4208,3 +4208,8 @@ Verify that a failed destination reservation does not replace or release the old
 ## P8-164 — Distinct iterator live-index transfer failure
 
 Move beyond helper-only tests: create retained hash-index state through actual Distinct.Next calls, reject a cross-context transfer under an insufficient budget without advancing the source, retry with a new context, and verify correct output and cleanup. Follow with fallback-index and fused-operator variants.
+
+
+## P8-165 — Distinct fallback index context transfer
+
+Force comparer-backed fallback storage, preserve its retained values when a destination context cannot afford the full balance, retry under a fresh context, and prove subsequent duplicate detection remains correct. Follow with cancellation while a fallback comparison is pending and fused pipeline coverage.
