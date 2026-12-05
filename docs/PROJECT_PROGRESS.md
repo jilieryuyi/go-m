@@ -2448,3 +2448,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-149: added GroupIncremental combined cleanup-error and continue-cleanup regression coverage; validation pending.
+
+
+- P8-150: hardened GroupIncremental accumulator ownership; factory panics now enter cleanup path, typed-nil and reused pointer instances are rejected. Regression coverage added; validation pending.
