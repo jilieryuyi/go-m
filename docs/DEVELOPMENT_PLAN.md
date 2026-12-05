@@ -5401,3 +5401,10 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Keep full provenance validation available when both source snapshots are retained.
 - Test exact target, snapshot clone, semantically equivalent independent rebuild, and missing target.
 - P10-34: exercise long edit-session sequences with plans retained across multiple rebuilds and prove stale plans are rejected after each publication.
+
+
+## P10-34 — Multi-edit session regression
+
+- Retain plans across a sequence of successive source snapshots.
+- Verify each plan accepts its originating snapshot pair and rejects every later target snapshot.
+- P10-35: assess snapshot publication helpers and lifecycle ownership; avoid implying thread-safe publication or persistent IDs without a dedicated design.
