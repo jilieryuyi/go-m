@@ -9649,3 +9649,14 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added regression tests for transitive nested aliases, unresolved alias preservation, and recursive substitution through Table/Record/List/Function structures.
 - Commits: 5b654b4cf62f8a6a453879318aad8160ae7b8679, 640fda2ed60077158c0265f80dedcf66a80a7cea, b561fcf0c3980aaa63116bb8c1c4729cf7fbc20e.
 - Exact-HEAD validation remains unconfirmed.
+
+
+## P9-03 — Function parameter conformance and optional nullability (2026-12-05)
+
+- Removed obsolete semantic tests that treated formal parameter names as part of function-type compatibility. M function-type conformance ignores formal parameter names; positional parameter order, arity, optionality, parameter types, and return type remain relevant.
+- Updated `TypeFromAST` so an optional function parameter is represented with an implicitly nullable parameter type. Existing nullable annotations are flattened through `NullableType`.
+- Updated function assignability to compare effective parameter domains, applying implicit nullability for optional source and target parameters. Optionality compatibility remains independently enforced.
+- Added regressions for differing/missing parameter names, AST optional-parameter normalization, and optional parameter domain compatibility.
+- Corrected the historical P7-830 design note to distinguish conformance metadata from invocation syntax.
+- Commits: `b9e72c2`, `66fb162`, `1c75778`, `86f808e`, plus documentation commits.
+- Exact-HEAD tests, gofmt, vet, and race checks remain unverified because the GitHub Actions runner is not being allocated (runner ID 0, no steps).
