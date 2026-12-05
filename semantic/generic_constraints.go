@@ -254,6 +254,7 @@ type GenericInferenceCache struct {
 	mu sync.Mutex
 	entries map[string]map[string]Type
 	order []string
+	orderHead int
 	capacity int
 	hits uint64
 	misses uint64
@@ -298,9 +299,11 @@ func (c *GenericInferenceCache) Store(constraints *GenericConstraintSet, substit
 		return
 	}
 	if c.capacity <= 0 { c.capacity = 256 }
-	for len(c.entries) >= c.capacity && len(c.order) > 0 {
-		oldest := c.order[0]
-		c.order = c.order[1:]
+	for len(c.entries) >= c.capacity {
+		oldest, ok := popGenericCacheFIFO(&c.order, &c.orderHead)
+		if !ok {
+			break
+		}
 		if _, exists := c.entries[oldest]; exists {
 			delete(c.entries, oldest)
 			c.evictions++
@@ -316,12 +319,7 @@ func (c *GenericInferenceCache) Delete(constraints *GenericConstraintSet) {
 	key := constraints.Fingerprint()
 	c.mu.Lock()
 	delete(c.entries, key)
-	for index, queued := range c.order {
-		if queued == key {
-			c.order = append(c.order[:index], c.order[index+1:]...)
-			break
-		}
-	}
+	compactGenericCacheFIFO(&c.order, &c.orderHead)
 	c.mu.Unlock()
 }
 
@@ -331,6 +329,7 @@ func (c *GenericInferenceCache) Clear() {
 	c.mu.Lock()
 	c.entries = make(map[string]map[string]Type)
 	c.order = nil
+	c.orderHead = 0
 	c.mu.Unlock()
 }
 
