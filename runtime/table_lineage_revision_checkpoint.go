@@ -230,7 +230,7 @@ func validTableLineageRevisionCheckpointTransition(previous, next TableLineageRe
 	}
 	switch previous {
 	case TableLineageRevisionCheckpointRunning:
-		return next == TableLineageRevisionCheckpointPrepared || next == TableLineageRevisionCheckpointCancelled
+		return next == TableLineageRevisionCheckpointPrepared || next == TableLineageRevisionCheckpointCommitted || next == TableLineageRevisionCheckpointCancelled
 	case TableLineageRevisionCheckpointPrepared:
 		return next == TableLineageRevisionCheckpointCommitted || next == TableLineageRevisionCheckpointCancelled
 	default:
