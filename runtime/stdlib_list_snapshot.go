@@ -122,7 +122,7 @@ func (state *distinctSnapshotState) snapshotAt(context *EvaluationContext) (Valu
 		if !state.hasRecordPending {
 			if state.lazyFields != nil {
 				if state.recordIndex >= len(state.lazyFields) {
-					result, err := RecordValue(state.recordItems...)
+					result, err := recordValueOwned(state.recordItems)
 					if err != nil {
 						return Value{}, err
 					}
@@ -134,7 +134,7 @@ func (state *distinctSnapshotState) snapshotAt(context *EvaluationContext) (Valu
 				state.recordPending = RecordField{Name: field.Name}
 			} else {
 				if state.recordIndex >= len(state.recordFields) {
-					result, err := RecordValue(state.recordItems...)
+					result, err := recordValueOwned(state.recordItems)
 					if err != nil {
 						return Value{}, err
 					}
