@@ -1,0 +1,61 @@
+# Semantic Analysis API
+
+This document describes the supported lifecycle for consumers of the Go M semantic package.
+
+## Entry points
+
+Use `AnalyzeProgram` when model indexing, name resolution, and conservative type inference are sufficient:
+
+```go
+result := semantic.AnalyzeProgram(program, registry)
+```
+
+This entry point does not build the optional member dependency graph.
+
+Use `AnalyzeProgramWithDependencies` when a consumer needs the graph, or use the options-based entry point when several policies must be explicit:
+
+```go
+result, err := semantic.AnalyzeProgramWithOptions(program, semantic.AnalysisOptions{
+    Builtins:            registry,
+    IncludeDependencies: true,
+    Validate:            true,
+})
+if err != nil {
+    // result is retained for inspection when validation fails.
+}
+```
+
+The zero value of `AnalysisOptions` preserves the graph-free behavior. Builtins are explicit and versioned; the semantic package does not silently assume a particular host library inventory.
+
+## Result lifecycle
+
+The recommended lifecycle for a retained result is:
+
+1. Parse source into an AST.
+2. Analyze using the lightest entry point that supplies the required passes.
+3. Inspect `Diagnostics` and inferred types.
+4. Call `Validate` at trust boundaries or before retaining a composed result.
+5. Call `Snapshot` when another component needs independently mutable analysis containers.
+6. Validate the retained snapshot if it crosses a subsystem boundary.
+
+`AnalysisResult.Validate` is diagnostic-only. It reports inconsistent cross-pass indexes and identity relationships; it never repairs or normalizes them. Empty and partial results are supported, and absent passes are skipped.
+
+## Snapshot ownership
+
+`AnalysisResult.Snapshot` detaches the model, resolver, inference, dependency-graph, and diagnostic containers. Canonical AST node and declaration pointers intentionally remain shared so all passes continue to refer to the same syntax tree.
+
+Consumers must therefore treat the source AST as immutable for as long as any analysis result or snapshot refers to it. A snapshot is not a deep copy of the AST.
+
+For callers that only need diagnostic data, `DiagnosticsSnapshot` returns a detached diagnostic slice, including nested related-information records. Mutating the returned slice does not mutate the analysis result.
+
+## Concurrency
+
+Detached containers reduce accidental write sharing, but they do not make shared AST nodes safe for concurrent mutation. Treat ASTs and published analysis snapshots as immutable after publication. Build a new parse/analysis generation rather than editing a published AST in place.
+
+## Compatibility and performance
+
+- Existing `AnalyzeProgram` and `AnalyzeProgramWithDependencies` entry points remain available.
+- Dependency graph construction remains opt-in.
+- No third-party dependencies are introduced.
+- Type inference is conservative and does not execute M expressions.
+- A valid semantic result does not imply full M language or Power Query conformance.
