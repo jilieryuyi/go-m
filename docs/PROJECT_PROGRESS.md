@@ -2929,3 +2929,13 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Fixed builtin signature lookup to bypass declaration-node memoization for builtins (which have no AST declaration), preventing distinct builtins from sharing a nil cache key.
 
 - Added a regression with two independently typed builtins to guard against accidental signature cache collisions.
+
+
+## P7-781 — Generic type variable inference (2026-12-05)
+
+- Added `TypeVariable` to the semantic type model for host-defined generic signatures.
+- Added structural generic constraint unification for list, nullable, table, record, and function types, plus recursive substitution.
+- Invocation inference now runs in two passes: ordinary data arguments establish variables first; callback arguments are then inferred using substituted expected callback types; callback input/output types can contribute further constraints.
+- The invocation result type is produced by substituting all resolved variables. Unresolved variables become `unknown`, avoiding unsound widening to `any`.
+- Added regression tests for generic `Transform` signatures with `each` and ordinary lambda callbacks, generic return-variable inference, conflicting callback parameter constraints, nested structural unification, and unresolved variables.
+- Verification remains pending. GitHub Actions failures have no usable step logs; no test pass is claimed.
