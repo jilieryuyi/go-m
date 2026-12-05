@@ -100,3 +100,75 @@ func TestDependencyGraphDependentsOfSupportsManuallyBuiltGraphs(t *testing.T) {
 		t.Fatalf("DependentsOf(B) = %#v; want [A]", got)
 	}
 }
+
+
+func TestDependencyGraphResolvesStableMemberIdentitiesAcrossParses(t *testing.T) {
+	oldProgram := parseDependencyProgram(t, "section Main; A = B; B = C; C = 1;")
+	oldA := memberByName(t, oldProgram, "A")
+	oldC := memberByName(t, oldProgram, "C")
+	oldGraph := BuildDependencyGraph(oldProgram, Resolve(oldProgram))
+	oldIdentity := MemberIdentity{Section: "Main", Member: "C"}
+	if got := oldGraph.MembersWithIdentity(oldIdentity); len(got) != 1 || got[0] != oldC {
+		t.Fatalf("old graph identity lookup = %#v; want old C", got)
+	}
+
+	// A fresh parse creates different AST pointers and shifted source offsets.
+	newProgram := parseDependencyProgram(t, "section Main; Header = 0; A = B; B = C; C = 2;")
+	newGraph := BuildDependencyGraph(newProgram, Resolve(newProgram))
+	newA := memberByName(t, newProgram, "A")
+	newB := memberByName(t, newProgram, "B")
+	newC := memberByName(t, newProgram, "C")
+	if oldA == newA || oldC == newC {
+		t.Fatal("test requires independent AST allocations")
+	}
+
+	affected := newGraph.AffectedByIdentities(oldIdentity, oldIdentity, MemberIdentity{Section: "Missing", Member: "X"})
+	want := []*ast.SectionMember{memberByName(t, newProgram, "Header"), newA, newB, newC}
+	if len(affected) != len(want) {
+		t.Fatalf("AffectedByIdentities(C) length = %d, want %d: %#v", len(affected), len(want), affected)
+	}
+	for index := range want {
+		if affected[index] != want[index] {
+			t.Fatalf("AffectedByIdentities(C)[%d] = %p, want %p", index, affected[index], want[index])
+		}
+	}
+}
+
+func TestDependencyGraphStableIdentityIsSectionScopedAndDetached(t *testing.T) {
+	program := parseDependencyProgram(t, "section One; A = 1; section Two; A = 2;")
+	graph := BuildDependencyGraph(program, Resolve(program))
+	one := MemberIdentity{Section: "One", Member: "A"}
+	two := MemberIdentity{Section: "Two", Member: "A"}
+	if one.String() != "One!A" || two.String() != "Two!A" {
+		t.Fatalf("identity strings = %q and %q", one.String(), two.String())
+	}
+	first := graph.MembersWithIdentity(one)
+	if len(first) != 1 || first[0] != memberByNameInSection(t, program, "One", "A") {
+		t.Fatalf("One!A lookup = %#v", first)
+	}
+	first[0] = nil
+	if got := graph.MembersWithIdentity(one); len(got) != 1 || got[0] == nil {
+		t.Fatal("mutating returned identity members changed graph index")
+	}
+	if got := graph.MembersWithIdentity(two); len(got) != 1 || got[0] != memberByNameInSection(t, program, "Two", "A") {
+		t.Fatalf("Two!A lookup = %#v", got)
+	}
+	if got := graph.MembersWithIdentity(MemberIdentity{Section: "One", Member: "Missing"}); len(got) != 0 {
+		t.Fatalf("unknown identity lookup = %#v; want empty", got)
+	}
+}
+
+func memberByNameInSection(t *testing.T, program *ast.Program, sectionName, memberName string) *ast.SectionMember {
+	t.Helper()
+	for _, section := range program.Sections {
+		if section != nil && section.Name != nil && section.Name.Name == sectionName {
+			for _, member := range section.Members {
+				if member != nil && member.Name != nil && member.Name.Name == memberName {
+					return member
+				}
+			}
+		}
+	}
+	t.Fatalf("member %s!%s not found", sectionName, memberName)
+	return nil
+}
