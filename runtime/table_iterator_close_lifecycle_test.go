@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"errors"
 	"testing"
 )
 
@@ -245,6 +246,70 @@ func TestTableConsumersSurfaceIteratorCloseErrors(t *testing.T) {
 		_, err := newTable().Materialize(NewEvaluationContext(), 0)
 		if !errors.Is(err, closeFailure) {
 			t.Fatalf("Materialize() error = %v, want iterator close cause", err)
+		}
+	})
+}
+
+
+func TestJoinCloseReleasesRetainedSourceAndDiagnosticReferences(t *testing.T) {
+	right, err := NewTable([]TableColumn{{Name: "right"}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stats := newTableExecutionStats()
+	iterator := &streamJoinIterator{
+		right: right,
+		leftKeys: []string{"left"},
+		rightKeys: []string{"right"},
+		leftColumns: []TableColumn{{Name: "left"}},
+		stats: stats,
+		nodeID: "join-node",
+	}
+	if err := iterator.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if iterator.right != nil || iterator.leftKeys != nil || iterator.rightKeys != nil ||
+		iterator.leftColumns != nil || iterator.stats != nil || iterator.nodeID != "" {
+		t.Fatal("Join iterator retained source/schema/diagnostic references after Close")
+	}
+}
+
+func TestGroupIteratorCloseReleasesDiagnosticReferences(t *testing.T) {
+	t.Run("blocking group", func(t *testing.T) {
+		iterator := &groupLazyIterator{
+			source: &Table{},
+			keys: []string{"key"},
+			aggregations: []TableAggregation{{Name: "count"}},
+			comparer: TextValue("comparer"),
+			stats: newTableExecutionStats(),
+			nodeID: "group-node",
+		}
+		if err := iterator.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if iterator.source != nil || iterator.keys != nil || iterator.aggregations != nil ||
+			iterator.comparer.IsValid() || iterator.stats != nil || iterator.nodeID != "" {
+			t.Fatal("blocking Group iterator retained source or diagnostic references after Close")
+		}
+	})
+
+	t.Run("local streaming group EOF preserves final metrics", func(t *testing.T) {
+		stats := newTableExecutionStats()
+		iterator := &localGroupStreamingIterator{
+			inner: &sliceTableIterator{},
+			inputColumns: []TableColumn{{Name: "key"}},
+			keys: []string{"key"},
+			stats: stats,
+			nodeID: "group-node",
+		}
+		if _, ok, err := iterator.Next(NewEvaluationContext()); err != nil || ok {
+			t.Fatalf("Next() = (ok=%v, err=%v), want clean EOF", ok, err)
+		}
+		if got := stats.Snapshot().Operators["Group"].ElapsedNanoseconds; got == 0 {
+			t.Fatal("final EOF duration was lost when Group Close cleared diagnostics")
+		}
+		if iterator.stats != nil || iterator.nodeID != "" || iterator.inputColumns != nil || iterator.keys != nil {
+			t.Fatal("local Group iterator retained metadata after EOF Close")
 		}
 	})
 }
