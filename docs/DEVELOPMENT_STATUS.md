@@ -11596,3 +11596,11 @@ The final test commit triggered Actions run `47582804823`. All five jobs complet
 - Aligned Table.TransformColumnTypes semantic parameter name, arity, and optional culture with runtime; removed unsupported `missingField`.
 - Registry revision generic-v14; targeted contract regressions added. Commits: 3c2c73c77b37e94ab804f684fd45d021bbd5de4e and 8a7c792ee5d63b70a4645efbfe72607821fa6d16.
 - Actions run 47583179365 failed before runner allocation; all five jobs had runner_id=0 and zero steps. No Go test/gofmt/vet/race/fuzz pass claimed.
+
+
+## P9-79 — Preserve incremental evaluation in List.Distinct
+
+- Removed the eager materialization branch for ordinary lists; all List.Distinct inputs now use the iterator-backed incremental result path.
+- Added regression coverage proving construction forces no source thunks, first output forces only the first item, duplicate skipping advances only as demanded, and EOF does not repeat evaluation.
+- Commits: 830c6f09a6f1cbd5148424fa2f7789fd3b36b5da (runtime); 066bce7cf80d71e032f9567076bccda3eeba7164 (test); task record docs/P9-79.md.
+- Actions run 47583583000 failed before runner allocation: all five jobs had runner_id=0 and zero steps. No Go test/gofmt/vet/race/fuzz pass claimed.
