@@ -199,3 +199,40 @@ func TestTypeContainsVariableTraversesFunctionAndTableTypes(t *testing.T) {
 		t.Fatal("unrelated type variable must not be found")
 	}
 }
+
+
+func TestSubstituteTypeVariablesResolvesAliasChains(t *testing.T) {
+	variables := map[string]Type{
+		"T": {Kind: TypeVariable, Name: "U"},
+		"U": primitive("number"),
+	}
+	resolved := substituteTypeVariables(Type{Kind: TypeList, Item: typePointer(Type{Kind: TypeVariable, Name: "T"})}, variables)
+	if resolved.String() != "list<number>" {
+		t.Fatalf("resolved alias chain = %s, want list<number>", resolved.String())
+	}
+}
+
+func TestUnifyTypeVariablesRejectsIndirectRecursiveAlias(t *testing.T) {
+	tVariable := Type{Kind: TypeVariable, Name: "T"}
+	uVariable := Type{Kind: TypeVariable, Name: "U"}
+	variables := map[string]Type{
+		"U": {Kind: TypeList, Item: typePointer(tVariable)},
+	}
+	if unifyTypeVariables(tVariable, uVariable, variables) {
+		t.Fatal("T = U where U = list<T> must be rejected")
+	}
+	if variables["U"].String() != "list<T>" || len(variables) != 1 {
+		t.Fatalf("failed indirect recursive binding changed substitutions: %#v", variables)
+	}
+}
+
+func TestSubstituteTypeVariablesStopsAliasCycles(t *testing.T) {
+	variables := map[string]Type{
+		"T": {Kind: TypeVariable, Name: "U"},
+		"U": {Kind: TypeVariable, Name: "T"},
+	}
+	resolved := substituteTypeVariables(Type{Kind: TypeVariable, Name: "T"}, variables)
+	if resolved.Kind != TypeUnknown {
+		t.Fatalf("cyclic alias resolved to %s, want unknown", resolved.String())
+	}
+}
