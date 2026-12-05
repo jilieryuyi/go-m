@@ -38,7 +38,7 @@ func BuildTableLineageGraphRevisionExecutionPlan(before, after TableLineageGraph
 // IDs must refer to nodes in the final graph; this catches stale impact results.
 func BuildTableLineageGraphRevisionExecutionPlanWithInvalidation(before, after TableLineageGraph, executionContext string, cache TableLineageResultCache, invalidatedNodeIDs []string) (TableLineageGraphRevisionExecutionPlan, error) {
 	if executionContext == "" { return TableLineageGraphRevisionExecutionPlan{}, fmt.Errorf("execution context must not be empty") }
-	if cache == nil { return TableLineageGraphRevisionExecutionPlan{}, fmt.Errorf("lineage result cache must not be nil") }
+	if isNilTableLineageResultCache(cache) { return TableLineageGraphRevisionExecutionPlan{}, fmt.Errorf("lineage result cache must not be nil") }
 	beforeIndex, err := BuildTableLineageGraphReuseIndex(before)
 	if err != nil { return TableLineageGraphRevisionExecutionPlan{}, fmt.Errorf("index before graph: %w", err) }
 	afterIndex, err := BuildTableLineageGraphReuseIndex(after)
