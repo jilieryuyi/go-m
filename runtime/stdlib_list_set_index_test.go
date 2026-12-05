@@ -182,3 +182,49 @@ func NumberFromStringMustForTest(t *testing.T, value string) Value {
 	}
 	return result
 }
+
+func TestListValueSetAddWithContextResumesStructuralDuplicateCheck(t *testing.T) {
+	failed := false
+	nested := &listGeneratorData{}
+	nested.next = func(_ *EvaluationContext, index int64) (Value, bool, error) {
+		if index == 0 && !failed {
+			failed = true
+			return Value{}, false, ErrEvaluationRowLimit
+		}
+		if index == 0 {
+			return NumberFromInt64(9), true, nil
+		}
+		return Value{}, false, nil
+	}
+
+	set := &listValueSet{}
+	original := ListValue(Value{kind: KindList, listGenerator: nested})
+	initialContext := NewEvaluationContextWithLimits(nil, 10, 24)
+	if err := set.addWithContext(original, initialContext, "test structural retry"); err != nil {
+		t.Fatalf("insert original composite: %v", err)
+	}
+
+	candidate := ListValue(ListValue(NumberFromInt64(9)))
+	cursor := 0
+	firstAttempt := NewEvaluationContextWithLimits(nil, 10, 1024)
+	if err := set.addWithContextCursor(candidate, firstAttempt, "test structural retry", &cursor); !errors.Is(err, ErrEvaluationRowLimit) {
+		t.Fatalf("first duplicate check = %v; want row-limit error", err)
+	}
+	if cursor != 0 {
+		t.Fatalf("cursor after failed comparison = %d, want 0", cursor)
+	}
+
+	retryContext := NewEvaluationContextWithLimits(nil, 10, 1024)
+	if err := set.addWithContextCursor(candidate, retryContext, "test structural retry", &cursor); err != nil {
+		t.Fatalf("retry duplicate check: %v", err)
+	}
+	if cursor != 1 {
+		t.Fatalf("cursor after successful comparison = %d, want 1", cursor)
+	}
+	if len(set.composites) != 1 {
+		t.Fatalf("composite entries after duplicate retry = %d, want 1", len(set.composites))
+	}
+	if retryContext.BytesConsumed() != 0 {
+		t.Fatalf("retry charged %d bytes; duplicate must not reserve storage", retryContext.BytesConsumed())
+	}
+}
