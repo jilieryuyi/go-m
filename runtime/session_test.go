@@ -1056,3 +1056,41 @@ func TestNilEvaluationSessionStatusIsFailed(t *testing.T) {
 		t.Fatalf("nil session status = %v; want failed sentinel", got)
 	}
 }
+
+
+func TestMemberValueCacheRetentionReportClassifiesEveryOutcome(t *testing.T) {
+	oldProgram := parseSessionProgram(t, `section Main; shared A = 1; shared B = 1; shared C = 1; shared E = 1;`)
+	newProgram := parseSessionProgram(t, `section Main; shared A = 1; shared A = 2; shared B = 2; shared E = 1;`)
+	oldGraph := semantic.BuildDependencyGraph(oldProgram, semantic.Resolve(oldProgram))
+	newGraph := semantic.BuildDependencyGraph(newProgram, semantic.Resolve(newProgram))
+	diff := semantic.CompareDependencyGraphs(oldGraph, newGraph)
+
+	cache := NewMemberValueCache().BindEnvironment(nil)
+	for name, value := range map[string]Value{
+		"A": NumberFromInt64(1),
+		"B": NumberFromInt64(1),
+		"C": NumberFromInt64(1),
+		"D": NumberFromInt64(1),
+		"E": NumberFromInt64(1),
+	} {
+		if err := cache.Store(semantic.MemberIdentity{Section: "Main", Member: name}, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retained, report := cache.RetainUnchangedWithReport(diff, oldGraph, newGraph)
+	if report.PreviousValues != 5 || report.Retained != 1 || report.Invalidated != 1 ||
+		report.MissingCurrent != 1 || report.Ambiguous != 1 || report.MissingPrevious != 1 {
+		t.Fatalf("retention report = %+v; want 5 total split into retained/invalidated/missing-current/ambiguous/missing-previous", report)
+	}
+	if value, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: "E"}); !ok || value.String() != "1" {
+		t.Fatalf("unchanged E was not retained: %v, %v", value, ok)
+	}
+	for _, name := range []string{"A", "B", "C", "D"} {
+		if _, ok := retained.Lookup(semantic.MemberIdentity{Section: "Main", Member: name}); ok {
+			t.Fatalf("ineligible member %s was retained", name)
+		}
+	}
+	if cacheSize := len(cache.values); cacheSize != 5 {
+		t.Fatalf("source cache mutated; size = %d, want 5", cacheSize)
+	}
+}
