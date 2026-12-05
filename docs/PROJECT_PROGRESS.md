@@ -2484,3 +2484,6 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 
 
 - P8-161: added the complementary Filter → Project cancellation regression for a completed rejected predicate decision. Retry skips the rejected row without repeating the callback or advancing the source twice; full validation remains pending.
+
+
+- P8-162: added Distinct retained-byte reservation transfer coverage across EvaluationContexts, including zero-byte rebind, old reservation release, same-context idempotence, and repeated state release. Validation pending.
