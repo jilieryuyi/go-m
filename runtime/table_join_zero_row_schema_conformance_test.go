@@ -154,8 +154,8 @@ func TestJoinLazyPreservesSchemaAndRowsWhenExactlyOneInputIsEmpty(t *testing.T) 
 			if tc.kind == JoinKindRightAnti { wantColumnCount = len(rightColumns) }
 			if len(columns) != wantColumnCount { t.Fatalf("schema columns=%#v; want %d", columns, wantColumnCount) }
 
-			leftNullable := !tc.leftEmpty && (tc.kind == JoinKindRightOuter || tc.kind == JoinKindFullOuter)
-			rightNullable := !tc.rightEmpty && (tc.kind == JoinKindLeftOuter || tc.kind == JoinKindFullOuter)
+			leftNullable := tc.kind == JoinKindRightOuter || tc.kind == JoinKindFullOuter
+			rightNullable := tc.kind == JoinKindLeftOuter || tc.kind == JoinKindFullOuter
 			for _, name := range []string{"leftID", "leftValue", "rightID", "rightValue"} {
 				index := tableColumnIndex(columns, name)
 				if index < 0 { continue }
