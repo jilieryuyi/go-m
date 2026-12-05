@@ -1,6 +1,9 @@
 package semantic
 
-import "testing"
+import (
+	"bytes"
+	"testing"
+)
 
 func TestGenericConstraintSetFingerprintIsStableAndOrderIndependent(t *testing.T) {
 	first := NewGenericConstraintSet()
@@ -74,7 +77,7 @@ func TestTypeFingerprintDistinguishesStructuralMetadata(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			if typeFingerprint(test.left) == typeFingerprint(test.right) {
+			if bytes.Equal(typeFingerprint(test.left), typeFingerprint(test.right)) {
 				t.Fatal("different type structures produced the same fingerprint")
 			}
 		})
@@ -86,12 +89,12 @@ func TestTypeFingerprintHandlesCyclesWithoutPointerIdentity(t *testing.T) {
 	first.Item = &first
 	second := Type{Kind: TypeList}
 	second.Item = &second
-	if typeFingerprint(first) != typeFingerprint(second) {
+	if !bytes.Equal(typeFingerprint(first), typeFingerprint(second)) {
 		t.Fatal("equivalent recursive shapes should have stable fingerprints")
 	}
 	different := Type{Kind: TypeRecord}
 	different.Fields = []TypeField{{Name: "self", Type: Type{Kind: TypeList, Item: &different}}}
-	if typeFingerprint(first) == typeFingerprint(different) {
+	if bytes.Equal(typeFingerprint(first), typeFingerprint(different)) {
 		t.Fatal("different recursive shapes produced the same fingerprint")
 	}
 }
