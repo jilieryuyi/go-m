@@ -108,9 +108,10 @@ func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, 
 		outerRow := it.pendingSourceRow
 		nestedValue, found, err := outerRow.FieldWithContext(it.column, ctx)
 		if err != nil {
-			// The outer iterator has advanced. Retain this row until its lazy
-			// nested-table field can be evaluated successfully on a later context.
-			return Value{}, false, err
+			// The outer iterator has advanced. Retain the row on transient
+			// failure; permanent evaluation failures terminate and release both
+			// owned iterators.
+			return Value{}, false, it.fail(err)
 		}
 		if !found {
 			if it.columnOptional {
