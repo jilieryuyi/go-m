@@ -9691,3 +9691,15 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - No implementation behavior was changed in this step; it establishes executable laws before altering merge semantics.
 - Commits: `35b4a14`, plus documentation commits.
 - Exact-HEAD tests, gofmt, vet, and race checks remain unverified until Actions allocates a runner.
+
+
+## P9-07 — Associativity of type merging (2026-12-05)
+
+- Added a three-input associativity matrix for `MergeTypes`, comparing left- and right-associated merges by mutual assignability.
+- The corpus covers primitive, nullable, null, Any, Unknown, list, record, open-record, table and function types.
+- Function cases exercise contravariant parameter-domain intersection, Optional parameters and covariant return merging.
+- Record cases include overlapping and absent fields, optional fields, open records and differing field order.
+- The matrix deliberately treats mutual assignability as semantic equivalence instead of comparing diagnostic strings.
+- No merge implementation behavior was changed; this step makes associativity regressions observable before algorithm changes.
+- Commit: `f84c50c`, plus documentation commits.
+- Exact-HEAD Go tests, gofmt, vet and race checks remain unverified until Actions allocates a runner.
