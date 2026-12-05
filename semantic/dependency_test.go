@@ -733,6 +733,7 @@ func TestDependencyGraphValidateRejectsMalformedGraphStructures(t *testing.T) {
 		{name: "nil dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{nil} }},
 		{name: "dangling dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{{}} }},
 		{name: "duplicate dependency", mutate: func(g *DependencyGraph) { g.Nodes[a].Dependencies = []*ast.SectionMember{b, b} }},
+		{name: "missing occurrence edge", mutate: func(g *DependencyGraph) { g.Nodes[a].Edges = nil }},
 		{name: "stale reverse index", mutate: func(g *DependencyGraph) { g.reverseDependencies[a] = nil }},
 		{name: "stale identity member", mutate: func(g *DependencyGraph) { g.identityMembers[MemberIdentity{Section: "Main", Member: "A"}] = []*ast.SectionMember{memberByName(t, program, "B")} }},
 		{name: "stale reverse identity", mutate: func(g *DependencyGraph) { g.memberIdentities[memberByName(t, program, "A")] = MemberIdentity{Section: "Main", Member: "Missing"} }},
