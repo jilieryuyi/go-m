@@ -10586,6 +10586,6 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 
 ## P8-218 / P8-219 — Join cancellation retry matrix (2026-12-06)
 
-- P8-218 adds a multi-candidate semantic fallback regression: candidate 0 is rejected, cancellation occurs while evaluating candidate 1, and a healthy retry emits candidate 1 without re-reading the probe source or re-running the memoized List producer. See `docs/P8-218.md`.
+- P8-218 adds a multi-candidate semantic fallback regression: candidate 0 is rejected, cancellation occurs while evaluating candidate 1, and a healthy retry emits candidate 1 without re-reading the probe source; List generation canceled before cache publication is retried. See `docs/P8-218.md`.
 - P8-219 adds a Full Outer unmatched-right tail regression: cancellation during output construction retains left EOF and the pending row, then a healthy retry emits it exactly once. See `docs/P8-219.md`.
 - Local Go validation has not been run. GitHub Actions jobs are terminating immediately with empty step lists; this points to a runner/job initialization issue rather than an observed test assertion, but the precise cause is not established.
