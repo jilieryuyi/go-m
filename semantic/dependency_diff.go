@@ -575,13 +575,37 @@ type invalidationQueueItem struct {
 // Each member is visited at most once per snapshot.
 func (diff DependencyGraphDiff) InvalidationMembers(previous, current *DependencyGraph) []MemberIdentity {
 	roots := diff.ChangedIdentities()
-	affected := make(map[MemberIdentity]struct{})
-	for _, identity := range invalidationMembersForGraph(previous, roots) { affected[identity] = struct{}{} }
-	for _, identity := range invalidationMembersForGraph(current, roots) { affected[identity] = struct{}{} }
+	if len(roots) == 0 { return nil }
+
+	// Expand through the previous graph first. A removed declaration is not
+	// present in the current graph, but its former consumers still need to be
+	// reconsidered there; seed the current traversal with that old closure.
+	oldClosure := invalidationMembersForGraph(previous, roots)
+	currentRoots := make([]MemberIdentity, 0, len(roots)+len(oldClosure))
+	currentRoots = append(currentRoots, roots...)
+	currentRoots = append(currentRoots, oldClosure...)
+	sortIdentities(currentRoots)
+	currentRoots = compactIdentities(currentRoots)
+
+	affected := make(map[MemberIdentity]struct{}, len(oldClosure)+len(currentRoots))
+	for _, identity := range oldClosure { affected[identity] = struct{}{} }
+	for _, identity := range invalidationMembersForGraph(current, currentRoots) { affected[identity] = struct{}{} }
 	result := make([]MemberIdentity, 0, len(affected))
 	for identity := range affected { result = append(result, identity) }
 	sortIdentities(result)
 	return result
+}
+
+// compactIdentities removes adjacent duplicates from an already sorted identity list.
+func compactIdentities(identities []MemberIdentity) []MemberIdentity {
+	if len(identities) < 2 { return identities }
+	write := 1
+	for read := 1; read < len(identities); read++ {
+		if identities[read] == identities[write-1] { continue }
+		identities[write] = identities[read]
+		write++
+	}
+	return identities[:write]
 }
 
 func orderedInvalidationDependents(graph *DependencyGraph) map[*ast.SectionMember][]*ast.SectionMember {
