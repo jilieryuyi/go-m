@@ -200,7 +200,7 @@ func TestTableBuiltinInferenceGroupWithDeclaredAggregationType(t *testing.T) {
 
 
 func TestTableBuiltinInferenceTransformsColumns(t *testing.T) {
-	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1, Name = "Ada", Active = true]}), {{"ID", each Text.From(_)}, {"Active", each if _ then 1 else 0}})`)
+	got := inferWithStandardLibrary(t, `Table.TransformColumns(Table.FromRecords({[ID = 1, Name = "Ada", Active = true]}), {{"ID", each _ & ""}, {"Active", each if _ then 1 else 0}})`)
 	want := "table<record{ID: text, Name: text, Active: number}>"
 	if got.String() != want { t.Fatalf("type = %s, want %s", got.String(), want) }
 }
