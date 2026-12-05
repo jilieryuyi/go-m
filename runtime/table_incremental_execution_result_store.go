@@ -63,6 +63,7 @@ func NewMemoryTableIncrementalTaskResultStore() *MemoryTableIncrementalTaskResul
 func (s *MemoryTableIncrementalTaskResultStore) Begin(lease TableIncrementalTaskLease, key string, now time.Time) (TableIncrementalTaskExecutionResult, bool, error) {
 	if s == nil { return TableIncrementalTaskExecutionResult{}, false, fmt.Errorf("task result store is nil") }
 	if err := validateTaskResultIdentity(lease, key); err != nil { return TableIncrementalTaskExecutionResult{}, false, err }
+	if !lease.ExpiresAt.After(now) { return TableIncrementalTaskExecutionResult{}, false, ErrTableIncrementalTaskLeaseExpired }
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.records == nil { s.records = make(map[string]TableIncrementalTaskExecutionResult) }
@@ -90,6 +91,7 @@ func (s *MemoryTableIncrementalTaskResultStore) Begin(lease TableIncrementalTask
 func (s *MemoryTableIncrementalTaskResultStore) Commit(lease TableIncrementalTaskLease, key string, result []byte, now time.Time) (TableIncrementalTaskExecutionResult, error) {
 	if s == nil { return TableIncrementalTaskExecutionResult{}, fmt.Errorf("task result store is nil") }
 	if err := validateTaskResultIdentity(lease, key); err != nil { return TableIncrementalTaskExecutionResult{}, err }
+	if !lease.ExpiresAt.After(now) { return TableIncrementalTaskExecutionResult{}, ErrTableIncrementalTaskLeaseExpired }
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	record, ok := s.records[key]
@@ -107,6 +109,7 @@ func (s *MemoryTableIncrementalTaskResultStore) Commit(lease TableIncrementalTas
 func (s *MemoryTableIncrementalTaskResultStore) MarkRetryable(lease TableIncrementalTaskLease, key, message string, now time.Time) error {
 	if s == nil { return fmt.Errorf("task result store is nil") }
 	if err := validateTaskResultIdentity(lease, key); err != nil { return err }
+	if !lease.ExpiresAt.After(now) { return ErrTableIncrementalTaskLeaseExpired }
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	record, ok := s.records[key]
@@ -256,7 +259,7 @@ func decodeTaskResultRecord(data []byte,key string)(TableIncrementalTaskExecutio
 }
 
 func validateTaskResultIdentity(lease TableIncrementalTaskLease,key string)error{
-	if lease.RunID==""||lease.PlanNodeID==""||lease.WorkerID==""||lease.Token==0||key==""{return fmt.Errorf("lease identity and idempotency key must not be empty")}
+	if lease.RunID==""||lease.PlanNodeID==""||lease.WorkerID==""||lease.Token==0||lease.ExpiresAt.IsZero()||key==""{return fmt.Errorf("lease identity and idempotency key must not be empty")}
 	return nil
 }
 func taskResultIdentityMatches(record TableIncrementalTaskExecutionResult,lease TableIncrementalTaskLease)bool{return record.RunID==lease.RunID&&record.PlanNodeID==lease.PlanNodeID}
