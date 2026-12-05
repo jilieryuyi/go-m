@@ -191,42 +191,41 @@ func (s *GenericConstraintSet) Merge(other *GenericConstraintSet) error {
 // an empty constraint set.
 func (s *GenericConstraintSet) Fingerprint() string {
 	hash := sha256.New()
-	write := func(value string) {
-		_, _ = fmt.Fprintf(hash, "%d:", len(value))
-		_, _ = hash.Write([]byte(value))
-	}
+	write := func(value string) { writeFingerprintString(hash, value) }
 	if s == nil {
 		return hex.EncodeToString(hash.Sum(nil))
 	}
 	names := make([]string, 0, len(s.variables))
-	for name := range s.variables {
-		names = append(names, name)
-	}
+	for name := range s.variables { names = append(names, name) }
 	sort.Strings(names)
 	write("variables")
 	for _, name := range names {
 		write(name)
 		bounds := s.variables[name]
-		lower := cloneTypeSlice(bounds.lower)
-		upper := cloneTypeSlice(bounds.upper)
-		sort.Slice(lower, func(i, j int) bool { return lower[i].String() < lower[j].String() })
-		sort.Slice(upper, func(i, j int) bool { return upper[i].String() < upper[j].String() })
+		lower := make([]fingerprintedGenericBound, 0, len(bounds.lower))
+		for _, bound := range bounds.lower {
+			lower = append(lower, fingerprintedGenericBound{typ: bound, fingerprint: typeFingerprint(bound), sourceKey: bound.String()})
+		}
+		upper := make([]fingerprintedGenericBound, 0, len(bounds.upper))
+		for _, bound := range bounds.upper {
+			upper = append(upper, fingerprintedGenericBound{typ: bound, fingerprint: typeFingerprint(bound), sourceKey: bound.String()})
+		}
+		sort.Slice(lower, func(i, j int) bool { return lower[i].fingerprint < lower[j].fingerprint })
+		sort.Slice(upper, func(i, j int) bool { return upper[i].fingerprint < upper[j].fingerprint })
 		write("lower")
 		for _, bound := range lower {
-			write(bound.String())
-			write(s.lowerSources[name][bound.String()])
+			writeTypeFingerprint(hash, bound.typ)
+			write(s.lowerSources[name][bound.sourceKey])
 		}
 		write("upper")
 		for _, bound := range upper {
-			write(bound.String())
-			write(s.upperSources[name][bound.String()])
+			writeTypeFingerprint(hash, bound.typ)
+			write(s.upperSources[name][bound.sourceKey])
 		}
 	}
 	relations := append([]GenericTypeRelation(nil), s.relations...)
 	sort.Slice(relations, func(i, j int) bool {
-		if relations[i].Sub != relations[j].Sub {
-			return relations[i].Sub < relations[j].Sub
-		}
+		if relations[i].Sub != relations[j].Sub { return relations[i].Sub < relations[j].Sub }
 		return relations[i].Super < relations[j].Super
 	})
 	write("relations")
@@ -235,6 +234,12 @@ func (s *GenericConstraintSet) Fingerprint() string {
 		write(relation.Super)
 	}
 	return hex.EncodeToString(hash.Sum(nil))
+}
+
+type fingerprintedGenericBound struct {
+	typ Type
+	fingerprint string
+	sourceKey string
 }
 
 
