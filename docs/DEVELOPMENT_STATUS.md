@@ -9378,3 +9378,11 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Preserved pending-arc order and the existing in-queue de-duplication invariant.
 - Added a 2,048-variable chain regression covering forward lower-bound and reverse upper-bound propagation through the compaction boundary.
 - Exact-HEAD formatting, unit tests, race, vet, and CI remain to be confirmed; no test pass is claimed.
+
+
+## P7-816 — Public detached cloning for generic constraints
+
+- Exposed `GenericConstraintSet.Clone()` for speculative/incremental inference branches.
+- Deep-copies lower/upper bounds, subtype relations, and structural provenance; nil receiver returns an empty set.
+- Added branch-isolation, source/clone mutation, failed speculative solve, and nil-receiver regressions.
+- Exact-HEAD formatting, unit tests, race, vet, and benchmarks remain unverified; no passing result is claimed.
