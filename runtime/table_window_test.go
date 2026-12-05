@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"testing"
 )
@@ -239,4 +241,58 @@ func TestWindowIteratorClosesSourceOnExhaustion(t *testing.T) {
 	}
 	if source.closeCalls != 1 { t.Fatalf("source Close calls = %d; want 1", source.closeCalls) }
 	if iterator.inner != nil { t.Fatal("Window retained upstream iterator after EOF") }
+}
+
+
+func TestWindowIteratorChecksCancellationBeforeEverySourceRead(t *testing.T) {
+	rows := []Value{
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(1)}),
+		mustRecord(t, RecordField{Name: "id", Value: NumberFromInt64(2)}),
+	}
+	for _, test := range []struct {
+		name string
+		skip int
+	}{
+		{name: "skip phase", skip: 1},
+		{name: "output phase", skip: 0},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			source := &lastNCountingIterator{rows: rows}
+			iterator := &windowTableIterator{inner: source, skip: test.skip}
+			host, cancel := context.WithCancel(context.Background())
+			cancel()
+			cancelledContext := NewEvaluationContextWithContext(host)
+
+			_, ok, err := iterator.Next(cancelledContext)
+			if ok || !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancelled Next = (ok:%t, err:%v); want context.Canceled", ok, err)
+			}
+			if source.index != 0 {
+				t.Fatalf("source advanced %d rows after cancellation; want 0", source.index)
+			}
+			if source.closeCalls != 0 {
+				t.Fatalf("source close calls = %d; transient cancellation must leave it open", source.closeCalls)
+			}
+
+			row, ok, err := iterator.Next(NewEvaluationContext())
+			if err != nil || !ok {
+				t.Fatalf("retry Next = (ok:%t, err:%v)", ok, err)
+			}
+			id, _ := row.Field("id")
+			want := "1"
+			if test.skip == 1 { want = "2" }
+			if id.String() != want {
+				t.Fatalf("retry row id = %s; want %s", id, want)
+			}
+			if source.index != test.skip+1 {
+				t.Fatalf("source advanced %d rows after retry; want %d", source.index, test.skip+1)
+			}
+			if err := iterator.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if source.closeCalls != 1 {
+				t.Fatalf("source close calls after explicit close = %d; want 1", source.closeCalls)
+			}
+		})
+	}
 }
