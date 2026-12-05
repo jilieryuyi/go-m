@@ -787,3 +787,33 @@ func TestEvaluationSessionAffectedDependencyComponentsPreserveSCCs(t *testing.T)
 		t.Fatalf("D affected plan = %#v; want D then E", got)
 	}
 }
+
+func TestEvaluationSessionMemberDependenciesExposeDirectInputs(t *testing.T) {
+	program := parseSessionProgram(t, `section Source; shared Value = 1; section Consumer; shared Result = Source!Value; shared Total = Result + Source!Value; shared Independent = 9;`)
+	session, err := NewEvaluationSession(nil, program, nil, 1)
+	if err != nil { t.Fatal(err) }
+	dependencies := session.MemberDependencies()
+	got := make(map[semantic.MemberIdentity][]semantic.MemberIdentity, len(dependencies))
+	for _, snapshot := range dependencies {
+		if _, duplicate := got[snapshot.Identity]; duplicate { t.Fatalf("duplicate snapshot identity %s", snapshot.Identity) }
+		got[snapshot.Identity] = snapshot.Dependencies
+	}
+	value := semantic.MemberIdentity{Section: "Source", Member: "Value"}
+	result := semantic.MemberIdentity{Section: "Consumer", Member: "Result"}
+	total := semantic.MemberIdentity{Section: "Consumer", Member: "Total"}
+	independent := semantic.MemberIdentity{Section: "Consumer", Member: "Independent"}
+	if len(got) != 4 { t.Fatalf("dependency snapshots contain %d members; want 4", len(got)) }
+	if inputs := got[result]; len(inputs) != 1 || inputs[0] != value { t.Fatalf("Result inputs = %#v; want Source!Value", inputs) }
+	if inputs := got[total]; len(inputs) != 1 || inputs[0] != result && inputs[0] != value {
+		t.Fatalf("Total inputs = %#v; want direct member references only", inputs)
+	}
+	if inputs := got[independent]; len(inputs) != 0 { t.Fatalf("Independent inputs = %#v; want none", inputs) }
+	for index := range dependencies {
+		if dependencies[index].Identity == result { dependencies[index].Dependencies[0] = independent }
+	}
+	for _, snapshot := range session.MemberDependencies() {
+		if snapshot.Identity == result && (len(snapshot.Dependencies) != 1 || snapshot.Dependencies[0] != value) {
+			t.Fatalf("caller mutation changed Result dependency snapshot: %#v", snapshot.Dependencies)
+		}
+	}
+}
