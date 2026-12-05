@@ -29,7 +29,7 @@ type expandTableColumnIterator struct {
 }
 
 func (it *expandTableColumnIterator) Next(ctx *EvaluationContext) (Value, bool, error) {
-	if it.closed { return Value{}, false, nil }
+	if it.closed { return Value{}, false, it.closeErr }
 	for {
 		if it.nested != nil {
 			if !it.hasPendingNestedRow {
