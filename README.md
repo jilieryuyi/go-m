@@ -882,3 +882,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P7-736 — Cancellation-aware lineage revision coordinator](docs/P7-736.md)
 
 - [P7-737 — Explicit revision completion and active-slot release](docs/P7-737.md)
+
+- [P7-738 — Cancellation and coordinator slot release](docs/P7-738.md)
