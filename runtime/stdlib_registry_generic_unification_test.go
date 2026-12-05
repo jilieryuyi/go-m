@@ -45,12 +45,6 @@ func compareBuiltinTypeTerms(left, right builtinTypeTerm, bindings map[builtinTy
 	if left.node.Kind == semantic.TypeUnknown || right.node.Kind == semantic.TypeUnknown {
 		return false, true
 	}
-	if left.node.Kind == semantic.TypeVariable {
-		return bindBuiltinTypeVariable(left, right, bindings, active)
-	}
-	if right.node.Kind == semantic.TypeVariable {
-		return bindBuiltinTypeVariable(right, left, bindings, active)
-	}
 
 	pair := builtinTypeTermPair{left: left, right: right}
 	if active[pair] {
@@ -58,6 +52,13 @@ func compareBuiltinTypeTerms(left, right builtinTypeTerm, bindings map[builtinTy
 	}
 	active[pair] = true
 	defer delete(active, pair)
+
+	if left.node.Kind == semantic.TypeVariable {
+		return bindBuiltinTypeVariable(left, right, bindings, active)
+	}
+	if right.node.Kind == semantic.TypeVariable {
+		return bindBuiltinTypeVariable(right, left, bindings, active)
+	}
 
 	if left.node.Kind != right.node.Kind {
 		return true, false
