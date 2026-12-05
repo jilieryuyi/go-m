@@ -10631,3 +10631,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Scenario includes a duplicate order row; expected aggregation counts it once and returns North=13, South=3.
 - Clarified comparer boundary: Go `Table.SortBy` supports custom comparer functions, but M `Table.Sort` wrapper currently exposes the two-argument column/order criteria form only.
 - Details: `docs/P8-224.md`. Local Go tests were not run.
+
+
+## P8-225 — Table.Sort semantic regression coverage (2026-12-06)
+
+- Added M-source tests for text sorting (mixed case) and errors when one sort column contains incomparable number/text values.
+- Tests use the installed standard library path; no new public API was introduced.
+- Details: `docs/P8-225.md`. Local tests remain unexecuted.
