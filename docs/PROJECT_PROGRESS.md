@@ -3343,3 +3343,8 @@ Fixed resource cleanup at EOF for streaming join kinds that do not track unmatch
 ## P8-216 follow-up (2026-12-06)
 
 Expanded streaming Join EOF lifecycle coverage to all six join kinds, including both right-tail tracking and non-tracking branches. This improves regression confidence but does not materially expand language semantics; whole-project completion remains approximately 38% (low confidence). Test execution and exact-HEAD CI remain unverified.
+
+
+## P8-217 follow-up (2026-12-06)
+
+Added targeted retry coverage for semantic fallback comparison of composite List-valued join keys. The regression checks that cancellation does not commit the candidate cursor and that a healthy retry can publish the same match. This strengthens runtime reliability but does not add a new language feature; overall project estimate remains approximately 38% (low confidence).
