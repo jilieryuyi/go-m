@@ -29,9 +29,20 @@ func RunTableLineageGraphRevision(
 	if isNilTableLineageResultCache(cache) {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("lineage result cache must not be nil")
 	}
+	if executionContext == "" {
+		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("execution context must not be empty")
+	}
+	revisionWriter, ok := cache.(TableLineageResultCacheRevisionWriter)
+	if !ok {
+		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("lineage result cache does not support revision generation fencing")
+	}
 	plan, err := BuildTableLineageGraphRevisionExecutionPlan(before, after, executionContext, cache)
 	if err != nil {
 		return TableLineageGraphRevisionRunResult{}, fmt.Errorf("build lineage revision execution plan: %w", err)
+	}
+	generation, err := revisionWriter.BeginRevision(executionContext)
+	if err != nil {
+		return TableLineageGraphRevisionRunResult{Plan: plan}, fmt.Errorf("begin lineage revision generation: %w", err)
 	}
 	execution, err := ExecuteTableLineageGraphRevision(ctx, after, plan, maxConcurrency, evaluate)
 	if err != nil {
@@ -39,7 +50,7 @@ func RunTableLineageGraphRevision(
 			Plan: plan, Execution: execution,
 		}, fmt.Errorf("execute lineage graph revision: %w", err)
 	}
-	if err := CacheTableLineageGraphExecutionResult(cache, plan, execution); err != nil {
+	if err := CacheTableLineageGraphExecutionResultForRevision(cache, plan, execution, generation); err != nil {
 		return TableLineageGraphRevisionRunResult{
 			Plan: plan, Execution: execution,
 		}, fmt.Errorf("publish lineage graph revision results: %w", err)
