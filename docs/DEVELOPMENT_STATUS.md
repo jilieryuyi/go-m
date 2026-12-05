@@ -11547,3 +11547,10 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Removed the invalid assumption that optional parameters must be a trailing suffix. M callable binding validates omitted required parameters individually and supports named argument placement; a regression protects the accepted signature shape.
 - Code commit: e11a47cae226b27e229e708b0acfb67744cabe3c. Task note: docs/P9-74.md.
 - Actions run 47582576795 failed before runner allocation; all five jobs had runner_id 0 and no steps. No local Go toolchain run; no tests/gofmt/vet/race/fuzz pass claimed.
+
+
+## P10-77 — Source-level audit of incremental cache report changes
+
+- Reviewed edit-batch, structural edit, environment generation, AST/graph generation, and cache-report test fixtures.
+- Strengthened report validation for negative counters and extended fuzz corruption modes; simplified the concurrent environment snapshot test.
+- Source-level review only. Actions still fails before runner steps; no compiler/test/race/fuzz execution is confirmed.
