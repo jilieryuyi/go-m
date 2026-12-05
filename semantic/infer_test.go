@@ -1449,3 +1449,28 @@ func TestJoinNestedBranchTypesGenericVariableWithNull(t *testing.T) {
 		})
 	}
 }
+
+func TestTypeInferenceSnapshotsDetachNestedTypesAndDiagnostics(t *testing.T) {
+	program, inferred := inferSource(t, "[Name = \"Ada\", Active = true]")
+	expression := program.Expression
+	original := inferred.Types[expression]
+	got, ok := inferred.TypeFor(expression)
+	if !ok { t.Fatal("TypeFor did not find inferred expression") }
+	got.Fields[0].Name = "Changed"
+	if inferred.Types[expression].Fields[0].Name != original.Fields[0].Name {
+		t.Fatal("TypeFor returned aliased type fields")
+	}
+	snapshot := inferred.Snapshot()
+	snapshot.Types[expression].Fields[0].Name = "SnapshotChanged"
+	if inferred.Types[expression].Fields[0].Name != original.Fields[0].Name {
+		t.Fatal("inference snapshot type mutation changed source")
+	}
+	all := inferred.TypesSnapshot()
+	all[expression].Fields[1].Name = "MapChanged"
+	if inferred.Types[expression].Fields[1].Name != original.Fields[1].Name {
+		t.Fatal("TypesSnapshot returned aliased type fields")
+	}
+	if len(snapshot.Diagnostics) != len(inferred.Diagnostics) {
+		t.Fatalf("snapshot diagnostics length = %d, want %d", len(snapshot.Diagnostics), len(inferred.Diagnostics))
+	}
+}
