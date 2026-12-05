@@ -1437,7 +1437,7 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 		result.columnLineage = make([]ColumnLineage, 0, len(columns))
 		lineageByOutput := make(map[string]ColumnLineage, len(t.columnLineage))
 		for _, item := range t.columnLineage { lineageByOutput[item.OutputName] = item }
-		for i, column := range columns {
+		for _, column := range columns {
 			oldName := column.Name
 			for source, target := range renameMap { if target == column.Name { oldName = source; break } }
 			if item, exists := lineageByOutput[oldName]; exists {
@@ -1446,7 +1446,6 @@ func (t *Table) RenameColumnsWithContext(context *EvaluationContext, renames [][
 			} else {
 				result.columnLineage = append(result.columnLineage, directColumnLineage(column.Name, oldName, t.planNode().Operation))
 			}
-			_ = i
 		}
 		return result, nil
 	}
