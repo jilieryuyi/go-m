@@ -201,3 +201,60 @@ func TestCacheTableLineageGraphExecutionResultRejectsTypedNilCache(t *testing.T)
 		t.Fatal("expected typed-nil cache to be rejected")
 	}
 }
+
+
+// legacyOnlyLineageCache intentionally implements only the original cache
+// interface. It cannot promise atomic batch visibility.
+type legacyOnlyLineageCache struct {
+	inner *MemoryTableLineageResultCache
+}
+
+func (c *legacyOnlyLineageCache) Get(key string) (any, bool) { return c.inner.Get(key) }
+func (c *legacyOnlyLineageCache) Set(key string, value any) { c.inner.Set(key, value) }
+func (c *legacyOnlyLineageCache) Delete(key string) bool { return c.inner.Delete(key) }
+
+func TestCacheTableLineageGraphExecutionResultRequiresAtomicBatchWriter(t *testing.T) {
+	inner := NewMemoryTableLineageResultCache()
+	cache := &legacyOnlyLineageCache{inner: inner}
+	plan := TableLineageGraphRevisionExecutionPlan{
+		ExecutionContext: "ctx",
+		Recompute: []TableLineageNodeExecutionDecision{{NodeID: "root", Fingerprint: "fp"}},
+	}
+	err := CacheTableLineageGraphExecutionResult(cache, plan, TableLineageGraphExecutionResult{
+		Values: map[string]any{"root": 42},
+	})
+	if err == nil || !strings.Contains(err.Error(), "does not support atomic batch publication") {
+		t.Fatalf("error = %v, want atomic batch writer requirement", err)
+	}
+	if stats := inner.Stats(); stats.Entries != 0 || stats.Writes != 0 {
+		t.Fatalf("unsupported cache was partially written: %#v", stats)
+	}
+}
+
+func TestExecuteTableLineageGraphRevisionWithCacheRequiresAtomicBatchWriter(t *testing.T) {
+	graph := lineageRevisionRunnerFixture()
+	inner := NewMemoryTableLineageResultCache()
+	cache := &legacyOnlyLineageCache{inner: inner}
+	plan, err := BuildTableLineageGraphRevisionExecutionPlan(graph, graph, "ctx", inner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = nil
+	calls := 0
+	_, execErr := ExecuteTableLineageGraphRevisionWithCache(
+		context.Background(), graph, plan, "ctx", cache, 1,
+		func(_ context.Context, node ColumnLineageGraphNode, _ map[string]any) (any, error) {
+			calls++
+			return node.ID, nil
+		},
+	)
+	if execErr == nil || !strings.Contains(execErr.Error(), "does not support atomic batch publication") {
+		t.Fatalf("error = %v, want atomic batch writer requirement", execErr)
+	}
+	if calls != len(graph.Nodes) {
+		t.Fatalf("evaluator calls = %d, want %d", calls, len(graph.Nodes))
+	}
+	if stats := inner.Stats(); stats.Entries != 0 || stats.Writes != 0 {
+		t.Fatalf("unsupported cache was partially written: %#v", stats)
+	}
+}
