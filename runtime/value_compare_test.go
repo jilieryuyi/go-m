@@ -76,7 +76,7 @@ func TestValueCompareOrderingLaws(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reverse comparison (%d, %d) unexpectedly failed: %v", i, j, err)
 			}
-			if sign(forward) != -sign(reverse) {
+			if valueCompareSign(forward) != -valueCompareSign(reverse) {
 				t.Fatalf("comparison is not antisymmetric for values %d and %d: %d vs %d", i, j, forward, reverse)
 			}
 			if (forward == 0) != (reverse == 0) {
@@ -110,7 +110,7 @@ func TestValueCompareOrderingLaws(t *testing.T) {
 	}
 }
 
-func sign(value int) int {
+func valueCompareSign(value int) int {
 	switch {
 	case value < 0:
 		return -1
