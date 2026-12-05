@@ -8906,3 +8906,13 @@ Parent-context cancellation is externally controlled and is observed at operatio
 - Tests cover batch replay, concurrency, persistence, corruption, bounds, committed-result publishing, and failure rejection.
 - Atomicity is guaranteed only for the sink's own record/transaction. External database and broker adapters must atomically persist the idempotency ledger with their business writes using the target system's transaction facilities.
 - CI still has no executed test steps in recent failed runs; no test pass is claimed.
+
+
+## P7-753 — Coordinated committed-output recovery (2026-12-05)
+
+- Added `TableIncrementalExecutionRecoveryCoordinator` to coordinate committed result journal entries, transactional sink application, scheduler success repair, and checkpoint persistence.
+- Recovery ordering is sink first, then scheduler state, then checkpoint. Repeated recovery uses the same idempotency key and relies on a duplicate sink receipt to avoid repeating the logical output.
+- Sink receipt identity, payload hash, and fencing token are checked before scheduler success is applied.
+- Added tests for end-to-end recovery, duplicate replay, checkpoint failure/retry, and rejection of uncommitted results before sink access.
+- The coordinator reconciles a specified task operation; it does not yet enumerate all committed entries because the result-store interface has no safe List/Scan contract.
+- Cross-store atomicity still depends on each durable backend's own idempotency/fencing transaction. CI has not yet demonstrated executed Go test steps; no passing test claim is made.
