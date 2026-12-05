@@ -186,3 +186,18 @@ func TestCacheTableLineageGraphExecutionResultRequiresExactResultNodeSet(t *test
 		})
 	}
 }
+
+
+func TestCacheTableLineageGraphExecutionResultRejectsTypedNilCache(t *testing.T) {
+	var cache *MemoryTableLineageResultCache
+	plan := TableLineageGraphRevisionExecutionPlan{
+		ExecutionContext: "ctx",
+		Recompute: []TableLineageNodeExecutionDecision{{NodeID: "root", Fingerprint: "fp"}},
+	}
+	err := CacheTableLineageGraphExecutionResult(
+		cache, plan, TableLineageGraphExecutionResult{Values: map[string]any{"root": 1}},
+	)
+	if err == nil {
+		t.Fatal("expected typed-nil cache to be rejected")
+	}
+}
