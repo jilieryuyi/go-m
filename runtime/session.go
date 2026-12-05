@@ -28,6 +28,9 @@ type EvaluationSession struct {
 	dependencyComponents      int
 	memberStatusOrder         []semantic.MemberIdentity
 	cacheHistory              []memberValueCacheVersion
+	cacheHistorySummary       []EvaluationSessionCacheHistoryEntry
+	cacheHistoryEntries       int
+	cacheHistoryEstimatedBytes uint64
 	cacheHistoryLimit         int
 	cacheInheritanceReport    MemberValueCacheRetentionReport
 	cacheHistoryEvictedVersions int
@@ -177,18 +180,13 @@ func (s *EvaluationSession) Stats() EvaluationSessionStats {
 	stats.CacheHistoryEvictedVersions = s.cacheHistoryEvictedVersions
 	stats.CacheHistoryEvictedEntries = s.cacheHistoryEvictedEntries
 	stats.CacheHistoryEvictedBytes = s.cacheHistoryEvictedBytes
-	stats.CacheHistoryVersions = len(s.cacheHistory)
+	stats.CacheHistoryVersions = len(s.cacheHistorySummary)
 	if stats.TotalMembers > 0 {
 		stats.CacheReuseRate = float64(stats.ReusedMembers) / float64(stats.TotalMembers)
 		stats.MemberCompletionRate = float64(stats.CompletedMembers) / float64(stats.TotalMembers)
 	}
-	for _, version := range s.cacheHistory {
-		if version.cache == nil {
-			continue
-		}
-		stats.CacheHistoryEntries += version.stats.Entries
-		stats.CacheHistoryEstimatedBytes += version.stats.EstimatedBytes
-	}
+	stats.CacheHistoryEntries = s.cacheHistoryEntries
+	stats.CacheHistoryEstimatedBytes = s.cacheHistoryEstimatedBytes
 	return stats
 }
 
@@ -374,6 +372,19 @@ func NewIncrementalEvaluationSessionWithOptions(previous *EvaluationSession, pro
 		}
 		session.cacheHistoryEvictedEntries += evicted.stats.Entries
 		session.cacheHistoryEvictedBytes += evicted.stats.EstimatedBytes
+	}
+	// Cache history is immutable after construction. Precompute the detached
+	// public summary and aggregate footprint once so snapshot reads only need
+	// to copy a compact value slice.
+	session.cacheHistorySummary = make([]EvaluationSessionCacheHistoryEntry, 0, len(session.cacheHistory))
+	for _, version := range session.cacheHistory {
+		session.cacheHistorySummary = append(session.cacheHistorySummary, EvaluationSessionCacheHistoryEntry{
+			Revision: version.revision, Entries: version.stats.Entries, EstimatedBytes: version.stats.EstimatedBytes,
+		})
+		if version.cache != nil {
+			session.cacheHistoryEntries += version.stats.Entries
+			session.cacheHistoryEstimatedBytes += version.stats.EstimatedBytes
+		}
 	}
 	return session, selectedDiff, selectedReport, nil
 }
