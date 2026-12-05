@@ -10655,3 +10655,10 @@ CI observation: Go workflow #7953 for the multi-operation regression tests concl
 - Added a direct regression test for extra-argument rejection.
 - See `docs/P8-227.md`.
 - Local Go validation and exact-HEAD CI remain unverified.
+
+## P8-228 — Table.Sort regression reconciliation (2026-12-06)
+
+- Removed a stale invalid-criteria assertion that contradicted P8-226's empty-list no-op behavior.
+- Retained dedicated coverage for empty criteria preserving row order.
+- Expanded argument-arity tests to cover both missing criteria and extra arguments.
+- See `docs/P8-228.md`. Exact-HEAD CI is pending; no local test pass is claimed.
