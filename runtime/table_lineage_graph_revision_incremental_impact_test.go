@@ -230,3 +230,49 @@ func TestTableLineageGraphRevisionIncrementalImpactDoesNotRemoveNodesStillInFina
 		t.Fatalf("reusable nodes = %v", out.ReusableNodeIDs)
 	}
 }
+
+
+func TestTableLineageGraphRevisionIncrementalImpactPreservesNodeUsedByAnotherOutput(t *testing.T) {
+	before := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "stable", NodeID: "stable-root"}, {OutputName: "changed", NodeID: "changed-root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "stable-root", PlanNodeID: "stable-project", Operation: "Project", Column: "stable"},
+			{ID: "changed-root", PlanNodeID: "changed-project", Operation: "Project", Column: "changed"},
+			{ID: "shared", PlanNodeID: "shared-source", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "old", PlanNodeID: "old-source", Operation: "Source", Column: "old", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "stable-root", To: "shared", SourceInputIndex: 0},
+			{From: "changed-root", To: "shared", SourceInputIndex: 0},
+			{From: "changed-root", To: "old", SourceInputIndex: 1},
+		},
+	}
+	after := TableLineageGraph{
+		Roots: []TableLineageRoot{{OutputName: "stable", NodeID: "stable-root"}, {OutputName: "changed", NodeID: "changed-root"}},
+		Nodes: []ColumnLineageGraphNode{
+			{ID: "stable-root", PlanNodeID: "stable-project", Operation: "Project", Column: "stable"},
+			{ID: "changed-root", PlanNodeID: "changed-project", Operation: "Project", Column: "changed"},
+			{ID: "shared", PlanNodeID: "shared-source", Operation: "Source", Column: "value", Terminal: true},
+			{ID: "new", PlanNodeID: "new-source", Operation: "Source", Column: "new", Terminal: true},
+		},
+		Edges: []ColumnLineageGraphEdge{
+			{From: "stable-root", To: "shared", SourceInputIndex: 0},
+			{From: "changed-root", To: "new", SourceInputIndex: 1},
+		},
+	}
+	got, err := TableLineageGraphRevisionIncrementalImpact(TableLineageGraphRevisionImpact{
+		Before: before, After: after, FinalStateAffectedOutputs: []string{"stable", "changed"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Outputs) != 2 || got.Outputs[1].OutputName != "changed" {
+		t.Fatalf("unexpected output impacts: %#v", got.Outputs)
+	}
+	if !reflect.DeepEqual(got.Outputs[1].RemovedNodeIDs, []string{"old"}) {
+		t.Fatalf("changed output must not remove shared node retained by stable output: %v", got.Outputs[1].RemovedNodeIDs)
+	}
+	if !reflect.DeepEqual(got.RemovedNodeIDs, []string{"old"}) {
+		t.Fatalf("global removed nodes = %v", got.RemovedNodeIDs)
+	}
+}
