@@ -8562,3 +8562,10 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - All six JoinKind variants now assert the actual left/right key values in output order, including synthesized nulls for outer joins and side-only schemas for anti joins.
 - This closes a semantic blind spot where a join could return the expected cardinality/schema while emitting incorrect or misordered rows.
 - Source-level review only; exact-HEAD tests remain unexecuted because the Actions runner diagnostics are still unavailable.
+
+## P8-194 — M-source NestedJoin JoinKind conformance (2026-12-05)
+
+- Added a parsed-M acceptance matrix for all six `Table.NestedJoin` JoinKind values.
+- Assertions cover left-side matches, unmatched-left retention, right-only synthetic rows, nested match counts, and output row ordering.
+- The cases make the implementation's right/full outer representation explicit: unmatched right rows are represented by a synthetic row with null left fields and a one-row nested table.
+- Source-level review only. The latest Actions runs still fail without useful step details; no local Go test execution is claimed.
