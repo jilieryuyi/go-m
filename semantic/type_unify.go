@@ -52,7 +52,8 @@ func unifyTypeVariablesInto(pattern, actual Type, variables map[string]Type) boo
 	case TypeFunction:
 		if len(pattern.Parameters) != len(actual.Parameters) { return false }
 		for index := range pattern.Parameters {
-			if pattern.Parameters[index].Name != actual.Parameters[index].Name { return false }
+			// Callback-local parameter names are chosen by the lambda author;
+			// only their positional type and optionality constrain inference.
 			if pattern.Parameters[index].Optional != actual.Parameters[index].Optional { return false }
 			if !unifyTypeVariablesInto(pattern.Parameters[index].Type, actual.Parameters[index].Type, variables) { return false }
 		}
