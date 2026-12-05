@@ -132,3 +132,18 @@ func TestStandardLibraryTableSortRejectsInvalidArgumentArity(t *testing.T) {
 		})
 	}
 }
+
+func TestStandardLibraryTableSortNullBeforeScalarValues(t *testing.T) {
+	source := `Table.ToRecords(Table.Sort(
+		Table.FromRecords({
+			[id = 1, key = 2],
+			[id = 2, key = null],
+			[id = 3, key = 1]
+		}),
+		{{"key", Order.Ascending}}
+	))`
+	want := `{[id = 2, key = null], [id = 3, key = 1], [id = 1, key = 2]}`
+	if got := evalWithStandardLibrary(t, source).String(); got != want {
+		t.Fatalf("Table.Sort null ordering = %s, want %s", got, want)
+	}
+}
