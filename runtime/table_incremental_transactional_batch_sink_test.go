@@ -51,6 +51,7 @@ func TestFileTransactionalBatchSinkCorruptionAndBounds(t *testing.T){
 	if _,err:=sink.ApplyBatch("empty",1,nil);err==nil{t.Fatal("empty batch accepted")}
 	if _,err:=sink.ApplyBatch("duplicate",1,[]TableIncrementalSinkWrite{{IdempotencyKey:"x"},{IdempotencyKey:"x"}});err==nil{t.Fatal("duplicate item key accepted")}
 	if _,err:=sink.ApplyBatch("too-large",1,[]TableIncrementalSinkWrite{{IdempotencyKey:"x",Payload:make([]byte,16*1024*1024+1)}});err==nil{t.Fatal("oversized batch accepted")}
+	if _,err:=sink.ApplyBatch("long-key",1,[]TableIncrementalSinkWrite{{IdempotencyKey:string(make([]byte,4097))}});err==nil{t.Fatal("oversized item key accepted")}
 }
 
 
