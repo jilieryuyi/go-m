@@ -850,3 +850,5 @@ Recent standard-library additions include demand-driven `List.Generate` and `Lis
 - [P8-151 — Cleanup panic isolation and working-set release](docs/P8-151.md)
 
 - [P7-712 — Multi-output schedule consistency and determinism](docs/P7-712.md)
+
+- [P7-713 — Generated multi-output DAG schedule conformance](docs/P7-713.md)
