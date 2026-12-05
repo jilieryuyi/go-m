@@ -30,16 +30,24 @@ func TestStandardLibraryListSortOrders(t *testing.T) {
 }
 
 func TestStandardLibraryListSortRejectsInvalidComparerResult(t *testing.T) {
-	program, diagnostics := parser.Parse(`List.Sort({2, 1}, (left, right) => "not a number")`)
-	if len(diagnostics) != 0 {
-		t.Fatalf("parse M source: %v", diagnostics)
-	}
-	env := NewEnvironment(nil)
-	if err := InstallStandardLibrary(env); err != nil {
-		t.Fatalf("install standard library: %v", err)
-	}
-	if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
-		t.Fatal("expected List.Sort to reject a non-numeric comparer result")
+	for _, source := range []string{
+		`List.Sort({2, 1}, (left, right) => "not a number")`,
+		`List.Sort({2, 1}, (left, right) => 2)`,
+		`List.Sort({2, 1}, (left, right) => 1 / 2)`,
+	} {
+		t.Run(source, func(t *testing.T) {
+			program, diagnostics := parser.Parse(source)
+			if len(diagnostics) != 0 {
+				t.Fatalf("parse M source: %v", diagnostics)
+			}
+			env := NewEnvironment(nil)
+			if err := InstallStandardLibrary(env); err != nil {
+				t.Fatalf("install standard library: %v", err)
+			}
+			if _, err := NewEvaluator().Evaluate(program.Expression, env); err == nil {
+				t.Fatal("expected List.Sort to reject an invalid comparer result")
+			}
+		})
 	}
 }
 
