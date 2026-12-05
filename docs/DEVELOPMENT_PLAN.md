@@ -4173,3 +4173,8 @@ Add regression coverage for iterators owning nested/outer cursors or switching a
 ## P8-148 — Join and Group terminal lifecycle
 
 Make all permanent streaming Join failures replayable after cleanup, close the probe source at final EOF, and replay GroupLazy explicit inner-close failures. Extend tests across read/close aggregation, EOF cleanup, exactly-once close, and retained-reference release. Follow with GroupIncremental accumulator ownership and Join retained-reservation retry tests.
+
+
+## P8-149 — GroupIncremental cleanup matrix
+
+Verify reverse-order accumulator cleanup, source/accumulator cleanup-error aggregation, and exactly-once closure under multiple simultaneous failures. Follow with factory panic boundaries, accumulator identity assumptions, and reservation release under failing Close implementations.
