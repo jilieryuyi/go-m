@@ -29,6 +29,6 @@ The session snapshots the host binding table, but intentionally retains the iden
 
 Coverage includes AST and environment mutation isolation, lazy member behavior, repeated initialization reuse, cancellation and resource-budget failures followed by retry, context forwarding, and invalid program rejection.
 
-## Scope and next step
+## Scope and subsequent implementation
 
-P54 provides version isolation and whole-program result reuse. It does not yet reuse unaffected member values across two different revisions. P55 must compare semantic member identities/dependencies and only transfer values when their captured environment and dependency versions are demonstrably compatible.
+P54 established version isolation and whole-program result reuse. The next step described at the time was subsequently implemented: later runtime milestones added semantic member identity/dependency comparison, transitive invalidation, immutable scalar cache inheritance, environment fingerprint checks, bounded ancestor history, cache-inheritance reports, and incremental/full-evaluation differential tests. The current implementation and its ongoing verification are tracked in `runtime/session.go`, the `runtime/session_*` tests, and `docs/DEVELOPMENT_STATUS.md`.
