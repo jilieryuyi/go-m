@@ -4542,3 +4542,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Verify the stale rejection is atomic (zero removals) and leaves all cache values unchanged.
 - Verify current-generation cleanup still deduplicates repeated keys and preserves unrequested entries.
 - Validation status: regression committed; gofmt, full tests, race tests, vet, and exact-HEAD CI remain pending.
+
+
+## P7-735 — Revision begin/cleanup linearizability regression
+
+- Race new revision allocation against cleanup from the prior generation.
+- Accept only full cleanup-before-begin or rejected-cleanup-after-begin; reject partial mutation.
+- Verify a subsequent publication under the new generation remains visible.
+- Validation status: regression committed; gofmt, full tests, race tests, vet, and exact-HEAD CI remain pending.
