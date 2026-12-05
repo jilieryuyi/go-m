@@ -1043,6 +1043,9 @@ func collectGenericBoundsAtPolarityGraph(pattern, actual Type, polarity genericC
 			}
 			return constraints.AddSubtypeRelation(pattern.Name, actual.Name) == nil
 		}
+		// Recursive evidence remains attached to the graph unifier; the
+		// constraint store's current bound encoding is finite-tree based.
+		if typeGraphHasCycle(actual) { return true }
 		if polarity == genericCovariant {
 			return constraints.AddLowerBoundAt(pattern.Name, actual, path) == nil
 		}
