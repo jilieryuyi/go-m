@@ -56,3 +56,12 @@ func TestTypeStringPreservesNilPayloadFormatting(t *testing.T) {
 		}
 	}
 }
+
+func TestTypeStringDoesNotDoubleWrapOptionalNullableParameters(t *testing.T) {
+	typ := Type{Kind: TypeFunction, Parameters: []FunctionTypeParameter{
+		{Name: "value", Optional: true, Type: NullableType(primitive("number"))},
+	}}
+	if got, want := typ.String(), "function(optional value: number?) as unknown"; got != want {
+		t.Fatalf("optional nullable parameter String() = %q, want %q", got, want)
+	}
+}
