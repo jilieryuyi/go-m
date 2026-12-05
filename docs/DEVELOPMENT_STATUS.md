@@ -11428,3 +11428,11 @@ The latest workflow run failed in all five jobs, including the dedicated runner 
 - Requires 10 changed-chain values to be invalidated, 10 unchanged-chain values to be retained/merged, and no false missing/ambiguous/environment rejection categories.
 - Cross-checks candidate-level report against aggregate `CacheInheritanceStats`.
 - Test committed but unexecuted; Actions still provides no runner execution evidence. No test pass is claimed.
+
+
+## P10-62 — Structural edit cache-report categories
+
+- Added table-driven add/remove/rename/rewire cases against a populated five-member parent cache.
+- Asserts retained/invalidated/missing-current categories partition prior cache values and that unrelated rejection categories remain zero.
+- Compares every current member against a fresh full evaluation.
+- Test committed but unexecuted; no Go test/CI pass is claimed.
