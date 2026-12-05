@@ -113,25 +113,34 @@ func TestGenericConstraintTypeOrderingUsesStructuralFingerprint(t *testing.T) {
 func TestGenericConstraintSolveUsesStableStructuralOrderForEquivalentFunctionBounds(t *testing.T) {
 	build := func(reverse bool) error {
 		constraints := NewGenericConstraintSet()
-		bounds := []Type{
+		bounds := []struct {
+			typ Type
+			path string
+		}{
 			{
-				Kind: TypeFunction,
-				Parameters: []FunctionTypeParameter{{Name: "alpha", Type: primitive("number")}},
-				Return: typePointer(primitive("text")),
+				typ: Type{
+					Kind: TypeFunction,
+					Parameters: []FunctionTypeParameter{{Name: "alpha", Type: primitive("number")}},
+					Return: typePointer(primitive("text")),
+				},
+				path: "evidence.alpha",
 			},
 			{
-				Kind: TypeFunction,
-				Parameters: []FunctionTypeParameter{{Name: "beta", Type: primitive("number")}},
-				Return: typePointer(primitive("text")),
+				typ: Type{
+					Kind: TypeFunction,
+					Parameters: []FunctionTypeParameter{{Name: "beta", Type: primitive("number")}},
+					Return: typePointer(primitive("text")),
+				},
+				path: "evidence.beta",
 			},
-			primitive("logical"),
+			{typ: primitive("logical"), path: "evidence.logical"},
 		}
 		if reverse {
 			bounds[0], bounds[2] = bounds[2], bounds[0]
 			bounds[1], bounds[2] = bounds[2], bounds[1]
 		}
-		for index, bound := range bounds {
-			if err := constraints.AddLowerBoundAt("T", bound, []string{"evidence.alpha", "evidence.beta", "evidence.logical"}[index]); err != nil {
+		for _, bound := range bounds {
+			if err := constraints.AddLowerBoundAt("T", bound.typ, bound.path); err != nil {
 				t.Fatal(err)
 			}
 		}
