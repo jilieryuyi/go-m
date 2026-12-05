@@ -748,3 +748,98 @@ func TestInvalidationMembersContainsCurrentAffectedWorklist(t *testing.T) {
 		if _, exists := summarySet[identity]; !exists { t.Fatalf("summary omitted current affected member %s", identity) }
 	}
 }
+
+
+func TestIncrementalPlanMatchesFullAnalysisAcrossChangeClasses(t *testing.T) {
+	cases := []struct {
+		name string
+		previous string
+		current string
+		wantChanged bool
+	}{
+		{
+			name: "addition",
+			previous: "section Main; A = 1;",
+			current: "section Main; A = 1; B = A;",
+			wantChanged: true,
+		},
+		{
+			name: "removal",
+			previous: "section Main; A = 1; B = A; C = B;",
+			current: "section Main; B = 1; C = B;",
+			wantChanged: true,
+		},
+		{
+			name: "value modification",
+			previous: "section Main; A = 1; B = A; C = B; D = 9;",
+			current: "section Main; A = 2; B = A; C = B; D = 9;",
+			wantChanged: true,
+		},
+		{
+			name: "dependency rewire",
+			previous: "section Main; A = 1; B = 2; C = A; D = C;",
+			current: "section Main; A = 1; B = 2; C = B; D = C;",
+			wantChanged: true,
+		},
+		{
+			name: "cycle introduced",
+			previous: "section Main; A = 1; B = A; C = B;",
+			current: "section Main; A = B; B = A; C = B;",
+			wantChanged: true,
+		},
+		{
+			name: "cycle removed",
+			previous: "section Main; A = B; B = A; C = B;",
+			current: "section Main; A = 1; B = A; C = B;",
+			wantChanged: true,
+		},
+		{
+			name: "unchanged snapshot",
+			previous: "section Main; A = 1; B = A;",
+			current: "section Main; A = 1; B = A;",
+			wantChanged: false,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			previousProgram := parseDependencyProgram(t, tc.previous)
+			currentProgram := parseDependencyProgram(t, tc.current)
+			previous := BuildDependencyGraph(previousProgram, Resolve(previousProgram))
+			current := BuildDependencyGraph(currentProgram, Resolve(currentProgram))
+			diff := CompareDependencyGraphs(previous, current)
+			plan := diff.PlanIncrementalAnalysis(previous, current)
+			light := diff.PlanIncrementalAnalysisWithOptions(previous, current, IncrementalAnalysisOptions{})
+
+			hasChanges := len(diff.Added)+len(diff.Removed)+len(diff.Modified)+len(diff.DependenciesChanged) > 0
+			if hasChanges != tc.wantChanged {
+				t.Fatalf("diff changed=%v, want %v; diff=%#v", hasChanges, tc.wantChanged, diff)
+			}
+			if len(plan.AffectedMembers) != len(light.AffectedMembers) ||
+				len(plan.Components) != len(light.Components) ||
+				len(plan.CyclicComponents) != len(light.CyclicComponents) {
+				t.Fatalf("light plan differs from full plan shape: full=%#v light=%#v", plan, light)
+			}
+			if len(plan.InvalidationPaths) == 0 && tc.wantChanged {
+				t.Fatal("full plan omitted invalidation provenance")
+			}
+			if !tc.wantChanged && (len(plan.AffectedMembers) != 0 || len(plan.Components) != 0 || len(plan.CyclicComponents) != 0 || len(plan.InvalidationPaths) != 0) {
+				t.Fatalf("unchanged snapshots produced work: %#v", plan)
+			}
+
+			validation := ValidateIncrementalAnalysisPlan(previous, current, plan)
+			if !validation.Valid() {
+				t.Fatalf("incremental plan rejected against full current graph: %+v", validation)
+			}
+
+			summary := diff.InvalidationMembers(previous, current)
+			summarySet := make(map[MemberIdentity]struct{}, len(summary))
+			for _, identity := range summary { summarySet[identity] = struct{}{} }
+			for _, member := range plan.AffectedMembers {
+				identity, ok := current.IdentityOf(member)
+				if !ok { t.Fatalf("current worklist member lacks identity: %p", member) }
+				if _, ok := summarySet[identity]; !ok { t.Fatalf("summary omitted affected identity %s", identity) }
+			}
+		})
+	}
+}
