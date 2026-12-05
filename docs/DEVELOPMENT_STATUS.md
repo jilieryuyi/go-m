@@ -8670,3 +8670,11 @@ P8-142 follow-up: permanent failures from list-field evaluation, list iteration,
 - The adapter uses the impact's own endpoint subgraphs and forwards global recompute IDs to the invalidation overlay, avoiding manual ID transfer by callers.
 - Added integration coverage for shared-root invalidation, unchanged sibling cache reuse, complete plan validation, and topological scheduling.
 - Exact-HEAD tests and CI remain unverified.
+
+
+## P7-719 — Revision cache cleanup by semantic reachability
+
+- Added `InvalidateRemovedTableLineageGraphRevisionNodes` to purge cache entries whose semantic fingerprints are absent from the final graph.
+- Retains cache entries for regenerated concrete IDs and any semantic dependency still reachable in the final snapshot; purges obsolete fingerprints for changed nodes even when their concrete IDs remain stable.
+- Uses batch deletion where available and a compatible per-key fallback otherwise. Snapshot/context validation completes before mutation.
+- Added cleanup tests for changed/removed nodes, retained shared semantics, regenerated IDs, and invalid inputs. Test status remains unverified.
