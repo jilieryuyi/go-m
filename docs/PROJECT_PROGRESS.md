@@ -3310,3 +3310,7 @@ Added direct dual-failure regression coverage for GroupLocalStreaming, extending
 ## P8-208 follow-up (2026-12-06)
 
 Fixed a cleanup-error retention gap in ExpandTableColumn: EOF-triggered nested iterator Close failures are now retained and combined with outer iterator cleanup failures, including on later explicit Close calls. Added regression assertions for error identity and exactly-once cleanup. This is a runtime reliability fix, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation remains pending.
+
+## P8-209 follow-up (2026-12-06)
+
+Added a cross-component regression test for streaming Join when the build-side read fails, build-side materialization cleanup fails, and probe-side cleanup also fails. All three error causes must remain discoverable and each source must close exactly once. This is contract hardening, not a new language feature. Overall completion remains approximately 38% (33–43%, low confidence); executable validation is pending.
