@@ -5039,3 +5039,11 @@ Reject ambiguous multiple variadic comparer-list arguments rather than silently 
 - Added direct runtime API coverage for Join, stable multi-key SortBy, and Distinct composition.
 - Confirmed the distinction between the Go runtime API and the M standard-library surface: do not assume `Table.Sort` exists until a binding and source-level test are implemented.
 - Next: audit the table standard-library surface, implement the missing M-facing sort binding if consistent with compatibility goals, then add source-level tests for Sort/Distinct/Join composition. Continue CI diagnosis separately.
+
+
+## P8-223 — M-facing Table.Sort
+
+- Implemented `Table.Sort(table, comparisonCriteria)` and registered it in the Table module.
+- Supports multi-key sorting using `Order.Ascending` and `Order.Descending`; malformed criteria are rejected.
+- Existing runtime stable sorting, key caching, cancellation, and working-set accounting are reused.
+- Follow-up: validate broader M compatibility (null ordering, comparer semantics, culture-sensitive text ordering) against reference behavior; consider exposing custom comparer only after confirming its exact M signature. Run full Go tests and CI diagnostics.
