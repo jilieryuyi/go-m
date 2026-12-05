@@ -795,3 +795,28 @@ func TestDependencyGraphCloneSnapshotPreservesNilAndEmptyCollections(t *testing.
 		t.Fatalf("cloned graph validation failed: %v", err)
 	}
 }
+
+
+func TestDependencyGraphCloneSnapshotPreservesNilAndEmptyOuterContainers(t *testing.T) {
+	nilGraph := &DependencyGraph{}
+	nilClone := nilGraph.CloneSnapshot()
+	if nilClone.Nodes != nil || nilClone.Components != nil || nilClone.dependencyOrder != nil {
+		t.Fatal("nil graph containers were not preserved")
+	}
+
+	emptyGraph := &DependencyGraph{
+		Nodes: make(map[*ast.SectionMember]*DependencyNode),
+		Components: make([][]*ast.SectionMember, 0),
+		dependencyOrder: make([][]*ast.SectionMember, 0),
+		reverseDependencies: make(map[*ast.SectionMember][]*ast.SectionMember),
+		identityMembers: make(map[MemberIdentity][]*ast.SectionMember),
+		memberIdentities: make(map[*ast.SectionMember]MemberIdentity),
+	}
+	emptyClone := emptyGraph.CloneSnapshot()
+	if emptyClone.Nodes == nil || emptyClone.Components == nil || emptyClone.dependencyOrder == nil {
+		t.Fatal("non-nil empty graph containers became nil")
+	}
+	if emptyClone.reverseDependencies == nil || emptyClone.identityMembers == nil || emptyClone.memberIdentities == nil {
+		t.Fatal("non-nil empty index maps became nil")
+	}
+}
